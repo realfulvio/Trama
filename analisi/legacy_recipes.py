@@ -720,8 +720,9 @@ def _kmeans(frame, content, results):
                  "LLOYD_FORGY": selection.FORGY_LLOYD}.get(calc["algorithm"])
     scale = {"STANDARDIZE": selection.STANDARDIZED, "CENTER": selection.CENTERED,
              "NONE": selection.UNSCALED}.get(calc["transform"])
+    recommend = calc["clusterMetrics"]
     if (algorithm is None or scale is None
-            or calc["distance"]["type"] != "EUCLIDIAN" or calc["clusterMetrics"] is not True):
+            or calc["distance"]["type"] != "EUCLIDIAN" or type(recommend) is not bool):
         return None
     variables = _roles(frame, content["data"]["variables"], 1, len(frame.columns))
     if not all(is_numeric_dtype(frame[name]) for name in variables):
@@ -740,11 +741,6 @@ def _kmeans(frame, content, results):
     if low > upper:
         return None
     candidates = range(low, upper + 1)
-    gap_replicates = gap_replicate_limit(count, dimensions, candidates)
-    if gap_replicates < 20:
-        return None
-    _check_scan_budget(count, dimensions, candidates, upper >= 2,
-                       simulate_gap=True, gap_replicates=gap_replicates)
     saved_reports = content.get("report", {})
     reports = {kmeans_reports.ASSIGNMENTS: True}
     for saved, native in (("clusterDetails", kmeans_reports.DETAILS), ("transformedData", kmeans_reports.SCALED),
@@ -765,15 +761,24 @@ def _kmeans(frame, content, results):
             reports[native] = True
     if reports.get(selection.GAP_PLOT):
         reports[kmeans_reports.GAP] = True
+    simulate_gap = recommend or reports.get(selection.GAP_PLOT, False)
+    gap_replicates = gap_replicate_limit(count, dimensions, candidates) if simulate_gap else 20
+    if simulate_gap and gap_replicates < 20:
+        return None
+    pairwise = max(2, low) <= min(upper, count - 1) or (recommend and upper >= 2)
+    _check_scan_budget(count, dimensions, candidates, pairwise,
+                       simulate_gap=simulate_gap, gap_replicates=gap_replicates)
+    reference_note = f" and {gap_replicates} Gap simulations along principal components" if simulate_gap else ""
     options = {
         "Variables": variables, "Minimum k": low, "Maximum k": high, selection.SCALE: scale, "Seed": seed,
-        "Criterion": "Consensus (17 indices)", "Gap simulations": gap_replicates, KL_SCALING: UNSCALED_WSS,
-        selection.GAP_REFERENCE: selection.GAP_PRINCIPAL_AXES,
+        "Criterion": "Consensus (17 indices)" if recommend else selection.MANUAL_COMPARISON,
+        **({"Gap simulations": gap_replicates, selection.GAP_REFERENCE: selection.GAP_PRINCIPAL_AXES}
+           if simulate_gap else {}),
+        **({KL_SCALING: UNSCALED_WSS} if recommend else {}),
         selection.ALGORITHM: algorithm, selection.ITERATION_FIELDS[algorithm]: iterations, **reports,
         **result_display.imported_output(content.get("output"), probabilities=False),
         "Legacy import notes": (
-            f"Recalculates the saved {algorithm} settings with Trama initial centers and "
-            f"{gap_replicates} Gap simulations along principal components. "
+            f"Recalculates the saved {algorithm} settings with Trama initial centers{reference_note}. "
             "Recreates enabled WSS, silhouette and Gap plots with native formatting. "
             "Saved partitions, tables and plots remain in archived views where available."
         ),
@@ -784,8 +789,8 @@ def _kmeans(frame, content, results):
         if any("iterations" in record for record in archive["models"]):
             options[kmeans_reports.FIT_DIAGNOSTICS] = True
         options["Legacy import notes"] = (
-            "Uses the saved K-means partitions and Gap statistics while worksheet values and fitting settings match. "
-            "Recalculates with Trama after a change. See the Selection sheet for the source of the result."
+            "Uses the saved K-means partitions while worksheet values and fitting settings match. "
+            "See the Selection sheet for the source of the result."
         )
     return selection.SELECTION, options
 

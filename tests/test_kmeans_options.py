@@ -216,6 +216,37 @@ class KmeansOptionsTests(unittest.TestCase):
         pd.testing.assert_frame_equal(centers[centers["k"] == 3].reset_index(drop=True),
                                       second["Initial centroids"].query("k == 3").reset_index(drop=True))
 
+    def test_saved_manual_range_does_not_add_a_recommendation_or_run_gap(self):
+        content = {"data": {"variables": [var("signal")]},
+                   "calc": {"algorithm": "LLOYD_FORGY", "transform": "CENTER",
+                            "distance": {"type": "EUCLIDIAN"}, "clusterMetrics": False,
+                            "clusterCount": {"min": 2, "max": 4}, "maxIterCount": 12,
+                            "randomSeed": {"type": "CUSTOM", "value": 42}}}
+        sheet, parameters, frames = source("K_MEANS_CLUSTERING", "0.0.0", content, self.frame,
+                                            {"signal": ["x"]})
+        found = restore_recipe(sheet, parameters, frames)
+        self.assertIsNotNone(found)
+        _, method, settings = found
+        self.assertEqual(settings["Criterion"], "Compare without recommendation")
+        with patch.object(advanced, "_gap_scores", side_effect=AssertionError("Unexpected simulations")):
+            result = analyse(method, self.frame, settings)
+        self.assertEqual(result.tables["Model metrics"].index.tolist(), [2, 3, 4])
+        self.assertNotIn("Suggested k", result.tables["Selection"].index)
+        self.assertNotIn("Consensus votes", result.tables)
+        self.assertNotIn("Gap", result.tables["Model metrics"].columns)
+        self.assertEqual(len(result.figure.axes[0].lines), 1)
+
+    def test_compare_without_recommendation_can_fit_one_count(self):
+        options = {"Variables": ["x"], "Criterion": option.MANUAL_COMPARISON, "Seed": 42,
+                   "Minimum k": 3, "Maximum k": 3, kmeans_reports.ASSIGNMENTS: True,
+                   option.SILHOUETTE_PLOT: True}
+        result = analyse(option.SELECTION, self.frame, options)
+        self.assertEqual(result.tables["Model metrics"].index.tolist(), [3])
+        self.assertIn("Cluster (k=3)", result.tables[kmeans_reports.ASSIGNMENTS_TABLE])
+        self.assertNotIn("Suggested k", result.tables["Selection"].index)
+        self.assertEqual(len(result.figure.axes), 1)
+        self.assertEqual(result.figure.axes[0].get_ylabel(), "Silhouette")
+
     def test_selected_gap_geometry_is_recorded_and_validated(self):
         options = {**self.options, "Criterion": "Gap", "Maximum k": 4, "Gap simulations": 5,
                    option.GAP_REFERENCE: option.GAP_PRINCIPAL_AXES}

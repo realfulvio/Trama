@@ -384,7 +384,7 @@ METHODS = {
     "K-means model selection": {"Variables": MULTIPLE, "Minimum k": 1, "Maximum k": 8,
                                 kmeans_options.SCALE: tuple(kmeans_options.SCALES), "Seed": 42,
                                 "Criterion": ("Silhouette", "Elbow", "Calinski–Harabasz", "Davies–Bouldin", "Gap",
-                                              "Consensus (17 indices)"),
+                                              "Consensus (17 indices)", kmeans_options.MANUAL_COMPARISON),
                                 "Gap simulations": 20, kmeans_options.GAP_REFERENCE: kmeans_options.GAP_GEOMETRIES,
                                 KL_SCALING: KL_CHOICES,
                                 kmeans_options.ALGORITHM: kmeans_options.ALGORITHMS,
@@ -785,7 +785,7 @@ def _cluster_selection(frame, o, *, cancel=None):
     reference = o.get(kmeans_options.GAP_REFERENCE, kmeans_options.GAP_VARIABLE_RANGES)
     criterion = {"Silhouette": "silhouette", "Elbow": "elbow", "Calinski–Harabasz": "calinski-harabasz",
                  "Davies–Bouldin": "davies-bouldin", "Gap": "gap",
-                 "Consensus (17 indices)": "consensus"}[o["Criterion"]]
+                 "Consensus (17 indices)": "consensus", kmeans_options.MANUAL_COMPARISON: "manual"}[o["Criterion"]]
     scan = kmeans_scan(frame, o["Variables"], o["Maximum k"], seed=o["Seed"], criterion=criterion,
                        column_scale=scale, min_k=o.get("Minimum k", 1), gap_replicates=o.get("Gap simulations", 20),
                        kl_scaling=o.get(KL_SCALING, DIMENSION_ADJUSTED), retain_fits=bool(reports),
@@ -793,24 +793,25 @@ def _cluster_selection(frame, o, *, cancel=None):
                        include_gap="Gap" in plots, gap_reference=reference, cancel=cancel,
                        archive_options=o if kmeans_archive.ARCHIVE in o else None,
                        **kmeans_options.fit_options(kmeans_options.SELECTION, frame, o))
-    result = _consensus_selection(scan, o) if criterion == "consensus" else _scan_result(scan, o, criterion)
+    primary = {"elbow": "WSS", "consensus": None, "manual": next(iter(plots), "WSS")}.get(criterion, o["Criterion"])
+    result = _consensus_selection(scan, o) if criterion == "consensus" else _scan_result(scan, o, criterion, primary)
     plot_data = kmeans_reports.ModelPlotData(scan.metrics)
     result.table_contexts.update(dict.fromkeys(
         ("Selection", "Cluster metrics" if criterion == "consensus" else "Model metrics"), plot_data))
     if kmeans_archive.ARCHIVE in o:
         if scan.restored:
-            origin = "Saved partitions and Gap statistics" if "Gap" in scan.metrics else "Saved partitions"
+            origin = "Saved partitions and Gap statistics" if scan.restored_gap else "Saved partitions"
         else:
             origin = "Recalculated in Trama"
         result.tables["Selection"].loc["Result source", "Value"] = origin
-    if reference == kmeans_options.GAP_PRINCIPAL_AXES and "Gap" in scan.metrics and not scan.restored:
+    if "Gap" in scan.metrics and not scan.restored_gap and (
+            reference == kmeans_options.GAP_PRINCIPAL_AXES or scan.restored):
         result.tables["Selection"].loc[kmeans_options.GAP_REFERENCE, "Value"] = reference
         result.tables["Selection"].loc["Gap simulations", "Value"] = o.get("Gap simulations", 20)
     if reports:
         result.tables.update(kmeans_reports.result_tables(scan.report_fits, frame, scan.fitting_data, reports,
                                                           metrics=scan.metrics, column_scale=scale,
                                                           restored=scan.restored))
-    primary = {"elbow": "WSS", "consensus": None}.get(criterion, o["Criterion"])
     extra = [metric for metric in plots if metric != primary]
     if extra:
         _add_kmeans_plots(result.figure, scan.metrics, extra)
@@ -831,19 +832,21 @@ def _add_kmeans_plots(figure, metrics, extra):
         kmeans_reports.draw_metric(axes, metrics, metric)
 
 
-def _scan_result(scan, o, criterion):
-    metric = {"elbow": "WSS", "gap": "Gap"}.get(criterion, o["Criterion"])
-    figure, axes = _plot("K-means model selection", "Number of clusters", metric)
+def _scan_result(scan, o, criterion, metric):
+    figure, axes = _plot("K-means model comparison" if criterion == "manual" else "K-means model selection",
+                        "Number of clusters", metric)
     axes.xaxis.get_major_locator().set_params(integer=True, min_n_ticks=1)
-    if criterion == "gap":
+    if metric == "Gap":
         axes.errorbar(scan.metrics.index, scan.metrics[metric], yerr=scan.metrics["Gap SE"], fmt="o-", label=metric)
     else:
         axes.plot(scan.metrics.index, scan.metrics[metric], "o-", label=metric)
     if scan.recommended_k is not None:
         axes.axvline(scan.recommended_k, color="#bb5b3a", linestyle="--", label=f"Suggested k = {scan.recommended_k}")
         axes.legend()
-    tables = {"Model metrics": scan.metrics,
-              "Selection": _report({"Criterion": o["Criterion"], "Suggested k": scan.recommended_k})}
+    report = {"Criterion": o["Criterion"]}
+    if criterion != "manual":
+        report["Suggested k"] = scan.recommended_k
+    tables = {"Model metrics": scan.metrics, "Selection": _report(report)}
     _record_kmeans_algorithm(tables["Selection"], o)
     if scan.fit is not None:
         tables["Assignments"] = scan.fit.data.assign(Cluster=scan.fit.labels)

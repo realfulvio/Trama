@@ -7,6 +7,7 @@ from .stats import complete
 CLUSTERING = "K-means clustering"
 SELECTION = "K-means model selection"
 METHODS = (CLUSTERING, SELECTION)
+MANUAL_COMPARISON = "Compare without recommendation"
 SCALE = "Column scaling"
 STANDARDIZED, CENTERED, UNSCALED = "Standardized", "Centered", "Unscaled"
 SCALES = {STANDARDIZED: "standardize", CENTERED: "center", UNSCALED: "none"}

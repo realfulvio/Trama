@@ -40,6 +40,7 @@ from analisi.deming import PAIRED as DEMING_PAIRED
 from analisi.deming import check_dialog as check_deming, format_error as deming_error, prune_paired as prune_deming
 from analisi.passing_bablok import METHOD as PASSING_BABLOK
 from analisi.passing_bablok import check_dialog as check_passing, format_error as passing_error
+from analisi.cluster_consensus import KL_SCALING
 from analisi.field_error import FieldError
 from analisi.parameter_intervals import REPORT_LOG_IC50, has_ic50
 from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
@@ -1064,6 +1065,9 @@ class AnalysisDialog(QDialog):
             algorithm = self.controls[kmeans_options.ALGORITHM][1]
             algorithm.currentIndexChanged.connect(self._sync_kmeans_options)
             self.controls[kmeans_options.SCALE][1].currentIndexChanged.connect(self._sync_kmeans_options)
+            if self.method == kmeans_options.SELECTION:
+                self.controls["Criterion"][1].currentIndexChanged.connect(self._sync_kmeans_options)
+                self.controls[kmeans_options.GAP_PLOT][1].toggled.connect(self._sync_kmeans_options)
             self._sync_kmeans_options()
         self.stability = stability_options.attach(self)
         self.repeated = repeated_agreement.attach(self)
@@ -1189,6 +1193,12 @@ class AnalysisDialog(QDialog):
         fields[kmeans_reports.SCALED] = scale != kmeans_options.UNSCALED
         if self.method == kmeans_options.CLUSTERING:
             fields[kmeans_options.INITIAL_ROWS] = algorithm in kmeans_options.ITERATION_FIELDS
+        else:
+            manual = self.controls["Criterion"][1].currentData() == kmeans_options.MANUAL_COMPARISON
+            gap = self.controls[kmeans_options.GAP_PLOT][1].isChecked()
+            fields.update(dict.fromkeys(("Gap simulations", kmeans_options.GAP_REFERENCE, kmeans_reports.GAP),
+                                        not manual or gap))
+            fields[KL_SCALING] = not manual
         self._set_field_visibility(fields)
 
     def _configure_curve_fields(self, form):
@@ -1512,6 +1522,11 @@ class AnalysisDialog(QDialog):
                 elif kind is None and not value:
                     raise FieldError(name, qt("qt.choose_column", name=field_label(name)))
                 options[name] = value
+        if self.method == kmeans_options.SELECTION:
+            saved = self._saved()
+            for name in ("Gap simulations", kmeans_options.GAP_REFERENCE, kmeans_reports.GAP, KL_SCALING):
+                if name in self.hidden and name in saved:
+                    options[name] = saved[name]
         if self.method == ellipse_groups.METHOD:
             saved = self._saved()
             for name in self.hidden:

@@ -14,7 +14,7 @@ from .stats import Clusters, _cluster_data
 ARCHIVE = "Imported K-means partitions"
 
 
-def _signature(frame, options, data):
+def _signature(frame, options, data, *, include_gap=True):
     columns = options["Variables"]
     values = data.to_numpy(dtype="<f8", copy=True)
     if len(data) != len(frame) or not 2 <= len(data) <= 3000 or not np.isfinite(values).all():
@@ -23,9 +23,10 @@ def _signature(frame, options, data):
     # vote shown in the selection sheet.
     values[values == 0] = 0.0
     fit = selection.fit_options(selection.SELECTION, frame, options)
-    settings = (columns, values.shape, selection.scale(options), options.get("Minimum k", 1),
-                options["Maximum k"], options["Seed"], options.get("Gap simulations", 20),
-                options.get(selection.GAP_REFERENCE, selection.GAP_VARIABLE_RANGES), sorted(fit.items()))
+    common = (columns, values.shape, selection.scale(options), options.get("Minimum k", 1),
+              options["Maximum k"], options["Seed"])
+    gap = (options.get("Gap simulations", 20), options.get(selection.GAP_REFERENCE, selection.GAP_VARIABLE_RANGES))
+    settings = (*common, *(gap if include_gap else ()), sorted(fit.items()))
     digest = sha256(json.dumps(settings, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     digest.update(values.tobytes(order="C"))
     return digest.hexdigest()
@@ -64,8 +65,11 @@ def _fit(data, values, count, groups, repeated):
 
 
 def _consistent(fit, saved_wss, gap, se, observed, expected):
-    return (all(_number(item) for item in (saved_wss, gap, se, observed, expected)) and saved_wss > 0 and se >= 0
-            and math.isclose(fit.inertia, saved_wss, rel_tol=1e-10)
+    if not (_number(saved_wss) and saved_wss >= 0 and math.isclose(fit.inertia, saved_wss, rel_tol=1e-10)):
+        return False
+    if all(value is None for value in (gap, se, observed, expected)):
+        return True
+    return (all(_number(item) for item in (gap, se, observed, expected)) and saved_wss > 0 and se >= 0
             and math.isclose(math.log(saved_wss), observed, rel_tol=1e-10, abs_tol=1e-10)
             and math.isclose(expected - observed, gap, rel_tol=1e-10, abs_tol=1e-10))
 
@@ -89,9 +93,13 @@ def _archived_row(model, data, values, count, repeated):
     if found is None:
         return None
     fit, distances = found
-    gap = model["gap"]
-    values_to_keep = [model.get("wcss"), gap.get("statistic"), gap.get("sd"),
-                      gap.get("logWObserved"), gap.get("logWExpected")]
+    gap = model.get("gap", {})
+    if not isinstance(gap, dict):
+        return None
+    gap_values = [gap.get(key) for key in ("statistic", "sd", "logWObserved", "logWExpected")]
+    if all(value in (None, "undefined") for value in gap_values):
+        gap_values = [None] * 4
+    values_to_keep = [model.get("wcss"), *gap_values]
     if (not _consistent(fit, *values_to_keep)
             or not np.allclose(distances, saved_distances, rtol=1e-10, atol=1e-12)):
         return None
@@ -124,7 +132,10 @@ def restore(frame, options, results):
         repeated = _identical_rows(data)
         rows = [_archived_row(models[str(count)], data, values, count, repeated)
                 for count in range(low, high + 1)]
-        return {"source": source, "models": rows} if all(row is not None for row in rows) else None
+        if any(row is None for row in rows):
+            return None
+        return {"source": source, "fit_source": _signature(frame, options, data, include_gap=False),
+                "models": rows}
     except (AttributeError, KeyError, OverflowError, TypeError, ValueError):
         return None
 
@@ -138,7 +149,9 @@ def matching(frame, options, data, values, candidates, retain_initial):
     if not isinstance(models, list) or len(models) != len(candidates):
         return None
     source = _signature(frame, options, data)
-    if source is None or source != saved.get("source"):
+    full_match = source == saved.get("source")
+    if source is None or (not full_match and ("fit_source" not in saved
+                          or _signature(frame, options, data, include_gap=False) != saved["fit_source"])):
         return None
     repeated = _identical_rows(data)
     fits, gaps = {}, {}
@@ -154,5 +167,6 @@ def matching(frame, options, data, values, candidates, retain_initial):
             return None
         fit.iterations = _iterations(model.get("iterations"))
         fits[count] = fit
-        gaps[count] = metrics[1:3]
+        if full_match and metrics[1] is not None:
+            gaps[count] = metrics[1:3]
     return fits, gaps

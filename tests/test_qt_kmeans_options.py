@@ -55,6 +55,24 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.assertTrue(macqueen.isHidden())
         self.assertNotIn(km.MACQUEEN_ITERATIONS, dialog.options())
 
+    def test_manual_scan_keeps_the_range_and_shows_gap_settings_only_when_used(self):
+        dialog = self.dialog(km.SELECTION, {"Criterion": "Compare without recommendation",
+                                            "Minimum k": 2, "Maximum k": 4, "Gap simulations": 17,
+                                            km.GAP_REFERENCE: km.GAP_PRINCIPAL_AXES})
+        criterion = dialog.controls["Criterion"][1]
+        self.assertEqual(criterion.currentText(), "Confronta senza raccomandazione")
+        self.assertIn("Gap simulations", dialog.hidden)
+        self.assertIn(km.GAP_REFERENCE, dialog.hidden)
+        self.assertIn("Krzanowski–Lai scaling", dialog.hidden)
+        self.assertEqual(dialog.options()["Gap simulations"], 17)
+        self.assertEqual(dialog.options()[km.GAP_REFERENCE], km.GAP_PRINCIPAL_AXES)
+        dialog.controls[km.GAP_PLOT][1].setChecked(True)
+        self.assertNotIn("Gap simulations", dialog.hidden)
+        self.assertNotIn(km.GAP_REFERENCE, dialog.hidden)
+        options = dialog.options()
+        self.assertEqual(options["Criterion"], "Compare without recommendation")
+        self.assertEqual([options["Minimum k"], options["Maximum k"]], [2, 4])
+
     def test_saved_initialization_is_visible_and_saves_the_canonical_value(self):
         dialog = self.dialog(km.SELECTION, {km.ALGORITHM: km.HARTIGAN,
                                           km.INITIALIZATION: km.KMEANS_PLUS_PLUS})

@@ -16,6 +16,8 @@ Nella selezione del numero di gruppi l'algoritmo e il limite scelti valgono anch
 
 **Geometria del riferimento Gap** definisce la regione da cui si estraggono i campioni uniformi, dopo la scalatura scelta. **Intervalli delle variabili** usa i limiti delle colonne ed è la scelta predefinita per le nuove analisi e i progetti Trama che non specificano una geometria. **Intervalli delle componenti principali** usa i limiti lungo le direzioni principali della nuvola di punti. Le ricette esterne compatibili di selezione K-means adottano questa geometria con 100 simulazioni quando rientrano nel limite di calcolo. Per i progetti più grandi, la ricetta usa il massimo numero consentito, a partire da 20, e lo indica nel risultato. La geometria cambia il riferimento Gap e il suo errore standard. Le osservazioni e i fit dei dati reali restano gli stessi. [Tibshirani, Walther e Hastie](https://doi.org/10.1111/1467-9868.00293).
 
+In **Selezione del modello k-means**, scegli **Confronta senza raccomandazione** per confrontare i modelli da k minimo a k massimo senza voti né numero suggerito. Imposta i due estremi allo stesso valore per calcolare un solo k. Puoi attivare i grafici WSS, silhouette e Gap. Con il confronto manuale, i controlli Gap compaiono quando attivi il relativo grafico.
+
 ## Report da un fit o da una ricerca di k
 
 Apri la scheda **Risultati** per scegliere le tabelle aggiuntive. La ricerca di k riusa tutti i fit già calcolati. **Assegnazioni per ogni k** affianca una colonna di gruppo per ogni modello ai dati di origine, con celle vuote per le righe incomplete. **Dettagli dei gruppi** riporta centro, numerosità e somma dei quadrati interna per variabile. **Distanze dal centro assegnato** misura la distanza euclidea sulla scala del fit. La somma dei quadrati di queste distanze coincide con la WSS. La tabella delle osservazioni standardizzate è disponibile con la standardizzazione attiva.
@@ -29,6 +31,8 @@ Apri la scheda **Risultati** per scegliere le tabelle aggiuntive. La ricerca di 
 ## Selezione del modello importata
 
 Per i modelli salvati che corrispondono ai dati del foglio, Trama usa le assegnazioni verificate e le statistiche Gap del progetto per creare tabelle e figure native. All’apertura controlla che ogni riga appartenga a un gruppo e che distanze e somme dei quadrati corrispondano ai dati sulla scala di calcolo. Il campo **Result source** in **Selection** indica la provenienza. Per esempio, Wine conserva tutte le otto partizioni, le statistiche Gap e la raccomandazione di tre gruppi. [Selezione del modello Wine su Windows](media/kmeans-algorithms/windows-wine-selection.png)
+
+Nei progetti compatibili, la scelta di confrontare i k senza raccomandazione resta selezionata. Le partizioni salvate verificate restano disponibili anche quando mancano le statistiche Gap. Se attivi il grafico Gap o cambi il riferimento, Trama simula solo il riferimento necessario e continua a usare le stesse partizioni.
 
 Quando modifichi un valore selezionato, escludi una riga, cambi l’ordine dei dati o modifichi un’impostazione del fit, Trama ricalcola i risultati a partire dal foglio corrente. Annulla ripristina la partizione salvata quando riporta il foglio e le impostazioni alle condizioni originali. Il salvataggio in formato ALAB conserva la possibilità di riusare i risultati verificati. Le viste archiviate, dove presenti, restano consultabili.
 

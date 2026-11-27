@@ -38,6 +38,7 @@ class ClusterScan:
     report_fits: dict[int, Clusters] | None = None
     fitting_data: pd.DataFrame | None = None
     restored: bool = False
+    restored_gap: bool = False
 
 
 def _cluster_scores(values, distances, fit):
@@ -149,6 +150,8 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
 
 
 def _recommend_clusters(metrics, criterion):
+    if criterion == "manual":
+        return None
     if criterion == "gap":
         gap = metrics["Gap"]
         within_one_se = gap >= gap.shift(-1) - metrics["Gap SE"].shift(-1)
@@ -216,7 +219,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     Its metrics hold WSS, the 17 indices and Gap SE.
     """
     _check_scan_cancel(cancel)
-    if criterion not in {*_CLUSTER_METRICS, "elbow", "gap", "consensus"}:
+    if criterion not in {*_CLUSTER_METRICS, "elbow", "gap", "consensus", "manual"}:
         raise ValueError("Unknown cluster recommendation criterion.")
     if criterion == "consensus" and kl_scaling not in consensus.KL_CHOICES:
         raise FieldError(consensus.KL_SCALING, "Choose a supported Krzanowski–Lai scaling.")
@@ -270,9 +273,12 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
             partitions[count] = consensus.partition_indices(values, fit.labels.to_numpy(), pairs,
                                                             silhouette_value=scores[0])
     metrics = pd.DataFrame(rows, columns=["k", "WSS", *_CLUSTER_METRICS.values()]).set_index("k")
+    restored_gap = False
     if simulate_gap:
-        if archive is not None:
+        eligible = {count for count, fit in fits.items() if count < n and fit.inertia > 0}
+        if archive is not None and archive[1] and eligible <= archive[1].keys():
             metrics[["Gap", "Gap SE"]] = pd.DataFrame.from_dict(archive[1], orient="index")
+            restored_gap = True
         else:
             _gap_scores(metrics, values, columns, seed, gap_replicates,
                         allow_failed_references=criterion != "gap", fit_options=fit_options,
@@ -284,6 +290,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
         recommended = _recommend_clusters(metrics, criterion)
         outcome = ClusterScan(metrics, recommended, fits.get(recommended))
     outcome.restored = archive is not None
+    outcome.restored_gap = restored_gap
     if retain_fits:
         outcome.report_fits = fits
         outcome.fitting_data = pd.DataFrame(values, index=data.index, columns=columns)

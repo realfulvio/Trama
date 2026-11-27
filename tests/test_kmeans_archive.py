@@ -60,6 +60,42 @@ class KMeansArchiveTests(unittest.TestCase):
         self.assertNotIn("Gap simulations", result.tables["Selection"].index)
         self.assertEqual(result.tables["Cluster metrics"].loc[2, "Gap"], 1.25)
 
+    def test_existing_archive_without_a_separate_fit_signature_still_opens(self):
+        options = self.options_with_archive()
+        options[ARCHIVE].pop("fit_source")
+        with patch.object(advanced, "_scan_fit", side_effect=AssertionError("Unexpected live fit")):
+            result = analyse(SELECTION, self.frame, options)
+        self.assertEqual(result.tables["Selection"].loc["Result source", "Value"],
+                         "Saved partitions and Gap statistics")
+
+    def test_manual_partitions_without_saved_gap_remain_available_when_plot_changes(self):
+        options = {**self.options, "Criterion": "Compare without recommendation"}
+        for model in self.results["content"]["models"].values():
+            model.pop("gap")
+        saved = restore(self.frame, options, self.results)
+        self.assertIsNotNone(saved)
+        options[ARCHIVE] = saved
+        with patch.object(advanced, "_scan_fit", side_effect=AssertionError("Unexpected observed refit")):
+            original = analyse(SELECTION, self.frame, options)
+            with_gap = analyse(SELECTION, self.frame, {**options, "Show Gap plot": True, "Gap simulations": 6})
+        data = original.tables[ASSIGNMENTS_TABLE]
+        np.testing.assert_array_equal(data["Cluster (k=2)"], [2, 2, 1, 1])
+        pd.testing.assert_frame_equal(data, with_gap.tables[ASSIGNMENTS_TABLE])
+        self.assertEqual(original.tables["Selection"].loc["Result source", "Value"], "Saved partitions")
+        self.assertEqual(with_gap.tables["Selection"].loc["Result source", "Value"], "Saved partitions")
+        self.assertEqual(with_gap.tables["Selection"].loc["Gap simulations", "Value"], 6)
+        self.assertTrue(with_gap.tables["Model metrics"]["Gap"].notna().all())
+
+    def test_saved_gap_stays_optional_without_invalidating_partitions(self):
+        options = self.options_with_archive()
+        settings = {**options, "Criterion": "Compare without recommendation", "Show Gap plot": True}
+        with patch.object(advanced, "_scan_fit", side_effect=AssertionError("Unexpected observed refit")), \
+                patch.object(advanced, "_gap_scores", side_effect=AssertionError("Unexpected simulations")):
+            result = analyse(SELECTION, self.frame, settings)
+        self.assertEqual(result.tables["Selection"].loc["Result source", "Value"],
+                         "Saved partitions and Gap statistics")
+        self.assertEqual(result.tables["Model metrics"].loc[2, "Gap"], 1.25)
+
     def test_iteration_report_reuses_recorded_counts_when_available(self):
         models = self.results["content"]["models"]
         models["1"]["iterationCount"] = 0
