@@ -11,6 +11,11 @@ MANUAL_COMPARISON = "Compare without recommendation"
 SCALE = "Column scaling"
 STANDARDIZED, CENTERED, UNSCALED = "Standardized", "Centered", "Unscaled"
 SCALES = {STANDARDIZED: "standardize", CENTERED: "center", UNSCALED: "none"}
+DISTANCE = "K-means distance"
+EUCLIDEAN, MANHATTAN = "Euclidean", "Manhattan"
+DISTANCES = {EUCLIDEAN: "euclidean", MANHATTAN: "cityblock"}
+DISTANCE_HELP = ("The distance is used for reported distances and silhouette. "
+                 "Hartigan–Wong still minimizes squared Euclidean distances.")
 ALGORITHM = "K-means algorithm"
 LLOYD, HARTIGAN, MACQUEEN, FORGY_LLOYD = ALGORITHMS = ("Lloyd", "Hartigan–Wong", "MacQueen", "Forgy–Lloyd")
 MAX_ITERATIONS = "Hartigan–Wong iteration limit"
@@ -37,6 +42,13 @@ def scale(options):
     return SCALES[choice]
 
 
+def distance(options):
+    choice = options.get(DISTANCE, EUCLIDEAN)
+    if not isinstance(choice, str) or choice not in DISTANCES:
+        raise FieldError(DISTANCE, "Choose a supported K-means distance.")
+    return DISTANCES[choice]
+
+
 def saved_scaling(options):
     if not options or SCALE in options:
         return options
@@ -58,8 +70,10 @@ def fit_options(method, frame, options):
     algorithm = options.get(ALGORITHM, LLOYD)
     if algorithm not in ALGORITHMS:
         raise FieldError(ALGORITHM, "Choose a K-means algorithm.")
+    metric = distance(options)
+    values = {"distance": metric} if metric != "euclidean" else {}
     if algorithm == LLOYD:
-        return {}
+        return values
 
     iteration_field = ITERATION_FIELDS[algorithm]
     iterations = options.get(iteration_field, DEFAULT_ITERATIONS)
@@ -70,7 +84,7 @@ def fit_options(method, frame, options):
             iterations = None
     if isinstance(iterations, bool) or not isinstance(iterations, Integral) or not 1 <= iterations <= 1000:
         raise FieldError(iteration_field, "Enter a whole number from 1 to 1000.")
-    values = {"algorithm": ENGINE_ALGORITHMS[algorithm], "max_iterations": iterations}
+    values.update(algorithm=ENGINE_ALGORITHMS[algorithm], max_iterations=iterations)
     if algorithm == HARTIGAN:
         initialization = options.get(INITIALIZATION, BEST_OF_TEN)
         if not isinstance(initialization, str) or initialization not in INITIALIZATIONS:

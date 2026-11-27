@@ -1062,6 +1062,7 @@ class AnalysisDialog(QDialog):
             model.currentIndexChanged.connect(show_log_ic50)
             show_log_ic50()
         if self.method in kmeans_options.METHODS:
+            self.controls[kmeans_options.DISTANCE][1].setToolTip(ui(kmeans_options.DISTANCE_HELP))
             algorithm = self.controls[kmeans_options.ALGORITHM][1]
             algorithm.currentIndexChanged.connect(self._sync_kmeans_options)
             self.controls[kmeans_options.SCALE][1].currentIndexChanged.connect(self._sync_kmeans_options)

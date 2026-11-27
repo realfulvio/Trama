@@ -9,8 +9,8 @@ import pandas as pd
 
 from analisi import advanced
 from analisi.kmeans_archive import ARCHIVE, restore
-from analisi.kmeans_options import ALGORITHM, HARTIGAN, INITIALIZATION, KMEANS_PLUS_PLUS, SELECTION
-from analisi.kmeans_reports import ASSIGNMENTS, ASSIGNMENTS_TABLE
+from analisi.kmeans_options import ALGORITHM, DISTANCE, HARTIGAN, INITIALIZATION, KMEANS_PLUS_PLUS, MANHATTAN, SELECTION
+from analisi.kmeans_reports import ASSIGNMENTS, ASSIGNMENTS_TABLE, DISTANCES
 from analisi.workbench import analyse
 
 
@@ -59,6 +59,28 @@ class KMeansArchiveTests(unittest.TestCase):
                          "Saved partitions and Gap statistics")
         self.assertNotIn("Gap simulations", result.tables["Selection"].index)
         self.assertEqual(result.tables["Cluster metrics"].loc[2, "Gap"], 1.25)
+
+    def test_manhattan_archive_checks_distances_separately_from_wss(self):
+        frame = self.frame.assign(Height=[0., 4., 14., 20.])
+        options = {**self.options, "Variables": ["Value", "Height"], "Criterion": "Compare without recommendation",
+                   DISTANCE: MANHATTAN, DISTANCES: True}
+        results = deepcopy(self.results)
+        results["content"]["dataSummary"]["variablesCount"] = 2
+        for model in results["content"]["models"].values():
+            model.pop("gap")
+            model["wcss"] *= 5
+            for group in model["clusters"]:
+                for observation in group["points"]:
+                    observation["distance"] *= 3
+        archive = restore(frame, options, results)
+        self.assertIsNotNone(archive)
+        with patch.object(advanced, "_scan_fit", side_effect=AssertionError("Unexpected live fit")):
+            tables = analyse(SELECTION, frame, {**options, ARCHIVE: archive}).tables
+        np.testing.assert_allclose(tables["Assigned distances"]["Distance (k=2)"], [3., 3., 4.5, 4.5])
+        self.assertAlmostEqual(tables["Model metrics"].at[2, "WSS"], 32.5)
+        self.assertEqual(tables["Selection"].at["Result source", "Value"], "Saved partitions")
+        results["content"]["models"]["2"]["wcss"] *= 9 / 5
+        self.assertIsNone(restore(frame, options, results))
 
     def test_existing_archive_without_a_separate_fit_signature_still_opens(self):
         options = self.options_with_archive()

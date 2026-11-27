@@ -89,10 +89,11 @@ def _check_values(values):
 class PairDistances:
     """Condensed distances between all observations, sorted once for every k."""
 
-    def __init__(self, values):
+    def __init__(self, values, metric="euclidean"):
         values = _check_values(values)
         self.n = len(values)
-        self.distances = pdist(values)
+        self.metric = metric
+        self.distances = pdist(values, metric)
         self.count = len(self.distances)
         index_type = np.int32 if self.n < 2**31 else np.int64
         rows, columns = np.triu_indices(self.n, 1)
@@ -172,7 +173,7 @@ def partition_indices(values, labels, pairs=None, *, silhouette_value=None):
     davies = np.nan
     if k > 1:
         radii = np.sqrt(np.bincount(labels, weights=residual_ss, minlength=k) / sizes)
-        separation = cdist(centers, centers)
+        separation = cdist(centers, centers, pairs.metric)
         off_diagonal = ~np.eye(k, dtype=bool)
         if (separation[off_diagonal] > 0).all():
             ratios = (radii[:, None] + radii) / np.where(off_diagonal, separation, np.inf)

@@ -41,7 +41,7 @@ class ClusterScan:
     restored_gap: bool = False
 
 
-def _cluster_scores(values, distances, fit):
+def _cluster_scores(values, distances, fit, metric="euclidean"):
     labels = fit.labels.to_numpy() - 1
     centers = fit.centers.to_numpy()
     count = len(centers)
@@ -62,9 +62,10 @@ def _cluster_scores(values, distances, fit):
     between_ss = float(sizes @ np.sum((centers - grand_mean)**2, axis=1))
     with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
         calinski = np.divide(between_ss, fit.inertia) * (len(values) - count) / (count - 1)
-    radii = np.linalg.norm(values - centers[labels], axis=1)
+    residuals = values - centers[labels]
+    radii = (np.abs(residuals).sum(axis=1) if metric == "cityblock" else np.linalg.norm(residuals, axis=1))
     scatter = np.bincount(labels, weights=radii, minlength=count) / sizes
-    separation = cdist(centers, centers)
+    separation = cdist(centers, centers, metric)
     np.fill_diagonal(separation, np.inf)
     ratios = np.divide(scatter[:, None] + scatter, separation,
                        out=np.full_like(separation, np.inf), where=separation > 0)
@@ -108,15 +109,19 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
     eligible = metrics.index[(metrics.index < len(values)) & (metrics["WSS"] > 0)]
     if eligible.empty:
         return
+    basis = None
     if reference_geometry == GAP_PRINCIPAL_AXES:
-        # Distances are Euclidean. Fit the simulated points directly in the
-        # orthogonal coordinates where they were drawn.
-        centered = values - values.mean(axis=0)
+        center = values.mean(axis=0)
+        centered = values - center
         left, singular, right = np.linalg.svd(centered, full_matrices=False)
         pivots = np.argmax(np.abs(right), axis=1)
         signs = np.where(right[np.arange(len(right)), pivots] < 0, -1, 1)
         values = left * (singular * signs)
-        columns = list(columns)[:values.shape[1]]
+        if fit_options.get("distance") == "cityblock" and fit_options["algorithm"] != "hartigan-wong":
+            # Manhattan distance depends on the coordinate axes.
+            basis = signs[:, None] * right
+        else:
+            columns = list(columns)[:values.shape[1]]
     low, high = values.min(axis=0), values.max(axis=0)
     rng = np.random.default_rng(seed)
     reference_wss = np.full((replicates, len(eligible)), np.nan)
@@ -125,8 +130,12 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
     # several processes. Every fit uses its own generator from ``seed``, so the WSS values do not depend on
     # the number of processes. A reference fit that fails is skipped in the later replicates, as before.
     counts = tuple(eligible)
-    jobs = [(rng.uniform(low, high, size=values.shape), columns, counts, seed, fit_options)
-            for _ in range(replicates)]
+    jobs = []
+    for _ in range(replicates):
+        reference = rng.uniform(low, high, size=values.shape)
+        if basis is not None:
+            reference = reference @ basis + center
+        jobs.append((reference, columns, counts, seed, fit_options))
     for replica, found in enumerate(run_tasks(_reference_inertias, jobs, cancel=cancel, with_cancel=True)):
         for index, inertia in enumerate(found):
             if index in failed:
@@ -197,7 +206,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
                 *, min_k=1, gap_replicates=20, kl_scaling=consensus.DIMENSION_ADJUSTED,
                 algorithm="lloyd", max_iterations=10, retain_fits=False, retain_initial=False,
                 include_gap=False, column_scale=None, gap_reference=GAP_VARIABLE_RANGES, cancel=None,
-                kmeans_plus_plus=False, archive_options=None):
+                kmeans_plus_plus=False, archive_options=None, distance="euclidean"):
     """Compare fits from min_k through max_k, capped at the distinct row count.
 
     The silhouette, Calinski–Harabasz and Davies–Bouldin scores require
@@ -219,6 +228,8 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     Its metrics hold WSS, the 17 indices and Gap SE.
     """
     _check_scan_cancel(cancel)
+    if distance not in ("euclidean", "cityblock"):
+        raise ValueError("Choose a supported K-means distance.")
     if criterion not in {*_CLUSTER_METRICS, "elbow", "gap", "consensus", "manual"}:
         raise ValueError("Unknown cluster recommendation criterion.")
     if criterion == "consensus" and kl_scaling not in consensus.KL_CHOICES:
@@ -244,11 +255,13 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     simulate_gap = include_gap or criterion in {"gap", "consensus"}
     _check_scan_budget(n, dimensions, candidates, score_distances or score_consensus,
                        simulate_gap=simulate_gap, gap_replicates=gap_replicates)
-    pairs = consensus.PairDistances(values) if score_consensus else None
-    distances = squareform(pairs.distances if pairs is not None else pdist(values)) if score_distances else None
+    pairs = consensus.PairDistances(values, distance) if score_consensus else None
+    distances = squareform(pairs.distances if pairs is not None else pdist(values, distance)) if score_distances else None
     rows, fits, partitions = [], {}, {}
     archive = kmeans_archive.matching(frame, archive_options, data, values, candidates, retain_initial) if archive_options else None
     fit_options = {"algorithm": algorithm, "max_iterations": max_iterations}
+    if distance != "euclidean":
+        fit_options["distance"] = distance
     if kmeans_plus_plus:
         fit_options["kmeans_plus_plus"] = True
     # The fits are independent (each one seeds its own generator); scores follow in k order, as before.
@@ -264,7 +277,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
         if error is not None:
             raise error
         fits[count] = fit
-        scores = _cluster_scores(values, distances, fit) if 1 < count < n else (np.nan,) * 3
+        scores = _cluster_scores(values, distances, fit, distance) if 1 < count < n else (np.nan,) * 3
         # The archived one-cluster report uses zero; this convention cannot vote for k=1.
         if archive is not None and count == 1:
             scores = (0.0, np.nan, np.nan)

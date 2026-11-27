@@ -383,6 +383,7 @@ METHODS = {
                               OTHER_STATUS: STATUS_POLICIES, **SURVIVAL_GRAPH_OPTIONS},
     "K-means model selection": {"Variables": MULTIPLE, "Minimum k": 1, "Maximum k": 8,
                                 kmeans_options.SCALE: tuple(kmeans_options.SCALES), "Seed": 42,
+                                kmeans_options.DISTANCE: tuple(kmeans_options.DISTANCES),
                                 "Criterion": ("Silhouette", "Elbow", "Calinski–Harabasz", "Davies–Bouldin", "Gap",
                                               "Consensus (17 indices)", kmeans_options.MANUAL_COMPARISON),
                                 "Gap simulations": 20, kmeans_options.GAP_REFERENCE: kmeans_options.GAP_GEOMETRIES,
@@ -395,6 +396,7 @@ METHODS = {
                                 **dict.fromkeys((*kmeans_reports.SCAN, *kmeans_options.PLOTS), False)},
     "K-means clustering": {"Variables": MULTIPLE, "Clusters": 2,
                            kmeans_options.SCALE: tuple(kmeans_options.SCALES), "Seed": 42,
+                           kmeans_options.DISTANCE: tuple(kmeans_options.DISTANCES),
                            kmeans_options.ALGORITHM: kmeans_options.ALGORITHMS,
                            kmeans_options.INITIALIZATION: kmeans_options.INITIALIZATIONS,
                            kmeans_options.MAX_ITERATIONS: kmeans_options.DEFAULT_ITERATIONS,
@@ -732,11 +734,14 @@ def _kmeans(frame, o):
         k = len(fit.centers)
         _, values = engine._cluster_data(fit.data, variables, k, scale)
         fitting_data = pd.DataFrame(values, index=fit.data.index, columns=variables)
-        tables.update(kmeans_reports.result_tables({k: fit}, frame, fitting_data, reports, column_scale=scale))
+        tables.update(kmeans_reports.result_tables({k: fit}, frame, fitting_data, reports, column_scale=scale,
+                                                  distance=kmeans_options.distance(o)))
     return Result(tables, figure)
 
 
 def _record_kmeans_algorithm(report, options, *, explicit_start=False):
+    if options.get(kmeans_options.DISTANCE, kmeans_options.EUCLIDEAN) != kmeans_options.EUCLIDEAN:
+        report.loc[kmeans_options.DISTANCE, "Value"] = options[kmeans_options.DISTANCE]
     algorithm = options.get(kmeans_options.ALGORITHM)
     field = kmeans_options.ITERATION_FIELDS.get(algorithm)
     if field:
@@ -811,7 +816,8 @@ def _cluster_selection(frame, o, *, cancel=None):
     if reports:
         result.tables.update(kmeans_reports.result_tables(scan.report_fits, frame, scan.fitting_data, reports,
                                                           metrics=scan.metrics, column_scale=scale,
-                                                          restored=scan.restored))
+                                                          restored=scan.restored,
+                                                          distance=kmeans_options.distance(o)))
     extra = [metric for metric in plots if metric != primary]
     if extra:
         _add_kmeans_plots(result.figure, scan.metrics, extra)

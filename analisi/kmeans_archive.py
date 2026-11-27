@@ -47,7 +47,7 @@ def _identical_rows(data):
     return ordered[:-1][repeated], ordered[1:][repeated]
 
 
-def _fit(data, values, count, groups, repeated):
+def _fit(data, values, count, groups, repeated, distance="euclidean"):
     if not isinstance(groups, list) or len(groups) != len(data):
         return None
     if any(type(group) is not int or not 1 <= group <= count for group in groups):
@@ -57,10 +57,13 @@ def _fit(data, values, count, groups, repeated):
     if len(set(groups)) != count or np.any(labels[repeated[0]] != labels[repeated[1]]):
         return None
     centers = np.vstack([values[labels == group].mean(axis=0) for group in range(1, count + 1)])
-    distances = np.linalg.norm(values - centers[labels - 1], axis=1)
+    residuals = values - centers[labels - 1]
+    distances = np.linalg.norm(residuals, axis=1)
     fit = Clusters(data, pd.Series(labels, index=data.index),
                    centers=pd.DataFrame(centers, columns=data.columns),
                    inertia=float(distances @ distances))
+    if distance == "cityblock":
+        distances = np.abs(residuals).sum(axis=1)
     return fit, distances
 
 
@@ -74,7 +77,7 @@ def _consistent(fit, saved_wss, gap, se, observed, expected):
             and math.isclose(expected - observed, gap, rel_tol=1e-10, abs_tol=1e-10))
 
 
-def _archived_row(model, data, values, count, repeated):
+def _archived_row(model, data, values, count, repeated, distance):
     clusters = model.get("clusters")
     if model.get("status") != "VALID" or not isinstance(clusters, list) or len(clusters) != count:
         return None
@@ -84,12 +87,12 @@ def _archived_row(model, data, values, count, repeated):
         if not isinstance(points, list) or not 1 <= len(points) <= len(data):
             return None
         for point in points:
-            row, distance = point.get("id"), point.get("distance")
+            row, saved_distance = point.get("id"), point.get("distance")
             if (type(row) is not int or not 0 <= row < len(data) or memberships[row]
-                    or not _number(distance) or distance < 0):
+                    or not _number(saved_distance) or saved_distance < 0):
                 return None
-            memberships[row], saved_distances[row] = group, distance
-    found = _fit(data, values, count, memberships, repeated)
+            memberships[row], saved_distances[row] = group, saved_distance
+    found = _fit(data, values, count, memberships, repeated, distance)
     if found is None:
         return None
     fit, distances = found
@@ -130,7 +133,8 @@ def restore(frame, options, results):
         if source is None:
             return None
         repeated = _identical_rows(data)
-        rows = [_archived_row(models[str(count)], data, values, count, repeated)
+        distance = selection.distance(options)
+        rows = [_archived_row(models[str(count)], data, values, count, repeated, distance)
                 for count in range(low, high + 1)]
         if any(row is None for row in rows):
             return None

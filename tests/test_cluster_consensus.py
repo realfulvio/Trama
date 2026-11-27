@@ -132,6 +132,14 @@ class PartitionIndexTests(unittest.TestCase):
         existing = _cluster_scores(values, square, fit)[0]
         self.assertAlmostEqual(cc.partition_indices(values, labels)[cc.SILHOUETTE], existing, places=13)
 
+    def test_manhattan_consensus_uses_selected_pairwise_and_center_distances(self):
+        values = np.array([[0., 0.], [2., 0.], [4., 5.], [6., 5.]])
+        metrics = cc.partition_indices(values, [1, 1, 2, 2], cc.PairDistances(values, "cityblock"))
+        self.assertAlmostEqual(metrics["WSS"], 4.)
+        self.assertAlmostEqual(metrics[cc.DUNN], 3.5)
+        self.assertAlmostEqual(metrics[cc.DAVIES_RMS], 2 / 9)
+        self.assertAlmostEqual(metrics[cc.SILHOUETTE], 0.775)
+
 
 class VoteTests(unittest.TestCase):
     def test_krzanowski_lai_scales_wss_by_dimension(self):

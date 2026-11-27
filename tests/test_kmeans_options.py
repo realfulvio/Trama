@@ -125,6 +125,21 @@ class KmeansOptionsTests(unittest.TestCase):
         self.assertTrue(np.isfinite(result["Model metrics"]["Gap"]).all())
         self.assertEqual(result["Selection"].loc[option.ALGORITHM, "Value"], option.HARTIGAN)
 
+    @patch.dict("os.environ", {"TRAMA_PROCESSES": "1"})
+    def test_manhattan_gap_references_return_to_worksheet_axes(self):
+        frame = pd.DataFrame({"x": [0., 1., 4., 7.], "y": [4., 5., 8., 11.], "z": [1., 0., 1., 0.]})
+        with patch.object(advanced, "_reference_inertias", wraps=advanced._reference_inertias) as calculate:
+            result = advanced.kmeans_scan(frame, list(frame), min_k=2, max_k=2, criterion="gap",
+                                          gap_replicates=5, algorithm="forgy-lloyd", distance="cityblock",
+                                          gap_reference=option.GAP_PRINCIPAL_AXES)
+        self.assertEqual(calculate.call_count, 5)
+        for call in calculate.call_args_list:
+            values, columns, _, _, fit_options = call.args[0]
+            self.assertEqual(columns, list(frame))
+            self.assertEqual(fit_options["distance"], "cityblock")
+            np.testing.assert_allclose(values[:, 1] - values[:, 0], 4)
+        self.assertTrue(np.isfinite(result.metrics.at[2, "Gap"]))
+
     def test_saved_cluster_scan_recovers_algorithm_limits_and_mode(self):
         content = {
             "data": {"variables": [var("signal")]},
@@ -173,7 +188,30 @@ class KmeansOptionsTests(unittest.TestCase):
                 else:
                     self.assertNotIn("Centered observations", tables)
         content["calc"]["distance"]["type"] = "MANHATTAN"
+        _, _, restored = restore_recipe(sheet, parameters, frames)
+        self.assertEqual(restored[option.DISTANCE], option.MANHATTAN)
+        content["calc"]["distance"]["type"] = "UNSUPPORTED"
         self.assertIsNone(restore_recipe(sheet, parameters, frames))
+
+    def test_manhattan_changes_assignment_for_lloyd_forgy_and_macqueen(self):
+        frame = pd.DataFrame({"x": [0., 0., 10., 10., 2.], "y": [0., 0., 4., 4., 12.]})
+        for algorithm, selector in ((option.FORGY_LLOYD, {option.INITIAL_ROWS: "1, 3"}),
+                                    (option.MACQUEEN, {option.INITIAL_ROWS: "1, 3"}),
+                                    (option.LLOYD, {})):
+            with self.subTest(algorithm=algorithm):
+                settings = {"Variables": ["x", "y"], "Clusters": 2, "Seed": 42,
+                            option.ALGORITHM: algorithm, kmeans_reports.DISTANCES: True, **selector}
+                manhattan = analyse(option.CLUSTERING, frame, {**settings, option.DISTANCE: option.MANHATTAN}).tables
+                euclidean = analyse(option.CLUSTERING, frame, settings).tables
+                groups = manhattan["Assignments"]["Cluster"]
+                if algorithm != option.LLOYD:
+                    self.assertEqual(groups.iloc[-1], 1)
+                    self.assertEqual(euclidean["Assignments"]["Cluster"].iloc[-1], 2)
+                centers = manhattan["Centers (fitting scale)"].loc[groups].to_numpy()
+                residuals = frame.to_numpy() - centers
+                np.testing.assert_allclose(manhattan["Assigned distances"]["Distance (k=2)"],
+                                           np.abs(residuals).sum(axis=1))
+                self.assertAlmostEqual(manhattan["Fit"].at["Within-cluster SS", "Value"], (residuals ** 2).sum())
 
     def test_forgy_lloyd_uses_the_requested_number_of_batch_updates(self):
         frame = pd.DataFrame({"x": [0., 2., 3., 4., 10.]})

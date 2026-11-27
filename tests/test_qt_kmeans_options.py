@@ -36,6 +36,19 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.addCleanup(dialog.reject)
         return dialog
 
+    def test_distance_is_visible_and_saved_in_both_kmeans_dialogs(self):
+        for method in (km.CLUSTERING, km.SELECTION):
+            with self.subTest(method=method):
+                dialog = self.dialog(method, {"K-means distance": "Manhattan"})
+                box = dialog.controls["K-means distance"][1]
+                self.assertEqual(dialog.rows["K-means distance"][0].text(), "Distanza k-means")
+                self.assertFalse(box.isHidden())
+                self.assertEqual(box.currentData(), "Manhattan")
+                self.assertEqual(dialog.options()["K-means distance"], "Manhattan")
+                self.assertTrue(box.toolTip())
+        dialog = self.dialog(km.SELECTION, {})
+        self.assertEqual(dialog.options()["K-means distance"], "Euclidean")
+
     def test_only_active_iterations_are_saved_and_drafts_survive_switches(self):
         dialog = self.dialog(km.SELECTION, {km.ALGORITHM: km.HARTIGAN, km.MAX_ITERATIONS: 31})
         algorithm = dialog.controls[km.ALGORITHM][1]

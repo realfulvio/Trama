@@ -148,6 +148,11 @@ Standardized|Standardizzate
 Unscaled|Originali
 Choose a supported K-means column scaling.|Scegli come scalare le colonne per il k-means.
 Choose a supported Gap reference geometry.|Scegli la geometria del riferimento Gap.
+K-means distance|Distanza k-means
+Euclidean|Euclidea
+Manhattan|Manhattan
+Choose a supported K-means distance.|Scegli una distanza supportata per il k-means.
+The distance is used for reported distances and silhouette. Hartigan–Wong still minimizes squared Euclidean distances.|La distanza scelta si usa nel report delle distanze e per la silhouette. Hartigan–Wong continua a minimizzare le distanze euclidee al quadrato.
 K-means algorithm|Algoritmo k-means
 K-means initialization|Inizializzazione k-means
 Best of 10 starts|Migliore di 10 partenze

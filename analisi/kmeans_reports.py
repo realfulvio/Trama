@@ -106,7 +106,8 @@ def _gap_table(metrics):
     return table
 
 
-def result_tables(fits, raw, fitting_data, active, *, metrics=None, column_scale="standardize", restored=False):
+def result_tables(fits, raw, fitting_data, active, *, metrics=None, column_scale="standardize",
+                  restored=False, distance="euclidean"):
     """Generate report tables from existing fits; all fits share complete observations."""
     variables = list(fitting_data.columns)
     values = fitting_data.to_numpy()
@@ -129,11 +130,13 @@ def result_tables(fits, raw, fitting_data, active, *, metrics=None, column_scale
         sizes = np.bincount(labels, minlength=k)
         within = np.zeros_like(centers)
         if active & {DETAILS, ANOVA, DISTANCES}:
-            squared = (values - centers[labels]) ** 2
+            residuals = values - centers[labels]
             if distances is not None:
-                distances[_unique_column(distances, f"Distance (k={k})")] = np.sqrt(squared.sum(axis=1))
+                assigned = (np.abs(residuals).sum(axis=1) if distance == "cityblock"
+                            else np.sqrt((residuals ** 2).sum(axis=1)))
+                distances[_unique_column(distances, f"Distance (k={k})")] = assigned
             if active & {DETAILS, ANOVA}:
-                np.add.at(within, labels, squared)
+                np.add.at(within, labels, residuals ** 2)
         if DETAILS in active:
             details.append(pd.DataFrame({
                 "k": k, "Cluster": np.repeat(np.arange(1, k + 1), len(variables)),
