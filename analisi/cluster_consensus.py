@@ -13,7 +13,9 @@ from collections import Counter
 
 import numpy as np
 import pandas as pd
-from scipy.spatial.distance import cdist, pdist, squareform
+from scipy.spatial.distance import squareform
+
+from . import kmeans_geometry
 
 BALL_HALL = "Ball–Hall"
 C_INDEX = "C index"
@@ -93,7 +95,7 @@ class PairDistances:
         values = _check_values(values)
         self.n = len(values)
         self.metric = metric
-        self.distances = pdist(values, metric)
+        self.distances = kmeans_geometry.pairwise(values, metric)
         self.count = len(self.distances)
         index_type = np.int32 if self.n < 2**31 else np.int64
         rows, columns = np.triu_indices(self.n, 1)
@@ -173,7 +175,7 @@ def partition_indices(values, labels, pairs=None, *, silhouette_value=None):
     davies = np.nan
     if k > 1:
         radii = np.sqrt(np.bincount(labels, weights=residual_ss, minlength=k) / sizes)
-        separation = cdist(centers, centers, pairs.metric)
+        separation = kmeans_geometry.between(centers, centers, pairs.metric)
         off_diagonal = ~np.eye(k, dtype=bool)
         if (separation[off_diagonal] > 0).all():
             ratios = (radii[:, None] + radii) / np.where(off_diagonal, separation, np.inf)

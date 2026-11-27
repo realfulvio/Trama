@@ -13,6 +13,7 @@ from scipy.spatial.distance import cdist, pdist
 from statsmodels.duration.survfunc import survdiff
 from statsmodels.stats.multitest import multipletests
 
+from . import kmeans_geometry
 from .curve_models import MODELS, NESTED_MODELS
 from .field_error import FieldError
 from .hierarchical_linkage import LINEAR_LINKAGES, MERGE_SEQUENCE_CUT, SUBTREE_CUT, fit_linkage
@@ -993,12 +994,18 @@ def _cluster_data(frame, columns, count, scale="none"):
 
 def _kmeans_plus_plus_rows(values, count, rng, metric="sqeuclidean"):
     """Sample by distance to the nearest selected center, as in the Lloyd fitter."""
+    angular = metric in kmeans_geometry.ANGULAR
+    if angular:
+        values = kmeans_geometry.unit_rows(values, metric)
+    kernel = "cosine" if angular else metric
     positions = [rng.integers(len(values))]
     nearest = np.full(len(values), np.inf)
     while len(positions) < count:
-        distance = cdist(values[positions[-1:]], values, metric=metric)[0]
-        if metric == "cityblock":
+        distance = cdist(values[positions[-1:]], values, metric=kernel)[0]
+        if metric != "sqeuclidean":
             distance **= 2
+        if angular:
+            distance[positions[-1]] = 0
         nearest = np.minimum(nearest, distance)
         total = nearest.sum()
         if total == 0:
@@ -1006,6 +1013,8 @@ def _kmeans_plus_plus_rows(values, count, rng, metric="sqeuclidean"):
             remaining = np.ones(len(values), dtype=bool)
             for position in positions:
                 remaining &= np.any(values != values[position], axis=1)
+            if not remaining.any():
+                raise ValueError("Too many clusters for the number of distinct directions.")
             positions.append(rng.choice(np.flatnonzero(remaining)))
         else:
             weights = (nearest / total).cumsum()
@@ -1018,13 +1027,13 @@ def kmeans(frame, columns, count, standardize=False, seed=42, *, algorithm="lloy
            max_iterations=10, initial_rows=None, retain_initial=False, column_scale=None,
            kmeans_plus_plus=False, distance="euclidean"):
     """Fit K-means with arithmetic centers and squared Euclidean within-cluster SS."""
-    if distance not in ("euclidean", "cityblock"):
+    if not isinstance(distance, str) or distance not in kmeans_geometry.METRICS:
         raise ValueError("Choose a supported K-means distance.")
     metric = "sqeuclidean" if distance == "euclidean" else distance
     scale = column_scale if column_scale is not None else ("standardize" if standardize else "none")
     if algorithm == "hartigan-wong":
         return _hartigan_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
-                                kmeans_plus_plus)
+                                kmeans_plus_plus, metric)
     if algorithm == "macqueen":
         return _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
                                 metric)
@@ -1041,11 +1050,11 @@ def kmeans(frame, columns, count, standardize=False, seed=42, *, algorithm="lloy
     rng = np.random.default_rng(seed)
     best = None
     passes = 100
-    if metric == "cityblock":
-        shifted = _shifted_kmeans_values(values)
-        samples = _normalized_kmeans_values(shifted)
+    if metric != "sqeuclidean":
+        shifted = _kmeans_coordinates(values, metric)
+        samples = shifted if metric in kmeans_geometry.ANGULAR else _normalized_kmeans_values(shifted)
     for _ in range(10):
-        if metric == "cityblock":
+        if metric != "sqeuclidean":
             positions = _kmeans_plus_plus_rows(samples, count, rng, metric)
             try:
                 candidate = _lloyd_updates(data, values, shifted, positions, passes, retain_initial, metric)
@@ -1075,10 +1084,11 @@ class _EmptyKmeans(ValueError):
     """A seeded start left a cluster empty."""
 
 
-def _shifted_kmeans_values(values):
+def _kmeans_coordinates(values, metric):
+    """Distance calculations for angular metrics must keep the original origin."""
     n, width = values.shape
     with np.errstate(over="ignore", invalid="ignore"):
-        shifted = values - values[0]
+        shifted = values if metric in kmeans_geometry.ANGULAR else values - values[0]
     limit = np.sqrt(np.finfo(float).max / (4 * n * width))
     if not np.isfinite(shifted).all() or np.abs(shifted).max() > limit:
         raise ValueError("Variable magnitudes are too large to compute squared distances.")
@@ -1098,10 +1108,10 @@ def _forgy_lloyd_kmeans(frame, columns, count, scale, seed, max_iterations, init
     n = len(values)
     if n * count > 2_000_000 or count > len(np.unique(values, axis=0)):
         raise ValueError("Too many clusters for the number of distinct observations.")
-    shifted = _shifted_kmeans_values(values)
+    shifted = _kmeans_coordinates(values, metric)
     if initial_rows is None:
         # Normalization preserves distance weights and avoids numerical underflow in the draw.
-        samples = _normalized_kmeans_values(shifted)
+        samples = shifted if metric in kmeans_geometry.ANGULAR else _normalized_kmeans_values(shifted)
         positions = _kmeans_plus_plus_rows(samples, count, np.random.default_rng(seed), metric)
     else:
         positions = np.asarray(initial_rows)
@@ -1118,11 +1128,18 @@ def _lloyd_updates(data, values, shifted, positions, max_iterations, retain_init
     count = len(positions)
     initial = shifted[positions]
     centers = initial
+    angular = metric in kmeans_geometry.ANGULAR
+    directions = kmeans_geometry.unit_rows(shifted, metric) if angular else None
     previous = None
     updates = 0
     converged = False
     for _ in range(max_iterations):
-        labels = cdist(shifted, centers, metric).argmin(axis=1)
+        if count == 1:
+            labels = np.zeros(len(shifted), dtype=int)
+        elif angular:
+            labels = cdist(directions, kmeans_geometry.unit_rows(centers, metric), "cosine").argmin(axis=1)
+        else:
+            labels = cdist(shifted, centers, metric).argmin(axis=1)
         if previous is not None and np.array_equal(labels, previous):
             converged = True
             break
@@ -1135,22 +1152,28 @@ def _lloyd_updates(data, values, shifted, positions, max_iterations, retain_init
         previous = labels
         updates += 1
     inertia = float(np.sum((shifted - centers[labels]) ** 2))
+    if not angular:
+        centers = centers + values[0]
     return Clusters(data, pd.Series(labels + 1, index=data.index, name="Cluster"),
-                    pd.DataFrame(centers + values[0], columns=data.columns), inertia,
+                    pd.DataFrame(centers, columns=data.columns), inertia,
                     initial_centers=pd.DataFrame(values[positions], columns=data.columns) if retain_initial else None,
                     iterations=updates, converged=converged)
 
 
 def _hartigan_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
-                     kmeans_plus_plus):
-    from .hartigan_wong import IterationLimitError, fit_hartigan_wong
+                     kmeans_plus_plus, metric):
+    from .hartigan_wong import EmptyInitialClusterError, IterationLimitError, fit_hartigan_wong
 
     data, values = _cluster_data(frame, columns, count, scale)
     distinct = np.sort(np.unique(values, axis=0, return_index=True)[1])
     if count > len(distinct) or len(values) * count > 2_000_000:
         raise ValueError("Too many clusters for the number of distinct observations.")
+    angular = metric in kmeans_geometry.ANGULAR
+    initial_metric = {"initial_metric": metric} if angular else {}
     if initial_rows is not None or kmeans_plus_plus:
-        if initial_rows is None:
+        if initial_rows is None and angular:
+            chosen = _kmeans_plus_plus_rows(values, count, np.random.default_rng(seed), metric)
+        elif initial_rows is None:
             # Shift and scale for the probability draw; the fit uses the selected original rows.
             with np.errstate(over="ignore", invalid="ignore"):
                 shifted = values - values[0]
@@ -1163,21 +1186,29 @@ def _hartigan_kmeans(frame, columns, count, scale, seed, max_iterations, initial
             chosen = np.asarray(initial_rows)
         if np.shape(chosen) != (count,):
             raise ValueError("Choose one initial row per cluster.")
-        fit = fit_hartigan_wong(values, chosen, max_iterations)
-        if not fit.converged:
+        fit = fit_hartigan_wong(values, chosen, max_iterations, **initial_metric)
+        if not fit.converged and not angular:
             raise IterationLimitError("Hartigan–Wong reached the maximum number of iterations.")
     else:
         rng = np.random.default_rng(seed)
         fit = None
         for _ in range(10):
             positions = rng.choice(distinct, count, replace=False)
-            candidate = fit_hartigan_wong(values, positions, max_iterations)
-            if candidate.converged and (fit is None or candidate.within.sum() < fit.within.sum()):
+            try:
+                candidate = fit_hartigan_wong(values, positions, max_iterations, **initial_metric)
+            except EmptyInitialClusterError:
+                if not angular:
+                    raise
+                continue
+            if (candidate.converged or angular) and (fit is None or
+                    (not candidate.converged, candidate.within.sum()) < (not fit.converged, fit.within.sum())):
                 fit = candidate
                 chosen = positions
             if count == 1 or count == len(values):
                 break
         if fit is None:
+            if angular:
+                raise EmptyInitialClusterError("An initial cluster has no observations.")
             raise IterationLimitError("Hartigan–Wong reached the maximum number of iterations.")
     return Clusters(data, pd.Series(fit.labels + 1, index=data.index, name="Cluster"),
                     pd.DataFrame(fit.centers, columns=columns), float(fit.within.sum()),
@@ -1194,7 +1225,7 @@ def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial
     n = len(values)
     if count > len(np.unique(values, axis=0)) or n * count > 2_000_000:
         raise ValueError("Too many clusters for the number of distinct observations.")
-    shifted = _shifted_kmeans_values(values)
+    shifted = _kmeans_coordinates(values, metric)
     if initial_rows is None:
         samples = _normalized_kmeans_values(shifted) if metric == "cityblock" else shifted
         positions = _kmeans_plus_plus_rows(samples, count, np.random.default_rng(seed), metric)
@@ -1208,22 +1239,32 @@ def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial
     if len(np.unique(initial, axis=0)) != count:
         raise ValueError("Initial observations must specify distinct centers.")
 
-    labels = cdist(shifted, initial, metric).argmin(axis=1)
+    angular = metric in kmeans_geometry.ANGULAR
+    directions = kmeans_geometry.unit_rows(shifted, metric) if angular else None
+    if angular:
+        labels = cdist(directions, directions[positions], "cosine").argmin(axis=1)
+    else:
+        labels = cdist(shifted, initial, metric).argmin(axis=1)
     counts = np.bincount(labels, minlength=count)
     if (counts == 0).any():
         raise ValueError("An initial cluster has no observations.")
     sums = np.zeros_like(initial)
     np.add.at(sums, labels, shifted)
     centers = sums / counts[:, None]
+    center_directions = kmeans_geometry.unit_rows(centers, metric) if angular and count > 1 else None
+    converged = False
     for iteration in range(1, max_iterations + 1):
         moved = False
         for row, point in enumerate(shifted):
             old = labels[row]
-            if counts[old] == 1:
+            if counts[old] == 1 or count == 1:
                 continue
-            delta = centers - point
-            distances = (np.abs(delta).sum(axis=1) if metric == "cityblock"
-                         else np.einsum("ij,ij->i", delta, delta))
+            if angular:
+                distances = cdist(directions[row:row+1], center_directions, "cosine")[0]
+            else:
+                delta = centers - point
+                distances = (np.abs(delta).sum(axis=1) if metric == "cityblock"
+                             else np.einsum("ij,ij->i", delta, delta))
             new = distances.argmin()
             if distances[new] < distances[old]:
                 counts[old] -= 1
@@ -1232,11 +1273,14 @@ def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial
                 sums[new] += point
                 centers[old] = sums[old] / counts[old]
                 centers[new] = sums[new] / counts[new]
+                if angular:
+                    center_directions[[old, new]] = kmeans_geometry.unit_rows(centers[[old, new]], metric)
                 labels[row] = new
                 moved = True
         if not moved:
+            converged = True
             break
-    else:
+    if not converged and not angular:
         raise IterationLimitError("MacQueen reached the maximum number of iterations.")
 
     # Compute the outputs from the final assignments without carrying forward transfer rounding.
@@ -1244,10 +1288,12 @@ def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial
     np.add.at(sums, labels, shifted)
     centers = sums / counts[:, None]
     inertia = float(np.sum((shifted - centers[labels]) ** 2))
+    if not angular:
+        centers = centers + values[0]
     return Clusters(data, pd.Series(labels + 1, index=data.index, name="Cluster"),
-                    pd.DataFrame(centers + values[0], columns=columns), inertia,
+                    pd.DataFrame(centers, columns=columns), inertia,
                     initial_centers=pd.DataFrame(values[positions], columns=columns) if retain_initial else None,
-                    iterations=iteration, converged=True)
+                    iterations=iteration, converged=converged)
 
 
 def _scale_cluster_axis(values, mode, axis):

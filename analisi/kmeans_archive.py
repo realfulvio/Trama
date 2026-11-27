@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from . import kmeans_options as selection
+from . import kmeans_geometry, kmeans_options as selection
 from .kmeans_reports import CENTROIDS
 from .stats import Clusters, _cluster_data
 
@@ -62,8 +62,8 @@ def _fit(data, values, count, groups, repeated, distance="euclidean"):
     fit = Clusters(data, pd.Series(labels, index=data.index),
                    centers=pd.DataFrame(centers, columns=data.columns),
                    inertia=float(distances @ distances))
-    if distance == "cityblock":
-        distances = np.abs(residuals).sum(axis=1)
+    if distance != "euclidean":
+        distances = kmeans_geometry.assigned(values, centers[labels - 1], distance)
     return fit, distances
 
 

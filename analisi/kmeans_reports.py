@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import f
 
+from . import kmeans_geometry
 from .analysis_chain import RESULT_CONTEXT
 from .field_error import FieldError
 from .kmeans_options import GAP_PLOT, scale
@@ -129,14 +130,11 @@ def result_tables(fits, raw, fitting_data, active, *, metrics=None, column_scale
         centers = fit.centers.to_numpy()
         sizes = np.bincount(labels, minlength=k)
         within = np.zeros_like(centers)
-        if active & {DETAILS, ANOVA, DISTANCES}:
-            residuals = values - centers[labels]
-            if distances is not None:
-                assigned = (np.abs(residuals).sum(axis=1) if distance == "cityblock"
-                            else np.sqrt((residuals ** 2).sum(axis=1)))
-                distances[_unique_column(distances, f"Distance (k={k})")] = assigned
-            if active & {DETAILS, ANOVA}:
-                np.add.at(within, labels, residuals ** 2)
+        if distances is not None:
+            assigned = kmeans_geometry.assigned(values, centers[labels], distance)
+            distances[_unique_column(distances, f"Distance (k={k})")] = assigned
+        if active & {DETAILS, ANOVA}:
+            np.add.at(within, labels, (values - centers[labels]) ** 2)
         if DETAILS in active:
             details.append(pd.DataFrame({
                 "k": k, "Cluster": np.repeat(np.arange(1, k + 1), len(variables)),

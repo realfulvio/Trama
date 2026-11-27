@@ -190,6 +190,12 @@ class KmeansOptionsTests(unittest.TestCase):
         content["calc"]["distance"]["type"] = "MANHATTAN"
         _, _, restored = restore_recipe(sheet, parameters, frames)
         self.assertEqual(restored[option.DISTANCE], option.MANHATTAN)
+        for saved, expected in (("COSINE", option.COSINE), ("PEARSON", option.PEARSON)):
+            with self.subTest(distance=saved):
+                content["calc"].update(algorithm="HARTIGAN_WONG", distance={"type": saved})
+                _, _, restored = restore_recipe(sheet, parameters, frames)
+                self.assertEqual(restored[option.DISTANCE], expected)
+                self.assertEqual(restored[option.INITIALIZATION], option.KMEANS_PLUS_PLUS)
         content["calc"]["distance"]["type"] = "UNSUPPORTED"
         self.assertIsNone(restore_recipe(sheet, parameters, frames))
 

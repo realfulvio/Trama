@@ -152,7 +152,13 @@ K-means distance|Distanza k-means
 Euclidean|Euclidea
 Manhattan|Manhattan
 Choose a supported K-means distance.|Scegli una distanza supportata per il k-means.
-The distance is used for reported distances and silhouette. Hartigan–Wong still minimizes squared Euclidean distances.|La distanza scelta si usa nel report delle distanze e per la silhouette. Hartigan–Wong continua a minimizzare le distanze euclidee al quadrato.
+Cosine|Coseno
+Pearson correlation|Correlazione di Pearson
+The distance is used for reported distances and silhouette. Hartigan–Wong uses angular distances for the first assignment, then minimizes squared Euclidean distances.|La distanza scelta si usa nel report delle distanze e per la silhouette. Hartigan–Wong usa coseno e Pearson per la prima assegnazione e poi minimizza le distanze euclidee al quadrato.
+K-means distances need finite coordinates.|Per le distanze k-means servono coordinate finite.
+Too many clusters for the number of distinct directions.|Ci sono più gruppi richiesti che direzioni distinte.
+Cosine distance needs nonzero observations and centers.|Per la distanza coseno, osservazioni e centri devono essere diversi dal vettore nullo.
+Pearson distance needs nonconstant observations and centers.|Per la distanza di Pearson, osservazioni e centri devono avere valori variabili lungo le coordinate.
 K-means algorithm|Algoritmo k-means
 K-means initialization|Inizializzazione k-means
 Best of 10 starts|Migliore di 10 partenze

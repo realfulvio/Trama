@@ -36,6 +36,16 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.addCleanup(dialog.reject)
         return dialog
 
+    def test_angular_distances_are_selectable_and_keep_recipe_values(self):
+        for distance, label in (("Cosine", "Coseno"), ("Pearson correlation", "Correlazione di Pearson")):
+            for method in (km.CLUSTERING, km.SELECTION):
+                with self.subTest(distance=distance, method=method):
+                    dialog = self.dialog(method, {"K-means distance": distance})
+                    box = dialog.controls["K-means distance"][1]
+                    self.assertEqual(box.currentData(), distance)
+                    self.assertEqual(box.currentText(), label)
+                    self.assertEqual(dialog.options()["K-means distance"], distance)
+
     def test_distance_is_visible_and_saved_in_both_kmeans_dialogs(self):
         for method in (km.CLUSTERING, km.SELECTION):
             with self.subTest(method=method):

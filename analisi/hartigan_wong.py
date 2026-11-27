@@ -8,9 +8,15 @@ from numbers import Integral
 import numpy as np
 from scipy.spatial.distance import cdist
 
+from . import kmeans_geometry
+
 
 class IterationLimitError(ValueError):
     """No successful start converged within the selected iteration limit."""
+
+
+class EmptyInitialClusterError(ValueError):
+    """The nearest-center assignment left an initial cluster empty."""
 
 
 @dataclass
@@ -70,7 +76,39 @@ def _quick(values, centers, counts, labels, alternative, changed_in_optimum):
     return touched
 
 
-def fit_hartigan_wong(values, initial_rows, max_iterations=10):
+def _optimal_passes(values, labels, counts, max_iterations):
+    """Sweep in worksheet order and make the best reduction in Euclidean WSS."""
+    k = len(counts)
+    sums = np.zeros((k, values.shape[1]))
+    np.add.at(sums, labels, values)
+    centers = sums / counts[:, None]
+    for iteration in range(1, max_iterations + 1):
+        moved = False
+        for row, point in enumerate(values):
+            old = labels[row]
+            if counts[old] <= 1:
+                continue
+            delta = centers - point
+            distances = np.einsum("ij,ij->i", delta, delta)
+            added = distances * counts / (counts + 1)
+            added[old] = np.inf
+            new = added.argmin()
+            removed = distances[old] * counts[old] / (counts[old] - 1)
+            if added[new] < removed:
+                counts[old] -= 1
+                counts[new] += 1
+                sums[old] -= point
+                sums[new] += point
+                centers[old] = sums[old] / counts[old]
+                centers[new] = sums[new] / counts[new]
+                labels[row] = new
+                moved = True
+        if not moved:
+            return iteration, True
+    return max_iterations, False
+
+
+def fit_hartigan_wong(values, initial_rows, max_iterations=10, *, initial_metric="sqeuclidean"):
     """Fit using zero-based positions of distinct initial rows in the complete numeric input."""
     values = np.asarray(values, dtype=float)
     positions = np.asarray(initial_rows)
@@ -86,6 +124,8 @@ def fit_hartigan_wong(values, initial_rows, max_iterations=10):
     k = len(positions)
     if n * k > 2_000_000:
         raise ValueError("The initial assignment exceeds the K-means work budget.")
+    angular = initial_metric in kmeans_geometry.ANGULAR
+    original = values
     origin_point = values[0]
     with np.errstate(over="ignore", invalid="ignore"):
         values = values - origin_point
@@ -95,6 +135,8 @@ def fit_hartigan_wong(values, initial_rows, max_iterations=10):
     initial = values[positions]
     if len(np.unique(initial, axis=0)) != k:
         raise ValueError("Initial observations must specify distinct centers.")
+    if angular:
+        directions = kmeans_geometry.unit_rows(original, initial_metric)
     if k == 1:
         center = values.mean(axis=0, keepdims=True)
         within = np.array([np.sum((values - center) ** 2)])
@@ -103,11 +145,20 @@ def fit_hartigan_wong(values, initial_rows, max_iterations=10):
         labels = np.empty(n, dtype=int)
         labels[positions] = np.arange(k)
         return HartiganFit(labels, initial + origin_point, np.zeros(k), True, 1)
-    closest = np.argsort(cdist(values, initial, "sqeuclidean"), axis=1, kind="stable")[:, :2]
-    labels, alternative = closest.T.copy()
+    if angular:
+        labels = cdist(directions, directions[positions], "cosine").argmin(axis=1)
+    else:
+        closest = np.argsort(cdist(values, initial, "sqeuclidean"), axis=1, kind="stable")[:, :2]
+        labels, alternative = closest.T.copy()
     counts = np.bincount(labels, minlength=k)
     if (counts == 0).any():
-        raise ValueError("An initial cluster has no observations.")
+        raise EmptyInitialClusterError("An initial cluster has no observations.")
+    if angular:
+        iterations, converged = _optimal_passes(values, labels, counts, max_iterations)
+        centers = np.vstack([values[labels == i].mean(axis=0) for i in range(k)])
+        ds = values - centers[labels]
+        within = np.bincount(labels, weights=np.einsum("ij,ij->i", ds, ds))
+        return HartiganFit(labels, centers + origin_point, within, converged, iterations)
     centers = np.vstack([values[labels == i].mean(axis=0) for i in range(k)])
     quick_touched = np.ones(k, dtype=bool)
     opt_steps = 0

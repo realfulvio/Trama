@@ -7,10 +7,10 @@ from numbers import Integral
 import numpy as np
 import pandas as pd
 from scipy import integrate, linalg, optimize, stats
-from scipy.spatial.distance import cdist, pdist, squareform
+from scipy.spatial.distance import pdist, squareform
 from statsmodels.stats.multitest import multipletests
 
-from . import cluster_consensus as consensus, dunnett_exact, kmeans_archive
+from . import cluster_consensus as consensus, dunnett_exact, kmeans_archive, kmeans_geometry
 from .analysis_chain import ChainCancelled
 from .anova_terms import CONTROL_FIELD
 from .field_error import FieldError
@@ -62,10 +62,9 @@ def _cluster_scores(values, distances, fit, metric="euclidean"):
     between_ss = float(sizes @ np.sum((centers - grand_mean)**2, axis=1))
     with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
         calinski = np.divide(between_ss, fit.inertia) * (len(values) - count) / (count - 1)
-    residuals = values - centers[labels]
-    radii = (np.abs(residuals).sum(axis=1) if metric == "cityblock" else np.linalg.norm(residuals, axis=1))
+    radii = kmeans_geometry.assigned(values, centers[labels], metric)
     scatter = np.bincount(labels, weights=radii, minlength=count) / sizes
-    separation = cdist(centers, centers, metric)
+    separation = kmeans_geometry.between(centers, centers, metric)
     np.fill_diagonal(separation, np.inf)
     ratios = np.divide(scatter[:, None] + scatter, separation,
                        out=np.full_like(separation, np.inf), where=separation > 0)
@@ -117,8 +116,9 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
         pivots = np.argmax(np.abs(right), axis=1)
         signs = np.where(right[np.arange(len(right)), pivots] < 0, -1, 1)
         values = left * (singular * signs)
-        if fit_options.get("distance") == "cityblock" and fit_options["algorithm"] != "hartigan-wong":
-            # Manhattan distance depends on the coordinate axes.
+        metric = fit_options.get("distance")
+        if metric in kmeans_geometry.ANGULAR or (metric == "cityblock" and fit_options["algorithm"] != "hartigan-wong"):
+            # Rotating the sampling axes can change the fit for these metrics.
             basis = signs[:, None] * right
         else:
             columns = list(columns)[:values.shape[1]]
@@ -228,7 +228,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     Its metrics hold WSS, the 17 indices and Gap SE.
     """
     _check_scan_cancel(cancel)
-    if distance not in ("euclidean", "cityblock"):
+    if not isinstance(distance, str) or distance not in kmeans_geometry.METRICS:
         raise ValueError("Choose a supported K-means distance.")
     if criterion not in {*_CLUSTER_METRICS, "elbow", "gap", "consensus", "manual"}:
         raise ValueError("Unknown cluster recommendation criterion.")
@@ -256,7 +256,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     _check_scan_budget(n, dimensions, candidates, score_distances or score_consensus,
                        simulate_gap=simulate_gap, gap_replicates=gap_replicates)
     pairs = consensus.PairDistances(values, distance) if score_consensus else None
-    distances = squareform(pairs.distances if pairs is not None else pdist(values, distance)) if score_distances else None
+    distances = squareform(pairs.distances if pairs is not None else kmeans_geometry.pairwise(values, distance)) if score_distances else None
     rows, fits, partitions = [], {}, {}
     archive = kmeans_archive.matching(frame, archive_options, data, values, candidates, retain_initial) if archive_options else None
     fit_options = {"algorithm": algorithm, "max_iterations": max_iterations}

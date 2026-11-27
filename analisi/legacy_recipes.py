@@ -720,7 +720,8 @@ def _kmeans(frame, content, results):
                  "LLOYD_FORGY": selection.FORGY_LLOYD}.get(calc["algorithm"])
     scale = {"STANDARDIZE": selection.STANDARDIZED, "CENTER": selection.CENTERED,
              "NONE": selection.UNSCALED}.get(calc["transform"])
-    distance = {"EUCLIDIAN": selection.EUCLIDEAN, "MANHATTAN": selection.MANHATTAN}.get(calc["distance"]["type"])
+    distance = {"EUCLIDIAN": selection.EUCLIDEAN, "MANHATTAN": selection.MANHATTAN,
+                "COSINE": selection.COSINE, "PEARSON": selection.PEARSON}.get(calc["distance"]["type"])
     recommend = calc["clusterMetrics"]
     if algorithm is None or scale is None or distance is None or type(recommend) is not bool:
         return None
@@ -777,6 +778,8 @@ def _kmeans(frame, content, results):
         **({KL_SCALING: UNSCALED_WSS} if recommend else {}),
         selection.ALGORITHM: algorithm, selection.ITERATION_FIELDS[algorithm]: iterations, **reports,
         **({selection.DISTANCE: distance} if distance != selection.EUCLIDEAN else {}),
+        **({selection.INITIALIZATION: selection.KMEANS_PLUS_PLUS}
+           if algorithm == selection.HARTIGAN and distance in (selection.COSINE, selection.PEARSON) else {}),
         **result_display.imported_output(content.get("output"), probabilities=False),
         "Legacy import notes": (
             f"Recalculates the saved {algorithm} settings with Trama initial centers{reference_note}. "

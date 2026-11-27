@@ -128,7 +128,7 @@ class PartitionIndexTests(unittest.TestCase):
         labels = np.r_[0, 1, 2, rng.integers(0, 3, size=22)]
         centers = np.vstack([values[labels == g].mean(axis=0) for g in range(3)])
         fit = Clusters(pd.DataFrame(values), pd.Series(labels + 1), pd.DataFrame(centers), 1.)
-        square = cc.squareform(cc.pdist(values))
+        square = cc.squareform(advanced.kmeans_geometry.pdist(values))
         existing = _cluster_scores(values, square, fit)[0]
         self.assertAlmostEqual(cc.partition_indices(values, labels)[cc.SILHOUETTE], existing, places=13)
 
@@ -338,10 +338,9 @@ class ScanIntegrationTests(unittest.TestCase):
         self.assertTrue(np.isnan(legacy.metrics.loc[2, "Davies–Bouldin"]))
 
     def test_consensus_computes_pairwise_distances_once(self):
-        with patch.object(advanced, "pdist", wraps=advanced.pdist) as standalone:
-            with patch.object(cc, "pdist", wraps=cc.pdist) as cached:
-                kmeans_scan(self.frame, ["x"], max_k=4, criterion="consensus", gap_replicates=5)
-        self.assertEqual(standalone.call_count + cached.call_count, 1)
+        with patch.object(advanced.kmeans_geometry, "pdist", wraps=advanced.kmeans_geometry.pdist) as distances:
+            kmeans_scan(self.frame, ["x"], max_k=4, criterion="consensus", gap_replicates=5)
+        self.assertEqual(distances.call_count, 1)
 
     def test_gap_reference_failure_leaves_the_other_votes_available(self):
         a = 1.

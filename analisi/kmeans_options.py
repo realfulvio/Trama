@@ -2,6 +2,7 @@
 from numbers import Integral
 
 from .field_error import FieldError
+from .kmeans_geometry import DISTANCE
 from .stats import complete
 
 CLUSTERING = "K-means clustering"
@@ -11,11 +12,11 @@ MANUAL_COMPARISON = "Compare without recommendation"
 SCALE = "Column scaling"
 STANDARDIZED, CENTERED, UNSCALED = "Standardized", "Centered", "Unscaled"
 SCALES = {STANDARDIZED: "standardize", CENTERED: "center", UNSCALED: "none"}
-DISTANCE = "K-means distance"
 EUCLIDEAN, MANHATTAN = "Euclidean", "Manhattan"
-DISTANCES = {EUCLIDEAN: "euclidean", MANHATTAN: "cityblock"}
+COSINE, PEARSON = "Cosine", "Pearson correlation"
+DISTANCES = {EUCLIDEAN: "euclidean", MANHATTAN: "cityblock", COSINE: "cosine", PEARSON: "correlation"}
 DISTANCE_HELP = ("The distance is used for reported distances and silhouette. "
-                 "Hartigan–Wong still minimizes squared Euclidean distances.")
+                 "Hartigan–Wong uses angular distances for the first assignment, then minimizes squared Euclidean distances.")
 ALGORITHM = "K-means algorithm"
 LLOYD, HARTIGAN, MACQUEEN, FORGY_LLOYD = ALGORITHMS = ("Lloyd", "Hartigan–Wong", "MacQueen", "Forgy–Lloyd")
 MAX_ITERATIONS = "Hartigan–Wong iteration limit"
