@@ -11,6 +11,9 @@ from analisi.formula_reference import function_references, matching_references, 
 from analisi.grid_headings import column_label
 from analisi.i18n import active_language, tr, translate_message, ui
 
+from .formula_help import FUNCTION_EXAMPLES
+from .strings import qt
+
 _ITALIAN = {"Edit formula": "Modifica formula", "Choose a new column name.": "Scegli un nuovo nome di colonna.",
             "Enter a formula.": "Inserisci una formula.",
             "The worksheet columns changed. Close the editor and reopen the formula.":
@@ -18,31 +21,6 @@ _ITALIAN = {"Edit formula": "Modifica formula", "Choose a new column name.": "Sc
             "Example": "Esempio",
             "A calculated column cannot depend on itself, directly or indirectly.":
                 "Una colonna calcolata non può dipendere da sé stessa, direttamente o indirettamente."}
-
-# The expression and result are kept as a pair so the examples can be checked against the engine.
-FUNCTION_EXAMPLES = {
-    "ABS": ("Absolute value.", "Valore assoluto.", "=ABS(-3)", "3"),
-    "ARCTAN2": ("Angle of the point (x, y) in radians. The first argument is y.",
-                "Angolo del punto (x, y) in radianti. Il primo argomento è y.", "=ARCTAN2(0, 1)", "0"),
-    "BINOMIAL": ("Probability of at least k successes in n independent trials with probability p.",
-                 "Probabilità di ottenere almeno k successi in n prove indipendenti con probabilità p.",
-                 "=BINOMIAL(1, 2, 0.5)", "0.75"),
-    "COS": ("Cosine of an angle in radians. Use RAD to convert degrees.",
-            "Coseno di un angolo in radianti. Usa RAD per convertire i gradi.", "=COS(0)", "1"),
-    "IF": ("Choose the first result when the condition is true, or the second when it is false.",
-           "Sceglie il primo risultato se la condizione è vera, il secondo se è falsa.", "=IF(2 > 1, 3, 4)", "3"),
-    "LN": ("Natural logarithm of a positive number.", "Logaritmo naturale di un numero positivo.", "=LN(1)", "0"),
-    "LOG": ("Base-10 logarithm of a positive number.", "Logaritmo in base 10 di un numero positivo.",
-            "=LOG(1000)", "3"),
-    "POWER": ("Raise a number to the given exponent.", "Eleva un numero all’esponente indicato.",
-              "=POWER(2, 3)", "8"),
-    "ROUND": ("Round to the given number of decimal places.",
-              "Arrotonda al numero di decimali indicato.", "=ROUND(-2.345, 2)", "-2.35"),
-    "SUM": ("Add values across a row when given several arguments, or down a column with one argument.",
-            "Somma i valori sulla riga con più argomenti, o lungo la colonna con un solo argomento.",
-            "=SUM(2, 3, 5)", "10"),
-}
-
 
 def t(text):
     return _ITALIAN.get(text, ui(text)) if active_language() == "it" else text
@@ -152,6 +130,7 @@ class FormulaEditor(QWidget):
         self.reference_detail = QLabel()
         self.reference_detail.setTextFormat(Qt.TextFormat.PlainText)
         self.reference_detail.setWordWrap(True)
+        self.reference_detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.reference_detail.setObjectName("muted")
         self.reference_detail.setMinimumHeight(self.fontMetrics().lineSpacing() * 2)
         form.addRow(self.reference_detail)
@@ -204,7 +183,14 @@ class FormulaEditor(QWidget):
         if reference.open_arguments and reference.name in FUNCTION_EXAMPLES:
             english, italian, expression, result = FUNCTION_EXAMPLES[reference.name]
             description = italian if active_language() == "it" else english
-            detail += f"\n{description}\n{t('Example')} · {expression} → {result}"
+            detail += f"\n{description}"
+            columns = formula_column_references(expression)
+            if columns:
+                inputs = [qt(f"qt.formula_example_{name.lower()}") for name in sorted(columns)]
+                detail += "\n" + qt("qt.formula_example_first", inputs=" · ".join(inputs))
+            elif reference.name == "INFO":
+                detail += "\n" + qt("qt.formula_example_info")
+            detail += f"\n{t('Example')} · {expression} → {result}"
         self.reference_detail.setText(detail)
 
     def insert_reference(self):

@@ -45,6 +45,10 @@ _ARGUMENTS = {
     "SUM": "value1, value2, …", "MIN": "value1, value2, …", "MAX": "value1, value2, …",
     "CONCATENATE": "text1, text2, …", "COL": "name", "INFO": "name",
     "RND": "lower, upper", "GAUSS": "mean, sd", "BETA": "a, b", "IBETA": "a, b, x",
+    "CASE_INSENSITIVE": "expression", "WITH_SEED": "seed, expression",
+    "DEG": "radians", "RAD": "degrees", "FACT": "n", "LOGIT": "p",
+    **dict.fromkeys(("AVERAGE", "CENTER", "COUNT", "COUNTA", "MEAN", "MEDIAN", "RANK",
+                     "STANDARDIZE", "STDEV", "STDERR", "ZSCORE"), "column"),
     "IGAMMA": "shape, x", "IGAMMAC": "shape, x", "HYPGEOMETRICM": "a, b, x",
     "HYPGEOMETRICU": "a, b, x", "HYPGEOMETRICF": "a, b, c, x",
     **dict.fromkeys(("BESSELJ", "BESSELY", "BESSELI", "BESSELK"), "order, x"),
@@ -53,8 +57,8 @@ _ARGUMENTS = {
 
 
 def function_references():
-    arities = (dict.fromkeys(WINDOW_CALLS | {"COL", "INFO"}, 1)
-               | dict.fromkeys(RANDOM_FORMULA_CALLS | CONDITIONAL_CALLS.keys(), 2)
+    arities = (dict.fromkeys(WINDOW_CALLS | {"COL", "INFO", "CASE_INSENSITIVE"}, 1)
+               | dict.fromkeys(RANDOM_FORMULA_CALLS | CONDITIONAL_CALLS.keys() | {"WITH_SEED"}, 2)
                | {name: arity for name, (arity, _) in FUNCTIONS.items()})
     results = []
     for name in sorted(arities):

@@ -4479,12 +4479,15 @@ class QtShellTests(unittest.TestCase):
 
     def test_formula_function_help_prioritizes_an_exact_name_and_matches_engine_examples(self):
         from analisi.data import Dataset
+        from analisi.formula_reference import function_references
         from analisi.i18n import active_language, set_language
-        from trama_qt.formula import FUNCTION_EXAMPLES, FormulaEditor
+        from trama_qt.formula import FormulaEditor
+        from trama_qt.formula_help import FUNCTION_EXAMPLES
 
         self.addCleanup(set_language, active_language())
         set_language("it")
-        dataset = Dataset(pd.DataFrame({"Observed": [0., 1.]}))
+        dataset = Dataset(pd.DataFrame({"Dose": [2., 4., 6.], "Note": ["A", None, "B"]}),
+                          info={"baseline": "10"})
         dataset.set_formula("Example", "=0")
         panel = FormulaEditor(dataset, "Example")
         self.addCleanup(panel.deleteLater)
@@ -4493,14 +4496,30 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(panel.matches[0].name, "COS")
         self.assertTrue(panel.reference_detail.text().startswith("COS(x)"))
         self.assertIn("radianti", panel.reference_detail.text())
-        for name, (_, _, formula, result) in FUNCTION_EXAMPLES.items():
+        self.assertEqual({entry.name for entry in function_references()}, FUNCTION_EXAMPLES.keys())
+        for name, (english, italian, formula, result) in FUNCTION_EXAMPLES.items():
             with self.subTest(name=name):
                 panel.reference_search.setText(name.lower())
-                self.assertIn(f"Esempio · {formula} → {result}", panel.reference_detail.text())
+                self.assertEqual(panel.matches[0].name, name)
+                for language, explanation, example in (("en", english, "Example"), ("it", italian, "Esempio")):
+                    set_language(language)
+                    panel.show_reference(panel.reference_results.currentRow())
+                    self.assertIn(explanation, panel.reference_detail.text())
+                    self.assertIn(f"{example} · {formula} → {result}", panel.reference_detail.text())
                 panel.expression.setPlainText(formula)
                 self.assertEqual(panel.validated_formula(), ("Example", formula))
                 dataset.set_formula("Example", formula)
-                self.assertAlmostEqual(dataset.frame()["Example"].iloc[0], float(result))
+                value = dataset.frame()["Example"].iloc[0]
+                try:
+                    numeric = float(result)
+                except ValueError:
+                    self.assertEqual(str(value), result)
+                else:
+                    self.assertAlmostEqual(value, numeric, places=8)
+        panel.reference_search.setText("stdevif")
+        self.assertIn("Prima riga dell’esempio · Dose contiene 2, 4 e 6", panel.reference_detail.text())
+        panel.reference_search.setText("info")
+        self.assertIn("Baseline vale 10 nel foglio Info", panel.reference_detail.text())
 
     def test_equals_shortcut_confirms_replacement_and_keeps_errors_in_the_panel(self):
         from PySide6.QtTest import QTest
