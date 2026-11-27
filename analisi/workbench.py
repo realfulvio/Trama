@@ -459,7 +459,7 @@ GROUPS = {
                         "Outlier test (Grubbs)", OUTLIERS),
     "Data Exploration and Summary": ("Descriptive statistics", TOLERANCE, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
-                                    PARTIAL_CORRELATION, RMCORR,
+                                    RMCORR, PARTIAL_CORRELATION,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis",
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS),
