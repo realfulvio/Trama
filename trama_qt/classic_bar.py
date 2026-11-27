@@ -52,7 +52,7 @@ MENUS = (
               "focus_next_pane", "focus_previous_pane", *SECTION_ACTIONS, "|",
               "worksheet_preview", "analysis_graph", "analysis_tables", *RESULT_TABLE_COMMANDS, "layout_go_origin", "inspector", "|",
               "fit_graph", "fit_layout_page", "layout_rulers", "layout_page_grid", "|",
-              "sheet_zoom_in", "sheet_zoom_out", "sheet_zoom_reset", "|",
+              "sheet_zoom_in", "sheet_zoom_out", "sheet_zoom_reset", "freeze_panes", "unfreeze_panes", "|",
               "theme_system", "theme_light", "theme_dark")),
     ("Insert", ("new_table", "new_info", "sheet_notes", "insert_row", "insert_column",
                 "create_numeric_series", "formula", "|",
