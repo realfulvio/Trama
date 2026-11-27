@@ -376,6 +376,38 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
         self.assertAlmostEqual(result.tables["Cophenetic correlation"].iat[0, 0],
                                np.corrcoef([2, 10, 8], [2, 9, 9])[0, 1])
 
+    def test_distance_heat_maps_follow_the_same_order_on_both_axes(self):
+        from unittest.mock import patch
+        from analisi.analysis_chain import result_frame
+        from analisi.workbench import analyse
+
+        frame = pd.DataFrame({"ID": ["a", "b", "c"], "X": [0., 10., 2.], "Y": [0., 6., 1.]})
+        options = {"Variables": ["X", "Y"], "Direction": "Rows and columns", "Observation labels": "ID",
+                   "Distance": "cityblock", "Column clusters": 2, "Leaf ordering": "Optimal",
+                   "Distance matrix": True, "Matrix format": "Lower triangle"}
+        for axis, labels, distances in (
+            ("Row", ["a", "b", "c"], [[0., 16., 3.], [16., 0., 13.], [3., 13., 0.]]),
+            ("Column", ["X", "Y"], [[0., 5.], [5., 0.]]),
+        ):
+            with self.subTest(axis=axis):
+                settings = {"Graph output": f"{axis} distance heat map"}
+                primary = hierarchical_result(frame, {**options, **settings})
+                context = result_frame(primary, "Row Merges")
+                with patch("analisi.hierarchical_workbench.hierarchical", side_effect=AssertionError("unexpected fit")):
+                    linked = analyse("Hierarchy graph", context, settings)
+                self.assertTrue(np.isnan(primary.tables[f"{axis} Distance matrix"].iat[0, 1]))
+                for figure in (primary.figure, linked.figure):
+                    heat, left, top, color = figure.axes
+                    self.assertEqual(heat.get_ylim(), left.get_ylim())
+                    self.assertEqual(heat.get_xlim(), top.get_xlim())
+                    self.assertEqual(color.get_ylabel(), "Distance")
+                    displayed = [tick.get_text() for tick in heat.get_xticklabels()]
+                    self.assertCountEqual(displayed, labels)
+                    self.assertEqual(displayed, [tick.get_text() for tick in heat.get_yticklabels()])
+                    order = [labels.index(label) for label in displayed]
+                    expected = np.asarray(distances)[np.ix_(order, order)]
+                    np.testing.assert_array_equal(heat.images[0].get_array(), expected)
+
     def test_no_cut_uses_one_branch_color(self):
         result = hierarchical_result(self.frame, {**self.options, "Row cut": "No cut"})
         self.assertNotIn("Assignments", result.tables)

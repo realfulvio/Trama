@@ -209,6 +209,8 @@ Optimal leaf ordering is limited to 2000 leaves per axis. Use fewer observations
 Scatter / confidence ellipse|Dispersione / ellisse di confidenza
 Column graph|Grafico a colonne
 Heat map|Mappa di calore
+Row distance heat map|Mappa delle distanze fra righe
+Column distance heat map|Mappa delle distanze fra colonne
 Grouped graph|Grafico raggruppato
 XY error bars|Barre di errore XY
 XY series|Serie XY
@@ -432,6 +434,8 @@ Silhouette plot|Grafico della silhouette
 Clustered data plot|Grafico dei dati per gruppo
 Define clusters by count or height to plot clustered data.|Definisci i gruppi per numero o altezza per mostrare il grafico dei dati.
 Choose an axis with clusters defined by count or height.|Scegli una direzione con gruppi definiti per numero o altezza.
+Cluster the direction shown in the distance heat map.|Raggruppa le righe o le colonne, secondo la mappa scelta.
+Distance heat maps are limited to 512 observations per direction.|Le mappe delle distanze accettano fino a 512 osservazioni per direzione.
 Gap data|Dati della statistica Gap
 Gap plot|Grafico della statistica Gap
 Gap reference datasets|Campioni di riferimento per Gap

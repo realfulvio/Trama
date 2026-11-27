@@ -2771,7 +2771,6 @@ class MainWindow(QMainWindow):
         if kind == "result":
             results = ResultTabs()
             self.result_tabs = results.tabs
-            presentation = result_display.renderer(run.method, run.options)
             for title, frame in result.tables.items():
                 formatters = ({"Threshold": threshold_text} if threshold_text and run.method == "ROC curve"
                               and title == "Diagnostic thresholds" else None)
@@ -2789,7 +2788,7 @@ class MainWindow(QMainWindow):
                 caption, headers = result_labels(run.method, title)
                 view = FrameView(frame, formatters, backgrounds=backgrounds, number_formats=number_formats,
                                  text_styles=text_styles, host=self, header_labels=headers,
-                                 result_display=presentation)
+                                 result_display=result_display.renderer(run.method, run.options, table=title))
                 if self.table_font != ("", None) or self.table_zoom != 100:
                     set_table_appearance(view, self.table_font, self.table_zoom)
                 self.text_format.watch(view)

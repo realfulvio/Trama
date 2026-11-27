@@ -46,6 +46,7 @@ def _hierarchical(frame, content, _results):
         "Scale columns": scales[calc["columnTransform"]], "Scale rows": scales[calc["rowTransform"]],
         "Linkage": {"GROUP_AVERAGE": "average", "COMPLETE": "complete"}[calc["linkage"]],
         "Distance": {"EUCLIDIAN": "euclidean"}[calc["distance"]["type"]],
+        **result_display.imported_output(content.get("output"), probabilities=False),
         "Legacy import notes": "Recalculates the saved clustering directions, scales, cuts and supported reports "
                               "with native cluster numbering. Native graph styling is used; additional plots "
                               "and original formatting remain in saved views when available.",
@@ -744,6 +745,7 @@ def _kmeans(frame, content, results):
         "Criterion": "Consensus (17 indices)", "Gap simulations": gap_replicates, KL_SCALING: UNSCALED_WSS,
         selection.GAP_REFERENCE: selection.GAP_PRINCIPAL_AXES,
         selection.ALGORITHM: algorithm, selection.ITERATION_FIELDS[algorithm]: iterations, **reports,
+        **result_display.imported_output(content.get("output"), probabilities=False),
         "Legacy import notes": (
             f"Recalculates the saved {algorithm} settings with Trama initial centers and "
             f"{gap_replicates} Gap simulations along principal components. "

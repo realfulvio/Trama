@@ -131,6 +131,22 @@ class LeafOrderDialogTests(unittest.TestCase):
         dialog.accept()
         self.assertIsNotNone(dialog.result)
 
+    def test_distance_heat_map_requires_a_fitted_direction_and_checks_its_own_size(self):
+        rows = pd.DataFrame({"A": np.arange(513, dtype=float), "B": np.arange(513, dtype=float)})
+        dialog = self.dialog(rows, current=(METHOD, {"Variables": ["A", "B"], "Direction": "Rows"}))
+        choose(dialog, "Graph output", "Column distance heat map")
+        dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertIn("Cluster the direction", dialog.banner.text())
+        choose(dialog, "Graph output", "Row distance heat map")
+        dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertIn("512", dialog.banner.text())
+        choose(dialog, "Direction", "Rows and columns")
+        choose(dialog, "Graph output", "Column distance heat map")
+        dialog.accept()
+        self.assertEqual(dialog.result[1]["Graph output"], "Column distance heat map")
+
     def test_an_engine_error_reopens_on_the_field_in_the_active_language(self):
         message = ("Optimal leaf ordering is limited to 2000 leaves per axis. "
                    "Use fewer observations or variables, or choose Default.")

@@ -16,6 +16,7 @@ from analisi.analysis_chain import result_frame
 from analisi.data import Dataset, load_project, load_tables, save_project
 from analisi.hierarchical_style import describe_hierarchical_artists
 from analisi.presentation import apply_style
+from analisi.result_display import DIGITS, P_STYLE
 from analisi.legacy_recipes import restore_recipe
 from analisi.workbench import analyse
 from tests.test_legacy_recipes import source, var
@@ -404,6 +405,14 @@ class HierarchicalRecipeTests(unittest.TestCase):
                                    np.sqrt([42, 54, 12]))
         self.assertTrue(np.isnan(distance.iat[0, 1]))
         self.assertEqual(len(result.figure.axes), 4)
+
+    def test_restores_significant_digits_of_imported_clustering_tables(self):
+        args = fixture()
+        args[1]["content"]["output"] = {"significantDigitCount": 4,
+                                         "pValueStyle": {"type": "P_VALUE_STYLE_GP"}}
+        _, _, options = self.converted(args)
+        self.assertEqual(options[DIGITS], 4)
+        self.assertNotIn(P_STYLE, options)
 
     def test_column_only_and_no_cut_ignore_inactive_count(self):
         args = fixture()

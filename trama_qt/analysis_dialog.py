@@ -44,8 +44,8 @@ from analisi.field_error import FieldError
 from analisi.parameter_intervals import REPORT_LOG_IC50, has_ic50
 from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
 from analisi.hierarchical_gap import GAP_DATA, GAP_OPTIONS, GAP_PLOT
-from analisi.hierarchical_workbench import (HIERARCHICAL_TABS, HIERARCHY_GRAPH, check_hierarchical_options,
-                                           check_hierarchy_view, saved_hierarchical_options)
+from analisi.hierarchical_workbench import (DISTANCE_MAPS, HIERARCHICAL_TABS, HIERARCHY_GRAPH, TREE_AXIS,
+                                           check_hierarchical_options, check_hierarchy_view, saved_hierarchical_options)
 from analisi import brunner_munzel, kmeans_options, kmeans_reports, mean_permutation, mood_median, yuen
 from analisi import mean_permutation_options as permutation_text
 from analisi import nonlinear_calibration as calibration
@@ -471,6 +471,9 @@ class AnalysisDialog(QDialog):
         hierarchy_method = self.method == "Hierarchical clustering"
         if hierarchy_method:
             page_specs += tuple((name, ui(name)) for name in HIERARCHICAL_TABS)
+        kmeans_method = self.method in kmeans_options.METHODS
+        if kmeans_method:
+            page_specs += (("Output", ui("Output")),)
         if self.method in regression_range.METHODS:
             page_specs += (("range", ui(regression_range.TAB_TITLE)),)
         cox_fields = (cox_outputs.DIAGNOSTICS, cox_outputs.SCHOENFELD, *cox_outputs.FIT_DIAGNOSTICS,
@@ -611,8 +614,9 @@ class AnalysisDialog(QDialog):
             fields = {**fields, rank_graphs.RANK_PLOT: False}
         elif self.method == rank_tests.WILCOXON:
             fields = {**fields, **dict.fromkeys(rank_graphs.RANK_PLOTS, False)}
-        if self.method in result_display.METHODS:
-            fields = {**fields, **result_display.OPTIONS}
+        display_fields = result_display.fields(self.method)
+        if display_fields:
+            fields = {**fields, **display_fields}
         for label, kind in fields.items():
             if kind == CONTRAST_FACTOR_LIST or (kind != CONTRAST_LIST and label in PLANNED_PANEL_FIELDS
                                                 and CONTRAST_LIST in METHODS[self.method].values()):
@@ -653,6 +657,10 @@ class AnalysisDialog(QDialog):
                 form = pages["lack-of-fit"]
             if label in hierarchy_forms:
                 form = hierarchy_forms[label]
+            if label == result_display.DIGITS and hierarchy_method:
+                form = pages["Output"]
+            if kmeans_method and label in (result_display.DIGITS, *kmeans_reports.SCAN):
+                form = pages["Output"]
             if lognormal_method:
                 form = variables if label in lognormal_tests.DATA_FIELDS else options
             if survival_method and label in (*PAIRWISE_FIELDS, *weighted_logrank.FIELDS):
@@ -938,7 +946,15 @@ class AnalysisDialog(QDialog):
             design.currentIndexChanged.connect(show_ttest_fields)
             layout.currentIndexChanged.connect(show_ttest_fields)
             show_ttest_fields()
-        if self.method in result_display.METHODS:
+        if self.method == HIERARCHY_GRAPH:
+            graph = self.controls["Graph output"][1]
+
+            def show_hierarchy_axis():
+                self._set_field_visibility({TREE_AXIS: graph.currentData() not in ("Heat map", *DISTANCE_MAPS)})
+
+            graph.currentIndexChanged.connect(show_hierarchy_axis)
+            show_hierarchy_axis()
+        if result_display.P_STYLE in display_fields:
             p_style = self.controls[result_display.P_STYLE][1]
 
             def show_p_decimals():
@@ -1482,11 +1498,10 @@ class AnalysisDialog(QDialog):
             options = self.ecdf.ordered(options)  # series in the order they were ticked
         if self.pareto is not None:
             options = self.pareto.canonical(options)
-        if self.method in result_display.METHODS:
-            presentation = result_display.canonical(options)
-            for name in result_display.OPTIONS:
-                options.pop(name, None)
-            options.update(presentation)
+        display_fields = result_display.fields(self.method)
+        if display_fields:
+            display_options = {name: options.pop(name) for name in display_fields if name in options}
+            options.update(result_display.canonical(display_options))
         if self.method in (rank_tests.MANN_WHITNEY, rank_tests.WILCOXON):
             if options.get(rank_tests.P_VALUE) == rank_graphs.LEGACY_P_METHOD:
                 for key in (rank_tests.P_VALUE, rank_tests.ALTERNATIVE, rank_tests.CONTINUITY,

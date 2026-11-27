@@ -9,8 +9,9 @@ from .worksheet_number_format import (DIGIT_RANGES, FIXED, SIGNIFICANT, display_
                                       number_value)
 
 
-METHODS = frozenset(("Multifactor ANOVA", "t-test", "Paired t-test (columns)", "Nonlinear regression",
-                     "Kaplan–Meier survival"))
+PROBABILITY_METHODS = frozenset(("Multifactor ANOVA", "t-test", "Paired t-test (columns)", "Nonlinear regression",
+                                 "Kaplan–Meier survival"))
+CLUSTERING_METHODS = frozenset(("Hierarchical clustering", "K-means clustering", "K-means model selection"))
 DIGITS = "Result significant digits (0 = automatic)"
 P_STYLE = "P-value display"
 P_DECIMALS = "P-value decimal places"
@@ -19,6 +20,14 @@ AUTO, DECIMALS, STARS, VALUE_AND_STARS = STYLES = ("Automatic", "P-value decimal
 OPTIONS = {DIGITS: 0, P_STYLE: STYLES, P_DECIMALS: 4}
 _P_COLUMNS = {"p", "Adjusted p", "Uncorrected p"}
 _P_METRICS = _P_COLUMNS | {"Pairing p (positive association)"}
+
+
+def fields(method):
+    if method in PROBABILITY_METHODS:
+        return OPTIONS
+    if method in CLUSTERING_METHODS:
+        return {DIGITS: OPTIONS[DIGITS]}
+    return {}
 
 
 def canonical(options):
@@ -40,12 +49,13 @@ def canonical(options):
     return selected
 
 
-def renderer(method, options):
+def renderer(method, options, *, table=None):
     """Compile the result-only renderer. Copy and data export still use the raw result table."""
-    if method not in METHODS:
+    display_fields = fields(method)
+    if not display_fields:
         return None
     try:
-        settings = canonical(options)
+        settings = canonical({name: options[name] for name in display_fields if name in options})
     except FieldError:
         return None  # A malformed saved display preference must not hide valid result data.
     if not settings:
@@ -57,13 +67,16 @@ def renderer(method, options):
     decimals = settings.get(P_DECIMALS, 4)
     fixed = formatter({"mode": FIXED, "digits": decimals}, mark)
     minimum = 10. ** -decimals
+    merge_identifiers = (method == "Hierarchical clustering" and table in {"Merges", "Row Merges", "Column Merges"})
 
     def format_cell(column, value, metric=None):
         if isinstance(metric, tuple) and metric:
             metric = metric[-1]
         probability = column in _P_COLUMNS or column == "Value" and isinstance(metric, str) and metric in _P_METRICS
-        if not probability:
+        if not probability or method in CLUSTERING_METHODS:
             # Counts and ordinal identifiers keep every digit, even in a mixed-value report.
+            if merge_identifiers and column in {"Node A", "Node B", "Count"}:
+                return None
             return significant(value) if significant is not None and not isinstance(value, Integral) else None
         if style == AUTO or (number := number_value(value)) is None or not 0 <= number <= 1:
             return None
@@ -75,13 +88,13 @@ def renderer(method, options):
     return format_cell
 
 
-def imported_output(output):
+def imported_output(output, *, probabilities=True):
     """Translate display settings recognized in compatible saved analysis recipes."""
     if not isinstance(output, dict):
         return {}
     digits = output.get("significantDigitCount")
     settings = {DIGITS: digits} if type(digits) is int and 1 <= digits <= DIGIT_RANGES[SIGNIFICANT][1] else {}
     style = output.get("pValueStyle")
-    if isinstance(style, dict) and style.get("type") == "P_VALUE_STYLE_GP":
+    if probabilities and isinstance(style, dict) and style.get("type") == "P_VALUE_STYLE_GP":
         settings[P_STYLE] = VALUE_AND_STARS
     return settings

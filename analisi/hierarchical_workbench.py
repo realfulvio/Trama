@@ -16,6 +16,7 @@ from .field_error import FieldError
 from .hierarchical_gap import (GAP_DATA, GAP_OPTIONS, GAP_PLOT, check_gap_cancel, check_gap_settings,
                                gap_data, wcss_by_cut)
 from .hierarchical_style import bind_matrix_labels, register_heatmap, register_tree, set_leaf_ticks
+from .i18n import ui
 from .leaf_order import (CHOICES as LEAF_ORDER_CHOICES, FIELD as LEAF_ORDERING, OPTIMAL, check_cancel, check_mode,
                          check_size, order_leaves)
 from .monte_carlo import MonteCarloCancelled
@@ -29,6 +30,7 @@ SCALES = ("None", "Center", "Standardize")
 SILHOUETTE_DATA = "Silhouette data"
 SILHOUETTE_PLOT = "Silhouette plot"
 CLUSTERED_DATA_PLOT = "Clustered data plot"
+DISTANCE_MAPS = {"Row distance heat map": "Row", "Column distance heat map": "Column"}
 HIERARCHICAL_OPTIONS = {
     "Direction": tuple(DIRECTIONS),
     "Scale columns": ("Standardize", "None", "Center"),
@@ -38,7 +40,8 @@ HIERARCHICAL_OPTIONS = {
     LEAF_ORDERING: LEAF_ORDER_CHOICES,
     "Row cut": CUT_MODES, "Clusters": 2, "Row cut height": 1.0,
     "Column cut": CUT_MODES, "Column clusters": 2, "Column cut height": 1.0,
-    "Graph output": ("Dendrogram", "Heat map", CLUSTERED_DATA_PLOT, "Elbow plot", SILHOUETTE_PLOT, GAP_PLOT),
+    "Graph output": ("Dendrogram", "Heat map", *DISTANCE_MAPS, CLUSTERED_DATA_PLOT, "Elbow plot",
+                     SILHOUETTE_PLOT, GAP_PLOT),
     "Dendrogram orientation": ("Vertical", "Horizontal"),
     "Branch appearance": ("By cluster", "Single color"),
     "Branch width": 1.4, "Branch style": ("Solid", "Dashed", "Dotted"), "Branch opacity (%)": 100.0,
@@ -126,7 +129,10 @@ def check_hierarchy_view(frame, options):
     output = options.get("Graph output", "Dendrogram")
     if output not in HIERARCHY_GRAPH_OPTIONS["Graph output"]:
         raise FieldError("Graph output", "Choose a hierarchy graph type.")
-    if output != "Heat map":
+    if output in DISTANCE_MAPS:
+        axis = _distance_map_axis(output, view.trees)
+        _check_distance_map_size(len(view.names[axis]))
+    elif output != "Heat map":
         axis = options.get(TREE_AXIS, ALL_TREES)
         if axis != ALL_TREES and not any(axis == key + "s" for key in view.trees):
             raise FieldError(TREE_AXIS, "Choose an axis fitted by the source hierarchy.")
@@ -294,12 +300,13 @@ def _dendrograms(fits, names, heights, options):
     return fig
 
 
-def _heat_map(fits, heights, options, scale, row_names, column_names):
+def _heat_map(fits, heights, options, values, row_names, column_names, *,
+              title="Hierarchical clustering · Heat map", color_label="Value"):
     fig = Figure(figsize=(8.4, 6.4), layout="constrained")
     grid = fig.add_gridspec(2, 3, height_ratios=(1.25 if "Column" in fits else .02, 5),
                            width_ratios=(1.35 if "Row" in fits else .02, 5, .22))
     ax = fig.add_subplot(grid[1, 1])
-    rows, cols = np.arange(len(scale)), np.arange(len(scale.columns))
+    rows, cols = (np.arange(count) for count in values.shape)
     if "Row" in fits:
         tree = fig.add_subplot(grid[1, 0], sharey=ax)
         rows = _draw_tree(tree, fits["Row"], row_names, options, heights["Row"], horizontal=True, margin=True,
@@ -308,14 +315,14 @@ def _heat_map(fits, heights, options, scale, row_names, column_names):
         tree = fig.add_subplot(grid[0, 1], sharex=ax)
         cols = _draw_tree(tree, fits["Column"], column_names, options, heights["Column"], margin=True,
                           component="column")
-    raster = ax.imshow(scale.to_numpy()[np.ix_(rows, cols)], extent=(0, len(cols), len(rows), 0),
+    raster = ax.imshow(values[np.ix_(rows, cols)], extent=(0, len(cols), len(rows), 0),
                        cmap="viridis", aspect="auto", interpolation="nearest")
     x, x_names, angle = _labels_in_order(column_names, cols, options)
     y, y_names, _ = _labels_in_order(row_names, rows, options)
     auto_labels = options.get("Label interval (0 = automatic)", 0) == 0
     set_leaf_ticks(ax, "x", x, x_names, automatic=auto_labels, fit_preview=True, rotation=angle)
     set_leaf_ticks(ax, "y", y, y_names, automatic=auto_labels, fit_preview=True)
-    colorbar = fig.colorbar(raster, cax=fig.add_subplot(grid[1, 2]), label="Value")
+    colorbar = fig.colorbar(raster, cax=fig.add_subplot(grid[1, 2]), label=color_label)
     register_heatmap(fig, ax, raster, colorbar)
     captions = {}
     if "Row" not in fits:
@@ -323,8 +330,27 @@ def _heat_map(fits, heights, options, scale, row_names, column_names):
     if "Column" not in fits:
         captions["column"] = _leaf_label_texts(column_names, cols, options)
     bind_matrix_labels(fig, ax, captions, options)
-    fig.suptitle("Hierarchical clustering · Heat map", fontweight="bold")
+    fig.suptitle(title, fontweight="bold")
     return fig
+
+
+def _distance_map_axis(output, axes):
+    axis = DISTANCE_MAPS[output]
+    if axis not in axes:
+        raise FieldError("Graph output", "Cluster the direction shown in the distance heat map.")
+    return axis
+
+
+def _check_distance_map_size(count):
+    if count > MAX_MATRIX_OBSERVATIONS:
+        raise FieldError("Graph output", "Distance heat maps are limited to 512 observations per direction.")
+
+
+def _distance_heat_map(output, fit, height, options, distances, names):
+    # Both sides of the symmetric matrix follow the same fitted tree and leaf order.
+    return _heat_map(dict.fromkeys(DIRECTIONS["Rows and columns"], fit),
+                     dict.fromkeys(DIRECTIONS["Rows and columns"], height), options,
+                     squareform(distances), names, names, title=ui(output), color_label=ui("Distance"))
 
 
 def _matrix(distances, names, lower):
@@ -475,8 +501,16 @@ def hierarchy_graph(frame, options, *, cancel=None):
     view = check_hierarchy_view(frame, options)
     output = options.get("Graph output", "Dendrogram")
     if output == "Heat map":
-        return Result({}, _heat_map(view.trees, view.heights, options, view.scaled,
+        return Result({}, _heat_map(view.trees, view.heights, options, view.scaled.to_numpy(),
                                     view.row_names, view.column_names))
+    if output in DISTANCE_MAPS:
+        axis = DISTANCE_MAPS[output]  # Availability and size were checked by check_hierarchy_view.
+        check_cancel(cancel)
+        values = view.scaled.to_numpy()
+        distances = pdist(values if axis == "Row" else values.T, metric=view.metric)
+        check_cancel(cancel)
+        return Result({}, _distance_heat_map(output, view.trees[axis], view.heights[axis],
+                                            options, distances, view.names[axis]))
     axis = options.get(TREE_AXIS, ALL_TREES)
     trees = view.trees if axis == ALL_TREES else {axis[:-1]: view.trees[axis[:-1]]}
     if output == CLUSTERED_DATA_PLOT:
@@ -569,7 +603,16 @@ def _check_clustered_data_cut(options, axes):
 
 def check_hierarchical_options(frame, options):
     check_leaf_options(frame, options)
-    _check_clustered_data_cut(options, DIRECTIONS.get(options.get("Direction", "Rows"), ()))
+    axes = DIRECTIONS.get(options.get("Direction", "Rows"), ())
+    _check_clustered_data_cut(options, axes)
+    output = options.get("Graph output")
+    if output in DISTANCE_MAPS:
+        axis = _distance_map_axis(output, axes)
+        variables = options.get("Variables") or []
+        if axis == "Column":
+            _check_distance_map_size(len(variables))
+        elif len(frame) > MAX_MATRIX_OBSERVATIONS and variables and all(name in frame for name in variables):
+            _check_distance_map_size(int(frame[variables].notna().all(axis=1).sum()))
     if uses_hierarchy_gap("Hierarchical clustering", options):
         check_gap_settings(options)
 
@@ -581,6 +624,8 @@ def hierarchical_result(frame, options, *, cancel=None):
     if axes is None:
         raise ValueError("Select rows, columns, or both for hierarchical clustering.")
     _check_clustered_data_cut(options, axes)
+    graph_output = options.get("Graph output", "Dendrogram")
+    distance_axis = _distance_map_axis(graph_output, axes) if graph_output in DISTANCE_MAPS else None
     ordering = check_mode(options)
     variables = options["Variables"]
     metric = options.get("Distance", "euclidean")
@@ -604,7 +649,8 @@ def hierarchical_result(frame, options, *, cancel=None):
     row_names = _row_names(frame, scale, variables, options.get("Observation labels"))
     column_names = list(map(str, scale.scaled.columns))
     names = {axis: row_names if axis == "Row" else column_names for axis in fits}
-    graph_output = options.get("Graph output", "Dendrogram")
+    if distance_axis is not None:
+        _check_distance_map_size(len(names[distance_axis]))
     elbow_reports, silhouettes, gaps = {}, {}, {}
     contexts = {}
     layouts, leaf_tables = _leaf_orders(fits, names, cancel) if ordering == OPTIMAL else ({}, {})
@@ -638,7 +684,10 @@ def hierarchical_result(frame, options, *, cancel=None):
     tables.update(leaf_tables)
     trees = {axis: _Tree(fit.tree, fit.labels, layouts.get(axis)) for axis, fit in fits.items()}
     if graph_output == "Heat map":
-        figure = _heat_map(trees, heights, options, scale.scaled, row_names, column_names)
+        figure = _heat_map(trees, heights, options, scale.scaled.to_numpy(), row_names, column_names)
+    elif distance_axis is not None:
+        figure = _distance_heat_map(graph_output, trees[distance_axis], heights[distance_axis], options,
+                                    fits[distance_axis].distances, names[distance_axis])
     elif graph_output == CLUSTERED_DATA_PLOT:
         figure = _clustered_data_plot(trees, raw, row_names, column_names)
     elif graph_output == "Elbow plot":

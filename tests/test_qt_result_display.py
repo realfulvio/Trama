@@ -100,3 +100,27 @@ class ReportDisplayTests(unittest.TestCase):
                 style = dialog.controls[output.P_STYLE][1]
                 style.setCurrentIndex(style.findData(output.AUTO))
                 self.assertFalse(output.OPTIONS.keys() & dialog.options().keys())
+
+    def test_clustering_precision_formats_values_and_keeps_counts_and_copy(self):
+        from trama_qt.analysis_dialog import AnalysisDialog
+        from trama_qt.models import FrameModel
+
+        frame = pd.DataFrame({"X": [0., 2., 4.], "Y": [0., 3., 2.]})
+        for method in ("Hierarchical clustering", "K-means clustering", "K-means model selection"):
+            with self.subTest(method=method):
+                dialog = AnalysisDialog(None, frame, current=(method, {"Variables": ["X", "Y"], output.DIGITS: 3}),
+                                        only=method)
+                self.addCleanup(dialog.deleteLater)
+                self.assertEqual(dialog.options()[output.DIGITS], 3)
+                self.assertNotIn(output.P_STYLE, dialog.controls)
+                dialog.controls[output.DIGITS][1].setText("0")
+                self.assertNotIn(output.DIGITS, dialog.options())
+
+        distance = np.sqrt(2.)
+        merges = pd.DataFrame({"Node A": [1001.], "Node B": [2001.], "Distance": [distance], "Count": [1024.]})
+        render = output.renderer("Hierarchical clustering", {output.DIGITS: 3}, table="Row Merges")
+        model = FrameModel(merges, result_display=render)
+        self.assertEqual([model.index(0, c).data() for c in range(1, 5)], ["1001", "2001", "1.41", "1024"])
+        self.assertEqual(model.plain_text(0, 3), f"{distance:.10g}")
+        self.assertEqual(merges.at[0, "Distance"], distance)
+        self.assertEqual(output.renderer("K-means clustering", {output.DIGITS: 3})("p", distance), "1.41")
