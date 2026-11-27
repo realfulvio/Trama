@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .data import MAX_ENTRY
+from .worksheet_number_format import edit_text
 
 # Why a match is found but not replaced (the preview lists them).
 READ_ONLY = "read_only"      # A result sheet or a frozen sheet: search only.
@@ -139,19 +140,21 @@ def worksheet_texts(frame, options, renderer=None, display=None):
     def texts(column, start, stop):
         series = frame.iloc[start:stop, column]
         values = series.to_numpy(dtype=object, na_value=None)
-        number_column = (pd.api.types.is_numeric_dtype(series.dtype) or pd.api.types.is_bool_dtype(series.dtype))
+        number_column = pd.api.types.is_numeric_dtype(series.dtype) and not pd.api.types.is_bool_dtype(series.dtype)
         formatted = renderer is not None and renderer.formats.get(column) is not None
         if number_column and not numeric_query and not formatted:
             return None
         result = []
         for value in values:
-            if value is None or (isinstance(value, float) and value != value):
-                result.append(None)
-            elif isinstance(value, str):
+            if isinstance(value, str):
                 result.append((value,))
             else:
+                stored = edit_text(value)
+                if not stored:
+                    result.append(None)
+                    continue
                 screen = renderer.text(column, value) if formatted else None
-                result.append((str(value), screen if screen is not None else shown(value)))
+                result.append((stored, screen if screen is not None else shown(value)))
         return result
 
     return texts
@@ -228,7 +231,11 @@ def stale_cells(dataset, changes):
     stale = []
     for change in changes:
         row, _column, source, before, _after = change
-        if row >= len(raw) or source >= len(raw.columns) or raw.iat[row, source] != before:
+        if row >= len(raw) or source >= len(raw.columns):
+            stale.append(change)
+            continue
+        current = raw.iat[row, source]
+        if not isinstance(current, str) or current != before:
             stale.append(change)
     return stale
 

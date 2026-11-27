@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 from analisi.cell_search import (PREVIEW_ROWS, REASONS, CellScan, SearchOptions, cell_name, plan_replace,
                                  worksheet_texts)
 from analisi.i18n import tr, ui
+from analisi.worksheet_number_format import edit_text
 
 from .models import display
 from .strings import qt
@@ -65,8 +66,11 @@ def _result_texts(model):
     def texts(column, start, stop):
         rows = []
         for row in range(start, stop):
-            shown, stored = model.display_text(row, column), model.plain_text(row, column)
-            rows.append((stored, shown) if stored or shown else None)
+            shown = model.display_text(row, column)
+            copied = model.plain_text(row, column)
+            value = model.frame.iat[row, column - 1] if column else None
+            stored = edit_text(value)
+            rows.append((stored, shown, copied))
         return rows
     return texts
 
@@ -169,6 +173,7 @@ class CellSearchPanel(QDialog):
         layout.addLayout(buttons)
         for sequence, step in (("F3", 1), ("Shift+F3", -1), ("Shift+Return", -1), ("Shift+Enter", -1)):
             QShortcut(QKeySequence(sequence), self, activated=lambda step=step: self.find(step))
+        QShortcut(QKeySequence("F1"), self, activated=window.show_shortcuts)
         self.query.textChanged.connect(self._options_changed)  # The replacement text does not change the matches.
         self.case.toggled.connect(self._options_changed)
         self.whole.toggled.connect(self._options_changed)
@@ -452,9 +457,12 @@ class ReplacePreviewDialog(QDialog):
         self.apply_button.setText(qt("qt.replace_apply"))
         self.apply_button.setEnabled(not problem)
         self.apply_button.setDefault(True)
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("setup.cancel"))
+        cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        cancel.setText(tr("setup.cancel"))
+        cancel.setAutoDefault(False)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        QShortcut(QKeySequence("F1"), self, activated=parent.host.show_shortcuts)
         layout.addWidget(buttons)
         fit_dialog(self, 640, 460)
 

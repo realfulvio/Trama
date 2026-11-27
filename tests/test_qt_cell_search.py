@@ -14,11 +14,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog
 
 from analisi.cell_search import (FORMULA, NUMBER, CellScan, SearchOptions, apply_replace, cell_name, plan_replace,
-                                 worksheet_texts)
+                                 stale_cells, worksheet_texts)
 from analisi.data import Dataset
 from analisi.i18n import set_language
 from trama_qt import cell_search
 from trama_qt.classic_bar import MENUS
+from trama_qt.models import FrameModel
 from trama_qt.project import Project
 from trama_qt.window import MainWindow
 
@@ -84,6 +85,25 @@ def _write_fixture(path):
 
 
 class CellSearchEngineTests(unittest.TestCase):
+    def test_logical_column_can_be_found_by_screen_text(self):
+        frame = pd.DataFrame({"Included": pd.array([True, False, None], dtype="boolean")})
+        options = SearchOptions("true", whole_cell=True)
+        scan = CellScan(3, 1, worksheet_texts(frame, options), options)
+        self.assertEqual(scan.run(), [(0, 0)])
+
+    def test_cleared_nullable_text_cell_makes_plan_stale(self):
+        data = Dataset(pd.DataFrame({"Group": pd.array(["Dose"], dtype="string")}))
+        plan = plan_replace(data, data.frame(), [(0, 0)], SearchOptions("Dose"), "Control")
+        data.raw.iat[0, 0] = pd.NA
+        self.assertEqual(stale_cells(data, plan.changes), plan.changes)
+
+    def test_result_search_keeps_full_stored_precision(self):
+        model = FrameModel(pd.DataFrame({"Estimate": [1.234567890123]}))
+        options = SearchOptions("1.234567890123", whole_cell=True)
+        self.assertEqual(model.display_text(0, 1), "1.23456789")
+        scan = CellScan(1, 2, cell_search._result_texts(model), options)
+        self.assertEqual(scan.run(), [(0, 1)])
+
     def test_package_cases(self):
         frame = _frame()
         dataset = Dataset(frame.copy(), table_format="multivariable")
