@@ -13,6 +13,7 @@ from .strings import qt
 
 
 _STEPS_MM = tuple(factor * 10 ** decade for decade in range(5) for factor in (1, 2, 5))
+GRID_STEP_MM = 5
 
 
 def _mapped_rect(widget, surface):
@@ -20,11 +21,12 @@ def _mapped_rect(widget, surface):
     return QRectF(QPointF(origin), QSizeF(widget.size()))
 
 
-def _marks(origin, pixels_per_mm, first, last):
+def _marks(origin, pixels_per_mm, first, last, *, minor=None):
     if pixels_per_mm <= 0 or first > last:
         return
-    # Keep subdivisions at least 6 logical pixels apart and leave space for labels.
-    minor = next((step for step in _STEPS_MM if step * pixels_per_mm >= 6), _STEPS_MM[-1])
+    if minor is None:
+        # Keep subdivisions at least 6 logical pixels apart and leave space for labels.
+        minor = next((step for step in _STEPS_MM if step * pixels_per_mm >= 6), _STEPS_MM[-1])
     major = next((step for step in _STEPS_MM if step >= 10 and step % minor == 0
                   and step * pixels_per_mm >= 42), minor)
     pixels = minor * pixels_per_mm
@@ -67,19 +69,31 @@ class LayoutView(QWidget):
     def visible_page(self, surface):
         return self.page_rect(surface).intersected(_mapped_rect(self.view.viewport(), surface))
 
-    def set_options(self, *, rulers, grid):
+    def set_options(self, *, rulers, grid, snap_grid=False):
         for part in (self.top, self.left, self.corner):
             part.setVisible(rulers)
         self.overlay.lines = grid
+        self.overlay.snap_grid = snap_grid
         if not rulers:
             self.overlay.guide = None
-        self.overlay.setVisible(grid or self.overlay.guide is not None)
+        self.overlay.setVisible(self.overlay.active())
         self.repaint_aids()
 
     def set_guide(self, guide):
         self.overlay.guide = guide
-        self.overlay.setVisible(self.overlay.lines or guide is not None)
+        self.overlay.setVisible(self.overlay.active())
         self.repaint_aids()
+
+    def set_snap_guides(self, guides):
+        normalized = None if not guides or all(value is None for value in guides) else tuple(guides)
+        if self.overlay.snap_guides == normalized:
+            return
+        self.overlay.snap_guides = normalized
+        self.overlay.setVisible(self.overlay.active())
+        if self.overlay.isVisible():
+            self.overlay.setGeometry(self.view.viewport().rect())
+            self.overlay.raise_()
+            self.overlay.update()
 
     def repaint_aids(self, *_):
         self.overlay.setGeometry(self.view.viewport().rect())
@@ -179,8 +193,13 @@ class _GridOverlay(QWidget):
         super().__init__(parent)
         self.frame = frame
         self.lines = False
+        self.snap_grid = False
         self.guide = None
+        self.snap_guides = None
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def active(self):
+        return bool(self.lines or self.guide is not None or self.snap_guides is not None)
 
     def paintEvent(self, _event):
         page = self.frame.page_rect(self)
@@ -191,11 +210,12 @@ class _GridOverlay(QWidget):
         painter.setClipRect(visible)
         if self.lines:
             scale = self.frame.pixels_per_mm
+            step = GRID_STEP_MM if self.snap_grid and GRID_STEP_MM * scale >= 2 else None
             grid = QColor(theme.T["accent"])
             for horizontal in (False, True):
                 origin, first, last = ((page.y(), visible.top(), visible.bottom()) if horizontal
                                        else (page.x(), visible.left(), visible.right()))
-                for pixel, _, major in _marks(origin, scale, first, last):
+                for pixel, _, major in _marks(origin, scale, first, last, minor=step):
                     grid.setAlpha(96 if major else 36)
                     painter.setPen(grid)
                     painter.drawLine(self._line(visible, pixel, horizontal))
@@ -210,6 +230,21 @@ class _GridOverlay(QWidget):
                     painter.drawLine(self._line(visible, point.y(), True))
                 if direction != "horizontal":
                     painter.drawLine(self._line(visible, point.x(), False))
+        if self.snap_guides is not None:
+            snap_x, snap_y = self.snap_guides
+            px_per_in = self.frame.pixels_per_mm * MM
+            pen = QPen(QColor(theme.T["snap_guide"]))
+            pen.setWidthF(1.25)
+            pen.setStyle(Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            if snap_x is not None:
+                px = min(max(page.x() + snap_x * px_per_in, page.left() + 0.5), page.right() - 0.5)
+                if visible.left() - 1 <= px <= visible.right() + 1:
+                    painter.drawLine(self._line(visible, px, False))
+            if snap_y is not None:
+                py = min(max(page.y() + snap_y * px_per_in, page.top() + 0.5), page.bottom() - 0.5)
+                if visible.top() - 1 <= py <= visible.bottom() + 1:
+                    painter.drawLine(self._line(visible, py, True))
 
     @staticmethod
     def _line(area, pixel, horizontal):

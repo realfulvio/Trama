@@ -2,10 +2,11 @@
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from math import cos, isclose, radians, sin
+from math import ceil, cos, floor, isclose, radians, sin
 
 from matplotlib.figure import Figure, SubFigure
 
+from .figure_export import MM
 from .layout_arrangement import EMPTY_CROP, PanelArrangement, positioned, valid_crop
 from .layout_geometry import AUTO_PAPER, PT, page_size, panel_boxes, panel_cells
 
@@ -458,3 +459,95 @@ def resize_factor(anchor, corner, cursor, page):
     limit = max(1e-8, min((right - x) / dx if dx > 0 else -x / dx,
                            (bottom - y) / dy if dy > 0 else -y / dy))
     return max(min(.05, limit), min(result, max(1., limit)))
+
+
+GRID_STEP_MM = 5
+SNAP_GRID_STEP = GRID_STEP_MM / MM
+SNAP_TOLERANCE_PX = 6
+
+
+def _landmarks(start, end):
+    return start, (start + end) / 2, end
+
+
+def _snap_axis(bounds, length, motion, threshold, references, *, snap_grid, snap_objects, grid_step):
+    start, end = bounds
+    low = min(0., -start)
+    high = max(0., length - end)
+    motion = min(max(motion, low), high)
+    if threshold <= 0 or not (snap_grid or snap_objects):
+        return motion, None
+    anchors = _landmarks(start + motion, end + motion)
+    eps = 1e-11
+    groups = []
+    if snap_objects:
+        groups.append((0, references))
+    if snap_grid and grid_step > 0:
+        max_index = floor(length / grid_step + 1e-9)
+        seen = set()
+        grid_targets = []
+        for anchor in anchors:
+            k_low = max(0, floor((anchor - threshold - 1e-9) / grid_step))
+            k_high = min(max_index, ceil((anchor + threshold + 1e-9) / grid_step))
+            for k in range(k_low, k_high + 1):
+                if k not in seen:
+                    seen.add(k)
+                    value = k * grid_step
+                    grid_targets.append(length if value > length else value)
+        groups.append((1, grid_targets))
+
+    best = None
+    for priority, targets in groups:
+        for target in targets:
+            for anchor in anchors:
+                adjustment = target - anchor
+                distance = abs(adjustment)
+                if distance > threshold + eps:
+                    continue
+                proposed = motion + adjustment
+                if -eps <= start + proposed and end + proposed <= length + eps:
+                    if best is None:
+                        best = (distance, priority, target, proposed)
+                    else:
+                        b_dist, b_prio, b_target, b_prop = best
+                        if distance < b_dist - eps:
+                            best = (distance, priority, target, proposed)
+                        elif distance <= b_dist + eps:
+                            if (priority < b_prio
+                                    or (priority == b_prio and (target < b_target - eps
+                                                               or (target <= b_target + eps and proposed < b_prop)))):
+                                best = (distance, priority, target, proposed)
+    if best is None:
+        return motion, None
+    _, _, target, proposed = best
+    return min(max(proposed, low), high), target
+
+
+def snap_box(rect, references, shift, page, *, tolerance=(0., 0.), snap_grid=False, snap_objects=False,
+             grid_step=0.):
+    """Snap a bounding box translation on X and Y independently without exceeding page bounds."""
+    tol_x, tol_y = (tolerance, tolerance) if isinstance(tolerance, (int, float)) else tolerance
+    width, height = page
+    refs_x = (*_landmarks(0., width),
+              *(coord for box in references for coord in _landmarks(box[0], box[2]))) if snap_objects else ()
+    refs_y = (*_landmarks(0., height),
+              *(coord for box in references for coord in _landmarks(box[1], box[3]))) if snap_objects else ()
+    dx, guide_x = _snap_axis((rect[0], rect[2]), width, shift[0], tol_x, refs_x,
+                             snap_grid=snap_grid, snap_objects=snap_objects, grid_step=grid_step)
+    dy, guide_y = _snap_axis((rect[1], rect[3]), height, shift[1], tol_y, refs_y,
+                             snap_grid=snap_grid, snap_objects=snap_objects, grid_step=grid_step)
+    return (dx, dy), (guide_x, guide_y)
+
+
+def snap_translation(panels, selected, shift, page, *, tolerance=(0., 0.), snap_grid=False, snap_objects=False,
+                     grid_step=SNAP_GRID_STEP):
+    """Snap the selected panels' enclosing box against the 5 mm grid, page, and non-selected panels."""
+    if not selected:
+        return (0., 0.), (None, None)
+    selected = set(selected)
+    rect = enclosing_rectangle(panels, selected)
+    if not (snap_grid or snap_objects):
+        return bounded_translation(rect, shift, page), (None, None)
+    references = [panel_rectangle(panel) for index, panel in enumerate(panels) if index not in selected]
+    return snap_box(rect, references, shift, page, tolerance=tolerance,
+                    snap_grid=snap_grid, snap_objects=snap_objects, grid_step=grid_step)

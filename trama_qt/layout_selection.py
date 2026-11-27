@@ -3,20 +3,37 @@
 from matplotlib.backend_bases import MouseButton
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QApplication
 
-from analisi.layout_panels import bounded_translation, enclosing_rectangle, resize_factor, resized_panels
+from analisi.layout_panels import (SNAP_TOLERANCE_PX, bounded_translation, enclosing_rectangle, resize_factor,
+                                   resized_panels, snap_translation)
 
 from . import theme
+
+
+class _CanvasFocusFilter(QObject):
+    """Cancel an active pointer drag if the canvas loses focus."""
+
+    def __init__(self, controller):
+        super().__init__(controller.canvas)
+        self.controller = controller
+
+    def eventFilter(self, _watched, event):
+        if event.type() == QEvent.Type.FocusOut:
+            self.controller.cancel_drag()
+        return False
 
 
 class LayoutSelection:
     """A temporary selection. Translations are committed once, after releasing the pointer."""
 
-    def __init__(self, canvas, layout, axes, enabled, changed, moved, resized):
+    def __init__(self, canvas, layout, axes, enabled, changed, moved, resized,
+                 *, snap_options=None, guide_changed=None):
         self.canvas, self.layout, self.axes = canvas, layout, axes
         self.enabled, self.changed, self.moved, self.resized = enabled, changed, moved, resized
+        self.snap_options = snap_options or (lambda: (False, False))
+        self.guide_changed = guide_changed or (lambda _guides: None)
         self.panels = canvas.figure.trama_layout_panels
         self.page = tuple(canvas.figure.get_size_inches())
         self.selected = set()
@@ -24,9 +41,14 @@ class LayoutSelection:
         self.pending = None
         self.resize_corners = None
         self.dragged = False
+        self._drag_bg = None
+        self._capturing_bg = False
+        self._focus_filter = _CanvasFocusFilter(self)
+        canvas.installEventFilter(self._focus_filter)
         canvas.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         for signal, handler in (("button_press_event", self.press), ("motion_notify_event", self.motion),
-                                ("button_release_event", self.release), ("key_press_event", self.key)):
+                                ("button_release_event", self.release), ("key_press_event", self.key),
+                                ("draw_event", self._on_draw)):
             canvas.mpl_connect(signal, handler)
 
     @property
@@ -38,6 +60,11 @@ class LayoutSelection:
         return bool(self.selected.intersection(self.layout.arrangement.locked))
 
     def select(self, panels):
+        self.pending = None
+        self.resize_corners = None
+        self.dragged = False
+        self._drag_bg = None
+        self.guide_changed((None, None))
         objects = self.layout.arrangement.objects(panels)
         self.selected = {index for obj in objects for index in obj}
         self.indicate()
@@ -63,7 +90,7 @@ class LayoutSelection:
                     return members, corners[(index + 2) % 4], (left, top)
         return None
 
-    def indicate(self, shift=(0., 0.), *, scaled=None):
+    def _build_indicators(self, shift=(0., 0.), *, scaled=None, animated=False):
         for artist in self.indicators:
             artist.remove()
         self.indicators.clear()
@@ -80,7 +107,7 @@ class LayoutSelection:
                                 (right - left) / width, (bottom - top) / height,
                                 transform=self.canvas.figure.transFigure, fill=False, clip_on=False,
                                 edgecolor=theme.T["accent"], linewidth=1.5, linestyle="--" if locked else "-",
-                                zorder=10000)
+                                zorder=10000, animated=animated)
             self.canvas.figure.add_artist(outline)
             self.indicators.append(outline)
             if not self.locked:
@@ -88,10 +115,63 @@ class LayoutSelection:
                 xs, ys = zip(*((x / width, 1 - y / height) for x, y in corners), strict=True)
                 handles = Line2D(xs, ys, transform=self.canvas.figure.transFigure, linestyle="none", marker="s",
                                  markersize=4, markerfacecolor=theme.T["panel"], markeredgecolor=theme.T["accent"],
-                                 clip_on=False, zorder=10001)
+                                 clip_on=False, zorder=10001, animated=animated)
                 self.canvas.figure.add_artist(handles)
                 self.indicators.append(handles)
+
+    def indicate(self, shift=(0., 0.), *, scaled=None):
+        self._drag_bg = None
+        self._build_indicators(shift, scaled=scaled, animated=False)
         self.canvas.draw_idle()
+
+    def _figure_key(self):
+        bbox = self.canvas.figure.bbox
+        return (tuple(round(float(v), 4) for v in self.canvas.figure.get_size_inches()),
+                float(self.canvas.figure.dpi),
+                float(getattr(self.canvas, "device_pixel_ratio", 1.0) or 1.0),
+                round(float(bbox.width), 2), round(float(bbox.height), 2),
+                tuple(sorted(self.selected)))
+
+    def _can_blit(self):
+        return all(hasattr(self.canvas, name) for name in ("copy_from_bbox", "restore_region", "blit"))
+
+    def _preview(self, shift=(0., 0.), *, scaled=None):
+        if not self._can_blit():
+            self._build_indicators(shift, scaled=scaled, animated=False)
+            self.canvas.draw_idle()
+            return
+        key = self._figure_key()
+        if self._drag_bg is None or self._drag_bg[0] != key:
+            for artist in self.indicators:
+                artist.remove()
+            self.indicators.clear()
+            self._capturing_bg = True
+            try:
+                self.canvas.draw()
+            finally:
+                self._capturing_bg = False
+            self._drag_bg = (key, self.canvas.copy_from_bbox(self.canvas.figure.bbox))
+        self._build_indicators(shift, scaled=scaled, animated=True)
+        self.canvas.restore_region(self._drag_bg[1])
+        for artist in self.indicators:
+            self.canvas.figure.draw_artist(artist)
+        self.canvas.blit(self.canvas.figure.bbox)
+
+    def _on_draw(self, event):
+        if not self._capturing_bg and self._drag_bg is not None and not event.canvas.is_saving():
+            for artist in self.indicators:
+                self.canvas.figure.draw_artist(artist)
+
+    def cancel_drag(self):
+        if self.pending is None:
+            return False
+        self.pending = None
+        self.resize_corners = None
+        self.dragged = False
+        self._drag_bg = None
+        self.guide_changed((None, None))
+        self.indicate()
+        return True
 
     def press(self, event):
         if event.button != MouseButton.LEFT or event.dblclick or not self.enabled():
@@ -100,6 +180,8 @@ class LayoutSelection:
         self.pending = None
         self.resize_corners = None
         self.dragged = False
+        self._drag_bg = None
+        self.guide_changed((None, None))
         self.canvas.setFocus()
         hit = self._resize_hit(event.x, event.y) if not self.locked else None
         if hit is not None:
@@ -133,8 +215,39 @@ class LayoutSelection:
     def shift(self, dx, dy):
         return bounded_translation(enclosing_rectangle(self.panels, self.selected), (dx, dy), self.page)
 
+    def _snap_tolerance(self):
+        width, height = self.page
+        bbox = self.canvas.figure.bbox
+        ratio = float(getattr(self.canvas, "device_pixel_ratio", 1.0) or 1.0)
+        if bbox.width > 0 and bbox.height > 0:
+            return (SNAP_TOLERANCE_PX * ratio * width / bbox.width,
+                    SNAP_TOLERANCE_PX * ratio * height / bbox.height)
+        canvas_w, canvas_h = self.canvas.width(), self.canvas.height()
+        if canvas_w > 0 and canvas_h > 0:
+            return SNAP_TOLERANCE_PX * width / canvas_w, SNAP_TOLERANCE_PX * height / canvas_h
+        return 0., 0.
+
+    def _snapped_shift(self, dx, dy):
+        snap_grid, snap_objects = self.snap_options()
+        if not (snap_grid or snap_objects):
+            return self.shift(dx, dy), (None, None)
+        return snap_translation(
+            self.panels,
+            self.selected,
+            (dx, dy),
+            self.page,
+            tolerance=self._snap_tolerance(),
+            snap_grid=snap_grid,
+            snap_objects=snap_objects,
+        )
+
     def motion(self, event):
-        if self.pending is None or self.locked or not self.enabled():
+        if self.pending is None:
+            return
+        if self.locked or not self.enabled():
+            self.cancel_drag()
+            return
+        if event.x is None or event.y is None:
             return
         x, y, _ = self.pending
         threshold = QApplication.startDragDistance() * self.canvas.device_pixel_ratio
@@ -142,28 +255,35 @@ class LayoutSelection:
             return
         self.dragged = True
         if self.resize_corners is not None:
-            self.indicate(scaled=self._scaled(event.x, event.y))
+            self.guide_changed((None, None))
+            self._preview(scaled=self._scaled(event.x, event.y))
         else:
-            self.indicate(self.shift(*self._delta(event.x, event.y)))
+            shift, guides = self._snapped_shift(*self._delta(event.x, event.y))
+            self.guide_changed(guides)
+            self._preview(shift)
 
     def release(self, event):
         if self.pending is None or event.button != MouseButton.LEFT:
             return
         shift, targets = None, None
-        if self.dragged and self.enabled() and not self.locked:
+        if self.dragged and self.enabled() and not self.locked and event.x is not None and event.y is not None:
             if self.resize_corners is not None:
                 members, anchor, factor = self._scaled(event.x, event.y)
                 targets = resized_panels(self.panels, members, anchor, factor)
             else:
-                shift = self.shift(*self._delta(event.x, event.y))
+                shift, _ = self._snapped_shift(*self._delta(event.x, event.y))
         _, _, members = self.pending
+        was_dragged = self.dragged
         self.pending = None
         self.resize_corners = None
+        self.dragged = False
+        self._drag_bg = None
+        self.guide_changed((None, None))
         if targets is not None:
             self.resized(targets)
         elif shift is not None and any(shift):
             self.moved(shift)
-        elif not self.dragged and self.enabled():
+        elif not was_dragged and self.enabled():
             self.select(members)
         else:
             self.indicate()
@@ -172,9 +292,8 @@ class LayoutSelection:
         if not self.enabled():
             return
         if event.key == "escape":
-            self.pending = None
-            self.resize_corners = None
-            self.select(())
+            if not self.cancel_drag():
+                self.select(())
             return
         values = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
         if self.selected and not self.locked and event.key in values:

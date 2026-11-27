@@ -31,7 +31,8 @@ from analisi.axis_breaks import AXIS_BREAKS
 from analisi.field_error import FieldError
 from analisi.graph_legend import LEGEND_OPTIONS_KEY, visible_legends
 from analisi.grouped_bar_style import BAR_STYLES, apply_bar_styles, bars_at, grouped_bars
-from analisi.i18n import LANGUAGE_NAMES, config_path, save_language, tr, translate_message, ui
+from analisi.i18n import (LANGUAGE_NAMES, config_path, load_preferences, save_language, save_preferences, tr,
+                          translate_message, ui)
 from analisi.kmeans_options import METHODS as KMEANS_METHODS
 from analisi.kmeans_reports import FIT_DIAGNOSTICS_TABLE, FIT_REASON, FIT_SOURCE
 from analisi.category_graphs import (
@@ -577,6 +578,11 @@ class MainWindow(QMainWindow):
         self.result_tabs = None
         self.cell_search = None  # Edit → Find/Replace in Cells, created on first use.
         self.table_font = font_preference(config_path())
+        prefs = load_preferences(config_path())
+        self._initial_layout_snap = (
+            prefs.get("layout_snap_grid") is True,
+            prefs.get("layout_snap_objects") is True,
+        )
         self.table_zoom = 100
         self.figure_zoom = 100
         self.job = None
@@ -849,6 +855,12 @@ class MainWindow(QMainWindow):
           shortcut="Ctrl+Alt+R").setCheckable(True)
         a("layout_page_grid", qt("qt.layout_page_grid"), self.update_layout_view,
           shortcut="Ctrl+Alt+Shift+G").setCheckable(True)
+        a("layout_snap_grid", qt("qt.layout_snap_grid"), self.update_layout_snap,
+          tip=qt("qt.layout_snap_grid_tip")).setCheckable(True)
+        a("layout_snap_objects", qt("qt.layout_snap_objects"), self.update_layout_snap,
+          tip=qt("qt.layout_snap_objects_tip")).setCheckable(True)
+        self.actions["layout_snap_grid"].setChecked(self._initial_layout_snap[0])
+        self.actions["layout_snap_objects"].setChecked(self._initial_layout_snap[1])
         a("plot_margins", qt("qt.plot_margins"), self.adjust_plot_margins, icon="sliders-horizontal")
         a("analyze_result", tr("chain.analyze_result"), self.analyze_result_table, icon="git-compare")
         a("source_analysis", tr("chain.source_analysis"), self.source_analysis, icon="chevron-up")
@@ -1395,6 +1407,8 @@ class MainWindow(QMainWindow):
         has_layout_view = layout_plot and hasattr(self.page, "layout_view")
         self.actions["layout_rulers"].setEnabled(has_layout_view)
         self.actions["layout_page_grid"].setEnabled(has_layout_view)
+        self.actions["layout_snap_grid"].setEnabled(has_layout_view)
+        self.actions["layout_snap_objects"].setEnabled(has_layout_view)
         self.actions["plot_margins"].setEnabled(plot and not locked)
         chained = kind in {"result", "graph"} and self.project.runs[self.selected[1]].source is not None
         self.actions["analyze_result"].setEnabled(kind == "result" and idle)
@@ -2546,7 +2560,17 @@ class MainWindow(QMainWindow):
     def update_layout_view(self, *, page=None):
         if (view := getattr(page or self.page, "layout_view", None)) is not None:
             view.set_options(rulers=self.actions["layout_rulers"].isChecked(),
-                             grid=self.actions["layout_page_grid"].isChecked())
+                             grid=self.actions["layout_page_grid"].isChecked(),
+                             snap_grid=self.actions["layout_snap_grid"].isChecked())
+
+    def update_layout_snap(self):
+        snap_grid = self.actions["layout_snap_grid"].isChecked()
+        snap_objects = self.actions["layout_snap_objects"].isChecked()
+        try:
+            save_preferences(config_path(), layout_snap_grid=snap_grid, layout_snap_objects=snap_objects)
+        except OSError:
+            pass
+        self.update_layout_view()
 
     def adjust_plot_margins(self):
         if self.plot_tools is not None and self.gallery is None and not self.busy():
@@ -2660,8 +2684,19 @@ class MainWindow(QMainWindow):
                         and self.plot_tools is not None and not self.plot_tools.mode
                         and not project.sheet_locked(("layout", index)))
 
-            page.layout_selection = LayoutSelection(canvas, layout, axes, active, self.update_layout_arrangement_actions,
-                                                   self.move_layout_selection, self.resize_layout_selection)
+            def snap_options():
+                return (self.actions["layout_snap_grid"].isChecked(),
+                        self.actions["layout_snap_objects"].isChecked())
+
+            def guide_changed(guides):
+                if (view := getattr(page, "layout_view", None)) is not None:
+                    view.set_snap_guides(guides)
+
+            page.layout_selection = LayoutSelection(
+                canvas, layout, axes, active, self.update_layout_arrangement_actions,
+                self.move_layout_selection, self.resize_layout_selection,
+                snap_options=snap_options, guide_changed=guide_changed,
+            )
             def open_panel(event):
                 if not event.dblclick or event.button != 1 or event.inaxes not in axes or not active():
                     return
