@@ -106,7 +106,14 @@ def analyse(frame, options, cancel=None):
     df = n - k - 2
     if df <= 0:
         raise FieldError(COVARIATES, _ERRORS["rows"].format(n=n, k=k))
-    design = np.column_stack([np.ones(n), matrix[:, len(variables):]])
+    # Work in centered, unit-length columns so the rank and variance checks
+    # depend on the data, not the units of any selected column.
+    magnitudes = np.max(np.abs(matrix), axis=0)
+    np.divide(matrix, magnitudes, out=matrix, where=magnitudes != 0)
+    matrix -= matrix.mean(axis=0)
+    lengths = np.linalg.norm(matrix, axis=0)
+    np.divide(matrix, lengths, out=matrix, where=lengths != 0)
+    design = np.column_stack([np.full(n, 1 / sqrt(n)), matrix[:, len(variables):]])
     q, factor = np.linalg.qr(design, mode="reduced")
     diagonal = np.abs(np.diag(factor))
     tolerance = 1e-8 * (float(diagonal.max()) if diagonal.size else 1.0)
@@ -119,10 +126,8 @@ def analyse(frame, options, cancel=None):
             raise PartialCorrelationCancelled(CANCELLED)
         column = matrix[:, index]
         residual = column - q @ (q.T @ column)
-        scale = float(np.std(column, ddof=1))
-        spread = float(np.sqrt(np.dot(residual, residual) / max(n - 1, 1)))
         residuals.append(residual)
-        if spread <= 1e-8 * max(scale, 1.0):
+        if np.linalg.norm(residual) <= 1e-8:
             dead.append(name)
     dead_names = set(dead)
     coefficients = np.full((len(variables), len(variables)), np.nan)
@@ -166,7 +171,11 @@ def analyse(frame, options, cancel=None):
         PAIRS: pairs,
         SAMPLE: _report(_sample(method, n, k, excluded_count, incomplete_count, covariates, dead)),
     }
-    figure = _figure(frame, variables, coefficients, residuals, used, options.get(SCATTER, False), method)
+    scatter = options.get(SCATTER, False)
+    display_residuals = (
+        [residual * lengths[i] * magnitudes[i] for i, residual in enumerate(residuals)] if scatter else []
+    )
+    figure = _figure(frame, variables, coefficients, display_residuals, used, scatter, method)
     return Result(tables, figure)
 
 

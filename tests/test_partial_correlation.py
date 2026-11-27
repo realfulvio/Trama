@@ -89,6 +89,19 @@ class PartialCorrelationTests(unittest.TestCase):
         pd.testing.assert_series_equal(original.tables[PAIRS]["r"].reset_index(drop=True),
                                         shuffled.tables[PAIRS]["r"].reset_index(drop=True))
 
+    def test_changing_units_keeps_the_fit_and_scales_the_residual_plot(self):
+        scales = {"X": 1e-15, "Y": 1e15, "Z1": 1e-12, "Z2": 1e12}
+        converted = self.frame.copy()
+        for column, factor in scales.items():
+            converted[column] *= factor
+        options = recipe(["Z1", "Z2"], variables=["X", "Y"], scatter=True)
+        expected = analyse(self.frame, options)
+        actual = analyse(converted, options)
+        pd.testing.assert_frame_equal(actual.tables[PAIRS], expected.tables[PAIRS])
+        before = expected.figure.axes[1].collections[0].get_offsets()
+        after = actual.figure.axes[1].collections[0].get_offsets()
+        np.testing.assert_allclose(after / [scales["X"], scales["Y"]], before, atol=1e-12)
+
     def test_one_missing_value_leaves_every_pair_on_the_same_rows(self):
         frame = self.frame.copy()
         frame.attrs["excluded_cells"] = set(self.frame.attrs["excluded_cells"])

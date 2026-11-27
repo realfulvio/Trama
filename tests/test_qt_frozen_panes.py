@@ -128,6 +128,9 @@ class FrozenPanesTests(unittest.TestCase):
 
         def use_help():
             dialog = QApplication.activeModalWidget()
+            dialog.activateWindow()
+            dialog.rows.setFocus()
+            self.settle()
             QTest.keyClick(dialog.rows, Qt.Key.Key_F1)
             dialog.reject()
 
