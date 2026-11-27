@@ -485,7 +485,7 @@ class HierarchicalRecipeTests(unittest.TestCase):
                            for uid, axis, number in (("row", "row", 5), ("column", "column", 6), ("wrong", "row", 7)))
             write_project(path, graphs=graphs, plots=["DISTANCES"],
                           distance_views=(("row-view", "Heatmap of distances (rows)", "row-data", 5),
-                                          ("column-view", "Heatmap of distances (columns)", "column-data", 6),
+                                          ("column-view", "Heatmap of distances (columns", "column-data", 6),
                                           ("wrong-view", "Heatmap of distances (rows)", "wrong-data", 8)))
             dataset = Dataset(load_tables(path, restore_legacy=True)["Expression"])
             self.assertEqual([o["Graph output"] for _, o in dataset.analyses],

@@ -429,7 +429,8 @@ def _heatmap_presentation(graph, heatmap, color_orders, axes, *, distance_side=N
 
 def _hierarchy_distance_views(archive, names, path, analysis):
     """Bind the saved matrix view to its analysis and graphic identifiers."""
-    directions = {"Heatmap of distances (rows)": "row", "Heatmap of distances (columns)": "column"}
+    directions = {"Heatmap of distances (rows)": "row", "Heatmap of distances (columns)": "column",
+                  "Heatmap of distances (columns": "column"}  # Some projects omit the closing parenthesis.
     views = {}
     for record in _list(analysis.get("resultSheets", [])):
         try:
