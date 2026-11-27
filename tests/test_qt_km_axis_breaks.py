@@ -461,7 +461,14 @@ class QtKaplanMeierAxisBreaksTests(unittest.TestCase):
                 _fill_break_dialog(editor, segments=BREAKS_TWO["segments"])
                 QTest.keyClick(editor.cells[(1, "share")], Qt.Key.Key_Return)
                 self.assertEqual(editor.result, BREAKS_TWO)
+                fmt.show()
+                fmt.activateWindow()
+                self.app.processEvents()
+                with mock.patch.object(ShortcutsDialog, "exec", lambda dlg: opened.append(True)):
+                    QTest.keyClick(fmt, Qt.Key.Key_F1)
+                self.assertEqual(opened, [True, True])
                 fmt.reject()
+
 
 if __name__ == "__main__":
     unittest.main()
