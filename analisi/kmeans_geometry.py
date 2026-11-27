@@ -49,3 +49,23 @@ def assigned(values, centers, metric):
     if metric == "cityblock":
         return np.abs(residuals).sum(axis=1)
     return np.sqrt((residuals ** 2).sum(axis=1))
+
+
+
+def gap_dispersion(values, fit, metric):
+    """Sum squared distances over unordered pairs within each group, divided by its size."""
+    if metric == "euclidean":
+        return fit.inertia  # The pairwise identity gives the same Euclidean WSS.
+    labels = fit.labels.to_numpy()
+    dispersion = 0.0
+    with np.errstate(over="ignore"):
+        for label in np.unique(labels):
+            group = values[labels == label]
+            if len(group) < 2:
+                continue
+            distances = pairwise(group, metric)
+            distances /= np.sqrt(len(group))
+            dispersion += float(distances @ distances)
+    if not np.isfinite(dispersion):
+        raise FieldError(DISTANCE, "Gap dispersion exceeds the numeric range.")
+    return dispersion

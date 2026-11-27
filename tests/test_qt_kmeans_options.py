@@ -123,6 +123,13 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.assertEqual(model.display_text(1, 1), "Salvati per il k massimo")
         self.assertEqual(info.at["Initial centroids", "Value"], "Saved for maximum k")
 
+    def test_gap_report_labels_show_dispersion_even_when_the_metric_is_not_euclidean(self):
+        from trama_qt.result_tabs import result_labels
+
+        title, headers = result_labels(km.SELECTION, "Gap statistics")
+        self.assertEqual(title, "Statistiche Gap")
+        self.assertEqual(headers["Log WSS observed"], "Log della dispersione osservata")
+
     def test_fit_diagnostics_is_optional_and_has_italian_result_labels(self):
         from trama_qt.result_tabs import result_labels
 

@@ -67,13 +67,15 @@ def _fit(data, values, count, groups, repeated, distance="euclidean"):
     return fit, distances
 
 
-def _consistent(fit, saved_wss, gap, se, observed, expected):
+def _consistent(fit, values, distance, saved_wss, gap, se, observed, expected):
     if not (_number(saved_wss) and saved_wss >= 0 and math.isclose(fit.inertia, saved_wss, rel_tol=1e-10)):
         return False
     if all(value is None for value in (gap, se, observed, expected)):
         return True
-    return (all(_number(item) for item in (gap, se, observed, expected)) and saved_wss > 0 and se >= 0
-            and math.isclose(math.log(saved_wss), observed, rel_tol=1e-10, abs_tol=1e-10)
+    if not all(_number(item) for item in (gap, se, observed, expected)) or se < 0:
+        return False
+    dispersion = kmeans_geometry.gap_dispersion(values, fit, distance)
+    return (dispersion > 0 and math.isclose(math.log(dispersion), observed, rel_tol=1e-10, abs_tol=1e-10)
             and math.isclose(expected - observed, gap, rel_tol=1e-10, abs_tol=1e-10))
 
 
@@ -103,7 +105,7 @@ def _archived_row(model, data, values, count, repeated, distance):
     if all(value in (None, "undefined") for value in gap_values):
         gap_values = [None] * 4
     values_to_keep = [model.get("wcss"), *gap_values]
-    if (not _consistent(fit, *values_to_keep)
+    if (not _consistent(fit, values, distance, *values_to_keep)
             or not np.allclose(distances, saved_distances, rtol=1e-10, atol=1e-12)):
         return None
     record = {"groups": memberships, "metrics": values_to_keep}
@@ -192,6 +194,7 @@ def matching(frame, options, data, values, candidates, retain_initial):
                    and all(type(pos) is int and 0 <= pos < len(values) for pos in positions)
                    and len(set(positions)) == maximum)
     repeated = _identical_rows(data)
+    distance = selection.distance(options)
     fits, gaps = {}, {}
     for count, model in zip(candidates, models, strict=True):
         if not isinstance(model, dict):
@@ -201,7 +204,7 @@ def matching(frame, options, data, values, candidates, retain_initial):
         if found is None or not isinstance(metrics, list) or len(metrics) != 5:
             return None
         fit, _ = found
-        if not _consistent(fit, *metrics):
+        if not _consistent(fit, values, distance, *metrics):
             return None
         fit.iterations = _iterations(model.get("iterations"))
         if has_initial and count == maximum:

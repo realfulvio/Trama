@@ -817,7 +817,8 @@ def _cluster_selection(frame, o, *, cancel=None):
         result.tables.update(kmeans_reports.result_tables(scan.report_fits, frame, scan.fitting_data, reports,
                                                           metrics=scan.metrics, column_scale=scale,
                                                           restored=scan.restored,
-                                                          distance=kmeans_options.distance(o)))
+                                                          distance=kmeans_options.distance(o),
+                                                          gap_dispersion=scan.gap_dispersion))
         if scan.restored and kmeans_reports.CENTROIDS in reports:
             title = kmeans_reports.INITIAL_CENTROIDS_TABLE
             result.tables["Selection"].loc[title, "Value"] = (

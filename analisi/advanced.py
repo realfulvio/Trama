@@ -39,6 +39,7 @@ class ClusterScan:
     fitting_data: pd.DataFrame | None = None
     restored: bool = False
     restored_gap: bool = False
+    gap_dispersion: pd.Series | None = None
 
 
 def _cluster_scores(values, distances, fit, metric="euclidean"):
@@ -78,7 +79,7 @@ def _check_scan_cancel(cancel):
 
 
 def _reference_inertias(job, cancel=None):
-    """WSS of one Gap reference set for every eligible k, or the error of that fit (worker task).
+    """Gap dispersion of one reference set for every eligible k, or the error of that fit.
 
     Errors are returned, not raised: whether one matters depends on the earlier replicates, which the
     caller replays in the original order."""
@@ -88,7 +89,8 @@ def _reference_inertias(job, cancel=None):
     for count in counts:
         _check_scan_cancel(cancel)
         try:
-            found.append(kmeans(reference, columns, count, seed=seed, **fit_options).inertia)
+            fit = kmeans(reference, columns, count, seed=seed, **fit_options)
+            found.append(kmeans_geometry.gap_dispersion(values, fit, fit_options.get("distance", "euclidean")))
         except Exception as error:
             found.append(error)
     return found
@@ -102,10 +104,12 @@ def _scan_fit(job, cancel=None):
 
 
 def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_references=False,
-                fit_options, reference_geometry=GAP_VARIABLE_RANGES, cancel=None):
+                fit_options, reference_geometry=GAP_VARIABLE_RANGES, dispersion=None, cancel=None):
     metrics["Gap"] = np.nan
     metrics["Gap SE"] = np.nan
-    eligible = metrics.index[(metrics.index < len(values)) & (metrics["WSS"] > 0)]
+    if dispersion is None:
+        dispersion = metrics["WSS"]
+    eligible = metrics.index[(metrics.index < len(values)) & (dispersion > 0)]
     if eligible.empty:
         return
     basis = None
@@ -116,9 +120,8 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
         pivots = np.argmax(np.abs(right), axis=1)
         signs = np.where(right[np.arange(len(right)), pivots] < 0, -1, 1)
         values = left * (singular * signs)
-        metric = fit_options.get("distance")
-        if metric in kmeans_geometry.ANGULAR or (metric == "cityblock" and fit_options["algorithm"] != "hartigan-wong"):
-            # Rotating the sampling axes can change the fit for these metrics.
+        if fit_options.get("distance", "euclidean") != "euclidean":
+            # Pairwise dispersion outside Euclidean space depends on the original axes.
             basis = signs[:, None] * right
         else:
             columns = list(columns)[:values.shape[1]]
@@ -154,7 +157,7 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
     valid = (reference_wss > 0).all(axis=0)
     counts = eligible[valid]
     log_reference = np.log(reference_wss[:, valid])
-    metrics.loc[counts, "Gap"] = log_reference.mean(axis=0) - np.log(metrics.loc[counts, "WSS"])
+    metrics.loc[counts, "Gap"] = log_reference.mean(axis=0) - np.log(dispersion.loc[counts])
     metrics.loc[counts, "Gap SE"] = log_reference.std(axis=0) * np.sqrt(1 + 1 / replicates)
 
 
@@ -216,9 +219,9 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     datasets with the observed row count and independent uniform variables
     over their observed ranges in the analysis scale. Alternatively, the
     ranges can be taken along the principal components of the scaled data.
-    Gap is mean log reference WSS minus log observed WSS. Gap SE is
-    sqrt(1 + 1/B) times the population
-    SD of log reference WSS. Select the first k with Gap(k) >= Gap(k+1) minus
+    Gap is mean log reference dispersion minus log observed dispersion.
+    Dispersion is based on squared pairwise distances in the chosen metric.
+    Gap SE is sqrt(1 + 1/B) times the population SD of log reference dispersion. Select the first k with Gap(k) >= Gap(k+1) minus
     Gap SE(k+1), falling back to the largest k with a finite Gap.
     include_gap also computes these columns for display with another criterion.
 
@@ -287,15 +290,18 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
                                                             silhouette_value=scores[0])
     metrics = pd.DataFrame(rows, columns=["k", "WSS", *_CLUSTER_METRICS.values()]).set_index("k")
     restored_gap = False
+    gap_dispersion = None
     if simulate_gap:
-        eligible = {count for count, fit in fits.items() if count < n and fit.inertia > 0}
+        gap_dispersion = pd.Series({count: kmeans_geometry.gap_dispersion(values, fit, distance)
+                                    for count, fit in fits.items()}, dtype=float)
+        eligible = {count for count, spread in gap_dispersion.items() if count < n and spread > 0}
         if archive is not None and archive[1] and eligible <= archive[1].keys():
             metrics[["Gap", "Gap SE"]] = pd.DataFrame.from_dict(archive[1], orient="index")
             restored_gap = True
         else:
             _gap_scores(metrics, values, columns, seed, gap_replicates,
                         allow_failed_references=criterion != "gap", fit_options=fit_options,
-                        reference_geometry=gap_reference, cancel=cancel)
+                        reference_geometry=gap_reference, dispersion=gap_dispersion, cancel=cancel)
     _check_scan_cancel(cancel)
     if criterion == "consensus":
         outcome = _consensus_scan(metrics, partitions, fits, n, dimensions, kl_scaling=kl_scaling)
@@ -304,6 +310,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
         outcome = ClusterScan(metrics, recommended, fits.get(recommended))
     outcome.restored = archive is not None
     outcome.restored_gap = restored_gap
+    outcome.gap_dispersion = gap_dispersion
     if retain_fits:
         outcome.report_fits = fits
         outcome.fitting_data = pd.DataFrame(values, index=data.index, columns=columns)

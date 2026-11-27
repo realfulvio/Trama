@@ -64,6 +64,36 @@ class AngularKMeansTests(unittest.TestCase):
             np.testing.assert_allclose(kmeans_geometry.assigned(observations, centers, metric), [0., 2.], atol=1e-15)
 
     @patch.dict("os.environ", {"TRAMA_PROCESSES": "1"})
+    def test_gap_uses_squared_distances_between_points_in_the_selected_metric(self):
+        def independent_dispersion(values, labels, metric):
+            total = 0.
+            for group in np.unique(labels):
+                observations = values[labels == group]
+                square = cdist(observations, observations, metric) ** 2
+                total += square.sum() / (2 * len(observations))
+            return total
+
+        columns = list(self.frame)
+        data = self.frame.to_numpy()
+        for metric in ("cityblock", "cosine", "correlation"):
+            with self.subTest(metric=metric):
+                scan = advanced.kmeans_scan(self.frame, columns, min_k=2, max_k=2, criterion="gap",
+                                            algorithm="lloyd", gap_replicates=5, seed=19,
+                                            distance=metric, retain_fits=True)
+                observed = independent_dispersion(data, scan.report_fits[2].labels, metric)
+                self.assertAlmostEqual(scan.gap_dispersion.at[2], observed)
+                self.assertFalse(np.isclose(observed, scan.metrics.at[2, "WSS"]))
+                rng = np.random.default_rng(19)
+                expected = []
+                for _ in range(5):
+                    simulated = rng.uniform(data.min(axis=0), data.max(axis=0), size=data.shape)
+                    dummy = pd.DataFrame(simulated, columns=columns)
+                    fit = kmeans(dummy, columns, 2, seed=19, distance=metric)
+                    expected.append(np.log(independent_dispersion(simulated, fit.labels, metric)))
+                self.assertAlmostEqual(scan.metrics.at[2, "Gap"], np.mean(expected) - np.log(observed))
+                self.assertAlmostEqual(scan.metrics.at[2, "Gap SE"], np.std(expected) * np.sqrt(1 + 1 / 5))
+
+    @patch.dict("os.environ", {"TRAMA_PROCESSES": "1"})
     def test_gap_uses_angular_coordinates_on_the_original_axes(self):
         frame = self.frame.assign(D=self.frame["A"] + 4)
         with patch.object(advanced, "_reference_inertias", wraps=advanced._reference_inertias) as calculate:

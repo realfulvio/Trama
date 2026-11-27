@@ -155,6 +155,7 @@ Choose a supported K-means distance.|Scegli una distanza supportata per il k-mea
 Cosine|Coseno
 Pearson correlation|Correlazione di Pearson
 The distance is used for reported distances and silhouette. Hartigan–Wong uses angular distances for the first assignment, then minimizes squared Euclidean distances.|La distanza scelta si usa nel report delle distanze e per la silhouette. Hartigan–Wong usa coseno e Pearson per la prima assegnazione e poi minimizza le distanze euclidee al quadrato.
+Gap dispersion exceeds the numeric range.|La dispersione Gap supera l’intervallo numerico.
 K-means distances need finite coordinates.|Per le distanze k-means servono coordinate finite.
 Too many clusters for the number of distinct directions.|Ci sono più gruppi richiesti che direzioni distinte.
 Cosine distance needs nonzero observations and centers.|Per la distanza coseno, osservazioni e centri devono essere diversi dal vettore nullo.
@@ -184,6 +185,9 @@ Unavailable in saved fit|Non disponibili nel fit salvato
 Report cluster ANOVA|Mostra l’ANOVA descrittiva dei gruppi
 Report assignments for every k|Mostra le assegnazioni per ogni k
 Report Gap statistics|Mostra le statistiche Gap
+Gap statistics|Statistiche Gap
+Log observed dispersion|Log della dispersione osservata
+Mean log reference dispersion|Media dei log delle dispersioni simulate
 Report K-means fit diagnostics|Mostra il resoconto delle iterazioni k-means
 K-means fit diagnostics|Iterazioni k-means
 Iterations|Iterazioni

@@ -15,7 +15,7 @@ from analisi import advanced
 from analisi.data import Dataset, load_project, load_tables, save_project
 from analisi.kmeans_archive import ARCHIVE, bind_initial_centroids, restore
 from analisi.kmeans_options import ALGORITHM, DISTANCE, HARTIGAN, INITIALIZATION, KMEANS_PLUS_PLUS, MANHATTAN, SELECTION
-from analisi.kmeans_reports import ASSIGNMENTS, ASSIGNMENTS_TABLE, CENTROIDS, DISTANCES, INITIAL_CENTROIDS_TABLE
+from analisi.kmeans_reports import ASSIGNMENTS, ASSIGNMENTS_TABLE, CENTROIDS, DISTANCES, GAP, INITIAL_CENTROIDS_TABLE
 from analisi.workbench import analyse
 from tests.test_legacy_recipes import source, var
 
@@ -127,22 +127,29 @@ class KMeansArchiveTests(unittest.TestCase):
     def test_manhattan_archive_checks_distances_separately_from_wss(self):
         frame = self.frame.assign(Height=[0., 4., 14., 20.])
         options = {**self.options, "Variables": ["Value", "Height"], "Criterion": "Compare without recommendation",
-                   DISTANCE: MANHATTAN, DISTANCES: True}
+                   DISTANCE: MANHATTAN, DISTANCES: True, "Show Gap plot": True, GAP: True}
         results = deepcopy(self.results)
         results["content"]["dataSummary"]["variablesCount"] = 2
         for model in results["content"]["models"].values():
-            model.pop("gap")
+            # The measurements are collinear. The Euclidean WSS scales by 5,
+            # while the squared Manhattan pair dispersion scales by 9.
+            model["gap"]["logWObserved"] += log(9)
+            model["gap"]["logWExpected"] += log(9)
             model["wcss"] *= 5
             for group in model["clusters"]:
                 for observation in group["points"]:
                     observation["distance"] *= 3
         archive = restore(frame, options, results)
         self.assertIsNotNone(archive)
-        with patch.object(advanced, "_scan_fit", side_effect=AssertionError("Unexpected live fit")):
+        with patch.object(advanced, "_scan_fit", side_effect=AssertionError("Unexpected live fit")), \
+                patch.object(advanced, "_gap_scores", side_effect=AssertionError("Unexpected reference simulation")):
             tables = analyse(SELECTION, frame, {**options, ARCHIVE: archive}).tables
         np.testing.assert_allclose(tables["Assigned distances"]["Distance (k=2)"], [3., 3., 4.5, 4.5])
         self.assertAlmostEqual(tables["Model metrics"].at[2, "WSS"], 32.5)
-        self.assertEqual(tables["Selection"].at["Result source", "Value"], "Saved partitions")
+        self.assertEqual(tables["Selection"].at["Result source", "Value"], "Saved partitions and Gap statistics")
+        self.assertAlmostEqual(tables["Gap statistics"].at[2, "Log WSS observed"], log(58.5))
+        self.assertAlmostEqual(tables["Gap statistics"].at[2, "Mean log WSS reference"], log(58.5) + 1.25)
+        self.assertAlmostEqual(tables["Gap statistics"].at[2, "Gap"], 1.25)
         results["content"]["models"]["2"]["wcss"] *= 9 / 5
         self.assertIsNone(restore(frame, options, results))
 

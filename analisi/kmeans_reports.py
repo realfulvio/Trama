@@ -99,17 +99,18 @@ def assignment_column(frame, count):
     return _unique_column(frame, f"Cluster (k={count})")
 
 
-def _gap_table(metrics):
+def _gap_table(metrics, dispersion):
     columns = [name for name in ("WSS", "Gap", "Gap SE") if name in metrics]
     table = metrics.loc[:, columns].copy()
-    log_observed = np.log(table["WSS"].where(table["WSS"] > 0))
+    dispersion = table["WSS"] if dispersion is None else dispersion
+    log_observed = np.log(dispersion.where(dispersion > 0))
     table["Log WSS observed"] = log_observed
     table["Mean log WSS reference"] = log_observed + table["Gap"]
     return table
 
 
 def result_tables(fits, raw, fitting_data, active, *, metrics=None, column_scale="standardize",
-                  restored=False, distance="euclidean"):
+                  restored=False, distance="euclidean", gap_dispersion=None):
     """Generate report tables from existing fits; all fits share complete observations."""
     variables = list(fitting_data.columns)
     values = fitting_data.to_numpy()
@@ -181,7 +182,7 @@ def result_tables(fits, raw, fitting_data, active, *, metrics=None, column_scale
     if comparisons:
         tables["Cluster ANOVA"] = pd.concat(comparisons, ignore_index=True)
     if GAP in active:
-        tables["Gap statistics"] = _gap_table(metrics)
+        tables["Gap statistics"] = _gap_table(metrics, gap_dispersion)
     if FIT_DIAGNOSTICS in active:
         reasons = {True: "Converged", False: "Iteration limit reached", None: "Fixed passes completed"}
         tables[FIT_DIAGNOSTICS_TABLE] = pd.DataFrame({

@@ -55,6 +55,9 @@ def result_labels(method, title):
                                                        kmeans_reports.FIT_SOURCE)}
     if method in kmeans_options.METHODS and title == kmeans_reports.INITIAL_CENTROIDS_TABLE:
         return ui(title), {name: ui(name) for name in ("Cluster", "Variable", "Initial center")}
+    if method == kmeans_options.SELECTION and title == "Gap statistics":
+        return ui(title), {"Log WSS observed": ui("Log observed dispersion"),
+                           "Mean log WSS reference": ui("Mean log reference dispersion")}
     key = _TAB_KEYS.get(method, {}).get(title)
     if key is None:
         return str(title), {}
