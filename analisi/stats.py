@@ -1025,7 +1025,7 @@ def _kmeans_plus_plus_rows(values, count, rng, metric="sqeuclidean"):
 
 def kmeans(frame, columns, count, standardize=False, seed=42, *, algorithm="lloyd",
            max_iterations=10, initial_rows=None, retain_initial=False, column_scale=None,
-           kmeans_plus_plus=False, distance="euclidean"):
+           kmeans_plus_plus=False, farthest_start=False, distance="euclidean"):
     """Fit K-means with arithmetic centers and squared Euclidean within-cluster SS."""
     if not isinstance(distance, str) or distance not in kmeans_geometry.METRICS:
         raise ValueError("Choose a supported K-means distance.")
@@ -1033,7 +1033,7 @@ def kmeans(frame, columns, count, standardize=False, seed=42, *, algorithm="lloy
     scale = column_scale if column_scale is not None else ("standardize" if standardize else "none")
     if algorithm == "hartigan-wong":
         return _hartigan_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
-                                kmeans_plus_plus, metric)
+                                kmeans_plus_plus, farthest_start, metric)
     if algorithm == "macqueen":
         return _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
                                 metric)
@@ -1161,7 +1161,7 @@ def _lloyd_updates(data, values, shifted, positions, max_iterations, retain_init
 
 
 def _hartigan_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
-                     kmeans_plus_plus, metric):
+                     kmeans_plus_plus, farthest_start, metric):
     from .hartigan_wong import EmptyInitialClusterError, IterationLimitError, fit_hartigan_wong
 
     data, values = _cluster_data(frame, columns, count, scale)
@@ -1170,10 +1170,14 @@ def _hartigan_kmeans(frame, columns, count, scale, seed, max_iterations, initial
         raise ValueError("Too many clusters for the number of distinct observations.")
     angular = metric in kmeans_geometry.ANGULAR
     initial_metric = {"initial_metric": metric} if angular else {}
-    if initial_rows is not None or kmeans_plus_plus:
-        if initial_rows is None and angular:
+    if initial_rows is not None or kmeans_plus_plus or farthest_start:
+        if initial_rows is not None:
+            chosen = np.asarray(initial_rows)
+        elif farthest_start:
+            chosen = kmeans_geometry.farthest_rows(_kmeans_coordinates(values, metric), count, seed, metric)
+        elif angular:
             chosen = _kmeans_plus_plus_rows(values, count, np.random.default_rng(seed), metric)
-        elif initial_rows is None:
+        else:
             # Shift and scale for the probability draw; the fit uses the selected original rows.
             with np.errstate(over="ignore", invalid="ignore"):
                 shifted = values - values[0]
@@ -1182,12 +1186,12 @@ def _hartigan_kmeans(frame, columns, count, scale, seed, max_iterations, initial
             extent = np.abs(shifted).max()
             samples = shifted / extent if extent else shifted
             chosen = _kmeans_plus_plus_rows(samples, count, np.random.default_rng(seed))
-        else:
-            chosen = np.asarray(initial_rows)
         if np.shape(chosen) != (count,):
             raise ValueError("Choose one initial row per cluster.")
+        if farthest_start:
+            initial_metric = {"initial_metric": metric, "ordered_sweeps": True}
         fit = fit_hartigan_wong(values, chosen, max_iterations, **initial_metric)
-        if not fit.converged and not angular:
+        if not fit.converged and not (angular or farthest_start):
             raise IterationLimitError("Hartigan–Wong reached the maximum number of iterations.")
     else:
         rng = np.random.default_rng(seed)

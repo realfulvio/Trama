@@ -747,9 +747,10 @@ def _record_kmeans_algorithm(report, options, *, explicit_start=False):
     if field:
         report.loc[kmeans_options.ALGORITHM, "Value"] = algorithm
         report.loc[field, "Value"] = options.get(field, kmeans_options.DEFAULT_ITERATIONS)
+        initialization = options.get(kmeans_options.INITIALIZATION, kmeans_options.BEST_OF_TEN)
         if (not explicit_start and algorithm == kmeans_options.HARTIGAN
-                and options.get(kmeans_options.INITIALIZATION) == kmeans_options.KMEANS_PLUS_PLUS):
-            report.loc[kmeans_options.INITIALIZATION, "Value"] = kmeans_options.KMEANS_PLUS_PLUS
+                and initialization != kmeans_options.BEST_OF_TEN):
+            report.loc[kmeans_options.INITIALIZATION, "Value"] = initialization
 
 
 def _consensus_selection(scan, o):

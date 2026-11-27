@@ -209,7 +209,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
                 *, min_k=1, gap_replicates=20, kl_scaling=consensus.DIMENSION_ADJUSTED,
                 algorithm="lloyd", max_iterations=10, retain_fits=False, retain_initial=False,
                 include_gap=False, column_scale=None, gap_reference=GAP_VARIABLE_RANGES, cancel=None,
-                kmeans_plus_plus=False, archive_options=None, distance="euclidean"):
+                kmeans_plus_plus=False, farthest_start=False, archive_options=None, distance="euclidean"):
     """Compare fits from min_k through max_k, capped at the distinct row count.
 
     The silhouette, Calinski–Harabasz and Davies–Bouldin scores require
@@ -267,6 +267,8 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
         fit_options["distance"] = distance
     if kmeans_plus_plus:
         fit_options["kmeans_plus_plus"] = True
+    if farthest_start:
+        fit_options["farthest_start"] = True
     # The fits are independent (each one seeds its own generator); scores follow in k order, as before.
     observed_options = {**fit_options, "column_scale": scale}
     jobs = [(data, columns, count, standardize, seed, retain_initial, observed_options) for count in candidates]

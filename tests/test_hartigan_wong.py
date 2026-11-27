@@ -37,6 +37,16 @@ class HartiganWongTests(unittest.TestCase):
         pd.testing.assert_series_equal(one.labels, two.labels)
         self.assertEqual(one.inertia, 6.0)
 
+    def test_farthest_start_replays_symmetric_tie_and_seeded_first_row(self):
+        values = np.array([6, 0, -10, 10, 3, -3, -6, 8, -8])[:, None] * np.arange(1, 14)
+        frame = pd.DataFrame(values)
+        fit = kmeans(frame, list(frame), 2, seed=42, algorithm="hartigan-wong",
+                     farthest_start=True, retain_initial=True)
+        np.testing.assert_array_equal(fit.initial_centers, values[[1, 2]])
+        np.testing.assert_array_equal(fit.labels, [1, 1, 2, 1, 1, 2, 2, 1, 2])
+        self.assertEqual(fit.iterations, 2)
+        self.assertTrue(fit.converged)
+
     def test_large_translation_preserves_partition_and_sum_of_squares(self):
         data = np.array([0., 1., 2., 12., 13., 14., 26., 27.])[:, None]
         fit = fit_hartigan_wong(data, [0, 3, 7])

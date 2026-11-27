@@ -110,6 +110,24 @@ class QtKmeansOptionsTests(unittest.TestCase):
         algorithm.setCurrentIndex(algorithm.findData(km.HARTIGAN))
         self.assertEqual(dialog.options()[km.INITIALIZATION], km.KMEANS_PLUS_PLUS)
 
+    def test_seeded_farthest_start_survives_confirming_the_imported_recipe(self):
+        from tests.test_kmeans_archive import initial_centroids_fixture
+        from trama_qt.project import Project
+
+        with TemporaryDirectory() as root:
+            path = Path(root) / "centers.prism"
+            initial_centroids_fixture(path)
+            project = Project()
+            project.load(path)
+        run, = (run for run in project.runs if run.method == km.SELECTION)
+        self.frame = project.input_frame(run)
+        dialog = self.dialog(run.method, run.options)
+        initialization = dialog.controls[km.INITIALIZATION][1]
+        self.assertEqual(initialization.currentText(), "Centri più distanti (con seme)")
+        dialog.accept()
+        self.assertIsNotNone(dialog.result)
+        self.assertEqual(dialog.result[1][km.INITIALIZATION], "Farthest-first (seeded)")
+
     def test_initial_centroid_report_is_localized_without_renaming_result_keys(self):
         from trama_qt.models import FrameModel
         from trama_qt.result_tabs import result_cells, result_labels

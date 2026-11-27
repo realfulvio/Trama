@@ -76,7 +76,7 @@ def _quick(values, centers, counts, labels, alternative, changed_in_optimum):
     return touched
 
 
-def _optimal_passes(values, labels, counts, max_iterations):
+def _optimal_passes(values, labels, counts, max_iterations, *, relative_tolerance=0.0):
     """Sweep in worksheet order and make the best reduction in Euclidean WSS."""
     k = len(counts)
     sums = np.zeros((k, values.shape[1]))
@@ -94,7 +94,7 @@ def _optimal_passes(values, labels, counts, max_iterations):
             added[old] = np.inf
             new = added.argmin()
             removed = distances[old] * counts[old] / (counts[old] - 1)
-            if added[new] < removed:
+            if added[new] < removed * (1 - relative_tolerance):
                 counts[old] -= 1
                 counts[new] += 1
                 sums[old] -= point
@@ -108,7 +108,8 @@ def _optimal_passes(values, labels, counts, max_iterations):
     return max_iterations, False
 
 
-def fit_hartigan_wong(values, initial_rows, max_iterations=10, *, initial_metric="sqeuclidean"):
+def fit_hartigan_wong(values, initial_rows, max_iterations=10, *, initial_metric="sqeuclidean",
+                      ordered_sweeps=False):
     """Fit using zero-based positions of distinct initial rows in the complete numeric input."""
     values = np.asarray(values, dtype=float)
     positions = np.asarray(initial_rows)
@@ -147,14 +148,19 @@ def fit_hartigan_wong(values, initial_rows, max_iterations=10, *, initial_metric
         return HartiganFit(labels, initial + origin_point, np.zeros(k), True, 1)
     if angular:
         labels = cdist(directions, directions[positions], "cosine").argmin(axis=1)
+    elif ordered_sweeps:
+        labels = cdist(values, initial, initial_metric).argmin(axis=1)
     else:
         closest = np.argsort(cdist(values, initial, "sqeuclidean"), axis=1, kind="stable")[:, :2]
         labels, alternative = closest.T.copy()
     counts = np.bincount(labels, minlength=k)
     if (counts == 0).any():
         raise EmptyInitialClusterError("An initial cluster has no observations.")
-    if angular:
-        iterations, converged = _optimal_passes(values, labels, counts, max_iterations)
+    if angular or ordered_sweeps:
+        # Ignore roundoff-sized gains to keep symmetric boundary points from swapping indefinitely.
+        tolerance = 1e-15 if ordered_sweeps else 0.0
+        iterations, converged = _optimal_passes(values, labels, counts, max_iterations,
+                                                relative_tolerance=tolerance)
         centers = np.vstack([values[labels == i].mean(axis=0) for i in range(k)])
         ds = values - centers[labels]
         within = np.bincount(labels, weights=np.einsum("ij,ij->i", ds, ds))

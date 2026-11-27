@@ -16,7 +16,9 @@ EUCLIDEAN, MANHATTAN = "Euclidean", "Manhattan"
 COSINE, PEARSON = "Cosine", "Pearson correlation"
 DISTANCES = {EUCLIDEAN: "euclidean", MANHATTAN: "cityblock", COSINE: "cosine", PEARSON: "correlation"}
 DISTANCE_HELP = ("The distance is used for reported distances and silhouette. "
-                 "Hartigan–Wong uses angular distances for the first assignment, then minimizes squared Euclidean distances.")
+                 "Hartigan–Wong uses the selected distance for the first assignment with a farthest-first start, "
+                 "and uses angular distances for the first assignment with other starts. "
+                 "The transfers minimize squared Euclidean distances.")
 ALGORITHM = "K-means algorithm"
 LLOYD, HARTIGAN, MACQUEEN, FORGY_LLOYD = ALGORITHMS = ("Lloyd", "Hartigan–Wong", "MacQueen", "Forgy–Lloyd")
 MAX_ITERATIONS = "Hartigan–Wong iteration limit"
@@ -25,7 +27,9 @@ LLOYD_ITERATIONS = "Lloyd iteration limit"
 ITERATION_FIELDS = {HARTIGAN: MAX_ITERATIONS, MACQUEEN: MACQUEEN_ITERATIONS, FORGY_LLOYD: LLOYD_ITERATIONS}
 ENGINE_ALGORITHMS = {HARTIGAN: "hartigan-wong", MACQUEEN: "macqueen", FORGY_LLOYD: "forgy-lloyd"}
 INITIALIZATION = "K-means initialization"
-BEST_OF_TEN, KMEANS_PLUS_PLUS = INITIALIZATIONS = ("Best of 10 starts", "K-means++")
+BEST_OF_TEN, KMEANS_PLUS_PLUS, FARTHEST_START = INITIALIZATIONS = (
+    "Best of 10 starts", "K-means++", "Farthest-first (seeded)",
+)
 INITIAL_ROWS = "Initial worksheet rows"
 DEFAULT_ITERATIONS = 10
 WSS_PLOT = "Show WSS plot"
@@ -92,6 +96,8 @@ def fit_options(method, frame, options):
             raise FieldError(INITIALIZATION, "Choose a K-means initialization.")
         if initialization == KMEANS_PLUS_PLUS:
             values["kmeans_plus_plus"] = True
+        elif initialization == FARTHEST_START:
+            values["farthest_start"] = True
     initial = options.get(INITIAL_ROWS, "")
     if method == SELECTION or initial is None or isinstance(initial, str) and not initial.strip():
         return values

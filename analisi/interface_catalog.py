@@ -154,7 +154,7 @@ Manhattan|Manhattan
 Choose a supported K-means distance.|Scegli una distanza supportata per il k-means.
 Cosine|Coseno
 Pearson correlation|Correlazione di Pearson
-The distance is used for reported distances and silhouette. Hartigan–Wong uses angular distances for the first assignment, then minimizes squared Euclidean distances.|La distanza scelta si usa nel report delle distanze e per la silhouette. Hartigan–Wong usa coseno e Pearson per la prima assegnazione e poi minimizza le distanze euclidee al quadrato.
+The distance is used for reported distances and silhouette. Hartigan–Wong uses the selected distance for the first assignment with a farthest-first start, and uses angular distances for the first assignment with other starts. The transfers minimize squared Euclidean distances.|La distanza scelta si usa nel report delle distanze e per la silhouette. Con la partenza dai centri più distanti Hartigan–Wong usa la distanza selezionata per la prima assegnazione, mentre con le altre partenze usa la distanza selezionata se è coseno o Pearson. Gli spostamenti riducono la somma dei quadrati euclidei.
 Gap dispersion exceeds the numeric range.|La dispersione Gap supera l’intervallo numerico.
 K-means distances need finite coordinates.|Per le distanze k-means servono coordinate finite.
 Too many clusters for the number of distinct directions.|Ci sono più gruppi richiesti che direzioni distinte.
@@ -164,6 +164,9 @@ K-means algorithm|Algoritmo k-means
 K-means initialization|Inizializzazione k-means
 Best of 10 starts|Migliore di 10 partenze
 K-means++|K-means++
+Farthest-first (seeded)|Centri più distanti (con seme)
+Enter a whole number between 0 and 2^64 − 1.|Inserisci un numero intero tra 0 e 2^64 − 1.
+Too few distinct observations in the chosen distance.|La distanza scelta distingue un numero insufficiente di osservazioni.
 Choose a K-means initialization.|Scegli l'inizializzazione k-means.
 Lloyd|Lloyd
 Forgy–Lloyd|Forgy–Lloyd

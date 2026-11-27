@@ -69,9 +69,10 @@ def result_labels(method, title):
 
 def result_cells(method, title, frame):
     """Localize the provenance rows without changing the report keys."""
-    if method != kmeans_options.SELECTION or title != "Selection":
+    if (method, title) not in ((kmeans_options.SELECTION, "Selection"), (kmeans_options.CLUSTERING, "Fit")):
         return frame
-    labels = {key: ui(key) for key in ("Result source", kmeans_reports.INITIAL_CENTROIDS_TABLE) if key in frame.index}
+    fixed_rows = ("Result source", kmeans_reports.INITIAL_CENTROIDS_TABLE, kmeans_options.INITIALIZATION)
+    labels = {key: ui(key) for key in fixed_rows if key in frame.index}
     if not labels:
         return frame
     translated = frame.rename(index=labels)

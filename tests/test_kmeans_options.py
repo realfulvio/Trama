@@ -156,7 +156,7 @@ class KmeansOptionsTests(unittest.TestCase):
         self.assertEqual((options["Seed"], options["Minimum k"], options["Maximum k"]), (53273, 1, 4))
         self.assertEqual(options[option.MAX_ITERATIONS], 10)
         self.assertEqual(options[option.ALGORITHM], option.HARTIGAN)
-        self.assertNotIn(option.INITIALIZATION, options)
+        self.assertEqual(options[option.INITIALIZATION], option.FARTHEST_START)
         self.assertEqual(options[option.SCALE], option.STANDARDIZED)
         self.assertEqual(options["Criterion"], "Consensus (17 indices)")
         self.assertEqual(options["Krzanowski–Lai scaling"], "Unscaled WSS")
@@ -195,7 +195,7 @@ class KmeansOptionsTests(unittest.TestCase):
                 content["calc"].update(algorithm="HARTIGAN_WONG", distance={"type": saved})
                 _, _, restored = restore_recipe(sheet, parameters, frames)
                 self.assertEqual(restored[option.DISTANCE], expected)
-                self.assertEqual(restored[option.INITIALIZATION], option.KMEANS_PLUS_PLUS)
+                self.assertEqual(restored[option.INITIALIZATION], option.FARTHEST_START)
         content["calc"]["distance"]["type"] = "UNSUPPORTED"
         self.assertIsNone(restore_recipe(sheet, parameters, frames))
 
