@@ -58,6 +58,8 @@ def result_labels(method, title):
     if method == kmeans_options.SELECTION and title == "Gap statistics":
         return ui(title), {"Log WSS observed": ui("Log observed dispersion"),
                            "Mean log WSS reference": ui("Mean log reference dispersion")}
+    if method == kmeans_options.SELECTION and title == "Selection":
+        return ui(title), {}
     key = _TAB_KEYS.get(method, {}).get(title)
     if key is None:
         return str(title), {}
@@ -66,12 +68,15 @@ def result_labels(method, title):
 
 
 def result_cells(method, title, frame):
-    """Translate the saved-centers status in the presentation without changing the report."""
-    key = kmeans_reports.INITIAL_CENTROIDS_TABLE
-    if method != kmeans_options.SELECTION or title != "Selection" or key not in frame.index:
+    """Localize the provenance rows without changing the report keys."""
+    if method != kmeans_options.SELECTION or title != "Selection":
         return frame
-    translated = frame.rename(index={key: ui(key)})
-    translated.at[ui(key), "Value"] = ui(frame.at[key, "Value"])
+    labels = {key: ui(key) for key in ("Result source", kmeans_reports.INITIAL_CENTROIDS_TABLE) if key in frame.index}
+    if not labels:
+        return frame
+    translated = frame.rename(index=labels)
+    for key, label in labels.items():
+        translated.at[label, "Value"] = ui(frame.at[key, "Value"])
     return translated
 
 

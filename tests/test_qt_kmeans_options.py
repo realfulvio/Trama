@@ -123,6 +123,48 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.assertEqual(model.display_text(1, 1), "Salvati per il k massimo")
         self.assertEqual(info.at["Initial centroids", "Value"], "Saved for maximum k")
 
+    def test_imported_kmeans_subtitle_follows_the_result_source_and_language(self):
+        from PySide6.QtWidgets import QLabel
+        from tests.test_kmeans_archive import initial_centroids_fixture
+        from trama_qt.result_tabs import result_cells, result_labels
+        from trama_qt.window import MainWindow
+
+        window = MainWindow()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        with TemporaryDirectory() as root:
+            path = Path(root) / "centers.prism"
+            initial_centroids_fixture(path)
+            window.project.load(path)
+        window.project.dirty = False
+        index, = [index for index, run in enumerate(window.project.runs) if run.method == km.SELECTION]
+        run = window.project.runs[index]
+        frame = window.project.input_frame(run)
+        original_note = run.notes
+        self.assertIn("Uses the saved K-means partitions", original_note)
+
+        def subtitle():
+            page = window._run_page("result", index)
+            self.addCleanup(page.deleteLater)
+            return page.findChild(QLabel, "pageSubtitle").text()
+
+        self.assertEqual(subtitle(), "Impostazioni K-means importate.")
+        run.result = analyse(run.method, frame, run.options)
+        self.assertEqual(subtitle(), "Partizioni K-means ripristinate dal progetto importato.")
+        selection = run.result.tables["Selection"]
+        self.assertEqual(result_labels(km.SELECTION, "Selection")[0], "Selezione")
+        localized = result_cells(km.SELECTION, "Selection", selection)
+        self.assertEqual(localized.at["Provenienza del risultato", "Value"], "Partizioni salvate")
+        self.assertEqual(selection.at["Result source", "Value"], "Saved partitions")
+        set_language("en")
+        self.assertEqual(subtitle(), "K-means partitions restored from the imported project.")
+        set_language("it")
+        changed = frame.copy()
+        changed.iloc[-1, 0] += 0.5
+        run.result = analyse(run.method, changed, run.options)
+        self.assertEqual(subtitle(), "Risultati K-means ricalcolati in Trama con le impostazioni correnti.")
+        self.assertEqual(run.notes, original_note)
+
     def test_gap_report_labels_show_dispersion_even_when_the_metric_is_not_euclidean(self):
         from trama_qt.result_tabs import result_labels
 

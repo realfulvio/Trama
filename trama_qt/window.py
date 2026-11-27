@@ -34,6 +34,7 @@ from analisi.grouped_bar_style import BAR_STYLES, apply_bar_styles, bars_at, gro
 from analisi.i18n import (LANGUAGE_NAMES, config_path, load_preferences, save_language, save_preferences, tr,
                           translate_message, ui)
 from analisi.kmeans_options import METHODS as KMEANS_METHODS
+from analisi.kmeans_options import SELECTION as KMEANS_SELECTION
 from analisi.kmeans_reports import FIT_DIAGNOSTICS_TABLE, FIT_REASON, FIT_SOURCE
 from analisi.category_graphs import (
     GROUPED_GRAPH, GROUPED_SERIES_ORDER, category_graph, grouped_graph_metadata,
@@ -2760,9 +2761,16 @@ class MainWindow(QMainWindow):
 
     def _run_page(self, kind, index):
         run = self.project.runs[index]
-        subtitle = run.notes or (tr("command.analysis_results") if kind == "result" else tr("ribbon.graph"))
-        page = Page(self.project.sheet_title((kind, index)), subtitle)
         result = run.result
+        subtitle = run.notes or (tr("command.analysis_results") if kind == "result" else tr("ribbon.graph"))
+        if kind == "result" and run.method == KMEANS_SELECTION and run.notes:
+            subtitle = qt("qt.kmeans_imported_settings")
+            if result is not None:
+                source = result.tables["Selection"]["Value"].get("Result source")
+                subtitle = qt("qt.kmeans_imported_partitions"
+                              if source in ("Saved partitions", "Saved partitions and Gap statistics")
+                              else "qt.kmeans_imported_recalculated")
+        page = Page(self.project.sheet_title((kind, index)), subtitle)
         if kind == "graph" and (run.method in {SAVED_BINARY_GRAPH, SAVED_EDITABLE_GRAPH} or linked_curve_view(run)
                                 or (run.method == SAVED_XY and SAVED_AXES in run.options)):
             self._imported_graph_actions(page, run)
