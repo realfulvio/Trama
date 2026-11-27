@@ -454,19 +454,14 @@ class QtKaplanMeierAxisBreaksTests(unittest.TestCase):
                 before = editor.focusWidget()
                 QTest.keyClick(before, Qt.Key.Key_Tab)
                 self.assertIsNot(editor.focusWidget(), before)
+                opened = []
+                with mock.patch.object(ShortcutsDialog, "exec", lambda dlg: opened.append(True)):
+                    QTest.keyClick(editor.focusWidget(), Qt.Key.Key_F1)
+                self.assertEqual(opened, [True])
                 _fill_break_dialog(editor, segments=BREAKS_TWO["segments"])
                 QTest.keyClick(editor.cells[(1, "share")], Qt.Key.Key_Return)
                 self.assertEqual(editor.result, BREAKS_TWO)
                 fmt.reject()
-
-        # F1 opens ShortcutsDialog from MainWindow.
-        from PySide6.QtGui import QKeySequence
-        self.assertEqual(window.actions["help_shortcuts"].shortcut(), QKeySequence("F1"))
-        opened = []
-        with mock.patch.object(ShortcutsDialog, "exec", lambda dlg: opened.append(True) or QDialog.DialogCode.Rejected):
-            window.actions["help_shortcuts"].trigger()
-        self.assertTrue(opened)
-
 
 if __name__ == "__main__":
     unittest.main()

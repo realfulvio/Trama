@@ -1,7 +1,8 @@
-"""Axis breaks of a native XY graph on Qt (same record as ``analisi.axis_breaks``)."""
+"""Axis breaks for supported native graphs in Qt."""
 from copy import deepcopy
 from math import isfinite
 
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
@@ -53,6 +54,12 @@ class AxisBreaksDialog(QDialog):
 
     def __init__(self, parent, axes, record, *, preview=None, busy=None):
         super().__init__(parent)
+        owner = parent
+        while owner is not None:
+            if (show_shortcuts := getattr(owner, "show_shortcuts", None)) is not None:
+                QShortcut(QKeySequence("F1"), self, activated=show_shortcuts)
+                break
+            owner = owner.parentWidget()
         self.setWindowTitle(tr("axis_breaks.title"))
         self.axes, self.result = axes, None
         self._preview, self._busy_check = preview, busy
