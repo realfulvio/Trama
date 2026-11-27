@@ -122,6 +122,19 @@ class FrozenPanesTests(unittest.TestCase):
         self.assertEqual(window.actions["freeze_panes"].text(), "Fissa righe e colonne…")
         self.assertEqual(window.actions["unfreeze_panes"].text(), "Libera righe e colonne")
 
+    def test_freeze_dialog_offers_shortcut_help(self):
+        requests = []
+        self.window.show_shortcuts = lambda: requests.append(True)
+
+        def use_help():
+            dialog = QApplication.activeModalWidget()
+            QTest.keyClick(dialog.rows, Qt.Key.Key_F1)
+            dialog.reject()
+
+        QTimer.singleShot(0, use_help)
+        self.window.actions["freeze_panes"].trigger()
+        self.assertEqual(requests, [True])
+
     def test_fixture_flow_keyboard_copy_edit_and_one_undo(self):
         seen = self.freeze_from("C3")
         self.assertEqual(seen["proposal"], (2, 2))
@@ -198,6 +211,24 @@ class FrozenPanesTests(unittest.TestCase):
         self.assertEqual(self.window.project.tables["Sheet"].frame().iloc[1, 1], "Serie X")
         self.assertEqual(self.view.currentIndex().row(), 2)  # Enter moves down, as in the free grid.
         self.assertIs(self.window.focusWidget(), self.view)
+
+    def test_find_cell_in_the_fixed_corner_keeps_the_rest_scrolled(self):
+        self.freeze_from("C3")
+        horizontal, vertical = self.view.horizontalScrollBar(), self.view.verticalScrollBar()
+        horizontal.setValue(500)
+        vertical.setValue(400)
+        self.settle()
+        before = horizontal.value(), vertical.value()
+        self.window.open_cell_search()
+        panel = self.window.cell_search
+        self.addCleanup(panel.close)
+        panel.query.setText("R001")
+        panel.find()
+        panel.run_scan_now()
+        self.settle()
+        self.assertEqual(self.view.currentIndex(), self.cell("A1"))
+        self.assertTrue(self.visible("A1"))
+        self.assertEqual((horizontal.value(), vertical.value()), before)
 
     def test_selection_crosses_both_boundaries_by_keyboard_and_mouse(self):
         self.freeze_from("C3")

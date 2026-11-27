@@ -224,6 +224,8 @@ class AnalysisDialog(QDialog):
     def __init__(self, parent, frame, *, current=None, only=None, error=None, error_field=None,
                  join_sources=None, join_left=None, xy_left_scale="linear", graph_type_source=None):
         super().__init__(parent)
+        if (show_shortcuts := getattr(parent, "show_shortcuts", None)) is not None:
+            QShortcut(QKeySequence("F1"), self, activated=show_shortcuts)
         # Join worksheets by key: the other data sheets with their columns, and the title of the left one.
         self.join_sources, self.join_left = join_sources, join_left
         self.join = None

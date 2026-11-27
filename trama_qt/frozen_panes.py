@@ -9,7 +9,7 @@ boundary. The wish is kept per sheet for the open session only; a project never 
 import weakref
 
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QPoint, QRect, Qt, QTimer
-from PySide6.QtGui import QPainter, QPen
+from PySide6.QtGui import QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QDialog, QDialogButtonBox, QFormLayout,
                                QHeaderView, QLabel, QSpinBox, QTableView, QVBoxLayout, QWidget)
 
@@ -814,6 +814,7 @@ class PaneCommands:
             self.window.status(t("Fixed rows and columns need a table: open a worksheet or a result table."))
             return
         dialog = FreezeDialog(self.window, view, unsupported=self._unsupported())
+        QShortcut(QKeySequence("F1"), dialog, activated=self.window.show_shortcuts)
         try:
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
