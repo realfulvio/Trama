@@ -885,14 +885,26 @@ class AnalysisDialog(QDialog):
             row_cut = self.controls["Row cut"][1]
             column_cut = self.controls["Column cut"][1]
 
-            def sync_height_rule():
-                show = ((direction.currentData() != "Columns" and row_cut.currentData() == "Cut height")
-                        or (direction.currentData() != "Rows" and column_cut.currentData() == "Cut height"))
-                self._set_field_visibility({HEIGHT_CUT_RULE: show})
+            rule = self.controls[HEIGHT_CUT_RULE][1]
+            rule.setToolTip(tr("hierarchy.cut_rule.help"))
+            rule.setAccessibleDescription(rule.toolTip())
+
+            def sync_cluster_cuts():
+                rows = direction.currentData() != "Columns"
+                columns = direction.currentData() != "Rows"
+                row_height = rows and row_cut.currentData() == "Cut height"
+                column_height = columns and column_cut.currentData() == "Cut height"
+                self._set_field_visibility({
+                    "Row cut": rows, "Column cut": columns,
+                    "Clusters": rows and row_cut.currentData() == "Count",
+                    "Column clusters": columns and column_cut.currentData() == "Count",
+                    "Row cut height": row_height, "Column cut height": column_height,
+                    HEIGHT_CUT_RULE: row_height or column_height,
+                })
 
             for control in (direction, row_cut, column_cut):
-                control.currentIndexChanged.connect(sync_height_rule)
-            sync_height_rule()
+                control.currentIndexChanged.connect(sync_cluster_cuts)
+            sync_cluster_cuts()
         if survival_method:
             survival_pairs.attach(self)
         if self.method == GROUPED_GRAPH:

@@ -5977,11 +5977,15 @@ _EN.update({
     "hierarchy.linkage.centroid-linear": "Centroid (linear distances)",
     "hierarchy.linkage.median-linear": "Median (linear distances)",
     "hierarchy.linkage.ward-linear": "Ward.D (linear distances)",
+    "hierarchy.cut_rule.help": "Subtree below threshold requires every merge in a branch to be below the cut. "
+                               "Merge order includes all merges through the last one at or below the cut.",
 })
 _IT.update({
     "hierarchy.linkage.centroid-linear": "Centroide (distanze lineari)",
     "hierarchy.linkage.median-linear": "Mediana (distanze lineari)",
     "hierarchy.linkage.ward-linear": "Ward.D (distanze lineari)",
+    "hierarchy.cut_rule.help": "Sottoalbero sotto soglia richiede che ogni fusione del ramo sia sotto il taglio. "
+                               "Ordine fusioni include tutte le fusioni fino all’ultima entro la soglia.",
 })
 
 

@@ -80,3 +80,25 @@ class SavedHierarchyTests(unittest.TestCase):
         expected = analyse(method, self.frame, saved)
         actual = analyse(method, self.frame, options)
         pd.testing.assert_frame_equal(actual.tables["Merges"], expected.tables["Merges"])
+
+    def test_only_controls_for_the_selected_directions_and_cut_modes_are_active(self):
+        dialog = self.edit({"Variables": ["Depth", "Length"], "Direction": "Rows and columns",
+                            "Row cut": "Cut height", "Column cut": "Count"})
+        hidden = dialog.hidden
+        self.assertIn("Clusters", hidden)
+        self.assertNotIn("Row cut height", hidden)
+        self.assertIn("Column cut height", hidden)
+        self.assertNotIn("Column clusters", hidden)
+        self.assertNotIn("Height cut rule", hidden)
+        row_cut = dialog.controls["Row cut"][1]
+        row_cut.setCurrentIndex(row_cut.findData("No cut"))
+        self.assertIn("Row cut height", hidden)
+        self.assertIn("Height cut rule", hidden)
+        direction = dialog.controls["Direction"][1]
+        direction.setCurrentIndex(direction.findData("Rows"))
+        self.assertIn("Column cut", hidden)
+        self.assertIn("Column clusters", hidden)
+        dialog.accept()
+        _, options = dialog.result
+        self.assertEqual(options["Row cut"], "No cut")
+        self.assertNotIn("Column clusters", options)
