@@ -13,7 +13,7 @@ from . import anova_comparison_plot, anova_diagnostics, anova_grouped_plot, regr
 from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, POINTS
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
-from .hierarchical_workbench import HIERARCHY_GRAPH, TREE_AXIS
+from .hierarchical_workbench import HIERARCHY_GRAPH, TREE_AXIS, check_hierarchical_options
 from .kmeans_archive import ARCHIVE as KMEANS_ARCHIVE
 from .kmeans_options import GAP_PLOT, SELECTION, SILHOUETTE_PLOT, WSS_PLOT
 from .kmeans_reports import ASSIGNMENTS_TABLE, METRIC, MODEL_GRAPH, assignment_column
@@ -392,18 +392,25 @@ def _heatmap_colorbar(graph, heatmap):
     return result
 
 
-def _heatmap_presentation(graph, heatmap, color_orders, axes):
+def _heatmap_presentation(graph, heatmap, color_orders, axes, *, distance_side=None):
     section = {}
     for component in _list(graph.get("components", [])):
         side = component.get("levelsSourceType")
-        if (side not in ("rows", "columns") or component.get("@class") != "DendrogramGraphComponent"
-                or component.get("branchesLink") != f"/{side}/dendrogram"):
+        if side not in ("rows", "columns") or component.get("@class") != "DendrogramGraphComponent":
             continue
         key = side[:-1]
-        if key not in axes or key in section:
+        tree = distance_side or key
+        link = component.get("branchesLink")
+        if link != f"/{tree}s/dendrogram":
+            if distance_side or link in ("/rows/dendrogram", "/columns/dendrogram"):
+                raise ValueError("Unexpected saved dendrogram source.")
+            continue
+        if tree not in axes or key in section:
             raise ValueError("Unexpected saved dendrogram component.")
         section[key] = _dendrogram_presentation(component, "horizontal" if side == "rows" else "vertical",
-                                                side=key, order=color_orders.get(key))
+                                                side=key, order=color_orders.get(tree))
+    if distance_side and section.keys() != {"row", "column"}:
+        raise ValueError("A saved distance heat map must use the same tree on both sides.")
     for key, name, orientation in (("column", "axisX", "horizontal"), ("row", "axisY", "vertical")):
         labels = _categorical_axis_labels(graph.get(name), orientation)
         if labels:
@@ -420,13 +427,35 @@ def _heatmap_presentation(graph, heatmap, color_orders, axes):
     return section
 
 
-def _hierarchy_views(archive, names, analysis, axes, color_orders):
+def _hierarchy_distance_views(archive, names, path, analysis):
+    """Bind the saved matrix view to its analysis and graphic identifiers."""
+    directions = {"Heatmap of distances (rows)": "row", "Heatmap of distances (columns)": "column"}
+    views = {}
+    for record in _list(analysis.get("resultSheets", [])):
+        try:
+            uid = _identifier(record["uid"])
+            member = f"{path}result_sheets/{uid}.json"
+            if member not in names:
+                continue
+            view = _json_object(archive, member)
+            side = directions.get(view.get("name"))
+            graph_id = view.get("graphId")
+            if side and view.get("uid") == uid and type(graph_id) is int and graph_id >= 0:
+                data = _identifier(view["dataSheet"])
+                views[data] = None if data in views else (side, graph_id)
+        except (KeyError, TypeError, ValueError):
+            continue
+    return views
+
+
+def _hierarchy_views(archive, names, path, analysis, producer, recipe, axes, color_orders):
     """Recognize only views with matching analysis, graph, source sheet and tree identities."""
     from .hierarchical_style import validate_hierarchical_style
 
     found = {}
     try:
         references = _list(analysis.get("graphs", []))
+        distance_views = _hierarchy_distance_views(archive, names, path, analysis)
     except ValueError:
         return found
     for reference in references:
@@ -434,10 +463,10 @@ def _hierarchy_views(archive, names, analysis, axes, color_orders):
             settings = reference["settings"]
             uid = _identifier(settings["uid"])
             data_sheet = _identifier(settings["graph"]["dataSheet"])
-            path = f"graphs/{uid}/sheet.json"
-            if path not in names:
+            graph_path = f"graphs/{uid}/sheet.json"
+            if graph_path not in names:
                 continue
-            sheet = _json_object(archive, path)
+            sheet = _json_object(archive, graph_path)
             graph = sheet["graph"]
             if sheet.get("uid") != uid or graph.get("dataSheet") != data_sheet:
                 continue
@@ -447,7 +476,16 @@ def _hierarchy_views(archive, names, analysis, axes, color_orders):
             tree = ext.get("dendrogram", {})
             options = {"Graph output": "Heat map"}
             if heatmap.get("@class") == "HeatmapFigure::Settings":
-                section = _heatmap_presentation(graph, heatmap, color_orders, axes)
+                distance_side = None
+                if data_sheet in distance_views:
+                    distance = distance_views[data_sheet]
+                    if (distance is None or type(sheet.get("fenID")) is not int or sheet["fenID"] != distance[1]
+                            or graph.get("tableHandlingMode") != "matrix" or heatmap.get("metric") != "none"):
+                        continue
+                    distance_side = distance[0]
+                    options["Graph output"] = f"{distance_side.capitalize()} distance heat map"
+                    check_hierarchical_options(producer, {**recipe, **options})
+                section = _heatmap_presentation(graph, heatmap, color_orders, axes, distance_side=distance_side)
             elif tree.get("@class") == "DendrogramFigure::Settings":
                 axis = {"/rows/dendrogram": "row", "/columns/dendrogram": "column"}.get(tree.get("branchesLink"))
                 if axis not in axes or graph.get("components"):
@@ -480,7 +518,7 @@ def _hierarchy_views(archive, names, analysis, axes, color_orders):
     return found
 
 
-def _restore_hierarchy_views(archive, names, sheet, results, producer, slot, options, restyled):
+def _restore_hierarchy_views(archive, names, path, sheet, results, producer, slot, options, restyled):
     direction = options["Direction"]
     axes = ("row", "column") if direction == "Rows and columns" else (direction.lower()[:-1],)
     content = results.get("content") if isinstance(results, dict) else None
@@ -492,7 +530,7 @@ def _restore_hierarchy_views(archive, names, sheet, results, producer, slot, opt
             view = content.get(f"{side}s")
             if side in axes and options.get(f"{side.capitalize()} cut") == "Count" and isinstance(view, dict):
                 color_orders[side] = _cluster_color_order(view.get("clusters"), options[field], size)
-    views = _hierarchy_views(archive, names, sheet, axes, color_orders)
+    views = _hierarchy_views(archive, names, path, sheet, producer, options, axes, color_orders)
     primary = [uid for uid, (_, view, _) in views.items() if uid not in restyled
                and view["Graph output"] == options["Graph output"]
                and (options["Graph output"] != "Dendrogram" or view.get(TREE_AXIS) == direction)]
@@ -1092,7 +1130,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         comparison_producer = sources[source], slot
                     grouped_primary = saved_anova_primary_factor(sources[source], method, params, options)
                     if method == "Hierarchical clustering":
-                        _restore_hierarchy_views(archive, names, sheet, results, sources[source], slot, options, restyled)
+                        _restore_hierarchy_views(archive, names, path, sheet, results, sources[source], slot,
+                                                 options, restyled)
                         producer = sources[source], slot
                     if method in {SELECTION, EXTRACT_REARRANGE}:
                         producer = sources[source], len(restored) - 1

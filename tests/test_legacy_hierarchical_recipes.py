@@ -42,7 +42,8 @@ def fixture():
                   {**{c: [c] for c in "ABC"}, "label": ["Label"]})
 
 
-def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, elbow=False, saved_groups=None):
+def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, elbow=False, saved_groups=None,
+                  distance_views=(), plots=None):
     """Write only synthetic content, including an independently saved result view."""
     sheet, parameters, sources = fixture()
     frame = sources["source"]
@@ -60,6 +61,8 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, elbow=
             write("analyses/tree/results.json", {"content": {"rows": {"clusters": [
                 {"points": [{"idx": row} for row in group]} for group in saved_groups
             ]}}})
+        if plots is not None:
+            content["graph"]["plots"] = plots
         if heatmap_sheet is not None:
             graphs = (*graphs, ("heatmap", "heatmap-data", heatmap_sheet))
         if graphs:
@@ -90,6 +93,10 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, elbow=
             write(f"data/sets/{uid}.json", {"title": name})
         archive.writestr("data/tables/matrix/data.csv", frame.to_csv(index=False, header=False))
         result_sheets = [{"uid": "cached"}]
+        for key, name, data_uid, graph_id in distance_views:
+            result_sheets.append({"uid": key})
+            write(f"analyses/tree/result_sheets/{key}.json",
+                  {"uid": key, "name": name, "dataSheet": data_uid, "graphId": graph_id})
         if elbow:
             result_sheets.append({"uid": "elbow-view"})
         write("analyses/tree/sheet.json", {**sheet, "title": "Imported clustering", "resultSheets": result_sheets})
@@ -413,6 +420,83 @@ class HierarchicalRecipeTests(unittest.TestCase):
         _, _, options = self.converted(args)
         self.assertEqual(options[DIGITS], 4)
         self.assertNotIn(P_STYLE, options)
+
+    def test_imported_distances_recalculate_in_both_directions(self):
+        for saved, native in (("MANHATTAN", "cityblock"), ("COSINE", "cosine"), ("PEARSON", "correlation")):
+            with self.subTest(distance=saved):
+                args = fixture()
+                content = args[1]["content"]
+                content["calc"].update(distance={"type": saved, "value": 2.0}, rowTransform="NONE")
+                content["report"]["outputFullMatrix"] = True
+                frame, method, options = self.converted(args)
+                self.assertEqual(options["Distance"], native)
+                report = analyse(method, frame, options).tables
+                matrix = frame[["A", "B", "C"]].to_numpy(dtype=float)
+                for axis, values in (("Row", matrix), ("Column", matrix.T)):
+                    if saved == "MANHATTAN":
+                        expected = np.abs(values[:, None, :] - values[None, :, :]).sum(axis=2)
+                    elif saved == "COSINE":
+                        unit = values / np.linalg.norm(values, axis=1, keepdims=True)
+                        expected = 1 - unit @ unit.T
+                    else:
+                        expected = 1 - np.corrcoef(values)
+                    np.testing.assert_allclose(report[f"{axis} Distance matrix"], expected, atol=1e-14)
+
+    def test_imported_equal_and_size_weighted_average_distinguish_unequal_clusters(self):
+        for saved, native, height in (("SINGLE", "single", 8.), ("SIMPLE_AVERAGE", "weighted", 11.),
+                                      ("GROUP_AVERAGE", "average", 12.)):
+            with self.subTest(linkage=saved):
+                args = fixture()
+                args[2]["source"]["A"] = [0., 2., 7., 15.]
+                content = args[1]["content"]
+                content["data"].update(inputType="ROWS", variables=[var("A")])
+                content["calc"].update(linkage=saved, rowTransform="NONE")
+                content["defineClusters"]["columns"] = {"method": "NONE"}
+                frame, method, options = self.converted(args)
+                self.assertEqual(options["Linkage"], native)
+                merges = analyse(method, frame, options).tables["Merges"]
+                self.assertEqual(float(merges["Distance"].iloc[-1]), height)
+
+    def test_imported_height_cut_is_editable_for_either_direction(self):
+        args = fixture()
+        content = args[1]["content"]
+        content["defineClusters"] = {
+            "rows": {"method": "BASED_ON_HEIGHT", "cutoffHeight": 3.5},
+            "columns": {"method": "BASED_ON_HEIGHT", "cutoffHeight": 5.},
+        }
+        frame, method, options = self.converted(args)
+        self.assertEqual((options["Row cut"], options["Row cut height"]), ("Cut height", 3.5))
+        self.assertEqual((options["Column cut"], options["Column cut height"]), ("Cut height", 5.))
+        result = analyse(method, frame, options)
+        self.assertEqual(result.tables["Row Assignments"]["Cluster"].nunique(), 3)
+        self.assertEqual(result.tables["Column Assignments"]["Cluster"].nunique(), 2)
+
+    def test_imported_distance_heat_maps_use_the_matching_tree_and_result_identity(self):
+        def distance_graph(axis, graph_id, uid):
+            return {"uid": uid, "fenID": graph_id, "graph": {
+                "dataSheet": f"{uid}-data", "tableHandlingMode": "matrix",
+                "gdoSettingsExt": {"heatmap": {"@class": "HeatmapFigure::Settings", "metric": "none"}},
+                "components": [{"@class": "DendrogramGraphComponent", "branchesLink": f"/{axis}s/dendrogram",
+                                "levelsSourceType": side} for side in ("rows", "columns")]}}
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "distances.prism"
+            graphs = tuple((uid, f"{uid}-data", distance_graph(axis, number, uid))
+                           for uid, axis, number in (("row", "row", 5), ("column", "column", 6), ("wrong", "row", 7)))
+            write_project(path, graphs=graphs, plots=["DISTANCES"],
+                          distance_views=(("row-view", "Heatmap of distances (rows)", "row-data", 5),
+                                          ("column-view", "Heatmap of distances (columns)", "column-data", 6),
+                                          ("wrong-view", "Heatmap of distances (rows)", "wrong-data", 8)))
+            dataset = Dataset(load_tables(path, restore_legacy=True)["Expression"])
+            self.assertEqual([o["Graph output"] for _, o in dataset.analyses],
+                             ["Row distance heat map", "Column distance heat map"])
+            source, child = dataset.analyses
+            parent = analyse(source[0], dataset.frame(), source[1])
+            linked = analyse(child[0], result_frame(parent, "Row Merges"), child[1])
+            for result, size in ((parent, 4), (linked, 3)):
+                data = result.figure.axes[0].images[0].get_array()
+                self.assertEqual(data.shape, (size, size))
+                np.testing.assert_array_equal(data, data.T)
 
     def test_column_only_and_no_cut_ignore_inactive_count(self):
         args = fixture()

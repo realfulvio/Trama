@@ -2,11 +2,13 @@
 
 Supported hierarchical analyses in imported ZIP projects can reopen as native **Hierarchical clustering** analyses. They remain connected to their imported source worksheet.
 
-The converter restores row, column or combined clustering, supported column and row transforms, cluster counts or an uncut tree, and observation labels using the saved column identifiers. Supported saved transforms are None, Center and Standardize; complete and group-average linkage with Euclidean distance are recognized. Standardization uses the sample standard deviation; columns are transformed before rows.
+The converter restores row, column or combined clustering, supported column and row transforms, and observation labels using the saved column identifiers. A saved tree can use a cluster count, a cut height or no cut. Supported transforms are None, Center and Standardize. Standardization uses the sample standard deviation and transforms columns before rows.
+
+Editable imports support Euclidean, Manhattan, cosine and Pearson correlation distances with complete, single, group-average (UPGMA) and simple-average (WPGMA) linkage. Group average weights the children by their numbers of observations. Simple average gives the two children equal weight.
 
 Selected scaled-data, distance-matrix, merge map and cophenetic reports are restored, including full or lower-triangle matrix display. When a saved heat map is the only supported graph selection, the native result contains the heat map with its row and column trees. When a saved dendrogram is also selected, it remains the primary native figure. Compatible saved heat maps, individual dendrograms and elbow plots can reopen as separate graphs linked to that same calculation.
 
-In Classica Qt, **Graph output** includes distance heat maps for rows and columns. Choose a clustering direction fitted by the analysis. Both axes of the map follow the same dendrogram and show the full symmetric matrix of distances calculated after scaling. The limit is 512 observations in the direction shown. Add a linked **Hierarchy graph** from a **Merges** result to keep a separate distance map alongside the primary graph.
+In Classica Qt, **Graph output** includes distance heat maps for rows and columns. Choose a clustering direction fitted by the analysis. Both axes of the map follow the same dendrogram and show the full symmetric matrix of distances calculated after scaling. The limit is 512 observations in the direction shown. Add a linked **Hierarchy graph** from a **Merges** result to keep a separate distance map alongside the primary graph. Supported saved distance heat maps reopen with their original direction and remain linked to the native analysis.
 
 In **Output**, set the number of significant digits shown in result tables. Use zero for automatic display. Copy and export use the stored values. Classica Qt restores this setting from compatible imported hierarchical and K-means recipes.
 

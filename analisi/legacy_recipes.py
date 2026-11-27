@@ -31,6 +31,8 @@ def _roles(frame, references, minimum=1, maximum=None):
 
 
 def _hierarchical(frame, content, _results):
+    from .hierarchical_workbench import check_hierarchical_options
+
     data, calc, clusters = (content[key] for key in ("data", "calc", "defineClusters"))
     direction, axes = {"ROWS": ("Rows", ("rows",)), "COLUMNS": ("Columns", ("columns",)),
                        "ROWS_COLUMNS": ("Rows and columns", ("rows", "columns"))}[data["inputType"]]
@@ -39,13 +41,17 @@ def _hierarchical(frame, content, _results):
     if label["type"] not in {"VARIABLE", "NONE"}:
         return None
     scales = {"STANDARDIZE": "Standardize", "NONE": "None", "CENTER": "Center"}
+    linkages = {"COMPLETE": "complete", "SINGLE": "single", "SIMPLE_AVERAGE": "weighted",
+                "GROUP_AVERAGE": "average"}
+    metrics = {"EUCLIDIAN": "euclidean", "MANHATTAN": "cityblock", "COSINE": "cosine",
+               "PEARSON": "correlation"}
     options = {
         "Variables": variables, "Direction": direction,
         "Observation labels": _column(frame, label["variable"]) if label["type"] == "VARIABLE" else None,
         "Standardize": calc["columnTransform"] == "STANDARDIZE",
         "Scale columns": scales[calc["columnTransform"]], "Scale rows": scales[calc["rowTransform"]],
-        "Linkage": {"GROUP_AVERAGE": "average", "COMPLETE": "complete"}[calc["linkage"]],
-        "Distance": {"EUCLIDIAN": "euclidean"}[calc["distance"]["type"]],
+        "Linkage": linkages[calc["linkage"]],
+        "Distance": metrics[calc["distance"]["type"]],
         **result_display.imported_output(content.get("output"), probabilities=False),
         "Legacy import notes": "Recalculates the saved clustering directions, scales, cuts and supported reports "
                               "with native cluster numbering. Native graph styling is used; additional plots "
@@ -58,12 +64,18 @@ def _hierarchical(frame, content, _results):
             if cut["method"] != "NONE":
                 return None
             continue
-        options[f"{prefix} cut"] = {"NONE": "No cut", "NUMBER_OF_CLUSTERS": "Count"}[cut["method"]]
+        options[f"{prefix} cut"] = {"NONE": "No cut", "NUMBER_OF_CLUSTERS": "Count",
+                                    "BASED_ON_HEIGHT": "Cut height"}[cut["method"]]
         if cut["method"] == "NUMBER_OF_CLUSTERS":
             count = cut["clusterCount"]
             if type(count) is not int or not 1 <= count <= maximum:
                 return None
             options[count_field] = count
+        elif cut["method"] == "BASED_ON_HEIGHT":
+            height = cut["cutoffHeight"]
+            if type(height) not in (int, float) or not 0 <= height < float("inf"):
+                return None
+            options[f"{prefix} cut height"] = height
     report = content.get("report", {})
     for saved, native in (("standardizedData", "Scaled data"), ("distanceMatrix", "Distance matrix"),
                           ("mergeMap", "Merge map"),
@@ -88,6 +100,16 @@ def _hierarchical(frame, content, _results):
         options["Graph output"] = "Heat map"
     elif "ELBOW_PLOT" in plots:
         options["Graph output"] = "Elbow plot"
+    elif "DISTANCES" in plots:
+        for axis in axes:
+            options["Graph output"] = f"{axis[:-1].capitalize()} distance heat map"
+            try:
+                check_hierarchical_options(frame, options)
+            except ValueError:
+                continue
+            break
+        else:
+            return None
     else:
         return None
     return "Hierarchical clustering", options
