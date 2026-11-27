@@ -891,6 +891,13 @@ def _svg_risk_info(figure):
 
 
 class KaplanMeierAxisBreaksTests(unittest.TestCase):
+    def test_risk_counts_distinguish_exact_adjacent_times(self):
+        from analisi.survival_plot import risk_counts
+
+        adjacent = np.nextafter(1., 2.)
+        curve = pd.DataFrame({"Time": [0.3, 1., adjacent], "At risk": [4, 3, 2]})
+        np.testing.assert_array_equal(risk_counts(curve, [0.1 * 3, 1., adjacent, np.inf]), [4, 3, 2, 0])
+
     def test_km_estimates_censors_and_risk_counts_match_expected_fixture(self):
         result = _km(uncertainty="Pointwise confidence band")
         apply_style(result.figure, {ab.AXIS_BREAKS: deepcopy(KM_BREAKS)})

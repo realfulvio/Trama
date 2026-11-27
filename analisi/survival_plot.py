@@ -225,7 +225,10 @@ def risk_counts(curve, ticks):
     # Match an exact event/censor time even when a tick grid adds a few ULPs of float noise (e.g. 0.1 * 3).
     if len(times):
         for pos, (index, tick) in enumerate(zip(indices, tick_values, strict=True)):
-            if index > 0 and abs(tick - times[index - 1]) <= 8 * max(ulp(float(tick)), ulp(float(times[index - 1]))):
+            if not np.isfinite(tick) or index == 0 or (index < len(times) and tick == times[index]):
+                continue
+            previous = times[index - 1]
+            if abs(tick - previous) <= 8 * max(ulp(float(tick)), ulp(float(previous))):
                 indices[pos] = index - 1
     return np.r_[curve["At risk"].to_numpy(), 0][indices]
 
