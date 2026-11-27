@@ -124,8 +124,6 @@ class FormulaEditor(QWidget):
         bar.addWidget(self.reference_insert)
         form.addRow(bar)
         self.reference_results = QListWidget()
-        self.reference_results.setMinimumHeight(78)
-        self.reference_results.setMaximumHeight(106)
         form.addRow(self.reference_results)
         self.reference_detail = QLabel()
         self.reference_detail.setTextFormat(Qt.TextFormat.PlainText)
@@ -170,6 +168,9 @@ class FormulaEditor(QWidget):
                                                     not reference.name.casefold().startswith(needle)))
         self.reference_results.clear()
         self.reference_results.addItems([reference.label for reference in self.matches])
+        row_height = max(self.reference_results.sizeHintForRow(0), self.reference_results.fontMetrics().lineSpacing())
+        visible_rows = max(1, min(4, len(self.matches)))
+        self.reference_results.setFixedHeight(visible_rows * row_height + 2 * self.reference_results.frameWidth())
         self.reference_results.setCurrentRow(0)
         self.show_reference(self.reference_results.currentRow())
 

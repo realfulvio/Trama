@@ -4492,10 +4492,13 @@ class QtShellTests(unittest.TestCase):
         panel = FormulaEditor(dataset, "Example")
         self.addCleanup(panel.deleteLater)
         panel.reference_group.setCurrentIndex(1)
+        full_list_height = panel.reference_results.height()
         panel.reference_search.setText("cos")
         self.assertEqual(panel.matches[0].name, "COS")
         self.assertTrue(panel.reference_detail.text().startswith("COS(x)"))
         self.assertIn("radianti", panel.reference_detail.text())
+        panel.reference_search.setText("stdevif")
+        self.assertLess(panel.reference_results.height(), full_list_height)
         self.assertEqual({entry.name for entry in function_references()}, FUNCTION_EXAMPLES.keys())
         for name, (english, italian, formula, result) in FUNCTION_EXAMPLES.items():
             with self.subTest(name=name):
