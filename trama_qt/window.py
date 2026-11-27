@@ -38,6 +38,7 @@ from analisi.category_graphs import (
     GROUPED_GRAPH, GROUPED_SERIES_ORDER, category_graph, grouped_graph_metadata,
 )
 from analisi.correlation_matrix import CORRELATION_MATRIX
+from analisi.anova_covariates import CovariateFitCancelled
 from analisi.monte_carlo import MONTE_CARLO, MonteCarloCancelled
 from analisi.weighted_logrank import WeightedComparisonCancelled
 from analisi.plot_function import CURVES as FUNCTION_CURVES, PLOT_FUNCTION
@@ -4773,7 +4774,7 @@ class MainWindow(QMainWindow):
                 return
             try:
                 result = future.result()
-            except (MonteCarloCancelled, ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled):
+            except (MonteCarloCancelled, ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled, CovariateFitCancelled):
                 self.status(qt("qt.cancelled"))
                 return
             except Exception as error:  # Field and data errors reopen the dialog with the message.
@@ -4836,7 +4837,7 @@ class MainWindow(QMainWindow):
             recovery = None
             try:
                 outcomes = future.result()
-            except (ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled):
+            except (ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled, CovariateFitCancelled):
                 self.project.restore_after_cancel(job, qt("qt.cancelled"))
                 self.status(qt("qt.cancelled"))
             except Exception as error:
@@ -4953,7 +4954,7 @@ class MainWindow(QMainWindow):
             from .family import family_error_text
             try:
                 outcome = future.result()
-            except (ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled):
+            except (ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled, CovariateFitCancelled):
                 self.status(cancelled)
                 return
             except Exception as error:
