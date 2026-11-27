@@ -15,6 +15,7 @@ DETAILS = "Report cluster details"
 SCALED = "Report standardized observations"
 DISTANCES = "Report assigned distances"
 CENTROIDS = "Report initial centroids"
+INITIAL_CENTROIDS_TABLE = "Initial centroids"
 ANOVA = "Report cluster ANOVA"
 ASSIGNMENTS = "Report assignments for every k"
 ASSIGNMENTS_TABLE = "Assignments by k"
@@ -141,7 +142,7 @@ def result_tables(fits, raw, fitting_data, active, *, metrics=None, column_scale
                 "Variable": variables * k, "N": np.repeat(sizes, len(variables)),
                 "Center": centers.ravel(), "Within SS": within.ravel(),
             }))
-        if CENTROIDS in active:
+        if CENTROIDS in active and fit.initial_centers is not None:
             starts.append(pd.DataFrame({
                 "k": k, "Cluster": np.repeat(np.arange(1, k + 1), len(variables)),
                 "Variable": variables * k, "Initial center": fit.initial_centers.to_numpy().ravel(),
@@ -176,7 +177,7 @@ def result_tables(fits, raw, fitting_data, active, *, metrics=None, column_scale
     if distances is not None:
         tables["Assigned distances"] = distances
     if starts:
-        tables["Initial centroids"] = pd.concat(starts, ignore_index=True)
+        tables[INITIAL_CENTROIDS_TABLE] = pd.concat(starts, ignore_index=True)
     if comparisons:
         tables["Cluster ANOVA"] = pd.concat(comparisons, ignore_index=True)
     if GAP in active:

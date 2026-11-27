@@ -177,6 +177,10 @@ Report standardized observations|Mostra le osservazioni standardizzate
 Report scaled observations|Mostra le osservazioni scalate
 Report assigned distances|Mostra le distanze dal centro assegnato
 Report initial centroids|Mostra i centri iniziali
+Initial centroids|Centri iniziali
+Initial center|Centro iniziale
+Saved for maximum k|Salvati per il k massimo
+Unavailable in saved fit|Non disponibili nel fit salvato
 Report cluster ANOVA|Mostra l’ANOVA descrittiva dei gruppi
 Report assignments for every k|Mostra le assegnazioni per ogni k
 Report Gap statistics|Mostra le statistiche Gap

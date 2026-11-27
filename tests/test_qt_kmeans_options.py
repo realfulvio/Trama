@@ -110,6 +110,19 @@ class QtKmeansOptionsTests(unittest.TestCase):
         algorithm.setCurrentIndex(algorithm.findData(km.HARTIGAN))
         self.assertEqual(dialog.options()[km.INITIALIZATION], km.KMEANS_PLUS_PLUS)
 
+    def test_initial_centroid_report_is_localized_without_renaming_result_keys(self):
+        from trama_qt.models import FrameModel
+        from trama_qt.result_tabs import result_cells, result_labels
+
+        title, headers = result_labels(km.SELECTION, "Initial centroids")
+        self.assertEqual(title, "Centri iniziali")
+        self.assertEqual(headers["Initial center"], "Centro iniziale")
+        info = pd.DataFrame({"Value": [178, "Saved for maximum k"]}, index=["N", "Initial centroids"])
+        model = FrameModel(result_cells(km.SELECTION, "Selection", info))
+        self.assertEqual(model.display_text(1, 0), "Centri iniziali")
+        self.assertEqual(model.display_text(1, 1), "Salvati per il k massimo")
+        self.assertEqual(info.at["Initial centroids", "Value"], "Saved for maximum k")
+
     def test_fit_diagnostics_is_optional_and_has_italian_result_labels(self):
         from trama_qt.result_tabs import result_labels
 

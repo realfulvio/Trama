@@ -818,6 +818,10 @@ def _cluster_selection(frame, o, *, cancel=None):
                                                           metrics=scan.metrics, column_scale=scale,
                                                           restored=scan.restored,
                                                           distance=kmeans_options.distance(o)))
+        if scan.restored and kmeans_reports.CENTROIDS in reports:
+            title = kmeans_reports.INITIAL_CENTROIDS_TABLE
+            result.tables["Selection"].loc[title, "Value"] = (
+                "Saved for maximum k" if title in result.tables else "Unavailable in saved fit")
     extra = [metric for metric in plots if metric != primary]
     if extra:
         _add_kmeans_plots(result.figure, scan.metrics, extra)

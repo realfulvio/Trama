@@ -114,8 +114,6 @@ def _archived_row(model, data, values, count, repeated, distance):
 
 def restore(frame, options, results):
     """Follow the record's row IDs only when the complete-case data and distances agree."""
-    if options.get(CENTROIDS):
-        return None
     try:
         content = results["content"]
         summary = content["dataSummary"]
@@ -144,10 +142,41 @@ def restore(frame, options, results):
         return None
 
 
+def bind_initial_centroids(frame, options, view):
+    """Match the owning analysis's reported maximum-k centers to original observations."""
+    saved = options.get(ARCHIVE)
+    if saved is None or options.get(CENTROIDS) is not True:
+        return
+    variables = options["Variables"]
+    count = options["Maximum k"]
+    if (view.attrs.get("legacy_snapshot_source_format") != "multivariable"
+            or view.attrs.get("legacy_y_format") != "y_single" or view.attrs.get("legacy_x")
+            or list(view.columns) != ["Cluster", *variables] or len(view) != count):
+        return
+    if any(not isinstance(value, str) or value != f"Cluster {number}"
+           for number, value in enumerate(view.iloc[:, 0], 1)):
+        return
+    try:
+        centers = view.iloc[:, 1:].to_numpy(dtype=float)
+        _, values = _cluster_data(frame, variables, 1, selection.scale(options))
+    except (TypeError, ValueError, OverflowError):
+        return
+    if not np.isfinite(centers).all():
+        return
+    positions = []
+    for center in centers:
+        matches = np.flatnonzero(np.isclose(values, center, rtol=1e-10, atol=1e-12).all(axis=1))
+        if len(matches) != 1:
+            return
+        positions.append(int(matches[0]))
+    if len(set(positions)) == count:
+        saved["initial_rows"] = positions
+
+
 def matching(frame, options, data, values, candidates, retain_initial):
     """Return live result tables when the saved records bind to the exact worksheet."""
     saved = options.get(ARCHIVE)
-    if not isinstance(saved, dict) or retain_initial:
+    if not isinstance(saved, dict):
         return None
     models = saved.get("models")
     if not isinstance(models, list) or len(models) != len(candidates):
@@ -157,6 +186,11 @@ def matching(frame, options, data, values, candidates, retain_initial):
     if source is None or (not full_match and ("fit_source" not in saved
                           or _signature(frame, options, data, include_gap=False) != saved["fit_source"])):
         return None
+    maximum = candidates[-1]
+    positions = saved.get("initial_rows")
+    has_initial = (retain_initial and isinstance(positions, list) and len(positions) == maximum
+                   and all(type(pos) is int and 0 <= pos < len(values) for pos in positions)
+                   and len(set(positions)) == maximum)
     repeated = _identical_rows(data)
     fits, gaps = {}, {}
     for count, model in zip(candidates, models, strict=True):
@@ -170,6 +204,8 @@ def matching(frame, options, data, values, candidates, retain_initial):
         if not _consistent(fit, *metrics):
             return None
         fit.iterations = _iterations(model.get("iterations"))
+        if has_initial and count == maximum:
+            fit.initial_centers = pd.DataFrame(values[positions], columns=data.columns)
         fits[count] = fit
         if full_match and metrics[1] is not None:
             gaps[count] = metrics[1:3]

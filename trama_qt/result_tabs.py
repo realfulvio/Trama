@@ -53,11 +53,23 @@ def result_labels(method, title):
     if method in kmeans_options.METHODS and title == kmeans_reports.FIT_DIAGNOSTICS_TABLE:
         return ui(title), {name: ui(name) for name in ("Iterations", kmeans_reports.FIT_REASON,
                                                        kmeans_reports.FIT_SOURCE)}
+    if method in kmeans_options.METHODS and title == kmeans_reports.INITIAL_CENTROIDS_TABLE:
+        return ui(title), {name: ui(name) for name in ("Cluster", "Variable", "Initial center")}
     key = _TAB_KEYS.get(method, {}).get(title)
     if key is None:
         return str(title), {}
     headers = {name: qt(label) for name, label in _DISTRIBUTION_HEADERS.items()} if method == BOX_VIOLIN else {}
     return qt(key), headers
+
+
+def result_cells(method, title, frame):
+    """Translate the saved-centers status in the presentation without changing the report."""
+    key = kmeans_reports.INITIAL_CENTROIDS_TABLE
+    if method != kmeans_options.SELECTION or title != "Selection" or key not in frame.index:
+        return frame
+    translated = frame.rename(index={key: ui(key)})
+    translated.at[ui(key), "Value"] = ui(frame.at[key, "Value"])
+    return translated
 
 
 class ResultTabs(QWidget):

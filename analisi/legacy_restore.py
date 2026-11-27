@@ -14,9 +14,9 @@ from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
 from .hierarchical_workbench import DISTANCE_MAPS, HIERARCHY_GRAPH, TREE_AXIS, check_hierarchical_options
-from .kmeans_archive import ARCHIVE as KMEANS_ARCHIVE
+from .kmeans_archive import ARCHIVE as KMEANS_ARCHIVE, bind_initial_centroids
 from .kmeans_options import GAP_PLOT, SELECTION, SILHOUETTE_PLOT, WSS_PLOT
-from .kmeans_reports import ASSIGNMENTS_TABLE, METRIC, MODEL_GRAPH, assignment_column
+from .kmeans_reports import ASSIGNMENTS_TABLE, INITIAL_CENTROIDS_TABLE, METRIC, MODEL_GRAPH, assignment_column
 from .paired_graphs import shows_paired_estimation
 from .pca_graphs import COLOR_GROUPS, SAVED_DIRECTIONS, SAVED_VIEWPORT
 from .pca_overlays import KIND as PCA_OVERLAY, SAVED_APPEARANCE as PCA_OVERLAY_APPEARANCE
@@ -1107,6 +1107,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
             recipe = None if is_pca or is_grouped_anova else restore_recipe(sheet, params, sources, results)
             chained_fit = recipe is None and sheet.get("analysisClass") == "NONLINEAR_REGRESSION"
             curve_views = []
+            centroid_views = []
             producer = None
             fit_samples = None
             paired_estimation = False
@@ -1173,6 +1174,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         if method == SELECTION:
                             if name == "Clustered data":
                                 clustered_views[view_uid] = producer
+                            elif name == INITIAL_CENTROIDS_TABLE:
+                                centroid_views.append(frame)
                             else:
                                 _register_kmeans_plot(kmeans_views, producer, options, name, frame, view)
                         if fit_samples is not None:
@@ -1203,6 +1206,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                             if (axis is not None and options["Direction"] in {axis, "Rows and columns"}
                                     and frame.attrs["legacy_x"] and len(datasets) == 1 and type(graph_id) is int):
                                 elbow_views.setdefault((datasets[0], graph_id), []).append((*producer, frame, axis))
+            if len(centroid_views) == 1:
+                bind_initial_centroids(producer[0], options, centroid_views[0])
         except (KeyError, TypeError, ValueError, csv.Error):
             warnings.append(f"Some saved analysis content could not be read for {label}.")
     # The saved input may be a multivariable table emitted by a later analysis in the document.

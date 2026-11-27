@@ -92,7 +92,7 @@ from .gallery import GalleryPage, g as gallery_text
 from .graph_axis_click import axis_at, right_y_axes
 from .labels import method_label
 from .report_dialog import text as report_text
-from .result_tabs import ResultTabs, result_labels
+from .result_tabs import ResultTabs, result_cells, result_labels
 from .models import WorksheetModel, column_label
 from .printing import FIGURE_KINDS, PrintCommands
 from .recovery import RecoveryDialog, RecoverySettingsDialog, r as recovery_text
@@ -2821,7 +2821,8 @@ class MainWindow(QMainWindow):
                 number_formats = self.project.tables[run.title].result_number_formats.get(run.slot, {}).get(title, {})
                 text_styles = self.project.tables[run.title].result_text_styles.get(run.slot, {}).get(title)
                 caption, headers = result_labels(run.method, title)
-                view = FrameView(frame, formatters, backgrounds=backgrounds, number_formats=number_formats,
+                view = FrameView(result_cells(run.method, title, frame), formatters,
+                                 backgrounds=backgrounds, number_formats=number_formats,
                                  text_styles=text_styles, host=self, header_labels=headers,
                                  result_display=result_display.renderer(run.method, run.options, table=title))
                 if self.table_font != ("", None) or self.table_zoom != 100:

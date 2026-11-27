@@ -1,6 +1,10 @@
 """Imported model comparison binds archive rows to the original worksheet."""
 from copy import deepcopy
+import json
 from math import log
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 import unittest
 from unittest.mock import patch
 
@@ -8,10 +12,12 @@ import numpy as np
 import pandas as pd
 
 from analisi import advanced
-from analisi.kmeans_archive import ARCHIVE, restore
+from analisi.data import Dataset, load_project, load_tables, save_project
+from analisi.kmeans_archive import ARCHIVE, bind_initial_centroids, restore
 from analisi.kmeans_options import ALGORITHM, DISTANCE, HARTIGAN, INITIALIZATION, KMEANS_PLUS_PLUS, MANHATTAN, SELECTION
-from analisi.kmeans_reports import ASSIGNMENTS, ASSIGNMENTS_TABLE, DISTANCES
+from analisi.kmeans_reports import ASSIGNMENTS, ASSIGNMENTS_TABLE, CENTROIDS, DISTANCES, INITIAL_CENTROIDS_TABLE
 from analisi.workbench import analyse
+from tests.test_legacy_recipes import source, var
 
 
 def _fit_record(values, groups, offset):
@@ -26,6 +32,64 @@ def _fit_record(values, groups, offset):
     return {"status": "VALID", "wcss": total, "clusters": clusters,
             "gap": {"statistic": offset, "sd": 0.125, "logWObserved": observed,
                     "logWExpected": observed + offset}}
+
+
+def initial_centroids_fixture(path, *, views=1, altered_center=None):
+    """A synthetic archive with standardization and a maximum-k centroid view."""
+    frame = pd.DataFrame({"Value": [0., 1., 2., 9., 10., 11., 20., 22.]})
+    raw_values = frame["Value"]
+    values = (raw_values - raw_values.mean()) / raw_values.std(ddof=1)
+    initials = values.iloc[[6, 4, 0]].tolist()
+    report = initials.copy()
+    if altered_center is not None:
+        report[0] = altered_center
+    settings = {
+        "data": {"variables": [var("value")]},
+        "calc": {"algorithm": "HARTIGAN_WONG", "transform": "STANDARDIZE",
+                 "distance": {"type": "EUCLIDIAN"}, "clusterMetrics": False,
+                 "clusterCount": {"min": 2, "max": 3}, "maxIterCount": 30, "randomSeed": {"value": 77}},
+        "graph": {"elbowPlot": True},
+        "report": {"initialCentroids": True, "distances": True},
+    }
+    sheet, recipe, _ = source("K_MEANS_CLUSTERING", "0.0.0", settings, frame, {"value": ["Value"]})
+    groups = {2: [[3, 4, 5, 6, 7], [0, 1, 2]], 3: [[6, 7], [3, 4, 5], [0, 1, 2]]}
+    models = {str(k): _fit_record(values.tolist(), members, 0.) for k, members in groups.items()}
+    for model in models.values():
+        model.pop("gap")
+        model["iterationCount"] = 2
+    summary = {"rowsTotal": len(frame), "rowsAnalyzed": len(frame), "rowsSkipped": 0, "variablesCount": 1}
+    with ZipFile(path, "w") as archive:
+        def write(name, value):
+            archive.writestr(name, json.dumps(value))
+
+        write("document.json", {"sheets": {"data": ["source"], "analyses": ["fit"], "graphs": ["elbow"]}})
+        write("data/sheets/source/sheet.json", {"title": "Signal", "table": {
+            "uid": "input", "format": "multivariable", "dataFormat": "y_single", "dataSets": ["value"]}})
+        result_sheets = [{"uid": "plot"}, *({"uid": f"view{i}"} for i in range(views))]
+        write("analyses/fit/sheet.json", {**sheet, "title": "Manual clustering", "resultSheets": result_sheets})
+        write("analyses/fit/parameters.json", recipe)
+        write("analyses/fit/results.json", {
+            "content": {"status": {"error": "VALID"}, "dataSummary": summary, "models": models}})
+        write("analyses/fit/result_sheets/plot.json", {
+            "name": "Elbow plot", "dataSheet": "scores", "graphId": 2})
+        write("data/sheets/scores/sheet.json", {"table": {
+            "uid": "scores", "format": "view", "dataFormat": "y_single", "xDataSet": "count", "dataSets": ["wss"]}})
+        write("graphs/elbow/sheet.json", {"uid": "elbow", "fenID": 2, "title": "Manual WSS", "inputDataSets": ["wss"]})
+        for i in range(views):
+            view_id, data_id = f"view{i}", f"centers{i}"
+            write(f"analyses/fit/result_sheets/{view_id}.json", {
+                "name": INITIAL_CENTROIDS_TABLE, "dataSheet": data_id, "isVisible": True})
+            write(f"data/sheets/{data_id}/sheet.json", {"table": {
+                "uid": data_id, "format": "multivariable", "dataFormat": "y_single", "dataSets": ["label", "center"]}})
+            archive.writestr(f"data/tables/{data_id}/data.csv",
+                             "".join(f"Cluster {k},{value:.16g}\n" for k, value in enumerate(report, 1)))
+        for uid, title in (("value", "Value"), ("label", "Cluster"), ("center", "Value"),
+                           ("count", "Number of clusters"), ("wss", "WCSS")):
+            write(f"data/sets/{uid}.json", {"title": title})
+        archive.writestr("data/tables/input/data.csv", frame.to_csv(index=False, header=False))
+        archive.writestr("data/tables/scores/data.csv",
+                         "".join(f"{k},{model['wcss']}\n" for k, model in models.items()))
+    return frame, initials
 
 
 class KMeansArchiveTests(unittest.TestCase):
@@ -81,6 +145,53 @@ class KMeansArchiveTests(unittest.TestCase):
         self.assertEqual(tables["Selection"].at["Result source", "Value"], "Saved partitions")
         results["content"]["models"]["2"]["wcss"] *= 9 / 5
         self.assertIsNone(restore(frame, options, results))
+
+    def test_reported_maximum_k_centers_follow_the_owned_view_and_survive_alab(self):
+        with TemporaryDirectory() as folder:
+            original = Path(folder) / "original.prism"
+            _, expected = initial_centroids_fixture(original)
+            frame = load_tables(original, restore_legacy=True)["Signal"]
+            project = Path(folder) / "workspace.alab"
+            save_project(project, {"Signal": Dataset(frame)})
+            reopened = load_project(project)["Signal"]
+            method, options = reopened.analyses[0]
+            self.assertTrue(options[CENTROIDS])
+            self.assertEqual(options[ARCHIVE]["initial_rows"], [6, 4, 0])
+            with patch.object(advanced, "_scan_fit", side_effect=AssertionError("Unexpected live fit")):
+                tables = analyse(method, reopened.frame(), options).tables
+            self.assertEqual(tables["Selection"].at["Result source", "Value"], "Saved partitions")
+            self.assertEqual(tables["Selection"].at[INITIAL_CENTROIDS_TABLE, "Value"], "Saved for maximum k")
+            self.assertEqual(tables[INITIAL_CENTROIDS_TABLE]["k"].tolist(), [3, 3, 3])
+            np.testing.assert_allclose(tables[INITIAL_CENTROIDS_TABLE]["Initial center"], expected, atol=1e-12)
+
+            edited = reopened.frame()
+            edited.loc[0, "Value"] = -3.
+            result = analyse(method, edited, options).tables
+            self.assertEqual(result["Selection"].at["Result source", "Value"], "Recalculated in Trama")
+            self.assertEqual(set(result[INITIAL_CENTROIDS_TABLE]["k"]), {2, 3})
+
+    def test_unavailable_or_ambiguous_view_keeps_verified_partitions(self):
+        for config in ({"views": 0}, {"views": 2}, {"altered_center": 99.}):
+            with self.subTest(config=config), TemporaryDirectory() as folder:
+                original = Path(folder) / "original.prism"
+                initial_centroids_fixture(original, **config)
+                frame = load_tables(original, restore_legacy=True)["Signal"]
+                method, options = frame.attrs["legacy_recipes"][0]
+                self.assertNotIn("initial_rows", options[ARCHIVE])
+                with patch.object(advanced, "_scan_fit", side_effect=AssertionError("Unexpected live fit")):
+                    tables = analyse(method, frame, options).tables
+                self.assertEqual(tables["Selection"].at["Result source", "Value"], "Saved partitions")
+                self.assertEqual(tables["Selection"].at[INITIAL_CENTROIDS_TABLE, "Value"], "Unavailable in saved fit")
+                self.assertNotIn(INITIAL_CENTROIDS_TABLE, tables)
+
+    def test_identical_source_observations_do_not_claim_an_initial_row(self):
+        frame = self.frame.copy()
+        frame.loc[2, "Value"] = 10.
+        options = {**self.options_with_archive(), CENTROIDS: True}
+        view = pd.DataFrame({"Cluster": ["Cluster 1", "Cluster 2"], "Value": [0., 10.]})
+        view.attrs.update(legacy_snapshot_source_format="multivariable", legacy_y_format="y_single")
+        bind_initial_centroids(frame, options, view)
+        self.assertNotIn("initial_rows", options[ARCHIVE])
 
     def test_existing_archive_without_a_separate_fit_signature_still_opens(self):
         options = self.options_with_archive()
