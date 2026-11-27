@@ -7,8 +7,8 @@ are complete for the response, the model factors and every covariate. Each covar
 own column, centred on the reference, and nowhere else: there is no covariate-by-factor product.
 
 Type III sums of squares, diagnostics, planned contrasts, comparisons and estimated marginal means
-reuse that one fit. A marginal mean holds every covariate at its reference (the centred column is
-zero). Type I and Type II are refused while covariates are included, because this release only
+use the augmented design. A marginal mean holds every covariate at its reference (the centred
+column is zero). Type I and Type II are refused while covariates are included, because this release only
 defines the Type III tests for the extended design.
 
 The reference is the number stored for that covariate, or the mean of the rows used by the fit when
@@ -75,12 +75,11 @@ class CovariateDesign:
         self.factor = factor_design
         self.matrix = np.asarray(matrix, dtype=float)
         self.names = tuple(names)
-        slices = dict(factor_design.design_info.term_name_slices)
         start = self.matrix.shape[1] - len(self.names)
-        for offset, name in enumerate(self.names):
-            slices[name] = slice(start + offset, start + offset + 1)
-        self.design_info = type("DesignInfo", (), {})()
-        self.design_info.term_name_slices = slices
+        self.design_info = factor_design.design_info
+        self.covariate_terms = tuple(
+            (name, slice(start + offset, start + offset + 1)) for offset, name in enumerate(self.names)
+        )
         self.report = None
 
     def to_numpy(self):
@@ -171,33 +170,13 @@ def _stop(cancel):
         raise CovariateFitCancelled(CANCELLED)
 
 
-def _numbers(frame, names):
-    """Finite numeric columns, or a field error that names the first column that is not."""
-    found = []
-    for name in names:
-        if name not in frame.columns:
-            raise _fail("missing", name=name)
-        column = frame[name]
-        if isinstance(column, pd.DataFrame):
-            raise _fail("missing", name=name)
-        numeric = pd.to_numeric(column, errors="coerce")
-        values = numeric.to_numpy(dtype=float)
-        original = column.to_numpy()
-        present = pd.notna(original)
-        if present.any() and not np.isfinite(values[present.to_numpy()]).all():
-            raise _fail("numeric", name=name)
-        found.append(values)
-    return np.column_stack(found)
-
-
 def _complete_positions(frame, response, names, factors):
     """Positions of the rows the fit uses, and the covariate values on those rows."""
     from .stats import complete
 
-    marked = frame.copy()
-    marked.insert(0, "__row", np.arange(len(frame)))
+    positional = frame.reset_index(drop=True)
     try:
-        observed = complete(marked, [response, *names, "__row"], factors)
+        observed = complete(positional, [response, *names], factors)
     except ValueError as error:
         text = str(error)
         for name in names:
@@ -209,8 +188,7 @@ def _complete_positions(frame, response, names, factors):
         raise _fail("missing", name=missing if missing in names else names[0]) from error
     if observed.empty:
         raise _fail("rows")
-    positions = observed["__row"].to_numpy(dtype=int)
-    return positions, observed
+    return observed.index.to_numpy(dtype=int), observed
 
 
 def _empty_cell(observed, factors):
@@ -256,15 +234,20 @@ def _independent(values, names):
     """Refuse a constant covariate and one that repeats another (or the intercept) on these rows."""
     kept = []
     ones = np.ones(len(values))
+    scaled = np.empty_like(values)
     for index, name in enumerate(names):
         column = values[:, index]
-        if not np.isfinite(column).all() or np.ptp(column) == 0:
+        if not np.isfinite(column).all() or column.min() == column.max():
             raise _fail("constant", name=name)
+        normalized = column / np.max(np.abs(column))
+        normalized -= normalized[0]
+        column = normalized / np.max(np.abs(normalized))
+        scaled[:, index] = column
         for previous in kept:
-            both = np.column_stack([ones, values[:, previous], column])
+            both = np.column_stack([ones, scaled[:, previous], column])
             if np.linalg.matrix_rank(both, tol=1e-8) < 3:
                 raise _fail("redundant", name=name, other=names[previous])
-        trial = np.column_stack([ones, values[:, kept], column] if kept else [ones, column])
+        trial = np.column_stack([ones, scaled[:, kept], column] if kept else [ones, column])
         if np.linalg.matrix_rank(trial, tol=1e-8) < 2 + len(kept):
             raise _fail("redundant", name=name, other=names[kept[-1]] if kept else "the intercept")
         kept.append(index)
@@ -289,14 +272,14 @@ def _cell_notes(observed, factors, names, centres):
     return ["; ".join(cells) for cells in outside]
 
 
-def _report(names, centres, sources, values, observed, factors, beta, covariance, df):
+def _report(names, centres, sources, values, observed, factors, beta, covariance, scales, df):
     count = len(values)
     critical = float(stats.t.ppf(0.5 + CONFIDENCE / 2, df))
     start = len(beta) - len(names)
     coefficients = []
     for offset, name in enumerate(names):
-        estimate = float(beta[start + offset])
-        se = float(np.sqrt(covariance[start + offset, start + offset]))
+        estimate = float(beta[start + offset] / scales[offset])
+        se = float(np.sqrt(covariance[start + offset, start + offset]) / scales[offset])
         coefficients.append({"Covariate": name, "Estimate": estimate, "SE": se, "df": int(df),
                              "CI low": estimate - critical * se, "CI high": estimate + critical * se,
                              "Confidence": CONFIDENCE})
@@ -338,6 +321,7 @@ def augment(frame, response, factors, order, terms, names, references, cancel=No
     _independent(values, names)
     centres, sources = _references(values, names, references)
     centered = values - centres
+    scales = np.max(np.abs(centered), axis=0)
     subset = frame.iloc[positions]
     data, keys, term_names, design, _beta, _error, _df = _anova_model(
         subset, response, factors, order, terms=terms)
@@ -345,7 +329,7 @@ def augment(frame, response, factors, order, terms, names, references, cancel=No
         raise _fail("rows")
     _stop(cancel)
     factor = design.to_numpy()
-    matrix = np.column_stack([factor, centered])
+    matrix = np.column_stack([factor, centered / scales])
     y = data["response"].to_numpy(dtype=float)
     beta, rss, rank, _ = np.linalg.lstsq(matrix, y, rcond=None)
     if rank < matrix.shape[1]:
@@ -359,7 +343,7 @@ def augment(frame, response, factors, order, terms, names, references, cancel=No
         raise _fail("variance")
     covariance = np.linalg.inv(matrix.T @ matrix) * (error / df)
     wrapped = CovariateDesign(design, matrix, names)
-    wrapped.report = _report(names, centres, sources, values, observed, model_factors, beta, covariance, df)
+    wrapped.report = _report(names, centres, sources, values, observed, model_factors, beta, covariance, scales, df)
     return data, keys, term_names, wrapped, beta, error, df
 
 

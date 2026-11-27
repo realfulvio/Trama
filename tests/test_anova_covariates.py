@@ -118,6 +118,31 @@ class PackageTests(unittest.TestCase):
         moved = analyse(METHOD, shuffled[columns], recipe(["X", "Z"], 2)).tables[COEFFICIENTS]
         pd.testing.assert_frame_equal(original, moved)
 
+    def test_covariate_names_do_not_collide_with_internal_model_names(self):
+        data = frame()
+        original = analyse(METHOD, data, recipe(["X", "Z"], 2)).tables["ANOVA (type III)"]
+        renamed = data.rename(columns={"X": "Intercept", "Z": "__row"})
+        actual = analyse(METHOD, renamed, recipe(
+            ["Intercept", "__row"], 2, {"Intercept": 6.0, "__row": 4.0})).tables["ANOVA (type III)"]
+        pd.testing.assert_frame_equal(actual.rename(index={"Intercept": "X", "__row": "Z"}), original)
+
+    def test_covariate_units_preserve_the_tests_and_estimated_marginal_means(self):
+        data = frame()
+        converted = data.assign(X=data["X"] * 1e-12, Z=data["Z"] * 1e12)
+        options = {
+            "Estimated marginal means": True,
+            "Marginal mean factors": FACTORS,
+            "Compare marginal means by": "Dose",
+        }
+        original = analyse(METHOD, data, recipe(["X", "Z"], 2, **options))
+        actual = analyse(METHOD, converted, recipe(["X", "Z"], 2, {"X": 6e-12, "Z": 4e12}, **options))
+        for sheet in ("ANOVA (type III)", "Estimated marginal means", "Multiple comparisons"):
+            pd.testing.assert_frame_equal(actual.tables[sheet], original.tables[sheet])
+        scales = np.array([1e-12, 1e12])[:, None]
+        columns = ["Estimate", "SE", "CI low", "CI high"]
+        np.testing.assert_allclose(actual.tables[COEFFICIENTS][columns].to_numpy() * scales,
+                                   original.tables[COEFFICIENTS][columns].to_numpy(), atol=1e-10)
+
     def test_a_missing_response_stays_out_of_every_term(self):
         data = frame()
         data.loc[0, "Y"] = np.nan

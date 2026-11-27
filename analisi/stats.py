@@ -310,19 +310,26 @@ def _anova_type_iii(data, factors, design, error, df, *, term_label=":".join):
     total = np.sum((y - y.mean())**2)
     keys = list(data.columns[1:])
     display = dict(zip((f"C({key}, Sum)" for key in keys), factors))
-    rows = []
+    terms = []
     for term, bounds in design.design_info.term_name_slices.items():
-        if term == "Intercept":
-            continue
+        if term != "Intercept":
+            parts = term.split(":")
+            name = term_label(display[part] for part in parts) if all(part in display for part in parts) else term
+            terms.append((name, bounds))
+    used = {"Residual", *(name for name, _ in terms)}
+    for name, bounds in getattr(design, "covariate_terms", ()):
+        while name in used:
+            name = f"Covariate ({name})"
+        used.add(name)
+        terms.append((name, bounds))
+    rows = []
+    for name, bounds in terms:
         reduced = np.delete(x, np.arange(bounds.start, bounds.stop), axis=1)
         residual = y - reduced @ np.linalg.lstsq(reduced, y, rcond=None)[0]
         ss = max(0, float(residual @ residual) - error)
         numerator_df = bounds.stop - bounds.start
         ms = ss / numerator_df
         statistic = ms / (error / df)
-        parts = term.split(":")
-        # A covariate column is one term under its own name. Factor terms stay the historical labels.
-        name = term_label(display[part] for part in parts) if all(part in display for part in parts) else term
         rows.append({"Term": name, "SS": ss, "df": numerator_df, "MS": ms, "F": statistic,
                      "p": stats.f.sf(statistic, numerator_df, df), "Eta²": ss / total,
                      "Partial eta²": ss / (ss + error)})
