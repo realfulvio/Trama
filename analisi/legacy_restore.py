@@ -13,7 +13,7 @@ from . import anova_comparison_plot, anova_diagnostics, anova_grouped_plot, regr
 from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, POINTS
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
-from .hierarchical_workbench import HIERARCHY_GRAPH, TREE_AXIS, check_hierarchical_options
+from .hierarchical_workbench import DISTANCE_MAPS, HIERARCHY_GRAPH, TREE_AXIS, check_hierarchical_options
 from .kmeans_archive import ARCHIVE as KMEANS_ARCHIVE
 from .kmeans_options import GAP_PLOT, SELECTION, SILHOUETTE_PLOT, WSS_PLOT
 from .kmeans_reports import ASSIGNMENTS_TABLE, METRIC, MODEL_GRAPH, assignment_column
@@ -546,7 +546,6 @@ def _restore_hierarchy_views(archive, names, path, sheet, results, producer, slo
         options[LEGACY_NOTES] = ("Recalculates the supported hierarchy and restores selected saved graph settings. "
                                 "Other settings use Trama formatting.")
         restyled.add(uid)
-    table = "Merges" if len(axes) == 1 else "Row Merges"
     for uid, (title, view, style) in views.items():
         if uid in restyled:
             continue
@@ -554,6 +553,8 @@ def _restore_hierarchy_views(archive, names, path, sheet, results, producer, slo
         view[LEGACY_TITLE] = (title or view["Graph output"])[:160]
         view[LEGACY_NOTES] = ("Recalculates this view from the linked native hierarchy. "
                              "Selected saved graph settings are restored.")
+        distance_axis = DISTANCE_MAPS.get(view["Graph output"], "Row")
+        table = "Merges" if len(axes) == 1 else f"{distance_axis} Merges"
         if _append_linked_recipe(producer, slot, table, HIERARCHY_GRAPH, view):
             if style:
                 styles[child] = style

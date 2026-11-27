@@ -492,7 +492,8 @@ class HierarchicalRecipeTests(unittest.TestCase):
                              ["Row distance heat map", "Column distance heat map"])
             source, child = dataset.analyses
             parent = analyse(source[0], dataset.frame(), source[1])
-            linked = analyse(child[0], result_frame(parent, "Row Merges"), child[1])
+            self.assertEqual(dataset.analysis_sources[1].table, "Column Merges")
+            linked = analyse(child[0], result_frame(parent, "Column Merges"), child[1])
             for result, size in ((parent, 4), (linked, 3)):
                 data = result.figure.axes[0].images[0].get_array()
                 self.assertEqual(data.shape, (size, size))
