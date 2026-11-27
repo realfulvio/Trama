@@ -63,6 +63,72 @@ class HierarchicalOptionsTests(unittest.TestCase):
         np.testing.assert_allclose(fit.tree[:, 2], [2, 1.8])
         self.assertEqual(fit.labels.tolist(), [1, 1, 2])
 
+    def test_linear_linkages_keep_their_own_heights(self):
+        frame = pd.DataFrame({"x": [0., 2., 7., 15.]})
+        for method, heights in (("centroid-linear", [2., 5.5, 94 / 9]),
+                                ("median-linear", [2., 5.5, 9.375]),
+                                ("ward-linear", [2., 22 / 3, 47 / 3])):
+            with self.subTest(method=method):
+                fit = hierarchical(frame, ["x"], 2, linkage=method, metric="cityblock")
+                np.testing.assert_array_equal(fit.tree[:, :2], [[0, 1], [2, 4], [3, 5]])
+                np.testing.assert_allclose(fit.tree[:, 2], heights, rtol=2e-15, atol=0)
+                self.assertEqual(fit.labels.tolist(), [1, 1, 1, 2])
+
+    def test_linear_merge_ties_and_inverted_cuts(self):
+        frame = pd.DataFrame({"x": [0, 1, 2], "y": [0, 1, 0]})
+        options = {"linkage": "centroid-linear", "metric": "cityblock"}
+        count = hierarchical(frame, list(frame), 2, **options)
+        np.testing.assert_array_equal(count.tree, [[0, 1, 2., 2], [2, 3, 1.5, 3]])
+        self.assertEqual(count.labels.tolist(), [1, 1, 2])
+        exact = hierarchical(frame, list(frame), None, cut_height=2., **options)
+        just_above = hierarchical(frame, list(frame), None, cut_height=np.nextafter(2., np.inf), **options)
+        self.assertEqual(exact.labels.tolist(), [1, 2, 3])
+        self.assertEqual(just_above.labels.tolist(), [1, 1, 1])
+
+    def test_inclusive_height_cut_follows_merge_order_across_disjoint_branches(self):
+        from analisi.hierarchical_linkage import MERGE_SEQUENCE_CUT
+
+        frame = pd.DataFrame({"x": [0., 1., 2., 20., 21.75], "y": [0., 1., 0., 10., 10.]})
+        options = {"linkage": "centroid-linear", "metric": "cityblock", "height_cut_rule": MERGE_SEQUENCE_CUT}
+        exact = hierarchical(frame, list(frame), None, cut_height=1.5, **options)
+        self.assertEqual(exact.labels.tolist(), [1, 1, 1, 2, 2])
+        below = hierarchical(frame, list(frame), None, cut_height=np.nextafter(1.5, 0), **options)
+        self.assertEqual(below.labels.tolist(), [1, 2, 3, 4, 5])
+        duplicate = pd.DataFrame({"x": [0, 0, 10]})
+        zero = hierarchical(duplicate, ["x"], None, cut_height=0., **options)
+        self.assertEqual(zero.labels.tolist(), [1, 1, 2])
+
+    def test_linear_equal_distances_follow_later_input_slot_first(self):
+        frame = pd.DataFrame({"x": [0, 1, 0, 1, 0]})
+        fit = hierarchical(frame, ["x"], 3, linkage="centroid-linear")
+        np.testing.assert_array_equal(fit.tree[:3], [[0, 2, 0., 2], [1, 3, 0., 2], [4, 5, 0., 3]])
+        self.assertEqual(fit.labels.tolist(), [1, 2, 1, 2, 3])
+
+    def test_linear_ties_use_last_observation_of_each_cluster(self):
+        triangle = np.array([[0, 0], [1, 1], [2, 0]])
+        frame = pd.DataFrame(triangle[np.arange(7) % 3], columns=["x", "y"])
+        fit = hierarchical(frame, list(frame), None, linkage="centroid-linear", metric="cityblock")
+        np.testing.assert_array_equal(fit.tree[-2:], [[8, 9, 2., 4], [10, 11, 1.5, 7]])
+
+    def test_linear_ward_does_not_overflow_before_a_finite_merge(self):
+        frame = pd.DataFrame({"x": [0., 8.95e307, 8.95e307, 0.], "y": [0., 0., 1e307, 1e307]})
+        fit = hierarchical(frame, list(frame), None, linkage="ward-linear", metric="cityblock")
+        np.testing.assert_allclose(fit.tree[:, 2] / 1e308, [.1, .1, 1.79], rtol=2e-15, atol=0)
+
+    def test_linear_hierarchy_can_cancel_during_merges(self):
+        from analisi.monte_carlo import MonteCarloCancelled
+
+        class CancelAfterFirstMerge:
+            polls = 0
+
+            def is_set(self):
+                self.polls += 1
+                return self.polls >= 3
+
+        frame = pd.DataFrame({"x": [0., 2., 7., 15.]})
+        with self.assertRaises(MonteCarloCancelled):
+            hierarchical(frame, ["x"], 2, linkage="ward-linear", cancel=CancelAfterFirstMerge())
+
     def test_pearson_distance_matches_one_minus_correlation(self):
         frame = pd.DataFrame([[1, 2, 3], [2, 4, 6], [3, 2, 1]], columns=list("xyz"))
         fit = hierarchical(frame, list(frame), 2, metric="correlation", row_scale="standardize")

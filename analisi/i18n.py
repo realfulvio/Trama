@@ -5973,6 +5973,18 @@ _IT.update({
                               "larghezza del gruppo di barre in unità di X."),
 })
 
+_EN.update({
+    "hierarchy.linkage.centroid-linear": "Centroid (linear distances)",
+    "hierarchy.linkage.median-linear": "Median (linear distances)",
+    "hierarchy.linkage.ward-linear": "Ward.D (linear distances)",
+})
+_IT.update({
+    "hierarchy.linkage.centroid-linear": "Centroide (distanze lineari)",
+    "hierarchy.linkage.median-linear": "Mediana (distanze lineari)",
+    "hierarchy.linkage.ward-linear": "Ward.D (distanze lineari)",
+})
+
+
 # Hierarchical clustering presentation. Keys stay hierarchy.style.*; recipes keep canonical values.
 _EN.update({
     "hierarchy.style.button": "Dendrograms and heat map…",

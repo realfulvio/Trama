@@ -5,10 +5,10 @@ from numbers import Integral
 
 import numpy as np
 import pandas as pd
-from scipy.cluster.hierarchy import linkage
 from scipy.spatial.distance import pdist
 
 from .field_error import FieldError
+from .hierarchical_linkage import LINEAR_LINKAGES, fit_linkage
 from .monte_carlo import MonteCarloCancelled
 from .parallel import run_tasks
 
@@ -67,7 +67,7 @@ def _reference_wcss(job, cancel=None):
     if not np.isfinite(distances).all() or np.any(distances < 0):
         raise ValueError("The chosen distance is undefined for the simulated Gap data.")
     check_gap_cancel(cancel)
-    tree = linkage(distances, method=method)
+    tree = fit_linkage(distances, method, cancel=cancel)
     if not np.isfinite(tree).all():
         raise ValueError("The reference linkage produced non-finite merge distances.")
     check_gap_cancel(cancel)
@@ -81,10 +81,14 @@ def _log_wcss(costs):
 def _reference_scores(points, metric, method, count, seed, cancel):
     low, high = points.min(axis=0), points.max(axis=0)
     jobs = ((low, high, points.shape, metric, method, seed, index) for index in range(count))
-    # Bound simultaneous condensed distance matrices and SciPy's linkage workspace, even with a large pool.
+    # Bound simultaneous distance matrices and linkage workspace, even with a large pool.
     n, features = points.shape
     pairs = n * (n - 1) // 2
     working_bytes = 24 * pairs + 40 * n * features
+    if method in LINEAR_LINKAGES:
+        # The square matrix itself takes 16 * pairs plus its diagonal.
+        # Allow extra space for rescanned rows and the per-observation arrays.
+        working_bytes += 8 * n * 48
     batch_size = max(1, REFERENCE_WORKSPACE_BYTES // working_bytes)
     references = []
     for batch in batched(jobs, batch_size):

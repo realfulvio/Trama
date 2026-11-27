@@ -15,6 +15,7 @@ from .data import _headers
 from .field_error import FieldError
 from .hierarchical_gap import (GAP_DATA, GAP_OPTIONS, GAP_PLOT, check_gap_cancel, check_gap_settings,
                                gap_data, wcss_by_cut)
+from .hierarchical_linkage import HEIGHT_CUT_RULE, LINEAR_LINKAGES, MERGE_SEQUENCE_CUT, SUBTREE_CUT
 from .hierarchical_style import bind_matrix_labels, register_heatmap, register_tree, set_leaf_ticks
 from .i18n import ui
 from .leaf_order import (CHOICES as LEAF_ORDER_CHOICES, FIELD as LEAF_ORDERING, OPTIMAL, check_cancel, check_mode,
@@ -35,11 +36,12 @@ HIERARCHICAL_OPTIONS = {
     "Direction": tuple(DIRECTIONS),
     "Scale columns": ("Standardize", "None", "Center"),
     "Scale rows": SCALES,
-    "Linkage": ("average", "complete", "single", "ward", "weighted", "centroid", "median"),
+    "Linkage": ("average", "complete", "single", "ward", "weighted", "centroid", "median", *LINEAR_LINKAGES),
     "Distance": ("euclidean", "cityblock", "chebyshev", "cosine", "correlation"),
     LEAF_ORDERING: LEAF_ORDER_CHOICES,
     "Row cut": CUT_MODES, "Clusters": 2, "Row cut height": 1.0,
     "Column cut": CUT_MODES, "Column clusters": 2, "Column cut height": 1.0,
+    HEIGHT_CUT_RULE: (SUBTREE_CUT, MERGE_SEQUENCE_CUT),
     "Graph output": ("Dendrogram", "Heat map", *DISTANCE_MAPS, CLUSTERED_DATA_PLOT, "Elbow plot",
                      SILHOUETTE_PLOT, GAP_PLOT),
     "Dendrogram orientation": ("Vertical", "Horizontal"),
@@ -54,7 +56,8 @@ HIERARCHICAL_OPTIONS = {
     "Matrix format": ("Full", "Lower triangle"),
 }
 HIERARCHICAL_TABS = {
-    "Clusters": ("Row cut", "Clusters", "Row cut height", "Column cut", "Column clusters", "Column cut height"),
+    "Clusters": ("Row cut", "Clusters", "Row cut height", "Column cut", "Column clusters", "Column cut height",
+                 HEIGHT_CUT_RULE),
     "Graph": ("Graph output", "Dendrogram orientation", "Branch appearance", "Label type",
               "Branch width", "Branch style", "Branch opacity (%)", "First label",
               "Label interval (0 = automatic)", "Label angle", "Show cut line"),
@@ -605,6 +608,8 @@ def check_hierarchical_options(frame, options):
     check_leaf_options(frame, options)
     axes = DIRECTIONS.get(options.get("Direction", "Rows"), ())
     _check_clustered_data_cut(options, axes)
+    if options.get(HEIGHT_CUT_RULE, SUBTREE_CUT) not in HIERARCHICAL_OPTIONS[HEIGHT_CUT_RULE]:
+        raise FieldError(HEIGHT_CUT_RULE, "Choose a rule for cutting by height.")
     output = options.get("Graph output")
     if output in DISTANCE_MAPS:
         axis = _distance_map_axis(output, axes)
@@ -640,7 +645,8 @@ def hierarchical_result(frame, options, *, cancel=None):
                                   metric=metric,
                                   column_scale=options.get("Scale columns", "None").lower(),
                                   row_scale=options.get("Scale rows", "None").lower(),
-                                  axis=axis.lower() + "s", cut_height=height)
+                                  axis=axis.lower() + "s", cut_height=height,
+                                  height_cut_rule=options.get(HEIGHT_CUT_RULE, SUBTREE_CUT), cancel=cancel)
         heights[axis] = height
         if ordering == OPTIMAL:
             check_size(len(fits[axis].tree) + 1)  # before any matrix of the ordering exists

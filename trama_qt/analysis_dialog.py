@@ -44,6 +44,7 @@ from analisi.field_error import FieldError
 from analisi.parameter_intervals import REPORT_LOG_IC50, has_ic50
 from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
 from analisi.hierarchical_gap import GAP_DATA, GAP_OPTIONS, GAP_PLOT
+from analisi.hierarchical_linkage import HEIGHT_CUT_RULE, LINEAR_LINKAGES
 from analisi.hierarchical_workbench import (DISTANCE_MAPS, HIERARCHICAL_TABS, HIERARCHY_GRAPH, TREE_AXIS,
                                            check_hierarchical_options, check_hierarchy_view, saved_hierarchical_options)
 from analisi import brunner_munzel, kmeans_options, kmeans_reports, mean_permutation, mood_median, yuen
@@ -535,6 +536,8 @@ class AnalysisDialog(QDialog):
             self.tabs.setTabText(self.tabs.indexOf(scrolls["options"]), tr(tolerance.TAB_KEYS["Interval"]))
         labels = paired.LABEL_KEYS if paired_method else tolerance.LABEL_KEYS if tolerance_method else {}
         captions = paired.CHOICE_KEYS if paired_method else tolerance.CHOICE_KEYS if tolerance_method else {}
+        if hierarchy_method:
+            captions = {key: f"hierarchy.linkage.{key}" for key in LINEAR_LINKAGES}
         if weibull_method:
             labels, captions = weibull_form.LABEL_KEYS, weibull_form.CHOICE_KEYS
         if rmst_method:
@@ -878,6 +881,18 @@ class AnalysisDialog(QDialog):
             plot.currentIndexChanged.connect(sync_gap)
             report_gap.toggled.connect(sync_gap)
             sync_gap()
+            direction = self.controls["Direction"][1]
+            row_cut = self.controls["Row cut"][1]
+            column_cut = self.controls["Column cut"][1]
+
+            def sync_height_rule():
+                show = ((direction.currentData() != "Columns" and row_cut.currentData() == "Cut height")
+                        or (direction.currentData() != "Rows" and column_cut.currentData() == "Cut height"))
+                self._set_field_visibility({HEIGHT_CUT_RULE: show})
+
+            for control in (direction, row_cut, column_cut):
+                control.currentIndexChanged.connect(sync_height_rule)
+            sync_height_rule()
         if survival_method:
             survival_pairs.attach(self)
         if self.method == GROUPED_GRAPH:

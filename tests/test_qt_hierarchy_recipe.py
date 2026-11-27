@@ -59,3 +59,24 @@ class SavedHierarchyTests(unittest.TestCase):
         fresh = AnalysisDialog(None, self.frame, only="Hierarchical clustering")
         self.addCleanup(fresh.close)
         self.assertEqual(fresh.controls["Scale columns"][1].currentData(), "Standardize")
+
+    def test_imported_linear_ward_reopens_and_keeps_manhattan(self):
+        from analisi.workbench import analyse
+        saved = {"Variables": ["Depth", "Length"], "Scale columns": "None", "Direction": "Rows",
+                 "Linkage": "ward-linear", "Distance": "cityblock", "Row cut": "Cut height",
+                 "Row cut height": 20., "Height cut rule": "Merge order, including threshold"}
+        dialog = self.edit(saved)
+        linkage = dialog.controls["Linkage"][1]
+        self.assertEqual(linkage.currentData(), "ward-linear")
+        self.assertNotEqual(linkage.currentText(), "ward-linear")
+        rule = dialog.controls["Height cut rule"][1]
+        self.assertEqual(rule.currentData(), "Merge order, including threshold")
+        self.assertNotIn("Height cut rule", dialog.hidden)
+        dialog.accept()
+        method, options = dialog.result
+        self.assertEqual(options["Linkage"], "ward-linear")
+        self.assertEqual(options["Distance"], "cityblock")
+        self.assertEqual(options["Height cut rule"], "Merge order, including threshold")
+        expected = analyse(method, self.frame, saved)
+        actual = analyse(method, self.frame, options)
+        pd.testing.assert_frame_equal(actual.tables["Merges"], expected.tables["Merges"])

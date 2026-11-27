@@ -31,6 +31,7 @@ def _roles(frame, references, minimum=1, maximum=None):
 
 
 def _hierarchical(frame, content, _results):
+    from .hierarchical_linkage import HEIGHT_CUT_RULE, MERGE_SEQUENCE_CUT
     from .hierarchical_workbench import check_hierarchical_options
 
     data, calc, clusters = (content[key] for key in ("data", "calc", "defineClusters"))
@@ -42,7 +43,8 @@ def _hierarchical(frame, content, _results):
         return None
     scales = {"STANDARDIZE": "Standardize", "NONE": "None", "CENTER": "Center"}
     linkages = {"COMPLETE": "complete", "SINGLE": "single", "SIMPLE_AVERAGE": "weighted",
-                "GROUP_AVERAGE": "average"}
+                "GROUP_AVERAGE": "average", "CENTROID": "centroid-linear",
+                "MEDIAN": "median-linear", "WARD": "ward-linear"}
     metrics = {"EUCLIDIAN": "euclidean", "MANHATTAN": "cityblock", "COSINE": "cosine",
                "PEARSON": "correlation"}
     options = {
@@ -76,6 +78,7 @@ def _hierarchical(frame, content, _results):
             if type(height) not in (int, float) or not 0 <= height < float("inf"):
                 return None
             options[f"{prefix} cut height"] = height
+            options[HEIGHT_CUT_RULE] = MERGE_SEQUENCE_CUT
     report = content.get("report", {})
     for saved, native in (("standardizedData", "Scaled data"), ("distanceMatrix", "Distance matrix"),
                           ("mergeMap", "Merge map"),

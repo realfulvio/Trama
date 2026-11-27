@@ -215,6 +215,31 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
             np.testing.assert_array_equal(table["Recommended"], np.arange(len(gap)) == recommended)
         self.assertEqual(result.figure.axes[0].get_title(), "Dendrogram of rows")
 
+    def test_linear_ward_gap_uses_linear_reference_fits_for_primary_and_linked_plots(self):
+        from scipy.cluster.hierarchy import linkage
+        from scipy.spatial.distance import pdist
+        from analisi.analysis_chain import result_frame
+        from analisi.workbench import analyse
+
+        options = {**self.options, "Linkage": "ward-linear", "Distance": "cityblock",
+                   "Scale columns": "None", "Gap reference datasets": 5, "Gap seed": 91,
+                   "Scaled data": True}
+        source = hierarchical_result(self.frame, options)
+        fitted = hierarchical_result(self.frame, {**options, "Gap data": True})
+        values = source.tables["Scaled data"].to_numpy()
+        logs = []
+        for index in range(5):
+            reference = np.random.default_rng([91, index]).uniform(
+                values.min(axis=0), values.max(axis=0), values.shape)
+            # Ward on square roots gives the same merge order under the linear recurrence.
+            tree = linkage(np.sqrt(pdist(reference, "cityblock")), method="ward")
+            logs.append(self._gap_oracle(tree, reference))
+        table = fitted.tables["Gap data"]
+        np.testing.assert_allclose(table["Mean log W reference"], np.mean(logs, axis=0), atol=8e-15, rtol=0)
+        graph = analyse("Hierarchy graph", result_frame(source, "Merges"), {"Graph output": "Gap plot"})
+        np.testing.assert_allclose(np.asarray(graph.figure.axes[0].lines[0].get_ydata(), dtype=float),
+                                   table["Gap"], atol=8e-15, rtol=0)
+
     def test_gap_linked_plot_reuses_parent_settings_and_observed_merges(self):
         from unittest.mock import patch
         from analisi.analysis_chain import result_frame

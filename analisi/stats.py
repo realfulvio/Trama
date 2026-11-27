@@ -15,6 +15,7 @@ from statsmodels.stats.multitest import multipletests
 
 from .curve_models import MODELS, NESTED_MODELS
 from .field_error import FieldError
+from .hierarchical_linkage import LINEAR_LINKAGES, MERGE_SEQUENCE_CUT, SUBTREE_CUT, fit_linkage
 from .fit_weights import (INFERENCE_WEIGHTS, INVERSE_VARIANCE, NONLINEAR_WEIGHTINGS, UNWEIGHTED, iterate_weights,
                           observed_scales, uses_fitted_y, uses_observed_y)
 
@@ -1242,17 +1243,20 @@ def _scale_cluster_axis(values, mode, axis):
 
 
 def hierarchical(frame, columns, count, standardize=False, linkage="average", metric="euclidean",
-                 *, column_scale=None, row_scale="none", axis="rows", cut_height=None):
+                 *, column_scale=None, row_scale="none", axis="rows", cut_height=None,
+                 height_cut_rule=SUBTREE_CUT, cancel=None):
     """Cluster a complete numeric block after scaling columns, then rows.
 
     Scaled data retain the original orientation. Raw data and distances use
-    the clustering axis as observations. A height cut excludes equal merges.
+    the clustering axis as observations. The default height cut excludes equal merges.
     """
     if axis not in {"rows", "columns"}:
         raise ValueError("Select rows or columns for hierarchical clustering.")
     if linkage in {"ward", "centroid", "median"} and metric != "euclidean":
         raise ValueError(f"{linkage.capitalize()} linkage requires Euclidean distance.")
     if cut_height is not None:
+        if height_cut_rule not in (SUBTREE_CUT, MERGE_SEQUENCE_CUT):
+            raise ValueError("Choose a rule for cutting by height.")
         if count is not None:
             raise ValueError("Specify either a cluster count or a cut height.")
         try:
@@ -1286,11 +1290,18 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
     distances = pdist(vectors, metric=metric)
     if not np.isfinite(distances).all() or np.any(distances < 0):
         raise ValueError("The distance method must yield finite, non-negative pairwise distances.")
-    tree = cluster.hierarchy.linkage(distances, method=linkage)
+    tree = fit_linkage(distances, linkage, cancel=cancel)
     if not np.isfinite(tree).all():
         raise ValueError("The linkage method produced non-finite merge distances.")
 
     labels = None
+    sequence_cut = cut_height is not None and height_cut_rule == MERGE_SEQUENCE_CUT
+    if sequence_cut:
+        # Include every merge through the last one at or below the threshold,
+        # even when an earlier merge is higher because the tree has inversions.
+        last = np.flatnonzero(tree[:, 2] <= cut_height)
+        count = size - (int(last[-1]) + 1 if last.size else 0)
+        cut_height = None
     if cut_height is not None:
         # fcluster includes equality, so pass the preceding representable float.
         boundary = np.nextafter(cut_height, -np.inf)
@@ -1299,8 +1310,9 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
         labels = pd.Series(groups, index=observations.index, name="Cluster")
     elif count is not None:
         count_tree = tree
-        if np.any(np.diff(tree[:, 2]) < 0):
-            # Inverted heights cannot order a count cut. Use merge order here.
+        steps = np.diff(tree[:, 2])
+        if sequence_cut or np.any(steps < 0) or (linkage in LINEAR_LINKAGES and np.any(steps == 0)):
+            # Assign by merge order for inverted heights or ties in a linear fit.
             count_tree = tree.copy()
             count_tree[:, 2] = np.arange(len(tree))
         groups = cluster.hierarchy.cut_tree(count_tree, n_clusters=[count]).ravel() + 1

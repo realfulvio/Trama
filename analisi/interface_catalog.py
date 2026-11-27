@@ -405,6 +405,9 @@ Direction|Direzione
 Scale columns|Scala colonne
 Scale rows|Scala righe
 Linkage|Criterio di collegamento
+Height cut rule|Regola del taglio per altezza
+Subtree below threshold|Sottoalbero sotto soglia
+Merge order, including threshold|Ordine fusioni, soglia inclusa
 Distance|Distanza
 Row cut|Taglio delle righe
 Row cut height|Altezza di taglio delle righe
@@ -1305,6 +1308,9 @@ CAPTIONS.update({
     "Bootstrap seed": "Seme del bootstrap",
     "Save bootstrap": "Salva le repliche bootstrap",
     "Calculation cancelled.": "Calcolo annullato.",
+    "Choose a rule for cutting by height.": "Scegli una regola per il taglio per altezza.",
+    "The linkage method produced non-finite merge distances.":
+        "Il criterio di collegamento ha prodotto distanze di fusione non finite.",
 })
 
 CAPTIONS.update({

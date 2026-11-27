@@ -457,6 +457,21 @@ class HierarchicalRecipeTests(unittest.TestCase):
                 merges = analyse(method, frame, options).tables["Merges"]
                 self.assertEqual(float(merges["Distance"].iloc[-1]), height)
 
+    def test_linear_linkage_recipe_recalculates_both_directions(self):
+        for original in ("CENTROID", "MEDIAN", "WARD"):
+            with self.subTest(linkage=original):
+                args = fixture()
+                content = args[1]["content"]
+                content["calc"].update(linkage=original, distance={"type": "MANHATTAN"}, rowTransform="NONE")
+                content["defineClusters"]["rows"] = {"method": "BASED_ON_HEIGHT", "cutoffHeight": 7.}
+                frame, method, options = self.converted(args)
+                self.assertEqual(options["Linkage"], original.lower() + "-linear")
+                self.assertEqual(options["Distance"], "cityblock")
+                result = analyse(method, frame, options)
+                np.testing.assert_array_equal(result.tables["Row Merges"].iloc[0].to_numpy(), [1, 3, 6, 2])
+                self.assertEqual(result.tables["Row Assignments"]["Cluster"].nunique(), 3)
+                self.assertEqual(result.tables["Column Merges"].shape, (2, 4))
+
     def test_imported_height_cut_is_editable_for_either_direction(self):
         args = fixture()
         content = args[1]["content"]
@@ -465,6 +480,7 @@ class HierarchicalRecipeTests(unittest.TestCase):
             "columns": {"method": "BASED_ON_HEIGHT", "cutoffHeight": 5.},
         }
         frame, method, options = self.converted(args)
+        self.assertEqual(options["Height cut rule"], "Merge order, including threshold")
         self.assertEqual((options["Row cut"], options["Row cut height"]), ("Cut height", 3.5))
         self.assertEqual((options["Column cut"], options["Column cut height"]), ("Cut height", 5.))
         result = analyse(method, frame, options)
