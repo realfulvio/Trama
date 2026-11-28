@@ -130,31 +130,44 @@ def _anova_post_tests(frame, post, response, factors):
     if post["type"] == "NO_TESTS":
         return {}
     tests = post["pairwiseTests"]
-    if post["type"] != "PAIRWISE_TESTS" or tests["design"] != "CONTROL_VS_ALL":
+    designs = {"CONTROL_VS_ALL": ("ctrlVsAll", "DUNNET", "Dunnett"),
+               "ALL_VS_ALL": ("allVsAll", "TUKEY", "Tukey")}
+    if post["type"] != "PAIRWISE_TESTS" or tests["design"] not in designs:
         raise ValueError("Unsupported legacy comparison design.")
-    controls = tests["ctrlVsAll"]
-    comparison = controls["multipleComparisons"]
-    if (comparison["type"] != "STATISTICAL" or comparison["statistical"]["test"] != "DUNNET"
+    settings, saved_test, correction = designs[tests["design"]]
+    selected = tests[settings]
+    comparison = selected["multipleComparisons"]
+    reverse = tests["options"]["swapDirection"]
+    pooled = post["withinAsSingleFamily"]
+    if (comparison["type"] != "STATISTICAL" or comparison["statistical"]["test"] != saved_test
             or comparison["statistical"]["options"]["significanceLevel"] != .05
-            or type(tests["options"]["swapDirection"]) is not bool
-            or type(post["withinAsSingleFamily"]) is not bool):
+            or type(reverse) is not bool or type(pooled) is not bool):
         raise ValueError("Unsupported legacy comparison correction.")
     between = _factor_indices(post["betweenFactorList"], factors)
     within = _factor_indices(post["withinFactorList"], factors)
-    control = controls["controlID"]["var"]
+    if not between or set(between).intersection(within):
+        raise ValueError("The saved comparison factors are inconsistent.")
+    options = {
+        "Cell comparison factors": between, "Within factors (simple effects)": within,
+        "Families": "Pooled" if pooled else "Separate", "Correction": correction,
+        "Reverse comparisons": reverse,
+    }
+    if correction == "Tukey":
+        if within and pooled:
+            raise ValueError("Tukey requires a separate family for each stratum.")
+        return {**options, "Legacy import notes": "Tukey adjusted p values and intervals are recalculated. "
+                                                 "Trama reports signed contrast t statistics."}
+    control = selected["controlID"]["var"]
     levels = {_column(frame, ref["var"], wrapped=False): ref["value"] for ref in control["factorList"]}
-    if (not between or len(levels) != len(control["factorList"])
-            or set(between).intersection(within) or set(between) != set(levels)
+    if (len(levels) != len(control["factorList"]) or set(between) != set(levels)
             or _column(frame, control["response"], wrapped=False) != response):
         raise ValueError("The saved control does not match the compared factors.")
     if any(not isinstance(value, str) or not value or value.strip() != value
            or (len(between) > 1 and "|" in value) for value in levels.values()):
         raise ValueError("Unsupported control level.")
     return {
-        "Cell comparison factors": between, "Within factors (simple effects)": within,
-        "Families": "Pooled" if post["withinAsSingleFamily"] else "Separate", "Correction": "Dunnett",
-        "Control level(s), separated by |": "|".join(levels[factor] for factor in between),
-        "Reverse comparisons": not tests["options"]["swapDirection"],
+        **options, "Control level(s), separated by |": "|".join(levels[factor] for factor in between),
+        "Reverse comparisons": not reverse,
         "Legacy import notes": "Dunnett adjusted p values and intervals use Trama numerical integration. "
                               "Trama reports signed contrast t statistics.",
     }

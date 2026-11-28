@@ -2762,7 +2762,7 @@ class MainWindow(QMainWindow):
     def _run_page(self, kind, index):
         run = self.project.runs[index]
         result = run.result
-        subtitle = run.notes or (tr("command.analysis_results") if kind == "result" else tr("ribbon.graph"))
+        subtitle = ui(run.notes) if run.notes else (tr("command.analysis_results") if kind == "result" else tr("ribbon.graph"))
         if kind == "result" and run.method == KMEANS_SELECTION and run.notes:
             subtitle = qt("qt.kmeans_imported_settings")
             if result is not None:

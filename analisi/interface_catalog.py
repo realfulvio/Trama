@@ -390,6 +390,7 @@ Cell comparison factors|Fattori dei confronti tra celle
 Within factors (simple effects)|Entro i fattori (effetti semplici)
 Families|Famiglie
 Reverse comparisons|Inverti confronti
+Tukey adjusted p values and intervals are recalculated. Trama reports signed contrast t statistics.|Trama ricalcola i valori p aggiustati e gli intervalli di Tukey. La statistica t dei contrasti è riportata con il segno.
 Time|Tempo
 Event columns|Colonne degli eventi
 Pairwise tests|Test a coppie

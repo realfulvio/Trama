@@ -367,6 +367,47 @@ class LegacyProjectRecipeTests(unittest.TestCase):
         contrasts = analyse(method, frame, options).tables["Multiple comparisons"]
         self.assertAlmostEqual(contrasts.at["A − Placebo", "Difference"], 3.)
 
+    def test_tukey_restores_all_pairs_in_their_saved_direction_and_families(self):
+        treatment, batch, response = var("t"), var("b", 1), var("y", 2)
+        factors = [{"varIdx": i, "varID": ref} for i, ref in enumerate((treatment, batch))]
+        comparisons = {
+            "design": "ALL_VS_ALL", "options": {"swapDirection": False},
+            "allVsAll": {"multipleComparisons": {"type": "STATISTICAL", "statistical": {
+                "test": "TUKEY", "options": {"significanceLevel": .05}}}},
+            # The inactive control settings are often saved alongside all pairs.
+            "ctrlVsAll": {"controlID": None},
+        }
+        post = {"type": "PAIRWISE_TESTS", "betweenFactorList": [{"varIdx": 0}],
+                "withinFactorList": [{"varIdx": 1}], "withinAsSingleFamily": False,
+                "pairwiseTests": comparisons}
+        content = {"model": {"response": {"variable": {"id": response}, "definition": ""},
+                             "predictor": {"variables": [{"id": ref, "effectType": "FIXED"}
+                                                        for ref in (treatment, batch)],
+                                           "definition": [[], [factors[0]], [factors[1]], factors]}},
+                   "postTests": post}
+        frame = pd.DataFrame([(group, lot, mean + offset)
+                              for group, mean in zip(("A", "B", "C"), (1, 3, 6))
+                              for lot in ("Day", "Night") for offset in (-1, 0, 1)],
+                             columns=["Group", "Batch", "Value"])
+        args = source("MULTI_FACTOR_ANOVA", "0.0.0", content, frame,
+                      {"t": ["Group"], "b": ["Batch"], "y": ["Value"]})
+        _, method, options = restore_recipe(*args)
+        self.assertEqual(options["Correction"], "Tukey")
+        self.assertEqual(options["Within factors (simple effects)"], ["Batch"])
+        self.assertNotIn("Control level(s), separated by |", options)
+        table = analyse(method, frame, options).tables["Multiple comparisons"]
+        self.assertEqual(table["Family"].value_counts().to_dict(), {"Batch=Day": 3, "Batch=Night": 3})
+        self.assertAlmostEqual(table.at["Batch=Day | A − C", "Difference"], -5.)
+        self.assertLess(table.at["Batch=Day | A − C", "Adjusted p"], .01)
+        comparisons["options"]["swapDirection"] = True
+        _, method, options = restore_recipe(*args)
+        reversed_table = analyse(method, frame, options).tables["Multiple comparisons"]
+        self.assertAlmostEqual(reversed_table.at["Batch=Day | C − A", "Difference"], 5.)
+        self.assertAlmostEqual(reversed_table.at["Batch=Day | C − A", "Adjusted p"],
+                               table.at["Batch=Day | A − C", "Adjusted p"])
+        post["withinAsSingleFamily"] = True
+        self.assertIsNone(restore_recipe(*args))
+
     def test_survival_recalculates_curves_and_overall_logrank(self):
         content = {
             "variableDesign": {"x": var("t"), "responseList": [var("e", 1)], "factorList": [var("g", 2)]},
