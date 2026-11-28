@@ -74,7 +74,7 @@ def _consistent(fit, values, distance, saved_wss, gap, se, observed, expected):
         return True
     if not all(_number(item) for item in (gap, se, observed, expected)) or se < 0:
         return False
-    dispersion = kmeans_geometry.gap_dispersion(values, fit, distance)
+    dispersion = kmeans_geometry.gap_dispersion(values, fit.labels.to_numpy(), distance, wss=fit.inertia)
     return (dispersion > 0 and math.isclose(math.log(dispersion), observed, rel_tol=1e-10, abs_tol=1e-10)
             and math.isclose(expected - observed, gap, rel_tol=1e-10, abs_tol=1e-10))
 

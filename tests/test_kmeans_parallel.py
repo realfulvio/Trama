@@ -6,9 +6,9 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from analisi import advanced, parallel
+from analisi import advanced, kmeans_geometry, parallel
 from analisi.advanced import kmeans_scan
-from analisi.kmeans_options import GAP_PRINCIPAL_AXES
+from analisi.kmeans_options import GAP_PRINCIPAL_AXES, GAP_UNCENTERED_AXES
 
 
 RNG = np.random.default_rng(11)
@@ -115,6 +115,31 @@ class ParallelScanTests(unittest.TestCase):
                 self.assertEqual(outcome["legacy"] is None, allow)
                 if allow:
                     pd.testing.assert_frame_equal(found, expected, check_exact=True)
+
+    def test_uncentered_references_match_the_complete_worksheet_fit_exactly(self):
+        values = FRAME.to_numpy(dtype=float)
+        columns = list(FRAME)
+        counts = (1, 2, 3, 4)
+        seed, first_row, limit = 7, 15, 10
+        for metric in sorted(kmeans_geometry.METRICS):
+            with self.subTest(metric=metric):
+                expected = []
+                for count in counts:
+                    starts = kmeans_geometry.farthest_rows(values, count, seed, metric, first_row=first_row)
+                    fit = advanced.kmeans(FRAME, columns, count, seed=seed, algorithm="hartigan-wong",
+                                          max_iterations=limit, initial_rows=starts, farthest_start=True,
+                                          distance=metric)
+                    expected.append(kmeans_geometry.gap_dispersion(values, fit.labels.to_numpy(), metric,
+                                                                   wss=fit.inertia))
+                options = {"algorithm": "macqueen", "max_iterations": limit, "distance": metric}
+                with mock.patch.object(advanced, "kmeans", side_effect=AssertionError("Unneeded worksheet fit")):
+                    actual = advanced._reference_inertias((values, columns, counts, seed, options, first_row))
+                np.testing.assert_array_equal(actual, expected)
+
+    def test_uncentered_reference_results_are_identical_across_workers(self):
+        options = dict(max_k=4, criterion="gap", gap_replicates=6, algorithm="forgy-lloyd",
+                       distance="correlation", gap_reference=GAP_UNCENTERED_AXES, farthest_start=True)
+        self.assertSameScan(scan(1, **options), scan(3, **options))
 
     def test_principal_axes_use_the_same_stream_across_workers(self):
         options = dict(max_k=4, criterion="gap", gap_replicates=6, gap_reference=GAP_PRINCIPAL_AXES)

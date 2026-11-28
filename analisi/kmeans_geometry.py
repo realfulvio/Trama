@@ -75,11 +75,10 @@ def farthest_rows(values, count, seed, metric, *, first_row=None):
     return np.asarray(positions)
 
 
-def gap_dispersion(values, fit, metric):
+def gap_dispersion(values, labels, metric, *, wss):
     """Sum squared distances over unordered pairs within each group, divided by its size."""
     if metric == "euclidean":
-        return fit.inertia  # The pairwise identity gives the same Euclidean WSS.
-    labels = fit.labels.to_numpy()
+        return wss  # The pairwise identity gives the same Euclidean WSS.
     dispersion = 0.0
     with np.errstate(over="ignore"):
         for label in np.unique(labels):

@@ -14,6 +14,7 @@ from . import cluster_consensus as consensus, dunnett_exact, kmeans_archive, kme
 from .analysis_chain import ChainCancelled
 from .anova_terms import CONTROL_FIELD
 from .field_error import FieldError
+from .hartigan_wong import fit_hartigan_wong
 from .kmeans_options import (GAP_GEOMETRIES, GAP_PRINCIPAL_AXES, GAP_REFERENCE, GAP_UNCENTERED_AXES,
                              GAP_VARIABLE_RANGES)
 from .kmeans_reference import component_axes, uniform_draws
@@ -86,18 +87,23 @@ def _reference_inertias(job, cancel=None):
     Errors are returned, not raised: whether one matters depends on the earlier replicates, which the
     caller replays in the original order."""
     values, columns, counts, seed, fit_options, first_row = job
-    reference = pd.DataFrame(values, columns=columns)
+    reference = pd.DataFrame(values, columns=columns) if first_row is None else None
     metric = fit_options.get("distance", "euclidean")
+    initial_metric = "sqeuclidean" if metric == "euclidean" else metric
     found = []
     for count in counts:
         _check_scan_cancel(cancel)
         try:
-            options = fit_options
-            if first_row is not None:
+            if reference is not None:
+                fit = kmeans(reference, columns, count, seed=seed, **fit_options)
+                labels, within = fit.labels.to_numpy(), fit.inertia
+            else:
+                # Uncentered references are already numeric and always use ordered Hartigan–Wong.
                 initial = kmeans_geometry.farthest_rows(values, count, seed, metric, first_row=first_row)
-                options = {**fit_options, "initial_rows": initial}
-            fit = kmeans(reference, columns, count, seed=seed, **options)
-            found.append(kmeans_geometry.gap_dispersion(values, fit, metric))
+                fit = fit_hartigan_wong(values, initial, fit_options["max_iterations"],
+                                       initial_metric=initial_metric, ordered_sweeps=True)
+                labels, within = fit.labels, float(fit.within.sum())
+            found.append(kmeans_geometry.gap_dispersion(values, labels, metric, wss=within))
         except Exception as error:
             found.append(error)
     return found
@@ -126,8 +132,6 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
         axes = component_axes(values)
         values = values @ axes
         basis = axes.T
-        # Reference partitions in this convention always use Hartigan–Wong.
-        fit_options = {**fit_options, "algorithm": "hartigan-wong", "farthest_start": True}
     elif reference_geometry == GAP_PRINCIPAL_AXES:
         center = values.mean(axis=0)
         centered = values - center
@@ -329,8 +333,10 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     restored_gap = False
     gap_dispersion = None
     if simulate_gap:
-        gap_dispersion = pd.Series({count: kmeans_geometry.gap_dispersion(values, fit, distance)
-                                    for count, fit in fits.items()}, dtype=float)
+        gap_dispersion = pd.Series({
+            count: kmeans_geometry.gap_dispersion(values, fit.labels.to_numpy(), distance, wss=fit.inertia)
+            for count, fit in fits.items()
+        }, dtype=float)
         eligible = {count for count, spread in gap_dispersion.items() if count < n and spread > 0}
         if archive is not None and archive[1] and eligible <= archive[1].keys():
             metrics[["Gap", "Gap SE"]] = pd.DataFrame.from_dict(archive[1], orient="index")
