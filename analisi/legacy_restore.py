@@ -10,6 +10,7 @@ import pandas as pd
 from .plot_function import OBSERVATION_COLUMNS, PLOT_FUNCTION
 from .analysis_chain import ResultSource
 from . import anova_comparison_plot, anova_diagnostics, anova_grouped_plot, regression_range
+from .anova_terms import COMPARISONS_WITHOUT_INTERVALS
 from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, POINTS
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
@@ -848,16 +849,17 @@ def _paired_estimation_members(archive, path, record):
     return None
 
 
-def _anova_interval_families(frame, results, within):
+def _anova_interval_conditions(frame, results, within):
     from .advanced import _format_levels
 
     comparisons = results["content"]["multipleComparisons"]
     if comparisons.get("status") != "VALID":
         return {}
-    families = {}
-    for saved in comparisons["families"].values():
+    groups = comparisons.get("families") or comparisons.get("groups", {})
+    labels = {}
+    for saved in groups.values():
         title = saved["id"]["col"]["title"]
-        if not isinstance(title, str) or not title or title in families:
+        if not isinstance(title, str) or not title or title in labels:
             return {}
         conditions = set()
         for contrast in saved["value"].values():
@@ -872,8 +874,8 @@ def _anova_interval_families(frame, results, within):
         if len(conditions) != 1:
             return {}
         condition, = conditions
-        families[title] = _format_levels(within, condition)
-    return families if len(set(families.values())) == len(families) else {}
+        labels[title] = _format_levels(within, condition)
+    return labels if len(set(labels.values())) == len(labels) else {}
 
 
 def _anova_interval_members(archive, path, record, frame, options, results):
@@ -891,12 +893,12 @@ def _anova_interval_members(archive, path, record, frame, options, results):
         if len(members) != len(datasets):
             return None
         within = options.get("Within factors (simple effects)")
-        if not within or options.get("Families") == "Pooled":
+        if not within:
             return (graph_id, members) if len(members) == 1 else None
-        families = _anova_interval_families(frame, results, within)
+        conditions = _anova_interval_conditions(frame, results, within)
         for dataset in members:
             title = _json_object(archive, f"data/sets/{dataset}.json")["title"]
-            members[dataset] = families[title]
+            members[dataset] = conditions[title]
         if len(set(members.values())) == len(members):
             return graph_id, members
     except (AttributeError, KeyError, TypeError, ValueError):
@@ -935,7 +937,8 @@ def _link_extracted_grouped_plot(producer, slot, frame, members, label):
 
 
 def _saved_anova_interval_requested(method, options, parameters):
-    if method != "Multifactor ANOVA" or not options.get("Cell comparison factors"):
+    if (method != "Multifactor ANOVA" or not options.get("Cell comparison factors")
+            or options.get("Correction") in COMPARISONS_WITHOUT_INTERVALS):
         return False
     try:
         return parameters["content"]["postTests"]["pairwiseTests"]["graph"]["confidenceIntervals"] is True
@@ -1325,7 +1328,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         parent, slot, members = matches[0]
                         chart = {LEGACY_TITLE: label[:160]}
                         if members[datasets[0]] is not None:
-                            chart[anova_comparison_plot.FAMILIES] = [members[dataset] for dataset in datasets]
+                            chart[anova_comparison_plot.STRATA] = [members[dataset] for dataset in datasets]
                         if _append_linked_recipe(parent, slot, anova_comparison_plot.SOURCE_TABLE,
                                                  anova_comparison_plot.METHOD, chart):
                             continue

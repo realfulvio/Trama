@@ -24,6 +24,36 @@ def source(analysis_class, version, content, frame, columns):
 
 
 class LegacyProjectRecipeTests(unittest.TestCase):
+    def test_multifactor_import_reads_the_active_pairwise_correction(self):
+        from analisi.anova_terms import COMPARISON_CONFIDENCE
+        from analisi.legacy_recipes import _anova_post_tests
+
+        frame = pd.DataFrame({"Group": ["Control", "Active"], "Batch": ["Day", "Night"], "Response": [1., 3.]})
+        frame.attrs["legacy_columns"] = {"g": ["Group"], "b": ["Batch"], "r": ["Response"]}
+        post = {"type": "PAIRWISE_TESTS", "betweenFactorList": [{"varIdx": 0}],
+                "withinFactorList": [{"varIdx": 1}], "withinAsSingleFamily": True}
+        for design, mode, test, correction, confidence in (
+            ("CONTROL_VS_ALL", "STATISTICAL", "BONFERRONI_DUNN", "Bonferroni", 90.),
+            ("ALL_VS_ALL", "STATISTICAL", "BONFERRONI_SIDAK", "Šídák", 90.),
+            ("ALL_VS_ALL", "STATISTICAL", "HOLM_SIDAK", "Holm–Šídák", None),
+            ("ALL_VS_ALL", "NO_CORRECTION", "TUKEY", "None", 80.),
+        ):
+            with self.subTest(design=design, correction=correction):
+                active = {"type": mode, "statistical": {"test": test, "options": {"significanceLevel": .10}},
+                          "noCorrection": {"options": {"significanceLevel": .20}}}
+                post["pairwiseTests"] = {"design": design, "options": {"swapDirection": False},
+                    "allVsAll": {"multipleComparisons": active},
+                    "ctrlVsAll": {"multipleComparisons": active, "controlID": {"var": {"response": {"uid": "r"},
+                        "factorList": [{"var": {"uid": "g"}, "value": "Control"}]}}}}
+                options = _anova_post_tests(frame, post, "Response", ["Group", "Batch"])
+                self.assertEqual(options["Correction"], correction)
+                self.assertEqual(options.get(COMPARISON_CONFIDENCE), confidence)
+                self.assertEqual(options["Families"], "Pooled")
+                self.assertEqual(options["Within factors (simple effects)"], ["Batch"])
+                control = design == "CONTROL_VS_ALL"
+                self.assertEqual(options.get("Control level(s), separated by |"), "Control" if control else None)
+                self.assertEqual(options["Reverse comparisons"], control)
+
     def test_geometric_column_statistics_restore_only_the_verified_report(self):
         frame = pd.DataFrame({"Control": [1., 4., 16.], "Treated": [9., 9., 9.]})
         flags = {key: False for key in ("mean", "meanCI", "coefficientOfVariation", "skewnessAndKurtosis",

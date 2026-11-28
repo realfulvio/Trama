@@ -98,18 +98,39 @@ class LegacyRestoreTests(unittest.TestCase):
                 write("graphs/ci/sheet.json", {"uid": "ci", "title": "Night comparisons", "fenID": 2,
                       "inputDataSets": ["night-intervals"]})
 
-            frame = load_tables(source, restore_legacy=True)["Measurements"]
-        self.assertEqual(len(frame.attrs["legacy_recipes"]), 2)
-        (method, options), (graph_method, graph_options) = frame.attrs["legacy_recipes"]
-        self.assertEqual(graph_method, METHOD)
-        self.assertEqual(options[COMPARISON_CONFIDENCE], 99.)
-        self.assertEqual(frame.attrs["legacy_analysis_sources"][1].table, SOURCE_TABLE)
-        self.assertEqual(frame.attrs["legacy_analysis_sources"][1].analysis_id, frame.attrs["legacy_analysis_ids"][0])
-        table = result_frame(analyse(method, frame, options), SOURCE_TABLE)
-        plotted = analyse(graph_method, table, graph_options).tables["Comparison intervals"]
-        self.assertEqual(list(plotted["Family"]), ["Batch=Night"] * 3)
-        expected = table.loc[table["Family"] == "Batch=Night", ["CI low", "CI high"]]
-        pd.testing.assert_frame_equal(plotted[["CI low", "CI high"]], expected)
+            separate = load_tables(source, restore_legacy=True)["Measurements"]
+            pooled_source = Path(folder) / "pooled.pzt"
+            with ZipFile(source) as saved, ZipFile(pooled_source, "w") as pooled_archive:
+                for path in saved.namelist():
+                    data = saved.read(path)
+                    if path == "analyses/anova/parameters.json":
+                        params = json.loads(data)
+                        settings = params["content"]["postTests"]
+                        settings["withinAsSingleFamily"] = True
+                        settings["pairwiseTests"]["allVsAll"]["multipleComparisons"]["statistical"]["test"] = "BONFERRONI_DUNN"
+                        data = json.dumps(params)
+                    elif path == "analyses/anova/results.json":
+                        params = json.loads(data)
+                        comparisons = params["content"]["multipleComparisons"]
+                        comparisons["groups"] = comparisons.pop("families")
+                        data = json.dumps(params)
+                    pooled_archive.writestr(path, data)
+            pooled = load_tables(pooled_source, restore_legacy=True)["Measurements"]
+
+        for frame, family in ((separate, "Batch=Night"), (pooled, "All")):
+            with self.subTest(family=family):
+                self.assertEqual(len(frame.attrs["legacy_recipes"]), 2)
+                (method, options), (graph_method, graph_options) = frame.attrs["legacy_recipes"]
+                self.assertEqual(graph_method, METHOD)
+                self.assertEqual(options[COMPARISON_CONFIDENCE], 99.)
+                link = frame.attrs["legacy_analysis_sources"][1]
+                self.assertEqual(link.table, SOURCE_TABLE)
+                self.assertEqual(link.analysis_id, frame.attrs["legacy_analysis_ids"][0])
+                table = result_frame(analyse(method, frame, options), SOURCE_TABLE)
+                plotted = analyse(graph_method, table, graph_options).tables["Comparison intervals"]
+                self.assertEqual(list(plotted["Family"]), [family] * 3)
+                expected = table.loc[table["Comparison"].str.startswith("Batch=Night | "), ["CI low", "CI high"]]
+                pd.testing.assert_frame_equal(plotted[["CI low", "CI high"]], expected)
 
     def test_zip_xy_graph_preserves_the_recorded_error_endpoints_through_alab(self):
         cases = (

@@ -50,6 +50,7 @@ CELLS_FIELD = "Cell comparison factors"
 WITHIN_FIELD = "Within factors (simple effects)"
 CONTROL_FIELD = "Control level(s), separated by |"
 COMPARISON_CONFIDENCE = "Comparison confidence (%)"
+COMPARISON_STRATA = "ANOVA comparison strata"
 DEFAULT_COMPARISON_CONFIDENCE = 95.0
 COMPARISONS_WITHOUT_INTERVALS = ("Holm", "Holm–Šídák")
 MAX_FACTORS, MAX_ORDER = 8, 3

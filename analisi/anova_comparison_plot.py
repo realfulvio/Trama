@@ -4,10 +4,12 @@ import numpy as np
 import pandas as pd
 
 from .reporting import Result, _plot
+from .anova_terms import COMPARISON_STRATA
 
 METHOD = "ANOVA comparison intervals"
 SOURCE_TABLE = "Multiple comparisons"
 FAMILIES = "Comparison plot families"
+STRATA = "Comparison plot strata"
 FIELDS = ("Comparison", "Family", "Difference", "CI low", "CI high")
 MAX_INTERVALS = 200
 
@@ -15,11 +17,15 @@ MAX_INTERVALS = 200
 def comparison_plot(frame, options):
     if not set(FIELDS).issubset(frame.columns) or frame.empty:
         raise ValueError("The source analysis does not provide comparison intervals.")
-    if families := options.get(FAMILIES):
-        if (not isinstance(families, (list, tuple)) or len(families) > MAX_INTERVALS
-                or any(not isinstance(family, str) for family in families) or len(set(families)) != len(families)):
+    strata = options.get(STRATA)
+    if selection := strata or options.get(FAMILIES):
+        if (not isinstance(selection, (list, tuple)) or len(selection) > MAX_INTERVALS
+                or any(not isinstance(name, str) for name in selection) or len(set(selection)) != len(selection)):
             raise ValueError("The source analysis does not provide comparison intervals.")
-        groups = [frame.loc[frame["Family"] == family] for family in families]
+        labels = np.asarray(frame.attrs.get(COMPARISON_STRATA, ())) if strata else frame["Family"]
+        if len(labels) != len(frame):
+            raise ValueError("The source analysis does not provide comparison intervals.")
+        groups = [frame.loc[labels == name] for name in selection]
         if any(group.empty for group in groups):
             raise ValueError("The source analysis does not provide comparison intervals.")
         frame = pd.concat(groups)

@@ -12,7 +12,7 @@ from statsmodels.stats.multitest import multipletests
 
 from . import cluster_consensus as consensus, dunnett_exact, kmeans_archive, kmeans_geometry
 from .analysis_chain import ChainCancelled
-from .anova_terms import CONTROL_FIELD
+from .anova_terms import COMPARISON_STRATA, CONTROL_FIELD
 from .field_error import FieldError
 from .hartigan_wong import fit_hartigan_wong
 from .kmeans_options import (GAP_GEOMETRIES, GAP_PRINCIPAL_AXES, GAP_REFERENCE, GAP_UNCENTERED_AXES,
@@ -560,9 +560,9 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
     means = means.reshape(strata, groups, -1)
 
     rows, normalized = [], []
+    condition_names = [_format_levels(within, condition) for condition in conditions]
     first, second = np.asarray(pairs).T
-    for index, condition in enumerate(conditions):
-        name = _format_levels(within, condition)
+    for index, name in enumerate(condition_names):
         family_name = name if name and family == "separate" else "All"
         differences = (means[index, first] - means[index, second]) @ beta
         contrasts = coordinates[index, first] - coordinates[index, second]
@@ -595,4 +595,6 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
     margin = critical * results["SE"]
     results["CI low"] = results["Difference"] - margin
     results["CI high"] = results["Difference"] + margin
+    if within:
+        results.attrs[COMPARISON_STRATA] = tuple(name for name in condition_names for _ in range(pair_count))
     return results.set_index("Comparison")
