@@ -1036,10 +1036,10 @@ def kmeans(frame, columns, count, standardize=False, seed=42, *, algorithm="lloy
                                 kmeans_plus_plus, farthest_start, metric)
     if algorithm == "macqueen":
         return _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
-                                metric)
+                                metric, farthest_start)
     if algorithm == "forgy-lloyd":
         return _forgy_lloyd_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
-                                      metric)
+                                  metric, farthest_start)
     if algorithm != "lloyd":
         raise ValueError("Choose a K-means algorithm.")
     if initial_rows is not None:
@@ -1100,8 +1100,9 @@ def _normalized_kmeans_values(shifted):
     return shifted / extent if extent else shifted
 
 
-def _forgy_lloyd_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial, metric):
-    """One seeded K-means++ start followed by bounded Lloyd batch updates."""
+def _forgy_lloyd_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
+                       metric, farthest_start):
+    """One seeded start followed by bounded Lloyd batch updates."""
     if isinstance(max_iterations, bool) or not isinstance(max_iterations, Integral) or not 1 <= max_iterations <= 1000:
         raise ValueError("Maximum iterations must be an integer from 1 to 1000.")
     data, values = _cluster_data(frame, columns, count, scale)
@@ -1109,6 +1110,8 @@ def _forgy_lloyd_kmeans(frame, columns, count, scale, seed, max_iterations, init
     if n * count > 2_000_000 or count > len(np.unique(values, axis=0)):
         raise ValueError("Too many clusters for the number of distinct observations.")
     shifted = _kmeans_coordinates(values, metric)
+    if initial_rows is None and farthest_start:
+        initial_rows = kmeans_geometry.farthest_rows(shifted, count, seed, metric)
     if initial_rows is None:
         # Normalization preserves distance weights and avoids numerical underflow in the draw.
         samples = shifted if metric in kmeans_geometry.ANGULAR else _normalized_kmeans_values(shifted)
@@ -1220,7 +1223,8 @@ def _hartigan_kmeans(frame, columns, count, scale, seed, max_iterations, initial
                     iterations=fit.iterations, converged=fit.converged)
 
 
-def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial, metric):
+def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial_rows, retain_initial,
+                     metric, farthest_start):
     from .hartigan_wong import IterationLimitError
 
     if isinstance(max_iterations, bool) or not isinstance(max_iterations, Integral) or not 1 <= max_iterations <= 1000:
@@ -1230,6 +1234,8 @@ def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial
     if count > len(np.unique(values, axis=0)) or n * count > 2_000_000:
         raise ValueError("Too many clusters for the number of distinct observations.")
     shifted = _kmeans_coordinates(values, metric)
+    if initial_rows is None and farthest_start:
+        initial_rows = kmeans_geometry.farthest_rows(shifted, count, seed, metric)
     if initial_rows is None:
         samples = _normalized_kmeans_values(shifted) if metric == "cityblock" else shifted
         positions = _kmeans_plus_plus_rows(samples, count, np.random.default_rng(seed), metric)
@@ -1284,7 +1290,7 @@ def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial
         if not moved:
             converged = True
             break
-    if not converged and not angular:
+    if not converged and not (angular or farthest_start):
         raise IterationLimitError("MacQueen reached the maximum number of iterations.")
 
     # Compute the outputs from the final assignments without carrying forward transfer rounding.

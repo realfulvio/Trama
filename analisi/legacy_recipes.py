@@ -764,9 +764,8 @@ def _kmeans(frame, content, results):
         reports[kmeans_reports.GAP] = True
     simulate_gap = recommend or reports.get(selection.GAP_PLOT, False)
     reference_geometry = selection.GAP_PRINCIPAL_AXES
-    if simulate_gap and algorithm == selection.HARTIGAN:
-        if gap_replicate_limit(count, dimensions, candidates, selection.GAP_UNCENTERED_AXES) == 100:
-            reference_geometry = selection.GAP_UNCENTERED_AXES
+    if simulate_gap and gap_replicate_limit(count, dimensions, candidates, selection.GAP_UNCENTERED_AXES) == 100:
+        reference_geometry = selection.GAP_UNCENTERED_AXES
     gap_replicates = gap_replicate_limit(count, dimensions, candidates, reference_geometry) if simulate_gap else 20
     if simulate_gap and gap_replicates < 20:
         return None
@@ -783,7 +782,7 @@ def _kmeans(frame, content, results):
         **({KL_SCALING: UNSCALED_WSS} if recommend else {}),
         selection.ALGORITHM: algorithm, selection.ITERATION_FIELDS[algorithm]: iterations, **reports,
         **({selection.DISTANCE: distance} if distance != selection.EUCLIDEAN else {}),
-        **({selection.INITIALIZATION: selection.FARTHEST_START} if algorithm == selection.HARTIGAN else {}),
+        selection.INITIALIZATION: selection.FARTHEST_START,
         **result_display.imported_output(content.get("output"), probabilities=False),
         "Legacy import notes": (
             f"Recalculates the saved {algorithm} settings with Trama initial centers{reference_note}. "

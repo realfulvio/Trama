@@ -129,14 +129,17 @@ class KmeansOptionsTests(unittest.TestCase):
     def test_uncentered_gap_replays_the_reference_stream_and_signed_axes(self):
         signal = np.array([0., 1, 5, 1, 6, 10, 13, 7, 24, 25, -3, -6, -14, -9, 31, 34, -12, 2, 17])
         frame = pd.DataFrame({f"Column {j}": (j + 2)*signal + 17*j for j in range(13)})
-        result = advanced.kmeans_scan(frame, list(frame), max_k=4, seed=17, criterion="gap",
-                                     algorithm="hartigan-wong", farthest_start=True, gap_replicates=100,
-                                     gap_reference=option.GAP_UNCENTERED_AXES)
         # Independent recorded means and population SDs of 100 uniform reference fits.
         reference = [15.03404276349904, 13.562827672867432, 12.623564963240952, 11.954686435554914]
         spread = [.21247271680044952, .2544010542411897, .2548162540438318, .252377817908178]
-        np.testing.assert_allclose(result.metrics["Gap"] + np.log(result.gap_dispersion), reference, rtol=1e-12, atol=1e-12)
-        np.testing.assert_allclose(result.metrics["Gap SE"], spread, rtol=1e-12, atol=1e-12)
+        for algorithm in ("hartigan-wong", "macqueen", "forgy-lloyd"):
+            with self.subTest(algorithm=algorithm):
+                result = advanced.kmeans_scan(frame, list(frame), max_k=4, seed=17, criterion="gap",
+                                              algorithm=algorithm, farthest_start=True, gap_replicates=100,
+                                              gap_reference=option.GAP_UNCENTERED_AXES)
+                np.testing.assert_allclose(result.metrics["Gap"] + np.log(result.gap_dispersion),
+                                           reference, rtol=1e-12, atol=1e-12)
+                np.testing.assert_allclose(result.metrics["Gap SE"], spread, rtol=1e-12, atol=1e-12)
 
     @patch.dict("os.environ", {"TRAMA_PROCESSES": "1"})
     def test_manhattan_gap_references_return_to_worksheet_axes(self):
@@ -232,6 +235,18 @@ class KmeansOptionsTests(unittest.TestCase):
                                            np.abs(residuals).sum(axis=1))
                 self.assertAlmostEqual(manhattan["Fit"].at["Within-cluster SS", "Value"], (residuals ** 2).sum())
 
+    def test_macqueen_and_forgy_use_the_seeded_farthest_rows_when_requested(self):
+        from analisi.stats import kmeans
+
+        frame = pd.DataFrame({"x": [0., 2., 5., 10., 11.]})
+        for algorithm in ("macqueen", "forgy-lloyd"):
+            with self.subTest(algorithm=algorithm):
+                result = kmeans(frame, ["x"], 2, seed=17, algorithm=algorithm, max_iterations=1,
+                                retain_initial=True, farthest_start=True)
+                self.assertEqual(result.initial_centers["x"].tolist(), [0., 11.])
+                self.assertEqual(result.labels.tolist(), [1, 1, 1, 2, 2])
+                self.assertEqual(result.iterations, 1)
+
     def test_forgy_lloyd_uses_the_requested_number_of_batch_updates(self):
         frame = pd.DataFrame({"x": [0., 2., 3., 4., 10.]})
         settings = {"Variables": ["x"], "Clusters": 2, "Seed": 42, option.SCALE: option.UNSCALED,
@@ -259,6 +274,7 @@ class KmeansOptionsTests(unittest.TestCase):
         uid, method, settings = recovered
         self.assertEqual((uid, method), ("source", option.SELECTION))
         self.assertEqual(settings[option.ALGORITHM], option.FORGY_LLOYD)
+        self.assertEqual(settings[option.INITIALIZATION], option.FARTHEST_START)
         self.assertEqual(settings[option.LLOYD_ITERATIONS], 12)
         self.assertEqual(settings[option.SCALE], option.CENTERED)
         self.assertTrue(settings[kmeans_reports.CENTROIDS])
@@ -269,7 +285,7 @@ class KmeansOptionsTests(unittest.TestCase):
         start_two = centers.loc[centers["k"] == 2, "Initial center"]
         start_three = centers.loc[centers["k"] == 3, "Initial center"]
         np.testing.assert_array_equal(start_two, start_three.iloc[:2])
-        np.testing.assert_allclose(start_three + self.frame["x"].mean(), [0, 19, 11])
+        np.testing.assert_allclose(start_three + self.frame["x"].mean(), [1, 21, 11])
         pd.testing.assert_frame_equal(centers[centers["k"] == 3].reset_index(drop=True),
                                       second["Initial centroids"].query("k == 3").reset_index(drop=True))
 

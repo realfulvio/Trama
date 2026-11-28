@@ -126,6 +126,8 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
         axes = component_axes(values)
         values = values @ axes
         basis = axes.T
+        # Reference partitions in this convention always use Hartigan–Wong.
+        fit_options = {**fit_options, "algorithm": "hartigan-wong", "farthest_start": True}
     elif reference_geometry == GAP_PRINCIPAL_AXES:
         center = values.mean(axis=0)
         centered = values - center
@@ -251,6 +253,7 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     datasets with the observed row count and independent uniform variables
     over their observed ranges in the analysis scale. Alternatively, the
     ranges can be taken along the principal components of the scaled data.
+    Uncentered component ranges always fit references with Hartigan–Wong.
     Gap is mean log reference dispersion minus log observed dispersion.
     Dispersion is based on squared pairwise distances in the chosen metric.
     Gap SE is sqrt(1 + 1/B) times the population SD of log reference dispersion. Select the first k with Gap(k) >= Gap(k+1) minus
@@ -288,9 +291,6 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     score_distances = max(2, min_k) <= min(upper, n - 1)
     score_consensus = criterion == "consensus" and max(2, min_k) <= upper
     simulate_gap = include_gap or criterion in {"gap", "consensus"}
-    if simulate_gap and gap_reference == GAP_UNCENTERED_AXES and not (
-            algorithm == "hartigan-wong" and farthest_start):
-        raise FieldError(GAP_REFERENCE, "Uncentered component ranges require seeded farthest-first Hartigan–Wong.")
     _check_scan_budget(n, dimensions, candidates, score_distances or score_consensus,
                        simulate_gap=simulate_gap, gap_replicates=gap_replicates, reference_geometry=gap_reference)
     pairs = consensus.PairDistances(values, distance) if score_consensus else None

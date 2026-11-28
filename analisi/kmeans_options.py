@@ -73,6 +73,16 @@ def plot_metrics(options):
     return metrics
 
 
+def initialization(options):
+    algorithm = options.get(ALGORITHM, LLOYD)
+    default = BEST_OF_TEN if algorithm == HARTIGAN else KMEANS_PLUS_PLUS
+    start = options.get(INITIALIZATION, default)
+    if not isinstance(start, str) or start not in INITIALIZATIONS:
+        raise FieldError(INITIALIZATION, "Choose a K-means initialization.")
+    # Older projects can carry an inactive choice from a previous algorithm.
+    return default if start == BEST_OF_TEN else start
+
+
 def fit_options(method, frame, options):
     algorithm = options.get(ALGORITHM, LLOYD)
     if algorithm not in ALGORITHMS:
@@ -92,14 +102,11 @@ def fit_options(method, frame, options):
     if isinstance(iterations, bool) or not isinstance(iterations, Integral) or not 1 <= iterations <= 1000:
         raise FieldError(iteration_field, "Enter a whole number from 1 to 1000.")
     values.update(algorithm=ENGINE_ALGORITHMS[algorithm], max_iterations=iterations)
-    if algorithm == HARTIGAN:
-        initialization = options.get(INITIALIZATION, BEST_OF_TEN)
-        if not isinstance(initialization, str) or initialization not in INITIALIZATIONS:
-            raise FieldError(INITIALIZATION, "Choose a K-means initialization.")
-        if initialization == KMEANS_PLUS_PLUS:
-            values["kmeans_plus_plus"] = True
-        elif initialization == FARTHEST_START:
-            values["farthest_start"] = True
+    start = initialization(options)
+    if start == FARTHEST_START:
+        values["farthest_start"] = True
+    elif algorithm == HARTIGAN and start == KMEANS_PLUS_PLUS:
+        values["kmeans_plus_plus"] = True
     initial = options.get(INITIAL_ROWS, "")
     if method == SELECTION or initial is None or isinstance(initial, str) and not initial.strip():
         return values

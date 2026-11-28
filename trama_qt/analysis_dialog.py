@@ -1189,7 +1189,12 @@ class AnalysisDialog(QDialog):
     def _sync_kmeans_options(self):
         algorithm = self.controls[kmeans_options.ALGORITHM][1].currentData()
         fields = {field: key == algorithm for key, field in kmeans_options.ITERATION_FIELDS.items()}
-        fields[kmeans_options.INITIALIZATION] = algorithm == kmeans_options.HARTIGAN
+        fields[kmeans_options.INITIALIZATION] = algorithm in kmeans_options.ITERATION_FIELDS
+        start = self.controls[kmeans_options.INITIALIZATION][1]
+        best_of_ten = start.findData(kmeans_options.BEST_OF_TEN)
+        start.model().item(best_of_ten).setEnabled(algorithm == kmeans_options.HARTIGAN)
+        if algorithm in (kmeans_options.MACQUEEN, kmeans_options.FORGY_LLOYD) and start.currentIndex() == best_of_ten:
+            start.setCurrentIndex(start.findData(kmeans_options.KMEANS_PLUS_PLUS))
         scale = self.controls[kmeans_options.SCALE][1].currentData()
         fields[kmeans_reports.SCALED] = scale != kmeans_options.UNSCALED
         if self.method == kmeans_options.CLUSTERING:

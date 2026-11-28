@@ -96,6 +96,17 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.assertEqual(options["Criterion"], "Compare without recommendation")
         self.assertEqual([options["Minimum k"], options["Maximum k"]], [2, 4])
 
+    def test_farthest_start_is_editable_in_macqueen_and_forgy_lloyd(self):
+        for algorithm in (km.MACQUEEN, km.FORGY_LLOYD):
+            with self.subTest(algorithm=algorithm):
+                dialog = self.dialog(km.SELECTION, {km.ALGORITHM: algorithm})
+                control = dialog.controls[km.INITIALIZATION][1]
+                self.assertFalse(control.isHidden())
+                self.assertEqual(dialog.options()[km.INITIALIZATION], km.KMEANS_PLUS_PLUS)
+                control.setCurrentIndex(control.findData(km.FARTHEST_START))
+                self.assertEqual(control.currentText(), "Centri più distanti (con seme)")
+                self.assertEqual(dialog.options()[km.INITIALIZATION], km.FARTHEST_START)
+
     def test_uncentered_gap_geometry_is_visible_in_the_imported_recipe(self):
         dialog = self.dialog(km.SELECTION, {"Criterion": "Consensus (17 indices)", "Gap simulations": 100,
                                             km.ALGORITHM: km.HARTIGAN, km.INITIALIZATION: km.FARTHEST_START,
@@ -115,8 +126,10 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.assertEqual(initialization.currentData(), km.KMEANS_PLUS_PLUS)
         self.assertFalse(initialization.isHidden())
         algorithm.setCurrentIndex(algorithm.findData(km.MACQUEEN))
-        self.assertTrue(initialization.isHidden())
-        self.assertNotIn(km.INITIALIZATION, dialog.options())
+        self.assertFalse(initialization.isHidden())
+        self.assertEqual(dialog.options()[km.INITIALIZATION], km.KMEANS_PLUS_PLUS)
+        best = initialization.findData(km.BEST_OF_TEN)
+        self.assertFalse(initialization.model().item(best).isEnabled())
         algorithm.setCurrentIndex(algorithm.findData(km.HARTIGAN))
         self.assertEqual(dialog.options()[km.INITIALIZATION], km.KMEANS_PLUS_PLUS)
 
