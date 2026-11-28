@@ -26,7 +26,7 @@ from .legacy_fit_graph import FIT_GRAPH, FIT_GRAPH_POINTS, FIT_GRAPH_SPEC, FIT_G
 from .nonlinear_calibration import PADE_DRAWING
 from .stats import STARTING_COEFFICIENTS_BY_SERIES
 from .legacy_pca_view import saved_component_directions, saved_parallel_reference, saved_score_overlay
-from .legacy_recipes import restore_log_dose_fit, restore_recipe, saved_anova_diagnostics, saved_anova_primary_factor
+from .legacy_recipes import _column, restore_log_dose_fit, restore_recipe, saved_anova_diagnostics, saved_anova_primary_factor
 from .legacy_mv_scatter import APPEARANCE, CLUSTERED_SCATTER, saved_scatter
 from .replicate_fit import MERGE_REPLICATES
 from .survival_plot import CI_BARS, SURVIVAL_GRAPH, SURVIVAL_SERIES, SURVIVAL_SUMMARY, UNCERTAINTY
@@ -848,7 +848,35 @@ def _paired_estimation_members(archive, path, record):
     return None
 
 
-def _anova_interval_members(archive, path, record):
+def _anova_interval_families(frame, results, within):
+    from .advanced import _format_levels
+
+    comparisons = results["content"]["multipleComparisons"]
+    if comparisons.get("status") != "VALID":
+        return {}
+    families = {}
+    for saved in comparisons["families"].values():
+        title = saved["id"]["col"]["title"]
+        if not isinstance(title, str) or not title or title in families:
+            return {}
+        conditions = set()
+        for contrast in saved["value"].values():
+            left, right = contrast["id"]
+            for side in (left, right):
+                levels = {_column(frame, term["var"], wrapped=False): term["value"]
+                          for term in side["var"]["factorList"]}
+                condition = tuple(levels.get(factor) for factor in within)
+                if not all(isinstance(level, str) for level in condition):
+                    return {}
+                conditions.add(condition)
+        if len(conditions) != 1:
+            return {}
+        condition, = conditions
+        families[title] = _format_levels(within, condition)
+    return families if len(set(families.values())) == len(families) else {}
+
+
+def _anova_interval_members(archive, path, record, frame, options, results):
     data = _saved_analysis_graph_table(archive, path, record, "Mul. comp. CI plot")
     if data is None:
         return None
@@ -856,11 +884,23 @@ def _anova_interval_members(archive, path, record):
     if not isinstance(table, dict) or table.get("dataFormat") != "y_high_low":
         return None
     datasets = table.get("dataSets")
-    if isinstance(datasets, list) and len(datasets) == 1:
-        try:
-            return graph_id, (_identifier(datasets[0]),)
-        except ValueError:
-            pass
+    if not isinstance(datasets, list) or not datasets:
+        return None
+    try:
+        members = {_identifier(dataset): None for dataset in datasets}
+        if len(members) != len(datasets):
+            return None
+        within = options.get("Within factors (simple effects)")
+        if not within or options.get("Families") == "Pooled":
+            return (graph_id, members) if len(members) == 1 else None
+        families = _anova_interval_families(frame, results, within)
+        for dataset in members:
+            title = _json_object(archive, f"data/sets/{dataset}.json")["title"]
+            members[dataset] = families[title]
+        if len(set(members.values())) == len(members):
+            return graph_id, members
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
     return None
 
 
@@ -1160,8 +1200,11 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     continue
                 if paired_estimation and (key := _paired_estimation_members(archive, path, record)) is not None:
                     paired_estimation_views.add(key)
-                if comparison_producer is not None and (key := _anova_interval_members(archive, path, record)) is not None:
-                    comparison_views.setdefault(key, []).append(comparison_producer)
+                if comparison_producer is not None:
+                    interval_view = _anova_interval_members(archive, path, record, sources[source], options, results)
+                    if interval_view is not None:
+                        graph_id, members = interval_view
+                        comparison_views.setdefault(graph_id, []).append((*comparison_producer, members))
                 if grouped_primary and (key := _saved_grouped_members(archive, path, record, "Grouped")) is not None:
                     anova_grouped_views.setdefault(key, []).append((sources[source], slot, options, grouped_primary))
                 saved = restore_view(archive, names, path, record, label, sheet, add, owners, view_sources,
@@ -1275,11 +1318,17 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     and type(graph.get("fenID")) is int and isinstance(datasets, list)
                     and all(isinstance(dataset, str) for dataset in datasets)):
                 key = graph["fenID"], tuple(datasets)
-                matches = comparison_views.get(key, ())
-                if len(matches) == 1 and _append_linked_recipe(
-                        *matches[0], anova_comparison_plot.SOURCE_TABLE, anova_comparison_plot.METHOD,
-                        {LEGACY_TITLE: label[:160]}):
-                    continue
+                if datasets and len(datasets) == len(set(datasets)):
+                    matches = [(parent, slot, members) for parent, slot, members in comparison_views.get(key[0], ())
+                               if all(dataset in members for dataset in datasets)]
+                    if len(matches) == 1:
+                        parent, slot, members = matches[0]
+                        chart = {LEGACY_TITLE: label[:160]}
+                        if members[datasets[0]] is not None:
+                            chart[anova_comparison_plot.FAMILIES] = [members[dataset] for dataset in datasets]
+                        if _append_linked_recipe(parent, slot, anova_comparison_plot.SOURCE_TABLE,
+                                                 anova_comparison_plot.METHOD, chart):
+                            continue
                 matches = anova_grouped_views.get(key, ())
                 if len(matches) == 1:
                     parent, slot, options, primary = matches[0]

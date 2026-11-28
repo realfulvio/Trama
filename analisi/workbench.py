@@ -1647,7 +1647,7 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
     if method == "Multifactor ANOVA":
         return _anova(frame, o, cancel=cancel)
     if method == anova_comparison_plot.METHOD:
-        return anova_comparison_plot.comparison_plot(frame)
+        return anova_comparison_plot.comparison_plot(frame, o)
     if method == anova_diagnostics.METHOD:
         return anova_diagnostics.linked_plot(frame, o)
     if method == anova_grouped_plot.METHOD:
