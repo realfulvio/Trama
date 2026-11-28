@@ -1,10 +1,9 @@
 """Distance kernels shared by K-means fits, diagnostics and archive checks."""
-from numbers import Integral
-
 import numpy as np
 from scipy.spatial.distance import cdist, pdist
 
 from .field_error import FieldError
+from .kmeans_reference import uniform_draws
 
 DISTANCE = "K-means distance"
 ANGULAR = frozenset(("cosine", "correlation"))
@@ -55,34 +54,15 @@ def assigned(values, centers, metric):
 
 def _first_seeded_row(seed, size):
     """Map the first draw of the 64-bit combined generator to a complete row."""
-    if isinstance(seed, (bool, np.bool_)) or not isinstance(seed, Integral) or not 0 <= seed < 2**64:
-        raise FieldError("Seed", "Enter a whole number between 0 and 2^64 − 1.")
-    mask = (1 << 64) - 1
-    linear = int(seed) ^ 4101842887655102017
-    linear = (linear * 2862933555777941757 + 7046029254386353087) & mask
-    mixed = linear
-    for pass_number in range(3):
-        mixed ^= mixed >> 17
-        mixed ^= (mixed << 31) & mask
-        mixed ^= mixed >> 8
-        if pass_number == 0:
-            carry = mixed
-        else:
-            carry = 4294957665 * (carry & 0xFFFFFFFF) + (carry >> 32)
-        linear = (linear * 2862933555777941757 + 7046029254386353087) & mask
-    output = linear ^ ((linear << 21) & mask)
-    output ^= output >> 35
-    output ^= (output << 4) & mask
-    draw = (((output + mixed) & mask) ^ carry) * 2.0**-64
-    return min(size - 1, int(size * draw))
+    return min(size - 1, int(size * next(uniform_draws(seed))))
 
 
-def farthest_rows(values, count, seed, metric):
+def farthest_rows(values, count, seed, metric, *, first_row=None):
     """Choose one seeded row, then the farthest row from its nearest center."""
     angular = metric in ANGULAR
     points = unit_rows(values, metric) if angular else values
     kernel = "cosine" if angular else metric
-    positions = [_first_seeded_row(seed, len(points))]
+    positions = [_first_seeded_row(seed, len(points)) if first_row is None else first_row]
     nearest = np.full(len(points), np.inf)
     while len(positions) < count:
         distance = cdist(points, points[positions[-1:]], kernel)[:, 0]

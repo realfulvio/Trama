@@ -102,7 +102,7 @@ class AngularKMeansTests(unittest.TestCase):
                                           gap_reference=km.GAP_PRINCIPAL_AXES)
         self.assertEqual(calculate.call_count, 5)
         for call in calculate.call_args_list:
-            values, columns, _, _, fit_options = call.args[0]
+            values, columns, _, _, fit_options, _ = call.args[0]
             self.assertEqual(columns, list(frame))
             self.assertEqual(fit_options["distance"], "cosine")
             np.testing.assert_allclose(values[:, -1] - values[:, 0], 4)

@@ -96,6 +96,16 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.assertEqual(options["Criterion"], "Compare without recommendation")
         self.assertEqual([options["Minimum k"], options["Maximum k"]], [2, 4])
 
+    def test_uncentered_gap_geometry_is_visible_in_the_imported_recipe(self):
+        dialog = self.dialog(km.SELECTION, {"Criterion": "Consensus (17 indices)", "Gap simulations": 100,
+                                            km.ALGORITHM: km.HARTIGAN, km.INITIALIZATION: km.FARTHEST_START,
+                                            km.GAP_REFERENCE: km.GAP_UNCENTERED_AXES})
+        geometry = dialog.controls[km.GAP_REFERENCE][1]
+        self.assertFalse(geometry.isHidden())
+        self.assertEqual(geometry.currentText(), "Componenti senza centratura")
+        self.assertEqual(dialog.options()[km.GAP_REFERENCE], km.GAP_UNCENTERED_AXES)
+        self.assertEqual(dialog.options()["Gap simulations"], 100)
+
     def test_saved_initialization_is_visible_and_saves_the_canonical_value(self):
         dialog = self.dialog(km.SELECTION, {km.ALGORITHM: km.HARTIGAN,
                                           km.INITIALIZATION: km.KMEANS_PLUS_PLUS})

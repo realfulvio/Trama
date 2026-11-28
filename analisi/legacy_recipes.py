@@ -763,17 +763,22 @@ def _kmeans(frame, content, results):
     if reports.get(selection.GAP_PLOT):
         reports[kmeans_reports.GAP] = True
     simulate_gap = recommend or reports.get(selection.GAP_PLOT, False)
-    gap_replicates = gap_replicate_limit(count, dimensions, candidates) if simulate_gap else 20
+    reference_geometry = selection.GAP_PRINCIPAL_AXES
+    if simulate_gap and algorithm == selection.HARTIGAN:
+        if gap_replicate_limit(count, dimensions, candidates, selection.GAP_UNCENTERED_AXES) == 100:
+            reference_geometry = selection.GAP_UNCENTERED_AXES
+    gap_replicates = gap_replicate_limit(count, dimensions, candidates, reference_geometry) if simulate_gap else 20
     if simulate_gap and gap_replicates < 20:
         return None
     pairwise = max(2, low) <= min(upper, count - 1) or (recommend and upper >= 2)
     _check_scan_budget(count, dimensions, candidates, pairwise,
-                       simulate_gap=simulate_gap, gap_replicates=gap_replicates)
+                       simulate_gap=simulate_gap, gap_replicates=gap_replicates,
+                       reference_geometry=reference_geometry)
     reference_note = f" and {gap_replicates} Gap simulations along principal components" if simulate_gap else ""
     options = {
         "Variables": variables, "Minimum k": low, "Maximum k": high, selection.SCALE: scale, "Seed": seed,
         "Criterion": "Consensus (17 indices)" if recommend else selection.MANUAL_COMPARISON,
-        **({"Gap simulations": gap_replicates, selection.GAP_REFERENCE: selection.GAP_PRINCIPAL_AXES}
+        **({"Gap simulations": gap_replicates, selection.GAP_REFERENCE: reference_geometry}
            if simulate_gap else {}),
         **({KL_SCALING: UNSCALED_WSS} if recommend else {}),
         selection.ALGORITHM: algorithm, selection.ITERATION_FIELDS[algorithm]: iterations, **reports,

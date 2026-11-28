@@ -811,7 +811,7 @@ def _cluster_selection(frame, o, *, cancel=None):
             origin = "Recalculated in Trama"
         result.tables["Selection"].loc["Result source", "Value"] = origin
     if "Gap" in scan.metrics and not scan.restored_gap and (
-            reference == kmeans_options.GAP_PRINCIPAL_AXES or scan.restored):
+            reference != kmeans_options.GAP_VARIABLE_RANGES or scan.restored):
         result.tables["Selection"].loc[kmeans_options.GAP_REFERENCE, "Value"] = reference
         result.tables["Selection"].loc["Gap simulations", "Value"] = o.get("Gap simulations", 20)
     if reports:

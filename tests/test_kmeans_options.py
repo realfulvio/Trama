@@ -126,6 +126,19 @@ class KmeansOptionsTests(unittest.TestCase):
         self.assertEqual(result["Selection"].loc[option.ALGORITHM, "Value"], option.HARTIGAN)
 
     @patch.dict("os.environ", {"TRAMA_PROCESSES": "1"})
+    def test_uncentered_gap_replays_the_reference_stream_and_signed_axes(self):
+        signal = np.array([0., 1, 5, 1, 6, 10, 13, 7, 24, 25, -3, -6, -14, -9, 31, 34, -12, 2, 17])
+        frame = pd.DataFrame({f"Column {j}": (j + 2)*signal + 17*j for j in range(13)})
+        result = advanced.kmeans_scan(frame, list(frame), max_k=4, seed=17, criterion="gap",
+                                     algorithm="hartigan-wong", farthest_start=True, gap_replicates=100,
+                                     gap_reference=option.GAP_UNCENTERED_AXES)
+        # Independent recorded means and population SDs of 100 uniform reference fits.
+        reference = [15.03404276349904, 13.562827672867432, 12.623564963240952, 11.954686435554914]
+        spread = [.21247271680044952, .2544010542411897, .2548162540438318, .252377817908178]
+        np.testing.assert_allclose(result.metrics["Gap"] + np.log(result.gap_dispersion), reference, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(result.metrics["Gap SE"], spread, rtol=1e-12, atol=1e-12)
+
+    @patch.dict("os.environ", {"TRAMA_PROCESSES": "1"})
     def test_manhattan_gap_references_return_to_worksheet_axes(self):
         frame = pd.DataFrame({"x": [0., 1., 4., 7.], "y": [4., 5., 8., 11.], "z": [1., 0., 1., 0.]})
         with patch.object(advanced, "_reference_inertias", wraps=advanced._reference_inertias) as calculate:
@@ -134,7 +147,7 @@ class KmeansOptionsTests(unittest.TestCase):
                                           gap_reference=option.GAP_PRINCIPAL_AXES)
         self.assertEqual(calculate.call_count, 5)
         for call in calculate.call_args_list:
-            values, columns, _, _, fit_options = call.args[0]
+            values, columns, _, _, fit_options, _ = call.args[0]
             self.assertEqual(columns, list(frame))
             self.assertEqual(fit_options["distance"], "cityblock")
             np.testing.assert_allclose(values[:, 1] - values[:, 0], 4)
@@ -160,7 +173,7 @@ class KmeansOptionsTests(unittest.TestCase):
         self.assertEqual(options[option.SCALE], option.STANDARDIZED)
         self.assertEqual(options["Criterion"], "Consensus (17 indices)")
         self.assertEqual(options["Krzanowski–Lai scaling"], "Unscaled WSS")
-        self.assertEqual(options[option.GAP_REFERENCE], option.GAP_PRINCIPAL_AXES)
+        self.assertEqual(options[option.GAP_REFERENCE], option.GAP_UNCENTERED_AXES)
         self.assertEqual(options["Gap simulations"], 100)
         tables = analyse(method, self.frame, options).tables
         self.assertEqual(tables["Selection"].loc["Suggested k", "Value"], 3)

@@ -14,7 +14,9 @@ from . import cluster_consensus as consensus, dunnett_exact, kmeans_archive, kme
 from .analysis_chain import ChainCancelled
 from .anova_terms import CONTROL_FIELD
 from .field_error import FieldError
-from .kmeans_options import GAP_GEOMETRIES, GAP_PRINCIPAL_AXES, GAP_REFERENCE, GAP_VARIABLE_RANGES
+from .kmeans_options import (GAP_GEOMETRIES, GAP_PRINCIPAL_AXES, GAP_REFERENCE, GAP_UNCENTERED_AXES,
+                             GAP_VARIABLE_RANGES)
+from .kmeans_reference import component_axes, uniform_draws
 from .parallel import run_tasks
 from .stats import Clusters, _anova_fit, _anova_model, _cluster_data, _design_grid, kmeans
 
@@ -83,14 +85,19 @@ def _reference_inertias(job, cancel=None):
 
     Errors are returned, not raised: whether one matters depends on the earlier replicates, which the
     caller replays in the original order."""
-    values, columns, counts, seed, fit_options = job
+    values, columns, counts, seed, fit_options, first_row = job
     reference = pd.DataFrame(values, columns=columns)
+    metric = fit_options.get("distance", "euclidean")
     found = []
     for count in counts:
         _check_scan_cancel(cancel)
         try:
-            fit = kmeans(reference, columns, count, seed=seed, **fit_options)
-            found.append(kmeans_geometry.gap_dispersion(values, fit, fit_options.get("distance", "euclidean")))
+            options = fit_options
+            if first_row is not None:
+                initial = kmeans_geometry.farthest_rows(values, count, seed, metric, first_row=first_row)
+                options = {**fit_options, "initial_rows": initial}
+            fit = kmeans(reference, columns, count, seed=seed, **options)
+            found.append(kmeans_geometry.gap_dispersion(values, fit, metric))
         except Exception as error:
             found.append(error)
     return found
@@ -113,7 +120,13 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
     if eligible.empty:
         return
     basis = None
-    if reference_geometry == GAP_PRINCIPAL_AXES:
+    center = 0.
+    full_axes = reference_geometry == GAP_UNCENTERED_AXES
+    if full_axes:
+        axes = component_axes(values)
+        values = values @ axes
+        basis = axes.T
+    elif reference_geometry == GAP_PRINCIPAL_AXES:
         center = values.mean(axis=0)
         centered = values - center
         left, singular, right = np.linalg.svd(centered, full_matrices=False)
@@ -134,11 +147,19 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
     # the number of processes. A reference fit that fails is skipped in the later replicates, as before.
     counts = tuple(eligible)
     jobs = []
-    for _ in range(replicates):
-        reference = rng.uniform(low, high, size=values.shape)
+    for replica in range(replicates):
+        _check_scan_cancel(cancel)
+        first_row = None
+        if full_axes:
+            draws = uniform_draws((int(seed) + replica) % 2**64)
+            reference = np.fromiter(draws, float, count=values.size).reshape(values.shape, order="F")
+            reference = low + reference * (high - low)
+            first_row = min(len(values) - 1, int(len(values) * next(draws)))
+        else:
+            reference = rng.uniform(low, high, size=values.shape)
         if basis is not None:
             reference = reference @ basis + center
-        jobs.append((reference, columns, counts, seed, fit_options))
+        jobs.append((reference, columns, counts, seed, fit_options, first_row))
     for replica, found in enumerate(run_tasks(_reference_inertias, jobs, cancel=cancel, with_cancel=True)):
         for index, inertia in enumerate(found):
             if index in failed:
@@ -158,7 +179,10 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
     counts = eligible[valid]
     log_reference = np.log(reference_wss[:, valid])
     metrics.loc[counts, "Gap"] = log_reference.mean(axis=0) - np.log(dispersion.loc[counts])
-    metrics.loc[counts, "Gap SE"] = log_reference.std(axis=0) * np.sqrt(1 + 1 / replicates)
+    spread = log_reference.std(axis=0)
+    if not full_axes:
+        spread *= np.sqrt(1 + 1 / replicates)
+    metrics.loc[counts, "Gap SE"] = spread
 
 
 def _recommend_clusters(metrics, criterion):
@@ -188,12 +212,20 @@ def _recommend_clusters(metrics, criterion):
     return int(metrics.index[offset]) if gaps[offset] > 1e-12 else None
 
 
-def gap_replicate_limit(n, dimensions, candidates):
+def gap_replicate_limit(n, dimensions, candidates, reference_geometry=GAP_VARIABLE_RANGES):
     reference_cost = n * dimensions * sum(k for k in candidates if k < n)
-    return min(100, 3_000_000 // reference_cost) if reference_cost else 100
+    if reference_geometry == GAP_UNCENTERED_AXES:
+        # A full orthogonal basis costs quadratic space and cubic work for wide tables.
+        if max(n, dimensions) * dimensions**2 > 20_000_000:
+            return 0
+        budget = 10_000_000
+    else:
+        budget = 3_000_000
+    return min(100, budget // reference_cost) if reference_cost else 100
 
 
-def _check_scan_budget(n, dimensions, candidates, pairwise, *, simulate_gap, gap_replicates):
+def _check_scan_budget(n, dimensions, candidates, pairwise, *, simulate_gap, gap_replicates,
+                       reference_geometry=GAP_VARIABLE_RANGES):
     fit_cost = n * dimensions * sum(candidates)
     if n > 3000 or fit_cost > 1_000_000 or (pairwise and n * n * dimensions > 40_000_000):
         raise ValueError("K-means scan exceeds its work budget. Reduce rows, variables, or maximum k.")
@@ -201,7 +233,7 @@ def _check_scan_budget(n, dimensions, candidates, pairwise, *, simulate_gap, gap
         if (isinstance(gap_replicates, bool) or not isinstance(gap_replicates, Integral)
                 or not 5 <= gap_replicates <= 100):
             raise ValueError("Gap reference datasets must be an integer between 5 and 100.")
-        if gap_replicates > gap_replicate_limit(n, dimensions, candidates):
+        if gap_replicates > gap_replicate_limit(n, dimensions, candidates, reference_geometry):
             raise ValueError("Gap reference fits exceed the work budget. Reduce rows, variables, k, or references.")
 
 
@@ -256,8 +288,11 @@ def kmeans_scan(frame, columns, max_k=8, standardize=False, seed=42, criterion="
     score_distances = max(2, min_k) <= min(upper, n - 1)
     score_consensus = criterion == "consensus" and max(2, min_k) <= upper
     simulate_gap = include_gap or criterion in {"gap", "consensus"}
+    if simulate_gap and gap_reference == GAP_UNCENTERED_AXES and not (
+            algorithm == "hartigan-wong" and farthest_start):
+        raise FieldError(GAP_REFERENCE, "Uncentered component ranges require seeded farthest-first Hartigan–Wong.")
     _check_scan_budget(n, dimensions, candidates, score_distances or score_consensus,
-                       simulate_gap=simulate_gap, gap_replicates=gap_replicates)
+                       simulate_gap=simulate_gap, gap_replicates=gap_replicates, reference_geometry=gap_reference)
     pairs = consensus.PairDistances(values, distance) if score_consensus else None
     distances = squareform(pairs.distances if pairs is not None else kmeans_geometry.pairwise(values, distance)) if score_distances else None
     rows, fits, partitions = [], {}, {}

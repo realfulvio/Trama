@@ -420,6 +420,9 @@ Gap statistic|Statistica Gap
 Gap reference geometry|Geometria del riferimento Gap
 Variable ranges|Intervalli delle variabili
 Principal component ranges|Intervalli delle componenti principali
+Uncentered component ranges|Componenti senza centratura
+Uncentered component ranges require seeded farthest-first Hartigan–Wong.|Le componenti senza centratura richiedono Hartigan–Wong con centri più distanti e seme.
+Uncentered component ranges did not converge.|Il calcolo delle componenti senza centratura non è convergente.
 Krzanowski–Lai scaling|Scala di Krzanowski–Lai
 Clusters|Gruppi
 Observation labels|Etichette delle osservazioni
