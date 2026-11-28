@@ -22,7 +22,8 @@ except ImportError:  # PySide6 missing, or libEGL/libGL missing on a headless ma
 import numpy as np
 import pandas as pd
 
-from analisi.anova_terms import FULL, MODEL_TERMS, SELECTED, TERM_SELECTION, label
+from analisi.anova_terms import (CELLS_FIELD, COMPARISON_CONFIDENCE, COMPARE_FIELD, FULL, MODEL_TERMS,
+                                  SELECTED, TERM_SELECTION, label)
 from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I, TYPE_II
 from analisi.i18n import active_language, set_language
 
@@ -123,6 +124,34 @@ class QtAnovaDialogTests(unittest.TestCase):
         dialog = self.dialog(UNBALANCED, deepcopy(RECIPE))
         self.assertEqual(dialog.rows[MODEL_TERMS][0].text(), "Termini del modello")
         self.assertEqual(dialog.controls[SUMS_OF_SQUARES][1].currentText(), "Tipo I")
+
+    def test_comparison_confidence_follows_the_design_and_validates_the_active_field(self):
+        set_language("it")
+        dialog = self.dialog(BALANCED, LEGACY)
+        field = dialog.controls[COMPARISON_CONFIDENCE][1]
+        _choose(dialog, "Correction", "Tukey")
+        self.assertTrue(field.isHidden())
+        self.assertNotIn(COMPARISON_CONFIDENCE, dialog.options())
+        cells = dialog.controls[CELLS_FIELD][1]
+        item = next(cells.item(i) for i in range(cells.count()) if cells.item(i).text() == A)
+        item.setCheckState(Qt.CheckState.Checked)
+        self.assertFalse(field.isHidden())
+        self.assertEqual(dialog.rows[COMPARISON_CONFIDENCE][0].text(), "Confidenza dei confronti (%)")
+        field.setText("100")
+        dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertIs(dialog.focusWidget(), field)
+        self.assertIn("tra 0 e 100", dialog.banner.text())
+        field.setText("99,5")
+        _choose(dialog, "Correction", "Holm")
+        self.assertTrue(field.isHidden())
+        self.assertNotIn(COMPARISON_CONFIDENCE, dialog.options())
+        item.setCheckState(Qt.CheckState.Unchecked)
+        _choose(dialog, COMPARE_FIELD, A)
+        _choose(dialog, "Correction", "Tukey")
+        self.assertFalse(field.isHidden())
+        dialog.accept()
+        self.assertEqual(dialog.result[1][COMPARISON_CONFIDENCE], 99.5)
 
     def test_legacy_recipe_stays_implicit(self):
         dialog = self.dialog(BALANCED, deepcopy(LEGACY))

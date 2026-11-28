@@ -4345,6 +4345,7 @@ _ANOVA_TERMS_EN = {
     "anova.terms.error.variance": "The fitted model has no measurable residual variance.",
     "anova.terms.error.absent": "{factor} is not in the model terms, so it cannot be used here.",
     "anova.terms.error.absent_many": "{factor} are not in the model terms, so they cannot be used here.",
+    "anova.terms.error.confidence": "Enter a confidence level strictly between 0 and 100.",
 }
 _ANOVA_TERMS_IT = {
     "anova.terms.field.selection": "Selezione dei termini",
@@ -4381,6 +4382,7 @@ _ANOVA_TERMS_IT = {
     "anova.terms.error.variance": "Il modello stimato non ha varianza residua misurabile.",
     "anova.terms.error.absent": "{factor} non è nei termini del modello, quindi non si può usare qui.",
     "anova.terms.error.absent_many": "{factor} non sono nei termini del modello, quindi non si possono usare qui.",
+    "anova.terms.error.confidence": "Inserisci un livello di confidenza strettamente compreso tra 0 e 100.",
 }
 _EN.update(_ANOVA_TERMS_EN)
 _IT.update(_ANOVA_TERMS_IT)

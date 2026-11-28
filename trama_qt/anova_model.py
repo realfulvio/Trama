@@ -35,9 +35,10 @@ from analisi.anova_diagnostics import format_anova_error, graph_choice, ensure_g
 from analisi.anova_diagnostics import validate as validate_diagnostics
 from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I, TYPE_II, TYPE_III, sums_of_squares
 from analisi.anova_covariates import COVARIATES, check_request as check_covariates
-from analisi.anova_terms import (FULL, MAX_FACTORS, MAX_ORDER, MODEL_TERMS, SELECTED, TERM_SELECTION,
-                                 active_factors, check_comparison_controls, check_options, full_terms, label,
-                                 prerequisites)
+from analisi.anova_terms import (CELLS_FIELD, COMPARE_FIELD, COMPARISON_CONFIDENCE, COMPARISONS_WITHOUT_INTERVALS,
+                                 FULL, MAX_FACTORS, MAX_ORDER, MODEL_TERMS, SELECTED, TERM_SELECTION,
+                                 active_factors, check_comparison_controls, check_options, comparison_confidence,
+                                 full_terms, label, prerequisites)
 from analisi.field_error import FieldError
 from analisi.i18n import tr, ui
 
@@ -526,6 +527,13 @@ class AnovaFields:
         self.editor.changed.connect(self.relayout)
         self.kind_box.currentIndexChanged.connect(lambda _index: self.relayout())
         self._relayout_pending = False
+        self.compare = controls[COMPARE_FIELD][1]
+        self.cells = controls[CELLS_FIELD][1]
+        self.correction = controls["Correction"][1]
+        self.compare.currentIndexChanged.connect(self.sync_comparison_confidence)
+        self.cells.itemChanged.connect(self.sync_comparison_confidence)
+        self.correction.currentIndexChanged.connect(self.sync_comparison_confidence)
+        self.sync_comparison_confidence()
         # Planned contrasts (0.96): the panel reads the model factors and their levels as the dialog stands.
         self.contrasts = controls[planned.CONTRASTS][1] if planned.CONTRASTS in controls else None
         if self.contrasts is not None:
@@ -555,6 +563,13 @@ class AnovaFields:
             self.order.moved.connect(self.sync_covariates)
             self.editor.changed.connect(self.sync_covariates)
             self.sync_covariates()
+
+    def sync_comparison_confidence(self, _changed=None):
+        compared = self.compare.currentData()
+        cells = any(self.cells.item(row).checkState() == Qt.CheckState.Checked
+                    for row in range(self.cells.count()))
+        visible = bool(compared or cells) and self.correction.currentData() not in COMPARISONS_WITHOUT_INTERVALS
+        self.dialog._set_field_visibility({COMPARISON_CONFIDENCE: visible})
 
     def sync_covariates(self):
         """The columns offered as covariates follow the response and the factors of the model."""
@@ -672,6 +687,7 @@ class AnovaFields:
         if terms is not None:
             check_comparison_controls(options, factors, terms)
         check_anova_options(options)
+        comparison_confidence(options)
         model = active_factors(factors, terms) if terms is not None else list(factors)
         check_contrast_input(options, self.dialog.data, model)
         request = marginal.check_options(options, model)

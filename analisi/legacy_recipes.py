@@ -5,7 +5,8 @@ import numpy as np
 from pandas.api.types import is_numeric_dtype
 
 from . import anova_diagnostics as diag, result_display, ttest_options
-from .anova_terms import MODEL_TERMS, SELECTED, TERM_SELECTION, active_factors, canonical_terms, full_terms
+from .anova_terms import (COMPARISON_CONFIDENCE, DEFAULT_COMPARISON_CONFIDENCE, MODEL_TERMS, SELECTED,
+                          TERM_SELECTION, active_factors, canonical_terms, full_terms)
 from .replicate_fit import MERGE_REPLICATES, replicate_groups
 from .stats import GEOMETRIC_REPORT, SUMMARY_CONFIDENCE, SUMMARY_FORMAT, SUMMARY_SUM, summary_confidence
 from .survival_input import (CENSOR_CODE, EVENT_CODE, OTHER_STATUS, STATUS_POLICIES, recode_statuses,
@@ -140,9 +141,14 @@ def _anova_post_tests(frame, post, response, factors):
     reverse = tests["options"]["swapDirection"]
     pooled = post["withinAsSingleFamily"]
     if (comparison["type"] != "STATISTICAL" or comparison["statistical"]["test"] != saved_test
-            or comparison["statistical"]["options"]["significanceLevel"] != .05
             or type(reverse) is not bool or type(pooled) is not bool):
         raise ValueError("Unsupported legacy comparison correction.")
+    alpha = comparison["statistical"]["options"]["significanceLevel"]
+    if type(alpha) not in (int, float) or not 0 < alpha < 1:
+        raise ValueError("The saved comparison significance level is invalid.")
+    level = (1 - alpha) * 100
+    if not 0 < level < 100:
+        raise ValueError("The saved comparison confidence cannot be represented.")
     between = _factor_indices(post["betweenFactorList"], factors)
     within = _factor_indices(post["withinFactorList"], factors)
     if not between or set(between).intersection(within):
@@ -152,6 +158,8 @@ def _anova_post_tests(frame, post, response, factors):
         "Families": "Pooled" if pooled else "Separate", "Correction": correction,
         "Reverse comparisons": reverse,
     }
+    if level != DEFAULT_COMPARISON_CONFIDENCE:
+        options[COMPARISON_CONFIDENCE] = level
     if correction == "Tukey":
         if within and pooled:
             raise ValueError("Tukey requires a separate family for each stratum.")

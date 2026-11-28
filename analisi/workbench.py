@@ -28,9 +28,10 @@ from . import anova_marginal_means as marginal_means
 from . import anova_planned_contrasts as planned_contrasts
 from .anova_covariates import COVARIATES, PANEL as COVARIATE_PANEL, REFERENCES as COVARIATE_REFERENCES
 from .anova_covariates import check_request as check_anova_covariates
-from .anova_terms import (CHOICES as TERM_CHOICES, MODEL_TERMS, SHEET as MODEL_TERMS_SHEET, TERM_LIST, TERM_SELECTION,
+from .anova_terms import (CHOICES as TERM_CHOICES, COMPARISON_CONFIDENCE, DEFAULT_COMPARISON_CONFIDENCE,
+                          MODEL_TERMS, SHEET as MODEL_TERMS_SHEET, TERM_LIST, TERM_SELECTION,
                           active_factors as anova_active_factors, check_comparison_controls as check_anova_comparisons,
-                          selection as anova_term_selection, terms_table as anova_terms_table)
+                          comparison_confidence, selection as anova_term_selection, terms_table as anova_terms_table)
 from .additional import EXTRA_METHODS, extra_analysis
 from .passing_bablok import METHOD as PASSING_BABLOK
 from .category_graphs import (COLUMN_GRAPH, COLUMN_STYLES, GROUPED_GRAPH, GROUPED_OPTIONS, OPTIONS as CATEGORY_OPTIONS,
@@ -357,6 +358,7 @@ METHODS = {
                          "Within factors (simple effects)": OPTIONAL_MULTIPLE, "Control level(s), separated by |": TEXT,
                          "Families": ("Separate", "Pooled"), "Reverse comparisons": False,
                          "Correction": ("Holm", "Holm–Šídák", "Šídák", "Bonferroni", "Tukey", "Dunnett", "None"),
+                         COMPARISON_CONFIDENCE: DEFAULT_COMPARISON_CONFIDENCE,
                          ANOVA_EFFECTS: False, ANOVA_ALPHA: 0.05, **ANOVA_DIAG_OPTIONS,
                          # Planned contrasts (0.96): read only when the contrast list is not empty.
                          planned_contrasts.FACTORS: planned_contrasts.FACTOR_LIST,
@@ -575,6 +577,7 @@ def _anova(frame, o, cancel=None):
     kind = anova_sums_of_squares(o)
     order = o.get("Interaction order", 1) if terms is not None else o["Interaction order"]
     alpha = check_anova_options(o)
+    confidence = comparison_confidence(o)
     # Field errors name the diagnostic control. The full fit still happens once, on this call.
     validate_anova_diagnostics(o)
     if terms is not None:
@@ -614,7 +617,8 @@ def _anova(frame, o, cancel=None):
             control = tuple(item.strip() for item in control.split("|"))
         tables["Multiple comparisons"] = anova_comparisons(
             frame, y, factors, order, compare, within=within,
-            method=correction, family=o.get("Families", "Separate").lower(), control=control or None,
+            method=correction, family=o.get("Families", "Separate").lower(), confidence=confidence,
+            control=control or None,
             reverse=o.get("Reverse comparisons", False), terms=terms, covariates=covariate_names,
             references=covariate_references, cancel=cancel)
     elif within or control:

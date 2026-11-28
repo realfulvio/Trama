@@ -399,6 +399,25 @@ class LegacyProjectRecipeTests(unittest.TestCase):
         self.assertEqual(table["Family"].value_counts().to_dict(), {"Batch=Day": 3, "Batch=Night": 3})
         self.assertAlmostEqual(table.at["Batch=Day | A − C", "Difference"], -5.)
         self.assertLess(table.at["Batch=Day | A − C", "Adjusted p"], .01)
+        from analisi.anova_terms import COMPARISON_CONFIDENCE
+        from scipy.stats import studentized_range
+
+        statistics = comparisons["allVsAll"]["multipleComparisons"]["statistical"]["options"]
+        statistics["significanceLevel"] = .01
+        _, method, options = restore_recipe(*args)
+        self.assertEqual(options[COMPARISON_CONFIDENCE], 99.)
+        wide = analyse(method, frame, options).tables["Multiple comparisons"]
+        np.testing.assert_array_equal(wide["Adjusted p"], table["Adjusted p"])
+        contrast = wide.loc["Batch=Day | A − C"]
+        critical = studentized_range.ppf(.99, 3, contrast["df"]) / np.sqrt(2)
+        self.assertAlmostEqual(contrast["CI high"], contrast["Difference"] + critical * contrast["SE"])
+        self.assertGreater(contrast["CI high"], table.at["Batch=Day | A − C", "CI high"])
+        for invalid in (True, 0., 1., float("nan"), "0.05"):
+            with self.subTest(invalid_alpha=invalid):
+                statistics["significanceLevel"] = invalid
+                self.assertIsNone(restore_recipe(*args))
+        statistics["significanceLevel"] = .01
+
         comparisons["options"]["swapDirection"] = True
         _, method, options = restore_recipe(*args)
         reversed_table = analyse(method, frame, options).tables["Multiple comparisons"]

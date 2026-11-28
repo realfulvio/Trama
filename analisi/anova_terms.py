@@ -49,6 +49,9 @@ COMPARE_FIELD = "Compare marginal means by"
 CELLS_FIELD = "Cell comparison factors"
 WITHIN_FIELD = "Within factors (simple effects)"
 CONTROL_FIELD = "Control level(s), separated by |"
+COMPARISON_CONFIDENCE = "Comparison confidence (%)"
+DEFAULT_COMPARISON_CONFIDENCE = 95.0
+COMPARISONS_WITHOUT_INTERVALS = ("Holm", "Holm–Šídák")
 MAX_FACTORS, MAX_ORDER = 8, 3
 EFFECT_KINDS = {1: "Main effect", 2: "Two-way interaction", 3: "Three-way interaction"}
 _BUDGET = 4_000_000
@@ -71,11 +74,13 @@ ERRORS = {
     "variance": "The fitted model has no measurable residual variance.",
     "absent": "{factor} is not in the model terms, so it cannot be used here.",
     "absent_many": "{factor} are not in the model terms, so they cannot be used here.",
+    "confidence": "Enter a confidence level strictly between 0 and 100.",
 }
 
 
 # Fields whose errors this module words. The dialog shows the translated sentence after the caption.
-ERROR_FIELDS = (TERM_SELECTION, MODEL_TERMS, FACTORS, COMPARE_FIELD, CELLS_FIELD, WITHIN_FIELD)
+ERROR_FIELDS = (TERM_SELECTION, MODEL_TERMS, FACTORS, COMPARE_FIELD, CELLS_FIELD, WITHIN_FIELD,
+                COMPARISON_CONFIDENCE)
 
 
 def format_error(error):
@@ -205,6 +210,22 @@ def check_comparison_controls(options, factors, terms):
         if absent:
             message = ERRORS["absent" if len(absent) == 1 else "absent_many"].format(factor=", ".join(absent))
             raise FieldError(name, message)
+
+
+def comparison_confidence(options):
+    """Return the confidence fraction for post-hoc intervals."""
+    default = DEFAULT_COMPARISON_CONFIDENCE / 100
+    if (not (options.get(CELLS_FIELD) or options.get(COMPARE_FIELD))
+            or options.get("Correction", "Holm") in COMPARISONS_WITHOUT_INTERVALS):
+        return default
+    level = options.get(COMPARISON_CONFIDENCE, DEFAULT_COMPARISON_CONFIDENCE)
+    if (isinstance(level, (bool, np.bool_)) or not isinstance(level, (int, float, np.integer, np.floating))
+            or not 0 < level < 100):
+        raise FieldError(COMPARISON_CONFIDENCE, ERRORS["confidence"])
+    confidence = float(level) / 100
+    if not 0 < confidence < 1:
+        raise FieldError(COMPARISON_CONFIDENCE, ERRORS["confidence"])
+    return confidence
 
 
 class TermDesign:

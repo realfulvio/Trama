@@ -386,6 +386,7 @@ Show graph|Mostra grafico
 Factors|Fattori
 Interaction order|Ordine delle interazioni
 Compare marginal means by|Confronta medie marginali per
+Comparison confidence (%)|Confidenza dei confronti (%)
 Cell comparison factors|Fattori dei confronti tra celle
 Within factors (simple effects)|Entro i fattori (effetti semplici)
 Families|Famiglie
