@@ -60,6 +60,53 @@ class SavedHierarchyTests(unittest.TestCase):
         self.addCleanup(fresh.close)
         self.assertEqual(fresh.controls["Scale columns"][1].currentData(), "Standardize")
 
+    def test_new_dialog_groups_controls_and_uses_axis_specific_complete_observations(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QCheckBox
+        from analisi.hierarchical_workbench import SCALE_AVAILABLE
+        from analisi.i18n import active_language, set_language
+        from analisi.workbench import analyse
+        from trama_qt.analysis_dialog import AnalysisDialog
+        self.addCleanup(set_language, active_language())
+        set_language("en")
+        self.frame.loc[1, "Length"] = np.nan
+        fresh = AnalysisDialog(None, self.frame, only="Hierarchical clustering")
+        self.addCleanup(fresh.close)
+        self.assertEqual([fresh.tabs.tabText(i) for i in range(fresh.tabs.count())],
+                         ["Data", "Options", "Output", "Graphs"])
+        for field, page in (("Direction", 0), ("Observation labels", 0), ("Scale rows", 1),
+                            ("Row cut", 1), ("Distance matrix", 2), ("Graph output", 3)):
+            self.assertIs(fresh.rows[field][2].parentWidget(), fresh.tabs.widget(page).widget())
+        self.assertEqual(fresh.controls["Observation labels"][1].currentText(), "Worksheet row numbers")
+        columns = fresh.controls["Variables"][1]
+        self.assertEqual([columns.item(i).text() for i in range(columns.count())], ["Length", "Depth", "Width"])
+        master = fresh.findChild(QCheckBox, "hierarchyAllVariables")
+        self.assertEqual(master.checkState(), Qt.CheckState.Checked)
+        master.click()
+        self.assertFalse(any(columns.item(i).checkState() == Qt.CheckState.Checked for i in range(columns.count())))
+        columns.item(1).setCheckState(Qt.CheckState.Checked)
+        self.assertEqual(master.checkState(), Qt.CheckState.PartiallyChecked)
+        master.click()
+        self.assertEqual(master.checkState(), Qt.CheckState.Checked)
+        direction = fresh.controls["Direction"][1]
+        direction.setCurrentIndex(direction.findData("Rows and columns"))
+        fresh.controls["Distance matrix"][1].setChecked(True)
+        fresh.accept()
+        method, options = fresh.result
+        self.assertEqual((options["Linkage"], options["Row cut"], options["Column cut"]),
+                         ("complete", "No cut", "No cut"))
+        self.assertTrue(options[SCALE_AVAILABLE])
+        tables = analyse(method, self.frame, options).tables
+        self.assertEqual(tables["Row Distance matrix"].index.tolist(), ["#1", "#3", "#4", "#5"])
+        self.assertEqual(tables["Column Distance matrix"].index.tolist(), ["Depth", "Width"])
+        previous = self.edit({"Variables": ["Length", "Depth", "Width"], "Direction": "Rows and columns",
+                              "Distance matrix": True})
+        previous.accept()
+        old_method, old_options = previous.result
+        self.assertNotIn(SCALE_AVAILABLE, old_options)
+        old = analyse(old_method, self.frame, old_options)
+        self.assertEqual(old.tables["Column Distance matrix"].index.tolist(), ["Length", "Depth", "Width"])
+
     def test_imported_linear_ward_reopens_and_keeps_manhattan(self):
         from analisi.workbench import analyse
         saved = {"Variables": ["Depth", "Length"], "Scale columns": "None", "Direction": "Rows",

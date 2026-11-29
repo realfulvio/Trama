@@ -237,6 +237,15 @@ Dendrogram of columns|Dendrogramma delle colonne
 Merge distance|Distanza di fusione
 The combined heat map requires a complete column.|La mappa di calore combinata richiede una colonna completa.
 The combined heat map requires a complete row.|La mappa di calore combinata richiede una riga completa.
+Choose data with at least one complete row.|Scegli dati con almeno una riga completa.
+Choose data with at least one complete column.|Scegli dati con almeno una colonna completa.
+Cannot standardize a constant row.|Impossibile standardizzare una riga costante.
+Cannot standardize a constant column.|Impossibile standardizzare una colonna costante.
+Cannot calculate a finite, positive row standard deviation.|Impossibile calcolare una deviazione standard finita e positiva per la riga.
+Cannot calculate a finite, positive column standard deviation.|Impossibile calcolare una deviazione standard finita e positiva per la colonna.
+Clustering direction|Direzione del clustering
+All variables|Tutte le variabili
+Worksheet row numbers|Numeri di riga del foglio
 Choose data with at least one complete row or column.|Scegli dati con almeno una riga o una colonna completa.
 Row distance heat map|Mappa delle distanze fra righe
 Column distance heat map|Mappa delle distanze fra colonne

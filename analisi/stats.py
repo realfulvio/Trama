@@ -1317,9 +1317,17 @@ def _scale_cluster_axis(values, mode, axis, *, keep_missing=False):
     if mode not in {"center", "standardize"}:
         raise ValueError("Select none, center, or standardize for clustering scales.")
     dimension = "column" if axis == 0 else "row"
+    keep_missing = keep_missing and np.isnan(values).any()
+    samples = values
     if keep_missing:
-        first = np.nanmin(values, axis=axis, keepdims=True)
-        constant = first == np.nanmax(values, axis=axis, keepdims=True)
+        empty = np.isnan(values).all(axis=axis, keepdims=True)
+        if empty.any():
+            if mode == "standardize":
+                raise ValueError(f"Cannot calculate a finite, positive {dimension} standard deviation.")
+            # An entirely missing slice stays blank when centered.
+            samples = np.where(empty, 0., values)
+        first = np.nanmin(samples, axis=axis, keepdims=True)
+        constant = first == np.nanmax(samples, axis=axis, keepdims=True)
         mean, deviation = np.nanmean, np.nanstd
     else:
         first = values.take([0], axis=axis)
@@ -1329,7 +1337,7 @@ def _scale_cluster_axis(values, mode, axis, *, keep_missing=False):
         raise ValueError(f"Cannot standardize a constant {dimension}.")
     with np.errstate(over="ignore", invalid="ignore"):
         # Subtract the original value on constant slices to center them exactly.
-        center = np.where(constant, first, mean(values, axis=axis, keepdims=True))
+        center = np.where(constant, first, mean(samples, axis=axis, keepdims=True))
         centered = values - center
         if mode == "standardize":
             sd = deviation(values, axis=axis, ddof=1, keepdims=True)
@@ -1342,15 +1350,25 @@ def _scale_cluster_axis(values, mode, axis, *, keep_missing=False):
     return centered
 
 
+def prepare_hierarchy_input(frame, columns, column_scale, row_scale):
+    """Scale all available cells in worksheet order, before selecting either clustering axis."""
+    data = _validated_columns(frame, columns)
+    values = data.to_numpy(dtype=float)
+    if values.size:
+        values = _scale_cluster_axis(values, column_scale, axis=0, keep_missing=True)
+        values = _scale_cluster_axis(values, row_scale, axis=1, keep_missing=True)
+    return data, pd.DataFrame(values, index=data.index, columns=data.columns)
+
+
 def hierarchical(frame, columns, count, standardize=False, linkage="average", metric="euclidean",
                  *, column_scale=None, row_scale="none", axis="rows", cut_height=None,
                  height_cut_rule=SUBTREE_CUT, scale_available=False, complete_columns=False,
-                 allow_singleton=False, cancel=None):
+                 allow_singleton=False, prepared=None, cancel=None):
     """Cluster a complete numeric block after scaling columns, then rows.
 
     Scaled data retain the original orientation. Raw data and distances use
     the clustering axis as observations. The default height cut excludes equal merges.
-    With scale_available, incomplete rows can contribute to column scaling.
+    With scale_available, all available cells contribute to scaling in both directions.
     A complete-column fit retains all rows and skips incomplete columns.
     When it requests available scaling, the report also retains the skipped columns.
     """
@@ -1370,7 +1388,11 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
         if not np.isfinite(cut_height) or cut_height < 0:
             raise ValueError("Cut height must be finite and non-negative.")
 
-    original = _validated_columns(frame, columns)
+    if column_scale is None:
+        column_scale = "standardize" if standardize else "none"
+    if prepared is None and scale_available:
+        prepared = prepare_hierarchy_input(frame, columns, column_scale, row_scale)
+    original = prepared[0] if prepared is not None else _validated_columns(frame, columns)
     selected = original
     complete_columns = complete_columns and axis == "columns"
     if complete_columns:
@@ -1389,26 +1411,15 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
                               or not 1 <= count <= size):
         raise ValueError("Number of clusters must be an integer between 1 and the number of observations.")
 
-    if column_scale is None:
-        column_scale = "standardize" if standardize else "none"
-    scaled_report = None
-    if scale_available and column_scale != "none" and not keep.all():
-        columns_scaled = _scale_cluster_axis(selected.to_numpy(dtype=float), column_scale, axis=0,
-                                             keep_missing=True)
-        values = columns_scaled[keep]
-        if row_scale == "none":
-            scaled_report = pd.DataFrame(columns_scaled, index=selected.index, columns=selected.columns)
-    else:
+    if prepared is None:
         values = _scale_cluster_axis(data.to_numpy(dtype=float), column_scale, axis=0)
-    if complete_columns and scale_available and row_scale == "none":
-        usable = original.notna().any(axis=0)
-        if column_scale == "standardize":
-            usable = original.min().lt(original.max())
-        scaled_report = pd.DataFrame(np.nan, index=original.index, columns=original.columns)
-        scaled_report.loc[:, usable] = _scale_cluster_axis(original.loc[:, usable].to_numpy(dtype=float),
-                                                          column_scale, axis=0, keep_missing=True)
-    values = _scale_cluster_axis(values, row_scale, axis=1)
-    scaled = pd.DataFrame(values, index=data.index, columns=data.columns)
+        values = _scale_cluster_axis(values, row_scale, axis=1)
+        scaled = pd.DataFrame(values, index=data.index, columns=data.columns)
+        scaled_report = None
+    else:
+        scaled_report = prepared[1]
+        scaled = scaled_report.loc[keep, data.columns]
+        values = scaled.to_numpy(dtype=float)
     vectors = values if axis == "rows" else values.T
     if size > 1:
         if metric == "correlation" and np.any(np.all(vectors == vectors[:, :1], axis=1)):

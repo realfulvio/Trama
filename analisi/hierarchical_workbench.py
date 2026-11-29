@@ -23,7 +23,7 @@ from .leaf_order import (CHOICES as LEAF_ORDER_CHOICES, FIELD as LEAF_ORDERING, 
                          check_size, order_leaves)
 from .monte_carlo import MonteCarloCancelled
 from .reporting import Result
-from .stats import hierarchical
+from .stats import hierarchical, prepare_hierarchy_input
 
 
 DIRECTIONS = {"Rows": ("Row",), "Columns": ("Column",), "Rows and columns": ("Row", "Column")}
@@ -615,23 +615,10 @@ def _leaf_orders(fits, names, cancel):
     return layouts, tables
 
 
-def _scale_available_rows(options):
-    direction = options.get("Direction", "Rows")
-    scales = ("Standardize", "Center") if direction == "Rows and columns" else ("Standardize",)
-    return (options.get(SCALE_AVAILABLE) is True
-            and direction in ("Rows", "Rows and columns")
-            and options.get("Scale columns") in scales
-            and options.get("Scale rows", "None") == "None")
-
-
-def _complete_column_fit(options):
-    return options.get("Direction") == "Rows and columns" and _scale_available_rows(options)
-
-
 def _fit_shapes(frame, variables, options):
     present = frame.loc[:, variables].notna()
     complete_rows = int(present.all(axis=1).sum())
-    column_shape = ((int(present.all(axis=0).sum()), len(frame)) if _complete_column_fit(options)
+    column_shape = ((int(present.all(axis=0).sum()), len(frame)) if options.get(SCALE_AVAILABLE) is True
                     else (len(variables), complete_rows))
     return {"Row": (complete_rows, len(variables)), "Column": column_shape}
 
@@ -672,7 +659,7 @@ def check_hierarchical_options(frame, options):
             axis = _distance_map_axis(output, axes)
             if axis == "Column":
                 count = (_fit_shapes(frame, variables, options)["Column"][0]
-                         if _complete_column_fit(options) and variables and all(name in frame for name in variables)
+                         if options.get(SCALE_AVAILABLE) is True and variables and all(name in frame for name in variables)
                          else len(variables))
                 _check_distance_map_size(count)
             elif len(frame) > MAX_MATRIX_OBSERVATIONS and variables and all(name in frame for name in variables):
@@ -703,29 +690,31 @@ def hierarchical_result(frame, options, *, cancel=None):
     metric = options.get("Distance", "euclidean")
     method = options.get("Linkage", "average")
     columns, rows = options.get("Scale columns", "None"), options.get("Scale rows", "None")
-    scale_available = _scale_available_rows(options)
-    complete_columns = _complete_column_fit(options)
+    scale_available = options.get(SCALE_AVAILABLE) is True
     gap_options = {key: options.get(key, default) for key, default in GAP_OPTIONS.items()}
     gap_settings = check_gap_settings(gap_options) if uses_hierarchy_gap("Hierarchical clustering", options) else None
     fits, heights, tables = {}, {}, {}
     fit_axes = axes
-    if complete_columns:
+    prepared = None
+    if scale_available:
         shapes = _fit_shapes(frame, variables, options)
         fit_axes = tuple(axis for axis in axes if shapes[axis][0])
         if not fit_axes:
+            if len(axes) == 1:
+                raise FieldError("Variables", f"Choose data with at least one complete {axes[0].lower()}.")
             raise FieldError("Variables", "Choose data with at least one complete row or column.")
+        prepared = prepare_hierarchy_input(frame, variables, columns.lower(), rows.lower())
     no_complete_rows = "Row" in axes and "Row" not in fit_axes
     no_complete_columns = "Column" in axes and "Column" not in fit_axes
     _check_clustered_data_cut(options, fit_axes)
     for axis in fit_axes:
         check_cancel(cancel)
         count, height = _cut(options, axis)
-        available = scale_available and (axis == "Row" or (no_complete_rows and options.get("Scaled data", False)))
         fits[axis] = hierarchical(frame, variables, count, linkage=method,
                                   metric=metric,
                                   column_scale=columns.lower(), row_scale=rows.lower(),
-                                  scale_available=available, complete_columns=complete_columns,
-                                  allow_singleton=complete_columns, axis=axis.lower() + "s", cut_height=height,
+                                  prepared=prepared, complete_columns=scale_available,
+                                  allow_singleton=scale_available, axis=axis.lower() + "s", cut_height=height,
                                   height_cut_rule=options.get(HEIGHT_CUT_RULE, SUBTREE_CUT), cancel=cancel)
         heights[axis] = height
         if ordering == OPTIMAL:
@@ -736,7 +725,7 @@ def hierarchical_result(frame, options, *, cancel=None):
         scaled = scaled.iloc[:0, :]
     elif no_complete_columns:
         scaled = scaled.iloc[:, :0]
-    elif complete_columns and len(fits["Column"].scaled.columns) != len(scaled.columns):
+    elif "Column" in fits and len(fits["Column"].scaled.columns) != len(scaled.columns):
         scaled = scaled.loc[:, fits["Column"].scaled.columns]
     row_names = [] if no_complete_rows else _row_names(frame, scale, list(scale.scaled.columns), options)
     column_names = list(map(str, scaled.columns))
@@ -751,11 +740,14 @@ def hierarchical_result(frame, options, *, cancel=None):
         if gap_options[GAP_REFERENCE] != COMPONENT_REFERENCE:
             continue
         unscaled = fit.data if key == "Row" else fit.data.T
-        use_available = key == "Row" and (scale_available or (columns == "Center" and rows == "None"))
-        projection_data = (frame.loc[:, variables].to_numpy(dtype=float, na_value=np.nan)
-                           if use_available and len(unscaled) < len(frame) else unscaled.to_numpy(dtype=float))
+        if prepared is not None:
+            projection_data = prepared[0].to_numpy(dtype=float)
+        elif key == "Row" and columns == "Center" and rows == "None" and len(unscaled) < len(frame):
+            projection_data = frame.loc[:, variables].to_numpy(dtype=float, na_value=np.nan)
+        else:
+            projection_data = unscaled.to_numpy(dtype=float)
         gap_points[key] = component_reference_points(projection_data, values, columns, rows, key,
-                                                     scale_available=scale_available and key == "Row")
+                                                     scale_available=scale_available)
     if distance_axis is not None:
         _distance_map_axis(graph_output, fits)
         _check_distance_map_size(len(names[distance_axis]))

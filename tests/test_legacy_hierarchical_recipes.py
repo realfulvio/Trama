@@ -748,6 +748,49 @@ class HierarchicalRecipeTests(unittest.TestCase):
         a, b = (plot.figure.axes[0].images[0].get_array() for plot in (primary, linked))
         np.testing.assert_array_equal(a, b)
 
+    def test_scaling_precedes_filtering_in_each_clustering_direction(self):
+        from scipy.spatial.distance import pdist, squareform
+        for direction in ("ROWS", "COLUMNS", "ROWS_COLUMNS"):
+            for column_scale, row_scale in (("NONE", "NONE"), ("CENTER", "NONE"), ("NONE", "STANDARDIZE"),
+                                            ("STANDARDIZE", "CENTER"), ("CENTER", "STANDARDIZE")):
+                with self.subTest(direction=direction, column_scale=column_scale, row_scale=row_scale):
+                    args = fixture()
+                    content = args[1]["content"]
+                    content["data"]["inputType"] = direction
+                    content["calc"].update(columnTransform=column_scale, rowTransform=row_scale)
+                    content["defineClusters"]["columns"]["method"] = "NONE"
+                    content["report"]["outputFullMatrix"] = True
+                    frame, method, options = self.converted(args)
+                    frame.loc[1, ["A", "B"]] = [np.nan, 30.]
+                    scaled = frame[options["Variables"]]
+                    if column_scale != "NONE":
+                        centered = scaled - scaled.mean()
+                        scaled = centered / scaled.std() if column_scale == "STANDARDIZE" else centered
+                    if row_scale != "NONE":
+                        centered = scaled.sub(scaled.mean(axis=1), axis=0)
+                        scaled = centered.div(scaled.std(axis=1), axis=0) if row_scale == "STANDARDIZE" else centered
+                    tables = analyse(method, frame, options).tables
+                    pd.testing.assert_frame_equal(tables["Scaled data"], scaled)
+                    axes = {"ROWS": ("Row",), "COLUMNS": ("Column",), "ROWS_COLUMNS": ("Row", "Column")}[direction]
+                    for axis in axes:
+                        table = tables[(axis + " " if len(axes) == 2 else "") + "Distance matrix"]
+                        points = scaled.dropna() if axis == "Row" else scaled.dropna(axis=1).T
+                        self.assertEqual(table.index.tolist(), ["a", "c", "d"] if axis == "Row" else ["B", "C"])
+                        np.testing.assert_allclose(table, squareform(pdist(points)))
+
+    def test_undefined_scaling_is_reported_even_if_the_other_axis_could_be_fitted(self):
+        for direction in ("ROWS", "COLUMNS"):
+            with self.subTest(direction=direction):
+                args = fixture()
+                content = args[1]["content"]
+                content["data"]["inputType"] = direction
+                content["defineClusters"]["columns"]["method"] = "NONE"
+                content["calc"].update(columnTransform="NONE", rowTransform="STANDARDIZE")
+                frame, method, options = self.converted(args)
+                frame.loc[1, ["A", "B", "C"]] = [np.nan, 4., np.nan]
+                with self.assertRaisesRegex(ValueError, "constant row"):
+                    analyse(method, frame, options)
+
     def test_combined_import_handles_one_complete_column(self):
         args = fixture()
         content = args[1]["content"]
@@ -847,7 +890,9 @@ class HierarchicalRecipeTests(unittest.TestCase):
         frame, method, options = self.converted(args)
         self.assertEqual(options["Variables"], ["Same", "Same (2)", "C"])
         result = analyse(method, frame, options)
-        self.assertEqual(result.tables["Scaled data"].index.tolist(), [0, 2, 3])
+        self.assertEqual(result.tables["Scaled data"].index.tolist(), [0, 1, 2, 3])
+        np.testing.assert_allclose(result.tables["Scaled data"].loc[1], [-.5, np.nan, .5], equal_nan=True)
+        self.assertEqual(result.tables["Row Distance matrix"].index.tolist(), ["a", "c", "d"])
 
     def test_unsupported_or_malformed_metadata_keeps_cached_fallback(self):
         paths = [
@@ -890,7 +935,8 @@ class HierarchicalRecipeTests(unittest.TestCase):
             self.assertFalse(original.equals(changed))
             dataset.excluded.add((1, 2))
             omitted = analyse(method, dataset.frame(mask_excluded=True), options).tables["Scaled data"]
-            self.assertEqual(omitted.index.tolist(), [0, 2, 3])
+            self.assertEqual(omitted.index.tolist(), [0, 1, 2, 3])
+            np.testing.assert_allclose(omitted.loc[1], [-.5, np.nan, .5], equal_nan=True)
             saved = Path(directory)/"restored.alab"
             projects = {name: dataset if name == "Expression" else Dataset(table) for name, table in tables.items()}
             save_project(saved, projects)

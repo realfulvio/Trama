@@ -9,7 +9,7 @@ from copy import deepcopy
 from unicodedata import combining, normalize
 
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
@@ -48,7 +48,7 @@ from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
 from analisi.hierarchical_gap import GAP_DATA, GAP_OPTIONS, GAP_PLOT
 from analisi.hierarchical_linkage import HEIGHT_CUT_RULE, LINEAR_LINKAGES
 from analisi.hierarchical_workbench import (DIRECTIONS as HIERARCHY_DIRECTIONS, DISTANCE_MAPS, HIERARCHICAL_TABS,
-                                           HIERARCHY_GRAPH, LINKED_GRAPHS as HIERARCHY_LINKED, LINKED_GRAPH_TYPES, TREE_AXIS,
+                                           HIERARCHY_GRAPH, LINKED_GRAPHS as HIERARCHY_LINKED, LINKED_GRAPH_TYPES, NUMBERED_ROWS, SCALE_AVAILABLE, TREE_AXIS,
                                            check_hierarchical_options, check_hierarchy_view, saved_hierarchical_options)
 from analisi import brunner_munzel, kmeans_options, kmeans_reports, mean_permutation, mood_median, yuen
 from analisi import mean_permutation_options as permutation_text
@@ -476,7 +476,8 @@ class AnalysisDialog(QDialog):
             page_specs += (("survival-pairs", ui("Pairwise tests")),)
         hierarchy_method = self.method == "Hierarchical clustering"
         if hierarchy_method:
-            page_specs += tuple((name, ui(name)) for name in HIERARCHICAL_TABS)
+            page_specs = (("variables", ui("Data")), ("options", qt("qt.options")),
+                          ("Output", ui("Output")), ("Graph", tr("nav.graphs")))
         kmeans_method = self.method in kmeans_options.METHODS
         if kmeans_method:
             page_specs += (("Output", ui("Output")),)
@@ -543,6 +544,12 @@ class AnalysisDialog(QDialog):
         captions = paired.CHOICE_KEYS if paired_method else tolerance.CHOICE_KEYS if tolerance_method else {}
         if hierarchy_method:
             captions = {key: f"hierarchy.linkage.{key}" for key in LINEAR_LINKAGES}
+            if not self.current or self.current[0] != self.method:
+                saved = {**saved, "Linkage": "complete", "Row cut": "No cut", "Column cut": "No cut",
+                         NUMBERED_ROWS: True, SCALE_AVAILABLE: True}
+            elif saved.get(SCALE_AVAILABLE):
+                saved.setdefault("Row cut", "No cut")
+                saved.setdefault("Column cut", "No cut")
         if weibull_method:
             labels, captions = weibull_form.LABEL_KEYS, weibull_form.CHOICE_KEYS
         if rmst_method:
@@ -609,7 +616,7 @@ class AnalysisDialog(QDialog):
         if paired_power:
             for name, form in (("Design", variables), ("Effect", options), ("Curve", pages["curve"])):
                 power_forms.update(dict.fromkeys(mcnemar_power.TABS[name], form))
-        hierarchy_forms = {field: pages[tab] for tab, names in HIERARCHICAL_TABS.items()
+        hierarchy_forms = {field: options if tab == "Clusters" else pages[tab] for tab, names in HIERARCHICAL_TABS.items()
                            for field in names} if hierarchy_method else {}
         columns = [str(name) for name in self.data.columns]
         numeric = [str(name) for name in self.data.select_dtypes(include="number").columns]
@@ -619,6 +626,9 @@ class AnalysisDialog(QDialog):
             fields = anova_grouped.PLOT_FIELDS
         else:
             fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD} else METHODS[self.method]
+        if hierarchy_method:
+            fields = {"Variables": fields["Variables"], "Direction": fields["Direction"],
+                      "Observation labels": fields["Observation labels"], **fields}
         if self.method == "t-test":
             fields = {**fields, **dict.fromkeys(TTEST_PLOTS, False)}
         elif self.method == rank_tests.MANN_WHITNEY:
@@ -666,6 +676,8 @@ class AnalysisDialog(QDialog):
                     or (variables if variable else options))
             if self.method == "Multiple regression" and label == "Replicate lack-of-fit test":
                 form = pages["lack-of-fit"]
+            if hierarchy_method and label == "Direction":
+                form = variables
             if label in hierarchy_forms:
                 form = hierarchy_forms[label]
             if label == result_display.DIGITS and hierarchy_method:
@@ -692,6 +704,8 @@ class AnalysisDialog(QDialog):
                     form = pages["profiles"]
             caption_label = ("Report scaled observations"
                              if self.method in kmeans_options.METHODS and label == kmeans_reports.SCALED else label)
+            if hierarchy_method:
+                caption_label = {"Direction": "Clustering direction", "Observation labels": "Row labels"}.get(label, label)
             caption = QLabel(tr(labels[label]) if label in labels else field_label(caption_label))
             caption.setWordWrap(True)
             caption.setMinimumWidth(150)
@@ -705,7 +719,8 @@ class AnalysisDialog(QDialog):
                                    and self.method != partial_correlation.METHOD else ())
                 defaults = saved.get(label, default_columns)
                 selected = [str(name) for name in (defaults or ())]
-                offered = list(dict.fromkeys([*selected, *columns])) if label in saved else columns
+                choices = numeric if hierarchy_method and label == "Variables" else columns
+                offered = list(dict.fromkeys([*selected, *choices])) if label in saved else choices
                 checked = set(selected)
                 for name in offered:
                     item = QListWidgetItem(name)
@@ -821,7 +836,9 @@ class AnalysisDialog(QDialog):
                     default = ""
                 else:
                     if kind == OPTIONAL:
-                        widget.addItem(qt("qt.none"), "")
+                        automatic = (ui("Worksheet row numbers") if hierarchy_method and label == "Observation labels"
+                                     and saved.get(NUMBERED_ROWS) else qt("qt.none"))
+                        widget.addItem(automatic, "")
                     for name in columns:
                         widget.addItem(name, name)
                     if kind is None and (label in CATEGORY_ROLES or
@@ -878,6 +895,7 @@ class AnalysisDialog(QDialog):
         if hierarchy_method:
             plot = self.controls["Graph output"][1]
             report_gap = self.controls[GAP_DATA][1]
+            self._configure_hierarchy_variables()
             self._configure_linked_hierarchy_graphs(saved)
 
             def sync_gap():
@@ -1196,6 +1214,8 @@ class AnalysisDialog(QDialog):
                             return
 
         search.textChanged.connect(filter_columns)
+        if self.method == "Hierarchical clustering":
+            lists[0][1].itemChanged.connect(lambda: filter_columns(search.text()) if search.text() else None)
         for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             QShortcut(QKeySequence(key), search, focus_first_match, Qt.ShortcutContext.WidgetShortcut)
 
@@ -1398,6 +1418,35 @@ class AnalysisDialog(QDialog):
         family.currentIndexChanged.connect(sync)
         weighting.currentIndexChanged.connect(sync)
         sync()
+
+    def _configure_hierarchy_variables(self):
+        _, variables, form = self.rows["Variables"]
+        master = QCheckBox(ui("All variables"))
+        master.setObjectName("hierarchyAllVariables")
+        master.setEnabled(variables.count() > 0)
+        row, _ = form.getWidgetPosition(variables)
+        form.insertRow(row, "", master)
+
+        def reflect_selection():
+            count = sum(variables.item(i).checkState() == Qt.CheckState.Checked for i in range(variables.count()))
+            if not count:
+                master.setCheckState(Qt.CheckState.Unchecked)
+            elif count == variables.count():
+                master.setCheckState(Qt.CheckState.Checked)
+            else:
+                master.setCheckState(Qt.CheckState.PartiallyChecked)
+
+        def select_all(checked):
+            state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+            with QSignalBlocker(variables):
+                for i in range(variables.count()):
+                    variables.item(i).setCheckState(state)
+            # Refresh the master checkbox and any active search once for the whole list.
+            variables.itemChanged.emit(variables.item(0))
+
+        variables.itemChanged.connect(reflect_selection)
+        master.clicked.connect(select_all)
+        reflect_selection()
 
     def _configure_linked_hierarchy_graphs(self, saved):
         panel = QWidget()
@@ -1626,6 +1675,11 @@ class AnalysisDialog(QDialog):
             if linked:
                 options[HIERARCHY_LINKED] = linked
             saved = self._saved()
+            for key in (SCALE_AVAILABLE, NUMBERED_ROWS):
+                if not self.current or self.current[0] != self.method:
+                    options[key] = True
+                elif key in saved:
+                    options[key] = saved[key]
             for key in GAP_OPTIONS:
                 if key in saved:
                     options.setdefault(key, saved[key])
