@@ -15,31 +15,44 @@ def checked_text(value):
     return value
 
 
+def normalize_note_lines(source, spans=()):
+    """Translate imported line breaks and adjust the corresponding style endpoints."""
+    text = source.replace("\r\n", "\n").replace("\r", "\n")
+    if len(text) == len(source) or not spans:
+        return text, tuple(spans)
+    removed_breaks = [match.start() for match in re.finditer(r"\r\n", source)]
+    normalized = []
+    for first, last, mask in spans:
+        start = first - bisect_left(removed_breaks, first)
+        stop = last - bisect_left(removed_breaks, last)
+        if start < stop:
+            normalized.append((start, stop, mask))
+    return text, tuple(normalized)
+
+
 def archive_note(value):
     if isinstance(value, str):
         value = {"string": value}
     if not isinstance(value, dict):
         raise ValueError("Invalid imported formatted note.")
     source = checked_text(value.get("string"))
-    text = source.replace("\r\n", "\n").replace("\r", "\n")
     formatting = value.get("formatting")
     if not isinstance(formatting, list) or len(formatting) > MAX_NOTE_STYLES:
-        return text, ()
+        return normalize_note_lines(source)
     # Runs are indexed by Unicode characters, with an inclusive end or one index
     # for a single character. Bare carriage returns are paragraph breaks.
-    removed_breaks = [match.start() for match in re.finditer(r"\r\n", source)]
     spans, stop = [], 0
     for run in formatting:
         if not isinstance(run, dict):
-            return text, ()
+            return normalize_note_lines(source)
         span, attributes = run.get("range"), run.get("attributes")
         match = _RANGE.fullmatch(span) if isinstance(span, str) else None
         if match is None or not isinstance(attributes, dict):
-            return text, ()
+            return normalize_note_lines(source)
         start, end = match.groups()
         first, last = int(start), int(end or start)
         if not stop <= first <= last < len(source):
-            return text, ()
+            return normalize_note_lines(source)
         stop = last + 1
         mask = NOTE_BOLD if attributes.get("fontWeight") == "bold" else 0
         if attributes.get("italic") is True:
@@ -47,11 +60,8 @@ def archive_note(value):
         if attributes.get("underline") is True:
             mask |= NOTE_UNDERLINE
         if mask:
-            start = first - bisect_left(removed_breaks, first)
-            end = stop - bisect_left(removed_breaks, stop)
-            if start < end:
-                spans.append((start, end, mask))
-    return text, tuple(spans)
+            spans.append((first, stop, mask))
+    return normalize_note_lines(source, spans)
 
 
 def xml_note(element):

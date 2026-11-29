@@ -38,3 +38,9 @@ Su Windows sono passati i 15 test mirati e l'intero modulo della finestra Qt (63
 I fogli Info e le note delle tabelle importano grassetto, corsivo e sottolineato anche quando uno stile riguarda un solo carattere. Gli indici si riferiscono ai caratteri Unicode. Un carattere supplementare, come 🧪, occupa una sola posizione nel progetto, anche quando Qt usa due unità per rappresentarlo. I separatori di paragrafo vengono salvati come a capo ALAB.
 
 Il caso di riferimento è una nota di tre righe salvata su Windows. La prima riga ha il grassetto e termina con 🧪, la seconda ha il corsivo e contiene accenti e µ, la terza è sottolineata. Dopo l’importazione, i tre intervalli attesi sono `[0, 7)`, `[8, 16)` e `[17, 22)`. Se gli intervalli sono fuori dal testo o si sovrappongono, il recupero conserva il testo della nota. Le impostazioni di tipografia diverse dai tre stili non rientrano in questa verifica.
+
+## Formattazione nei file binari
+
+I file binari PZF e PZT nel profilo PCFFGRA4 possono salvare lo stile in record separati dal testo. Trama importa grassetto, corsivo e sottolineatura anche in combinazione sullo stesso carattere. I ritorni a capo mantengono il proprio stile quando fanno parte di un intervallo formattato.
+
+Sette campioni PZF salvati su Windows contengono lo stesso testo con lettere accentate, µ e tre righe. Coprono testo semplice, ciascuno dei tre stili, stili combinati, formattazione uniforme e un intervallo tra due righe. I record con conteggi incompatibili, intervalli fuori testo o stili duplicati lasciano disponibile il testo semplice. Il controllo non riguarda font, dimensioni o colori.

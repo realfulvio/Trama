@@ -1,10 +1,15 @@
 """Read verified Info records from legacy PCFFGRA4 projects."""
 
-from struct import unpack_from
+from itertools import pairwise
+from struct import Struct, unpack_from
 
 from .i18n import tr
-from .info import InfoSheet, MAX_INFO_FIELDS, MAX_INFO_NAME, MAX_INFO_SHEETS, MAX_INFO_VALUE
+from .info import (InfoSheet, MAX_INFO_FIELDS, MAX_INFO_NAME, MAX_INFO_SHEETS, MAX_INFO_VALUE,
+                   MAX_NOTE_STYLES, NOTE_STYLE_MASK)
 from .legacy_binary import _records
+from .legacy_notes import normalize_note_lines
+
+_STYLE_ENTRY = Struct("<HI")
 
 
 def _text(payload, limit, encoding):
@@ -16,27 +21,59 @@ def _text(payload, limit, encoding):
     return raw[:-1].decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _notes(records, encoding):
+def _style_runs(payload, count, text_size):
+    if not 1 <= count <= min(MAX_NOTE_STYLES, text_size) or len(payload) < 2:
+        return ()
+    if unpack_from("<H", payload)[0] != count:
+        return ()
+    runs, offset, mask = [], 2, 0
+    for index in range(count):
+        if offset + _STYLE_ENTRY.size > len(payload):
+            return ()
+        fields, start = _STYLE_ENTRY.unpack_from(payload, offset)
+        offset += _STYLE_ENTRY.size
+        end = offset + fields * _STYLE_ENTRY.size
+        if end > len(payload) or start >= text_size or (index == 0 and start != 0):
+            return ()
+        if runs and start <= runs[-1][0]:
+            return ()
+        # Attributes carry forward until a run overrides them. Attribute 2
+        # contains emphasis bits, including an explicit zero to clear them.
+        styles = [value for kind, value in _STYLE_ENTRY.iter_unpack(payload[offset:end]) if kind == 2]
+        if len(styles) > 1:
+            return ()
+        if styles:
+            mask = styles[0] & NOTE_STYLE_MASK
+        runs.append((start, mask))
+        offset = end
+    if offset != len(payload):
+        return ()
+    runs.append((text_size, 0))
+    return tuple((start, end, mode) for (start, mode), (end, _) in pairwise(runs) if mode)
+
+
+def _notes(records, formats, encoding):
     if not records:
-        return ""
+        return "", ()
     if (len(records) > 2 or records[0][0] != 0x802B or len(records[0][1]) != 18
             or bytes(records[0][1][:2]) != b"\xff\xff"):
         raise ValueError("Invalid legacy Info notes header.")
     # The unnumbered Info text object stores a byte count at offset 6.
-    # The 0x2C child is text without a NUL terminator. Style and font
-    # records are separate from the editable text.
-    size, = unpack_from("<H", records[0][1], 6)
+    # The 0x2C child is text without a NUL terminator. The style count is
+    # stored in the same header and checked against the separate 0x2D child.
+    count, _, size = unpack_from("<3H", records[0][1], 2)
     if len(records) == 1 and not size:
-        return ""
+        return "", ()
     if len(records) != 2 or records[1][0] != 0x2C or len(records[1][1]) != size:
         raise ValueError("Invalid legacy Info notes length.")
     value = bytes(records[1][1]).decode(encoding)
     if any(not char.isprintable() and char not in "\r\n\t\u00a0\u00ad" for char in value):
         raise ValueError("Unsupported characters in legacy Info notes.")
-    return value.replace("\r\n", "\n").replace("\r", "\n")
+    spans = _style_runs(formats[0], count, len(value)) if len(formats) == 1 else ()
+    return normalize_note_lines(value, spans)
 
 
-def _sheet(records, title, encoding, notes):
+def _sheet(records, title, encoding, notes, styles):
     headers = [payload for tag, payload in records if tag == 0x6D]
     if len(headers) != 1 or len(headers[0]) != 20:
         raise ValueError("Invalid legacy Info header.")
@@ -48,11 +85,11 @@ def _sheet(records, title, encoding, notes):
                  for (_, name), (_, value) in zip(fields[::2], fields[1::2], strict=True))
     # The first header integer references an internal constants table. It is
     # not the optional link to a user worksheet.
-    return InfoSheet(title, rows, notes)
+    return InfoSheet(title, rows, notes, note_styles=styles)
 
 
 def read_binary_info(data, target, skipped):
-    order, groups, note_records, current = (), {}, {}, None
+    order, groups, note_records, note_formats, current = (), {}, {}, {}, None
     for tag, parents, payload in _records(data):
         if parents == (1,) and tag == 0x8002:
             # The final 500-slot index orders the Info section.
@@ -68,6 +105,7 @@ def read_binary_info(data, target, skipped):
             encoding = f"cp{codepage}" if codepage in (1251, 1252) else "ascii"
             groups = dict.fromkeys(order)
             note_records = {uid: [] for uid in order}
+            note_formats = {uid: [] for uid in order}
         elif parents == (1,) and tag == 0x8038:
             current = None
             if len(payload) == 2:
@@ -85,6 +123,10 @@ def read_binary_info(data, target, skipped):
             notes = note_records[uid]
             if len(notes) < 3:
                 notes.append((tag, payload))
+        elif isinstance(current, list) and parents == (1, 56, 43) and tag == 0x2D:
+            formats = note_formats[uid]
+            if len(formats) < 2:
+                formats.append(payload)
     for uid in order:
         title = f"Info sheet {uid + 1}"
         try:
@@ -96,10 +138,10 @@ def read_binary_info(data, target, skipped):
                 raise ValueError("Invalid legacy Info sheet title.")
             title = _text(names[0], MAX_INFO_NAME, encoding) or title
             try:
-                notes = _notes(note_records[uid], encoding)
+                notes, styles = _notes(note_records[uid], note_formats[uid], encoding)
             except ValueError:
                 skipped.append(tr("import.skipped_info_note", name=title))
-                notes = ""
-            target.append(_sheet(records, title, encoding, notes))
+                notes, styles = "", ()
+            target.append(_sheet(records, title, encoding, notes, styles))
         except ValueError:
             skipped.append(title)

@@ -288,3 +288,42 @@ class InfoSheetTests(unittest.TestCase):
                 for sheet in result[1:]:
                     self.assertEqual(sheet.notes, "")
                     self.assertEqual(sheet.fields, (("Project", "Assay"),))
+
+    def test_binary_info_note_recovers_emphasis_and_keeps_malformed_styles_as_text(self):
+        from analisi.info import NOTE_ITALIC, NOTE_UNDERLINE
+
+        # The style records start at positions 0, 3 and 4 in the stored note.
+        payload = b"A\xe9\r\n\xb5"
+        header = struct.pack("<5H8x", 0xFFFF, 3, 1, len(payload), 0xC000)
+        attrs = struct.Struct("<HI")
+        styles = (struct.pack("<H", 3) + attrs.pack(2, 0) + attrs.pack(1, 12)
+                  + attrs.pack(2, NOTE_BOLD) + attrs.pack(1, 3) + attrs.pack(2, 0)
+                  + attrs.pack(1, 4) + attrs.pack(2, NOTE_ITALIC | NOTE_UNDERLINE))
+        misplaced = bytearray(styles)
+        struct.pack_into("<I", misplaced, 22, len(payload))
+        for records, expected in (
+            ((styles,), ((0, 2, NOTE_BOLD), (3, 4, NOTE_ITALIC | NOTE_UNDERLINE))),
+            ((styles[:-1],), ()),
+            ((bytes(misplaced),), ()),
+            ((styles, styles), ()),
+        ):
+            with self.subTest(expected=expected, records=records), TemporaryDirectory() as directory:
+                note = group(0x2B, header, record(0x2C, payload), *(record(0x2D, data) for data in records))
+                sheet = group(0x38, struct.pack("<H", 0), record(9, b"Study\0"), note,
+                              record(0x6D, struct.pack("<ii12x", -1, 0)))
+                content = bytearray(document([], sheet))
+                start = 8 + len(record(0x8001, bytes(12))) + struct.calcsize("<HI")
+                struct.pack_into("<I", content, start + 56, 1)
+                struct.pack_into("<i", content, start + 8060, 0)
+                source = Path(directory) / "notes.pzf"
+                source.write_bytes(content)
+                result, warnings = [], []
+                self.assertEqual(load_tables(source, info_sheets=result, import_warnings=warnings), {})
+                self.assertEqual(warnings, [])
+                imported, = result
+                self.assertEqual(imported.notes, "Aé\nµ")
+                self.assertEqual(imported.note_styles, expected)
+                saved = Path(directory) / "notes.alab"
+                save_project(saved, {}, info_sheets=result)
+                _, _, reopened = load_workspace(saved, include_info=True)
+                self.assertEqual(reopened, result)
