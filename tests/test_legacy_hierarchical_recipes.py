@@ -768,6 +768,28 @@ class HierarchicalRecipeTests(unittest.TestCase):
                         {"Graph output": "Column distance heat map"})
         np.testing.assert_array_equal(graph.figure.axes[0].images[0].get_array(), [[0.]])
 
+    def test_combined_import_keeps_row_gap_when_all_columns_are_incomplete(self):
+        for transform in ("CENTER", "STANDARDIZE"):
+            with self.subTest(transform=transform):
+                args = fixture()
+                content = args[1]["content"]
+                content["data"]["variables"] = [var("A"), var("B")]
+                content["calc"].update(columnTransform=transform, rowTransform="NONE")
+                content["graph"]["plots"].append("GAP_PLOT")
+                frame, method, options = self.converted(args)
+                frame.loc[1, "A"] = np.nan
+                frame.loc[2, "B"] = np.nan
+
+                result = analyse(method, frame, options)
+                self.assertEqual(len(result.tables["Row Merges"]), 1)
+                self.assertEqual(len(result.tables["Row Gap data"]), 1)
+                self.assertNotIn("Column Gap data", result.tables)
+                self.assertIn("The combined heat map requires a complete column.",
+                              [text.get_text() for text in result.figure.texts])
+                linked = analyse("Hierarchy graph", result_frame(result, "Row Merges"),
+                                 {"Graph output": "Gap plot"})
+                self.assertEqual(len(linked.figure.axes), 1)
+
     def test_imported_row_number_labels_skip_incomplete_rows_without_renumbering(self):
         args = fixture()
         args[1]["content"]["data"]["label"] = {"type": "ROW_NUMBERS", "variable": None}

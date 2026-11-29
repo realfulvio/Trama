@@ -235,6 +235,7 @@ Hierarchical clustering · Heat map|Raggruppamento gerarchico · Mappa di calore
 Dendrogram of rows|Dendrogramma delle righe
 Dendrogram of columns|Dendrogramma delle colonne
 Merge distance|Distanza di fusione
+The combined heat map requires a complete column.|La mappa di calore combinata richiede una colonna completa.
 Row distance heat map|Mappa delle distanze fra righe
 Column distance heat map|Mappa delle distanze fra colonne
 Grouped graph|Grafico raggruppato

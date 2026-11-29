@@ -329,6 +329,10 @@ def _dendrograms(fits, names, heights, options):
 def _heat_map(fits, heights, options, values, row_names, column_names, *,
               title="Hierarchical clustering · Heat map", color_label="Value"):
     fig = Figure(figsize=(8.4, 6.4), layout="constrained")
+    if not values.shape[1]:
+        fig.suptitle(ui(title), fontweight="bold")
+        fig.text(.5, .5, ui("The combined heat map requires a complete column."), ha="center", va="center")
+        return fig
     grid = fig.add_gridspec(2, 3, height_ratios=(1.25 if "Column" in fits else .02, 5),
                            width_ratios=(1.35 if "Row" in fits else .02, 5, .22))
     ax = fig.add_subplot(grid[1, 1])
@@ -606,9 +610,11 @@ def _leaf_orders(fits, names, cancel):
 
 
 def _scale_available_rows(options):
+    direction = options.get("Direction", "Rows")
+    scales = ("Standardize", "Center") if direction == "Rows and columns" else ("Standardize",)
     return (options.get(SCALE_AVAILABLE) is True
-            and options.get("Direction", "Rows") in ("Rows", "Rows and columns")
-            and options.get("Scale columns") == "Standardize"
+            and direction in ("Rows", "Rows and columns")
+            and options.get("Scale columns") in scales
             and options.get("Scale rows", "None") == "None")
 
 
@@ -674,8 +680,8 @@ def check_hierarchical_options(frame, options):
         if settings[0] == COMPONENT_REFERENCE and variables and all(name in frame.columns for name in variables):
             shapes = _fit_shapes(frame, variables, options)
             for axis in axes:
-                check_gap_work(shapes[axis], settings,
-                               options.get("Distance", "euclidean"))
+                if shapes[axis][0]:
+                    check_gap_work(shapes[axis], settings, options.get("Distance", "euclidean"))
 
 
 def hierarchical_result(frame, options, *, cancel=None):
@@ -684,7 +690,6 @@ def hierarchical_result(frame, options, *, cancel=None):
     axes = DIRECTIONS.get(direction)
     if axes is None:
         raise ValueError("Select rows, columns, or both for hierarchical clustering.")
-    _check_clustered_data_cut(options, axes)
     graph_output = options.get("Graph output", "Dendrogram")
     distance_axis = _distance_map_axis(graph_output, axes) if graph_output in DISTANCE_MAPS else None
     ordering = check_mode(options)
@@ -697,7 +702,10 @@ def hierarchical_result(frame, options, *, cancel=None):
     gap_options = {key: options.get(key, default) for key, default in GAP_OPTIONS.items()}
     gap_settings = check_gap_settings(gap_options) if uses_hierarchy_gap("Hierarchical clustering", options) else None
     fits, heights, tables = {}, {}, {}
-    for axis in axes:
+    no_complete_columns = complete_columns and not frame.loc[:, variables].notna().all(axis=0).any()
+    fit_axes = ("Row",) if no_complete_columns else axes
+    _check_clustered_data_cut(options, fit_axes)
+    for axis in fit_axes:
         check_cancel(cancel)
         count, height = _cut(options, axis)
         fits[axis] = hierarchical(frame, variables, count, linkage=method,
@@ -711,7 +719,9 @@ def hierarchical_result(frame, options, *, cancel=None):
             check_size(len(fits[axis].tree) + 1)  # before any matrix of the ordering exists
     scale = next(iter(fits.values()))
     scaled = scale.scaled
-    if complete_columns and len(fits["Column"].scaled.columns) != len(scaled.columns):
+    if no_complete_columns:
+        scaled = scaled.iloc[:, :0]
+    elif complete_columns and len(fits["Column"].scaled.columns) != len(scaled.columns):
         scaled = scaled.loc[:, fits["Column"].scaled.columns]
     row_names = _row_names(frame, scale, list(scale.scaled.columns), options)
     column_names = list(map(str, scaled.columns))
@@ -732,6 +742,7 @@ def hierarchical_result(frame, options, *, cancel=None):
         gap_points[key] = component_reference_points(projection_data, values, columns, rows, key,
                                                      scale_available=scale_available and key == "Row")
     if distance_axis is not None:
+        _distance_map_axis(graph_output, fits)
         _check_distance_map_size(len(names[distance_axis]))
     elbow_reports, silhouettes, gaps = {}, {}, {}
     contexts = {}
