@@ -1344,12 +1344,13 @@ def _scale_cluster_axis(values, mode, axis, *, keep_missing=False):
 
 def hierarchical(frame, columns, count, standardize=False, linkage="average", metric="euclidean",
                  *, column_scale=None, row_scale="none", axis="rows", cut_height=None,
-                 height_cut_rule=SUBTREE_CUT, scale_available=False, cancel=None):
+                 height_cut_rule=SUBTREE_CUT, scale_available=False, complete_columns=False, cancel=None):
     """Cluster a complete numeric block after scaling columns, then rows.
 
     Scaled data retain the original orientation. Raw data and distances use
     the clustering axis as observations. The default height cut excludes equal merges.
     With scale_available, incomplete rows can contribute to column scaling.
+    A complete-column fit instead retains all rows and skips incomplete columns.
     """
     if axis not in {"rows", "columns"}:
         raise ValueError("Select rows or columns for hierarchical clustering.")
@@ -1368,11 +1369,16 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
             raise ValueError("Cut height must be finite and non-negative.")
 
     selected = _validated_columns(frame, columns)
+    complete_columns = complete_columns and axis == "columns"
+    if complete_columns:
+        selected = selected.dropna(axis=1)
     keep = selected.notna().all(axis=1).to_numpy()
     data = selected.loc[keep]
     observations = data if axis == "rows" else data.T
     size = len(observations)
-    if data.empty or size < 2:
+    if data.empty or size < (1 if complete_columns else 2):
+        if complete_columns:
+            raise ValueError("Hierarchical clustering requires at least one column with complete data.")
         raise ValueError("Hierarchical clustering requires at least two observations with complete data.")
     if size > 3000:
         raise ValueError("Hierarchical clustering is limited to 3000 observations.")
@@ -1394,18 +1400,23 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
     values = _scale_cluster_axis(values, row_scale, axis=1)
     scaled = pd.DataFrame(values, index=data.index, columns=data.columns)
     vectors = values if axis == "rows" else values.T
-    if metric == "correlation" and np.any(np.all(vectors == vectors[:, :1], axis=1)):
-        raise ValueError("Pearson correlation distance is undefined for a constant observation.")
-    if metric == "cosine" and np.any(np.all(vectors == 0, axis=1)):
-        raise ValueError("Cosine distance is undefined for a zero observation vector.")
+    if size > 1:
+        if metric == "correlation" and np.any(np.all(vectors == vectors[:, :1], axis=1)):
+            raise ValueError("Pearson correlation distance is undefined for a constant observation.")
+        if metric == "cosine" and np.any(np.all(vectors == 0, axis=1)):
+            raise ValueError("Cosine distance is undefined for a zero observation vector.")
     distances = pdist(vectors, metric=metric)
     if not np.isfinite(distances).all() or np.any(distances < 0):
         raise ValueError("The distance method must yield finite, non-negative pairwise distances.")
-    tree = fit_linkage(distances, linkage, cancel=cancel)
+    tree = fit_linkage(distances, linkage, cancel=cancel) if size > 1 else np.empty((0, 4))
     if not np.isfinite(tree).all():
         raise ValueError("The linkage method produced non-finite merge distances.")
 
     labels = None
+    if size == 1 and (count is not None or cut_height is not None):
+        labels = pd.Series([1], index=observations.index, name="Cluster")
+        return Clusters(observations, labels, tree=tree, scaled=scaled, distances=distances,
+                        scaled_report=scaled_report)
     sequence_cut = cut_height is not None and height_cut_rule == MERGE_SEQUENCE_CUT
     if sequence_cut:
         # Include every merge through the last one at or below the threshold,

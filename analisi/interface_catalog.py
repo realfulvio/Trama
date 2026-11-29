@@ -1353,6 +1353,8 @@ CAPTIONS.update({
     "Save bootstrap": "Salva le repliche bootstrap",
     "Calculation cancelled.": "Calcolo annullato.",
     "Choose a rule for cutting by height.": "Scegli una regola per il taglio per altezza.",
+    "Hierarchical clustering requires at least one column with complete data.":
+        "Il clustering gerarchico richiede almeno una colonna con dati completi.",
     "The linkage method produced non-finite merge distances.":
         "Il criterio di collegamento ha prodotto distanze di fusione non finite.",
 })

@@ -719,6 +719,55 @@ class HierarchicalRecipeTests(unittest.TestCase):
         self.assertNotAlmostEqual(native.tables["Distance matrix"].loc["a", "c"],
                                   result.tables["Distance matrix"].loc["a", "c"])
 
+    def test_combined_import_recalculates_rows_with_available_values(self):
+        args = fixture()
+        content = args[1]["content"]
+        content["calc"].update(columnTransform="STANDARDIZE", rowTransform="NONE")
+        content["report"]["outputFullMatrix"] = True
+        frame, method, options = self.converted(args)
+        frame.loc[1, ["A", "B"]] = [np.nan, 30.]
+        variables = frame[options["Variables"]]
+        expected = (variables - variables.mean()) / variables.std()
+        result = analyse(method, frame, options)
+
+        pd.testing.assert_frame_equal(result.tables["Scaled data"], expected)
+        distances = result.tables["Row Distance matrix"]
+        self.assertEqual(distances.index.tolist(), ["a", "c", "d"])
+        self.assertAlmostEqual(distances.loc["a", "c"], np.linalg.norm(expected.loc[0] - expected.loc[2]))
+
+        col_distances = result.tables["Column Distance matrix"]
+        self.assertEqual(col_distances.index.tolist(), ["B", "C"])
+        self.assertAlmostEqual(col_distances.loc["B", "C"], np.linalg.norm(expected["B"] - expected["C"]))
+        self.assertEqual(result.figure.axes[0].images[0].get_array().shape, (3, 2))
+        self.assertEqual(result.tables["Column Assignments"].index.tolist(), ["B", "C"])
+        self.assertEqual(result.tables["Column Assignments"].shape, (2, 5))
+
+        plot_options = {"Graph output": "Column distance heat map"}
+        primary = analyse(method, frame, {**options, **plot_options})
+        linked = analyse("Hierarchy graph", result_frame(result, "Row Merges"), plot_options)
+        a, b = (plot.figure.axes[0].images[0].get_array() for plot in (primary, linked))
+        np.testing.assert_array_equal(a, b)
+
+    def test_combined_import_handles_one_complete_column(self):
+        args = fixture()
+        content = args[1]["content"]
+        content["data"]["variables"] = [var("A"), var("B")]
+        content["calc"].update(columnTransform="STANDARDIZE", rowTransform="NONE")
+        content["defineClusters"]["columns"] = {"method": "NONE"}
+        content["report"].update(copheneticDistanceMatrix=True, copheneticCorrelation=True, mergeMap=True)
+        frame, method, options = self.converted(args)
+        frame.loc[1, "A"] = np.nan
+
+        result = analyse(method, frame, options)
+        self.assertEqual(result.tables["Column Distance matrix"].loc["B", "B"], 0.)
+        self.assertEqual(result.tables["Column Cophenetic distances"].loc["B", "B"], 0.)
+        self.assertTrue(np.isnan(result.tables["Column Cophenetic correlation"].iat[0, 0]))
+        self.assertTrue(result.tables["Column Merge map"].empty)
+        self.assertEqual(result.figure.axes[0].images[0].get_array().shape, (3, 1))
+        graph = analyse("Hierarchy graph", result_frame(result, "Row Merges"),
+                        {"Graph output": "Column distance heat map"})
+        np.testing.assert_array_equal(graph.figure.axes[0].images[0].get_array(), [[0.]])
+
     def test_saved_elbow_only_restores_the_plot(self):
         args = fixture()
         args[1]["content"]["graph"]["plots"] = ["ELBOW_PLOT"]

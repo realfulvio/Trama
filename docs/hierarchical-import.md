@@ -2,7 +2,7 @@
 
 Supported hierarchical analyses in imported ZIP projects can reopen as native **Hierarchical clustering** analyses. They remain connected to their imported source worksheet.
 
-The converter restores row, column or combined clustering, supported column and row transforms, and observation labels using the saved column identifiers. A saved tree can use a cluster count, a cut height or no cut. Supported transforms are None, Center and Standardize. Standardization uses the sample standard deviation and transforms columns before rows. For imported analyses that cluster rows with column standardization alone, each column uses all its available values. Only complete rows enter the clustering. The optional Scaled data report also shows the available values of incomplete rows.
+The converter restores row, column or combined clustering, supported column and row transforms, and observation labels using the saved column identifiers. A saved tree can use a cluster count, a cut height or no cut. Supported transforms are None, Center and Standardize. Standardization uses the sample standard deviation and transforms columns before rows. For imported analyses that cluster rows with column standardization alone, each column uses all its available values. Only complete rows enter the row clustering. In a combined analysis with this scaling, column clustering uses all worksheet rows and skips variables with missing values. The clustered heat map shows the rows and columns retained by their respective fits. The optional Scaled data report also shows the available values of incomplete rows.
 
 Editable imports support Euclidean, Manhattan, cosine and Pearson correlation distances with complete, single, group-average (UPGMA) and simple-average (WPGMA) linkage. Group average weights the children by their numbers of observations. Simple average gives the two children equal weight.
 
@@ -41,7 +41,7 @@ Choose **Graph output → Clustered data plot** to show observations in their or
 
 1. Open the imported analysis or graph in the project navigator.
 2. Use **Change parameters** to edit clustering direction, transforms, cuts or output options.
-3. Edit or exclude a source cell. The native result recalculates from the current complete observations.
+3. Edit or exclude a source cell. The native result recalculates from the eligible rows and columns.
 4. Save the project as `.alab` to retain the editable recipe, native graph style and exclusions.
 
 Saved result snapshots remain independent of the native calculation and keep their original values. They can be useful for reviewing the imported project after source edits.
