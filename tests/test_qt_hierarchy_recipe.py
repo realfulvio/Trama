@@ -102,3 +102,20 @@ class SavedHierarchyTests(unittest.TestCase):
         _, options = dialog.result
         self.assertEqual(options["Row cut"], "No cut")
         self.assertNotIn("Column clusters", options)
+
+    def test_gap_reference_appears_with_output_and_preserves_imported_seed(self):
+        from analisi.hierarchical_gap import COMPONENT_REFERENCE, GAP_DATA, GAP_REFERENCE, GAP_SEED
+
+        dialog = self.edit({"Variables": ["Depth", "Length"], "Direction": "Rows"})
+        self.assertIn(GAP_REFERENCE, dialog.hidden)
+        dialog.controls[GAP_DATA][1].setChecked(True)
+        self.assertNotIn(GAP_REFERENCE, dialog.hidden)
+        choice = dialog.controls[GAP_REFERENCE][1]
+        choice.setCurrentIndex(choice.findData(COMPONENT_REFERENCE))
+        gap_seed = dialog.controls[GAP_SEED][1]
+        gap_seed.setText("1")
+        dialog.accept()
+        _, options = dialog.result
+        loaded = self.edit(options)
+        self.assertEqual(loaded.controls[GAP_REFERENCE][1].currentData(), COMPONENT_REFERENCE)
+        self.assertEqual(loaded.controls[GAP_SEED][1].text(), "1")

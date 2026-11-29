@@ -13,8 +13,9 @@ from scipy.spatial.distance import pdist, squareform
 from .analysis_chain import RESULT_CONTEXT
 from .data import _headers
 from .field_error import FieldError
-from .hierarchical_gap import (GAP_DATA, GAP_OPTIONS, GAP_PLOT, check_gap_cancel, check_gap_settings,
-                               gap_data, wcss_by_cut)
+from .hierarchical_gap import (COMPONENT_REFERENCE, GAP_DATA, GAP_OPTIONS, GAP_PLOT, GAP_REFERENCE,
+                               GAP_REFERENCES, GAP_SD, check_gap_cancel, check_gap_settings, check_gap_work,
+                               component_reference_points, gap_data, wcss_by_cut)
 from .hierarchical_linkage import HEIGHT_CUT_RULE, LINEAR_LINKAGES, MERGE_SEQUENCE_CUT, SUBTREE_CUT
 from .hierarchical_style import bind_matrix_labels, register_heatmap, register_tree, set_leaf_ticks
 from .i18n import ui
@@ -52,7 +53,7 @@ HIERARCHICAL_OPTIONS = {
     "Label angle": 0.0, "Show cut line": True,
     "Scaled data": False, "Distance matrix": False, "Merge map": False, "Cophenetic distances": False,
     "Cophenetic correlation": False, "Elbow data": False, SILHOUETTE_DATA: False,
-    GAP_DATA: False, **GAP_OPTIONS,
+    GAP_DATA: False, **GAP_OPTIONS, GAP_REFERENCE: GAP_REFERENCES,
     "Matrix format": ("Full", "Lower triangle"),
 }
 HIERARCHICAL_TABS = {
@@ -99,8 +100,9 @@ class _HierarchyView:
     metric: str
     silhouettes: dict[str, pd.DataFrame]
     linkage: str
-    gap_options: dict[str, int]
+    gap_options: dict[str, str | int]
     gaps: dict[str, pd.DataFrame]
+    gap_points: dict[str, np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -156,7 +158,12 @@ def check_hierarchy_view(frame, options):
             if not any(tree.labels is not None for tree in selected):
                 raise FieldError(TREE_AXIS, "Choose an axis with clusters defined by count or height.")
     if output == GAP_PLOT:
-        check_gap_settings(view.gap_options)
+        settings = check_gap_settings(view.gap_options)
+        axis = options.get(TREE_AXIS, ALL_TREES)
+        for key in view.trees:
+            if axis in (ALL_TREES, key + "s"):
+                shape = view.scaled.shape if key == "Row" else view.scaled.shape[::-1]
+                check_gap_work(shape, settings, view.metric)
     return view
 
 
@@ -460,7 +467,8 @@ def _cluster_count_plot(reports, output):
     for ax, (axis, table) in zip(axes, reports.items(), strict=True):
         counts = table["Number of clusters"]
         if gap:
-            ax.errorbar(counts, table[metric], yerr=table["Gap SE"].to_numpy(), fmt="o-", markersize=3)
+            uncertainty = GAP_SD if GAP_SD in table else "Gap SE"
+            ax.errorbar(counts, table[metric], yerr=table[uncertainty].to_numpy(), fmt="o-", markersize=3)
             chosen = table.loc[table["Recommended"]]
             if not chosen.empty:
                 ax.scatter(chosen["Number of clusters"], chosen[metric], color="#b65a39", zorder=4)
@@ -556,7 +564,8 @@ def hierarchy_graph(frame, options, *, cancel=None):
                 reports[key] = view.gaps[key]
             else:
                 points = values if key == "Row" else values.T
-                reports[key] = gap_data(fit.tree, points, view.metric, view.linkage, settings, cancel)
+                reports[key] = gap_data(fit.tree, points, view.metric, view.linkage, settings, cancel,
+                                        reference_points=view.gap_points.get(key))
         return Result({}, _cluster_count_plot(reports, output))
     return Result({}, _dendrograms(trees, view.names, view.heights, options))
 
@@ -639,7 +648,12 @@ def check_hierarchical_options(frame, options):
                 raise
             raise FieldError(LINKED_GRAPHS, str(error)) from None
     if uses_hierarchy_gap("Hierarchical clustering", options) or GAP_PLOT in linked:
-        check_gap_settings(options)
+        settings = check_gap_settings(options)
+        if settings[0] == COMPONENT_REFERENCE and variables and all(name in frame.columns for name in variables):
+            shape = (int(frame[variables].notna().all(axis=1).sum()), len(variables))
+            for axis in axes:
+                check_gap_work(shape if axis == "Row" else shape[::-1], settings,
+                               options.get("Distance", "euclidean"))
 
 
 def hierarchical_result(frame, options, *, cancel=None):
@@ -672,6 +686,15 @@ def hierarchical_result(frame, options, *, cancel=None):
             check_size(len(fits[axis].tree) + 1)  # before any matrix of the ordering exists
     scale = next(iter(fits.values()))
     raw = scale.data if "Row" in fits else scale.data.T
+    gap_points = {}
+    if gap_options[GAP_REFERENCE] == COMPONENT_REFERENCE:
+        columns, rows = options.get("Scale columns", "None"), options.get("Scale rows", "None")
+        values = raw.to_numpy(dtype=float)
+        scaled = scale.scaled.to_numpy()
+        for key in axes:
+            use_available = key == "Row" and columns == "Center" and rows == "None" and len(raw) < len(frame)
+            projection_data = frame.loc[:, variables].to_numpy(dtype=float, na_value=np.nan) if use_available else values
+            gap_points[key] = component_reference_points(projection_data, scaled, columns, rows, key)
     row_names = _row_names(frame, scale, variables, options.get("Observation labels"))
     column_names = list(map(str, scale.scaled.columns))
     names = {axis: row_names if axis == "Row" else column_names for axis in fits}
@@ -705,7 +728,8 @@ def hierarchical_result(frame, options, *, cancel=None):
             silhouettes[axis] = _silhouette_data(fit.tree, fit.distances, cancel)
             tables[prefix + SILHOUETTE_DATA] = silhouettes[axis]
         if gap_settings is not None:
-            gaps[axis] = gap_data(fit.tree, observations, metric, method, gap_settings, cancel)
+            gaps[axis] = gap_data(fit.tree, observations, metric, method, gap_settings, cancel,
+                                  reference_points=gap_points.get(axis))
             tables[prefix + GAP_DATA] = gaps[axis]
     tables.update(leaf_tables)
     trees = {axis: _Tree(fit.tree, fit.labels, layouts.get(axis)) for axis, fit in fits.items()}
@@ -726,6 +750,6 @@ def hierarchical_result(frame, options, *, cancel=None):
         figure = _dendrograms(trees, names, heights, options)
     check_cancel(cancel)
     view = _HierarchyView(trees, names, heights, scale.scaled, raw, row_names, column_names, metric, silhouettes,
-                          method, gap_options, gaps)
+                          method, gap_options, gaps, gap_points)
     contexts.update({name: view for name in MERGE_TABLES if name in tables})
     return Result(tables, figure, table_contexts=contexts)

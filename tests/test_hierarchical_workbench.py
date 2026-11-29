@@ -271,6 +271,77 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
         np.testing.assert_allclose(large["Log W observed"] - ordinary["Log W observed"], 2*np.log(1e308),
                                    rtol=0, atol=3e-13)
 
+    def test_component_reference_uses_manhattan_pair_dispersion_at_every_cut(self):
+        from scipy.spatial.distance import pdist
+        from analisi.hierarchical_gap import COMPONENT_REFERENCE, GAP_REFERENCE, GAP_SD
+
+        options = {**self.options, "Distance": "cityblock", "Graph output": "Gap plot",
+                   "Scaled data": True, "Gap reference datasets": 5, "Gap seed": 1,
+                   GAP_REFERENCE: COMPONENT_REFERENCE}
+        result = hierarchical_result(self.frame, options)
+        points = result.tables["Scaled data"].to_numpy()
+        tree = result.tables["Merges"].to_numpy()
+        groups = {i: [i] for i in range(len(points))}
+        expected = []
+        for node, (left, right, *_) in enumerate(tree, len(points)):
+            groups[node] = groups.pop(int(left)) + groups.pop(int(right))
+            expected.append(sum(np.square(pdist(points[rows], "cityblock")).sum() / len(rows)
+                                for rows in groups.values()))
+        table = result.tables["Gap data"]
+        np.testing.assert_allclose(table["Log W observed"], np.log(expected[::-1]))
+        self.assertIn(GAP_SD, table)
+        self.assertTrue(np.isfinite(table["Mean log W reference"]).all())
+        self.assertTrue((table[GAP_SD] > 0).all())
+        repeated = hierarchical_result(self.frame, options).tables["Gap data"]
+        pd.testing.assert_frame_equal(repeated, table)
+
+    def test_component_reference_validates_work_and_metric(self):
+        from analisi.field_error import FieldError
+        from analisi.hierarchical_gap import COMPONENT_REFERENCE, GAP_REFERENCE
+        from analisi.hierarchical_workbench import check_hierarchical_options
+
+        options = {"Variables": ["X", "Y"], "Gap data": True, GAP_REFERENCE: COMPONENT_REFERENCE}
+        frame = pd.DataFrame({"X": np.arange(200), "Y": np.arange(200)**2})
+        with self.assertRaises(FieldError) as size_error:
+            check_hierarchical_options(frame, options)
+        self.assertEqual(size_error.exception.field, GAP_REFERENCE)
+        with self.assertRaisesRegex(FieldError, "Euclidean and Manhattan"):
+            check_hierarchical_options(frame.iloc[:10], {**options, "Distance": "chebyshev"})
+        check_hierarchical_options(frame.iloc[:10], options)
+
+    def test_component_reference_reports_population_sd_and_cancels_between_cuts(self):
+        from itertools import islice
+        from threading import Event
+        from unittest.mock import patch
+        from analisi.hierarchical_gap import COMPONENT_REFERENCE, GAP_REFERENCE, GAP_SD, _component_wcss
+        from analisi.kmeans_reference import uniform_draws
+        from analisi.monte_carlo import MonteCarloCancelled
+
+        frame = pd.DataFrame({"X": [0., 1., 4., 7., 9.]})
+        options = {"Variables": ["X"], "Gap data": True, "Gap reference datasets": 5, "Gap seed": 9,
+                   GAP_REFERENCE: COMPONENT_REFERENCE}
+        logs = []
+        for seed in range(9, 14):
+            values = 9 * np.asarray(list(islice(uniform_draws(seed), len(frame))))
+            logs.append(np.log(np.square(values - values.mean()).sum()))
+        report = hierarchical_result(frame, options).tables["Gap data"]
+        self.assertAlmostEqual(report["Mean log W reference"].iat[0], np.mean(logs))
+        self.assertAlmostEqual(report[GAP_SD].iat[0], np.std(logs, ddof=0))
+
+        from analisi.hartigan_wong import fit_hartigan_wong
+        cancel = Event()
+
+        def stop_after_first(*args, **kwargs):
+            fit = fit_hartigan_wong(*args, **kwargs)
+            cancel.set()
+            return fit
+
+        job = (np.array([0.]), np.array([9.]), frame.shape, np.eye(1), "euclidean", 9, np.arange(1, 5))
+        with patch("analisi.hierarchical_gap.fit_hartigan_wong", side_effect=stop_after_first) as fit:
+            with self.assertRaises(MonteCarloCancelled):
+                _component_wcss(job, cancel)
+        self.assertEqual(fit.call_count, 1)
+
     def test_gap_validation_and_cancellation_during_reference_fits(self):
         from unittest.mock import patch
         from threading import Event

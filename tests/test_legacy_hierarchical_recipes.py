@@ -45,7 +45,7 @@ def fixture():
 
 
 def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evaluation=None, saved_groups=None,
-                  distance_views=(), plots=None, generated_evaluation=False):
+                  distance_views=(), plots=None, generated_evaluation=False, request_evaluation=True):
     """Write only synthetic content, including an independently saved result view."""
     sheet, parameters, sources = fixture()
     frame = sources["source"]
@@ -74,7 +74,8 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evalua
             for uid, _, document in graphs:
                 write(f"graphs/{uid}/sheet.json", document)
         if evaluation:
-            content["graph"]["plots"].append(evaluation.replace(" ", "_").upper())
+            if request_evaluation:
+                content["graph"]["plots"].append(evaluation.replace(" ", "_").upper())
             sheets.setdefault("graphs", []).extend(("evaluation", "another-graph"))
             view = {"uid": "evaluation-view", "name": f"{evaluation} (rows)",
                     "dataSheet": "evaluation-result", "graphId": 7}
@@ -254,7 +255,7 @@ class HierarchicalRecipeTests(unittest.TestCase):
     def test_generated_hierarchy_gap_preserves_the_saved_reference_and_error_bars(self):
         with TemporaryDirectory() as directory:
             source = Path(directory) / "gap.prismt"
-            write_project(source, evaluation="Gap plot", generated_evaluation=True)
+            write_project(source, evaluation="Gap plot", generated_evaluation=True, request_evaluation=False)
             tables = load_tables(source, restore_legacy=True)
             points = tables["Imported graph · Gap plot (rows): Imported clustering"]
             np.testing.assert_allclose(points[["X", "Y", "Y minus", "Y plus"]],
@@ -274,6 +275,48 @@ class HierarchicalRecipeTests(unittest.TestCase):
             ])
             self.assertNotIn("Imported graph · Plot 9", tables)
             self.assertEqual(len(Dataset(tables["Expression"]).analyses), 1)
+
+    def test_generated_hierarchy_gap_links_to_the_live_parent_after_saving(self):
+        from analisi.hierarchical_gap import COMPONENT_REFERENCE, GAP_DATA, GAP_REFERENCE, GAP_SD, GAP_SEED
+        from trama_qt.project import Project, compute
+
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "gap.prismt"
+            saved = Path(directory) / "gap.alab"
+            write_project(source, evaluation="Gap plot", generated_evaluation=True)
+            project = Project()
+            project.load(source)
+            self.assertNotIn("Imported graph · Gap plot (rows): Imported clustering", project.tables)
+            original, = [run for run in project.runs if run.method == "Hierarchical clustering"]
+            linked, = [run for run in project.runs if run.method == "Hierarchy graph"]
+            self.assertEqual(linked.source.analysis_id, original.uid)
+            project.save(saved)
+            project = Project()
+            project.load(saved)
+            parent, = [run for run in project.runs if run.uid == original.uid]
+            graph, = [run for run in project.runs if run.uid == linked.uid]
+            self.assertEqual(graph.source.table, "Row Merges")
+            self.assertEqual(graph.options["Hierarchy axis"], "Rows")
+            self.assertEqual(parent.options[GAP_REFERENCE], COMPONENT_REFERENCE)
+            self.assertEqual(parent.options[GAP_SEED], 1)
+            self.assertTrue(parent.options[GAP_DATA])
+
+            before = project.input_frame(parent)
+            after = before.copy()
+            after.loc[1, "A"] += 5.
+            parent.result = compute(parent, before)
+            initial = parent.result.tables["Row Gap data"]["Gap"].to_numpy()
+            parent.result = compute(parent, after)
+            table = parent.result.tables["Row Gap data"]
+            self.assertFalse(np.allclose(table["Gap"], initial))
+            with patch("analisi.hierarchical_workbench.gap_data", side_effect=AssertionError("duplicate simulation")):
+                result = compute(graph, project.input_frame(graph))
+            bars, = result.figure.axes[0].containers
+            np.testing.assert_allclose(np.asarray(bars.lines[0].get_ydata(), dtype=float), table["Gap"])
+            errors, = bars.lines[2]
+            np.testing.assert_allclose(np.asarray(errors.get_segments())[:, :, 1],
+                                       np.column_stack((table["Gap"] - table[GAP_SD],
+                                                        table["Gap"] + table[GAP_SD])))
 
     def test_saved_heatmap_is_an_independent_view_of_the_live_tree(self):
         tree = {"uid": "tree-view", "title": "Branches", "graph": {

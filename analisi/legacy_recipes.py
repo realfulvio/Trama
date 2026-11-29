@@ -33,6 +33,7 @@ def _roles(frame, references, minimum=1, maximum=None):
 
 
 def _hierarchical(frame, content, _results):
+    from .hierarchical_gap import COMPONENT_REFERENCE, GAP_DATA, GAP_PLOT, GAP_REFERENCE, GAP_SEED
     from .hierarchical_linkage import HEIGHT_CUT_RULE, MERGE_SEQUENCE_CUT
     from .hierarchical_workbench import SILHOUETTE_DATA, SILHOUETTE_PLOT, check_hierarchical_options
 
@@ -101,6 +102,14 @@ def _hierarchical(frame, content, _results):
         options["Elbow data"] = True
     if "SILHOUETTE_PLOT" in plots:
         options[SILHOUETTE_DATA] = True
+    if "GAP_PLOT" in plots:
+        gap = {GAP_DATA: True, GAP_REFERENCE: COMPONENT_REFERENCE, GAP_SEED: 1}
+        try:
+            check_hierarchical_options(frame, {**options, **gap})
+        except ValueError:
+            pass  # The saved graph can still be restored with its error bars.
+        else:
+            options.update(gap)
     if "DENDROGRAM" in plots:
         options["Graph output"] = "Dendrogram"
     elif "HEATMAP" in plots:
@@ -119,6 +128,8 @@ def _hierarchical(frame, content, _results):
             return None
     elif "SILHOUETTE_PLOT" in plots:
         options["Graph output"] = SILHOUETTE_PLOT
+    elif options.get(GAP_DATA):
+        options["Graph output"] = GAP_PLOT
     else:
         return None
     return "Hierarchical clustering", options

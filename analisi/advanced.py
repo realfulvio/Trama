@@ -17,7 +17,7 @@ from .field_error import FieldError
 from .hartigan_wong import fit_hartigan_wong
 from .kmeans_options import (GAP_GEOMETRIES, GAP_PRINCIPAL_AXES, GAP_REFERENCE, GAP_UNCENTERED_AXES,
                              GAP_VARIABLE_RANGES)
-from .kmeans_reference import component_axes, uniform_draws
+from .kmeans_reference import component_axes, component_reference_sample
 from .parallel import run_tasks
 from .stats import Clusters, _anova_fit, _cluster_data, _design_grid, kmeans
 
@@ -158,10 +158,9 @@ def _gap_scores(metrics, values, columns, seed, replicates, *, allow_failed_refe
         _check_scan_cancel(cancel)
         first_row = None
         if full_axes:
-            draws = uniform_draws((int(seed) + replica) % 2**64)
-            reference = np.fromiter(draws, float, count=values.size).reshape(values.shape, order="F")
-            reference = low + reference * (high - low)
-            first_row = min(len(values) - 1, int(len(values) * next(draws)))
+            reference, first_row = component_reference_sample(
+                low, high, values.shape, (int(seed) + replica) % 2**64
+            )
         else:
             reference = rng.uniform(low, high, size=values.shape)
         if basis is not None:

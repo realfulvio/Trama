@@ -469,6 +469,13 @@ Distance heat maps are limited to 512 observations per direction.|Le mappe delle
 Choose distinct graph types for the linked hierarchy graphs.|Scegli tipi diversi per i grafici collegati del raggruppamento gerarchico.
 Gap data|Dati della statistica Gap
 Gap plot|Grafico della statistica Gap
+Gap reference method|Metodo di riferimento per Gap
+Hierarchy fitted to reference samples|Raggruppamento gerarchico sui campioni di riferimento
+K-means in principal component ranges|K-means negli intervalli delle componenti principali
+Gap SD|DS di Gap
+Choose a Gap reference method.|Scegli un metodo di riferimento per Gap.
+This Gap reference method supports Euclidean and Manhattan distances.|Questo metodo di riferimento per Gap supporta le distanze euclidea e Manhattan.
+Reduce the selected data or reference datasets for this Gap method.|Riduci i dati selezionati o il numero di campioni per questo metodo Gap.
 Gap reference datasets|Campioni di riferimento per Gap
 Gap seed|Seme casuale per Gap
 Choose between 5 and 100 Gap reference datasets.|Scegli da 5 a 100 campioni di riferimento per Gap.

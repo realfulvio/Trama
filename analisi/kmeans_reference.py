@@ -151,6 +151,14 @@ def _qr_sweep(diagonal, off_diagonal, vectors, start, end):
     diagonal[end] = x
 
 
+def component_reference_sample(low, high, shape, seed):
+    """Fill the component ranges column by column, then draw the first center."""
+    draws = uniform_draws(seed)
+    values = np.fromiter(draws, float, count=shape[0] * shape[1]).reshape(shape, order="F")
+    first = min(shape[0] - 1, int(shape[0] * next(draws)))
+    return low + values * (high - low), first
+
+
 def component_axes(values):
     """Return right singular axes in QR convergence order, without centering or sorting.
 

@@ -14,7 +14,7 @@ from .anova_terms import COMPARISONS_WITHOUT_INTERVALS
 from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, POINTS
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
-from .hierarchical_gap import GAP_PLOT as HIERARCHY_GAP_PLOT
+from .hierarchical_gap import GAP_DATA as HIERARCHY_GAP_DATA, GAP_PLOT as HIERARCHY_GAP_PLOT
 from .hierarchical_workbench import (DISTANCE_MAPS, HIERARCHY_GRAPH, SILHOUETTE_DATA as HIERARCHY_SILHOUETTE_DATA,
                                      SILHOUETTE_PLOT as HIERARCHY_SILHOUETTE_PLOT, TREE_AXIS,
                                      check_hierarchical_options)
@@ -768,7 +768,8 @@ def _linked_plot_source(graph, uid, views, owners):
 
 _HIERARCHY_METRIC_VIEWS = {
     f"{output} ({axis.lower()})": (output, report, axis)
-    for output, report in (("Elbow plot", "Elbow data"), (HIERARCHY_SILHOUETTE_PLOT, HIERARCHY_SILHOUETTE_DATA))
+    for output, report in (("Elbow plot", "Elbow data"), (HIERARCHY_SILHOUETTE_PLOT, HIERARCHY_SILHOUETTE_DATA),
+                           (HIERARCHY_GAP_PLOT, HIERARCHY_GAP_DATA))
     for axis in ("Rows", "Columns")
 }
 
@@ -784,10 +785,11 @@ def _register_hierarchy_metric(views, producer, options, name, frame, view):
     if (not options.get(report) or options["Direction"] not in {axis, "Rows and columns"}
             or not x or len(datasets) != 1 or type(graph_id) is not int):
         return
-    if output == HIERARCHY_SILHOUETTE_PLOT:
+    if name in _HIERARCHY_GENERATED_VIEWS:
+        _, mode, y_columns, minimum = _HIERARCHY_GENERATED_VIEWS[name]
         columns = frame.attrs["legacy_columns"]
-        if (frame.attrs["legacy_y_format"] != "y_single" or columns.get(x) != ["Number of clusters"]
-                or columns.get(datasets[0]) != ["Silhouette score"] or len(frame) < 2):
+        if (frame.attrs["legacy_y_format"] != mode or columns.get(x) != ["Number of clusters"]
+                or columns.get(datasets[0]) != y_columns or len(frame) < minimum):
             return
     views.setdefault((datasets[0], graph_id), []).append((*producer, frame, (output, axis)))
 
