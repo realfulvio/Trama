@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -150,6 +151,25 @@ class AnovaComparisonTests(unittest.TestCase):
                         reported = result.loc[result["Family"] == name]
                         np.testing.assert_allclose(reported["Adjusted p"], adjusted, rtol=1e-13)
                         np.testing.assert_array_equal(reported["Discovery"], discoveries)
+
+    def test_multifactor_comparisons_share_the_fitted_model(self):
+        from analisi.anova_covariates import COVARIATES
+        from analisi.fdr_control import BH
+        from analisi.workbench import analyse
+
+        frame = self.frame.assign(Adjustment=np.tile([-2., .5, 1.5], 8))
+        for covariates in ([], ["Adjustment"]):
+            with self.subTest(covariates=covariates):
+                options = {"Response": "Y", "Factors": self.factors, "Interaction order": 3,
+                           "Compare marginal means by": "A", "Within factors (simple effects)": ["B", "C"],
+                           "Correction": BH, COVARIATES: covariates}
+                with patch.object(np.linalg, "lstsq", wraps=np.linalg.lstsq) as fits:
+                    result = analyse("Multifactor ANOVA", frame, options)
+                width = 8 + len(covariates)
+                self.assertEqual(sum(call.args[0].shape[1] == width for call in fits.call_args_list), 1)
+                expected = anova_comparisons(frame, "Y", self.factors, 3, "A", method="bh",
+                                             within=["B", "C"], covariates=covariates)
+                pd.testing.assert_frame_equal(result.tables["Multiple comparisons"], expected, check_exact=True)
 
     def test_main_effect_agrees_with_existing_balanced_grid(self):
         result = self.posthoc("A")

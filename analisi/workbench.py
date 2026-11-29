@@ -622,8 +622,8 @@ def _anova(frame, o, cancel=None):
             frame, y, factors, order, compare, within=within,
             method=correction, family=o.get("Families", "Separate").lower(), confidence=confidence,
             control=control or None,
-            reverse=o.get("Reverse comparisons", False), terms=terms, covariates=covariate_names,
-            references=covariate_references, cancel=cancel, q=q)
+            reverse=o.get("Reverse comparisons", False), terms=terms, cancel=cancel, q=q,
+            fitted=(data, design, beta, error, df))
     elif within or control:
         raise ValueError("Choose which factor or cells to compare.")
     if planned is not None:  # the same fit: design, coefficients, residual SS and df of the table above

@@ -19,7 +19,7 @@ from .kmeans_options import (GAP_GEOMETRIES, GAP_PRINCIPAL_AXES, GAP_REFERENCE, 
                              GAP_VARIABLE_RANGES)
 from .kmeans_reference import component_axes, uniform_draws
 from .parallel import run_tasks
-from .stats import Clusters, _anova_fit, _anova_model, _cluster_data, _design_grid, kmeans
+from .stats import Clusters, _anova_fit, _cluster_data, _design_grid, kmeans
 
 
 _CLUSTER_METRICS = {
@@ -528,7 +528,7 @@ def _format_levels(factors, levels):
 
 def anova_comparisons(frame, response, factors, order, compare, *, within=(), method="holm",
                       family="separate", confidence=.95, control=None, reverse=False, terms=None,
-                      covariates=None, references=None, cancel=None, q=.05):
+                      covariates=None, references=None, cancel=None, q=.05, fitted=None):
     """Compare equal-weight estimated means from the ordinary factorial model.
 
     Select one compared factor for main/simple effects or multiple factors for
@@ -536,6 +536,7 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
     are averaged. Separate families adjust within strata; a pooled family
     adjusts across them. Reverse swaps the two levels in each contrast.
     Sequential Holm and FDR adjustments have no CI here. FDR uses a fractional level q.
+    The workbench can supply the already fitted data, design, coefficients, residual SS and df.
 
     ``terms`` (Selected terms, 0.83) uses the design of exactly those terms. The averaged factors
     are then the other factors of that model, and factors outside it are not part of the model.
@@ -557,13 +558,14 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
     if method == "dunnett" and control is None:
         raise FieldError(CONTROL_FIELD, "Dunnett requires a control level or cell.")
 
-    if covariates:
-        fit = _anova_fit(frame, response, factors, order, terms=terms, covariates=covariates,
-                         references=references, cancel=cancel)
+    if fitted is None:
+        data, keys, _, design, beta, error, df = _anova_fit(
+            frame, response, factors, order, terms=terms, covariates=covariates, references=references,
+            cancel=cancel)
     else:
-        fit = _anova_model(frame, response, factors, order, terms=terms)
-    data, keys, _, design, beta, error, df = fit
-    key_by_factor = dict(zip(factors, keys))
+        data, design, beta, error, df = fitted
+        keys = data.columns[1:]  # the fitted data contain the response followed by the model factors.
+    key_by_factor = dict(zip(factors, keys, strict=True))
     grid_factors = (*selected, *(factor for factor in factors if factor not in selected))
     grid_keys = [key_by_factor[factor] for factor in grid_factors]
     levels = [sorted(data[key].unique()) for key in grid_keys]
