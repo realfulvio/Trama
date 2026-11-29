@@ -15,7 +15,7 @@ from uuid import uuid4
 import numpy as np
 import pandas as pd
 
-from analisi import anova_comparison_plot, anova_diagnostics, anova_grouped_plot
+from analisi import ancova_conditional, ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -120,7 +120,8 @@ def run_view(method):
     if method == SAVED_BINARY_LAYOUT:
         return "saved-layout"
     if method in LEGACY_GRAPH_METHODS or method in {
-            HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD}:
+            HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
+            ancova_profile_plot.METHOD}:
         return "graph"
     return "result"
 
@@ -157,6 +158,8 @@ class Run:
             return f"{qt('qt.anova.grouped_title')} · {self.title}"
         if self.method == anova_comparison_plot.METHOD:
             return f"{tr('anova.intervals.title')} · {self.title}"
+        if self.method == ancova_profile_plot.METHOD:
+            return f"{tr('ancova_ext.profile.title')} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
@@ -1336,7 +1339,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         converted = graph_type and previous is not None and run.method != previous.method
         if converted:
             self._check_graph_type_result(previous, result)
-        requests = {anova_diagnostics.LINKED_PLOTS, anova_comparison_plot.LINKED_PLOT}
+        requests = {anova_diagnostics.LINKED_PLOTS, anova_comparison_plot.LINKED_PLOT, ancova_conditional.LINKED_PROFILE}
         if run.method == "Multifactor ANOVA" and not requests.isdisjoint(run.options):
             run.options = {key: value for key, value in run.options.items() if key not in requests}
         if run.method == "Hierarchical clustering" and hierarchy.LINKED_GRAPHS in run.options:
@@ -1391,7 +1394,9 @@ class Project(WorksheetJoinSources, SheetCommands):
             return []
         requested = anova_diagnostics.requested_linked_plots(run.options)
         comparisons = run.options.get(anova_comparison_plot.LINKED_PLOT) is True
-        if not requested and not comparisons:
+        profile = (run.options.get(ancova_conditional.LINKED_PROFILE) is True
+                   and run.options.get(ancova_conditional.PROFILE) is True)
+        if not requested and not comparisons and not profile:
             return []
         source = ResultSource(run.uid, anova_diagnostics.SHEET)
         existing = {child.options.get(anova_diagnostics.GRAPH) for child in self.runs
@@ -1402,6 +1407,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             source = ResultSource(run.uid, anova_comparison_plot.SOURCE_TABLE)
             if not any(child.method == anova_comparison_plot.METHOD and child.source == source for child in self.runs):
                 children.append(Run(anova_comparison_plot.METHOD, run.title, {}, source=source))
+        if profile:
+            source = ResultSource(run.uid, ancova_profile_plot.SOURCE_TABLE)
+            if not any(child.method == ancova_profile_plot.METHOD and child.source == source for child in self.runs):
+                children.append(Run(ancova_profile_plot.METHOD, run.title, {}, source=source))
         return children
 
     def _hierarchy_linked_plots(self, run, table):
