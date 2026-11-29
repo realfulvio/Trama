@@ -22,6 +22,7 @@ from analisi.anova_marginal_means import OVERALL as MEANS_OVERALL, PANEL as MEAN
 from analisi.anova_planned_contrasts import ALPHA as CONTRAST_ALPHA, CONTRAST_LIST, CORRECTION as CONTRAST_CORRECTION
 from analisi.anova_planned_contrasts import FACTOR_LIST as CONTRAST_FACTOR_LIST
 from analisi.anova_covariates import PANEL as COVARIATE_PANEL
+from analisi import ancova_conditional
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
 from analisi import curve_pipeline, curve_pipeline_dialog, lognormal_tests, regression_range, result_display, ttest_options
@@ -85,7 +86,7 @@ from analisi.workbench import (CLASSIC_RESPONSES, GROUP_CHOICE, GROUPS, METHODS,
                                OPTIONAL_MULTIPLE, TEXT, check_survival_options, classic_roles)
 from analisi.stats import GEOMETRIC_REPORT, SUMMARY_FORMAT, summary_confidence, summary_fields
 
-from . import (anova_covariates, anova_model, ellipse_groups, global_catalog, global_fit, logistic_validation, marginal_means,
+from . import (ancova_panels, anova_covariates, anova_model, ellipse_groups, global_catalog, global_fit, logistic_validation, marginal_means,
                 planned_contrasts)
 from . import coefficient_links
 from . import kmeans_stability as stability_options
@@ -126,7 +127,9 @@ CATEGORY_ROLES = {"Group", "Rows", "Columns", "Subject", "Row label", "Row facto
                   "X categories", "Y categories", "X factor", "Series factor"}
 VARIABLE_KINDS = (None, OPTIONAL, MULTIPLE, OPTIONAL_MULTIPLE)
 PLANNED_PANEL_FIELDS = {CONTRAST_CORRECTION, CONTRAST_ALPHA}
-MEANS_PANEL_FIELDS = {MEANS_FACTORS, MEANS_OVERALL, MEANS_CONFIDENCE}
+MEANS_PANEL_FIELDS = {MEANS_FACTORS, MEANS_OVERALL, MEANS_CONFIDENCE, ancova_conditional.VALUES}
+ANCOVA_PANELS = (ancova_conditional.SLOPE_PANEL, ancova_conditional.PROFILE_PANEL)
+ANCOVA_PANEL_FIELDS = {*ancova_conditional.SLOPE_KEYS[1:], *ancova_conditional.PROFILE_KEYS[1:]}
 
 
 def _text_defaults(method):
@@ -512,6 +515,8 @@ class AnalysisDialog(QDialog):
                           ("options", tr(mood_median.TAB_KEYS["Test"])))
         if self.method == "Multiple regression":
             page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")))
+        if self.method == "Multifactor ANOVA":
+            page_specs = (*page_specs, ("ancova", tr("ancova_ext.page")))
         for key, name in page_specs:
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
@@ -644,6 +649,8 @@ class AnalysisDialog(QDialog):
                 continue  # the Planned contrasts… editor holds these fields
             if kind == MEANS_FACTOR_LIST or label in MEANS_PANEL_FIELDS:
                 continue  # the estimated-marginal-means panel holds these fields
+            if label in ANCOVA_PANEL_FIELDS and self.method == "Multifactor ANOVA":
+                continue  # the simple-slopes and prediction-profile panels hold these fields
             variable = (kind in VARIABLE_KINDS or label == "Input format") and label not in {
                 "Comparison factor", "Condition on factors"}
             if self.method == extraction.EXTRACT_REARRANGE and label == extraction.OUTPUT:
@@ -676,6 +683,8 @@ class AnalysisDialog(QDialog):
                     or (variables if variable else options))
             if self.method == "Multiple regression" and label == "Replicate lack-of-fit test":
                 form = pages["lack-of-fit"]
+            if kind in ANCOVA_PANELS:
+                form = pages["ancova"]
             if hierarchy_method and label == "Direction":
                 form = variables
             if label in hierarchy_forms:
@@ -802,8 +811,14 @@ class AnalysisDialog(QDialog):
             elif kind == MEANS_PANEL:  # Estimated marginal means; the panel writes the four recipe keys
                 widget = marginal_means.MeansPanel(saved)
                 bare = True
-            elif kind == COVARIATE_PANEL:  # Additive covariates; the panel writes the recipe keys
+            elif kind == COVARIATE_PANEL:  # Covariates and their terms; the panel writes the recipe keys
                 widget = anova_covariates.CovariatePanel(self.data, saved)
+            elif kind == ancova_conditional.SLOPE_PANEL:  # Simple slopes; the panel writes its recipe keys
+                widget = ancova_panels.SlopesPanel(saved)
+                bare = True
+            elif kind == ancova_conditional.PROFILE_PANEL:  # Prediction profile; the panel writes its recipe keys
+                widget = ancova_panels.ProfilePanel(saved)
+                bare = True
             elif kind == EQUATION_TEXT:
                 widget = QPlainTextEdit(str(saved.get(label, DEFAULT_EQUATION)))
                 widget.setMinimumHeight(90)
@@ -1618,7 +1633,9 @@ class AnalysisDialog(QDialog):
             elif kind == MEANS_PANEL:
                 options.update(control.values())  # the four marginal-mean keys, or none while the option is off
             elif kind == COVARIATE_PANEL:
-                options.update(control.values())  # covariate names and explicit references, or nothing
+                options.update(control.values())  # covariate names, references and terms, or nothing
+            elif kind in ANCOVA_PANELS:
+                options.update(control.values())  # the keys of the panel, or none while its switch is off
             elif kind == EQUATION_TEXT:
                 options[name] = control.toPlainText().strip()
             elif kind == PARAMETER_LIST:

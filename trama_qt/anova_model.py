@@ -27,6 +27,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
+from analisi import ancova_conditional as conditional
 from analisi import anova_diagnostics as diagnostic
 from analisi import anova_comparison_plot as intervals
 from analisi import anova_grouped_plot as grouped
@@ -38,7 +39,8 @@ from analisi.anova_contrast_editor import check_contrast_input, contrast_context
 from analisi.anova_diagnostics import format_anova_error, graph_choice, ensure_graph_budget
 from analisi.anova_diagnostics import validate as validate_diagnostics
 from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I, TYPE_II, TYPE_III, sums_of_squares
-from analisi.anova_covariates import COVARIATES, check_request as check_covariates
+from analisi.anova_covariates import COVARIATES, TERMS as COVARIATE_TERMS, check_request as check_covariates
+from analisi.anova_covariates import requested_terms
 from analisi.anova_terms import (CELLS_FIELD, COMPARE_FIELD, COMPARISON_CONFIDENCE, COMPARISONS_WITHOUT_INTERVALS,
                                  CONTROL_FIELD, FULL, MAX_FACTORS, MAX_ORDER, MODEL_TERMS, NEWMAN_KEULS, SELECTED,
                                  TERM_SELECTION, WITHIN_FIELD, active_factors, check_comparison_controls,
@@ -572,11 +574,29 @@ class AnovaFields:
             self.means.refresh()
         self.covariates = controls[COVARIATES][1] if COVARIATES in controls else None
         if self.covariates is not None:
+            dialog.rows[COVARIATE_TERMS] = dialog.rows[COVARIATES]
             self.response.currentIndexChanged.connect(lambda _index: self.sync_covariates())
             self.factor_list.itemChanged.connect(lambda _item: self.sync_covariates())
             self.order.moved.connect(self.sync_covariates)
             self.editor.changed.connect(self.sync_covariates)
+            self.interaction.textChanged.connect(lambda _text: self.sync_covariates())
+            self.selection.currentIndexChanged.connect(lambda _index: self.sync_covariates())
+        # Values of the covariates in the means, simple slopes and the prediction profile.
+        self.slopes = controls[conditional.SLOPES][1] if conditional.SLOPES in controls else None
+        self.profile = controls[conditional.PROFILE][1] if conditional.PROFILE in controls else None
+        for panel, keys in ((self.slopes, conditional.SLOPE_KEYS), (self.profile, conditional.PROFILE_KEYS)):
+            if panel is None:
+                continue
+            panel.context = self.ancova_context
+            for key in keys[1:]:
+                dialog.rows[key] = dialog.rows[keys[0]]
+        if self.means is not None:
+            self.means.covariates = self.covariate_names
+            dialog.rows[conditional.VALUES] = dialog.rows[marginal.ENABLED]
+        if self.covariates is not None:
+            self.covariates.changed.connect(self.sync_ancova)
             self.sync_covariates()
+        self.sync_ancova()
 
     def attach_linked_plots(self):
         self.diagnostics = self.dialog.controls[diagnostic.DIAGNOSTICS][1]
@@ -667,7 +687,34 @@ class AnovaFields:
         if self.covariates is None:
             return
         response = self.response.currentData() or self.response.currentText()
-        self.covariates.set_roles(response, self.model_factors())
+        self.covariates.set_roles(response, self.model_factors(), self.model_pairs())
+
+    def covariate_names(self):
+        """The covariates that are checked in the model, in the order of the worksheet list."""
+        return self.covariates.checked() if self.covariates is not None else []
+
+    def model_pairs(self):
+        """The two-factor interactions that the model as the dialog stands contains."""
+        names = self.order.ordered()
+        if self.is_selected():
+            terms = self.editor.terms()
+        else:
+            from analisi.anova_terms import full_terms
+            terms = full_terms(names, min(self.editor._order_value(), len(names))) if names else []
+        return [tuple(term) for term in terms if len(term) == 2]
+
+    def ancova_context(self):
+        """Covariates, model factors and their levels, for the simple-slopes and profile panels."""
+        model, levels, _check = self.contrast_context()
+        return self.covariate_names(), model, levels
+
+    def sync_ancova(self):
+        """The conditional panels and the means follow the covariates and the model factors."""
+        for panel in (self.slopes, self.profile):
+            if panel is not None:
+                panel.refresh()
+        if self.means is not None:
+            self.means.refresh()
 
     # -- live state -------------------------------------------------------------------------------
     def ticked(self):
@@ -798,9 +845,16 @@ class AnovaFields:
         if self.saved.get(grouped.PRIMARY) and len(model) >= 2 and options.get(grouped.PRIMARY) not in model:
             raise FieldError(grouped.PRIMARY, qt("qt.anova.grouped_choose"))
         check_contrast_input(options, self.dialog.data, model)
+        requested_terms(options, list(covariate_names), model)
+        slope_request = conditional.check_slopes(options, covariate_names, model)
+        profile_request = conditional.check_profile(options, covariate_names, model)
         request = marginal.check_options(options, model)
+        mean_values = {}
         if request is not None:
             marginal.check_data(request, self.dialog.data, options.get("Response"), model)
+            mean_values = conditional.check_means_values(options, covariate_names)
+        conditional.check_budgets(self.dialog.data, options.get("Response"), model, list(covariate_names), request,
+                                  mean_values, slope_request, profile_request)
         validate_diagnostics(options)
         graph = graph_choice(options)
         linked = diagnostic.requested_linked_plots(options)
