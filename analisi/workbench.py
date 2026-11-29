@@ -633,7 +633,7 @@ def _anova(frame, o, cancel=None):
     primary = o.get(anova_grouped_plot.PRIMARY)
     if len(model_factors) > 1 and primary in model_factors:
         try:
-            tables[anova_grouped_plot.TABLE] = anova_grouped_plot.observations(data, model_factors, primary)
+            tables[anova_grouped_plot.TABLE] = anova_grouped_plot.observations(data, model_factors, primary, y)
         except FieldError:
             # A large grouped worksheet can exceed the data limits. Leave the ANOVA
             # available and let its linked graph report that the source table is unavailable.

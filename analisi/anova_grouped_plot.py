@@ -13,7 +13,7 @@ SERIES = "ANOVA grouped plot series"
 BAR_INTERVAL = "ANOVA grouped bar interval"
 
 
-def observations(data, factors, primary):
+def observations(data, factors, primary, response=None):
     """Make the worksheet from exactly the rows used to fit the model."""
     series = f"factor{factors.index(primary)}"
     row_factors = [f"factor{index}" for index, name in enumerate(factors) if name != primary]
@@ -32,6 +32,8 @@ def observations(data, factors, primary):
         labels = [repr(row) for row in levels]
     table["Row title"] = pd.array([labels[int(index)] for index in table["Row title"]], dtype="string")
     table.attrs[SERIES] = sorted({value for value in data[series] if value.strip()})
+    if response is not None:
+        table.attrs[RESPONSE_LABEL] = response
     return table
 
 
@@ -54,6 +56,6 @@ def graph(frame, options):
         style = {"Graph style": BARS, "Center": "Mean", "Interval": interval,
                  "Placement of groups": INTERLEAVED}
     result = category_graph(frame, {"Variables": y, "Row titles": "Row title", **style}, grouped=True)
-    if response := options.get(RESPONSE_LABEL):
+    if response := frame.attrs.get(RESPONSE_LABEL) or options.get(RESPONSE_LABEL):
         result.figure.axes[0].set_ylabel(str(response), parse_math=False)
     return result

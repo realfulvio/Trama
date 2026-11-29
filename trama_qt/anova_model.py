@@ -24,10 +24,11 @@ Every editor starts from copies of the recipe being edited, so Cancel leaves the
 from itertools import combinations
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from analisi import anova_diagnostics as diagnostic
+from analisi import anova_grouped_plot as grouped
 from analisi import anova_marginal_means as marginal
 from analisi import anova_planned_contrasts as planned
 from analisi import fdr_control
@@ -538,6 +539,7 @@ class AnovaFields:
         self.cells.itemChanged.connect(self.sync_comparison_levels)
         self.correction.currentIndexChanged.connect(self.sync_comparison_levels)
         self.sync_comparison_levels()
+        self.attach_grouped_factor()
         # Planned contrasts (0.96): the panel reads the model factors and their levels as the dialog stands.
         self.contrasts = controls[planned.CONTRASTS][1] if planned.CONTRASTS in controls else None
         if self.contrasts is not None:
@@ -596,6 +598,45 @@ class AnovaFields:
         self.dialog._set_field_visibility({diagnostic.LINKED_PLOTS: self.diagnostics.isChecked()})
         for graph, box in self.linked_plots.items():
             box.setEnabled(graph != self.inline_graph.currentData())
+
+    def attach_grouped_factor(self):
+        self.grouped_factor = QComboBox()
+        self.grouped_factor.setObjectName("anovaObservedSeries")
+        self.grouped_factor.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.grouped_factor.setMinimumContentsLength(16)
+        self.grouped_factor.setPlaceholderText(qt("qt.anova.grouped_choose"))
+        self.grouped_factor.setToolTip(qt("qt.anova.grouped_help"))
+        self.grouped_factor.currentIndexChanged.connect(self.remember_grouped_factor)
+        self.grouped_factor_draft = self.saved.get(grouped.PRIMARY)
+        caption = _plain(QLabel(qt("qt.anova.grouped_factor")))
+        caption.setBuddy(self.grouped_factor)
+        _, field, form = self.dialog.rows[fdr_control.LEVEL]
+        row, _role = form.getWidgetPosition(field)
+        form.insertRow(row + 1, caption, self.grouped_factor)
+        self.dialog.rows[grouped.PRIMARY] = caption, self.grouped_factor, form
+        self.editor.changed.connect(self.sync_grouped_factor)
+        self.sync_grouped_factor()
+
+    def remember_grouped_factor(self, _index):
+        self.grouped_factor_draft = self.grouped_factor.currentData()
+
+    def sync_grouped_factor(self):
+        factors = self.model_factors()
+        available = len(factors) >= 2
+        combo = self.grouped_factor
+        combo.blockSignals(True)
+        try:
+            combo.clear()
+            if not self.saved.get(grouped.PRIMARY):
+                combo.addItem(qt("qt.anova.grouped_none"), None)
+            if available:
+                for factor in factors:
+                    combo.addItem(factor, factor)
+            selected = combo.findData(self.grouped_factor_draft)
+            combo.setCurrentIndex(selected if selected >= 0 or self.saved.get(grouped.PRIMARY) else 0)
+        finally:
+            combo.blockSignals(False)
+        combo.setEnabled(available)
 
     def sync_comparison_levels(self, _changed=None):
         compared = self.compare.currentData()
@@ -709,6 +750,10 @@ class AnovaFields:
                 options.pop(TERM_SELECTION, None)
         if options.get(SUMS_OF_SQUARES) == TYPE_III and SUMS_OF_SQUARES not in self.saved:
             options.pop(SUMS_OF_SQUARES, None)
+        primary = (self.grouped_factor.currentData() if self.grouped_factor.isEnabled()
+                   else self.saved.get(grouped.PRIMARY))
+        if primary is not None:
+            options[grouped.PRIMARY] = primary
         if self.diagnostics.isChecked():
             selected = [graph for graph, box in self.linked_plots.items() if box.isEnabled() and box.isChecked()]
             if selected:
@@ -735,6 +780,8 @@ class AnovaFields:
         if options.get("Correction") in fdr_control.FDR_METHODS and (options.get(CELLS_FIELD) or options.get(COMPARE_FIELD)):
             fdr_control.discovery_level(options)
         model = active_factors(factors, terms) if terms is not None else list(factors)
+        if self.saved.get(grouped.PRIMARY) and len(model) >= 2 and options.get(grouped.PRIMARY) not in model:
+            raise FieldError(grouped.PRIMARY, qt("qt.anova.grouped_choose"))
         check_contrast_input(options, self.dialog.data, model)
         request = marginal.check_options(options, model)
         if request is not None:

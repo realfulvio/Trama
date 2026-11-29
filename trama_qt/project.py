@@ -152,6 +152,8 @@ class Run:
             kind = self.options.get(anova_diagnostics.GRAPH)
             if caption := anova_diagnostics.GRAPH_CHOICE_KEYS.get(kind):
                 return f"{tr(caption)} · {self.title}"
+        if self.method == anova_grouped_plot.METHOD:
+            return f"{qt('qt.anova.grouped_title')} · {self.title}"
         return f"{self.method} of {source_title}"
 
     @property
@@ -1201,9 +1203,11 @@ class Project(WorksheetJoinSources, SheetCommands):
             for key in (LEGACY_TITLE, LEGACY_NOTES, LEGACY_GRAPH_LINK, PAIRWISE_SECTION, SAVED_REPLICATE_DISPLAY,
                         PCA_OVERLAY_APPEARANCE, PCA_SAVED_DIRECTIONS, PCA_SAVED_VIEWPORT, PCA_PARALLEL_ARCHIVE,
                         KMEANS_ARCHIVE, FIT_GRAPH_SPEC, FIT_INTERVAL_BAND, PADE_DRAWING, SURVIVAL_GRAPH, QC_REFERENCE,
-                        anova_grouped_plot.PRIMARY, OBSERVATION_COLUMNS):
+                        OBSERVATION_COLUMNS):
                 if key in run.options:
                     options[key] = run.options[key]
+            if anova_grouped_plot.PRIMARY in run.options:
+                options.setdefault(anova_grouped_plot.PRIMARY, run.options[anova_grouped_plot.PRIMARY])
             if options.get("Model") == run.options.get("Model"):
                 for key in (FIXED_COEFFICIENTS, STARTING_COEFFICIENTS, STARTING_COEFFICIENTS_BY_SERIES):
                     if key in run.options and key not in options:
@@ -1296,10 +1300,20 @@ class Project(WorksheetJoinSources, SheetCommands):
 
     def add_result(self, run, result, index=None, *, graph_type=False):
         """Confirm a calculated candidate. Returns its index and the analyses that read it."""
+        previous = self.runs[index] if index is not None else None
         children = self._anova_linked_plots(run)
+        primary = run.options.get(anova_grouped_plot.PRIMARY)
+        regrouped = (run.method == "Multifactor ANOVA" and primary
+                     and (previous is None or previous.options.get(anova_grouped_plot.PRIMARY) != primary))
+        observed_graphs = []
+        if regrouped:
+            source = ResultSource(run.uid, anova_grouped_plot.TABLE)
+            observed_graphs = [child for child in self.runs
+                               if child.method == anova_grouped_plot.METHOD and child.source == source]
+            if not observed_graphs:
+                children.append(Run(anova_grouped_plot.METHOD, run.title, {}, source=source))
         if len(self.runs) + (index is None) + len(children) > MAX_ANALYSIS_NODES:
             raise ValueError(tr("chain.node_budget"))
-        previous = self.runs[index] if index is not None else None
         converted = graph_type and previous is not None and run.method != previous.method
         if converted:
             self._check_graph_type_result(previous, result)
@@ -1331,6 +1345,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             dependents = [other for other in self.runs if other is not run and (
                 (other.source is not None and other.source.analysis_id == previous.uid)
                 or (read_pairwise(other.options)[0] or {}).get("slot") == run.slot and other.title == run.title)]
+        for child in observed_graphs:
+            if anova_grouped_plot.SERIES in child.options:
+                child.options = {key: value for key, value in child.options.items() if key != anova_grouped_plot.SERIES}
+                recipes[child.slot] = child.method, child.options
         for child in children:
             child.slot = len(recipes)
             recipes.append((child.method, child.options))

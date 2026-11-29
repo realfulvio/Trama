@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from analisi import anova_diagnostics as diag
+from analisi import anova_grouped_plot as grouped
 from analisi.anova_terms import (CELLS_FIELD, COMPARISON_CONFIDENCE, COMPARE_FIELD, FULL, MODEL_TERMS,
                                   SELECTED, TERM_SELECTION, WITHIN_FIELD, label)
 from analisi.fdr_control import BKY, LEVEL
@@ -482,6 +483,59 @@ class QtAnovaWindowTests(unittest.TestCase):
         self.wait()
         residuals = child.result.figure.axes[0].collections[0].get_offsets()
         self.assertNotAlmostEqual(float(residuals[0, 1]), before)
+
+    def test_observed_graph_follows_anova_factor_edits_without_a_second_fit(self):
+        from analisi import workbench
+
+        self.open_frame(BALANCED, "balanced")
+
+        def choose(factor):
+            def configure(dialog):
+                _tick(dialog, [A, B])
+                dialog.controls["Interaction order"][1].setText("2")
+                combo = dialog.anova.grouped_factor
+                if factor == A:
+                    self.assertIsNone(combo.currentData())
+                self.assertTrue(dialog.focus_field(grouped.PRIMARY))
+                self.assertGreaterEqual(combo.findData(factor), 0)
+                combo.setCurrentIndex(combo.findData(factor))
+                dialog.accept()
+                return True
+
+            return configure
+
+        fit = workbench.engine._factorial_anova_components
+        with mock.patch.object(workbench.engine, "_factorial_anova_components", wraps=fit) as traced:
+            with self.drive(choose(A)):
+                self.window.analyze(method=METHOD)
+            self.wait()
+            self.assertEqual(traced.call_count, 1)
+        project = self.window.project
+        parent, child = project.runs
+        self.assertEqual(parent.options[grouped.PRIMARY], A)
+        self.assertEqual(child.source.analysis_id, parent.uid)
+        self.assertEqual(child.source.table, grouped.TABLE)
+        self.assertEqual(child.result.figure.axes[0].get_ylabel(), "Response")
+        self.assertEqual(child.result.tables["Graph data"]["Group"].unique().tolist(), ["Control", "Drug"])
+        child.options[grouped.SERIES] = ["Drug"]
+        self.window.open_sheet(("result", 0))
+        with self.drive(choose(B)):
+            self.window.change_parameters()
+        self.wait()
+        self.assertEqual(len(project.runs), 2)
+        self.assertIs(project.runs[1], child)
+        self.assertNotIn(grouped.SERIES, child.options)
+        self.assertEqual(child.result.tables["Graph data"]["Group"].unique().tolist(), ["End", "Start"])
+        self.assertEqual(project.runs[0].options[grouped.PRIMARY], B)
+        path = self.folder / "observed-graph.alab"
+        project.save(path)
+        self.window.open_path(path)
+        self.wait()
+        reopened = self.window.project
+        self.window.open_sheet(("graph", 1))
+        self.wait()
+        self.assertEqual(reopened.runs[1].uid, child.uid)
+        self.assertEqual(reopened.runs[1].result.tables["Graph data"]["N"].tolist(), [2] * 4)
 
     def test_unbalanced_type_one_order(self):
         self.open_frame(UNBALANCED, "unbalanced")
