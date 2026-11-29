@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_hex
+from matplotlib.container import ErrorbarContainer
 
 from analisi.analysis_chain import result_frame
 from analisi.data import Dataset, load_project, load_tables, save_project
@@ -87,14 +88,17 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evalua
             if generated_evaluation:
                 view["graphDefaults"] = {"type": "binary"}
             write("analyses/tree/result_sheets/evaluation-view.json", view)
+            label, mode, values = {
+                "Elbow plot": ("WCSS", "y_single", "1,40\n2,25\n3,3\n"),
+                "Silhouette plot": ("Silhouette score", "y_single", "1,0\n2,0.7\n3,0.4\n"),
+                "Gap plot": ("Gap statistics", "y_sd", "1,-0.2,0.05\n2,0.4,0.1\n3,0.6,0.2\n"),
+            }[evaluation]
             write("data/sheets/evaluation-result/sheet.json", {"table": {"uid": "evaluation-table", "format": "xy",
-                  "dataFormat": "y_single", "xDataSetFormat": "y_single", "xDataSet": "evaluation-x",
+                  "dataFormat": mode, "xDataSetFormat": "y_single", "xDataSet": "evaluation-x",
                   "dataSets": ["evaluation-y"]}})
-            elbow = evaluation == "Elbow plot"
-            for uid, label in (("evaluation-x", "Number of clusters"),
-                               ("evaluation-y", "WCSS" if elbow else "Silhouette score")):
-                write(f"data/sets/{uid}.json", {"title": label})
-            archive.writestr("data/tables/evaluation-table/data.csv", "1,40\n2,25\n3,3\n" if elbow else "1,0\n2,0.7\n3,0.4\n")
+            write("data/sets/evaluation-x.json", {"title": "Number of clusters"})
+            write("data/sets/evaluation-y.json", {"title": label})
+            archive.writestr("data/tables/evaluation-table/data.csv", values)
         write("document.json", {"sheets": sheets})
         write("data/sheets/source/sheet.json", {"title": "Expression", "table": {
             "uid": "matrix", "format": "multivariable", "dataFormat": "y_single",
@@ -245,6 +249,26 @@ class HierarchicalRecipeTests(unittest.TestCase):
             self.assertEqual(dataset.analysis_sources[index].table, "Row Merges")
             self.assertEqual(dataset.analysis_sources[index].analysis_id, dataset.analysis_ids[0])
             self.assertIn("Graph unavailable for Plot 9.", " ".join(sheets["Expression"].attrs["import_warnings"]))
+
+    def test_generated_hierarchy_gap_preserves_the_saved_reference_and_error_bars(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "gap.prismt"
+            write_project(source, evaluation="Gap plot", generated_evaluation=True)
+            tables = load_tables(source, restore_legacy=True)
+            points = tables["Imported graph · Gap plot (rows): Imported clustering"]
+            np.testing.assert_allclose(points[["X", "Y", "Y minus", "Y plus"]],
+                                       [[1, -0.2, 0.05, 0.05], [2, 0.4, 0.1, 0.1], [3, 0.6, 0.2, 0.2]])
+            method, options = points.attrs["legacy_recipes"][0]
+            self.assertEqual(method, "Imported XY graph")
+            self.assertIn("Saved Gap values", options["Legacy import notes"])
+            result = analyse(method, points, options)
+            bars, = [item for item in result.figure.axes[0].containers if isinstance(item, ErrorbarContainer)]
+            errors, = bars.lines[2]
+            np.testing.assert_allclose(errors.get_segments(), [
+                [[1, -0.25], [1, -0.15]], [[2, 0.3], [2, 0.5]], [[3, 0.4], [3, 0.8]],
+            ])
+            self.assertNotIn("Imported graph · Plot 9", tables)
+            self.assertEqual(len(Dataset(tables["Expression"]).analyses), 1)
 
     def test_saved_heatmap_is_an_independent_view_of_the_live_tree(self):
         tree = {"uid": "tree-view", "title": "Branches", "graph": {

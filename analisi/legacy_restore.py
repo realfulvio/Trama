@@ -14,6 +14,7 @@ from .anova_terms import COMPARISONS_WITHOUT_INTERVALS
 from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, POINTS
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
+from .hierarchical_gap import GAP_PLOT as HIERARCHY_GAP_PLOT
 from .hierarchical_workbench import (DISTANCE_MAPS, HIERARCHY_GRAPH, SILHOUETTE_DATA as HIERARCHY_SILHOUETTE_DATA,
                                      SILHOUETTE_PLOT as HIERARCHY_SILHOUETTE_PLOT, TREE_AXIS,
                                      check_hierarchical_options)
@@ -772,7 +773,7 @@ _HIERARCHY_METRIC_VIEWS = {
 }
 
 
-def _register_hierarchy_metric(views, producer, options, name, frame, view, analysis_title):
+def _register_hierarchy_metric(views, producer, options, name, frame, view):
     kind = _HIERARCHY_METRIC_VIEWS.get(name)
     if kind is None:
         return
@@ -788,27 +789,52 @@ def _register_hierarchy_metric(views, producer, options, name, frame, view, anal
         if (frame.attrs["legacy_y_format"] != "y_single" or columns.get(x) != ["Number of clusters"]
                 or columns.get(datasets[0]) != ["Silhouette score"] or len(frame) < 2):
             return
-    entry = (*producer, frame, (output, axis))
-    views.setdefault((datasets[0], graph_id), []).append(entry)
+    views.setdefault((datasets[0], graph_id), []).append((*producer, frame, (output, axis)))
+
+
+_HIERARCHY_GENERATED_VIEWS = {
+    f"{output} ({axis})": (output, mode, columns, size)
+    for output, mode, columns, size in (
+        (HIERARCHY_SILHOUETTE_PLOT, "y_single", ["Silhouette score"], 2),
+        (HIERARCHY_GAP_PLOT, "y_sd", ["Gap statistics [Mean]", "Gap statistics [SD]"], 1),
+    )
+    for axis in ("rows", "columns")
+}
+
+
+def _register_generated_hierarchy_plot(views, name, frame, view, analysis_title):
+    spec = _HIERARCHY_GENERATED_VIEWS.get(name)
+    graph_id = view.get("graphId")
     defaults = view.get("graphDefaults")
-    if output == HIERARCHY_SILHOUETTE_PLOT and isinstance(defaults, dict) and defaults.get("type") == "binary":
-        # These generated graphs identify the numbered result view without listing its data set.
-        title = f"{name}: {analysis_title}"
-        views.setdefault((graph_id, title), []).append((datasets[0], entry))
+    if (spec is None or type(graph_id) is not int or not isinstance(defaults, dict)
+            or defaults.get("type") != "binary"):
+        return
+    output, mode, y_columns, minimum = spec
+    x = frame.attrs["legacy_x"]
+    datasets = frame.attrs["legacy_y"]
+    columns = frame.attrs["legacy_columns"]
+    if (x and len(datasets) == 1 and frame.attrs["legacy_y_format"] == mode and len(frame) >= minimum
+            and columns.get(x) == ["Number of clusters"] and columns.get(datasets[0]) == y_columns):
+        views.setdefault((graph_id, f"{name}: {analysis_title}"), []).append((datasets[0], frame, output))
+
+
+def _generated_hierarchy_plot(graph, uid, title, views, owners):
+    graph_id = graph.get("fenID")
+    if (graph.get("uid") != uid or type(graph_id) is not int or graph.get("@class") != "FENGraphSheet"
+            or graph.get("isAutoCreated") is not True or graph.get("inputDataSets") != []):
+        return None
+    matches = views.get((graph_id, title), ())
+    if len(matches) != 1:
+        return None
+    dataset, frame, output = matches[0]
+    references = owners.get(dataset, ())
+    if len(references) == 1 and references[0][0] is frame:
+        return dataset, output
+    return None
 
 
 def _link_hierarchy_metric(graph, uid, title, views, owners):
     source = _linked_plot_source(graph, uid, views, owners)
-    graph_id = graph.get("fenID")
-    if (source is None and graph.get("uid") == uid and type(graph_id) is int
-            and graph.get("@class") == "FENGraphSheet" and graph.get("isAutoCreated") is True
-            and graph.get("inputDataSets") == []):
-        matches = views.get((graph_id, title), ())
-        if len(matches) == 1:
-            (dataset, (producer, slot, frame, plot)), = matches
-            dataset_owners = owners.get(dataset, ())
-            if len(dataset_owners) == 1 and dataset_owners[0][0] is frame:
-                source = producer, slot, plot
     if source is None:
         return False
     producer, slot, (output, axis) = source
@@ -1211,6 +1237,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
     grouped_views = {}
     extracted_grouped_plots = {}
     hierarchy_metric_views = {}
+    generated_hierarchy_views = {}
     hierarchy_scatters = {}
     kmeans_views = {}
     fit_views = {}
@@ -1316,6 +1343,9 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                             (sources[source], slot, options, grouped_primary, members))
                 saved = restore_view(archive, names, path, record, label, sheet, add, owners, view_sources,
                                      MAX_CELLS - cells)
+                if saved is not None and sheet.get("analysisClass") == "HIERARCHICAL_CLUSTERING":
+                    _, name, frame, view = saved
+                    _register_generated_hierarchy_plot(generated_hierarchy_views, name, frame, view, label)
                 if chained_fit and saved is not None and saved[1] == "Curve":
                     curve_views.append(saved[2:])
                 if producer is not None and saved is not None:
@@ -1350,8 +1380,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                                 if isinstance(result_axis, dict):
                                     hierarchy_scatters[view_uid] = (producer, axis, result_axis.get("clusters"), graph_id)
                         if method == "Hierarchical clustering":
-                            _register_hierarchy_metric(hierarchy_metric_views, producer, options, name, frame,
-                                                       view, label)
+                            _register_hierarchy_metric(hierarchy_metric_views, producer, options, name, frame, view)
             if len(centroid_views) == 1:
                 bind_initial_centroids(producer[0], options, centroid_views[0])
         except (KeyError, TypeError, ValueError, csv.Error):
@@ -1449,11 +1478,22 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                 matches = extracted_grouped_plots.get(key, ())
                 if len(matches) == 1 and _link_extracted_grouped_plot(*matches[0], key[1], label):
                     continue
+            generated = _generated_hierarchy_plot(graph, uid, label, generated_hierarchy_views, owners)
+            if generated is not None:
+                dataset, output = generated
+                graph = {**graph, "inputDataSets": [dataset]}
             if _link_hierarchy_metric(graph, uid, label, hierarchy_metric_views, owners):
                 continue
             if _link_kmeans_plot(graph, uid, label, kmeans_views, owners):
                 continue
             points = _saved_xy({**graph, "title": label[:160]}, owners, MAX_CELLS - cells)
+            if points is not None and generated is not None and output == HIERARCHY_GAP_PLOT:
+                points.attrs["legacy_recipes"][0][1][LEGACY_NOTES] = (
+                    "Saved Gap values and error bars from the original reference samples."
+                )
+                if not add(f"Imported graph · {label}", points):
+                    warnings.append(f"Graph unavailable for {label}.")
+                continue
             if points is not None and _link_fit_plot(archive, graph, uid, label, fit_views, owners, points):
                 continue
             if points is not None and _link_survival_plot(archive, graph, uid, label, survival_views, owners):
