@@ -355,16 +355,18 @@ def factorial_anova_fit(frame, response, factors, order=1, *, terms=None, sums_o
                                        sums_of_squares=sums_of_squares)[:2]
 
 
-def _anova_fit(frame, response, factors, order, *, terms=None, covariates=None, references=None, cancel=None):
+def _anova_fit(frame, response, factors, order, *, terms=None, covariates=None, references=None, cancel=None,
+               covariate_terms=None):
     """The factorial fit. Covariates append centred columns; without them this is ``_anova_model``."""
     if covariates:
         from .anova_covariates import augment
-        return augment(frame, response, factors, order, terms, list(covariates), references, cancel)
+        return augment(frame, response, factors, order, terms, list(covariates), references, cancel,
+                       covariate_terms)
     return _anova_model(frame, response, factors, order, terms=terms)
 
 
 def _factorial_anova_components(frame, response, factors, order=1, *, terms=None, sums_of_squares=None,
-                               covariates=None, references=None, cancel=None):
+                               covariates=None, references=None, cancel=None, covariate_terms=None):
     """One full fit, its ANOVA table, and the design used for that fit.
 
     Callers that also need diagnostics reuse ``design``, ``beta``, ``error`` and ``df``.
@@ -381,7 +383,7 @@ def _factorial_anova_components(frame, response, factors, order=1, *, terms=None
         raise FieldError(SUMS_KEY, COVARIATE_ERRORS["sums"])
     data, _, _, design, beta, error, df = _anova_fit(
         frame, response, factors, order, terms=terms, covariates=covariates, references=references,
-        cancel=cancel)
+        cancel=cancel, covariate_terms=covariate_terms)
     options = {"term_label": ":".join}
     if terms is not None:
         from .anova_terms import active_factors, canonical_terms, label

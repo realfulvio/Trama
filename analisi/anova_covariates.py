@@ -25,10 +25,11 @@ from scipy import stats
 
 from .anova_ss import KEY as SUMS_OF_SQUARES, TYPE_III
 from .field_error import FieldError
-from .i18n import translate_message, ui
+from .i18n import tr, translate_message, ui
 
 
 COVARIATES = "Covariates"
+TERMS = "Covariate terms"
 REFERENCES = "Covariate references"
 PANEL = "Covariate panel"
 COEFFICIENTS = "Covariates"
@@ -57,47 +58,101 @@ ERRORS = {
     "variance": "The fitted model has no measurable residual variance.",
     "sums": ("Type I and Type II sums of squares are not available when covariates are included. "
              "Choose Type III."),
+    "terms_type": "Choose the covariate terms as a list; each term names its covariates and its factors.",
+    "terms_shape": ("The covariate term {term} must combine one covariate with one or two factors, "
+                    "or two covariates."),
+    "terms_repeat": "The covariate term {term} is listed more than once.",
+    "terms_covariate": "The covariate term {term} uses {name}, which is not one of the covariates.",
+    "terms_factor": "The covariate term {term} uses {name}, which is not a factor of the model.",
+    "terms_hierarchy": ("The covariate term {term} needs {needed} in the model first "
+                        "(strong hierarchy)."),
+    "terms_factor_term": ("The covariate term {term} needs the interaction {needed} among the model "
+                          "terms of the factors."),
+    "terms_count": "Covariate interactions support at most two covariates.",
 }
+MAX_TERM_COVARIATES = 2
+TERM_COVARIATES = "Covariates"
+TERM_FACTORS = "Factors"
 
 
 class CovariateFitCancelled(Exception):
     """The worker was asked to stop before this fit finished. Nothing is published."""
 
 
-class CovariateDesign:
-    """Factor design plus one centred column per covariate.
+class _Block:
+    """One interaction block: ``covariates`` multiplied into the factor columns ``factor_slice``."""
 
-    ``rows`` builds the factor row the factorial design would build and appends zeros, which is the
-    design row at every covariate reference. ``to_numpy`` is the matrix of the fit.
+    def __init__(self, label, covariates, factors, factor_slice, columns):
+        self.label, self.covariates, self.factors = label, tuple(covariates), tuple(factors)
+        self.factor_slice, self.columns = factor_slice, columns
+
+
+class CovariateDesign:
+    """Factor design plus one centred column per covariate and the covariate interaction blocks.
+
+    ``rows`` builds the factor row the factorial design would build and appends the covariate columns
+    at the references (all zero). ``rows_at`` builds it at chosen covariate values in the units of the
+    sheet. ``to_numpy`` is the matrix of the fit. Every table that reads the model uses these rows, so
+    means, slopes, profiles, contrasts and residuals come from the same estimated coefficients.
     """
 
-    def __init__(self, factor_design, matrix, names):
+    def __init__(self, factor_design, matrix, names, *, factor_columns=None, centres=None, scales=None,
+                 blocks=(), values=None):
         self.factor = factor_design
         self.matrix = np.asarray(matrix, dtype=float)
         self.names = tuple(names)
-        start = self.matrix.shape[1] - len(self.names)
+        start = self.matrix.shape[1] - len(self.names) if factor_columns is None else int(factor_columns)
+        self.factor_columns = start
         self.design_info = factor_design.design_info
         self.covariate_terms = tuple(
             (name, slice(start + offset, start + offset + 1)) for offset, name in enumerate(self.names)
-        )
+        ) + tuple((block.label, block.columns) for block in blocks)
+        self.blocks = tuple(blocks)
+        self.centres = None if centres is None else np.asarray(centres, dtype=float)
+        self.scales = None if scales is None else np.asarray(scales, dtype=float)
+        self.values = values  # the covariate values of the rows of the fit, in the units of the sheet
+        self.model_factors = ()
+        self.keys = ()
+        self.covariance = None
+        self.mse = None
         self.report = None
 
     def to_numpy(self):
         return self.matrix
 
     def rows(self, table):
+        return self.rows_at(table, None)
+
+    def rows_at(self, table, values=None):
+        """Design rows of ``table`` with each covariate in ``values`` (name to number or array) set.
+
+        A covariate that is not in ``values`` stays at its reference.
+        """
         from .stats import _factor_design_rows
 
         base = np.asarray(_factor_design_rows(self.factor, table), dtype=float)
-        return np.column_stack([base, np.zeros((len(base), len(self.names)))])
+        count = len(base)
+        scaled = np.zeros((count, len(self.names)))
+        if values:
+            for name, value in values.items():
+                index = self.names.index(name)
+                scaled[:, index] = (np.asarray(value, dtype=float) - self.centres[index]) / self.scales[index]
+        parts = [base, scaled]
+        for block in self.blocks:
+            columns = base[:, block.factor_slice] if block.factor_slice is not None else np.ones((count, 1))
+            for index in block.covariates:
+                columns = columns * scaled[:, [index]]
+            parts.append(columns)
+        return np.column_stack(parts)
 
 
 def format_error(error):
     """Translated sentence for an error on ``Covariates``, after its caption; else None."""
-    if getattr(error, "field", None) != COVARIATES:
+    field = getattr(error, "field", None)
+    if field not in (COVARIATES, TERMS):
         return None
     message = translate_message(str(error), "anova.covariate.error.")
-    caption = ui(COVARIATES)
+    caption = ui(COVARIATES) if field == COVARIATES else tr("anova.covariate.terms.caption")
     if caption and caption not in message:
         message = f"{caption}: {message}"
     return message
@@ -128,6 +183,78 @@ def requested(options):
     return list(names)
 
 
+def term_label(covariates, factors):
+    """The name a term carries in the sheets: the literal names joined by a multiplication sign."""
+    return " × ".join([*covariates, *factors])
+
+
+def _quoted(name):
+    return f"“{name}”"
+
+
+def _term_text(covariates, factors):
+    return term_label([_quoted(name) for name in covariates], [_quoted(name) for name in factors])
+
+
+def _term_fail(key, **values):
+    return FieldError(TERMS, ERRORS[key].format(**values))
+
+
+def requested_terms(options, names, model_factors=None):
+    """Covariate interaction terms of a recipe as ``[(covariates, factors), ...]`` in a stable order.
+
+    Names are literal column titles. Nothing is parsed as a formula. An absent key, ``None`` and an empty
+    list are the additive model. Strong hierarchy is part of the recipe: a term whose lower terms are not
+    listed is refused, so what the dialog shows is what is fitted. ``model_factors`` (names of the model's
+    factors in recipe order) lets the factor names be checked and ordered; without it only the structure is.
+    """
+    raw = None if options is None else options.get(TERMS)
+    if raw is None or (isinstance(raw, (list, tuple)) and len(raw) == 0):
+        return []
+    if not isinstance(raw, (list, tuple)):
+        raise _term_fail("terms_type")
+    if len(names) > MAX_TERM_COVARIATES:
+        raise _term_fail("terms_count")
+    order = list(model_factors) if model_factors is not None else list(options.get("Factors") or [])
+    seen, found = set(), []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise _term_fail("terms_type")
+        covariates, factors = item.get(TERM_COVARIATES), item.get(TERM_FACTORS) or []
+        for part in (covariates, factors):
+            if (not isinstance(part, (list, tuple)) or any(not isinstance(name, str) or not name for name in part)
+                    or len(set(part)) != len(part)):
+                raise _term_fail("terms_type")
+        covariates, factors = list(covariates), list(factors)
+        text = _term_text(covariates, factors)
+        if not ((len(covariates) == 1 and 1 <= len(factors) <= 2) or (len(covariates) == 2 and not factors)):
+            raise _term_fail("terms_shape", term=text)
+        for name in covariates:
+            if name not in names:
+                raise _term_fail("terms_covariate", term=text, name=_quoted(name))
+        if model_factors is not None:
+            for name in factors:
+                if name not in model_factors:
+                    raise _term_fail("terms_factor", term=text, name=_quoted(name))
+        covariates.sort(key=names.index)
+        factors.sort(key=lambda name: order.index(name) if name in order else len(order))
+        key = (tuple(covariates), tuple(sorted(factors)))
+        if key in seen:
+            raise _term_fail("terms_repeat", term=text)
+        seen.add(key)
+        found.append((tuple(covariates), tuple(factors)))
+    present = {(covariates, tuple(sorted(factors))) for covariates, factors in found}
+    for covariates, factors in found:
+        if len(covariates) == 1 and len(factors) == 2:
+            for factor in factors:
+                if (covariates, (factor,)) not in present:
+                    needed = _term_text(covariates, [factor])
+                    raise _term_fail("terms_hierarchy", term=_term_text(covariates, factors), needed=needed)
+    found.sort(key=lambda term: (len(term[0]) + len(term[1]), [names.index(name) for name in term[0]],
+                                 [order.index(name) if name in order else len(order) for name in term[1]]))
+    return found
+
+
 def check_request(options):
     """Names, references and the Type III limit. None when the recipe has no covariates.
 
@@ -140,6 +267,7 @@ def check_request(options):
 
     if sums_of_squares(options) != TYPE_III:
         raise FieldError(SUMS_OF_SQUARES, ERRORS["sums"])
+    requested_terms(options, names)
     references = options.get(REFERENCES, {})
     if references is None:
         references = {}
@@ -272,10 +400,9 @@ def _cell_notes(observed, factors, names, centres):
     return ["; ".join(cells) for cells in outside]
 
 
-def _report(names, centres, sources, values, observed, factors, beta, covariance, scales, df):
+def _report(names, centres, sources, values, observed, factors, beta, covariance, scales, df, start):
     count = len(values)
     critical = float(stats.t.ppf(0.5 + CONFIDENCE / 2, df))
-    start = len(beta) - len(names)
     coefficients = []
     for offset, name in enumerate(names):
         estimate = float(beta[start + offset] / scales[offset])
@@ -301,8 +428,46 @@ def _report(names, centres, sources, values, observed, factors, beta, covariance
             "references": pd.DataFrame(references).set_index("Covariate")}
 
 
-def augment(frame, response, factors, order, terms, names, references, cancel=None):
-    """The factorial fit with centred covariate columns appended. Same tuple as ``_anova_model``."""
+def _factor_slice(design, keys, factor_keys):
+    """Columns of the factor term made of ``factor_keys`` in the fitted factor design, or None."""
+    wanted = {f"C({key}, Sum)" for key in factor_keys}
+    for name, bounds in design.design_info.term_name_slices.items():
+        if name != "Intercept" and set(name.split(":")) == wanted:
+            return bounds
+    return None
+
+
+def _blocks(design, keys, model_factors, names, covariate_terms, scaled, start):
+    """Interaction blocks of the covariate terms, and their columns, after the additive covariates."""
+    count = len(scaled)
+    blocks, columns = [], []
+    position = start + len(names)
+    key_of = dict(zip(model_factors, keys))
+    for covariates, factors in covariate_terms:
+        indexes = [names.index(name) for name in covariates]
+        factor_slice = None
+        if factors:
+            factor_slice = _factor_slice(design, keys, [key_of[name] for name in factors])
+            if factor_slice is None:
+                needed = term_label([_quoted(name) for name in factors], [])
+                raise _term_fail("terms_factor_term", term=_term_text(covariates, factors), needed=needed)
+        block = design.to_numpy()[:, factor_slice] if factor_slice is not None else np.ones((count, 1))
+        for index in indexes:
+            block = block * scaled[:, [index]]
+        columns.append(block)
+        blocks.append(_Block(term_label(covariates, factors), indexes, factors, factor_slice,
+                             slice(position, position + block.shape[1])))
+        position += block.shape[1]
+    return blocks, columns
+
+
+def augment(frame, response, factors, order, terms, names, references, cancel=None, covariate_terms=None):
+    """The factorial fit with centred covariate columns appended. Same tuple as ``_anova_model``.
+
+    ``covariate_terms`` (from ``requested_terms``) adds covariate-by-factor and covariate-by-covariate
+    columns after the additive ones. Each product uses the sum-coded factor columns and the centred,
+    scaled covariate columns of the additive model, so the fit keeps the coding of the factor design.
+    """
     from .anova_terms import active_factors, canonical_terms
     from .stats import _anova_model
 
@@ -329,7 +494,10 @@ def augment(frame, response, factors, order, terms, names, references, cancel=No
         raise _fail("rows")
     _stop(cancel)
     factor = design.to_numpy()
-    matrix = np.column_stack([factor, centered / scales])
+    scaled = centered / scales
+    blocks, extra = _blocks(design, keys, model_factors, list(names), covariate_terms or (), scaled,
+                            factor.shape[1])
+    matrix = np.column_stack([factor, scaled, *extra])
     y = data["response"].to_numpy(dtype=float)
     beta, rss, rank, _ = np.linalg.lstsq(matrix, y, rcond=None)
     if rank < matrix.shape[1]:
@@ -342,8 +510,12 @@ def augment(frame, response, factors, order, terms, names, references, cancel=No
     if total <= 0 or error <= np.finfo(float).eps * total:
         raise _fail("variance")
     covariance = np.linalg.inv(matrix.T @ matrix) * (error / df)
-    wrapped = CovariateDesign(design, matrix, names)
-    wrapped.report = _report(names, centres, sources, values, observed, model_factors, beta, covariance, scales, df)
+    wrapped = CovariateDesign(design, matrix, names, factor_columns=factor.shape[1], centres=centres,
+                              scales=scales, blocks=blocks, values=values)
+    wrapped.model_factors, wrapped.keys = tuple(model_factors), tuple(keys)
+    wrapped.covariance, wrapped.mse = covariance, error / df
+    wrapped.report = _report(names, centres, sources, values, observed, model_factors, beta, covariance, scales, df,
+                             factor.shape[1])
     return data, keys, term_names, wrapped, beta, error, df
 
 
