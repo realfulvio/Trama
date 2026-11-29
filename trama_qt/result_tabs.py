@@ -4,7 +4,9 @@ from PySide6.QtWidgets import QComboBox, QTabWidget, QVBoxLayout, QWidget
 
 from analisi.distribution_graphs import BOX_VIOLIN
 from analisi.anova_terms import RANGE_TESTED
-from analisi.i18n import tr, ui
+from analisi.hierarchical_gap import GAP_DATA
+from analisi.hierarchical_workbench import SILHOUETTE_DATA
+from analisi.i18n import active_language, tr, ui
 from analisi import kmeans_options, kmeans_reports
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
@@ -29,6 +31,14 @@ _TAB_KEYS = {
         "Linear estimates": "qt.result_linear_estimates",
     },
 }
+_HIERARCHY_TITLES = {
+    "Scaled data": "qt.hierarchy.scaled", "Assignments": "qt.hierarchy.assignments", "Merges": "qt.hierarchy.merges",
+    "Distance matrix": "qt.hierarchy.distance", "Merge map": "qt.hierarchy.merge_map",
+    "Cophenetic distances": "qt.hierarchy.cophenetic_distances", "Cophenetic correlation": "qt.hierarchy.cophenetic_correlation",
+    "Elbow data": "qt.hierarchy.elbow", SILHOUETTE_DATA: "qt.hierarchy.silhouette", GAP_DATA: "qt.hierarchy.gap",
+    "leaf order": "qt.hierarchy.leaf_order", "Leaf order costs": "qt.hierarchy.leaf_costs",
+}
+_HIERARCHY_AXES = {"Row": "qt.hierarchy.rows", "Column": "qt.hierarchy.columns"}
 _DISTRIBUTION_HEADERS = {
     "Row": "qt.result_row", "Group": "qt.result_group", "Value": "qt.result_value",
     "Median": "qt.result_median", "Minimum": "qt.result_minimum", "Maximum": "qt.result_maximum",
@@ -63,6 +73,12 @@ def result_labels(method, title):
                            "Mean log WSS reference": ui("Mean log reference dispersion")}
     if method == kmeans_options.SELECTION and title == "Selection":
         return ui(title), {}
+    if method == "Hierarchical clustering" and active_language() == "it":
+        axis, _, body = title.partition(" ")
+        axis_key = _HIERARCHY_AXES.get(axis)
+        if key := _HIERARCHY_TITLES.get(body if axis_key else title):
+            caption = qt(key)
+            return (qt(axis_key, label=caption) if axis_key else caption), {}
     key = _TAB_KEYS.get(method, {}).get(title)
     if key is None:
         return str(title), {}

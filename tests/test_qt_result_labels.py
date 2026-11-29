@@ -45,6 +45,36 @@ class ResultLabelTests(unittest.TestCase):
         view.copy()
         self.assertIn("Row\tGroup\tN\tMedian", self.app.clipboard().text())
 
+    def test_hierarchy_reports_and_saved_import_notes_follow_interface_language(self):
+        from PySide6.QtWidgets import QLabel
+        from analisi.legacy_recipes import restore_recipe
+        from tests.test_legacy_hierarchical_recipes import fixture
+        from trama_qt.project import compute
+        from trama_qt.result_tabs import result_labels
+        from trama_qt.window import MainWindow
+
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        window = MainWindow()
+        self.addCleanup(self.close_window, window)
+        sheet, parameters, sources = fixture()
+        source, method, options = restore_recipe(sheet, parameters, sources)
+        title, = window.project.add_tables({"Misure": sources[source]})
+        run = window.project.candidate(title, method, options)
+        result = compute(run, window.project.input_frame(run))
+        window.project.add_result(run, result)
+        window.show_sheet("result", 0)
+        tabs = window.result_tabs
+        names = list(result.tables)
+        self.assertEqual(tabs.tabText(names.index("Scaled data")), "Dati trasformati")
+        self.assertEqual(tabs.tabText(names.index("Column Merges")), "Fusioni per le colonne")
+        self.assertIn("Scaled data", result.tables)
+        self.assertIn("Ricalcola direzioni", window.page.findChild(QLabel, "pageSubtitle").text())
+
+        set_language("en")
+        self.assertEqual(result_labels(method, "Column Merges")[0], "Column Merges")
+        self.assertEqual(result_labels(method, "Row leaf order")[0], "Row leaf order")
+
     def test_other_methods_and_unknown_result_names_stay_literal(self):
         from trama_qt.result_tabs import result_labels
 

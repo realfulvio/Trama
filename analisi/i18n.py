@@ -246,6 +246,13 @@ _EN = {
     "import.skipped_info_note": "notes in “{name}”",
     "nav.imported_hierarchy_link": "Recalculates the plot from the linked native hierarchy.",
     "nav.imported_hierarchy_gap": "Saved Gap values and error bars from the original reference samples.",
+    "nav.imported_hierarchy_analysis": "Recalculates the saved clustering directions, scales, cuts and supported reports "
+                                       "with native cluster numbering. Native graph styling is used; additional plots "
+                                       "and original formatting remain in saved views when available.",
+    "nav.imported_hierarchy_styled": "Recalculates the supported hierarchy and restores selected saved graph settings. "
+                                     "Other settings use Trama formatting.",
+    "nav.imported_hierarchy_view": "Recalculates this view from the linked native hierarchy. "
+                                   "Selected saved graph settings are restored.",
     "status.imported": "Imported {count} data table(s).", "status.info_sheets": "{count} Info sheet(s).",
     "status.unsupported": "Unsupported sheets: {names}",
     "prompt.unsaved_title": "Unsaved data", "prompt.save_changes": 'Save changes to "{name}"?',
@@ -638,6 +645,13 @@ _IT = {
     "import.skipped_info_note": "note in «{name}»",
     "nav.imported_hierarchy_link": "Il grafico si aggiorna con il raggruppamento gerarchico collegato.",
     "nav.imported_hierarchy_gap": "Valori Gap e barre d’errore salvati dai campioni di riferimento originali.",
+    "nav.imported_hierarchy_analysis": "Ricalcola direzioni, scale, tagli e risultati supportati, "
+                                       "con la numerazione dei gruppi di Trama. I grafici ricalcolati usano lo stile di Trama. "
+                                       "Quando disponibili, le viste salvate conservano gli altri grafici e la formattazione originale.",
+    "nav.imported_hierarchy_styled": "Ricalcola il raggruppamento gerarchico e recupera le impostazioni grafiche "
+                                     "compatibili. Le altre impostazioni usano la formattazione di Trama.",
+    "nav.imported_hierarchy_view": "Ricalcola la vista dal raggruppamento gerarchico collegato e recupera "
+                                   "le impostazioni grafiche compatibili.",
     "status.imported": "Importate {count} tabelle dati.", "status.info_sheets": "{count} fogli Info.",
     "status.unsupported": "Fogli non supportati: {names}",
     "prompt.unsaved_title": "Dati non salvati", "prompt.save_changes": 'Salvare le modifiche a "{name}"?',
