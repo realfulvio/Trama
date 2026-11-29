@@ -54,6 +54,30 @@ class LegacyProjectRecipeTests(unittest.TestCase):
                 self.assertEqual(options.get("Control level(s), separated by |"), "Control" if control else None)
                 self.assertEqual(options["Reverse comparisons"], control)
 
+    def test_multifactor_import_converts_the_fractional_fdr_to_a_percentage(self):
+        from analisi.anova_terms import COMPARISON_CONFIDENCE
+        from analisi.fdr_control import BH, BKY, BY, LEVEL
+        from analisi.legacy_recipes import _anova_post_tests
+
+        frame = pd.DataFrame({"Group": ["Control", "Active"], "Batch": ["Day", "Night"], "Response": [1., 3.]})
+        fdr = {"test": "BENJAMINI_HOCHBERG", "options": {"discoveryLevel": .05}}
+        post = {"type": "PAIRWISE_TESTS", "betweenFactorList": [{"varIdx": 0}],
+                "withinFactorList": [{"varIdx": 1}], "withinAsSingleFamily": False,
+                "pairwiseTests": {"design": "ALL_VS_ALL", "options": {"swapDirection": False},
+                                  "allVsAll": {"multipleComparisons": {"type": "FDR", "fdr": fdr}}}}
+        for saved, correction in (("BENJAMINI_HOCHBERG", BH), ("BENJAMINI_YEKUTIELI", BY),
+                                  ("BENJAMINI_KRIEGER_YEKUTIELI", BKY)):
+            fdr["test"] = saved
+            actual = _anova_post_tests(frame, post, "Response", ["Group", "Batch"])
+            self.assertEqual(actual["Correction"], correction)
+            self.assertEqual(actual[LEVEL], 5.)
+            self.assertIn("Legacy import notes", actual)
+            self.assertNotIn(COMPARISON_CONFIDENCE, actual)
+        for invalid in (True, "0.05", 0, 1):
+            fdr["options"]["discoveryLevel"] = invalid
+            with self.assertRaises(ValueError):
+                _anova_post_tests(frame, post, "Response", ["Group", "Batch"])
+
     def test_geometric_column_statistics_restore_only_the_verified_report(self):
         frame = pd.DataFrame({"Control": [1., 4., 16.], "Treated": [9., 9., 9.]})
         flags = {key: False for key in ("mean", "meanCI", "coefficientOfVariation", "skewnessAndKurtosis",

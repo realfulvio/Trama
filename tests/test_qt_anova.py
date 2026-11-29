@@ -24,6 +24,7 @@ import pandas as pd
 
 from analisi.anova_terms import (CELLS_FIELD, COMPARISON_CONFIDENCE, COMPARE_FIELD, FULL, MODEL_TERMS,
                                   SELECTED, TERM_SELECTION, WITHIN_FIELD, label)
+from analisi.fdr_control import BKY, LEVEL
 from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I, TYPE_II
 from analisi.i18n import active_language, set_language
 
@@ -152,6 +153,29 @@ class QtAnovaDialogTests(unittest.TestCase):
         self.assertFalse(field.isHidden())
         dialog.accept()
         self.assertEqual(dialog.result[1][COMPARISON_CONFIDENCE], 99.5)
+
+    def test_fdr_level_is_editable_only_for_false_discovery_control(self):
+        set_language("it")
+        dialog = self.dialog(BALANCED, {**LEGACY, COMPARE_FIELD: A})
+        level = dialog.controls[LEVEL][1]
+        confidence = dialog.controls[COMPARISON_CONFIDENCE][1]
+        self.assertTrue(level.isHidden())
+        _choose(dialog, "Correction", BKY)
+        self.assertTrue(confidence.isHidden())
+        self.assertFalse(level.isHidden())
+        self.assertEqual(dialog.rows[LEVEL][0].text(), "FDR desiderato (%)")
+        level.setText("0")
+        dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertIs(dialog.focusWidget(), level)
+        self.assertIn("tra 0 e 100", dialog.banner.text())
+        level.setText("7,5")
+        _choose(dialog, "Correction", "Tukey")
+        self.assertNotIn(LEVEL, dialog.options())
+        _choose(dialog, "Correction", BKY)
+        dialog.accept()
+        self.assertEqual(dialog.result[1][LEVEL], 7.5)
+        self.assertNotIn(COMPARISON_CONFIDENCE, dialog.result[1])
 
     def test_newman_keuls_rejects_a_pooled_family_of_simple_effects(self):
         set_language("it")

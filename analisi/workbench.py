@@ -357,8 +357,9 @@ METHODS = {
                          "Compare marginal means by": OPTIONAL, "Cell comparison factors": OPTIONAL_MULTIPLE,
                          "Within factors (simple effects)": OPTIONAL_MULTIPLE, "Control level(s), separated by |": TEXT,
                          "Families": ("Separate", "Pooled"), "Reverse comparisons": False,
-                         "Correction": ("Holm", "Holm–Šídák", "Šídák", "Bonferroni", "Tukey", "Dunnett", NEWMAN_KEULS, "None"),
-                         COMPARISON_CONFIDENCE: DEFAULT_COMPARISON_CONFIDENCE,
+                         "Correction": ("Holm", "Holm–Šídák", "Šídák", "Bonferroni", "Tukey", "Dunnett", NEWMAN_KEULS,
+                                        *fdr_control.FDR_METHODS, "None"),
+                         COMPARISON_CONFIDENCE: DEFAULT_COMPARISON_CONFIDENCE, fdr_control.LEVEL: 5.0,
                          ANOVA_EFFECTS: False, ANOVA_ALPHA: 0.05, **ANOVA_DIAG_OPTIONS,
                          # Planned contrasts (0.96): read only when the contrast list is not empty.
                          planned_contrasts.FACTORS: planned_contrasts.FACTOR_LIST,
@@ -610,9 +611,11 @@ def _anova(frame, o, cancel=None):
     within = o.get("Within factors (simple effects)") or []
     control = o.get("Control level(s), separated by |", "").strip()
     if compare:
+        choice = o.get("Correction", "Holm")
         correction = {"Holm": "holm", "Holm–Šídák": "holm-sidak", "Šídák": "sidak",
                       "Bonferroni": "bonferroni", "Tukey": "tukey", "Dunnett": "dunnett",
-                      NEWMAN_KEULS: "newman-keuls", "None": "none"}[o.get("Correction", "Holm")]
+                      NEWMAN_KEULS: "newman-keuls", "None": "none", **fdr_control.METHOD_CODES}[choice]
+        q = fdr_control.discovery_level(o) / 100 if choice in fdr_control.FDR_METHODS else .05
         if isinstance(compare, list) and len(compare) > 1 and control:
             control = tuple(item.strip() for item in control.split("|"))
         tables["Multiple comparisons"] = anova_comparisons(
@@ -620,7 +623,7 @@ def _anova(frame, o, cancel=None):
             method=correction, family=o.get("Families", "Separate").lower(), confidence=confidence,
             control=control or None,
             reverse=o.get("Reverse comparisons", False), terms=terms, covariates=covariate_names,
-            references=covariate_references, cancel=cancel)
+            references=covariate_references, cancel=cancel, q=q)
     elif within or control:
         raise ValueError("Choose which factor or cells to compare.")
     if planned is not None:  # the same fit: design, coefficients, residual SS and df of the table above

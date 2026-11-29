@@ -4,7 +4,7 @@ import tokenize
 import numpy as np
 from pandas.api.types import is_numeric_dtype
 
-from . import anova_diagnostics as diag, result_display, ttest_options
+from . import anova_diagnostics as diag, fdr_control, result_display, ttest_options
 from .anova_terms import (COMPARISON_CONFIDENCE, COMPARISONS_WITHOUT_INTERVALS, DEFAULT_COMPARISON_CONFIDENCE,
                           MODEL_TERMS, NEWMAN_KEULS, SELECTED, TERM_SELECTION, active_factors, canonical_terms,
                           check_newman_keuls, full_terms)
@@ -153,14 +153,32 @@ def _anova_post_tests(frame, post, response, factors):
         correction = corrections[test["test"]]
     elif comparison["type"] == "NO_CORRECTION":
         correction, test = "None", comparison["noCorrection"]
+    elif comparison["type"] == "FDR":
+        test = comparison["fdr"]
+        corrections = {"BENJAMINI_HOCHBERG": fdr_control.BH, "BENJAMINI_YEKUTIELI": fdr_control.BY,
+                       "BENJAMINI_KRIEGER_YEKUTIELI": fdr_control.BKY}
+        correction = corrections[test["test"]]
     else:
         raise ValueError("Unsupported legacy comparison correction.")
-    alpha = test["options"]["significanceLevel"]
-    if type(alpha) not in (int, float) or not 0 < alpha < 1:
-        raise ValueError("The saved comparison significance level is invalid.")
-    level = (1 - alpha) * 100
-    if not 0 < level < 100:
-        raise ValueError("The saved comparison confidence cannot be represented.")
+    levels = {}
+    if correction in fdr_control.FDR_METHODS:
+        level = test["options"]["discoveryLevel"]
+        if type(level) not in (int, float) or not 0 < level < 1:
+            raise ValueError("The saved false-discovery rate is invalid.")
+        levels = {
+            fdr_control.LEVEL: level * 100,
+            "Legacy import notes": "Discovery decisions use the imported Q as a fraction. "
+                                   "The saved result sheet preserves the original decisions.",
+        }
+    else:
+        alpha = test["options"]["significanceLevel"]
+        if type(alpha) not in (int, float) or not 0 < alpha < 1:
+            raise ValueError("The saved comparison significance level is invalid.")
+        confidence = (1 - alpha) * 100
+        if not 0 < confidence < 100:
+            raise ValueError("The saved comparison confidence cannot be represented.")
+        if confidence != DEFAULT_COMPARISON_CONFIDENCE and correction not in COMPARISONS_WITHOUT_INTERVALS:
+            levels[COMPARISON_CONFIDENCE] = confidence
     between = _factor_indices(post["betweenFactorList"], factors)
     within = _factor_indices(post["withinFactorList"], factors)
     if not between or set(between).intersection(within):
@@ -168,10 +186,8 @@ def _anova_post_tests(frame, post, response, factors):
     options = {
         "Cell comparison factors": between, "Within factors (simple effects)": within,
         "Families": "Pooled" if pooled else "Separate", "Correction": correction,
-        "Reverse comparisons": reverse,
+        "Reverse comparisons": reverse, **levels,
     }
-    if level != DEFAULT_COMPARISON_CONFIDENCE and correction not in COMPARISONS_WITHOUT_INTERVALS:
-        options[COMPARISON_CONFIDENCE] = level
     if correction == "Tukey":
         if within and pooled:
             raise ValueError("Tukey requires a separate family for each stratum.")

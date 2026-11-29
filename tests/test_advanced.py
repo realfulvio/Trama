@@ -137,6 +137,20 @@ class AnovaComparisonTests(unittest.TestCase):
     def posthoc(self, compare, **kwargs):
         return anova_comparisons(self.frame, "Y", self.factors, 3, compare, **kwargs)
 
+    def test_fdr_adjusts_the_selected_families_without_intervals(self):
+        for family in ("separate", "pooled"):
+            raw = self.posthoc(("A", "B"), within=["C"], family=family, method="none")
+            for method, reference in (("bh", "fdr_bh"), ("by", "fdr_by"), ("bky", "fdr_tsbky")):
+                with self.subTest(family=family, method=method):
+                    result = self.posthoc(("A", "B"), within=["C"], family=family, method=method, q=.1)
+                    pd.testing.assert_series_equal(result["p"], raw["p"])
+                    self.assertTrue(result[["CI low", "CI high"]].isna().to_numpy().all())
+                    for name, group in raw.groupby("Family", sort=False):
+                        discoveries, adjusted, *_ = multipletests(group["p"], alpha=.1, method=reference)
+                        reported = result.loc[result["Family"] == name]
+                        np.testing.assert_allclose(reported["Adjusted p"], adjusted, rtol=1e-13)
+                        np.testing.assert_array_equal(reported["Discovery"], discoveries)
+
     def test_main_effect_agrees_with_existing_balanced_grid(self):
         result = self.posthoc("A")
         old = marginal_comparisons(self.frame, "Y", self.factors, 3, "A")

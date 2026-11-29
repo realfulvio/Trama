@@ -51,6 +51,9 @@ Supported imported multifactor ANOVA recipes keep their requested tests and diag
 
 **Newman–Keuls** compares all pairs of estimated means in each separate stratum. It tests ranges in descending order of their span. When a range is nonsignificant, the table marks the shorter ranges it contains as skipped and records an adjusted p of 1. The reported interval still uses the critical value for that pair's span. [Keuls, Euphytica 1, 112–122](https://user.math.uni-bremen.de/dickhaus/downloads/MultipleTests-SoSe-2010/keuls1952.pdf).
 
+**False discovery rate.** In Classica Qt, choose Benjamini–Hochberg, Benjamini–Yekutieli or two-stage Benjamini–Krieger–Yekutieli from **Correction**, then set the desired FDR as a percentage. For simple effects, **Separate** runs one correction per stratum and **Pooled** adjusts the combined family. The result reports the original p, adjusted p and discovery decision. This choice does not produce confidence intervals. The two-stage adjusted p values depend on the requested level. An imported Q of 0.05 becomes 5% in the editable recipe. The saved result sheet is also available and may show different discovery decisions. [Benjamini, Krieger and Yekutieli, Biometrika 93, 491–507](https://doi.org/10.1093/biomet/93.3.491).
+
+
 When the ticked terms are the Full hierarchy of the chosen Factors, the numbers equal the Full hierarchy numbers; a unit test compares them to the historical Patsy fit for orders 1 to 3, including factor levels that look like numbers.
 
 ## Result sheets

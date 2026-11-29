@@ -34,6 +34,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
+from .fdr_control import FDR_METHODS
 from .field_error import FieldError
 from .i18n import tr, translate_message, ui
 
@@ -52,7 +53,7 @@ CONTROL_FIELD = "Control level(s), separated by |"
 COMPARISON_CONFIDENCE = "Comparison confidence (%)"
 COMPARISON_STRATA = "ANOVA comparison strata"
 DEFAULT_COMPARISON_CONFIDENCE = 95.0
-COMPARISONS_WITHOUT_INTERVALS = ("Holm", "Holm–Šídák")
+COMPARISONS_WITHOUT_INTERVALS = ("Holm", "Holm–Šídák", *FDR_METHODS)
 NEWMAN_KEULS = "Newman–Keuls"
 RANGE_TESTED = "Range tested"
 MAX_FACTORS, MAX_ORDER = 8, 3

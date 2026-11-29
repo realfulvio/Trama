@@ -391,6 +391,7 @@ Cell comparison factors|Fattori dei confronti tra celle
 Within factors (simple effects)|Entro i fattori (effetti semplici)
 Families|Famiglie
 Reverse comparisons|Inverti confronti
+Discovery decisions use the imported Q as a fraction. The saved result sheet preserves the original decisions.|Le decisioni sulle scoperte usano il Q importato come frazione. Il foglio dei risultati salvato conserva le decisioni originali.
 Tukey adjusted p values and intervals are recalculated. Trama reports signed contrast t statistics.|Trama ricalcola i valori p aggiustati e gli intervalli di Tukey. La statistica t dei contrasti è riportata con il segno.
 Time|Tempo
 Event columns|Colonne degli eventi

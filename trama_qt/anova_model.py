@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QGridLayout, QGroup
 
 from analisi import anova_marginal_means as marginal
 from analisi import anova_planned_contrasts as planned
+from analisi import fdr_control
 from analisi.anova_diagnostics import ASSUMPTIONS, TEST_SET
 from analisi.anova_contrast_editor import check_contrast_input, contrast_context
 from analisi.anova_diagnostics import format_anova_error, graph_choice, ensure_graph_budget
@@ -531,10 +532,10 @@ class AnovaFields:
         self.compare = controls[COMPARE_FIELD][1]
         self.cells = controls[CELLS_FIELD][1]
         self.correction = controls["Correction"][1]
-        self.compare.currentIndexChanged.connect(self.sync_comparison_confidence)
-        self.cells.itemChanged.connect(self.sync_comparison_confidence)
-        self.correction.currentIndexChanged.connect(self.sync_comparison_confidence)
-        self.sync_comparison_confidence()
+        self.compare.currentIndexChanged.connect(self.sync_comparison_levels)
+        self.cells.itemChanged.connect(self.sync_comparison_levels)
+        self.correction.currentIndexChanged.connect(self.sync_comparison_levels)
+        self.sync_comparison_levels()
         # Planned contrasts (0.96): the panel reads the model factors and their levels as the dialog stands.
         self.contrasts = controls[planned.CONTRASTS][1] if planned.CONTRASTS in controls else None
         if self.contrasts is not None:
@@ -565,12 +566,16 @@ class AnovaFields:
             self.editor.changed.connect(self.sync_covariates)
             self.sync_covariates()
 
-    def sync_comparison_confidence(self, _changed=None):
+    def sync_comparison_levels(self, _changed=None):
         compared = self.compare.currentData()
         cells = any(self.cells.item(row).checkState() == Qt.CheckState.Checked
                     for row in range(self.cells.count()))
-        visible = bool(compared or cells) and self.correction.currentData() not in COMPARISONS_WITHOUT_INTERVALS
-        self.dialog._set_field_visibility({COMPARISON_CONFIDENCE: visible})
+        correction = self.correction.currentData()
+        active = bool(compared or cells)
+        self.dialog._set_field_visibility({
+            COMPARISON_CONFIDENCE: active and correction not in COMPARISONS_WITHOUT_INTERVALS,
+            fdr_control.LEVEL: active and correction in fdr_control.FDR_METHODS,
+        })
 
     def sync_covariates(self):
         """The columns offered as covariates follow the response and the factors of the model."""
@@ -692,6 +697,8 @@ class AnovaFields:
             check_newman_keuls(options.get(WITHIN_FIELD), options.get("Families", "Separate").lower(),
                               options.get(CONTROL_FIELD, "").strip())
         comparison_confidence(options)
+        if options.get("Correction") in fdr_control.FDR_METHODS and (options.get(CELLS_FIELD) or options.get(COMPARE_FIELD)):
+            fdr_control.discovery_level(options)
         model = active_factors(factors, terms) if terms is not None else list(factors)
         check_contrast_input(options, self.dialog.data, model)
         request = marginal.check_options(options, model)
@@ -709,7 +716,7 @@ class AnovaFields:
     def message(error):
         """An engine error in the active language, prefixed by its field caption when the engine words it."""
         if isinstance(error, FieldError):
-            return format_anova_error(error) or str(error)
+            return format_anova_error(error) or fdr_control.format_fdr_error(error) or str(error)
         return str(error)
 
 

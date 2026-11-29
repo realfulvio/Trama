@@ -10,7 +10,7 @@ from scipy import integrate, linalg, optimize, stats
 from scipy.spatial.distance import pdist, squareform
 from statsmodels.stats.multitest import multipletests
 
-from . import cluster_consensus as consensus, dunnett_exact, kmeans_archive, kmeans_geometry
+from . import cluster_consensus as consensus, dunnett_exact, fdr_control, kmeans_archive, kmeans_geometry
 from .analysis_chain import ChainCancelled
 from .anova_terms import COMPARISON_STRATA, CONTROL_FIELD, ERRORS as ANOVA_ERRORS, RANGE_TESTED, check_newman_keuls
 from .field_error import FieldError
@@ -27,7 +27,8 @@ _CLUSTER_METRICS = {
     "calinski-harabasz": "Calinski–Harabasz",
     "davies-bouldin": "Davies–Bouldin",
 }
-_ADJUSTMENTS = {"none", "bonferroni", "sidak", "holm", "holm-sidak", "tukey", "dunnett", "newman-keuls"}
+_FDR_ADJUSTMENTS = frozenset(fdr_control.METHOD_CODES.values())
+_ADJUSTMENTS = _FDR_ADJUSTMENTS | {"none", "bonferroni", "sidak", "holm", "holm-sidak", "tukey", "dunnett", "newman-keuls"}
 
 
 @dataclass
@@ -527,14 +528,14 @@ def _format_levels(factors, levels):
 
 def anova_comparisons(frame, response, factors, order, compare, *, within=(), method="holm",
                       family="separate", confidence=.95, control=None, reverse=False, terms=None,
-                      covariates=None, references=None, cancel=None):
+                      covariates=None, references=None, cancel=None, q=.05):
     """Compare equal-weight estimated means from the ordinary factorial model.
 
     Select one compared factor for main/simple effects or multiple factors for
     cell means. Conditioning factors define strata, and the remaining factors
     are averaged. Separate families adjust within strata; a pooled family
     adjusts across them. Reverse swaps the two levels in each contrast.
-    Sequential Holm adjustments have no CI here.
+    Sequential Holm and FDR adjustments have no CI here. FDR uses a fractional level q.
 
     ``terms`` (Selected terms, 0.83) uses the design of exactly those terms. The averaged factors
     are then the other factors of that model, and factors outside it are not part of the model.
@@ -626,6 +627,7 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
     adjusted = np.empty(len(results))
     critical = np.empty(len(results))
     range_tests = np.empty(len(results), dtype=bool) if method == "newman-keuls" else None
+    discoveries = np.empty(len(results), dtype=bool) if method in _FDR_ADJUSTMENTS else None
     critical_values = {}
     families = [slice(None)] if family == "pooled" else [
         slice(i * pair_count, (i + 1) * pair_count) for i in range(strata)]
@@ -637,12 +639,18 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
                 raise FieldError("Correction", ANOVA_ERRORS["range_structure"])
             adjusted[bounds], critical[bounds], range_tests[bounds] = _newman_keuls_scores(
                 t, p, means[index] @ beta, pairs, df, confidence, critical_values, cancel)
+        elif discoveries is not None:
+            outcome = fdr_control.adjust_family(p, method, q)
+            adjusted[bounds], discoveries[bounds] = outcome["adjusted"], outcome["rejected"]
+            critical[bounds] = np.nan
         else:
             adjusted[bounds], critical[bounds] = _adjust(
                 method, t, p, df, confidence, coordinates[index], normalized[bounds] if normalized is not None else None)
     results["Adjusted p"] = adjusted
     if range_tests is not None:
         results[RANGE_TESTED] = range_tests
+    if discoveries is not None:
+        results["Discovery"] = discoveries
     margin = critical * results["SE"]
     results["CI low"] = results["Difference"] - margin
     results["CI high"] = results["Difference"] + margin
