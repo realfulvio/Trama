@@ -923,6 +923,21 @@ def _saved_grouped_members(archive, path, record, name):
     return (graph_id, members) if len(set(members)) == len(members) else None
 
 
+def _saved_anova_grouped_members(archive, path, record, factor):
+    found = _saved_grouped_members(archive, path, record, "Grouped")
+    if found is None:
+        return None
+    graph_id, datasets = found
+    try:
+        labels = [_json_object(archive, f"data/sets/{uid}.json")["title"] for uid in datasets]
+        levels = {str(value) for value in factor.dropna().unique()}
+        if all(isinstance(label, str) and label in levels for label in labels) and len(set(labels)) == len(labels):
+            return graph_id, dict(zip(datasets, labels, strict=True))
+    except (KeyError, TypeError, ValueError):
+        pass
+    return graph_id, dict.fromkeys(datasets)
+
+
 def _link_extracted_grouped_plot(producer, slot, frame, members, label):
     groups = [frame.attrs["legacy_columns"].get(uid, []) for uid in members]
     columns = [name for group in groups for name in group]
@@ -1208,8 +1223,12 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     if interval_view is not None:
                         graph_id, members = interval_view
                         comparison_views.setdefault(graph_id, []).append((*comparison_producer, members))
-                if grouped_primary and (key := _saved_grouped_members(archive, path, record, "Grouped")) is not None:
-                    anova_grouped_views.setdefault(key, []).append((sources[source], slot, options, grouped_primary))
+                if grouped_primary:
+                    view = _saved_anova_grouped_members(archive, path, record, sources[source][grouped_primary])
+                    if view is not None:
+                        graph_id, members = view
+                        anova_grouped_views.setdefault(graph_id, []).append(
+                            (sources[source], slot, options, grouped_primary, members))
                 saved = restore_view(archive, names, path, record, label, sheet, add, owners, view_sources,
                                      MAX_CELLS - cells)
                 if chained_fit and saved is not None and saved[1] == "Curve":
@@ -1332,10 +1351,17 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         if _append_linked_recipe(parent, slot, anova_comparison_plot.SOURCE_TABLE,
                                                  anova_comparison_plot.METHOD, chart):
                             continue
-                matches = anova_grouped_views.get(key, ())
+                matches = [(parent, slot, options, primary, members)
+                           for parent, slot, options, primary, members in anova_grouped_views.get(key[0], ())
+                           if key[1] == tuple(members) or (
+                               datasets and len(datasets) == len(set(datasets)) and
+                               all(members.get(uid) is not None for uid in datasets))]
                 if len(matches) == 1:
-                    parent, slot, options, primary = matches[0]
+                    parent, slot, options, primary, members = matches[0]
                     chart = {LEGACY_TITLE: label[:160], anova_grouped_plot.RESPONSE_LABEL: options["Response"]}
+                    series = [members[uid] for uid in datasets]
+                    if all(name is not None for name in series):
+                        chart[anova_grouped_plot.SERIES] = series
                     if _append_linked_recipe(parent, slot, anova_grouped_plot.TABLE, anova_grouped_plot.METHOD, chart):
                         options[anova_grouped_plot.PRIMARY] = primary
                         continue

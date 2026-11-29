@@ -9,6 +9,7 @@ METHOD = "ANOVA grouped observations"
 TABLE = "Grouped observations"
 PRIMARY = "Grouped plot factor"
 RESPONSE_LABEL = "Response label"
+SERIES = "ANOVA grouped plot series"
 
 
 def observations(data, factors, primary):
@@ -29,11 +30,24 @@ def observations(data, factors, primary):
     if len(set(labels)) != len(labels):
         labels = [repr(row) for row in levels]
     table["Row title"] = pd.array([labels[int(index)] for index in table["Row title"]], dtype="string")
+    table.attrs[SERIES] = sorted({value for value in data[series] if value.strip()})
     return table
 
 
 def graph(frame, options):
-    y = [name for columns in frame.attrs.get("worksheet_roles", {}).get("y", []) for name in columns]
+    roles = frame.attrs.get("worksheet_roles", {})
+    groups = roles.get("y", [])
+    selected = options.get(SERIES)
+    if selected is not None:
+        by_label = dict(zip(frame.attrs.get(SERIES, ()), groups, strict=True))
+        if (not isinstance(selected, (tuple, list)) or not selected
+                or any(not isinstance(name, str) or name not in by_label for name in selected)
+                or len(set(selected)) != len(selected)):
+            raise ValueError("The selected series are no longer available in the grouped observations.")
+        groups = [by_label[name] for name in selected]
+        frame = frame.copy(deep=False)
+        frame.attrs["worksheet_roles"] = {**roles, "y": groups}
+    y = [name for columns in groups for name in columns]
     result = category_graph(frame, {
         "Variables": y, "Row titles": "Row title", "Graph style": SYMBOLS, "Overlay observations": True,
     }, grouped=True)

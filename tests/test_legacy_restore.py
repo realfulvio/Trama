@@ -30,6 +30,20 @@ class LegacyRestoreTests(unittest.TestCase):
         axes, = analyse(METHOD, table, {}).figure.axes
         self.assertEqual([tick.get_text() for tick in axes.get_xticklabels()], list(table["Row title"]))
 
+    def test_grouped_anova_plot_draws_only_selected_series_in_saved_order(self):
+        from analisi.anova_grouped_plot import METHOD, SERIES, observations
+        model = pd.DataFrame({"response": [1., 2., 3., 4., 5., 6.],
+                              "factor0": ["Day", "Night"] * 3,
+                              "factor1": ["A", "A", "B", "B", "C", "C"]})
+        table = observations(model, ["Batch", "Group"], "Group")
+        drawn = analyse(METHOD, table, {SERIES: ["C", "A"]})
+        groups = drawn.figure.axes[0].get_legend_handles_labels()[1]
+        self.assertEqual(groups, ["C", "A"])
+        self.assertEqual(set(drawn.tables["Graph data"]["Group"]), {"C", "A"})
+        self.assertEqual(len(table.attrs["worksheet_roles"]["y"]), 3)
+        with self.assertRaisesRegex(ValueError, "selected series"):
+            analyse(METHOD, table, {SERIES: ["Unknown"]})
+
     def test_anova_comparison_plot_uses_absolute_interval_endpoints(self):
         from analisi.anova_comparison_plot import METHOD
 
