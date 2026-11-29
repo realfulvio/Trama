@@ -16,6 +16,7 @@ from matplotlib.container import ErrorbarContainer
 from analisi.analysis_chain import result_frame
 from analisi.data import Dataset, load_project, load_tables, save_project
 from analisi.hierarchical_style import describe_hierarchical_artists
+from analisi.i18n import ui
 from analisi.presentation import apply_style
 from analisi.result_display import DIGITS, P_STYLE
 from analisi.legacy_recipes import restore_recipe
@@ -260,7 +261,11 @@ class HierarchicalRecipeTests(unittest.TestCase):
                                        [[1, -0.2, 0.05, 0.05], [2, 0.4, 0.1, 0.1], [3, 0.6, 0.2, 0.2]])
             method, options = points.attrs["legacy_recipes"][0]
             self.assertEqual(method, "Imported XY graph")
-            self.assertIn("Saved Gap values", options["Legacy import notes"])
+            note = options["Legacy import notes"]
+            with patch("analisi.i18n._active", "en"):
+                self.assertIn("Saved Gap values", ui(note))
+            with patch("analisi.i18n._active", "it"):
+                self.assertIn("Valori Gap e barre d’errore salvati", ui(note))
             result = analyse(method, points, options)
             bars, = [item for item in result.figure.axes[0].containers if isinstance(item, ErrorbarContainer)]
             errors, = bars.lines[2]
