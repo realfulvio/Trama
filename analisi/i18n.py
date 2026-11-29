@@ -5493,6 +5493,13 @@ for _english, _italian in _MCNEMAR_POWER_CAPTIONS.items():
 _EN.update(_MCNEMAR_POWER_EN)
 _IT.update(_MCNEMAR_POWER_IT)
 
+# The extended-ANCOVA keys must never replace a sentence that another module already shows.
+from .ancova_catalog import MESSAGES as _ANCOVA_EXTENDED
+
+_ANCOVA_CLASH = sorted(_key for _key in _ANCOVA_EXTENDED if _key in _EN)
+if _ANCOVA_CLASH:
+    raise RuntimeError("Extended ANCOVA catalog keys already in use: " + ", ".join(_ANCOVA_CLASH))
+
 for _key, (_english, _italian) in _INTERFACE_MESSAGES.items():
     _EN[_key], _IT[_key] = _english, _italian
 

@@ -25,8 +25,10 @@ from . import anova_comparison_plot, anova_diagnostics, anova_grouped_plot
 from .anova_ss import CHOICES as SS_CHOICES, KEY as SUMS_OF_SQUARES, SHEETS as ANOVA_SHEETS
 from .anova_ss import sums_of_squares as anova_sums_of_squares
 from . import anova_marginal_means as marginal_means
+from . import ancova_conditional, ancova_profile_plot
 from . import anova_planned_contrasts as planned_contrasts
 from .anova_covariates import COVARIATES, PANEL as COVARIATE_PANEL, REFERENCES as COVARIATE_REFERENCES
+from .anova_covariates import requested_terms as requested_covariate_terms
 from .anova_covariates import check_request as check_anova_covariates
 from .anova_terms import (CHOICES as TERM_CHOICES, COMPARISON_CONFIDENCE, DEFAULT_COMPARISON_CONFIDENCE,
                           MODEL_TERMS, NEWMAN_KEULS, SHEET as MODEL_TERMS_SHEET, TERM_LIST, TERM_SELECTION,
@@ -370,7 +372,25 @@ METHODS = {
                          marginal_means.ENABLED: marginal_means.PANEL,
                          marginal_means.FACTORS: marginal_means.FACTOR_LIST,
                          marginal_means.OVERALL: False,
-                         marginal_means.CONFIDENCE: marginal_means.DEFAULT_CONFIDENCE},
+                         marginal_means.CONFIDENCE: marginal_means.DEFAULT_CONFIDENCE,
+                         ancova_conditional.VALUES: TEXT,
+                         # Simple slopes and the prediction profile: read only when their switch is true.
+                         ancova_conditional.SLOPES: ancova_conditional.SLOPE_PANEL,
+                         ancova_conditional.SLOPE_COVARIATE: OPTIONAL, ancova_conditional.SLOPE_FACTORS: OPTIONAL_MULTIPLE,
+                         ancova_conditional.SLOPE_HELD: TEXT,
+                         ancova_conditional.SLOPE_COMPARISON: ancova_conditional.COMPARISONS,
+                         ancova_conditional.SLOPE_COMPARE_FACTOR: OPTIONAL, ancova_conditional.SLOPE_REFERENCE: TEXT,
+                         ancova_conditional.SLOPE_REVERSE: False,
+                         ancova_conditional.SLOPE_CONFIDENCE: ancova_conditional.DEFAULT_CONFIDENCE,
+                         ancova_conditional.PROFILE: ancova_conditional.PROFILE_PANEL,
+                         ancova_conditional.PROFILE_COVARIATE: OPTIONAL,
+                         ancova_conditional.PROFILE_GROUPS: OPTIONAL_MULTIPLE, ancova_conditional.PROFILE_HELD: TEXT,
+                         ancova_conditional.PROFILE_INTERVAL: ancova_conditional.INTERVALS,
+                         ancova_conditional.PROFILE_OBSERVATIONS: False,
+                         ancova_conditional.PROFILE_POINTS: ancova_conditional.DEFAULT_POINTS,
+                         ancova_conditional.PROFILE_MINIMUM: TEXT, ancova_conditional.PROFILE_MAXIMUM: TEXT,
+                         ancova_conditional.PROFILE_CONFIDENCE: ancova_conditional.DEFAULT_CONFIDENCE,
+                         ancova_conditional.LINKED_PROFILE: False},
     "Kaplan–Meier survival": {"Time": None, "Event columns": MULTIPLE, "Grouping variables": OPTIONAL_MULTIPLE,
                               weighted_logrank.WEIGHTING: weighted_logrank.CHOICES,
                               weighted_logrank.RHO: 1.0, weighted_logrank.GAMMA: 0.0,
@@ -491,7 +511,7 @@ GROUPS = {
 # These analyses create a graph when calculated. Keep their Graphs entry
 # available while a reopened project's results are still unloaded.
 GRAPH_METHODS = frozenset({
-    anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
+    anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD, ancova_profile_plot.METHOD,
     *GROUPS["Graphing"], PLOT_FUNCTION, "Area under curve", "Bland–Altman", ba_repeated.METHOD, icc.METHOD, "Correlation", CORRELATE_CONTROL,
     COMPARE_INDEPENDENT, CORRELATION_MATRIX, PARTIAL_CORRELATION, COHEN_KAPPA, "Deming regression", PASSING_BABLOK,
     "Global nonlinear regression", "Hierarchical clustering", HIERARCHY_GRAPH, "Histogram", FREQUENCY,
@@ -585,6 +605,7 @@ def _anova(frame, o, cancel=None):
         check_anova_comparisons(o, factors, terms)
     # Planned contrasts (0.96): None without contrasts, so the legacy path reads none of the new keys.
     model_factors = anova_active_factors(factors, terms) if terms is not None else list(factors)
+    covariate_terms = requested_covariate_terms(o, covariate_names or [], model_factors)
     planned = planned_contrasts.check_request(o, model_factors)
     if planned is not None:
         planned_contrasts.check_categories(frame, y, model_factors)
@@ -593,6 +614,14 @@ def _anova(frame, o, cancel=None):
     marginal = marginal_means.check_options(o, model_factors)
     if marginal is not None:
         marginal_means.check_data(marginal, frame, y, model_factors)
+    # Conditional tables (covariate values for the means, simple slopes, prediction profile): validated
+    # before the fit; they read the same fit and are absent from every recipe that does not ask for them.
+    cov_names = list(covariate_names or [])
+    mean_values = ancova_conditional.check_means_values(o, cov_names) if marginal is not None else {}
+    slope_request = ancova_conditional.check_slopes(o, cov_names, model_factors)
+    profile_request = ancova_conditional.check_profile(o, cov_names, model_factors)
+    ancova_conditional.check_budgets(frame, y, model_factors, cov_names, marginal, mean_values,
+                                     slope_request, profile_request)
     graph = anova_graph_choice(o)
     linked = anova_diagnostics.requested_linked_plots(o)
     if graph != "None" or linked:
@@ -601,7 +630,7 @@ def _anova(frame, o, cancel=None):
             ensure_anova_graph_budget(count, graph, linked)
     table, fit, data, design, beta, error, df = engine._factorial_anova_components(
         frame, y, factors, order, terms=terms, sums_of_squares=kind, covariates=covariate_names,
-        references=covariate_references, cancel=cancel)
+        references=covariate_references, cancel=cancel, covariate_terms=covariate_terms)
     tables = {ANOVA_SHEETS[kind]: table}
     if terms is not None:
         tables[MODEL_TERMS_SHEET] = anova_terms_table(terms, anova_active_factors(factors, terms), data)
@@ -630,7 +659,17 @@ def _anova(frame, o, cancel=None):
     if planned is not None:  # the same fit: design, coefficients, residual SS and df of the table above
         tables.update(planned_contrasts.tables(planned, model_factors, data, design, beta, error, df))
     if marginal is not None:  # same design, coefficients, MSE and df; the model is not fitted again
-        tables.update(marginal_means.tables(marginal, model_factors, data, design, beta, error, df))
+        if mean_values:
+            tables.update(ancova_conditional.means(
+                marginal, mean_values, ancova_conditional.Fit(data, design, beta, error, df)))
+        else:
+            tables.update(marginal_means.tables(marginal, model_factors, data, design, beta, error, df))
+    if slope_request is not None or profile_request is not None:
+        fitted = ancova_conditional.Fit(data, design, beta, error, df)
+        if slope_request is not None:
+            tables.update(ancova_conditional.slopes(slope_request, fitted))
+        if profile_request is not None:
+            tables.update(ancova_conditional.profile(profile_request, fitted, y))
     primary = o.get(anova_grouped_plot.PRIMARY)
     if len(model_factors) > 1 and primary in model_factors:
         try:
@@ -1654,6 +1693,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return anova_comparison_plot.comparison_plot(frame, o)
     if method == anova_diagnostics.METHOD:
         return anova_diagnostics.linked_plot(frame, o)
+    if method == ancova_profile_plot.METHOD:
+        return ancova_profile_plot.profile_graph(frame, o)
     if method == anova_grouped_plot.METHOD:
         return anova_grouped_plot.graph(frame, o)
     if method == KMEANS_STABILITY:

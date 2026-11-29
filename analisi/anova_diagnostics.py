@@ -188,10 +188,12 @@ def format_anova_error(error):
         from .anova_covariates import format_error as format_covariate_error
         from .anova_marginal_means import format_error as format_marginal_error
         from .anova_planned_contrasts import format_error as format_contrast_error
+        from .ancova_conditional import format_error as format_conditional_error
         from .anova_ss import format_error as format_ss_error
         from .anova_terms import format_error
         return (format_covariate_error(error) or format_ss_error(error) or format_error(error)
-                or format_contrast_error(error) or format_marginal_error(error))
+                or format_contrast_error(error) or format_marginal_error(error)
+                or format_conditional_error(error))
     message = translate_anova_error(error)
     label = tr(LABEL_KEYS[field])
     if label and label not in message:

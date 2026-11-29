@@ -8,14 +8,21 @@ The field shows a percent: 95 is stored as 0.95, and Italian accepts a comma.
 import math
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QCheckBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QSizePolicy, QVBoxLayout, QWidget)
 
 from analisi.anova_marginal_means import CONFIDENCE, DEFAULT_CONFIDENCE, ENABLED, FACTORS, OVERALL
+from analisi.ancova_conditional import VALUES
 from analisi.data import decimal_comma
 from analisi.field_error import FieldError
 from analisi.i18n import active_language, tr
+from .ancova_panels import parse_values, shown_list
 
 PERCENT_ERROR = "Enter a confidence percentage greater than 0 and less than 100."
+
+
+def on_saved(saved):
+    return saved.get(ENABLED) is True
 
 
 def percent_text(value):
@@ -71,6 +78,9 @@ class MeansPanel(QWidget):
         self.setObjectName("marginalMeansPanel")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self.context = lambda: ([], {}, None)
+        self.covariates = lambda: []  # the covariates of the model, for the values of the means
+        self._saved_values = saved.get(VALUES) if on_saved(saved) else {}
+        self._value_texts = {}
         on = saved.get(ENABLED) is True
         self._order = [name for name in (saved.get(FACTORS) or []) if isinstance(name, str)] if on else []
 
@@ -105,6 +115,16 @@ class MeansPanel(QWidget):
         confidence_row.addWidget(self.confidence_label, 1)
         confidence_row.addWidget(self.confidence, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(confidence_row)
+        self.values_host = QWidget()
+        self.values_form = QFormLayout(self.values_host)
+        self.values_form.setContentsMargins(0, 0, 0, 0)
+        self.values_form.setSpacing(4)
+        self.values_edits = {}
+        self.values_caption = _note(tr("anova.means.values"))
+        layout.addWidget(self.values_caption)
+        layout.addWidget(self.values_host)
+        self.values_caption.hide()
+        self.values_host.hide()
         self.note = _note()
         self.note.setObjectName("marginalMeansAbsent")
         self.note.hide()
@@ -148,6 +168,33 @@ class MeansPanel(QWidget):
             self.factor_list.addItem(item)
         self.factor_list.blockSignals(False)
         self._show_absent(model)
+        self._refresh_values()
+
+    def _refresh_values(self):
+        """One field for each covariate of the model: its values in the units of the worksheet."""
+        try:
+            names = [name for name in self.covariates() if isinstance(name, str)]
+        except (TypeError, ValueError):
+            names = []
+        self._value_texts.update({name: edit.text() for name, edit in self.values_edits.items()})
+        while self.values_form.rowCount():
+            self.values_form.removeRow(0)
+        self.values_edits = {}
+        stored = self._saved_values if isinstance(self._saved_values, dict) else {}
+        for name in names:
+            edit = QLineEdit()
+            edit.setObjectName(f"marginalMeansValues-{name}")
+            edit.setPlaceholderText(tr("ancova_ext.panel.reference"))
+            if name in self._value_texts:
+                edit.setText(self._value_texts[name])
+            elif isinstance(stored.get(name), (list, tuple)):
+                edit.setText(shown_list(stored[name]))
+            self.values_edits[name] = edit
+            self.values_form.addRow(tr("anova.means.values_of", name=name), edit)
+        visible = bool(names)
+        self.values_caption.setVisible(visible)
+        self.values_host.setVisible(visible)
+        self.values_host.setEnabled(self.enabled.isChecked())
 
     def _toggled(self, item):
         name = item.data(Qt.ItemDataRole.UserRole)
@@ -174,7 +221,8 @@ class MeansPanel(QWidget):
     def _sync(self, *_args):
         on = self.enabled.isChecked()
         for widget in (self.help, self.factors_label, self.factor_list, self.overall, self.overall_label,
-                       self.confidence_label, self.confidence, self.weighting):
+                       self.confidence_label, self.confidence, self.weighting, self.values_caption,
+                       self.values_host):
             widget.setEnabled(on)
         if not on:
             self.note.hide()
@@ -194,15 +242,23 @@ class MeansPanel(QWidget):
         """The four keys, or nothing while the option is off."""
         if not self.enabled.isChecked():
             return {}
-        return {ENABLED: True, FACTORS: self.factors(), OVERALL: self.overall.isChecked(),
-                CONFIDENCE: self._confidence()}
+        found = {ENABLED: True, FACTORS: self.factors(), OVERALL: self.overall.isChecked(),
+                 CONFIDENCE: self._confidence()}
+        typed = {}
+        for name, edit in self.values_edits.items():
+            numbers = parse_values(edit.text(), VALUES, name)
+            if numbers:
+                typed[name] = numbers
+        if typed:
+            found[VALUES] = typed
+        return found
 
     def focus_problem(self, error=None, field=None):
         """Put the cursor on the field the error names, and turn the option on so it can be edited."""
         field = field or getattr(error, "field", None)
         target = {CONFIDENCE: self.confidence, OVERALL: self.overall, FACTORS: self.factor_list,
-                  ENABLED: self.enabled}.get(field, self.enabled)
-        if field in (ENABLED, FACTORS, OVERALL, CONFIDENCE) and not self.enabled.isChecked():
+                  ENABLED: self.enabled, VALUES: next(iter(self.values_edits.values()), self.enabled)}.get(field, self.enabled)
+        if field in (ENABLED, FACTORS, OVERALL, CONFIDENCE, VALUES) and not self.enabled.isChecked():
             self.enabled.setChecked(True)
         self._sync()
         target.setFocus(Qt.FocusReason.OtherFocusReason)

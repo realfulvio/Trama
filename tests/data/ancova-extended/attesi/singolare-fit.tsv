@@ -1,0 +1,2 @@
+rank	expected_columns	result
+9	13	rank-deficient

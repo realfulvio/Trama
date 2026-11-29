@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
 from analisi import cohen_kappa as kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
-from analisi import anova_comparison_plot, anova_diagnostics, anova_grouped_plot, result_display
+from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, result_display
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (PanelAlignmentError, bounded_translation, center_on_page, copy_layout_panels,
@@ -131,7 +131,8 @@ SOURCE_XY = {BINARY_XY_RANGE, XML_ERROR_BARS, XML_BINDING_XY, XML_GENERATED_XY, 
 
 def _saved_recipe(run):
     return (run.method in SAVED_VIEWS
-            or run.method in {anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD}
+            or run.method in {anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
+                              ancova_profile_plot.METHOD}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
 
