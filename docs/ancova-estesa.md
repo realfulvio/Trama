@@ -24,6 +24,8 @@ In **Analisi con covariate → Pendenze semplici** scegli la covariata, i fattor
 
 **Analisi con covariate → Profilo di previsione**: la covariata sull'asse X, i gruppi (una curva ciascuno), i valori fissi dell'altra covariata, il numero di punti della griglia e l'intervallo X (vuoto = intervallo osservato). La banda è l'**intervallo di confidenza per la media** oppure l'**intervallo di previsione per una singola osservazione** (si somma la varianza residua). **Mostra le osservazioni complete** aggiunge le righe dei dati al foglio e al grafico. **Aggiungi un grafico collegato** disegna il foglio: i tratti punteggiati e la banda più chiara stanno fuori dall'intervallo osservato in quel gruppo. **Formato grafico**, zoom, esportazione PNG/SVG/PDF e salvataggio in `.alab` funzionano come per gli altri grafici. Cambiare la risposta o escludere una cella ricalcola le tabelle e ridisegna il grafico; se il calcolo fallisce il grafico è segnato con l'errore e resta visibile l'ultima figura valida.
 
+Con etichette lunghe il grafico distribuisce le voci della legenda in meno colonne. Se serve più spazio, scorri la figura per leggere tutte le voci.
+
 ## Limiti
 
 Al massimo 64 valori per covariata; 4096 righe per medie, pendenze e confronti; 2000 punti di griglia e 120.000 righe di profilo. Una richiesta più grande viene rifiutata con il numero di righe e il limite **prima** di adattare il modello.

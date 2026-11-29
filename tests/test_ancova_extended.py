@@ -548,6 +548,28 @@ class ProfileTests(unittest.TestCase):
             self.assertGreater(box.width * width, 1.0)
             self.assertGreater(box.height * height, 0.6)
 
+    def test_long_labels_of_24_curves_fit_the_default_figure(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+        frame = case()
+        frame["A"] = frame["A"].replace({
+            "A0": "Controllo seconda somministrazione – 100 mg",
+            "A1": "Trattamento seconda somministrazione – 100 mg",
+        })
+        result = run(frame, **{"Profile grid points": 9, "Profile held values": {"Z": [-1, -.6, -.2, .2, .6, 1]}})
+        figure = ancova_profile_plot.profile_graph(result.tables["Prediction profile"], {}).figure
+        canvas = FigureCanvasAgg(figure)
+        canvas.draw()
+        legend = figure.axes[0].get_legend()
+        box = legend.get_window_extent(canvas.get_renderer())
+        self.assertEqual(len(legend.get_texts()), 24)
+        self.assertTrue(any("Trattamento seconda somministrazione – 100 mg" in text.get_text()
+                            for text in legend.get_texts()))
+        self.assertGreaterEqual(box.x0, 0)
+        self.assertGreaterEqual(box.y0, 0)
+        self.assertLessEqual(box.x1, figure.bbox.width)
+        self.assertLessEqual(box.y1, figure.bbox.height)
+
     def test_the_tables_reuse_one_fit(self):
         with mock.patch.object(workbench.engine, "_factorial_anova_components",
                                wraps=workbench.engine._factorial_anova_components) as fit:

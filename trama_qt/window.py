@@ -278,7 +278,7 @@ class PaperPreview(QWidget):
 class FigureViewport(QScrollArea):
     """Magnify the displayed page without changing its axes or the size it exports at."""
 
-    def __init__(self, content, canvas, *, bubble_guides=False):
+    def __init__(self, content, canvas, *, bubble_guides=False, profile_legend=False):
         super().__init__()
         self.canvas = canvas
         self.percent = 100
@@ -286,13 +286,20 @@ class FigureViewport(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setWidget(content)
-        if bubble_guides:
+        self._profile_legend = profile_legend
+        if bubble_guides or profile_legend:
             self.setMinimumWidth(148)
             self._guide_renderer = RendererAgg(1, 1, canvas.figure._original_dpi)
-            self._minimum_drawing_size = self._bubble_drawing_size()
-            constraint = canvas.mpl_connect("draw_event", self._refresh_bubble_drawing_size)
+            self._minimum_drawing_size = self._guide_drawing_size()
+            constraint = canvas.mpl_connect("draw_event", self._refresh_guide_drawing_size)
             # The figure keeps its callbacks when Qt replaces the sheet's canvas.
             self.destroyed.connect(lambda: canvas.mpl_disconnect(constraint))
+
+    def _guide_drawing_size(self):
+        if self._profile_legend:
+            width, height = ancova_profile_plot.legend_drawing_size(self.canvas.figure, self._guide_renderer)
+            return QSize(ceil(width), ceil(height))
+        return self._bubble_drawing_size()
 
     def _bubble_drawing_size(self):
         figure = self.canvas.figure
@@ -307,10 +314,10 @@ class FigureViewport(QScrollArea):
         return QSize(min(1600, max(540, ceil(width + 370))),
                      min(1200, max(380, ceil(2 * first + second + 44))))
 
-    def _refresh_bubble_drawing_size(self, event):
+    def _refresh_guide_drawing_size(self, event):
         if event.canvas is not self.canvas:
             return
-        minimum = self._bubble_drawing_size()
+        minimum = self._guide_drawing_size()
         if minimum != self._minimum_drawing_size:
             self._minimum_drawing_size = minimum
             QTimer.singleShot(0, self, lambda: self.set_percent(self.percent))
@@ -2480,7 +2487,10 @@ class MainWindow(QMainWindow):
         if toolbar:
             if not isinstance(preview, ImportedPaperPreview):
                 # Bubble guides need room beside the data even when both side panes are open.
-                preview = FigureViewport(preview, canvas, bubble_guides=paper is None and hasattr(figure, BUBBLE_ARTISTS))
+                preview = FigureViewport(
+                    preview, canvas, bubble_guides=paper is None and hasattr(figure, BUBBLE_ARTISTS),
+                    profile_legend=paper is None and run is not None and run.method == ancova_profile_plot.METHOD,
+                )
             page.figure_view = preview
             preview.set_percent(self.figure_zoom)
         if toolbar and paper is not None and not imported_layout and reference and reference[0] == "layout":

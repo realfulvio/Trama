@@ -729,6 +729,38 @@ class AncovaWindowTests(unittest.TestCase):
         svg = (self.folder / "profile.svg").read_text(encoding="utf-8")
         self.assertIn("Prediction profile of Y", svg)
 
+    def test_a_wide_profile_legend_can_scroll_at_a_narrow_window(self):
+        data = case()
+        data["A"] = data["A"].replace({
+            "A0": "Controllo seconda somministrazione – 100 mg",
+            "A1": "Trattamento seconda somministrazione – 100 mg",
+        })
+        self.open_frame(data)
+        self.window.resize(810, 660)
+
+        def long_labels(dialog):
+            configure(dialog)
+            dialog.controls[conditional.PROFILE][1].held_edits["Z"].setText(values(-1, -.6, -.2, .2, .6, 1))
+            dialog.accept()
+            return True
+
+        with self.drive(long_labels):
+            self.window.analyze(method=METHOD)
+        self.wait()
+        self.window.open_sheet(("graph", 1))
+        self.wait()
+        canvas = self.window.page.canvases[0]
+        view = self.window.page.figure_view
+        canvas.draw()
+        self.app.processEvents()
+        figure = canvas.figure
+        legend = figure.axes[0].get_legend()
+        self.assertEqual(len(legend.get_texts()), 24)
+        box = legend.get_window_extent(canvas.get_renderer())
+        self.assertGreaterEqual(box.x0, 0)
+        self.assertLessEqual(box.x1, figure.bbox.width)
+        self.assertGreater(max(view.horizontalScrollBar().maximum(), view.verticalScrollBar().maximum()), 0)
+
     def test_the_profile_sheet_is_exported_with_every_digit(self):
         from trama_qt.window import safe_csv
         self.run_case()

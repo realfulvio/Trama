@@ -24,6 +24,8 @@ On **Covariate analyses → Simple slopes** choose the covariate, the factors th
 
 **Covariate analyses → Prediction profile**: the covariate on X, the groups (one curve each), the held values of the other covariate, the number of grid points and the X range (empty = observed range). The band is either the **confidence interval for the mean** or the **prediction interval for an individual observation** (the residual variance is added). **Show the complete observations** adds the data rows to the sheet and the graph. **Add a linked graph** draws the sheet: dotted stretches and a lighter band lie outside the range observed in that group. **Format graph**, zoom, PNG/SVG/PDF export and saving in `.alab` work as for other graphs. Changing the response or excluding a cell recalculates the tables and redraws the graph; if the calculation fails, the graph is marked with the error and the last good figure stays visible.
 
+With long labels the graph uses fewer legend columns. If more room is needed, scroll the figure to read every entry.
+
 ## Limits
 
 At most 64 values per covariate; 4096 rows for the means, slopes and comparisons; 2000 grid points and 120,000 profile rows. A larger request is refused with the number of rows and the limit **before** the model is fitted.

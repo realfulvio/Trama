@@ -11,10 +11,12 @@ Observations, when the sheet holds them, are drawn as points in the colour of th
 """
 import numpy as np
 import pandas as pd
+from matplotlib.backends.backend_agg import RendererAgg
 
 from .ancova_conditional import (INDIVIDUAL_INTERVAL, OBSERVATION_ROW, PROFILE_ROW, PROFILE_SHEET,
                                  RUN_ROWS, profile_x_column)
 from .field_error import FieldError
+from .graph_legend import MAX_LEGEND_COLUMNS
 from .i18n import tr
 from .reporting import Result, _plot
 
@@ -88,20 +90,46 @@ def profile_graph(frame, options):
             axes.scatter(part[x_column].to_numpy(dtype=float), part["Observed"].to_numpy(dtype=float), s=14,
                          color=colors.get(str(group), "0.4"), alpha=0.6, linewidths=0, zorder=1,
                          label="_nolegend_")
-    # The key of a curve has the line style of its held values, whatever stretch comes first; the dotted stretches
-    # are explained in the dialog and the guide. These artists hold no data.
-    for color, style, label in entries:
-        axes.plot([], [], color=color, linestyle=style, linewidth=1.8, label=label)
-    # Many curves: columns of at most eight keys, and the legend stays out of the layout. A legend taller than a
-    # small canvas would otherwise squeeze the axes to nothing; this way it only covers part of the plot.
-    legend = axes.legend(fontsize=8 if len(entries) <= LEGEND_ROWS else 7, ncols=-(-len(entries) // LEGEND_ROWS),
-                         framealpha=0.85)
-    if legend is not None:
-        legend.set_in_layout(False)
-        for text in legend.get_texts():
-            text.set_parse_math(False)
+    _draw_legend(axes, entries)
     axes._tramastat_numeric_axes = ("x", "y")
     return Result({}, figure)
+
+
+def legend_drawing_size(figure, renderer):
+    """Minimum canvas in renderer pixels to fit the full legend and the axis labels."""
+    legend = figure.axes[0].get_legend()
+    if legend is None or not legend.get_visible():
+        return 0, 0
+    bounds = legend.get_window_extent(renderer)
+    return bounds.width + renderer.points_to_pixels(90), bounds.height + renderer.points_to_pixels(80)
+
+
+def _draw_legend(axes, entries):
+    # Legend handles retain the held-value line style when the first stretch is dotted.
+    handles = [axes.plot([], [], color=color, linestyle=style, linewidth=1.8, label=label)[0]
+               for color, style, label in entries]
+    labels = [label for _, _, label in entries]
+    fontsize = 8 if len(entries) <= LEGEND_ROWS else 7
+    columns = min(MAX_LEGEND_COLUMNS, -(-len(entries) // LEGEND_ROWS))
+    figure = axes.figure
+    width, height = figure.bbox.size
+    renderer = RendererAgg(1, 1, figure.dpi)
+    settings = {"fontsize": fontsize, "framealpha": 0.85, "loc": "upper left"}
+    legend = axes.legend(handles, labels, ncols=columns, **settings)
+    for text in legend.get_texts():
+        text.set_parse_math(False)
+    bound = legend.get_window_extent(renderer)
+    # Combine fewer columns when long labels would otherwise widen the nominal figure.
+    available = width - renderer.points_to_pixels(90)
+    fit_columns = max(1, int(columns * available / bound.width))
+    if fit_columns < columns:
+        legend = axes.legend(handles, labels, ncols=fit_columns, **settings)
+        for text in legend.get_texts():
+            text.set_parse_math(False)
+    legend.set_in_layout(False)
+    minimum_width, minimum_height = legend_drawing_size(figure, renderer)
+    figure.set_size_inches(max(width, minimum_width) / figure.dpi, max(height, minimum_height) / figure.dpi,
+                           forward=False)
 
 
 def _held_columns(curve, x_column):
