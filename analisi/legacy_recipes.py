@@ -34,7 +34,7 @@ def _roles(frame, references, minimum=1, maximum=None):
 
 def _hierarchical(frame, content, _results):
     from .hierarchical_linkage import HEIGHT_CUT_RULE, MERGE_SEQUENCE_CUT
-    from .hierarchical_workbench import check_hierarchical_options
+    from .hierarchical_workbench import SILHOUETTE_DATA, SILHOUETTE_PLOT, check_hierarchical_options
 
     data, calc, clusters = (content[key] for key in ("data", "calc", "defineClusters"))
     direction, axes = {"ROWS": ("Rows", ("rows",)), "COLUMNS": ("Columns", ("columns",)),
@@ -99,6 +99,8 @@ def _hierarchical(frame, content, _results):
         return None
     if "ELBOW_PLOT" in plots:
         options["Elbow data"] = True
+    if "SILHOUETTE_PLOT" in plots:
+        options[SILHOUETTE_DATA] = True
     if "DENDROGRAM" in plots:
         options["Graph output"] = "Dendrogram"
     elif "HEATMAP" in plots:
@@ -115,6 +117,8 @@ def _hierarchical(frame, content, _results):
             break
         else:
             return None
+    elif "SILHOUETTE_PLOT" in plots:
+        options["Graph output"] = SILHOUETTE_PLOT
     else:
         return None
     return "Hierarchical clustering", options

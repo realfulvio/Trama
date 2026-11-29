@@ -14,7 +14,9 @@ from .anova_terms import COMPARISONS_WITHOUT_INTERVALS
 from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, POINTS
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
-from .hierarchical_workbench import DISTANCE_MAPS, HIERARCHY_GRAPH, TREE_AXIS, check_hierarchical_options
+from .hierarchical_workbench import (DISTANCE_MAPS, HIERARCHY_GRAPH, SILHOUETTE_DATA as HIERARCHY_SILHOUETTE_DATA,
+                                     SILHOUETTE_PLOT as HIERARCHY_SILHOUETTE_PLOT, TREE_AXIS,
+                                     check_hierarchical_options)
 from .kmeans_archive import ARCHIVE as KMEANS_ARCHIVE, bind_initial_centroids
 from .kmeans_options import GAP_PLOT, SELECTION, SILHOUETTE_PLOT, WSS_PLOT
 from .kmeans_reports import ASSIGNMENTS_TABLE, INITIAL_CENTROIDS_TABLE, METRIC, MODEL_GRAPH, assignment_column
@@ -763,18 +765,60 @@ def _linked_plot_source(graph, uid, views, owners):
     return producer, slot, plot
 
 
-def _link_hierarchy_elbow(graph, uid, title, elbow_views, owners):
-    source = _linked_plot_source(graph, uid, elbow_views, owners)
+_HIERARCHY_METRIC_VIEWS = {
+    f"{output} ({axis.lower()})": (output, report, axis)
+    for output, report in (("Elbow plot", "Elbow data"), (HIERARCHY_SILHOUETTE_PLOT, HIERARCHY_SILHOUETTE_DATA))
+    for axis in ("Rows", "Columns")
+}
+
+
+def _register_hierarchy_metric(views, producer, options, name, frame, view, analysis_title):
+    kind = _HIERARCHY_METRIC_VIEWS.get(name)
+    if kind is None:
+        return
+    output, report, axis = kind
+    graph_id = view.get("graphId")
+    x = frame.attrs["legacy_x"]
+    datasets = frame.attrs["legacy_y"]
+    if (not options.get(report) or options["Direction"] not in {axis, "Rows and columns"}
+            or not x or len(datasets) != 1 or type(graph_id) is not int):
+        return
+    if output == HIERARCHY_SILHOUETTE_PLOT:
+        columns = frame.attrs["legacy_columns"]
+        if (frame.attrs["legacy_y_format"] != "y_single" or columns.get(x) != ["Number of clusters"]
+                or columns.get(datasets[0]) != ["Silhouette score"] or len(frame) < 2):
+            return
+    entry = (*producer, frame, (output, axis))
+    views.setdefault((datasets[0], graph_id), []).append(entry)
+    defaults = view.get("graphDefaults")
+    if output == HIERARCHY_SILHOUETTE_PLOT and isinstance(defaults, dict) and defaults.get("type") == "binary":
+        # These generated graphs identify the numbered result view without listing its data set.
+        title = f"{name}: {analysis_title}"
+        views.setdefault((graph_id, title), []).append((datasets[0], entry))
+
+
+def _link_hierarchy_metric(graph, uid, title, views, owners):
+    source = _linked_plot_source(graph, uid, views, owners)
+    graph_id = graph.get("fenID")
+    if (source is None and graph.get("uid") == uid and type(graph_id) is int
+            and graph.get("@class") == "FENGraphSheet" and graph.get("isAutoCreated") is True
+            and graph.get("inputDataSets") == []):
+        matches = views.get((graph_id, title), ())
+        if len(matches) == 1:
+            (dataset, (producer, slot, frame, plot)), = matches
+            dataset_owners = owners.get(dataset, ())
+            if len(dataset_owners) == 1 and dataset_owners[0][0] is frame:
+                source = producer, slot, plot
     if source is None:
         return False
-    producer, slot, axis = source
+    producer, slot, (output, axis) = source
     options = producer.attrs["legacy_recipes"][slot][1]
     dual = options["Direction"] == "Rows and columns"
-    if not dual and options["Graph output"] == "Elbow plot":
+    if not dual and options["Graph output"] == output:
         return True
-    return _append_linked_recipe(producer, slot, "Row Merges" if dual else "Merges", HIERARCHY_GRAPH, {
-        "Graph output": "Elbow plot", TREE_AXIS: axis, LEGACY_TITLE: title[:160],
-        LEGACY_NOTES: "Recalculates the elbow plot from the linked native hierarchy.",
+    return _append_linked_recipe(producer, slot, f"{axis[:-1]} Merges" if dual else "Merges", HIERARCHY_GRAPH, {
+        "Graph output": output, TREE_AXIS: axis, LEGACY_TITLE: title[:160],
+        LEGACY_NOTES: "Recalculates the plot from the linked native hierarchy.",
     })
 
 
@@ -1166,7 +1210,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
     transformed_views = {}
     grouped_views = {}
     extracted_grouped_plots = {}
-    elbow_views = {}
+    hierarchy_metric_views = {}
     hierarchy_scatters = {}
     kmeans_views = {}
     fit_views = {}
@@ -1305,13 +1349,9 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                                 result_axis = content.get(axis.lower() + "s") if isinstance(content, dict) else None
                                 if isinstance(result_axis, dict):
                                     hierarchy_scatters[view_uid] = (producer, axis, result_axis.get("clusters"), graph_id)
-                        if method == "Hierarchical clustering" and options.get("Elbow data"):
-                            axis = {"Elbow plot (rows)": "Rows", "Elbow plot (columns)": "Columns"}.get(name)
-                            datasets = frame.attrs["legacy_y"]
-                            graph_id = view.get("graphId")
-                            if (axis is not None and options["Direction"] in {axis, "Rows and columns"}
-                                    and frame.attrs["legacy_x"] and len(datasets) == 1 and type(graph_id) is int):
-                                elbow_views.setdefault((datasets[0], graph_id), []).append((*producer, frame, axis))
+                        if method == "Hierarchical clustering":
+                            _register_hierarchy_metric(hierarchy_metric_views, producer, options, name, frame,
+                                                       view, label)
             if len(centroid_views) == 1:
                 bind_initial_centroids(producer[0], options, centroid_views[0])
         except (KeyError, TypeError, ValueError, csv.Error):
@@ -1409,7 +1449,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                 matches = extracted_grouped_plots.get(key, ())
                 if len(matches) == 1 and _link_extracted_grouped_plot(*matches[0], key[1], label):
                     continue
-            if _link_hierarchy_elbow(graph, uid, label, elbow_views, owners):
+            if _link_hierarchy_metric(graph, uid, label, hierarchy_metric_views, owners):
                 continue
             if _link_kmeans_plot(graph, uid, label, kmeans_views, owners):
                 continue

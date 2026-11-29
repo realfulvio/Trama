@@ -42,8 +42,8 @@ def fixture():
                   {**{c: [c] for c in "ABC"}, "label": ["Label"]})
 
 
-def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, elbow=False, saved_groups=None,
-                  distance_views=(), plots=None):
+def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evaluation=None, saved_groups=None,
+                  distance_views=(), plots=None, generated_evaluation=False):
     """Write only synthetic content, including an independently saved result view."""
     sheet, parameters, sources = fixture()
     frame = sources["source"]
@@ -71,20 +71,30 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, elbow=
                                for uid, source, _ in graphs]
             for uid, _, document in graphs:
                 write(f"graphs/{uid}/sheet.json", document)
-        if elbow:
-            content["graph"]["plots"].append("ELBOW_PLOT")
-            sheets.setdefault("graphs", []).extend(("elbow", "another-graph"))
-            for uid, internal_id in (("elbow", 7), ("another-graph", 9)):
-                write(f"graphs/{uid}/sheet.json", {"uid": uid, "fenID": internal_id,
-                      "title": f"Plot {internal_id}", "inputDataSets": ["elbow-y"]})
-            write("analyses/tree/result_sheets/elbow-view.json", {"uid": "elbow-view",
-                  "name": "Elbow plot (rows)", "dataSheet": "elbow-result", "graphId": 7})
-            write("data/sheets/elbow-result/sheet.json", {"table": {"uid": "elbow-table", "format": "xy",
-                  "dataFormat": "y_single", "xDataSetFormat": "y_single", "xDataSet": "elbow-x",
-                  "dataSets": ["elbow-y"]}})
-            for uid, label in (("elbow-x", "Number of clusters"), ("elbow-y", "WCSS")):
+        if evaluation:
+            content["graph"]["plots"].append(evaluation.replace(" ", "_").upper())
+            sheets.setdefault("graphs", []).extend(("evaluation", "another-graph"))
+            view = {"uid": "evaluation-view", "name": f"{evaluation} (rows)",
+                    "dataSheet": "evaluation-result", "graphId": 7}
+            for uid, internal_id in (("evaluation", 7), ("another-graph", 9)):
+                graph = {"uid": uid, "fenID": internal_id, "title": f"Plot {internal_id}",
+                         "inputDataSets": ["evaluation-y"]}
+                if generated_evaluation:
+                    graph.update({"@class": "FENGraphSheet", "inputDataSets": [], "isAutoCreated": True})
+                    if uid == "evaluation":
+                        graph["title"] = f"{view['name']}: Imported clustering"
+                write(f"graphs/{uid}/sheet.json", graph)
+            if generated_evaluation:
+                view["graphDefaults"] = {"type": "binary"}
+            write("analyses/tree/result_sheets/evaluation-view.json", view)
+            write("data/sheets/evaluation-result/sheet.json", {"table": {"uid": "evaluation-table", "format": "xy",
+                  "dataFormat": "y_single", "xDataSetFormat": "y_single", "xDataSet": "evaluation-x",
+                  "dataSets": ["evaluation-y"]}})
+            elbow = evaluation == "Elbow plot"
+            for uid, label in (("evaluation-x", "Number of clusters"),
+                               ("evaluation-y", "WCSS" if elbow else "Silhouette score")):
                 write(f"data/sets/{uid}.json", {"title": label})
-            archive.writestr("data/tables/elbow-table/data.csv", "1,40\n2,25\n3,3\n")
+            archive.writestr("data/tables/evaluation-table/data.csv", "1,40\n2,25\n3,3\n" if elbow else "1,0\n2,0.7\n3,0.4\n")
         write("document.json", {"sheets": sheets})
         write("data/sheets/source/sheet.json", {"title": "Expression", "table": {
             "uid": "matrix", "format": "multivariable", "dataFormat": "y_single",
@@ -97,8 +107,8 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, elbow=
             result_sheets.append({"uid": key})
             write(f"analyses/tree/result_sheets/{key}.json",
                   {"uid": key, "name": name, "dataSheet": data_uid, "graphId": graph_id})
-        if elbow:
-            result_sheets.append({"uid": "elbow-view"})
+        if evaluation:
+            result_sheets.append({"uid": "evaluation-view"})
         write("analyses/tree/sheet.json", {**sheet, "title": "Imported clustering", "resultSheets": result_sheets})
         write("analyses/tree/parameters.json", parameters)
         write("analyses/tree/result_sheets/cached.json", {"name": "Original values", "dataSheet": "cached-sheet",
@@ -186,7 +196,7 @@ class HierarchicalRecipeTests(unittest.TestCase):
     def test_legacy_elbow_graph_links_only_to_its_numbered_result_view(self):
         with TemporaryDirectory() as directory:
             source = Path(directory) / "elbow.prismt"
-            write_project(source, row_only=True, elbow=True)
+            write_project(source, row_only=True, evaluation="Elbow plot")
             sheets = load_tables(source, restore_legacy=True)
             dataset = Dataset(sheets["Expression"])
             self.assertEqual(len(dataset.analyses), 2)
@@ -201,6 +211,40 @@ class HierarchicalRecipeTests(unittest.TestCase):
             child = analyse(method, result_frame(primary, "Merges"), options)
             np.testing.assert_allclose(child.figure.axes[0].lines[0].get_ydata(),
                                        primary.tables["Elbow data"]["WCSS"])
+
+    def test_legacy_silhouette_links_only_the_identified_graph_and_recalculates(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "silhouette.prismt"
+            write_project(source, row_only=True, evaluation="Silhouette plot")
+            sheets = load_tables(source, restore_legacy=True)
+            dataset = Dataset(sheets["Expression"])
+            self.assertIn("Imported graph · Plot 9", sheets)
+            self.assertNotIn("Imported graph · Plot 7", sheets)
+            self.assertEqual(len(dataset.analyses), 2)
+            method, options = dataset.analyses[1]
+            self.assertEqual(method, "Hierarchy graph")
+            self.assertEqual(options["Graph output"], "Silhouette plot")
+            self.assertEqual(options["Hierarchy axis"], "Rows")
+            self.assertEqual(dataset.analysis_sources[1].analysis_id, dataset.analysis_ids[0])
+            primary = analyse(dataset.analyses[0][0], dataset.frame(), dataset.analyses[0][1])
+            expected = primary.tables["Silhouette data"]["Mean silhouette"]
+            child = analyse(method, result_frame(primary, "Merges"), options)
+            np.testing.assert_allclose(child.figure.axes[0].lines[0].get_ydata(), expected)
+            self.assertTrue(np.isnan(expected.iloc[0]))
+
+    def test_legacy_generated_silhouette_can_link_without_an_explicit_dataset(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "silhouette.prismt"
+            write_project(source, evaluation="Silhouette plot", generated_evaluation=True)
+            sheets = load_tables(source, restore_legacy=True)
+            dataset = Dataset(sheets["Expression"])
+            links = [(index, options) for index, (method, options) in enumerate(dataset.analyses)
+                     if method == "Hierarchy graph" and options["Graph output"] == "Silhouette plot"]
+            (index, options), = links
+            self.assertEqual(options["Legacy sheet title"], "Silhouette plot (rows): Imported clustering")
+            self.assertEqual(dataset.analysis_sources[index].table, "Row Merges")
+            self.assertEqual(dataset.analysis_sources[index].analysis_id, dataset.analysis_ids[0])
+            self.assertIn("Graph unavailable for Plot 9.", " ".join(sheets["Expression"].attrs["import_warnings"]))
 
     def test_saved_heatmap_is_an_independent_view_of_the_live_tree(self):
         tree = {"uid": "tree-view", "title": "Branches", "graph": {
