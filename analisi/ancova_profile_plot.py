@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from .ancova_conditional import (INDIVIDUAL_INTERVAL, OBSERVATION_ROW, PROFILE_ROW, PROFILE_SHEET,
-                                 RUN_ROWS)
+                                 RUN_ROWS, profile_x_column)
 from .field_error import FieldError
 from .i18n import tr
 from .reporting import Result, _plot
@@ -39,21 +39,22 @@ def _runs(flags):
 
 def profile_graph(frame, options):
     """Draw the saved profile sheet. ``options`` carries nothing the sheet does not already hold."""
-    if frame is None or frame.empty or not set(REQUIRED).issubset(frame.columns):
+    if frame is None or frame.empty or not frame.columns.is_unique or not set(REQUIRED).issubset(frame.columns):
         raise FieldError(METHOD, tr("ancova_ext.plot.missing"))
     curve = frame[frame[RUN_ROWS] == PROFILE_ROW]
     if curve.empty:
         raise FieldError(METHOD, tr("ancova_ext.plot.missing"))
     covariate = str(curve["Covariate"].iloc[0])
     response = str(curve["Response"].iloc[0]) if "Response" in curve and len(curve["Response"]) else ""
-    if covariate not in frame.columns:
+    x_column = profile_x_column(covariate)
+    if x_column not in frame.columns:
         raise FieldError(METHOD, tr("ancova_ext.plot.missing"))
     individual = str(curve["Interval used"].iloc[0]) == INDIVIDUAL_INTERVAL
     low_name, high_name = ("Prediction low", "Prediction high") if individual else ("Mean low", "Mean high")
     figure, axes = _plot(tr("ancova_ext.profile.title"), covariate, response)
     axes.set_xlabel(covariate, parse_math=False)
     axes.set_ylabel(response, parse_math=False)
-    held = _held_columns(curve, covariate)
+    held = _held_columns(curve, x_column)
     group_names = list(dict.fromkeys(curve["Group"].astype(str)))
     colors = {name: f"C{index % 10}" for index, name in enumerate(group_names)}
     keys = [(str(group), tuple(values)) for group, *values in curve.loc[:, ["Group", *held]].itertuples(index=False, name=None)]
@@ -61,7 +62,7 @@ def profile_graph(frame, options):
     held_sets = list(dict.fromkeys(values for _group, values in keys))
     for series in dict.fromkeys(keys):
         part = curve.loc[[key == series for key in keys]]
-        x = part[covariate].to_numpy(dtype=float)
+        x = part[x_column].to_numpy(dtype=float)
         order = np.argsort(x, kind="stable")
         part = part.iloc[order]
         x = x[order]
@@ -84,7 +85,7 @@ def profile_graph(frame, options):
     observed = frame[frame[RUN_ROWS] == OBSERVATION_ROW]
     if not observed.empty:
         for group, part in observed.groupby("Group", sort=False):
-            axes.scatter(part[covariate].to_numpy(dtype=float), part["Observed"].to_numpy(dtype=float), s=14,
+            axes.scatter(part[x_column].to_numpy(dtype=float), part["Observed"].to_numpy(dtype=float), s=14,
                          color=colors.get(str(group), "0.4"), alpha=0.6, linewidths=0, zorder=1,
                          label="_nolegend_")
     # The key of a curve has the line style of its held values, whatever stretch comes first; the dotted stretches
@@ -103,11 +104,11 @@ def profile_graph(frame, options):
     return Result({}, figure)
 
 
-def _held_columns(curve, covariate):
+def _held_columns(curve, x_column):
     """Columns that hold the held covariate values: numeric columns between Group and the covariate."""
     columns = list(curve.columns)
     start = columns.index("Group") + 1
-    stop = columns.index(covariate)
+    stop = columns.index(x_column)
     return [name for name in columns[start:stop] if pd.api.types.is_numeric_dtype(curve[name])]
 
 

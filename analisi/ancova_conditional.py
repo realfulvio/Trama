@@ -21,6 +21,7 @@ Recipe keys (all optional, read only when their switch is on):
   ``Profile X maximum``, ``Profile confidence`` and ``Add linked profile graph``.
 """
 from itertools import combinations, product
+import json
 import math
 from math import prod
 
@@ -80,6 +81,9 @@ POINTWISE_TEXT = "Pointwise t interval, not adjusted for multiplicity"
 JOINT_TEXT = ("Marginal ranges do not establish that these values lie in the joint support of the "
               "covariates.")
 RUN_ROWS = "Row type"
+PROFILE_IDENTIFIERS = (RUN_ROWS, "Group", "Covariate", "Response")
+PROFILE_MEASURES = ("Fit", "SE", "df", "Mean low", "Mean high", "Prediction low", "Prediction high",
+                    "Confidence", "Interval used", "Outside observed range", "Observed")
 PROFILE_ROW, OBSERVATION_ROW = "Profile", "Observation"
 
 ERRORS = {
@@ -664,6 +668,23 @@ def _slope_comparisons(request, fit, rows, cells, points, headers, other_headers
 
 # -- prediction profile ---------------------------------------------------------------------------------
 
+def profile_x_column(covariate):
+    """Keep the worksheet's X values distinct from the profile's own named columns."""
+    if covariate in PROFILE_IDENTIFIERS or covariate in PROFILE_MEASURES:
+        return f"X ({covariate})"
+    return covariate
+
+
+def _profile_group_label(cell):
+    if not cell:
+        return "All"
+    if len(cell) == 1:
+        return cell[0]
+    # Quote any level that could otherwise be mistaken for a boundary between factors.
+    return " / ".join(json.dumps(level, ensure_ascii=False) if "/" in level or '"' in level else level
+                      for level in cell)
+
+
 def profile(request, fit, response_label=None):
     """The ``Prediction profile`` sheet: curve values and both kinds of limit, plus optional observations.
 
@@ -692,8 +713,8 @@ def profile(request, fit, response_label=None):
     critical = stats.t.isf((1 - confidence) / 2, fit.df)
     individual = np.sqrt(se**2 + fit.mse)
     others = [name for name in fit.names if name != target]
-    fixed = {"Row type", "Group", "Covariate", "Response", target, "Fit", "SE", "df", "Mean low", "Mean high", "Prediction low",
-             "Prediction high", "Confidence", "Interval used", "Outside observed range", "Observed"}
+    x_column = profile_x_column(target)
+    fixed = {*PROFILE_IDENTIFIERS, *PROFILE_MEASURES, x_column}
     headers = _headers(groups, fixed)
     other_headers = _headers(others, {*fixed, *headers})
     ranges = {cell: fit.ranges(groups, cell) for cell in cells}
@@ -703,7 +724,7 @@ def profile(request, fit, response_label=None):
     for point in points:
         for cell in cells:
             span = ranges[cell]
-            label = " / ".join(cell) if cell else "All"
+            label = _profile_group_label(cell)
             for x in grid:
                 record = {"Row type": PROFILE_ROW, "Group": label, "Covariate": target,
                           "Response": response_label or ""}
@@ -711,7 +732,7 @@ def profile(request, fit, response_label=None):
                 record.update({header: point.get(name, fit.reference[name]) for header, name in zip(other_headers, others)})
                 outside = not (span[target][0] <= x <= span[target][1]) or any(
                     not (span[name][0] <= point.get(name, fit.reference[name]) <= span[name][1]) for name in others)
-                record.update({target: float(x), "Fit": estimate[index], "SE": se[index],
+                record.update({x_column: float(x), "Fit": estimate[index], "SE": se[index],
                                "df": fit.df, "Mean low": estimate[index] - critical * se[index],
                                "Mean high": estimate[index] + critical * se[index],
                                "Prediction low": estimate[index] - critical * individual[index],
@@ -721,9 +742,7 @@ def profile(request, fit, response_label=None):
                                "Outside observed range": "Yes" if outside else "No", "Observed": np.nan})
                 records.append(record)
                 index += 1
-    columns = (["Row type", "Group", "Covariate", "Response"] + headers + other_headers
-               + [target, "Fit", "SE", "df", "Mean low", "Mean high", "Prediction low", "Prediction high",
-                  "Confidence", "Interval used", "Outside observed range", "Observed"])
+    columns = [*PROFILE_IDENTIFIERS, *headers, *other_headers, x_column, *PROFILE_MEASURES]
     sheet = pd.DataFrame(records, columns=columns)
     if request["observations"]:
         sheet = pd.concat([sheet, _observation_rows(fit, groups, headers, others, other_headers, target, columns,
@@ -743,14 +762,14 @@ def _observation_rows(fit, groups, headers, others, other_headers, target, colum
     count = len(data)
     record = {"Row type": [OBSERVATION_ROW] * count}
     levels = [data[fit.key_of[name]].to_numpy(dtype=object) for name in groups]
-    record["Group"] = [" / ".join(parts) for parts in zip(*levels)] if groups else ["All"] * count
+    record["Group"] = [_profile_group_label(parts) for parts in zip(*levels)] if groups else ["All"] * count
     record["Covariate"] = [target] * count
     record["Response"] = [response_label or ""] * count
     for header, column in zip(headers, levels):
         record[header] = column
     for header, name in zip(other_headers, others):
         record[header] = fit.values_of(name)
-    record[target] = fit.values_of(target)
+    record[profile_x_column(target)] = fit.values_of(target)
     record["Observed"] = data["response"].to_numpy(dtype=float)
     frame = pd.DataFrame(record)
     for column in columns:

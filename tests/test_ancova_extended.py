@@ -422,6 +422,41 @@ class ProfileTests(unittest.TestCase):
         self.assertNotEqual(first.tables["Prediction profile"]["Fit"].iloc[0],
                             second.tables["Prediction profile"]["Fit"].iloc[0])
 
+    def test_a_covariate_named_fit_keeps_the_x_values_and_estimates_separate(self):
+        expected = analyse(METHOD, case(), additive(**{
+            conditional.PROFILE: True, conditional.PROFILE_COVARIATE: "X",
+            conditional.PROFILE_POINTS: 3, conditional.PROFILE_OBSERVATIONS: True,
+        })).tables[conditional.PROFILE_SHEET]
+        data = case().rename(columns={"X": "Fit"})
+        profile = analyse(METHOD, data, additive(**{
+            "Covariates": ["Fit", "Z"], "Covariate references": {"Fit": 0, "Z": 0},
+            conditional.PROFILE: True, conditional.PROFILE_COVARIATE: "Fit",
+            conditional.PROFILE_POINTS: 3, conditional.PROFILE_OBSERVATIONS: True,
+        })).tables[conditional.PROFILE_SHEET]
+        self.assertTrue(profile.columns.is_unique)
+        self.assertEqual(set(profile["Covariate"]), {"Fit"})
+        np.testing.assert_allclose(profile["X (Fit)"], expected["X"])
+        np.testing.assert_allclose(profile["Fit"], expected["Fit"], rtol=1e-12, atol=1e-12)
+        figure = ancova_profile_plot.profile_graph(profile, {}).figure
+        self.assertEqual(figure.axes[0].get_xlabel(), "Fit")
+        self.assertGreater(len(figure.axes[0].collections), 1)
+
+    def test_factor_levels_with_a_separator_remain_distinct_curves(self):
+        data = case()
+        data["A"] = data["A"].replace({"A0": "first / overlap", "A1": "first"})
+        data["B"] = data["B"].replace({"B0": "last", "B1": "overlap / last"})
+        profile = analyse(METHOD, data, additive(**{
+            conditional.PROFILE: True, conditional.PROFILE_COVARIATE: "X",
+            conditional.PROFILE_GROUPS: ["A", "B"], conditional.PROFILE_POINTS: 3,
+            conditional.PROFILE_OBSERVATIONS: True,
+        })).tables[conditional.PROFILE_SHEET]
+        curves = profile.loc[profile["Row type"] == "Profile"]
+        observations = profile.loc[profile["Row type"] == "Observation"]
+        self.assertEqual(curves["Group"].nunique(), 4)
+        self.assertEqual(set(observations["Group"]), set(curves["Group"]))
+        axes = ancova_profile_plot.profile_graph(profile, {}).figure.axes[0]
+        self.assertEqual(len(axes.get_legend().get_texts()), 4)
+
     def test_the_profile_grid_limit_is_checked_before_any_fit(self):
         options = reference.recipe(**{"Profile grid points": conditional.MAX_POINTS,
                                       "Profile held values": {"Z": list(range(40))}})
