@@ -1757,12 +1757,13 @@ MESSAGES.update({
         "Le somme dei quadrati di tipo I e di tipo II non sono disponibili quando il modello include covariate. "
         "Scegli il tipo III."),
     "anova.covariate.note.limits": (
-        "Covariates are added to the model. This release does not add covariate-by-factor interactions, "
+        "Covariates are added to the model. Interaction terms are the ones ticked below. This release does not add "
         "repeated measures, weights or imputation. Type I and Type II sums of squares stay unavailable "
         "while covariates are included. Adjusted means and comparisons are evaluated at the covariate references.",
-        "Le covariate entrano nel modello. Questa versione non aggiunge interazioni covariata per fattore, "
-        "misure ripetute, pesi o imputazione. Le somme dei quadrati di tipo I e di tipo II restano non disponibili "
-        "finché ci sono covariate. Le medie aggiustate e i confronti sono calcolati ai riferimenti delle covariate."),
+        "Le covariate entrano nel modello. Le interazioni sono quelle spuntate qui sotto. Questa versione non "
+        "aggiunge misure ripetute, pesi o imputazione. Le somme dei quadrati di tipo I e di tipo II restano non "
+        "disponibili finché ci sono covariate. Le medie aggiustate e i confronti sono calcolati ai riferimenti "
+        "delle covariate."),
     "anova.covariate.note.range": (
         "A reference outside the observed range of a covariate is an extrapolation. A reference outside a cell’s "
         "own range is reported as well. With two covariates, the separate ranges do not show whether the "
@@ -1807,3 +1808,12 @@ MESSAGES.update({
         "Il grafico dei residui si disegna solo per due variabili esatte.",
     ),
 })
+
+# Covariate interactions, conditional means, simple slopes and prediction profiles of the multifactor ANOVA.
+from .ancova_catalog import CAPTIONS as _ANCOVA_CAPTIONS, MESSAGES as _ANCOVA_MESSAGES  # noqa: E402
+
+MESSAGES.update(_ANCOVA_MESSAGES)
+_taken = sorted(caption for caption in _ANCOVA_CAPTIONS if caption in CAPTIONS)
+if _taken:  # a caption that another dialog already shows keeps its translation
+    raise RuntimeError("Extended ANCOVA captions already in use: " + ", ".join(_taken))
+CAPTIONS.update(_ANCOVA_CAPTIONS)
