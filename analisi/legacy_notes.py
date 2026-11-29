@@ -1,10 +1,11 @@
 """Recover editable text and supported emphasis from imported notes."""
+from bisect import bisect_left
 import re
 
 from .info import MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, _text
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
-_RANGE = re.compile(r"(0|[1-9][0-9]{0,5})~(0|[1-9][0-9]{0,5})")
+_RANGE = re.compile(r"(0|[1-9][0-9]{0,5})(?:~(0|[1-9][0-9]{0,5}))?")
 _INLINE = {"B": NOTE_BOLD, "I": NOTE_ITALIC, "U": NOTE_UNDERLINE}
 
 
@@ -16,16 +17,17 @@ def checked_text(value):
 
 def archive_note(value):
     if isinstance(value, str):
-        return checked_text(value), ()
+        value = {"string": value}
     if not isinstance(value, dict):
         raise ValueError("Invalid imported formatted note.")
-    text = checked_text(value.get("string"))
+    source = checked_text(value.get("string"))
+    text = source.replace("\r\n", "\n").replace("\r", "\n")
     formatting = value.get("formatting")
     if not isinstance(formatting, list) or len(formatting) > MAX_NOTE_STYLES:
         return text, ()
-    # The indexed runs verified on the source files contain only BMP text.
-    if any(ord(char) > 0xFFFF for char in text):
-        return text, ()
+    # Runs are indexed by Unicode characters, with an inclusive end or one index
+    # for a single character. Bare carriage returns are paragraph breaks.
+    removed_breaks = [match.start() for match in re.finditer(r"\r\n", source)]
     spans, stop = [], 0
     for run in formatting:
         if not isinstance(run, dict):
@@ -34,15 +36,21 @@ def archive_note(value):
         match = _RANGE.fullmatch(span) if isinstance(span, str) else None
         if match is None or not isinstance(attributes, dict):
             return text, ()
-        first, last = map(int, match.groups())
-        if not stop <= first <= last < len(text):
+        start, end = match.groups()
+        first, last = int(start), int(end or start)
+        if not stop <= first <= last < len(source):
             return text, ()
         stop = last + 1
         mask = NOTE_BOLD if attributes.get("fontWeight") == "bold" else 0
+        if attributes.get("italic") is True:
+            mask |= NOTE_ITALIC
         if attributes.get("underline") is True:
             mask |= NOTE_UNDERLINE
         if mask:
-            spans.append((first, stop, mask))
+            start = first - bisect_left(removed_breaks, first)
+            end = stop - bisect_left(removed_breaks, stop)
+            if start < end:
+                spans.append((start, end, mask))
     return text, tuple(spans)
 
 

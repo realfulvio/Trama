@@ -1942,6 +1942,36 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(self.window.info_editor.sheet, sheet)
         self.assertEqual(path.read_bytes(), original)
 
+    def test_legacy_info_archive_emphasis_survives_the_editor_and_save(self):
+        import json
+        from zipfile import ZipFile
+        from analisi.info import NOTE_ITALIC, NOTE_UNDERLINE
+
+        source = self.folder / "styled-notes.pzf"
+        with ZipFile(source, "w") as archive:
+            archive.writestr("document.json", json.dumps({"sheets": {"info": ["study"]}}))
+            archive.writestr("info/study/sheet.json", json.dumps({
+                "@class": "InfoSheet", "uid": "study", "title": "Study",
+                "notesText": {"string": "🧪\rµL", "version": 1, "formatting": [
+                    {"range": "0", "attributes": {"italic": True}},
+                    {"range": "2~3", "attributes": {"underline": True}},
+                ]},
+            }))
+        original = source.read_bytes()
+        expected = ("🧪\nµL", ((0, 1, NOTE_ITALIC), (2, 4, NOTE_UNDERLINE)))
+        self.window.open_path(source)
+        editor = self.window.info_editor
+        self.assertEqual(editor.read_notes(), expected)
+        editor.flush()
+        self.assertEqual((editor.sheet.notes, editor.sheet.note_styles), expected)
+        uid = editor.sheet.uid
+        saved = self.folder / "styled-notes.alab"
+        self.window.project.save(saved)
+        self.reopen(saved)
+        self.assertEqual(self.window.info_editor.sheet.uid, uid)
+        self.assertEqual(self.window.info_editor.read_notes(), expected)
+        self.assertEqual(source.read_bytes(), original)
+
     def test_info_sheet_editing(self):
         from unittest import mock
         from analisi.info import NOTE_BOLD

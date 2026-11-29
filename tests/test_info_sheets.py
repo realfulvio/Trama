@@ -183,6 +183,53 @@ class InfoSheetTests(unittest.TestCase):
             self.assertEqual(result[0].notes, "Temperature 37 °C")
             self.assertEqual(result[0].note_styles, ((0, 11, NOTE_BOLD),))
 
+    def test_zip_info_accepts_single_characters_and_counts_unicode_characters(self):
+        from analisi.info import NOTE_ITALIC, NOTE_UNDERLINE
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "notes.pzf"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("document.json", json.dumps({"sheets": {"info": ["study"]}}))
+                archive.writestr("info/study/sheet.json", json.dumps({
+                    "@class": "InfoSheet", "uid": "study", "title": "Study",
+                    "notesText": {
+                        "string": "Alpha 🧪\rBravó µL\rGamma",
+                        "version": 1,
+                        "formatting": [
+                            {"range": "0~6", "attributes": {"fontWeight": "bold"}},
+                            {"range": "7", "attributes": {"tabSpacing": 0.25}},
+                            {"range": "8~15", "attributes": {"italic": True}},
+                            {"range": "16", "attributes": {}},
+                            {"range": "17~21", "attributes": {"underline": True}},
+                        ],
+                    },
+                }))
+            sheets, warnings = [], []
+            load_tables(path, info_sheets=sheets, import_warnings=warnings)
+            self.assertEqual(warnings, [])
+            self.assertEqual(sheets[0].notes, "Alpha 🧪\nBravó µL\nGamma")
+            self.assertEqual(sheets[0].note_styles, (
+                (0, 7, NOTE_BOLD), (8, 16, NOTE_ITALIC), (17, 22, NOTE_UNDERLINE),
+            ))
+
+    def test_archive_note_normalizes_lines_and_keeps_valid_styles(self):
+        from analisi.info import NOTE_ITALIC, NOTE_UNDERLINE
+        from analisi.legacy_notes import archive_note
+
+        attributes = {"fontWeight": "bold", "italic": True, "underline": True}
+        note = {"string": "A\r\n🧪\rZ", "formatting": [
+            {"range": "0~1", "attributes": {"italic": True}},
+            {"range": "3", "attributes": attributes},
+            {"range": "5", "attributes": {"underline": True}},
+        ]}
+        self.assertEqual(archive_note(note), ("A\n🧪\nZ", (
+            (0, 1, NOTE_ITALIC), (2, 3, NOTE_BOLD | NOTE_ITALIC | NOTE_UNDERLINE), (4, 5, NOTE_UNDERLINE),
+        )))
+        for invalid in ("1", "6", "4~3", "03", "-1", "2~8"):
+            note["formatting"][-1]["range"] = invalid
+            with self.subTest(range=invalid):
+                self.assertEqual(archive_note(note), ("A\n🧪\nZ", ()))
+
     def test_pzf_info_order_and_internal_backing_id_is_not_a_user_link(self):
         def binary_sheet(uid, title, value):
             return group(

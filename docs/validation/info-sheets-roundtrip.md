@@ -32,3 +32,9 @@ Su Windows sono passati i 15 test mirati e l'intero modulo della finestra Qt (63
 | Progetti senza fogli Info · Windows | `450213ae89790b71fa31a36e5979a13a7d70910210d5dc745047359c7fcc9701` |
 | Progetti senza fogli Info · Linux | `68fbdd37838a5b893e339ede09333343214763d2648d5ddd2c0593f4865e06d2` |
 | Widget nativo Windows · importazione al limite | `485d10ae530cc842d760a92db9faf13e0ff452a529fc8077002f7278d5ae1e6c` |
+
+## Formattazione delle note negli archivi ZIP
+
+I fogli Info e le note delle tabelle importano grassetto, corsivo e sottolineato anche quando uno stile riguarda un solo carattere. Gli indici si riferiscono ai caratteri Unicode. Un carattere supplementare, come 🧪, occupa una sola posizione nel progetto, anche quando Qt usa due unità per rappresentarlo. I separatori di paragrafo vengono salvati come a capo ALAB.
+
+Il caso di riferimento è una nota di tre righe salvata su Windows. La prima riga ha il grassetto e termina con 🧪, la seconda ha il corsivo e contiene accenti e µ, la terza è sottolineata. Dopo l’importazione, i tre intervalli attesi sono `[0, 7)`, `[8, 16)` e `[17, 22)`. Se gli intervalli sono fuori dal testo o si sovrappongono, il recupero conserva il testo della nota. Le impostazioni di tipografia diverse dai tre stili non rientrano in questa verifica.
