@@ -284,7 +284,7 @@ def _draw_tree(ax, fit, names, options, cut_height, *, horizontal=False, margin=
         ax.set(xlim=(0, n), ylim=(0, distance_max))
     if cut_height is not None and options.get("Show cut line", True):
         draw_cut = ax.axvline if horizontal else ax.axhline
-        draw_cut(cut_height, color="#a95830", linewidth=1.15, linestyle="--", label="Cut height")
+        draw_cut(cut_height, color="#a95830", linewidth=1.15, linestyle="--", label=ui("Cut height"))
     if margin:
         ax.set_axis_off()
     else:
@@ -293,9 +293,9 @@ def _draw_tree(ax, fit, names, options, cut_height, *, horizontal=False, margin=
         leaf_labels = set_leaf_ticks(ax, "y" if horizontal else "x", ticks, captions,
                                      automatic=auto_labels, fit_preview=True, rotation=angle)
         if horizontal:
-            ax.set_xlabel("Merge distance")
+            ax.set_xlabel(ui("Merge distance"))
         else:
-            ax.set_ylabel("Merge distance")
+            ax.set_ylabel(ui("Merge distance"))
         ax.spines[["top", "right"]].set_visible(False)
         if labels is not None:
             for text, tick in zip(leaf_labels, ticks, strict=True):
@@ -322,7 +322,7 @@ def _dendrograms(fits, names, heights, options):
     axes = fig.subplots(*n_axes, squeeze=False).ravel()
     for ax, (key, fit) in zip(axes, fits.items(), strict=True):
         _draw_tree(ax, fit, names[key], options, heights[key], horizontal=horizontal, component=key.lower())
-        ax.set_title(f"Dendrogram of {key.lower()}s")
+        ax.set_title(ui(f"Dendrogram of {key.lower()}s"))
     return fig
 
 
@@ -348,7 +348,7 @@ def _heat_map(fits, heights, options, values, row_names, column_names, *,
     auto_labels = options.get("Label interval (0 = automatic)", 0) == 0
     set_leaf_ticks(ax, "x", x, x_names, automatic=auto_labels, fit_preview=True, rotation=angle)
     set_leaf_ticks(ax, "y", y, y_names, automatic=auto_labels, fit_preview=True)
-    colorbar = fig.colorbar(raster, cax=fig.add_subplot(grid[1, 2]), label=color_label)
+    colorbar = fig.colorbar(raster, cax=fig.add_subplot(grid[1, 2]), label=ui(color_label))
     register_heatmap(fig, ax, raster, colorbar)
     captions = {}
     if "Row" not in fits:
@@ -356,7 +356,7 @@ def _heat_map(fits, heights, options, values, row_names, column_names, *,
     if "Column" not in fits:
         captions["column"] = _leaf_label_texts(column_names, cols, options)
     bind_matrix_labels(fig, ax, captions, options)
-    fig.suptitle(title, fontweight="bold")
+    fig.suptitle(ui(title), fontweight="bold")
     return fig
 
 
@@ -376,7 +376,7 @@ def _distance_heat_map(output, fit, height, options, distances, names):
     # Both sides of the symmetric matrix follow the same fitted tree and leaf order.
     return _heat_map(dict.fromkeys(DIRECTIONS["Rows and columns"], fit),
                      dict.fromkeys(DIRECTIONS["Rows and columns"], height), options,
-                     squareform(distances), names, names, title=ui(output), color_label=ui("Distance"))
+                     squareform(distances), names, names, title=output, color_label="Distance")
 
 
 def _matrix(distances, names, lower):

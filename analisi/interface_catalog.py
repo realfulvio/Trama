@@ -231,6 +231,10 @@ Optimal leaf ordering is limited to 2000 leaves per axis. Use fewer observations
 Scatter / confidence ellipse|Dispersione / ellisse di confidenza
 Column graph|Grafico a colonne
 Heat map|Mappa di calore
+Hierarchical clustering · Heat map|Raggruppamento gerarchico · Mappa di calore
+Dendrogram of rows|Dendrogramma delle righe
+Dendrogram of columns|Dendrogramma delle colonne
+Merge distance|Distanza di fusione
 Row distance heat map|Mappa delle distanze fra righe
 Column distance heat map|Mappa delle distanze fra colonne
 Grouped graph|Grafico raggruppato

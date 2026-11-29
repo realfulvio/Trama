@@ -439,6 +439,25 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
         result = hierarchical_result(data, {"Variables": ["X"], "Distance": "cityblock", "Elbow data": True})
         self.assertAlmostEqual(result.tables["Elbow data"]["WCSS"].iloc[0] / 1e307, 9.8)
 
+    def test_generated_heatmap_and_dendrogram_labels_follow_language(self):
+        from analisi.i18n import active_language, set_language
+
+        self.addCleanup(set_language, active_language())
+        options = {**self.options, "Direction": "Rows and columns"}
+        for language, title, color, tree, distance in (
+            ("en", "Hierarchical clustering · Heat map", "Value", "Dendrogram of rows", "Merge distance"),
+            ("it", "Raggruppamento gerarchico · Mappa di calore", "Valore", "Dendrogramma delle righe",
+             "Distanza di fusione"),
+        ):
+            with self.subTest(language=language):
+                set_language(language)
+                heat = hierarchical_result(self.frame, {**options, "Graph output": "Heat map"}).figure
+                self.assertEqual(heat.texts[0].get_text(), title)
+                self.assertEqual(heat.axes[-1].get_ylabel(), color)
+                dendrogram = hierarchical_result(self.frame, options).figure
+                self.assertEqual(dendrogram.axes[0].get_title(), tree)
+                self.assertEqual(dendrogram.axes[0].get_ylabel(), distance)
+
     def test_dual_heatmap_axes_align_and_values_follow_both_leaf_orders(self):
         options = {**self.options, "Direction": "Rows and columns", "Graph output": "Heat map",
                    "Column clusters": 2, "Scale columns": "Center", "Scaled data": True}
