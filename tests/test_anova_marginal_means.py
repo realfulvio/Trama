@@ -367,20 +367,13 @@ class AnalysisTests(unittest.TestCase):
             assert_frame_equal(explicit.tables[name], before.tables[name])
         self.assertNotIn(means.SHEET, before.tables)
 
-    def test_one_fit_when_comparisons_are_off_and_no_extra_fit_when_they_are_on(self):
+    def test_comparisons_and_marginal_means_reuse_one_full_fit(self):
         frame = oracle_frame()
-        real = engine._anova_model
-        calls = {"n": 0}
-
-        def wrapped(*args, **kwargs):
-            calls["n"] += 1
-            return real(*args, **kwargs)
 
         def count(options):
-            calls["n"] = 0
-            with mock.patch("analisi.stats._anova_model", wrapped), mock.patch("analisi.advanced._anova_model", wrapped):
+            with mock.patch.object(engine, "_anova_model", wraps=engine._anova_model) as fit:
                 result = analyse(METHOD, frame, options)
-            return calls["n"], result
+            return fit.call_count, result
 
         plain, with_means = count(self.legacy()), count({**self.legacy(), **self.asked()})
         self.assertEqual(plain[0], 1)
@@ -388,8 +381,8 @@ class AnalysisTests(unittest.TestCase):
         self.assertIn(means.SHEET, with_means[1].tables)
         compared = {**self.legacy(), "Compare marginal means by": "A"}
         without, with_both = count(compared), count({**compared, **self.asked()})
-        self.assertEqual(without[0], with_both[0])
-        self.assertGreater(without[0], 1)
+        self.assertEqual(without[0], 1)
+        self.assertEqual(with_both[0], 1)
         for name in without[1].tables:
             assert_frame_equal(with_both[1].tables[name], without[1].tables[name])
 
