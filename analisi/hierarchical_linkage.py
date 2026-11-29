@@ -7,6 +7,8 @@ from scipy.spatial.distance import squareform
 LINEAR_LINKAGES = ("centroid-linear", "median-linear", "ward-linear")
 HEIGHT_CUT_RULE = "Height cut rule"
 SUBTREE_CUT, MERGE_SEQUENCE_CUT = "Subtree below threshold", "Merge order, including threshold"
+MERGE_SEQUENCE_FIRST = "Merge order, at least one merge"
+HEIGHT_CUT_RULES = (SUBTREE_CUT, MERGE_SEQUENCE_CUT, MERGE_SEQUENCE_FIRST)
 _RESCAN_ROWS = 32
 _NONFINITE = "The linkage method produced non-finite merge distances."
 
@@ -96,3 +98,34 @@ def fit_linkage(distances, method, *, cancel=None):
     if method in LINEAR_LINKAGES:
         return _linear_linkage(distances, method, cancel)
     return linkage(distances, method=method)
+
+
+def source_order_children(tree):
+    """Orient children by the last worksheet observation in each branch."""
+    children = tree[:, :2].astype(int)
+    n = len(children) + 1
+    last = list(range(n))
+    for index, (left, right) in enumerate(children):
+        if last[left] > last[right]:
+            children[index] = right, left
+            left, right = right, left
+        last.append(last[right])
+    return children
+
+
+def number_groups_by_merge(children, labels):
+    """Number the cut branches when they first meet another group in the merge sequence."""
+    groups = labels.tolist()
+    numbers = {}
+    for left, right in children:
+        first, second = groups[left], groups[right]
+        if first == second:
+            groups.append(first)
+            continue
+        for group in (first, second):
+            if group and group not in numbers:
+                numbers[group] = len(numbers) + 1
+        groups.append(0)  # The new branch contains more than one group.
+    if not numbers:
+        return np.ones(len(labels), dtype=int)
+    return np.fromiter((numbers[group] for group in labels), dtype=int, count=len(labels))

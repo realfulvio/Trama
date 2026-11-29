@@ -15,7 +15,8 @@ from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
 from .hierarchical_gap import GAP_DATA as HIERARCHY_GAP_DATA, GAP_PLOT as HIERARCHY_GAP_PLOT
-from .hierarchical_workbench import (DISTANCE_MAPS, HIERARCHY_GRAPH, SILHOUETTE_DATA as HIERARCHY_SILHOUETTE_DATA,
+from .hierarchical_workbench import (DISTANCE_MAPS, GROUP_NUMBERING, HIERARCHY_GRAPH, MERGE_ORDER,
+                                     SILHOUETTE_DATA as HIERARCHY_SILHOUETTE_DATA,
                                      SILHOUETTE_PLOT as HIERARCHY_SILHOUETTE_PLOT, TREE_AXIS,
                                      check_hierarchical_options)
 from .kmeans_archive import ARCHIVE as KMEANS_ARCHIVE, bind_initial_centroids
@@ -176,8 +177,8 @@ def _opaque_color(value):
     return value[:7].lower() if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}[fF]{2}", value) else None
 
 
-def _cluster_color_order(groups, count, observations):
-    """Translate archived group indices to native first-observation order."""
+def _cluster_color_order(groups, count, observations, numbering):
+    """Validate saved group membership, then align the palette with the recipe numbering."""
     if (type(count) is not int or not 1 <= count <= 24 or not 2 <= observations <= 3000
             or not isinstance(groups, list) or len(groups) != count):
         return None
@@ -196,7 +197,7 @@ def _cluster_color_order(groups, count, observations):
         first.append(min(members))
     if len(encountered) != observations:
         return None
-    return sorted(range(count), key=first.__getitem__)
+    return list(range(count)) if numbering == MERGE_ORDER else sorted(range(count), key=first.__getitem__)
 
 
 def _dendrogram_presentation(component, orientation, *, side=None, order=None):
@@ -534,7 +535,8 @@ def _restore_hierarchy_views(archive, names, path, sheet, results, producer, slo
                                   ("column", "Column clusters", len(options["Variables"]))):
             view = content.get(f"{side}s")
             if side in axes and options.get(f"{side.capitalize()} cut") == "Count" and isinstance(view, dict):
-                color_orders[side] = _cluster_color_order(view.get("clusters"), options[field], size)
+                color_orders[side] = _cluster_color_order(view.get("clusters"), options[field], size,
+                                                          options.get(GROUP_NUMBERING))
     views = _hierarchy_views(archive, names, path, sheet, producer, options, axes, color_orders)
     primary = [uid for uid, (_, view, _) in views.items() if uid not in restyled
                and view["Graph output"] == options["Graph output"]
@@ -696,7 +698,8 @@ def _link_hierarchy_scatter(graph, saved, cached, columns, style, title):
     variables = options["Variables"]
     if producer.attrs.get("excluded") or producer[variables].isna().any(axis=None):
         return False
-    order = _cluster_color_order(groups, options.get("Clusters" if axis == "Row" else "Column clusters"), len(cached))
+    order = _cluster_color_order(groups, options.get("Clusters" if axis == "Row" else "Column clusters"), len(cached),
+                                 options.get(GROUP_NUMBERING))
     if order is None or list(cached.columns[-1:]) != [category]:
         return False
     labels = [f"Cluster {i + 1}" for i in order]

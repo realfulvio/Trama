@@ -245,6 +245,10 @@ Cannot calculate a finite, positive row standard deviation.|Impossibile calcolar
 Cannot calculate a finite, positive column standard deviation.|Impossibile calcolare una deviazione standard finita e positiva per la colonna.
 Clustering direction|Direzione del clustering
 All variables|Tutte le variabili
+Cluster numbering|Numerazione dei gruppi
+Worksheet order|Ordine del foglio
+Merge order|Ordine delle fusioni
+Choose worksheet order or merge order for cluster numbering.|Scegli l’ordine del foglio o delle fusioni per numerare i gruppi.
 Worksheet row numbers|Numeri di riga del foglio
 Choose data with at least one complete row or column.|Scegli dati con almeno una riga o una colonna completa.
 Enter a positive whole number of clusters.|Inserisci un numero intero positivo di gruppi.
@@ -454,6 +458,7 @@ Linkage|Criterio di collegamento
 Height cut rule|Regola del taglio per altezza
 Subtree below threshold|Sottoalbero sotto soglia
 Merge order, including threshold|Ordine fusioni, soglia inclusa
+Merge order, at least one merge|Ordine fusioni, almeno una fusione
 Distance|Distanza
 Row cut|Taglio delle righe
 Row cut height|Altezza di taglio delle righe

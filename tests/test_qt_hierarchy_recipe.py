@@ -102,12 +102,20 @@ class SavedHierarchyTests(unittest.TestCase):
         self.assertEqual(options["Scale columns"], "Center")
 
     def test_legacy_implicit_raw_scale_and_new_recipe_default(self):
+        from analisi.hierarchical_workbench import GROUP_NUMBERING, MERGE_ORDER, WORKSHEET_ORDER
         from trama_qt.analysis_dialog import AnalysisDialog
         editor = self.edit({"Variables": ["Depth", "Length"]})
         self.assertEqual(editor.controls["Scale columns"][1].currentData(), "None")
+        self.assertEqual(editor.controls[GROUP_NUMBERING][1].currentData(), WORKSHEET_ORDER)
         fresh = AnalysisDialog(None, self.frame, only="Hierarchical clustering")
         self.addCleanup(fresh.close)
         self.assertEqual(fresh.controls["Scale columns"][1].currentData(), "Standardize")
+        self.assertEqual(fresh.controls[GROUP_NUMBERING][1].currentData(), MERGE_ORDER)
+        fresh.accept()
+        _, options = fresh.result
+        self.assertEqual(options[GROUP_NUMBERING], MERGE_ORDER)
+        reopened = self.edit(options)
+        self.assertEqual(reopened.controls[GROUP_NUMBERING][1].currentData(), MERGE_ORDER)
 
     def test_new_dialog_groups_controls_and_uses_axis_specific_complete_observations(self):
         from PySide6.QtCore import Qt

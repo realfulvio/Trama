@@ -16,7 +16,7 @@ from statsmodels.stats.multitest import multipletests
 from . import kmeans_geometry
 from .curve_models import MODELS, NESTED_MODELS
 from .field_error import FieldError
-from .hierarchical_linkage import LINEAR_LINKAGES, MERGE_SEQUENCE_CUT, SUBTREE_CUT, fit_linkage
+from .hierarchical_linkage import HEIGHT_CUT_RULES, LINEAR_LINKAGES, MERGE_SEQUENCE_FIRST, SUBTREE_CUT, fit_linkage
 from .fit_weights import (INFERENCE_WEIGHTS, INVERSE_VARIANCE, NONLINEAR_WEIGHTINGS, UNWEIGHTED, iterate_weights,
                           observed_scales, uses_fitted_y, uses_observed_y)
 
@@ -1377,7 +1377,7 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
     if linkage in {"ward", "centroid", "median"} and metric != "euclidean":
         raise ValueError(f"{linkage.capitalize()} linkage requires Euclidean distance.")
     if cut_height is not None:
-        if height_cut_rule not in (SUBTREE_CUT, MERGE_SEQUENCE_CUT):
+        if height_cut_rule not in HEIGHT_CUT_RULES:
             raise ValueError("Choose a rule for cutting by height.")
         if count is not None:
             raise ValueError("Specify either a cluster count or a cut height.")
@@ -1438,12 +1438,13 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
         labels = pd.Series([1], index=observations.index, name="Cluster")
         return Clusters(observations, labels, tree=tree, scaled=scaled, distances=distances,
                         scaled_report=scaled_report)
-    sequence_cut = cut_height is not None and height_cut_rule == MERGE_SEQUENCE_CUT
+    sequence_cut = cut_height is not None and height_cut_rule != SUBTREE_CUT
     if sequence_cut:
         # Include every merge through the last one at or below the threshold,
         # even when an earlier merge is higher because the tree has inversions.
         last = np.flatnonzero(tree[:, 2] <= cut_height)
-        count = size - (int(last[-1]) + 1 if last.size else 0)
+        merged = int(last[-1]) + 1 if last.size else int(height_cut_rule == MERGE_SEQUENCE_FIRST)
+        count = size - merged
         cut_height = None
     if cut_height is not None:
         # fcluster includes equality, so pass the preceding representable float.

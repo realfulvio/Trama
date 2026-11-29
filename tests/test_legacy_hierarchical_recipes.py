@@ -181,9 +181,9 @@ class HierarchicalRecipeTests(unittest.TestCase):
             data = Dataset(load_tables(source, restore_legacy=True)["Expression"])
             method, options = data.analyses[0]
             fitted = analyse(method, data.frame(), options)
-            self.assertEqual(fitted.tables["Assignments"]["Cluster"].tolist(), [1, 1, 2, 1])
+            self.assertEqual(fitted.tables["Assignments"]["Cluster"].tolist(), [2, 2, 1, 2])
             style = data.graph_styles[0]["hierarchical"]["row"]
-            self.assertEqual(style["palette"], ["#208040", "#a02010"])
+            self.assertEqual(style["palette"], ["#a02010", "#208040"])
             apply_style(fitted.figure, data.graph_styles[0])
             colors = describe_hierarchical_artists(fitted.figure)["row"]["branches"].get_colors()
             self.assertEqual([to_hex(color) for color in colors], ["#208040", "#208040", "#202030"])
@@ -191,8 +191,8 @@ class HierarchicalRecipeTests(unittest.TestCase):
             self.assertEqual(bar.get_title().get_text(), "Study groups")
             self.assertEqual([item.get_text() for item in bar.get_texts()], ["Saved A", "Saved B"])
             self.assertEqual([to_hex(line.get_color()) for line in bar.legend_handles], ["#a02010", "#208040"])
-            self.assertEqual(style["legend_entries"], [{"group": 2, "label": "Saved A"},
-                                                       {"group": 1, "label": "Saved B"}])
+            self.assertEqual(style["legend_entries"], [{"group": 1, "label": "Saved A"},
+                                                       {"group": 2, "label": "Saved B"}])
 
             write_project(source, row_only=True, graphs=graphs, saved_groups=[[2, 1], [0, 1, 3]])
             invalid = Dataset(load_tables(source, restore_legacy=True)["Expression"])
@@ -596,7 +596,7 @@ class HierarchicalRecipeTests(unittest.TestCase):
             "columns": {"method": "BASED_ON_HEIGHT", "cutoffHeight": 5.},
         }
         frame, method, options = self.converted(args)
-        self.assertEqual(options["Height cut rule"], "Merge order, including threshold")
+        self.assertEqual(options["Height cut rule"], "Merge order, at least one merge")
         self.assertEqual((options["Row cut"], options["Row cut height"]), ("Cut height", 3.5))
         self.assertEqual((options["Column cut"], options["Column cut height"]), ("Cut height", 5.))
         result = analyse(method, frame, options)

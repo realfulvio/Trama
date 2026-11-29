@@ -34,8 +34,8 @@ def _roles(frame, references, minimum=1, maximum=None):
 
 def _hierarchical(frame, content, _results):
     from .hierarchical_gap import COMPONENT_REFERENCE, GAP_DATA, GAP_PLOT, GAP_REFERENCE, GAP_SEED
-    from .hierarchical_linkage import HEIGHT_CUT_RULE, MERGE_SEQUENCE_CUT
-    from .hierarchical_workbench import (NUMBERED_ROWS, SCALE_AVAILABLE, SILHOUETTE_DATA, SILHOUETTE_PLOT,
+    from .hierarchical_linkage import HEIGHT_CUT_RULE, MERGE_SEQUENCE_FIRST
+    from .hierarchical_workbench import (GROUP_NUMBERING, MERGE_ORDER, NUMBERED_ROWS, SCALE_AVAILABLE, SILHOUETTE_DATA, SILHOUETTE_PLOT,
                                          check_hierarchical_options)
 
     data, calc, clusters = (content[key] for key in ("data", "calc", "defineClusters"))
@@ -57,6 +57,7 @@ def _hierarchical(frame, content, _results):
         "Standardize": calc["columnTransform"] == "STANDARDIZE",
         "Scale columns": scales[calc["columnTransform"]], "Scale rows": scales[calc["rowTransform"]],
         SCALE_AVAILABLE: True,
+        GROUP_NUMBERING: MERGE_ORDER,
         "Linkage": linkages[calc["linkage"]],
         "Distance": metrics[calc["distance"]["type"]],
         **result_display.imported_output(content.get("output"), probabilities=False),
@@ -85,7 +86,7 @@ def _hierarchical(frame, content, _results):
             if type(height) not in (int, float) or not 0 <= height < float("inf"):
                 return None
             options[f"{prefix} cut height"] = height
-            options[HEIGHT_CUT_RULE] = MERGE_SEQUENCE_CUT
+            options[HEIGHT_CUT_RULE] = MERGE_SEQUENCE_FIRST
     report = content.get("report", {})
     for saved, native in (("standardizedData", "Scaled data"), ("distanceMatrix", "Distance matrix"),
                           ("mergeMap", "Merge map"),

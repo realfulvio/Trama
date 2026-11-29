@@ -48,7 +48,8 @@ from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
 from analisi.hierarchical_gap import GAP_DATA, GAP_OPTIONS, GAP_PLOT
 from analisi.hierarchical_linkage import HEIGHT_CUT_RULE, LINEAR_LINKAGES
 from analisi.hierarchical_workbench import (DIRECTIONS as HIERARCHY_DIRECTIONS, DISTANCE_MAPS, HIERARCHICAL_TABS,
-                                           HIERARCHY_GRAPH, LINKED_GRAPHS as HIERARCHY_LINKED, LINKED_GRAPH_TYPES, NUMBERED_ROWS, SCALE_AVAILABLE, TREE_AXIS,
+                                           GROUP_NUMBERING, HIERARCHY_GRAPH, LINKED_GRAPHS as HIERARCHY_LINKED,
+                                           LINKED_GRAPH_TYPES, MERGE_ORDER, NUMBERED_ROWS, SCALE_AVAILABLE, TREE_AXIS,
                                            check_hierarchical_options, check_hierarchy_view, saved_hierarchical_options)
 from analisi import brunner_munzel, kmeans_options, kmeans_reports, mean_permutation, mood_median, yuen
 from analisi import mean_permutation_options as permutation_text
@@ -546,7 +547,7 @@ class AnalysisDialog(QDialog):
             captions = {key: f"hierarchy.linkage.{key}" for key in LINEAR_LINKAGES}
             if not self.current or self.current[0] != self.method:
                 saved = {**saved, "Linkage": "complete", "Row cut": "No cut", "Column cut": "No cut",
-                         NUMBERED_ROWS: True, SCALE_AVAILABLE: True}
+                         NUMBERED_ROWS: True, SCALE_AVAILABLE: True, GROUP_NUMBERING: MERGE_ORDER}
             elif saved.get(SCALE_AVAILABLE):
                 saved.setdefault("Row cut", "No cut")
                 saved.setdefault("Column cut", "No cut")

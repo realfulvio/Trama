@@ -17,7 +17,8 @@ from .field_error import FieldError
 from .hierarchical_gap import (COMPONENT_REFERENCE, GAP_DATA, GAP_OPTIONS, GAP_PLOT, GAP_REFERENCE,
                                GAP_REFERENCES, GAP_SD, check_gap_cancel, check_gap_settings, check_gap_work,
                                component_reference_points, gap_data, wcss_by_cut)
-from .hierarchical_linkage import HEIGHT_CUT_RULE, LINEAR_LINKAGES, MERGE_SEQUENCE_CUT, SUBTREE_CUT
+from .hierarchical_linkage import (HEIGHT_CUT_RULE, HEIGHT_CUT_RULES, LINEAR_LINKAGES, SUBTREE_CUT,
+                                   number_groups_by_merge, source_order_children)
 from .hierarchical_style import bind_matrix_labels, register_heatmap, register_tree, set_leaf_ticks
 from .i18n import ui
 from .leaf_order import (CHOICES as LEAF_ORDER_CHOICES, FIELD as LEAF_ORDERING, OPTIMAL, check_cancel, check_mode,
@@ -29,6 +30,8 @@ from .stats import hierarchical, prepare_hierarchy_input
 
 DIRECTIONS = {"Rows": ("Row",), "Columns": ("Column",), "Rows and columns": ("Row", "Column")}
 CUT_MODES = ("Count", "Cut height", "No cut")
+GROUP_NUMBERING = "Cluster numbering"
+WORKSHEET_ORDER, MERGE_ORDER = "Worksheet order", "Merge order"
 COUNT_FIELDS = {"Row": "Clusters", "Column": "Column clusters"}
 COUNT_NOTICES = {
     "Row": "The requested row cluster count exceeds the number of complete rows. Each complete row forms a cluster.",
@@ -50,7 +53,8 @@ HIERARCHICAL_OPTIONS = {
     LEAF_ORDERING: LEAF_ORDER_CHOICES,
     "Row cut": CUT_MODES, "Clusters": 2, "Row cut height": 1.0,
     "Column cut": CUT_MODES, "Column clusters": 2, "Column cut height": 1.0,
-    HEIGHT_CUT_RULE: (SUBTREE_CUT, MERGE_SEQUENCE_CUT),
+    GROUP_NUMBERING: (WORKSHEET_ORDER, MERGE_ORDER),
+    HEIGHT_CUT_RULE: HEIGHT_CUT_RULES,
     "Graph output": ("Dendrogram", "Heat map", *DISTANCE_MAPS, CLUSTERED_DATA_PLOT, "Elbow plot",
                      SILHOUETTE_PLOT, GAP_PLOT),
     "Dendrogram orientation": ("Vertical", "Horizontal"),
@@ -66,7 +70,7 @@ HIERARCHICAL_OPTIONS = {
 }
 HIERARCHICAL_TABS = {
     "Clusters": ("Row cut", "Clusters", "Row cut height", "Column cut", "Column clusters", "Column cut height",
-                 HEIGHT_CUT_RULE),
+                 HEIGHT_CUT_RULE, GROUP_NUMBERING),
     "Graph": ("Graph output", "Dendrogram orientation", "Branch appearance", "Label type",
               "Branch width", "Branch style", "Branch opacity (%)", "First label",
               "Label interval (0 = automatic)", "Label angle", "Show cut line"),
@@ -448,17 +452,10 @@ def _matrix(distances, names, lower):
 
 def _merge_map(tree, names):
     """Name each child by its observation label or its earlier merge number."""
-    n = len(names)
-    last_leaf = list(range(n))
     labels = list(names)
     rows = []
-    for step, (left, right, height, _) in enumerate(tree, 1):
-        first, second = int(left), int(right)
-        # The report orders children by the last source observation they contain.
-        if last_leaf[first] > last_leaf[second]:
-            first, second = second, first
-        rows.append((step, labels[first], labels[second], height))
-        last_leaf.append(last_leaf[second])
+    for step, ((left, right), height) in enumerate(zip(source_order_children(tree), tree[:, 2], strict=True), 1):
+        rows.append((step, labels[left], labels[right], height))
         labels.append(f"Cluster {step}")
     return pd.DataFrame(rows, columns=["Merge order", "Node 1", "Node 2", "Cophenetic distance"])
 
@@ -700,6 +697,8 @@ def check_hierarchical_options(frame, options):
     _check_clustered_data_cut(options, axes)
     if options.get(HEIGHT_CUT_RULE, SUBTREE_CUT) not in HIERARCHICAL_OPTIONS[HEIGHT_CUT_RULE]:
         raise FieldError(HEIGHT_CUT_RULE, "Choose a rule for cutting by height.")
+    if options.get(GROUP_NUMBERING, WORKSHEET_ORDER) not in HIERARCHICAL_OPTIONS[GROUP_NUMBERING]:
+        raise FieldError(GROUP_NUMBERING, "Choose worksheet order or merge order for cluster numbering.")
     primary = options.get("Graph output")
     linked = requested_graphs(options)
     variables = options.get("Variables") or []
@@ -740,6 +739,9 @@ def hierarchical_result(frame, options, *, cancel=None):
     variables = options["Variables"]
     metric = options.get("Distance", "euclidean")
     method = options.get("Linkage", "average")
+    numbering = options.get(GROUP_NUMBERING, WORKSHEET_ORDER)
+    if numbering not in HIERARCHICAL_OPTIONS[GROUP_NUMBERING]:
+        raise FieldError(GROUP_NUMBERING, "Choose worksheet order or merge order for cluster numbering.")
     columns, rows = options.get("Scale columns", "None"), options.get("Scale rows", "None")
     scale_available = options.get(SCALE_AVAILABLE) is True
     gap_options = {key: options.get(key, default) for key, default in GAP_OPTIONS.items()}
@@ -765,12 +767,18 @@ def hierarchical_result(frame, options, *, cancel=None):
         if scale_available and count is not None and count > shapes[axis][0]:
             count = shapes[axis][0]
             notices.append(COUNT_NOTICES[axis])
-        fits[axis] = hierarchical(frame, variables, count, linkage=method,
-                                  metric=metric,
-                                  column_scale=columns.lower(), row_scale=rows.lower(),
-                                  prepared=prepared, complete_columns=scale_available,
-                                  allow_singleton=scale_available, axis=axis.lower() + "s", cut_height=height,
-                                  height_cut_rule=options.get(HEIGHT_CUT_RULE, SUBTREE_CUT), cancel=cancel)
+        fit = hierarchical(frame, variables, count, linkage=method, metric=metric,
+                           column_scale=columns.lower(), row_scale=rows.lower(),
+                           prepared=prepared, complete_columns=scale_available,
+                           allow_singleton=scale_available, axis=axis.lower() + "s", cut_height=height,
+                           height_cut_rule=options.get(HEIGHT_CUT_RULE, SUBTREE_CUT), cancel=cancel)
+        if numbering == MERGE_ORDER:
+            children = source_order_children(fit.tree)
+            fit.tree[:, :2] = children
+            if fit.labels is not None:
+                fit.labels = pd.Series(number_groups_by_merge(children, fit.labels.to_numpy()),
+                                       index=fit.labels.index, name=fit.labels.name)
+        fits[axis] = fit
         heights[axis] = height
         if ordering == OPTIMAL:
             check_size(len(fits[axis].tree) + 1)  # before any matrix of the ordering exists

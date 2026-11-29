@@ -366,6 +366,43 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
             with self.assertRaises(MonteCarloCancelled):
                 hierarchical_result(self.frame, options, cancel=cancel)
 
+    def test_merge_order_numbers_tied_cut_branches_in_tables_and_linked_graphs(self):
+        from analisi.analysis_chain import result_frame
+        from analisi.hierarchical_style import describe_hierarchical_artists
+        from analisi.hierarchical_workbench import GROUP_NUMBERING, MERGE_ORDER
+        from analisi.workbench import analyse
+
+        points = pd.DataFrame({"X": [0., 0., 1., 1., 10., 10.], "Y": [0., 1., 0., 1., 10., 11.]})
+        options = {"Variables": ["X", "Y"], "Linkage": "single", "Row cut": "Count", "Clusters": 3}
+        original = hierarchical_result(points, options)
+        result = hierarchical_result(points, {**options, GROUP_NUMBERING: MERGE_ORDER})
+        expected = [3, 3, 3, 3, 1, 2]
+        self.assertEqual(original.tables["Assignments"]["Cluster"].tolist(), [1, 1, 1, 1, 2, 3])
+        self.assertEqual(result.tables["Assignments"]["Cluster"].tolist(), expected)
+        np.testing.assert_array_equal(result.tables["Merges"]["Distance"], original.tables["Merges"]["Distance"])
+        tree = describe_hierarchical_artists(result.figure)["row"]
+        self.assertEqual(list(tree["cluster_ids"]), expected)
+        graph = analyse("Hierarchy graph", result_frame(result, "Merges"),
+                        {"Graph output": "Clustered data plot"})
+        axis, = graph.figure.axes
+        self.assertEqual([group.get_label() for group in axis.collections], ["Cluster 1", "Cluster 2", "Cluster 3"])
+        for index, group in enumerate(axis.collections, 1):
+            np.testing.assert_array_equal(group.get_offsets(), points[np.asarray(expected) == index])
+
+    def test_height_cut_can_include_first_merge_below_all_distances(self):
+        from analisi.hierarchical_linkage import HEIGHT_CUT_RULE, MERGE_SEQUENCE_CUT, MERGE_SEQUENCE_FIRST
+        from analisi.hierarchical_workbench import GROUP_NUMBERING, MERGE_ORDER
+
+        frame = pd.DataFrame({"X": [0., 0., 1., 1., 10., 10.], "Y": [0., 1., 0., 1., 10., 11.]})
+        options = {"Variables": ["X", "Y"], "Linkage": "complete", "Row cut": "Cut height",
+                   "Row cut height": .5, GROUP_NUMBERING: MERGE_ORDER}
+        previous = hierarchical_result(frame, {**options, HEIGHT_CUT_RULE: MERGE_SEQUENCE_CUT})
+        self.assertEqual(previous.tables["Assignments"]["Cluster"].nunique(), 6)
+        result = hierarchical_result(frame, {**options, HEIGHT_CUT_RULE: MERGE_SEQUENCE_FIRST})
+        self.assertEqual(result.tables["Assignments"]["Cluster"].tolist(), [5, 5, 1, 2, 3, 4])
+        at_threshold = hierarchical_result(frame, {**options, "Row cut height": 1., HEIGHT_CUT_RULE: MERGE_SEQUENCE_FIRST})
+        self.assertEqual(at_threshold.tables["Assignments"]["Cluster"].tolist(), [1, 1, 2, 2, 3, 3])
+
     def test_clustered_data_plots_original_coordinates_for_both_directions(self):
         frame = self.frame.rename(columns={"A": "Dose $"}).assign(C=[100., 110., 130., 600.])
         options = {**self.options, "Variables": ["Dose $", "B", "C"], "Direction": "Rows and columns",
