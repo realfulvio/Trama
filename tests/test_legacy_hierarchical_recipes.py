@@ -790,6 +790,36 @@ class HierarchicalRecipeTests(unittest.TestCase):
                                  {"Graph output": "Gap plot"})
                 self.assertEqual(len(linked.figure.axes), 1)
 
+    def test_combined_import_keeps_column_fit_with_zero_or_one_complete_row(self):
+        for first_complete in (False, True):
+            with self.subTest(first_complete=first_complete):
+                args = fixture()
+                content = args[1]["content"]
+                content["calc"].update(columnTransform="STANDARDIZE", rowTransform="NONE")
+                content["defineClusters"]["columns"] = {"method": "NONE"}
+                frame, method, options = self.converted(args)
+                frame.loc[[1, 3], "A"] = np.nan
+                frame.loc[2, "B"] = np.nan
+                if not first_complete:
+                    frame.loc[0, "B"] = np.nan
+
+                result = analyse(method, frame, options)
+                self.assertEqual(result.tables["Column Distance matrix"].loc["C", "C"], 0.)
+                variables = frame[options["Variables"]]
+                pd.testing.assert_frame_equal(result.tables["Scaled data"],
+                                              (variables - variables.mean()) / variables.std())
+                if first_complete:
+                    self.assertEqual(result.tables["Row Distance matrix"].loc["a", "a"], 0.)
+                    self.assertTrue(result.tables["Row Merges"].empty)
+                    self.assertEqual(result.figure.axes[0].images[0].get_array().shape, (1, 1))
+                else:
+                    self.assertNotIn("Row Merges", result.tables)
+                    self.assertIn("The combined heat map requires a complete row.",
+                                  [text.get_text() for text in result.figure.texts])
+                linked = analyse("Hierarchy graph", result_frame(result, "Column Merges"),
+                                 {"Graph output": "Column distance heat map"})
+                np.testing.assert_array_equal(linked.figure.axes[0].images[0].get_array(), [[0.]])
+
     def test_imported_row_number_labels_skip_incomplete_rows_without_renumbering(self):
         args = fixture()
         args[1]["content"]["data"]["label"] = {"type": "ROW_NUMBERS", "variable": None}

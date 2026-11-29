@@ -110,7 +110,8 @@ def result_frame(result, table, *, max_cells=2_000_000):
     if result is None or table not in result.tables:
         raise ValueError(f'The source analysis no longer provides result table "{table}".')
     original = result.tables[table]
-    if original.empty or original.columns.empty:
+    context = getattr(result, "table_contexts", {}).get(table)
+    if original.columns.empty or (original.empty and not getattr(context, "usable_without_table_rows", False)):
         raise ValueError(f'The source result table "{table}" is empty.')
     if original.size > max_cells:
         raise ValueError("The source result table exceeds the input size limit.")
@@ -134,7 +135,6 @@ def result_frame(result, table, *, max_cells=2_000_000):
         raise ValueError("The source result has ambiguous column names.")
     if frame.size > max_cells:
         raise ValueError("The source result table exceeds the input size limit.")
-    context = getattr(result, "table_contexts", {}).get(table)
     if context is not None:
         frame.attrs[RESULT_CONTEXT] = context
     return frame

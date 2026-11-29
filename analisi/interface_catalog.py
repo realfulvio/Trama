@@ -236,6 +236,8 @@ Dendrogram of rows|Dendrogramma delle righe
 Dendrogram of columns|Dendrogramma delle colonne
 Merge distance|Distanza di fusione
 The combined heat map requires a complete column.|La mappa di calore combinata richiede una colonna completa.
+The combined heat map requires a complete row.|La mappa di calore combinata richiede una riga completa.
+Choose data with at least one complete row or column.|Scegli dati con almeno una riga o una colonna completa.
 Row distance heat map|Mappa delle distanze fra righe
 Column distance heat map|Mappa delle distanze fra colonne
 Grouped graph|Grafico raggruppato

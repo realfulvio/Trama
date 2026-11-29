@@ -92,6 +92,9 @@ class _Tree:
 
 @dataclass(frozen=True, eq=False)
 class _HierarchyView:
+    # A singleton has no merges, but its fitted graph context is still usable.
+    usable_without_table_rows = True
+
     trees: dict[str, _Tree]
     names: dict[str, list[str]]
     heights: dict[str, float | None]
@@ -329,9 +332,11 @@ def _dendrograms(fits, names, heights, options):
 def _heat_map(fits, heights, options, values, row_names, column_names, *,
               title="Hierarchical clustering · Heat map", color_label="Value"):
     fig = Figure(figsize=(8.4, 6.4), layout="constrained")
-    if not values.shape[1]:
+    if 0 in values.shape:
+        caption = ("The combined heat map requires a complete row." if not values.shape[0]
+                   else "The combined heat map requires a complete column.")
         fig.suptitle(ui(title), fontweight="bold")
-        fig.text(.5, .5, ui("The combined heat map requires a complete column."), ha="center", va="center")
+        fig.text(.5, .5, ui(caption), ha="center", va="center")
         return fig
     grid = fig.add_gridspec(2, 3, height_ratios=(1.25 if "Column" in fits else .02, 5),
                            width_ratios=(1.35 if "Row" in fits else .02, 5, .22))
@@ -702,28 +707,37 @@ def hierarchical_result(frame, options, *, cancel=None):
     gap_options = {key: options.get(key, default) for key, default in GAP_OPTIONS.items()}
     gap_settings = check_gap_settings(gap_options) if uses_hierarchy_gap("Hierarchical clustering", options) else None
     fits, heights, tables = {}, {}, {}
-    no_complete_columns = complete_columns and not frame.loc[:, variables].notna().all(axis=0).any()
-    fit_axes = ("Row",) if no_complete_columns else axes
+    fit_axes = axes
+    if complete_columns:
+        shapes = _fit_shapes(frame, variables, options)
+        fit_axes = tuple(axis for axis in axes if shapes[axis][0])
+        if not fit_axes:
+            raise FieldError("Variables", "Choose data with at least one complete row or column.")
+    no_complete_rows = "Row" in axes and "Row" not in fit_axes
+    no_complete_columns = "Column" in axes and "Column" not in fit_axes
     _check_clustered_data_cut(options, fit_axes)
     for axis in fit_axes:
         check_cancel(cancel)
         count, height = _cut(options, axis)
+        available = scale_available and (axis == "Row" or (no_complete_rows and options.get("Scaled data", False)))
         fits[axis] = hierarchical(frame, variables, count, linkage=method,
                                   metric=metric,
                                   column_scale=columns.lower(), row_scale=rows.lower(),
-                                  scale_available=scale_available and axis == "Row",
-                                  complete_columns=complete_columns, axis=axis.lower() + "s", cut_height=height,
+                                  scale_available=available, complete_columns=complete_columns,
+                                  allow_singleton=complete_columns, axis=axis.lower() + "s", cut_height=height,
                                   height_cut_rule=options.get(HEIGHT_CUT_RULE, SUBTREE_CUT), cancel=cancel)
         heights[axis] = height
         if ordering == OPTIMAL:
             check_size(len(fits[axis].tree) + 1)  # before any matrix of the ordering exists
     scale = next(iter(fits.values()))
     scaled = scale.scaled
-    if no_complete_columns:
+    if no_complete_rows:
+        scaled = scaled.iloc[:0, :]
+    elif no_complete_columns:
         scaled = scaled.iloc[:, :0]
     elif complete_columns and len(fits["Column"].scaled.columns) != len(scaled.columns):
         scaled = scaled.loc[:, fits["Column"].scaled.columns]
-    row_names = _row_names(frame, scale, list(scale.scaled.columns), options)
+    row_names = [] if no_complete_rows else _row_names(frame, scale, list(scale.scaled.columns), options)
     column_names = list(map(str, scaled.columns))
     names = {axis: row_names if axis == "Row" else column_names for axis in fits}
     points, raw, gap_points = {}, {}, {}

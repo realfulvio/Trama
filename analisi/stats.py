@@ -1344,13 +1344,15 @@ def _scale_cluster_axis(values, mode, axis, *, keep_missing=False):
 
 def hierarchical(frame, columns, count, standardize=False, linkage="average", metric="euclidean",
                  *, column_scale=None, row_scale="none", axis="rows", cut_height=None,
-                 height_cut_rule=SUBTREE_CUT, scale_available=False, complete_columns=False, cancel=None):
+                 height_cut_rule=SUBTREE_CUT, scale_available=False, complete_columns=False,
+                 allow_singleton=False, cancel=None):
     """Cluster a complete numeric block after scaling columns, then rows.
 
     Scaled data retain the original orientation. Raw data and distances use
     the clustering axis as observations. The default height cut excludes equal merges.
     With scale_available, incomplete rows can contribute to column scaling.
-    A complete-column fit instead retains all rows and skips incomplete columns.
+    A complete-column fit retains all rows and skips incomplete columns.
+    When it requests available scaling, the report also retains the skipped columns.
     """
     if axis not in {"rows", "columns"}:
         raise ValueError("Select rows or columns for hierarchical clustering.")
@@ -1368,7 +1370,8 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
         if not np.isfinite(cut_height) or cut_height < 0:
             raise ValueError("Cut height must be finite and non-negative.")
 
-    selected = _validated_columns(frame, columns)
+    original = _validated_columns(frame, columns)
+    selected = original
     complete_columns = complete_columns and axis == "columns"
     if complete_columns:
         selected = selected.dropna(axis=1)
@@ -1376,7 +1379,7 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
     data = selected.loc[keep]
     observations = data if axis == "rows" else data.T
     size = len(observations)
-    if data.empty or size < (1 if complete_columns else 2):
+    if data.empty or size < (1 if complete_columns or allow_singleton else 2):
         if complete_columns:
             raise ValueError("Hierarchical clustering requires at least one column with complete data.")
         raise ValueError("Hierarchical clustering requires at least two observations with complete data.")
@@ -1397,6 +1400,13 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
             scaled_report = pd.DataFrame(columns_scaled, index=selected.index, columns=selected.columns)
     else:
         values = _scale_cluster_axis(data.to_numpy(dtype=float), column_scale, axis=0)
+    if complete_columns and scale_available and row_scale == "none":
+        usable = original.notna().any(axis=0)
+        if column_scale == "standardize":
+            usable = original.min().lt(original.max())
+        scaled_report = pd.DataFrame(np.nan, index=original.index, columns=original.columns)
+        scaled_report.loc[:, usable] = _scale_cluster_axis(original.loc[:, usable].to_numpy(dtype=float),
+                                                          column_scale, axis=0, keep_missing=True)
     values = _scale_cluster_axis(values, row_scale, axis=1)
     scaled = pd.DataFrame(values, index=data.index, columns=data.columns)
     vectors = values if axis == "rows" else values.T
