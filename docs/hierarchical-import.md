@@ -12,6 +12,8 @@ In **Clusters**, a **Cut height** activates **Height cut rule**. The default **S
 
 Selected scaled-data, distance-matrix, merge map and cophenetic reports are restored, including full or lower-triangle matrix display. When a saved heat map is the only supported graph selection, the native result contains the heat map with its row and column trees. When a saved dendrogram is also selected, it remains the primary native figure. Compatible saved heat maps, individual dendrograms and elbow plots can reopen as separate graphs linked to that same calculation.
 
+In **Graph → Additional linked graphs**, select the views to add beside the main graph. Dendrograms, heat maps and the elbow, silhouette and Gap plots reuse the fitted trees. Distance maps are offered for the fitted directions within the same 512-observation limit. Repeating the selection updates the existing graphs. After a direction change, links follow the current Merges result.
+
 In Classica Qt, **Graph output** includes distance heat maps for rows and columns. Choose a clustering direction fitted by the analysis. Both axes of the map follow the same dendrogram and show the full symmetric matrix of distances calculated after scaling. The limit is 512 observations in the direction shown. Add a linked **Hierarchy graph** from a **Merges** result to keep a separate distance map alongside the primary graph. Supported saved distance heat maps reopen with their original direction and remain linked to the native analysis.
 
 In **Output**, set the number of significant digits shown in result tables. Use zero for automatic display. Copy and export use the stored values. Classica Qt restores this setting from compatible imported hierarchical and K-means recipes.

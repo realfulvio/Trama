@@ -67,6 +67,9 @@ HIERARCHICAL_TABS = {
 HIERARCHY_GRAPH = "Hierarchy graph"
 TREE_AXIS = "Hierarchy axis"
 ALL_TREES = "All fitted axes"
+LINKED_GRAPHS = "Add linked hierarchy graphs"
+LINKED_GRAPH_TYPES = tuple(name for name in HIERARCHICAL_OPTIONS["Graph output"] if name != CLUSTERED_DATA_PLOT)
+MERGE_TABLES = ("Merges", "Row Merges", "Column Merges")
 HIERARCHY_GRAPH_OPTIONS = {
     "Graph output": HIERARCHICAL_OPTIONS["Graph output"],
     TREE_AXIS: (ALL_TREES, "Rows", "Columns"),
@@ -123,6 +126,15 @@ def uses_hierarchy_gap(method, options):
 
 def hierarchy_view_available(frame):
     return isinstance(frame.attrs.get(RESULT_CONTEXT), _HierarchyView)
+
+
+def requested_graphs(options):
+    selected = options.get(LINKED_GRAPHS, ())
+    if (not isinstance(selected, (list, tuple))
+            or any(name not in LINKED_GRAPH_TYPES for name in selected)
+            or len(set(selected)) != len(selected)):
+        raise FieldError(LINKED_GRAPHS, "Choose distinct graph types for the linked hierarchy graphs.")
+    return [name for name in selected if name != options.get("Graph output", "Dendrogram")]
 
 
 def check_hierarchy_view(frame, options):
@@ -610,15 +622,23 @@ def check_hierarchical_options(frame, options):
     _check_clustered_data_cut(options, axes)
     if options.get(HEIGHT_CUT_RULE, SUBTREE_CUT) not in HIERARCHICAL_OPTIONS[HEIGHT_CUT_RULE]:
         raise FieldError(HEIGHT_CUT_RULE, "Choose a rule for cutting by height.")
-    output = options.get("Graph output")
-    if output in DISTANCE_MAPS:
-        axis = _distance_map_axis(output, axes)
-        variables = options.get("Variables") or []
-        if axis == "Column":
-            _check_distance_map_size(len(variables))
-        elif len(frame) > MAX_MATRIX_OBSERVATIONS and variables and all(name in frame for name in variables):
-            _check_distance_map_size(int(frame[variables].notna().all(axis=1).sum()))
-    if uses_hierarchy_gap("Hierarchical clustering", options):
+    primary = options.get("Graph output")
+    linked = requested_graphs(options)
+    variables = options.get("Variables") or []
+    for output in (primary, *linked):
+        if output not in DISTANCE_MAPS:
+            continue
+        try:
+            axis = _distance_map_axis(output, axes)
+            if axis == "Column":
+                _check_distance_map_size(len(variables))
+            elif len(frame) > MAX_MATRIX_OBSERVATIONS and variables and all(name in frame for name in variables):
+                _check_distance_map_size(int(frame[variables].notna().all(axis=1).sum()))
+        except FieldError as error:
+            if output == primary:
+                raise
+            raise FieldError(LINKED_GRAPHS, str(error)) from None
+    if uses_hierarchy_gap("Hierarchical clustering", options) or GAP_PLOT in linked:
         check_gap_settings(options)
 
 
@@ -707,5 +727,5 @@ def hierarchical_result(frame, options, *, cancel=None):
     check_cancel(cancel)
     view = _HierarchyView(trees, names, heights, scale.scaled, raw, row_names, column_names, metric, silhouettes,
                           method, gap_options, gaps)
-    contexts.update({name: view for name in ("Merges", "Row Merges", "Column Merges") if name in tables})
+    contexts.update({name: view for name in MERGE_TABLES if name in tables})
     return Result(tables, figure, table_contexts=contexts)

@@ -47,7 +47,8 @@ from analisi.parameter_intervals import REPORT_LOG_IC50, has_ic50
 from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
 from analisi.hierarchical_gap import GAP_DATA, GAP_OPTIONS, GAP_PLOT
 from analisi.hierarchical_linkage import HEIGHT_CUT_RULE, LINEAR_LINKAGES
-from analisi.hierarchical_workbench import (DISTANCE_MAPS, HIERARCHICAL_TABS, HIERARCHY_GRAPH, TREE_AXIS,
+from analisi.hierarchical_workbench import (DIRECTIONS as HIERARCHY_DIRECTIONS, DISTANCE_MAPS, HIERARCHICAL_TABS,
+                                           HIERARCHY_GRAPH, LINKED_GRAPHS as HIERARCHY_LINKED, LINKED_GRAPH_TYPES, TREE_AXIS,
                                            check_hierarchical_options, check_hierarchy_view, saved_hierarchical_options)
 from analisi import brunner_munzel, kmeans_options, kmeans_reports, mean_permutation, mood_median, yuen
 from analisi import mean_permutation_options as permutation_text
@@ -877,16 +878,20 @@ class AnalysisDialog(QDialog):
         if hierarchy_method:
             plot = self.controls["Graph output"][1]
             report_gap = self.controls[GAP_DATA][1]
+            self._configure_linked_hierarchy_graphs(saved)
 
             def sync_gap():
                 graph_gap = plot.currentData() == GAP_PLOT
+                linked_gap = self.hierarchy_graphs[GAP_PLOT]
                 self._set_field_visibility({
                     GAP_DATA: not graph_gap,
-                    **dict.fromkeys(GAP_OPTIONS, graph_gap or report_gap.isChecked()),
+                    **dict.fromkeys(GAP_OPTIONS, graph_gap or report_gap.isChecked()
+                                    or (linked_gap.isEnabled() and linked_gap.isChecked())),
                 })
 
             plot.currentIndexChanged.connect(sync_gap)
             report_gap.toggled.connect(sync_gap)
+            self.hierarchy_graphs[GAP_PLOT].toggled.connect(sync_gap)
             sync_gap()
             direction = self.controls["Direction"][1]
             row_cut = self.controls["Row cut"][1]
@@ -1394,6 +1399,38 @@ class AnalysisDialog(QDialog):
         weighting.currentIndexChanged.connect(sync)
         sync()
 
+    def _configure_linked_hierarchy_graphs(self, saved):
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.hierarchy_graphs = {}
+        selected = saved.get(HIERARCHY_LINKED) or ()
+        for graph in LINKED_GRAPH_TYPES:
+            box = QCheckBox(choice_label(graph))
+            box.setChecked(graph in selected)
+            self.hierarchy_graphs[graph] = box
+            layout.addWidget(box)
+        caption = QLabel(qt("qt.hierarchy.linked_graphs"))
+        caption.setWordWrap(True)
+        caption.setBuddy(panel)
+        _, primary, form = self.rows["Graph output"]
+        row, _role = form.getWidgetPosition(primary)
+        form.insertRow(row + 1, caption, panel)
+        self.rows[HIERARCHY_LINKED] = caption, panel, form
+        direction = self.controls["Direction"][1]
+
+        def sync():
+            axes = HIERARCHY_DIRECTIONS.get(direction.currentData(), ())
+            for graph, box in self.hierarchy_graphs.items():
+                axis = DISTANCE_MAPS.get(graph)
+                box.setEnabled(graph != primary.currentData() and (axis is None or axis in axes))
+            panel.setFocusProxy(next(box for box in self.hierarchy_graphs.values() if box.isEnabled()))
+
+        primary.currentIndexChanged.connect(sync)
+        direction.currentIndexChanged.connect(sync)
+        sync()
+
     def _configure_anova_grouped_plot(self):
         style = self.controls[anova_grouped.STYLE][1]
         interval = self.controls[anova_grouped.INTERVAL][1]
@@ -1584,6 +1621,10 @@ class AnalysisDialog(QDialog):
                     options.pop(key, None)
         if self.method == "Kaplan–Meier survival":
             options = weighted_logrank.canonical(options)
+        if self.method == "Hierarchical clustering":
+            linked = [name for name, box in self.hierarchy_graphs.items() if box.isEnabled() and box.isChecked()]
+            if linked:
+                options[HIERARCHY_LINKED] = linked
         return self.anova.canonical(options) if self.anova is not None else options
 
     def _configure_partial(self, form):

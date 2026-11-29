@@ -466,6 +466,7 @@ Define clusters by count or height to plot clustered data.|Definisci i gruppi pe
 Choose an axis with clusters defined by count or height.|Scegli una direzione con gruppi definiti per numero o altezza.
 Cluster the direction shown in the distance heat map.|Raggruppa le righe o le colonne, secondo la mappa scelta.
 Distance heat maps are limited to 512 observations per direction.|Le mappe delle distanze accettano fino a 512 osservazioni per direzione.
+Choose distinct graph types for the linked hierarchy graphs.|Scegli tipi diversi per i grafici collegati del raggruppamento gerarchico.
 Gap data|Dati della statistica Gap
 Gap plot|Grafico della statistica Gap
 Gap reference datasets|Campioni di riferimento per Gap

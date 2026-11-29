@@ -564,6 +564,7 @@ _TEXT = {
     "qt.anova.grouped_title": ("Observed data", "Dati osservati"),
     "qt.anova.linked_intervals": ("Add a graph of the comparison intervals",
                                  "Aggiungi un grafico degli intervalli dei confronti"),
+    "qt.hierarchy.linked_graphs": ("Additional linked graphs", "Altri grafici collegati"),
     "qt.projects": ("Open projects", "Progetti aperti"),
     "qt.new_project_hint": ("New project · Ctrl+N", "Nuovo progetto · Ctrl+N"),
     "qt.close_project_hint": ("Close project · Ctrl+W", "Chiudi progetto · Ctrl+W"),

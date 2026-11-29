@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from analisi import leaf_order
+from analisi import hierarchical_workbench as hierarchy
 from analisi.hierarchical_style import describe_hierarchical_artists
 from analisi.i18n import set_language
 
@@ -147,6 +148,22 @@ class LeafOrderDialogTests(unittest.TestCase):
         dialog.accept()
         self.assertEqual(dialog.result[1]["Graph output"], "Column distance heat map")
 
+    def test_linked_hierarchy_choices_follow_the_primary_plot_and_fitted_axes(self):
+        dialog = self.dialog()
+        self.assertNotIn(hierarchy.LINKED_GRAPHS, dialog.options())
+        graphs = dialog.hierarchy_graphs
+        self.assertFalse(graphs["Dendrogram"].isEnabled())
+        self.assertFalse(graphs["Column distance heat map"].isEnabled())
+        choose(dialog, "Direction", "Rows and columns")
+        self.assertTrue(graphs["Column distance heat map"].isEnabled())
+        graphs["Column distance heat map"].setChecked(True)
+        graphs[hierarchy.GAP_PLOT].setChecked(True)
+        self.assertEqual(dialog.options()[hierarchy.LINKED_GRAPHS], ["Column distance heat map", hierarchy.GAP_PLOT])
+        self.assertTrue(all(field in dialog.options() for field in hierarchy.GAP_OPTIONS))
+        choose(dialog, "Graph output", hierarchy.GAP_PLOT)
+        self.assertFalse(graphs[hierarchy.GAP_PLOT].isEnabled())
+        self.assertEqual(dialog.options()[hierarchy.LINKED_GRAPHS], ["Column distance heat map"])
+
     def test_an_engine_error_reopens_on_the_field_in_the_active_language(self):
         message = ("Optimal leaf ordering is limited to 2000 leaves per axis. "
                    "Use fewer observations or variables, or choose Default.")
@@ -246,6 +263,30 @@ class LeafOrderWindowTests(unittest.TestCase):
     def order_of(self, run, key):
         meta = describe_hierarchical_artists(run.result.figure)
         return [index + 1 for index in meta[key]["leaf_order"]]
+
+    def test_adds_hierarchy_graphs_from_one_fit_per_axis_and_rebinds_merges(self):
+        window = self.window
+        title = self.open_table()
+        plots = ["Dendrogram", "Elbow plot", "Row distance heat map"]
+        requested = {**RECIPE, hierarchy.LINKED_GRAPHS: plots}
+        with mock.patch.object(hierarchy, "hierarchical", wraps=hierarchy.hierarchical) as fit:
+            self.calculate(requested)
+            self.assertEqual(fit.call_count, 2)
+        project = window.project
+        parent, *children = project.runs
+        self.assertNotIn(hierarchy.LINKED_GRAPHS, parent.options)
+        self.assertEqual(len({child.name for child in children}), 3)
+        self.assertEqual([child.options["Graph output"] for child in children], plots)
+        self.assertTrue(all(child.source.table == "Row Merges" and child.source.analysis_id == parent.uid
+                            and child.result.figure and child.calculation_error is None for child in children))
+        candidate = project.candidate(title, METHOD, {**requested, "Direction": "Rows"}, index=0)
+        with mock.patch.object(hierarchy, "hierarchical", wraps=hierarchy.hierarchical) as fit:
+            window.calculate_candidate(candidate, project.input_frame(candidate), 0)
+            self.wait()
+            self.assertEqual(fit.call_count, 1)
+        self.assertEqual(project.runs[1:], children)
+        self.assertTrue(all(child.source.table == "Merges" and child.source.analysis_id == parent.uid
+                            and child.calculation_error is None for child in children))
 
     def test_run_edit_recalculate_export_save_and_reopen(self):
         window = self.window

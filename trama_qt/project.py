@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from analisi import anova_comparison_plot, anova_diagnostics, anova_grouped_plot
+from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
                                     evaluate_graph, result_frame)
@@ -156,6 +157,10 @@ class Run:
             return f"{qt('qt.anova.grouped_title')} · {self.title}"
         if self.method == anova_comparison_plot.METHOD:
             return f"{tr('anova.intervals.title')} · {self.title}"
+        if self.method == HIERARCHY_GRAPH:
+            output = self.options.get("Graph output", "Dendrogram")
+            if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
+                return f"{ui(output)} · {self.title}"
         return f"{self.method} of {source_title}"
 
     @property
@@ -1312,6 +1317,10 @@ class Project(WorksheetJoinSources, SheetCommands):
         """Confirm a calculated candidate. Returns its index and the analyses that read it."""
         previous = self.runs[index] if index is not None else None
         children = self._anova_linked_plots(run)
+        hierarchy_source = None
+        if run.method == "Hierarchical clustering":
+            hierarchy_source = next((table for table in hierarchy.MERGE_TABLES if table in result.table_contexts), None)
+            children.extend(self._hierarchy_linked_plots(run, hierarchy_source))
         primary = run.options.get(anova_grouped_plot.PRIMARY)
         regrouped = (run.method == "Multifactor ANOVA" and primary
                      and (previous is None or previous.options.get(anova_grouped_plot.PRIMARY) != primary))
@@ -1330,6 +1339,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         requests = {anova_diagnostics.LINKED_PLOTS, anova_comparison_plot.LINKED_PLOT}
         if run.method == "Multifactor ANOVA" and not requests.isdisjoint(run.options):
             run.options = {key: value for key, value in run.options.items() if key not in requests}
+        if run.method == "Hierarchical clustering" and hierarchy.LINKED_GRAPHS in run.options:
+            run.options = {key: value for key, value in run.options.items() if key != hierarchy.LINKED_GRAPHS}
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1359,6 +1370,12 @@ class Project(WorksheetJoinSources, SheetCommands):
             if anova_grouped_plot.SERIES in child.options:
                 child.options = {key: value for key, value in child.options.items() if key != anova_grouped_plot.SERIES}
                 recipes[child.slot] = child.method, child.options
+        if hierarchy_source is not None:
+            for child in dependents:
+                if (child.method == HIERARCHY_GRAPH and child.source is not None
+                        and child.source.table in hierarchy.MERGE_TABLES
+                        and child.source.table not in result.table_contexts):
+                    child.source = ResultSource(run.uid, hierarchy_source)
         for child in children:
             child.slot = len(recipes)
             recipes.append((child.method, child.options))
@@ -1386,6 +1403,19 @@ class Project(WorksheetJoinSources, SheetCommands):
             if not any(child.method == anova_comparison_plot.METHOD and child.source == source for child in self.runs):
                 children.append(Run(anova_comparison_plot.METHOD, run.title, {}, source=source))
         return children
+
+    def _hierarchy_linked_plots(self, run, table):
+        requested = hierarchy.requested_graphs(run.options)
+        if table is None or not requested:
+            return []
+        source = ResultSource(run.uid, table)
+        existing = {child.options.get("Graph output") for child in self.runs if child.method == HIERARCHY_GRAPH
+                    and child.source is not None and child.source.analysis_id == run.uid
+                    and child.options.get(hierarchy.TREE_AXIS, hierarchy.ALL_TREES) == hierarchy.ALL_TREES}
+        style = {name: run.options[name] for name in hierarchy.HIERARCHICAL_TABS["Graph"]
+                 if name != "Graph output" and name in run.options}
+        return [Run(HIERARCHY_GRAPH, run.title, {**style, "Graph output": graph}, source=source)
+                for graph in requested if graph not in existing]
 
     def _check_graph_type_result(self, previous, result):
         """Keep the original graph until the new figure and any linked result tables are usable."""
