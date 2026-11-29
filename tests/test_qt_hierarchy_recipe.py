@@ -119,3 +119,29 @@ class SavedHierarchyTests(unittest.TestCase):
         loaded = self.edit(options)
         self.assertEqual(loaded.controls[GAP_REFERENCE][1].currentData(), COMPONENT_REFERENCE)
         self.assertEqual(loaded.controls[GAP_SEED][1].text(), "1")
+
+    def test_linked_graph_uses_the_localized_source_table_name(self):
+        from PySide6.QtWidgets import QLabel
+        from analisi.analysis_chain import ResultSource
+        from analisi.i18n import active_language, set_language
+        from trama_qt.project import compute
+        from trama_qt.window import MainWindow
+
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        window = MainWindow()
+        self.addCleanup(window.close)
+        title, = window.project.add_tables({"Study": self.frame.copy()})
+        parent = window.project.candidate(title, "Hierarchical clustering", {
+            "Variables": ["Depth", "Length", "Width"], "Direction": "Rows and columns",
+        })
+        window.project.add_result(parent, compute(parent, window.project.input_frame(parent)))
+        child = window.project.candidate(title, "Hierarchy graph", {"Graph output": "Column distance heat map"},
+                                        source=ResultSource(parent.uid, "Column Merges"))
+        window.project.add_result(child, compute(child, window.project.input_frame(child)))
+        window.show_sheet("graph", 1)
+
+        self.assertTrue(any(label.text().startswith("Ingresso: ") and label.text().endswith(" · Fusioni per le colonne")
+                            for label in window.findChildren(QLabel)))
+        self.assertEqual(window.project.runs[1].source.table, "Column Merges")
+        window.project.dirty = False

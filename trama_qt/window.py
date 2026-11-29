@@ -2797,7 +2797,8 @@ class MainWindow(QMainWindow):
         if run.source is not None:
             source = next((other for other in self.project.runs if other.uid == run.source.analysis_id), None)
             name = source.name if source is not None else tr("chain.missing_source")
-            caption = QLabel(tr("chain.input_label", analysis=name, table=run.source.table))
+            table = result_labels(source.method, run.source.table)[0] if source is not None else run.source.table
+            caption = QLabel(tr("chain.input_label", analysis=name, table=table))
             caption.setObjectName("muted")
             caption.setWordWrap(True)
             page.add(caption, 0)

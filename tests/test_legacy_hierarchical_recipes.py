@@ -819,6 +819,7 @@ class HierarchicalRecipeTests(unittest.TestCase):
                 linked = analyse("Hierarchy graph", result_frame(result, "Column Merges"),
                                  {"Graph output": "Column distance heat map"})
                 np.testing.assert_array_equal(linked.figure.axes[0].images[0].get_array(), [[0.]])
+                np.testing.assert_array_equal(linked.figure.axes[-1].get_yticks(), [0.])
 
     def test_imported_row_number_labels_skip_incomplete_rows_without_renumbering(self):
         args = fixture()

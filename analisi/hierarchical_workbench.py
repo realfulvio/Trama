@@ -357,7 +357,8 @@ def _heat_map(fits, heights, options, values, row_names, column_names, *,
     auto_labels = options.get("Label interval (0 = automatic)", 0) == 0
     set_leaf_ticks(ax, "x", x, x_names, automatic=auto_labels, fit_preview=True, rotation=angle)
     set_leaf_ticks(ax, "y", y, y_names, automatic=auto_labels, fit_preview=True)
-    colorbar = fig.colorbar(raster, cax=fig.add_subplot(grid[1, 2]), label=ui(color_label))
+    ticks = [0.] if color_label == "Distance" and not np.any(values) else None
+    colorbar = fig.colorbar(raster, cax=fig.add_subplot(grid[1, 2]), label=ui(color_label), ticks=ticks)
     register_heatmap(fig, ax, raster, colorbar)
     captions = {}
     if "Row" not in fits:
