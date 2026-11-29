@@ -1,6 +1,6 @@
 # Extended ANCOVA: interactions, means at chosen values, simple slopes and prediction profiles
 
-This guide covers the additions to **Multifactor ANOVA** with covariates (Classic interface). All four parts read **one** least-squares fit. Nothing is fitted again when you add a table, a graph, or reopen the project. A recipe that was saved before this release keeps its additive model and gets none of the new tables.
+This guide covers the additions to **Multifactor ANOVA** with covariates (Classic interface). All four parts share **one** least-squares fit. After reopening a project, the first visit to the results or graph recalculates the fit from the saved data and recipe. Further visits and exports reuse the available result. A recipe that was saved before this release keeps its additive model and gets none of the new tables.
 
 ## 1. Covariate interactions
 

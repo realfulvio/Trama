@@ -555,24 +555,35 @@ class AncovaWindowTests(unittest.TestCase):
                           wanted, ["cell", "Z"], report)
         self.assertEqual(report[0][1], [])
 
-    def test_save_reopen_and_the_graph_draws_again_without_a_new_fit(self):
+    def test_reopen_from_disk_fits_once_on_first_use_and_reuses_the_profile(self):
         from analisi import workbench
         self.run_case()
         project = self.window.project
         ids = [run.uid for run in project.runs]
+        profile = project.runs[0].result.tables[conditional.PROFILE_SHEET].copy()
         path = self.folder / "ancova.alab"
         project.save(path)
+        self.assertTrue(self.window.close_project())
+        self.assertTrue(self.window.project.is_empty())
         fit = workbench.engine._factorial_anova_components
         with mock.patch.object(workbench.engine, "_factorial_anova_components", wraps=fit) as traced:
             self.window.open_path(path)
             self.wait()
+            reopened = self.window.project
+            self.assertIsNot(reopened, project)
+            self.assertEqual(reopened.path, path)
+            traced.assert_not_called()
             self.window.open_sheet(("graph", 1))
             self.wait()
-        self.assertEqual(traced.call_count, 0)
-        reopened = self.window.project
+            self.assertEqual(traced.call_count, 1)
+            self.window.open_sheet(("result", 0))
+            self.window.open_sheet(("graph", 1))
+            self.wait()
+            self.assertEqual(traced.call_count, 1)
         self.assertEqual([run.uid for run in reopened.runs], ids)
         graph = reopened.runs[1]
         self.assertIsNotNone(graph.result.figure)
+        pd.testing.assert_frame_equal(reopened.runs[0].result.tables[conditional.PROFILE_SHEET], profile)
         self.assertEqual(reopened.runs[0].options[conditional.SLOPE_HELD], {"Z": [-0.5, 0.5]})
         self.assertEqual(reopened.runs[0].options[TERMS][0], {"Covariates": ["X"], "Factors": ["A"]})
 

@@ -1,6 +1,6 @@
 # ANCOVA estesa: interazioni, medie a valori scelti, pendenze semplici e profili di previsione
 
-Questa guida riguarda le aggiunte all'**ANOVA multifattoriale** con covariate (interfaccia Classica). Le quattro parti leggono **un solo** adattamento ai minimi quadrati: aggiungere una tabella o un grafico, o riaprire il progetto, non ripete il calcolo. Una ricetta salvata prima di questa versione resta additiva e non ottiene nessuna delle tabelle nuove.
+Questa guida riguarda le aggiunte all'**ANOVA multifattoriale** con covariate (interfaccia Classica). Le quattro parti condividono **un solo** adattamento ai minimi quadrati. Alla riapertura, la prima visita ai risultati o al grafico ricostruisce il calcolo dai dati e dalla ricetta salvati. Le visite successive e l’esportazione riusano il risultato disponibile. Una ricetta salvata prima di questa versione resta additiva e non ottiene nessuna delle tabelle nuove.
 
 ## 1. Interazioni con le covariate
 
