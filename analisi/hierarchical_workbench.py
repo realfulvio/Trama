@@ -30,6 +30,7 @@ DIRECTIONS = {"Rows": ("Row",), "Columns": ("Column",), "Rows and columns": ("Ro
 CUT_MODES = ("Count", "Cut height", "No cut")
 SCALES = ("None", "Center", "Standardize")
 SCALE_AVAILABLE = "Use available cells for column scaling"
+NUMBERED_ROWS = "Use numbered hierarchy row labels"
 SILHOUETTE_DATA = "Silhouette data"
 SILHOUETTE_PLOT = "Silhouette plot"
 CLUSTERED_DATA_PLOT = "Clustered data plot"
@@ -185,9 +186,11 @@ def _cut(options, direction):
     return count, height
 
 
-def _row_names(frame, fit, variables, label):
+def _row_names(frame, fit, variables, options):
+    label = options.get("Observation labels")
     if not label:
-        return [f"Row {index + 1}" if isinstance(index, (int, np.integer)) else str(index) for index in fit.scaled.index]
+        prefix = "#" if options.get(NUMBERED_ROWS) is True else "Row "
+        return [f"{prefix}{index + 1}" if isinstance(index, (int, np.integer)) else str(index) for index in fit.scaled.index]
     keep = frame.loc[:, variables].notna().all(axis=1).to_numpy()
     rows = frame.loc[keep, label]
     return [str(value) if pd.notna(value) and str(value) else f"Row {i + 1}"
@@ -710,7 +713,7 @@ def hierarchical_result(frame, options, *, cancel=None):
     scaled = scale.scaled
     if complete_columns and len(fits["Column"].scaled.columns) != len(scaled.columns):
         scaled = scaled.loc[:, fits["Column"].scaled.columns]
-    row_names = _row_names(frame, scale, list(scale.scaled.columns), options.get("Observation labels"))
+    row_names = _row_names(frame, scale, list(scale.scaled.columns), options)
     column_names = list(map(str, scaled.columns))
     names = {axis: row_names if axis == "Row" else column_names for axis in fits}
     points, raw, gap_points = {}, {}, {}
@@ -718,7 +721,7 @@ def hierarchical_result(frame, options, *, cancel=None):
         values = fit.scaled.to_numpy()
         points[key] = values if key == "Row" else values.T
         features = (list(map(str, fit.scaled.columns)) if key == "Row" else
-                    _row_names(frame, fit, list(fit.scaled.columns), options.get("Observation labels")))
+                    _row_names(frame, fit, list(fit.scaled.columns), options))
         raw[key] = (fit.data, features)
         if gap_options[GAP_REFERENCE] != COMPONENT_REFERENCE:
             continue

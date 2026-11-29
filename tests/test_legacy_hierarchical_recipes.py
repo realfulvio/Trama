@@ -768,6 +768,14 @@ class HierarchicalRecipeTests(unittest.TestCase):
                         {"Graph output": "Column distance heat map"})
         np.testing.assert_array_equal(graph.figure.axes[0].images[0].get_array(), [[0.]])
 
+    def test_imported_row_number_labels_skip_incomplete_rows_without_renumbering(self):
+        args = fixture()
+        args[1]["content"]["data"]["label"] = {"type": "ROW_NUMBERS", "variable": None}
+        frame, method, options = self.converted(args)
+        frame.loc[1, "A"] = np.nan
+        result = analyse(method, frame, options)
+        self.assertEqual(result.tables["Row Distance matrix"].index.tolist(), ["#1", "#3", "#4"])
+
     def test_saved_elbow_only_restores_the_plot(self):
         args = fixture()
         args[1]["content"]["graph"]["plots"] = ["ELBOW_PLOT"]

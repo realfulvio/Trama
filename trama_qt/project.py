@@ -1210,7 +1210,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             for key in (LEGACY_TITLE, LEGACY_NOTES, LEGACY_GRAPH_LINK, PAIRWISE_SECTION, SAVED_REPLICATE_DISPLAY,
                         PCA_OVERLAY_APPEARANCE, PCA_SAVED_DIRECTIONS, PCA_SAVED_VIEWPORT, PCA_PARALLEL_ARCHIVE,
                         KMEANS_ARCHIVE, FIT_GRAPH_SPEC, FIT_INTERVAL_BAND, PADE_DRAWING, SURVIVAL_GRAPH, QC_REFERENCE,
-                        OBSERVATION_COLUMNS, hierarchy.SCALE_AVAILABLE):
+                        OBSERVATION_COLUMNS, hierarchy.SCALE_AVAILABLE, hierarchy.NUMBERED_ROWS):
                 if key in run.options:
                     options[key] = run.options[key]
             if anova_grouped_plot.PRIMARY in run.options:
