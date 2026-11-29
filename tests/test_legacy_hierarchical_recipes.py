@@ -739,8 +739,9 @@ class HierarchicalRecipeTests(unittest.TestCase):
         self.assertEqual(col_distances.index.tolist(), ["B", "C"])
         self.assertAlmostEqual(col_distances.loc["B", "C"], np.linalg.norm(expected["B"] - expected["C"]))
         self.assertEqual(result.figure.axes[0].images[0].get_array().shape, (3, 2))
-        self.assertEqual(result.tables["Column Assignments"].index.tolist(), ["B", "C"])
-        self.assertEqual(result.tables["Column Assignments"].shape, (2, 5))
+        self.assertEqual(result.tables["Column Assignments"].index.tolist(), ["A", "B", "C"])
+        self.assertEqual(result.tables["Column Assignments"].shape, (3, 5))
+        self.assertTrue(pd.isna(result.tables["Column Assignments"].loc["A", "Cluster"]))
 
         plot_options = {"Graph output": "Column distance heat map"}
         primary = analyse(method, frame, {**options, **plot_options})
@@ -805,7 +806,8 @@ class HierarchicalRecipeTests(unittest.TestCase):
         reduced = analyse(method, frame, options)
         self.assertEqual(reduced.tables["Row Assignments"]["Cluster"].nunique(), 2)
         columns = reduced.tables["Column Assignments"]
-        self.assertEqual(columns.index.tolist(), ["B", "C"])
+        self.assertEqual(columns.index.tolist(), ["A", "B", "C"])
+        self.assertTrue(pd.isna(columns.loc["A", "Cluster"]))
         self.assertEqual(columns["Cluster"].nunique(), 2)
         self.assertEqual(len(reduced.tables["Column Merges"]), 1)
         self.assertEqual(len(reduced.notices), 1)
@@ -826,7 +828,7 @@ class HierarchicalRecipeTests(unittest.TestCase):
         frame.loc[1, ["A", "B"]] = np.nan
         outcome = analyse(method, frame, options)
         self.assertEqual(outcome.tables["Row Assignments"]["Cluster"].nunique(), 3)
-        self.assertEqual(outcome.tables["Column Assignments"]["Cluster"].tolist(), [1])
+        self.assertEqual(outcome.tables["Column Assignments"]["Cluster"].dropna().tolist(), [1])
         self.assertEqual(len(outcome.notices), 2)
 
     def test_combined_import_handles_one_complete_column(self):
@@ -909,6 +911,34 @@ class HierarchicalRecipeTests(unittest.TestCase):
         frame.loc[1, "A"] = np.nan
         result = analyse(method, frame, options)
         self.assertEqual(result.tables["Row Distance matrix"].index.tolist(), ["#1", "#3", "#4"])
+
+    def test_assignments_keep_unfitted_observations_and_original_labels(self):
+        from analisi.legacy_mv_scatter import clustered_points
+
+        args = fixture()
+        args[1]["content"]["defineClusters"]["rows"]["method"] = "NUMBER_OF_CLUSTERS"
+        frame, method, options = self.converted(args)
+        frame.index = [0, 2, 4, 7]
+        frame["Label"] = ["sample", "sample", None, "last"]
+        frame["Note"] = ["first", "incomplete", "third", "last"]
+        frame.loc[2, "C"] = np.nan
+        result = analyse(method, frame, options)
+        rows = result.tables["Row Assignments"]
+        columns = result.tables["Column Assignments"]
+        self.assertEqual(rows.index.tolist(), ["sample", "sample", "#5", "last"])
+        pd.testing.assert_frame_equal(rows.drop(columns="Cluster").reset_index(drop=True),
+                                      frame.reset_index(drop=True))
+        self.assertTrue(pd.isna(rows["Cluster"].iloc[1]))
+        self.assertEqual(columns.columns.tolist(), ["sample", "sample (2)", "#5", "last", "Cluster"])
+        np.testing.assert_array_equal(columns.iloc[:, :-1], frame[["A", "B", "C"]].to_numpy().T)
+        self.assertTrue(pd.isna(columns["Cluster"].loc["C"]))
+        self.assertEqual(result.tables["Row Distance matrix"].index.tolist(), ["sample", "#5", "last"])
+
+        points = clustered_points(result_frame(result, "Row Assignments"),
+                                  {"x": "A", "y": "B", "labels": ["Cluster 1", "Cluster 2"], "hierarchy": True},
+                                  {"Cluster 1": "#142c40", "Cluster 2": "#316a47"})
+        self.assertEqual(points["Observation"].tolist(), ["sample", "#5", "last"])
+        np.testing.assert_array_equal(points[["X", "Y"]], frame.loc[[0, 4, 7], ["A", "B"]])
 
     def test_saved_elbow_only_restores_the_plot(self):
         args = fixture()

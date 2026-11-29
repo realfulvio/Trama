@@ -209,6 +209,46 @@ def _row_names(frame, fit, variables, options):
             for i, value in zip(np.flatnonzero(keep), rows, strict=True)]
 
 
+def _worksheet_row_names(frame, options):
+    numbers = [f"#{index + 1}" if isinstance(index, (int, np.integer)) else str(index)
+               for index in frame.index]
+    label = options.get("Observation labels")
+    if not label:
+        return numbers
+    return [str(value) if pd.notna(value) and str(value) else number
+            for number, value in zip(numbers, frame[label], strict=True)]
+
+
+def _assignments(frame, fit, axis, features, names, *, original=None, worksheet_names=None):
+    data, labels = fit.data, fit.labels
+    if original is not None:
+        if axis == "Row":
+            # Retain auxiliary worksheet variables and use the validated numbers for the fit variables.
+            data = frame.assign(**{column: original[column] for column in original})
+            data.index = worksheet_names
+            names = worksheet_names
+            columns = map(str, original.columns)
+            complete = original.notna().all(axis=1).to_numpy()
+        else:
+            features = worksheet_names
+            columns = _headers(features)
+            data = original.T.set_axis(columns, axis=1)
+            names = list(map(str, data.index))
+            complete = original.notna().all(axis=0).to_numpy()
+        if not complete.all():
+            labels = pd.array(np.full(len(data), np.nan), dtype="Int64")
+            labels[complete] = fit.labels.to_numpy()
+        else:
+            labels = fit.labels.to_numpy()
+    else:
+        columns = map(str, data.columns)
+    label = "Cluster"
+    while label in data:
+        label += " (assigned)"
+    return (data.assign(**{label: labels}),
+            AssignmentCoordinates(tuple(zip(features, columns, strict=True)), tuple(names), label))
+
+
 def _letter(index):
     result = ""
     while index:
@@ -742,15 +782,29 @@ def hierarchical_result(frame, options, *, cancel=None):
         scaled = scaled.iloc[:, :0]
     elif "Column" in fits and len(fits["Column"].scaled.columns) != len(scaled.columns):
         scaled = scaled.loc[:, fits["Column"].scaled.columns]
-    row_names = [] if no_complete_rows else _row_names(frame, scale, list(scale.scaled.columns), options)
+    original = prepared[0] if prepared is not None else None
+    worksheet_names = _worksheet_row_names(frame, options) if original is not None else None
+    if no_complete_rows:
+        row_names = []
+    elif worksheet_names is not None:
+        row_names = worksheet_names
+        if "Row" in fits:
+            keep = original.notna().all(axis=1).to_numpy()
+            row_names = [name for name, present in zip(worksheet_names, keep, strict=True) if present]
+    else:
+        row_names = _row_names(frame, scale, list(scale.scaled.columns), options)
     column_names = list(map(str, scaled.columns))
     names = {axis: row_names if axis == "Row" else column_names for axis in fits}
     points, raw, gap_points = {}, {}, {}
     for key, fit in fits.items():
         values = fit.scaled.to_numpy()
         points[key] = values if key == "Row" else values.T
-        features = (list(map(str, fit.scaled.columns)) if key == "Row" else
-                    _row_names(frame, fit, list(fit.scaled.columns), options))
+        if key == "Row":
+            features = list(map(str, fit.scaled.columns))
+        elif worksheet_names is not None:
+            features = worksheet_names
+        else:
+            features = _row_names(frame, fit, list(fit.scaled.columns), options)
         raw[key] = (fit.data, features)
         if gap_options[GAP_REFERENCE] != COMPONENT_REFERENCE:
             continue
@@ -775,13 +829,9 @@ def hierarchical_result(frame, options, *, cancel=None):
     for axis, fit in fits.items():
         prefix = f"{axis} " if len(axes) > 1 else ""
         if fit.labels is not None:
-            label = "Cluster"
-            while label in fit.data:
-                label += " (assigned)"
             name = prefix + "Assignments"
-            tables[name] = fit.data.assign(**{label: fit.labels})
-            contexts[name] = AssignmentCoordinates(tuple(zip(raw[axis][1], map(str, fit.data.columns), strict=True)),
-                                                   tuple(names[axis]), label)
+            tables[name], contexts[name] = _assignments(frame, fit, axis, raw[axis][1], names[axis],
+                                                       original=original, worksheet_names=worksheet_names)
         tables[prefix + "Merges"] = pd.DataFrame(fit.tree, columns=["Node A", "Node B", "Distance", "Count"])
         tables.update({prefix + title: table for title, table in _diagnostics(fit, names[axis], options).items()})
         observations = points[axis]
