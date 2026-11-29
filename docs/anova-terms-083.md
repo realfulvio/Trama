@@ -59,6 +59,8 @@ Supported imported multifactor ANOVA recipes keep their requested tests and diag
 
 With this graph open, **Change graph type** switches between observations, centers and bars. Bars can be vertical or horizontal. The interval, confidence level and error bar direction apply to the graph alone. When a file was saved just after changing the series factor, the importer can ignore references to removed series once it has identified all current series in the saved graph.
 
+**Comparison interval graph.** Under **Options**, select **Add a graph of the comparison intervals** when the selected correction has confidence intervals. The graph reads up to 200 rows from **Multiple comparisons** and updates with the analysis, including changes to comparison confidence.
+
 
 
 

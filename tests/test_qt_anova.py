@@ -24,6 +24,7 @@ import pandas as pd
 
 from analisi import anova_diagnostics as diag
 from analisi import anova_grouped_plot as grouped
+from analisi import anova_comparison_plot as comparison_plot
 from analisi.anova_terms import (CELLS_FIELD, COMPARISON_CONFIDENCE, COMPARE_FIELD, FULL, MODEL_TERMS,
                                   SELECTED, TERM_SELECTION, WITHIN_FIELD, label)
 from analisi.fdr_control import BKY, LEVEL
@@ -483,6 +484,49 @@ class QtAnovaWindowTests(unittest.TestCase):
         self.wait()
         residuals = child.result.figure.axes[0].collections[0].get_offsets()
         self.assertNotAlmostEqual(float(residuals[0, 1]), before)
+
+    def test_adds_one_linked_comparison_graph_and_reuses_the_anova_fit(self):
+        from analisi import workbench
+
+        self.open_frame(BALANCED, "balanced")
+
+        def change(level):
+            def configure(dialog):
+                _tick(dialog, [A, B])
+                dialog.controls["Interaction order"][1].setText("2")
+                _choose(dialog, COMPARE_FIELD, A)
+                _choose(dialog, "Correction", "Holm")
+                field = dialog.anova.linked_intervals
+                self.assertTrue(field.isHidden())
+                _choose(dialog, "Correction", "Tukey")
+                self.assertFalse(field.isHidden())
+                dialog.controls[COMPARISON_CONFIDENCE][1].setText(str(level))
+                field.setChecked(True)
+                dialog.accept()
+                return True
+            return configure
+
+        fit = workbench.engine._factorial_anova_components
+        with mock.patch.object(workbench.engine, "_factorial_anova_components", wraps=fit) as traced:
+            with self.drive(change(95)):
+                self.window.analyze(method=METHOD)
+                self.wait()
+            self.assertEqual(traced.call_count, 1)
+        project = self.window.project
+        parent, child = project.runs
+        self.assertEqual(child.method, comparison_plot.METHOD)
+        self.assertNotIn(comparison_plot.LINKED_PLOT, parent.options)
+        self.assertEqual(child.source.table, comparison_plot.SOURCE_TABLE)
+        self.assertEqual(child.source.analysis_id, parent.uid)
+        before = child.result.tables["Comparison intervals"].copy()
+        with self.drive(change(90)):
+            self.window.change_parameters()
+            self.wait()
+        self.assertEqual(len(project.runs), 2)
+        self.assertIs(project.runs[1], child)
+        after = child.result.tables["Comparison intervals"]
+        np.testing.assert_array_equal(before["Difference"], after["Difference"])
+        self.assertTrue(((after["CI high"] - after["CI low"]) < (before["CI high"] - before["CI low"])).all())
 
     def test_observed_graph_follows_anova_factor_edits_without_a_second_fit(self):
         from analisi import workbench

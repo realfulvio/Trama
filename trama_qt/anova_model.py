@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QGridLay
                                QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from analisi import anova_diagnostics as diagnostic
+from analisi import anova_comparison_plot as intervals
 from analisi import anova_grouped_plot as grouped
 from analisi import anova_marginal_means as marginal
 from analisi import anova_planned_contrasts as planned
@@ -535,6 +536,13 @@ class AnovaFields:
         self.compare = controls[COMPARE_FIELD][1]
         self.cells = controls[CELLS_FIELD][1]
         self.correction = controls["Correction"][1]
+        self.linked_intervals = QCheckBox(qt("qt.anova.linked_intervals"))
+        self.linked_intervals.setObjectName("anovaLinkedIntervals")
+        self.linked_intervals.setChecked(saved.get(intervals.LINKED_PLOT) is True)
+        _, field, form = self.dialog.rows[COMPARISON_CONFIDENCE]
+        row, _role = form.getWidgetPosition(field)
+        form.insertRow(row + 1, self.linked_intervals)
+        self.dialog.rows[intervals.LINKED_PLOT] = None, self.linked_intervals, form
         self.compare.currentIndexChanged.connect(self.sync_comparison_levels)
         self.cells.itemChanged.connect(self.sync_comparison_levels)
         self.correction.currentIndexChanged.connect(self.sync_comparison_levels)
@@ -644,10 +652,15 @@ class AnovaFields:
                     for row in range(self.cells.count()))
         correction = self.correction.currentData()
         active = bool(compared or cells)
+        show_intervals = active and correction not in COMPARISONS_WITHOUT_INTERVALS
         self.dialog._set_field_visibility({
-            COMPARISON_CONFIDENCE: active and correction not in COMPARISONS_WITHOUT_INTERVALS,
+            COMPARISON_CONFIDENCE: show_intervals,
+            intervals.LINKED_PLOT: show_intervals,
             fdr_control.LEVEL: active and correction in fdr_control.FDR_METHODS,
         })
+        if self.dialog.error_field in {COMPARISON_CONFIDENCE, intervals.LINKED_PLOT, fdr_control.LEVEL} and (
+                self.dialog.error_field in self.dialog.hidden):
+            self.dialog.clear_field_error(self.dialog.error_field)
 
     def sync_covariates(self):
         """The columns offered as covariates follow the response and the factors of the model."""
@@ -754,6 +767,8 @@ class AnovaFields:
                    else self.saved.get(grouped.PRIMARY))
         if primary is not None:
             options[grouped.PRIMARY] = primary
+        if not self.linked_intervals.isHidden() and self.linked_intervals.isChecked():
+            options[intervals.LINKED_PLOT] = True
         if self.diagnostics.isChecked():
             selected = [graph for graph, box in self.linked_plots.items() if box.isEnabled() and box.isChecked()]
             if selected:

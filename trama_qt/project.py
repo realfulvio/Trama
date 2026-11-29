@@ -154,6 +154,8 @@ class Run:
                 return f"{tr(caption)} · {self.title}"
         if self.method == anova_grouped_plot.METHOD:
             return f"{qt('qt.anova.grouped_title')} · {self.title}"
+        if self.method == anova_comparison_plot.METHOD:
+            return f"{tr('anova.intervals.title')} · {self.title}"
         return f"{self.method} of {source_title}"
 
     @property
@@ -1325,9 +1327,9 @@ class Project(WorksheetJoinSources, SheetCommands):
         converted = graph_type and previous is not None and run.method != previous.method
         if converted:
             self._check_graph_type_result(previous, result)
-        if run.method == "Multifactor ANOVA" and anova_diagnostics.LINKED_PLOTS in run.options:
-            run.options = dict(run.options)
-            run.options.pop(anova_diagnostics.LINKED_PLOTS)
+        requests = {anova_diagnostics.LINKED_PLOTS, anova_comparison_plot.LINKED_PLOT}
+        if run.method == "Multifactor ANOVA" and not requests.isdisjoint(run.options):
+            run.options = {key: value for key, value in run.options.items() if key not in requests}
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1371,13 +1373,19 @@ class Project(WorksheetJoinSources, SheetCommands):
         if run.method != "Multifactor ANOVA":
             return []
         requested = anova_diagnostics.requested_linked_plots(run.options)
-        if not requested:
+        comparisons = run.options.get(anova_comparison_plot.LINKED_PLOT) is True
+        if not requested and not comparisons:
             return []
         source = ResultSource(run.uid, anova_diagnostics.SHEET)
         existing = {child.options.get(anova_diagnostics.GRAPH) for child in self.runs
                     if child.method == anova_diagnostics.METHOD and child.source == source}
-        return [Run(anova_diagnostics.METHOD, run.title, {anova_diagnostics.GRAPH: graph}, source=source)
-                for graph in requested if graph not in existing]
+        children = [Run(anova_diagnostics.METHOD, run.title, {anova_diagnostics.GRAPH: graph}, source=source)
+                    for graph in requested if graph not in existing]
+        if comparisons:
+            source = ResultSource(run.uid, anova_comparison_plot.SOURCE_TABLE)
+            if not any(child.method == anova_comparison_plot.METHOD and child.source == source for child in self.runs):
+                children.append(Run(anova_comparison_plot.METHOD, run.title, {}, source=source))
+        return children
 
     def _check_graph_type_result(self, previous, result):
         """Keep the original graph until the new figure and any linked result tables are usable."""

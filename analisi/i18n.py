@@ -4259,6 +4259,21 @@ _IT.update({
     "cox.error.term_choose": "Scegli uno dei termini del modello: {terms}.",
 })
 
+_EN.update({
+    "anova.intervals.title": "Comparison intervals",
+    "anova.intervals.difference": "Mean difference",
+    "anova.intervals.missing": "The source analysis does not provide comparison intervals.",
+    "anova.intervals.invalid": "The source comparison intervals are undefined or invalid.",
+    "anova.intervals.limit": "Plot up to {count} comparison intervals at once.",
+})
+_IT.update({
+    "anova.intervals.title": "Intervalli dei confronti",
+    "anova.intervals.difference": "Differenza tra le medie",
+    "anova.intervals.missing": "L’analisi di origine non fornisce gli intervalli dei confronti.",
+    "anova.intervals.invalid": "Gli intervalli dei confronti non sono definiti o non sono validi.",
+    "anova.intervals.limit": "Il grafico può mostrare fino a {count} intervalli dei confronti.",
+})
+
 # Multifactor ANOVA residual diagnostics. Canonical recipe values stay English.
 _ANOVA_DIAG_EN = {
     "anova.diag.tab": "Diagnostics",

@@ -626,6 +626,7 @@ def _anova(frame, o, cancel=None):
             fitted=(data, design, beta, error, df))
     elif within or control:
         raise ValueError("Choose which factor or cells to compare.")
+    anova_comparison_plot.check_linked_request(tables.get(anova_comparison_plot.SOURCE_TABLE), o)
     if planned is not None:  # the same fit: design, coefficients, residual SS and df of the table above
         tables.update(planned_contrasts.tables(planned, model_factors, data, design, beta, error, df))
     if marginal is not None:  # same design, coefficients, MSE and df; the model is not fitted again
