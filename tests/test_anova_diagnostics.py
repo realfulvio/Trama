@@ -106,7 +106,7 @@ class ContractTests(unittest.TestCase):
         compared, _ = _full_fits(frame, {**ON, "Compare marginal means by": "A"})
         self.assertEqual(plain, 1)
         self.assertEqual(diagnosed, 1)
-        self.assertGreater(compared, 1)
+        self.assertEqual(compared, 1)
         result = run(frame, **ON)
         rows = result.tables[SHEET]
         summary = result.tables[SUMMARY]
