@@ -75,6 +75,29 @@ class ResultLabelTests(unittest.TestCase):
         self.assertEqual(result_labels(method, "Column Merges")[0], "Column Merges")
         self.assertEqual(result_labels(method, "Row leaf order")[0], "Row leaf order")
 
+    def test_generated_index_heading_is_translated_without_changing_copy_or_named_indices(self):
+        from trama_qt.sheet import FrameView
+
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        frame = pd.DataFrame({"Row": [12.]})
+        view = FrameView(frame)
+        self.addCleanup(view.deleteLater)
+        model = view.model()
+        heading = Qt.Orientation.Horizontal
+        self.assertEqual(model.headerData(0, heading), "Riga")
+        self.assertEqual(model.headerData(1, heading), "Row")
+        self.assertEqual(model.plain_header(0), "Row")
+        view.selectAll()
+        view.copy()
+        self.assertTrue(self.app.clipboard().text().startswith("Row\tRow\n"))
+
+        named = FrameView(frame.rename_axis("Row"))
+        self.addCleanup(named.deleteLater)
+        self.assertEqual(named.model().headerData(0, heading), "Row")
+        set_language("en")
+        self.assertEqual(model.headerData(0, heading), "Row")
+
     def test_other_methods_and_unknown_result_names_stay_literal(self):
         from trama_qt.result_tabs import result_labels
 

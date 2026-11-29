@@ -359,8 +359,10 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
         super().__init__(parent)
         self.text_styles = text_styles or TextStyles()
         self.frame = frame
-        self.index_title = str(frame.index.name or "Row") if not isinstance(frame.index, pd.MultiIndex) \
-            else " / ".join(str(name or "") for name in frame.index.names) or "Row"
+        index_name = (frame.index.name if not isinstance(frame.index, pd.MultiIndex)
+                      else " / ".join(str(name or "") for name in frame.index.names))
+        self.index_title = str(index_name or "Row")
+        self.default_index_title = not index_name
         self.formatters = formatters or {}
         self.backgrounds = backgrounds or {}
         self.header_labels = header_labels or {}
@@ -443,7 +445,8 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
         if role != Qt.ItemDataRole.DisplayRole or orientation == Qt.Orientation.Vertical:
             return None
         title = self.plain_header(section)
-        return self.header_labels.get(title, title)
+        fallback = qt("qt.result_row") if section == 0 and self.default_index_title else title
+        return self.header_labels.get(title, fallback)
 
     def plain_header(self, section):
         return self.index_title if section == 0 else str(self.frame.columns[section - 1])
