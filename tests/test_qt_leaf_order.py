@@ -163,6 +163,9 @@ class LeafOrderDialogTests(unittest.TestCase):
         choose(dialog, "Graph output", hierarchy.GAP_PLOT)
         self.assertFalse(graphs[hierarchy.GAP_PLOT].isEnabled())
         self.assertEqual(dialog.options()[hierarchy.LINKED_GRAPHS], ["Column distance heat map"])
+        saved = self.dialog(current=(METHOD, {**RECIPE, "Gap reference datasets": 5, "Gap seed": 195}))
+        self.assertEqual(saved.options()["Gap reference datasets"], 5)
+        self.assertEqual(saved.options()["Gap seed"], 195)
 
     def test_an_engine_error_reopens_on_the_field_in_the_active_language(self):
         message = ("Optimal leaf ordering is limited to 2000 leaves per axis. "

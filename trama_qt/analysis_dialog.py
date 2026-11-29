@@ -1625,6 +1625,10 @@ class AnalysisDialog(QDialog):
             linked = [name for name, box in self.hierarchy_graphs.items() if box.isEnabled() and box.isChecked()]
             if linked:
                 options[HIERARCHY_LINKED] = linked
+            saved = self._saved()
+            for key in GAP_OPTIONS:
+                if key in saved:
+                    options.setdefault(key, saved[key])
         return self.anova.canonical(options) if self.anova is not None else options
 
     def _configure_partial(self, form):
