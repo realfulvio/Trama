@@ -3654,8 +3654,10 @@ class MainWindow(QMainWindow):
         except ValueError as error:
             self.error(error)
             return
-        self._ask(run.title, frame, current=(run.method, run.options), only=GRAPH_TYPE_METHODS, index=index,
-                  graph_type=True)
+        linked_observations = run.method == anova_grouped_plot.METHOD
+        self._ask(run.title, frame, current=(run.method, run.options),
+                  only=run.method if linked_observations else GRAPH_TYPE_METHODS, index=index,
+                  initial_field=anova_grouped_plot.STYLE if linked_observations else None, graph_type=True)
 
     def change_parameters(self):
         if self.busy() or not self.selected or self.selected[0] not in {"result", "graph"}:

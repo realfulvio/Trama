@@ -22,6 +22,7 @@ from analisi.anova_marginal_means import OVERALL as MEANS_OVERALL, PANEL as MEAN
 from analisi.anova_planned_contrasts import ALPHA as CONTRAST_ALPHA, CONTRAST_LIST, CORRECTION as CONTRAST_CORRECTION
 from analisi.anova_planned_contrasts import FACTOR_LIST as CONTRAST_FACTOR_LIST
 from analisi.anova_covariates import PANEL as COVARIATE_PANEL
+from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
 from analisi import curve_pipeline, curve_pipeline_dialog, lognormal_tests, regression_range, result_display, ttest_options
 from analisi.custom_fit import CUSTOM_EQUATION, DEFAULT_EQUATION, EQUATION_TEXT, EXAMPLE_PARAMETERS
@@ -67,8 +68,8 @@ from analisi import bubble_style as bubble_style_engine
 from analisi.i18n import active_language, tr, translate_message, ui
 from analisi import partial_correlation
 from analisi.select_transform import SELECT_TRANSFORM, check_options as check_select_transform
-from analisi.category_graphs import (BARS as GROUPED_BARS, GROUPED_GRAPH, GROUPED_SERIES_COMPATIBLE_STYLES,
-                                     INTERVAL_DIRECTION, RANGE as GROUPED_RANGE, SERIES_PLACEMENT, SERIES_STYLE,
+from analisi.category_graphs import (BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH, GROUPED_SERIES_COMPATIBLE_STYLES,
+                                     INTERVAL_DIRECTION, POINTS as GROUPED_POINTS, RANGE as GROUPED_RANGE, SERIES_PLACEMENT, SERIES_STYLE,
                                      STACKED_PLACEMENTS, SUMMARIES, has_series_style_overrides)
 from analisi.grouped_series_catalog import translate_grouped_error
 from analisi.xy_series import X_DISTANCE, XY_METHOD, check_xy_options, retain_recipe_options
@@ -253,7 +254,7 @@ class AnalysisDialog(QDialog):
         self.pareto = None  # Pareto plot (trama_qt.pareto_plot)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
         self.reshape = None  # Reshape long and wide editor (trama_qt.reshape_long_wide)
-        method = current[0] if current and current[0] in METHODS else None
+        method = current[0] if current and (current[0] in METHODS or current[0] == anova_grouped.METHOD) else None
         self.method = method or self._first_method()
         fit_dialog(self, 940, 640)
 
@@ -421,6 +422,8 @@ class AnalysisDialog(QDialog):
                     if kind in VARIABLE_KINDS and field in options and field in source_fields
                     and source_fields[field] == kind}
         saved = dict(self.current[1])
+        if self.method == anova_grouped.METHOD:
+            return anova_grouped.plot_options(saved)
         if self.method in kmeans_options.METHODS:
             saved = kmeans_options.saved_scaling(saved)
         if self.method == "Hierarchical clustering":
@@ -611,7 +614,10 @@ class AnalysisDialog(QDialog):
         numeric = [str(name) for name in self.data.select_dtypes(include="number").columns]
         categorical = [name for name in columns if name not in numeric] or columns
         numeric_position = category_position = 0
-        fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD} else METHODS[self.method]
+        if self.method == anova_grouped.METHOD:
+            fields = anova_grouped.PLOT_FIELDS
+        else:
+            fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD} else METHODS[self.method]
         if self.method == "t-test":
             fields = {**fields, **dict.fromkeys(TTEST_PLOTS, False)}
         elif self.method == rank_tests.MANN_WHITNEY:
@@ -910,6 +916,8 @@ class AnalysisDialog(QDialog):
             survival_pairs.attach(self)
         if self.method == GROUPED_GRAPH:
             self._configure_grouped_interval_direction()
+        if self.method == anova_grouped.METHOD:
+            self._configure_anova_grouped_plot()
         if self.method == SUMMARY_TWOWAY:
             source = self.controls[summary_twoway.INPUT][1]
             saved_input = self.current and self.current[0] == self.method and summary_twoway.INPUT in self.current[1]
@@ -1386,6 +1394,25 @@ class AnalysisDialog(QDialog):
         weighting.currentIndexChanged.connect(sync)
         sync()
 
+    def _configure_anova_grouped_plot(self):
+        style = self.controls[anova_grouped.STYLE][1]
+        interval = self.controls[anova_grouped.INTERVAL][1]
+
+        def sync():
+            centers = style.currentData() != GROUPED_POINTS
+            errors = centers and interval.currentData() != "None"
+            self._set_field_visibility({
+                BAR_DIRECTION: style.currentData() == GROUPED_BARS,
+                anova_grouped.INTERVAL: centers,
+                INTERVAL_DIRECTION: errors,
+                anova_grouped.OVERLAY: centers,
+                anova_grouped.CONFIDENCE: errors and interval.currentData() == "Confidence interval",
+            })
+
+        style.currentIndexChanged.connect(sync)
+        interval.currentIndexChanged.connect(sync)
+        sync()
+
     def _set_field_visibility(self, fields):
         for name, visible in fields.items():
             _, control, form = self.rows[name]
@@ -1605,6 +1632,8 @@ class AnalysisDialog(QDialog):
                 replicate_groups(fit_data, options)
             if self.anova is not None:
                 self.anova.check(options)  # the engine's cheap checks; the fit stays on the worker
+            if self.method == anova_grouped.METHOD:
+                anova_grouped.check_plot_options(options)
             if self.method == partial_correlation.METHOD:
                 partial_correlation.check_options(self.data, options)
             if self.stability is not None:
@@ -1747,7 +1776,7 @@ class AnalysisDialog(QDialog):
         super().accept()
 
     def _message(self, error, field=None):
-        if self.method == GROUPED_GRAPH:
+        if self.method in {GROUPED_GRAPH, anova_grouped.METHOD}:
             translated = translate_grouped_error(error)
             return translated if translated != str(error) else ui(str(error))
         if self.method == "Mixed-effects model (REML)":

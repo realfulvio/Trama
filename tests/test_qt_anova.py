@@ -537,6 +537,54 @@ class QtAnovaWindowTests(unittest.TestCase):
         self.assertEqual(reopened.runs[1].uid, child.uid)
         self.assertEqual(reopened.runs[1].result.tables["Graph data"]["N"].tolist(), [2] * 4)
 
+    def test_changes_observed_graph_to_horizontal_bars_without_refitting_the_anova(self):
+        from matplotlib.container import BarContainer
+        from scipy.stats import t
+        from analisi import workbench
+        from analisi.category_graphs import BAR_DIRECTION, BARS, HORIZONTAL_BARS
+        from trama_qt.project import Run, compute
+
+        self.open_frame(BALANCED, "balanced")
+        project = self.window.project
+        parent = Run(METHOD, "balanced", {**LEGACY, grouped.PRIMARY: A})
+        project.add_result(parent, compute(parent, project.input_frame(parent)))
+        self.window.open_sheet(("graph", 1))
+        self.wait()
+        child = project.runs[1]
+        self.assertTrue(self.window.actions["change_graph_type"].isEnabled())
+        np.testing.assert_allclose(child.result.tables["Graph data"]["Mean"], [14, 10, 24, 16])
+
+        def configure(dialog):
+            self.assertEqual(dialog.method, grouped.METHOD)
+            _choose(dialog, "Graph style", BARS)
+            _choose(dialog, BAR_DIRECTION, HORIZONTAL_BARS)
+            _choose(dialog, "Interval", "Confidence interval")
+            confidence = dialog.controls["Confidence level (%)"][1]
+            confidence.setText("0")
+            dialog.accept()
+            self.assertIsNone(dialog.result)
+            confidence.setText("90")
+            dialog.accept()
+            return True
+
+        with mock.patch.object(workbench.engine, "_factorial_anova_components") as fit:
+            with self.drive(configure):
+                self.window.change_graph_type()
+            self.wait()
+            fit.assert_not_called()
+        converted = project.runs[1]
+        self.assertEqual(converted.uid, child.uid)
+        self.assertEqual(converted.source, child.source)
+        self.assertIs(project.runs[0], parent)
+        axes = converted.result.figure.axes[0]
+        self.assertEqual(axes.get_xlabel(), "Response")
+        self.assertEqual(axes._tramastat_numeric_axes, ("x",))
+        self.assertTrue(all(bar.orientation == "horizontal" for bar in axes.containers if isinstance(bar, BarContainer)))
+        view = converted.result.tables["Graph data"]
+        width = t.ppf(.95, 1)
+        np.testing.assert_allclose(view["Lower"], view["Mean"] - width)
+        np.testing.assert_allclose(view["Upper"], view["Mean"] + width)
+
     def test_unbalanced_type_one_order(self):
         self.open_frame(UNBALANCED, "unbalanced")
         runs = []

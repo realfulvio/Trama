@@ -1173,7 +1173,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         if (dataset is None or stored_legacy_view(dataset) or run.method in LEGACY_GRAPH_METHODS
                 or LEGACY_GRAPH_LINK in run.options or LEGACY_PREVIEW in run.options):
             return qt("qt.graph_type_read_only")
-        if run.method not in GRAPH_TYPE_METHODS or run.slot < 0:
+        if run.method not in (*GRAPH_TYPE_METHODS, anova_grouped_plot.METHOD) or run.slot < 0:
             return qt("qt.graph_type_requires_graph_recipe")
         return None
 
@@ -1197,7 +1197,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             problem = self.graph_type_problem(run)
             if problem:
                 raise ValueError(problem)
-            if method not in GRAPH_TYPE_METHODS:
+            if method not in GRAPH_TYPE_METHODS and not (method == run.method == anova_grouped_plot.METHOD):
                 raise ValueError(qt("qt.graph_type_requires_graph_recipe"))
         if method == run.method:
             for key in (LEGACY_TITLE, LEGACY_NOTES, LEGACY_GRAPH_LINK, PAIRWISE_SECTION, SAVED_REPLICATE_DISPLAY,
@@ -1208,6 +1208,10 @@ class Project(WorksheetJoinSources, SheetCommands):
                     options[key] = run.options[key]
             if anova_grouped_plot.PRIMARY in run.options:
                 options.setdefault(anova_grouped_plot.PRIMARY, run.options[anova_grouped_plot.PRIMARY])
+            if method == anova_grouped_plot.METHOD:
+                for key in (anova_grouped_plot.SERIES, anova_grouped_plot.RESPONSE_LABEL):
+                    if key in run.options:
+                        options.setdefault(key, run.options[key])
             if options.get("Model") == run.options.get("Model"):
                 for key in (FIXED_COEFFICIENTS, STARTING_COEFFICIENTS, STARTING_COEFFICIENTS_BY_SERIES):
                     if key in run.options and key not in options:
@@ -1220,6 +1224,10 @@ class Project(WorksheetJoinSources, SheetCommands):
         if method != run.method and not converted and any(run.reference in layout.panels for layout in self.layouts):
             raise ValueError("Change parameters for this method or create a new analysis for the layout.")
         style = run.style
+        if method == run.method == anova_grouped_plot.METHOD:
+            if ((run.options.get(BAR_DIRECTION) == HORIZONTAL_BARS)
+                    != (options.get(BAR_DIRECTION) == HORIZONTAL_BARS)):
+                style = transpose_grouped_bar_style(style)
         if converted:
             for key in (LEGACY_TITLE, LEGACY_NOTES, PAIRWISE_SECTION):
                 if key in run.options:

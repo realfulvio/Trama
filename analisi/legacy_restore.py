@@ -938,6 +938,24 @@ def _saved_anova_grouped_members(archive, path, record, factor):
     return graph_id, dict.fromkeys(datasets)
 
 
+def _saved_anova_graph_order(datasets, members, names):
+    if tuple(datasets) == tuple(members):
+        return datasets
+    if not datasets or len(datasets) != len(set(datasets)):
+        return None
+    selected = [uid for uid in datasets if uid in members]
+    if len(selected) < len(datasets):
+        # Changing the primary factor can leave references to removed series until the graph is opened.
+        if len(selected) != len(members):
+            return None
+        try:
+            if any(f"data/sets/{_identifier(uid)}.json" in names for uid in datasets if uid not in members):
+                return None
+        except ValueError:
+            return None
+    return selected if selected and all(members[uid] is not None for uid in selected) else None
+
+
 def _saved_anova_bar_interval(archive, graph, uid):
     """Read the interval flag for the verified vertical interleaved mean-bar profile."""
     from struct import error as StructError, unpack_from
@@ -1374,15 +1392,13 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         if _append_linked_recipe(parent, slot, anova_comparison_plot.SOURCE_TABLE,
                                                  anova_comparison_plot.METHOD, chart):
                             continue
-                matches = [(parent, slot, options, primary, members)
+                matches = [(parent, slot, options, primary, members, order)
                            for parent, slot, options, primary, members in anova_grouped_views.get(key[0], ())
-                           if key[1] == tuple(members) or (
-                               datasets and len(datasets) == len(set(datasets)) and
-                               all(members.get(uid) is not None for uid in datasets))]
+                           if (order := _saved_anova_graph_order(datasets, members, names)) is not None]
                 if len(matches) == 1:
-                    parent, slot, options, primary, members = matches[0]
+                    parent, slot, options, primary, members, order = matches[0]
                     chart = {LEGACY_TITLE: label[:160], anova_grouped_plot.RESPONSE_LABEL: options["Response"]}
-                    series = [members[uid] for uid in datasets]
+                    series = [members[uid] for uid in order]
                     if all(name is not None for name in series):
                         chart[anova_grouped_plot.SERIES] = series
                     if interval := _saved_anova_bar_interval(archive, graph, uid):

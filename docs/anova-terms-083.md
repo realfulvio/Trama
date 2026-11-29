@@ -57,6 +57,8 @@ Supported imported multifactor ANOVA recipes keep their requested tests and diag
 
 **Grouped observations.** Under **Options → Observed data graph** in Classic Qt, select the factor that defines the series. The other factors define the categories. The linked graph uses the raw observations from the fit and reflects changes in the worksheet. Changing the factor updates the existing graph and shows all levels of the new factor. Import restores compatible grouped graphs and preserves the saved selection and order of their series. Supported interleaved mean bars retain their interval setting, including sample SD, SEM and the 95% confidence interval.
 
+With this graph open, **Change graph type** switches between observations, centers and bars. Bars can be vertical or horizontal. The interval, confidence level and error bar direction apply to the graph alone. When a file was saved just after changing the series factor, the importer can ignore references to removed series once it has identified all current series in the saved graph.
+
 
 
 

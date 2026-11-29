@@ -63,6 +63,18 @@ class LegacyRestoreTests(unittest.TestCase):
                 np.testing.assert_allclose(report["Upper"], np.array([4., 10.]) + radius)
                 self.assertTrue(any(isinstance(item, BarContainer) for item in result.figure.axes[0].containers))
 
+    def test_grouped_anova_regrouping_keeps_only_current_graph_members(self):
+        from analisi.legacy_restore import _saved_anova_graph_order
+
+        members = {"a": "Low", "b": "High"}
+        stale = ["b", "a", "old-a", "old-b"]
+        paths = {"data/sets/a.json", "data/sets/b.json"}
+        self.assertEqual(_saved_anova_graph_order(stale, members, paths), ["b", "a"])
+        self.assertEqual(_saved_anova_graph_order(["b"], members, paths), ["b"])
+        self.assertIsNone(_saved_anova_graph_order(["b", "old-a"], members, paths))
+        self.assertIsNone(_saved_anova_graph_order(stale, members, paths | {"data/sets/old-a.json"}))
+        self.assertIsNone(_saved_anova_graph_order(stale + ["a"], members, paths))
+
     def test_anova_comparison_plot_uses_absolute_interval_endpoints(self):
         from analisi.anova_comparison_plot import METHOD
 
