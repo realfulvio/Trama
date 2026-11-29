@@ -39,6 +39,47 @@ class SavedHierarchyTests(unittest.TestCase):
         np.testing.assert_allclose(after.tables["Merges"]["Distance"], before.tables["Merges"]["Distance"])
         self.assertEqual(options["Scale columns"], "None")
 
+    def test_count_cut_warns_on_result_and_keeps_requested_count(self):
+        from PySide6.QtWidgets import QLabel
+        from analisi.i18n import active_language, set_language
+        from trama_qt.analysis_dialog import AnalysisDialog
+        from trama_qt.frozen_output import capture, restore
+        from trama_qt.project import compute
+        from trama_qt.window import MainWindow
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        self.frame.loc[1, "Length"] = np.nan
+        window = MainWindow()
+        self.addCleanup(window.close)
+        title, = window.project.add_tables({"Misure": self.frame})
+        dialog = AnalysisDialog(window, self.frame, only="Hierarchical clustering")
+        self.addCleanup(dialog.close)
+        direction = dialog.controls["Direction"][1]
+        direction.setCurrentIndex(direction.findData("Rows and columns"))
+        cut = dialog.controls["Column cut"][1]
+        cut.setCurrentIndex(cut.findData("Count"))
+        count = dialog.controls["Column clusters"][1]
+        count.setText("0")
+        dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertEqual(dialog.error_field, "Column clusters")
+        self.assertEqual(dialog.tabs.currentIndex(), 1)
+        self.assertIn("intero positivo", dialog.banner.text())
+        count.setText("3")
+        dialog.accept()
+        method, options = dialog.result
+        run = window.project.candidate(title, method, options)
+        result = compute(run, window.project.input_frame(run))
+        window.project.add_result(run, result)
+        window.open_sheet(("result", window.project.runs.index(run)))
+        notices = [label.text() for label in window.page.findChildren(QLabel, "notice")]
+        self.assertTrue(any("Ogni colonna completa forma un gruppo" in text for text in notices), notices)
+        self.assertEqual(run.options["Column clusters"], 3)
+        self.assertEqual(result.tables["Column Assignments"]["Cluster"].nunique(), 2)
+        snapshot, _ = capture(result)
+        self.assertEqual(restore(snapshot).notices, result.notices)
+        window.project.dirty = False
+
     def test_saved_order_survives_adding_another_variable(self):
         from PySide6.QtCore import Qt
         saved = {"Variables": ["Width", "Length"], "Scale columns": "Center", "Standardize": False}

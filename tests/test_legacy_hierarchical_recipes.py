@@ -791,6 +791,44 @@ class HierarchicalRecipeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "constant row"):
                     analyse(method, frame, options)
 
+    def test_imported_count_cuts_keep_both_fits_when_data_reduce_an_axis(self):
+        args = fixture()
+        content = args[1]["content"]
+        content["calc"].update(columnTransform="NONE", rowTransform="NONE")
+        content["defineClusters"]["rows"] = {"method": "NUMBER_OF_CLUSTERS", "clusterCount": 2}
+        content["defineClusters"]["columns"] = {"method": "NUMBER_OF_CLUSTERS", "clusterCount": 3}
+        frame, method, options = self.converted(args)
+        complete = analyse(method, frame, options)
+        self.assertEqual(complete.notices, ())
+        value = frame.loc[1, "A"]
+        frame.loc[1, "A"] = np.nan
+        reduced = analyse(method, frame, options)
+        self.assertEqual(reduced.tables["Row Assignments"]["Cluster"].nunique(), 2)
+        columns = reduced.tables["Column Assignments"]
+        self.assertEqual(columns.index.tolist(), ["B", "C"])
+        self.assertEqual(columns["Cluster"].nunique(), 2)
+        self.assertEqual(len(reduced.tables["Column Merges"]), 1)
+        self.assertEqual(len(reduced.notices), 1)
+        self.assertIn("complete columns", reduced.notices[0])
+        self.assertEqual(options["Column clusters"], 3)
+        frame.loc[1, "A"] = value
+        restored = analyse(method, frame, options)
+        self.assertEqual(restored.tables["Column Assignments"]["Cluster"].nunique(), 3)
+        self.assertEqual(restored.notices, ())
+
+    def test_count_cuts_can_reach_the_available_size_on_both_axes(self):
+        args = fixture()
+        content = args[1]["content"]
+        content["calc"].update(columnTransform="NONE", rowTransform="NONE")
+        for axis, count in (("rows", 4), ("columns", 3)):
+            content["defineClusters"][axis] = {"method": "NUMBER_OF_CLUSTERS", "clusterCount": count}
+        frame, method, options = self.converted(args)
+        frame.loc[1, ["A", "B"]] = np.nan
+        outcome = analyse(method, frame, options)
+        self.assertEqual(outcome.tables["Row Assignments"]["Cluster"].nunique(), 3)
+        self.assertEqual(outcome.tables["Column Assignments"]["Cluster"].tolist(), [1])
+        self.assertEqual(len(outcome.notices), 2)
+
     def test_combined_import_handles_one_complete_column(self):
         args = fixture()
         content = args[1]["content"]

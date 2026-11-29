@@ -148,6 +148,8 @@ def _decode(record, contexts):
 def capture(result):
     contexts = _context_types()
     snapshot = {"tables": _encode(result.tables, contexts), "contexts": _encode(result.table_contexts, contexts)}
+    if result.notices:
+        snapshot["notices"] = list(result.notices)
     if result.figure is not None:
         buffer = BytesIO()
         result.figure.savefig(buffer, format="pdf")
@@ -165,6 +167,9 @@ def restore(snapshot):
             raise ValueError("Invalid frozen result tables.")
         if not isinstance(sources, dict):
             raise ValueError("Invalid frozen result context.")
+        notices = snapshot.get("notices", [])
+        if not isinstance(notices, list) or not all(isinstance(note, str) for note in notices):
+            raise ValueError("Invalid frozen result notices.")
         figure = None
         if data := snapshot.get("pdf"):
             pdf = b64decode(data, validate=True)
@@ -175,6 +180,6 @@ def restore(snapshot):
             axes.imshow(image)
             axes.set_axis_off()
             figure._trama_frozen_pdf = pdf
-        return Result(tables, figure, table_contexts=sources)
+        return Result(tables, figure, table_contexts=sources, notices=tuple(notices))
     except (KeyError, TypeError, IndexError, OverflowError) as error:
         raise ValueError("Invalid saved frozen analysis.") from error

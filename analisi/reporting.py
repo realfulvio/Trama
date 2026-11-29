@@ -11,6 +11,7 @@ class Result:
     figure: Figure | None = None
     style_warning: str | None = None
     table_contexts: dict[str, object] = field(default_factory=dict, repr=False, compare=False)
+    notices: tuple[str, ...] = ()
 
 
 def _report(values):

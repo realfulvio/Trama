@@ -1,6 +1,7 @@
 """Options, diagnostics and plots for a fitted hierarchical clustering tree."""
 
 from dataclasses import dataclass
+from numbers import Integral
 
 import numpy as np
 import pandas as pd
@@ -28,6 +29,11 @@ from .stats import hierarchical, prepare_hierarchy_input
 
 DIRECTIONS = {"Rows": ("Row",), "Columns": ("Column",), "Rows and columns": ("Row", "Column")}
 CUT_MODES = ("Count", "Cut height", "No cut")
+COUNT_FIELDS = {"Row": "Clusters", "Column": "Column clusters"}
+COUNT_NOTICES = {
+    "Row": "The requested row cluster count exceeds the number of complete rows. Each complete row forms a cluster.",
+    "Column": "The requested column cluster count exceeds the number of complete columns. Each complete column forms a cluster.",
+}
 SCALES = ("None", "Center", "Standardize")
 SCALE_AVAILABLE = "Use available cells for column scaling"
 NUMBERED_ROWS = "Use numbered hierarchy row labels"
@@ -183,8 +189,11 @@ def _cut(options, direction):
     mode = options.get(f"{direction} cut", "Count")
     if mode not in CUT_MODES:
         raise ValueError("Select count, cut height, or no cut for each clustering direction.")
-    field = "Clusters" if direction == "Row" else "Column clusters"
+    field = COUNT_FIELDS[direction]
     count = options.get(field, 2) if mode == "Count" else None
+    if (mode == "Count" and options.get(SCALE_AVAILABLE) is True
+            and (not isinstance(count, Integral) or isinstance(count, bool) or count < 1)):
+        raise FieldError(field, "Enter a positive whole number of clusters.")
     height = options.get(f"{direction} cut height", 1.0) if mode == "Cut height" else None
     return count, height
 
@@ -646,6 +655,8 @@ def _check_clustered_data_cut(options, axes):
 def check_hierarchical_options(frame, options):
     check_leaf_options(frame, options)
     axes = DIRECTIONS.get(options.get("Direction", "Rows"), ())
+    for axis in axes:
+        _cut(options, axis)
     _check_clustered_data_cut(options, axes)
     if options.get(HEIGHT_CUT_RULE, SUBTREE_CUT) not in HIERARCHICAL_OPTIONS[HEIGHT_CUT_RULE]:
         raise FieldError(HEIGHT_CUT_RULE, "Choose a rule for cutting by height.")
@@ -694,6 +705,7 @@ def hierarchical_result(frame, options, *, cancel=None):
     gap_options = {key: options.get(key, default) for key, default in GAP_OPTIONS.items()}
     gap_settings = check_gap_settings(gap_options) if uses_hierarchy_gap("Hierarchical clustering", options) else None
     fits, heights, tables = {}, {}, {}
+    notices = []
     fit_axes = axes
     prepared = None
     if scale_available:
@@ -710,6 +722,9 @@ def hierarchical_result(frame, options, *, cancel=None):
     for axis in fit_axes:
         check_cancel(cancel)
         count, height = _cut(options, axis)
+        if scale_available and count is not None and count > shapes[axis][0]:
+            count = shapes[axis][0]
+            notices.append(COUNT_NOTICES[axis])
         fits[axis] = hierarchical(frame, variables, count, linkage=method,
                                   metric=metric,
                                   column_scale=columns.lower(), row_scale=rows.lower(),
@@ -801,4 +816,4 @@ def hierarchical_result(frame, options, *, cancel=None):
     view = _HierarchyView(trees, names, heights, scaled, points, raw, row_names, column_names, metric, silhouettes,
                           method, gap_options, gaps, gap_points)
     contexts.update({name: view for name in MERGE_TABLES if name in tables})
-    return Result(tables, figure, table_contexts=contexts)
+    return Result(tables, figure, table_contexts=contexts, notices=tuple(notices))

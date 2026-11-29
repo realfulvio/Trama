@@ -247,6 +247,9 @@ Clustering direction|Direzione del clustering
 All variables|Tutte le variabili
 Worksheet row numbers|Numeri di riga del foglio
 Choose data with at least one complete row or column.|Scegli dati con almeno una riga o una colonna completa.
+Enter a positive whole number of clusters.|Inserisci un numero intero positivo di gruppi.
+The requested row cluster count exceeds the number of complete rows. Each complete row forms a cluster.|Il numero di gruppi richiesto supera quello delle righe complete. Ogni riga completa forma un gruppo.
+The requested column cluster count exceeds the number of complete columns. Each complete column forms a cluster.|Il numero di gruppi richiesto supera quello delle colonne complete. Ogni colonna completa forma un gruppo.
 Row distance heat map|Mappa delle distanze fra righe
 Column distance heat map|Mappa delle distanze fra colonne
 Grouped graph|Grafico raggruppato

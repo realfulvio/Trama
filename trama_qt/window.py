@@ -2812,6 +2812,8 @@ class MainWindow(QMainWindow):
             return page
         if result.style_warning:
             page.notice(result.style_warning)
+        for notice in result.notices:
+            page.notice(ui(notice))
         if kind == "result":
             results = ResultTabs()
             self.result_tabs = results.tabs
