@@ -53,6 +53,8 @@ COMPARISON_CONFIDENCE = "Comparison confidence (%)"
 COMPARISON_STRATA = "ANOVA comparison strata"
 DEFAULT_COMPARISON_CONFIDENCE = 95.0
 COMPARISONS_WITHOUT_INTERVALS = ("Holm", "Holm–Šídák")
+NEWMAN_KEULS = "Newman–Keuls"
+RANGE_TESTED = "Range tested"
 MAX_FACTORS, MAX_ORDER = 8, 3
 EFFECT_KINDS = {1: "Main effect", 2: "Two-way interaction", 3: "Three-way interaction"}
 _BUDGET = 4_000_000
@@ -76,12 +78,14 @@ ERRORS = {
     "absent": "{factor} is not in the model terms, so it cannot be used here.",
     "absent_many": "{factor} are not in the model terms, so they cannot be used here.",
     "confidence": "Enter a confidence level strictly between 0 and 100.",
+    "range_scope": "Newman–Keuls requires all pairs and a separate family for each stratum.",
+    "range_structure": "Newman–Keuls requires a family of means with independent difference structure.",
 }
 
 
 # Fields whose errors this module words. The dialog shows the translated sentence after the caption.
 ERROR_FIELDS = (TERM_SELECTION, MODEL_TERMS, FACTORS, COMPARE_FIELD, CELLS_FIELD, WITHIN_FIELD,
-                COMPARISON_CONFIDENCE)
+                COMPARISON_CONFIDENCE, "Correction")
 
 
 def format_error(error):
@@ -227,6 +231,11 @@ def comparison_confidence(options):
     if not 0 < confidence < 1:
         raise FieldError(COMPARISON_CONFIDENCE, ERRORS["confidence"])
     return confidence
+
+
+def check_newman_keuls(within, family, control):
+    if control or (within and family == "pooled"):
+        raise FieldError("Correction", ERRORS["range_scope"])
 
 
 class TermDesign:

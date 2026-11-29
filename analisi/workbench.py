@@ -29,7 +29,7 @@ from . import anova_planned_contrasts as planned_contrasts
 from .anova_covariates import COVARIATES, PANEL as COVARIATE_PANEL, REFERENCES as COVARIATE_REFERENCES
 from .anova_covariates import check_request as check_anova_covariates
 from .anova_terms import (CHOICES as TERM_CHOICES, COMPARISON_CONFIDENCE, DEFAULT_COMPARISON_CONFIDENCE,
-                          MODEL_TERMS, SHEET as MODEL_TERMS_SHEET, TERM_LIST, TERM_SELECTION,
+                          MODEL_TERMS, NEWMAN_KEULS, SHEET as MODEL_TERMS_SHEET, TERM_LIST, TERM_SELECTION,
                           active_factors as anova_active_factors, check_comparison_controls as check_anova_comparisons,
                           comparison_confidence, selection as anova_term_selection, terms_table as anova_terms_table)
 from .additional import EXTRA_METHODS, extra_analysis
@@ -357,7 +357,7 @@ METHODS = {
                          "Compare marginal means by": OPTIONAL, "Cell comparison factors": OPTIONAL_MULTIPLE,
                          "Within factors (simple effects)": OPTIONAL_MULTIPLE, "Control level(s), separated by |": TEXT,
                          "Families": ("Separate", "Pooled"), "Reverse comparisons": False,
-                         "Correction": ("Holm", "Holm–Šídák", "Šídák", "Bonferroni", "Tukey", "Dunnett", "None"),
+                         "Correction": ("Holm", "Holm–Šídák", "Šídák", "Bonferroni", "Tukey", "Dunnett", NEWMAN_KEULS, "None"),
                          COMPARISON_CONFIDENCE: DEFAULT_COMPARISON_CONFIDENCE,
                          ANOVA_EFFECTS: False, ANOVA_ALPHA: 0.05, **ANOVA_DIAG_OPTIONS,
                          # Planned contrasts (0.96): read only when the contrast list is not empty.
@@ -612,7 +612,7 @@ def _anova(frame, o, cancel=None):
     if compare:
         correction = {"Holm": "holm", "Holm–Šídák": "holm-sidak", "Šídák": "sidak",
                       "Bonferroni": "bonferroni", "Tukey": "tukey", "Dunnett": "dunnett",
-                      "None": "none"}[o.get("Correction", "Holm")]
+                      NEWMAN_KEULS: "newman-keuls", "None": "none"}[o.get("Correction", "Holm")]
         if isinstance(compare, list) and len(compare) > 1 and control:
             control = tuple(item.strip() for item in control.split("|"))
         tables["Multiple comparisons"] = anova_comparisons(

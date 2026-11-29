@@ -81,6 +81,32 @@ MAIN = [("A dose",), ("B group",), ("C lot",)]
 FOUR = [*MAIN, ("A dose", "B group")]
 
 
+class NewmanKeulsTests(unittest.TestCase):
+    def test_larger_failed_range_blocks_an_overlapping_shorter_range(self):
+        means = {"A": 0., "B": .03, "C": 2.25, "D": 3.2}
+        noise = (-2.4, -1., 1., 2.4) * 2
+        frame = pd.DataFrame([(group, center + offset) for group, center in means.items() for offset in noise],
+                             columns=["Group", "Response"])
+        result = analyse("Multifactor ANOVA", frame, {
+            "Response": "Response", "Factors": ["Group"], "Interaction order": 1,
+            "Cell comparison factors": ["Group"], "Correction": "Newman–Keuls",
+        })
+        table = result.tables["Multiple comparisons"]
+        df = 28
+        se = np.sqrt(2 * 4 * np.sum(np.square(noise)) / (8 * df))
+        # The A–C range fails. B–C is contained in both A–C and B–D,
+        # so passing B–D does not make the shorter comparison eligible.
+        self.assertGreater(table.at["A − C", "Adjusted p"], .05)
+        self.assertLess(table.at["B − D", "Adjusted p"], .05)
+        self.assertLess(table.at["B − C", "p"], .05)
+        self.assertFalse(table.at["B − C", "Range tested"])
+        self.assertEqual(table.at["B − C", "Adjusted p"], 1.)
+        self.assertTrue(table.at["C − D", "Range tested"])
+        self.assertAlmostEqual(table.at["C − D", "Adjusted p"], 2 * stats.t.sf(.95 / se, df))
+        critical = stats.studentized_range.ppf(.95, 4, df) / np.sqrt(2)
+        self.assertAlmostEqual(table.at["A − D", "CI high"], -3.2 + critical * se)
+
+
 class SelectedTermFit(unittest.TestCase):
     def check_against_oracle(self, frame, terms):
         n, df, error, effects, *_ = oracle(frame, terms)

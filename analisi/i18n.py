@@ -4346,6 +4346,8 @@ _ANOVA_TERMS_EN = {
     "anova.terms.error.absent": "{factor} is not in the model terms, so it cannot be used here.",
     "anova.terms.error.absent_many": "{factor} are not in the model terms, so they cannot be used here.",
     "anova.terms.error.confidence": "Enter a confidence level strictly between 0 and 100.",
+    "anova.terms.error.range_scope": "Newman–Keuls requires all pairs and a separate family for each stratum.",
+    "anova.terms.error.range_structure": "Newman–Keuls requires a family of means with independent difference structure.",
 }
 _ANOVA_TERMS_IT = {
     "anova.terms.field.selection": "Selezione dei termini",
@@ -4383,6 +4385,8 @@ _ANOVA_TERMS_IT = {
     "anova.terms.error.absent": "{factor} non è nei termini del modello, quindi non si può usare qui.",
     "anova.terms.error.absent_many": "{factor} non sono nei termini del modello, quindi non si possono usare qui.",
     "anova.terms.error.confidence": "Inserisci un livello di confidenza strettamente compreso tra 0 e 100.",
+    "anova.terms.error.range_scope": "Per Newman–Keuls servono tutti i confronti a coppie e una famiglia separata per ogni strato.",
+    "anova.terms.error.range_structure": "Per Newman–Keuls le differenze devono avere la struttura di medie indipendenti.",
 }
 _EN.update(_ANOVA_TERMS_EN)
 _IT.update(_ANOVA_TERMS_IT)

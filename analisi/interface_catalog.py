@@ -676,6 +676,9 @@ Integral|Integrale
 Predictors|Predittori
 Categorical predictors|Predittori categorici
 Family|Famiglia
+Range tested|Intervallo testato
+Range test performed|Eseguito
+Range test skipped|Saltato
 Exposure|Esposizione
 Diagnostics|Diagnostica
 Residual plot|Grafico dei residui

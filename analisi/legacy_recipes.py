@@ -5,8 +5,9 @@ import numpy as np
 from pandas.api.types import is_numeric_dtype
 
 from . import anova_diagnostics as diag, result_display, ttest_options
-from .anova_terms import (COMPARISON_CONFIDENCE, COMPARISONS_WITHOUT_INTERVALS, DEFAULT_COMPARISON_CONFIDENCE, MODEL_TERMS, SELECTED,
-                          TERM_SELECTION, active_factors, canonical_terms, full_terms)
+from .anova_terms import (COMPARISON_CONFIDENCE, COMPARISONS_WITHOUT_INTERVALS, DEFAULT_COMPARISON_CONFIDENCE,
+                          MODEL_TERMS, NEWMAN_KEULS, SELECTED, TERM_SELECTION, active_factors, canonical_terms,
+                          check_newman_keuls, full_terms)
 from .replicate_fit import MERGE_REPLICATES, replicate_groups
 from .stats import GEOMETRIC_REPORT, SUMMARY_CONFIDENCE, SUMMARY_FORMAT, SUMMARY_SUM, summary_confidence
 from .survival_input import (CENSOR_CODE, EVENT_CODE, OTHER_STATUS, STATUS_POLICIES, recode_statuses,
@@ -148,6 +149,7 @@ def _anova_post_tests(frame, post, response, factors):
             corrections["DUNNET"] = "Dunnett"
         else:
             corrections["TUKEY"] = "Tukey"
+            corrections["NEWMAN_KEULS"] = NEWMAN_KEULS
         correction = corrections[test["test"]]
     elif comparison["type"] == "NO_CORRECTION":
         correction, test = "None", comparison["noCorrection"]
@@ -176,6 +178,8 @@ def _anova_post_tests(frame, post, response, factors):
         return {**options, "Legacy import notes": "Tukey adjusted p values and intervals are recalculated. "
                                                  "Trama reports signed contrast t statistics."}
     if settings == "allVsAll":
+        if correction == NEWMAN_KEULS:
+            check_newman_keuls(within, "pooled" if pooled else "separate", None)
         return options
     control = selected["controlID"]["var"]
     levels = {_column(frame, ref["var"], wrapped=False): ref["value"] for ref in control["factorList"]}

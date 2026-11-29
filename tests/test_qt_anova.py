@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from analisi.anova_terms import (CELLS_FIELD, COMPARISON_CONFIDENCE, COMPARE_FIELD, FULL, MODEL_TERMS,
-                                  SELECTED, TERM_SELECTION, label)
+                                  SELECTED, TERM_SELECTION, WITHIN_FIELD, label)
 from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I, TYPE_II
 from analisi.i18n import active_language, set_language
 
@@ -152,6 +152,20 @@ class QtAnovaDialogTests(unittest.TestCase):
         self.assertFalse(field.isHidden())
         dialog.accept()
         self.assertEqual(dialog.result[1][COMPARISON_CONFIDENCE], 99.5)
+
+    def test_newman_keuls_rejects_a_pooled_family_of_simple_effects(self):
+        set_language("it")
+        recipe = {**LEGACY, CELLS_FIELD: [A], WITHIN_FIELD: [B], "Correction": "Newman–Keuls", "Families": "Pooled"}
+        dialog = self.dialog(BALANCED, recipe)
+        self.assertEqual(dialog.options()["Correction"], "Newman–Keuls")
+        self.assertFalse(dialog.controls[COMPARISON_CONFIDENCE][1].isHidden())
+        dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertIs(dialog.focusWidget(), dialog.controls["Correction"][1])
+        self.assertIn("famiglia separata", dialog.banner.text())
+        _choose(dialog, "Families", "Separate")
+        dialog.accept()
+        self.assertEqual(dialog.result[1]["Correction"], "Newman–Keuls")
 
     def test_legacy_recipe_stays_implicit(self):
         dialog = self.dialog(BALANCED, deepcopy(LEGACY))

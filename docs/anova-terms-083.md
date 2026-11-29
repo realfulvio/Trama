@@ -49,6 +49,8 @@ Other refusals name `Model terms` as well: an empty list, a term with no factor,
 
 Supported imported multifactor ANOVA recipes keep their requested tests and diagnostic graphs. Each requested plot opens as a separate graph linked to **ANOVA residual diagnostics**. Editing the input recalculates those graphs from the same ANOVA, and project saving preserves the links. The Normal Q–Q graph uses the Trama convention with theoretical quantiles on the horizontal axis.
 
+**Newman–Keuls** compares all pairs of estimated means in each separate stratum. It tests ranges in descending order of their span. When a range is nonsignificant, the table marks the shorter ranges it contains as skipped and records an adjusted p of 1. The reported interval still uses the critical value for that pair's span. [Keuls, Euphytica 1, 112–122](https://user.math.uni-bremen.de/dickhaus/downloads/MultipleTests-SoSe-2010/keuls1952.pdf).
+
 When the ticked terms are the Full hierarchy of the chosen Factors, the numbers equal the Full hierarchy numbers; a unit test compares them to the historical Patsy fit for orders 1 to 3, including factor levels that look like numbers.
 
 ## Result sheets

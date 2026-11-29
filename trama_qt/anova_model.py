@@ -36,9 +36,10 @@ from analisi.anova_diagnostics import validate as validate_diagnostics
 from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I, TYPE_II, TYPE_III, sums_of_squares
 from analisi.anova_covariates import COVARIATES, check_request as check_covariates
 from analisi.anova_terms import (CELLS_FIELD, COMPARE_FIELD, COMPARISON_CONFIDENCE, COMPARISONS_WITHOUT_INTERVALS,
-                                 FULL, MAX_FACTORS, MAX_ORDER, MODEL_TERMS, SELECTED, TERM_SELECTION,
-                                 active_factors, check_comparison_controls, check_options, comparison_confidence,
-                                 full_terms, label, prerequisites)
+                                 CONTROL_FIELD, FULL, MAX_FACTORS, MAX_ORDER, MODEL_TERMS, NEWMAN_KEULS, SELECTED,
+                                 TERM_SELECTION, WITHIN_FIELD, active_factors, check_comparison_controls,
+                                 check_newman_keuls, check_options, comparison_confidence, full_terms, label,
+                                 prerequisites)
 from analisi.field_error import FieldError
 from analisi.i18n import tr, ui
 
@@ -687,6 +688,9 @@ class AnovaFields:
         if terms is not None:
             check_comparison_controls(options, factors, terms)
         check_anova_options(options)
+        if options.get("Correction") == NEWMAN_KEULS and (options.get(CELLS_FIELD) or options.get(COMPARE_FIELD)):
+            check_newman_keuls(options.get(WITHIN_FIELD), options.get("Families", "Separate").lower(),
+                              options.get(CONTROL_FIELD, "").strip())
         comparison_confidence(options)
         model = active_factors(factors, terms) if terms is not None else list(factors)
         check_contrast_input(options, self.dialog.data, model)

@@ -12,7 +12,7 @@ from statsmodels.stats.multitest import multipletests
 
 from . import cluster_consensus as consensus, dunnett_exact, kmeans_archive, kmeans_geometry
 from .analysis_chain import ChainCancelled
-from .anova_terms import COMPARISON_STRATA, CONTROL_FIELD
+from .anova_terms import COMPARISON_STRATA, CONTROL_FIELD, ERRORS as ANOVA_ERRORS, RANGE_TESTED, check_newman_keuls
 from .field_error import FieldError
 from .hartigan_wong import fit_hartigan_wong
 from .kmeans_options import (GAP_GEOMETRIES, GAP_PRINCIPAL_AXES, GAP_REFERENCE, GAP_UNCENTERED_AXES,
@@ -27,7 +27,7 @@ _CLUSTER_METRICS = {
     "calinski-harabasz": "Calinski–Harabasz",
     "davies-bouldin": "Davies–Bouldin",
 }
-_ADJUSTMENTS = {"none", "bonferroni", "sidak", "holm", "holm-sidak", "tukey", "dunnett"}
+_ADJUSTMENTS = {"none", "bonferroni", "sidak", "holm", "holm-sidak", "tukey", "dunnett", "newman-keuls"}
 
 
 @dataclass
@@ -382,23 +382,62 @@ def _bounded_family_p(approximation, raw, count):
     return np.where((approximation >= raw) & (approximation <= upper), approximation, upper)
 
 
-def _tukey_scores(t, p, coordinates, df, confidence):
+def _independent_mean_differences(coordinates):
     groups = len(coordinates)
-    # Tukey–Kramer applies if the joint distribution of these contrasts
-    # matches differences of independent means, possibly with unequal variances.
+    if groups <= 2:
+        return True
+    # The joint distribution of the contrasts must match differences of
+    # independent means, possibly with unequal variances.
     distances = squareform(pdist(coordinates, metric="sqeuclidean"))
     row_sums = distances.sum(axis=1)
     variances = (row_sums - row_sums.sum() / (2 * (groups - 1))) / (groups - 2)
     off_diagonal = ~np.eye(groups, dtype=bool)
     tolerance = distances.max() * 1e-9
     expected = variances[:, None] + variances
-    if (variances.min() < -tolerance or
-            not np.allclose(distances[off_diagonal], expected[off_diagonal],
-                            rtol=1e-9, atol=tolerance)):
+    return variances.min() >= -tolerance and np.allclose(
+        distances[off_diagonal], expected[off_diagonal], rtol=1e-9, atol=tolerance)
+
+
+def _tukey_scores(t, p, coordinates, df, confidence):
+    if not _independent_mean_differences(coordinates):
         raise ValueError("Tukey requires a family of means with independent difference structure.")
+    groups = len(coordinates)
     adjusted = stats.studentized_range.sf(np.sqrt(2) * np.abs(t), groups, df)
     critical = stats.studentized_range.ppf(confidence, groups, df) / np.sqrt(2)
     return _bounded_family_p(adjusted, p, len(p)), critical
+
+
+def _newman_keuls_scores(t, p, means, pairs, df, confidence, critical_values, cancel):
+    """Test descending ranges of ranked means, blocking children of a failed range."""
+    order = np.argsort(means, kind="stable")
+    ranks = np.argsort(order) + 1
+    lower, upper = np.sort(ranks[pairs], axis=1).T
+    spans = upper - lower + 1
+    alpha = 1 - confidence
+    tested = np.zeros(len(p), dtype=bool)
+    adjusted = np.ones(len(p))
+    critical = np.empty(len(p))
+    rejected = np.zeros((len(means) + 2, len(means) + 2), dtype=bool)
+    # Sentinels satisfy the parent check when the range touches a rank boundary.
+    rejected[0, :] = rejected[:, -1] = True
+    for span in range(len(means), 1, -1):
+        if cancel is not None and cancel.is_set():
+            raise ChainCancelled("ANOVA comparisons cancelled.")
+        scope = np.flatnonzero(spans == span)
+        eligible = rejected[lower[scope] - 1, upper[scope]] & rejected[lower[scope], upper[scope] + 1]
+        selected = scope[eligible]
+        if span not in critical_values:
+            critical_values[span] = (stats.t.isf(alpha / 2, df) if span == 2
+                                     else stats.studentized_range.ppf(confidence, span, df) / np.sqrt(2))
+        critical[scope] = critical_values[span]
+        if span == 2:
+            adjusted[selected] = p[selected]
+        elif len(selected):
+            tail = stats.studentized_range.sf(np.sqrt(2) * np.abs(t[selected]), span, df)
+            adjusted[selected] = _bounded_family_p(tail, p[selected], comb(span, 2))
+        tested[selected] = True
+        rejected[lower[selected], upper[selected]] = adjusted[selected] <= alpha
+    return adjusted, critical, tested
 
 
 def _two_contrast_tail(threshold, angle, df):
@@ -512,6 +551,8 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
         raise ValueError("Unknown correction, unknown family scope, or invalid confidence level.")
     if method == "tukey" and (control is not None or (within and family == "pooled")):
         raise ValueError("Tukey requires all pairwise comparisons within each stratum.")
+    if method == "newman-keuls":
+        check_newman_keuls(within, family, control)
     if method == "dunnett" and control is None:
         raise FieldError(CONTROL_FIELD, "Dunnett requires a control level or cell.")
 
@@ -584,14 +625,24 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
     results["p"] = 2 * stats.t.sf(np.abs(results["t"]), df)
     adjusted = np.empty(len(results))
     critical = np.empty(len(results))
+    range_tests = np.empty(len(results), dtype=bool) if method == "newman-keuls" else None
+    critical_values = {}
     families = [slice(None)] if family == "pooled" else [
         slice(i * pair_count, (i + 1) * pair_count) for i in range(strata)]
     normalized = np.vstack(normalized) if normalized else None
     for index, bounds in enumerate(families):
-        adjusted[bounds], critical[bounds] = _adjust(
-            method, results["t"].to_numpy()[bounds], results["p"].to_numpy()[bounds], df,
-            confidence, coordinates[index], normalized[bounds] if normalized is not None else None)
+        t, p = results["t"].to_numpy()[bounds], results["p"].to_numpy()[bounds]
+        if range_tests is not None:
+            if not _independent_mean_differences(coordinates[index]):
+                raise FieldError("Correction", ANOVA_ERRORS["range_structure"])
+            adjusted[bounds], critical[bounds], range_tests[bounds] = _newman_keuls_scores(
+                t, p, means[index] @ beta, pairs, df, confidence, critical_values, cancel)
+        else:
+            adjusted[bounds], critical[bounds] = _adjust(
+                method, t, p, df, confidence, coordinates[index], normalized[bounds] if normalized is not None else None)
     results["Adjusted p"] = adjusted
+    if range_tests is not None:
+        results[RANGE_TESTED] = range_tests
     margin = critical * results["SE"]
     results["CI low"] = results["Difference"] - margin
     results["CI high"] = results["Difference"] + margin

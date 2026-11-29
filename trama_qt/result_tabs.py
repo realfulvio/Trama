@@ -3,6 +3,7 @@
 from PySide6.QtWidgets import QComboBox, QTabWidget, QVBoxLayout, QWidget
 
 from analisi.distribution_graphs import BOX_VIOLIN
+from analisi.anova_terms import RANGE_TESTED
 from analisi.i18n import tr, ui
 from analisi import kmeans_options, kmeans_reports
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
@@ -40,6 +41,8 @@ _DISTRIBUTION_HEADERS = {
 
 def result_labels(method, title):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
+    if method == "Multifactor ANOVA" and title == "Multiple comparisons":
+        return str(title), {RANGE_TESTED: ui(RANGE_TESTED)}
     if method == "Kaplan–Meier survival":
         from analisi.weighted_logrank import SHEETS, sheet_labels
         if title in SHEETS:
@@ -68,7 +71,10 @@ def result_labels(method, title):
 
 
 def result_cells(method, title, frame):
-    """Localize the provenance rows without changing the report keys."""
+    """Localize visible result values without changing the report keys."""
+    if method == "Multifactor ANOVA" and title == "Multiple comparisons" and RANGE_TESTED in frame:
+        states = {True: ui("Range test performed"), False: ui("Range test skipped")}
+        return frame.assign(**{RANGE_TESTED: frame[RANGE_TESTED].map(states)})
     if (method, title) not in ((kmeans_options.SELECTION, "Selection"), (kmeans_options.CLUSTERING, "Fit")):
         return frame
     fixed_rows = ("Result source", kmeans_reports.INITIAL_CENTROIDS_TABLE, kmeans_options.INITIALIZATION)
