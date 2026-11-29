@@ -11,7 +11,6 @@ Observations, when the sheet holds them, are drawn as points in the colour of th
 """
 import numpy as np
 import pandas as pd
-from matplotlib.backends.backend_agg import RendererAgg
 
 from .ancova_conditional import (INDIVIDUAL_INTERVAL, OBSERVATION_ROW, PROFILE_ROW, PROFILE_SHEET,
                                  RUN_ROWS, profile_x_column)
@@ -23,6 +22,7 @@ from .reporting import Result, _plot
 METHOD = "ANCOVA prediction profile graph"
 SOURCE_TABLE = PROFILE_SHEET
 LEGEND_ROWS = 8
+LEGEND_MARGIN_X_PT, LEGEND_MARGIN_Y_PT = 90, 80
 # One line style for each set of held covariate values, so the same group at two held values stays readable.
 # A dotted stretch always means "outside the observed range".
 HELD_STYLES = ("-", "--", "-.", (0, (6, 2, 1, 2, 1, 2)))
@@ -101,7 +101,8 @@ def legend_drawing_size(figure, renderer):
     if legend is None or not legend.get_visible():
         return 0, 0
     bounds = legend.get_window_extent(renderer)
-    return bounds.width + renderer.points_to_pixels(90), bounds.height + renderer.points_to_pixels(80)
+    return (bounds.width + renderer.points_to_pixels(LEGEND_MARGIN_X_PT),
+            bounds.height + renderer.points_to_pixels(LEGEND_MARGIN_Y_PT))
 
 
 def _draw_legend(axes, entries):
@@ -111,25 +112,22 @@ def _draw_legend(axes, entries):
     labels = [label for _, _, label in entries]
     fontsize = 8 if len(entries) <= LEGEND_ROWS else 7
     columns = min(MAX_LEGEND_COLUMNS, -(-len(entries) // LEGEND_ROWS))
-    figure = axes.figure
-    width, height = figure.bbox.size
-    renderer = RendererAgg(1, 1, figure.dpi)
-    settings = {"fontsize": fontsize, "framealpha": 0.85, "loc": "upper left"}
-    legend = axes.legend(handles, labels, ncols=columns, **settings)
+    width_in, height_in = axes.figure.get_size_inches()
+    lines = [label.splitlines() or [""] for label in labels]
+    longest = max(len(line) for label in lines for line in label)
+    # Estimate the size before drawing. On Windows, measuring glyphs while
+    # building the legend on the analysis worker can block.
+    column_width = (longest + 5) * fontsize / 72
+    margin_x, margin_y = LEGEND_MARGIN_X_PT / 72, LEGEND_MARGIN_Y_PT / 72
+    columns = min(columns, max(1, int((width_in - margin_x) / column_width)))
+    legend = axes.legend(handles, labels, ncols=columns, fontsize=fontsize, framealpha=0.85, loc="upper left")
     for text in legend.get_texts():
         text.set_parse_math(False)
-    bound = legend.get_window_extent(renderer)
-    # Combine fewer columns when long labels would otherwise widen the nominal figure.
-    available = width - renderer.points_to_pixels(90)
-    fit_columns = max(1, int(columns * available / bound.width))
-    if fit_columns < columns:
-        legend = axes.legend(handles, labels, ncols=fit_columns, **settings)
-        for text in legend.get_texts():
-            text.set_parse_math(False)
     legend.set_in_layout(False)
-    minimum_width, minimum_height = legend_drawing_size(figure, renderer)
-    figure.set_size_inches(max(width, minimum_width) / figure.dpi, max(height, minimum_height) / figure.dpi,
-                           forward=False)
+    rows = -(-len(entries) // columns)
+    line_height = max(map(len, lines)) * 1.6 * fontsize / 72
+    axes.figure.set_size_inches(max(width_in, columns * column_width + margin_x),
+                                 max(height_in, rows * line_height + margin_y), forward=False)
 
 
 def _held_columns(curve, x_column):

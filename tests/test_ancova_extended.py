@@ -549,7 +549,7 @@ class ProfileTests(unittest.TestCase):
             self.assertGreater(box.height * height, 0.6)
 
     def test_long_labels_of_24_curves_fit_the_default_figure(self):
-        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
 
         frame = case()
         frame["A"] = frame["A"].replace({
@@ -557,7 +557,9 @@ class ProfileTests(unittest.TestCase):
             "A1": "Trattamento seconda somministrazione – 100 mg",
         })
         result = run(frame, **{"Profile grid points": 9, "Profile held values": {"Z": [-1, -.6, -.2, .2, .6, 1]}})
-        figure = ancova_profile_plot.profile_graph(result.tables["Prediction profile"], {}).figure
+        with mock.patch.object(RendererAgg, "get_text_width_height_descent",
+                               side_effect=AssertionError("legend measured in the analysis worker")):
+            figure = ancova_profile_plot.profile_graph(result.tables["Prediction profile"], {}).figure
         canvas = FigureCanvasAgg(figure)
         canvas.draw()
         legend = figure.axes[0].get_legend()
