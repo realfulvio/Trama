@@ -29,6 +29,7 @@ from .stats import hierarchical
 DIRECTIONS = {"Rows": ("Row",), "Columns": ("Column",), "Rows and columns": ("Row", "Column")}
 CUT_MODES = ("Count", "Cut height", "No cut")
 SCALES = ("None", "Center", "Standardize")
+SCALE_AVAILABLE = "Use available cells for column scaling"
 SILHOUETTE_DATA = "Silhouette data"
 SILHOUETTE_PLOT = "Silhouette plot"
 CLUSTERED_DATA_PLOT = "Clustered data plot"
@@ -669,6 +670,9 @@ def hierarchical_result(frame, options, *, cancel=None):
     variables = options["Variables"]
     metric = options.get("Distance", "euclidean")
     method = options.get("Linkage", "average")
+    columns, rows = options.get("Scale columns", "None"), options.get("Scale rows", "None")
+    scale_available = (options.get(SCALE_AVAILABLE) is True and direction == "Rows"
+                       and columns == "Standardize" and rows == "None")
     gap_options = {key: options.get(key, default) for key, default in GAP_OPTIONS.items()}
     gap_settings = check_gap_settings(gap_options) if uses_hierarchy_gap("Hierarchical clustering", options) else None
     fits, heights, tables = {}, {}, {}
@@ -677,8 +681,8 @@ def hierarchical_result(frame, options, *, cancel=None):
         count, height = _cut(options, axis)
         fits[axis] = hierarchical(frame, variables, count, linkage=method,
                                   metric=metric,
-                                  column_scale=options.get("Scale columns", "None").lower(),
-                                  row_scale=options.get("Scale rows", "None").lower(),
+                                  column_scale=columns.lower(), row_scale=rows.lower(),
+                                  scale_available=scale_available,
                                   axis=axis.lower() + "s", cut_height=height,
                                   height_cut_rule=options.get(HEIGHT_CUT_RULE, SUBTREE_CUT), cancel=cancel)
         heights[axis] = height
@@ -688,13 +692,14 @@ def hierarchical_result(frame, options, *, cancel=None):
     raw = scale.data if "Row" in fits else scale.data.T
     gap_points = {}
     if gap_options[GAP_REFERENCE] == COMPONENT_REFERENCE:
-        columns, rows = options.get("Scale columns", "None"), options.get("Scale rows", "None")
         values = raw.to_numpy(dtype=float)
         scaled = scale.scaled.to_numpy()
         for key in axes:
-            use_available = key == "Row" and columns == "Center" and rows == "None" and len(raw) < len(frame)
-            projection_data = frame.loc[:, variables].to_numpy(dtype=float, na_value=np.nan) if use_available else values
-            gap_points[key] = component_reference_points(projection_data, scaled, columns, rows, key)
+            use_available = scale_available or (key == "Row" and columns == "Center" and rows == "None")
+            projection_data = (frame.loc[:, variables].to_numpy(dtype=float, na_value=np.nan)
+                               if use_available and len(raw) < len(frame) else values)
+            gap_points[key] = component_reference_points(projection_data, scaled, columns, rows, key,
+                                                         scale_available=scale_available)
     row_names = _row_names(frame, scale, variables, options.get("Observation labels"))
     column_names = list(map(str, scale.scaled.columns))
     names = {axis: row_names if axis == "Row" else column_names for axis in fits}
@@ -705,7 +710,7 @@ def hierarchical_result(frame, options, *, cancel=None):
     layouts, leaf_tables = _leaf_orders(fits, names, cancel) if ordering == OPTIMAL else ({}, {})
     check_cancel(cancel)
     if options.get("Scaled data", False):
-        tables["Scaled data"] = scale.scaled
+        tables["Scaled data"] = scale.scaled if scale.scaled_report is None else scale.scaled_report
     for axis, fit in fits.items():
         prefix = f"{axis} " if len(axes) > 1 else ""
         if fit.labels is not None:

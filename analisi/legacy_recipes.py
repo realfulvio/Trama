@@ -35,7 +35,7 @@ def _roles(frame, references, minimum=1, maximum=None):
 def _hierarchical(frame, content, _results):
     from .hierarchical_gap import COMPONENT_REFERENCE, GAP_DATA, GAP_PLOT, GAP_REFERENCE, GAP_SEED
     from .hierarchical_linkage import HEIGHT_CUT_RULE, MERGE_SEQUENCE_CUT
-    from .hierarchical_workbench import SILHOUETTE_DATA, SILHOUETTE_PLOT, check_hierarchical_options
+    from .hierarchical_workbench import SCALE_AVAILABLE, SILHOUETTE_DATA, SILHOUETTE_PLOT, check_hierarchical_options
 
     data, calc, clusters = (content[key] for key in ("data", "calc", "defineClusters"))
     direction, axes = {"ROWS": ("Rows", ("rows",)), "COLUMNS": ("Columns", ("columns",)),
@@ -55,6 +55,7 @@ def _hierarchical(frame, content, _results):
         "Observation labels": _column(frame, label["variable"]) if label["type"] == "VARIABLE" else None,
         "Standardize": calc["columnTransform"] == "STANDARDIZE",
         "Scale columns": scales[calc["columnTransform"]], "Scale rows": scales[calc["rowTransform"]],
+        SCALE_AVAILABLE: True,
         "Linkage": linkages[calc["linkage"]],
         "Distance": metrics[calc["distance"]["type"]],
         **result_display.imported_output(content.get("output"), probabilities=False),

@@ -136,16 +136,16 @@ def _scale_in_order(points, mode, axis):
     return centered
 
 
-def component_reference_points(raw, scaled, columns, rows, axis):
+def component_reference_points(raw, scaled, columns, rows, axis, *, scale_available=False):
     """Prepare the axes for the component reference distribution."""
     complete = np.isfinite(raw).all(axis=1)
     # For a row fit with column centering alone, using every available value
     # to set the origin preserves the pairwise distances of the complete rows.
-    shift_only = axis == "Row" and columns == "Center" and rows == "None"
-    points = raw if shift_only else raw[complete]
+    use_available = scale_available or (axis == "Row" and columns == "Center" and rows == "None")
+    points = raw if use_available else raw[complete]
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         points = _scale_in_order(points, columns, 0)
-        if shift_only:
+        if use_available:
             points = points[complete]
         points = _scale_in_order(points, rows, 1)
     if not np.isfinite(points).all():

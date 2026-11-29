@@ -23,6 +23,10 @@ from .fit_weights import (INFERENCE_WEIGHTS, INVERSE_VARIANCE, NONLINEAR_WEIGHTI
 
 def complete(frame, numbers, labels=()):
     """Select numeric and grouping columns, retaining only complete cases."""
+    return _validated_columns(frame, numbers, labels).dropna()
+
+
+def _validated_columns(frame, numbers, labels=()):
     names = [*numbers, *labels]
     if not names or len(names) != len(set(names)):
         raise ValueError("Select distinct columns for the analysis.")
@@ -36,7 +40,7 @@ def complete(frame, numbers, labels=()):
         if invalid.any():
             raise ValueError(f'Column "{name}" contains non-numeric or infinite data.')
         data[name] = values
-    return data.dropna()
+    return data
 
 
 SUMMARY_FORMAT = "Summary format"
@@ -975,6 +979,7 @@ class Clusters:
     initial_centers: pd.DataFrame | None = None
     iterations: int | None = None
     converged: bool | None = None
+    scaled_report: pd.DataFrame | None = None
 
 
 def _cluster_data(frame, columns, count, scale="none"):
@@ -1306,37 +1311,45 @@ def _macqueen_kmeans(frame, columns, count, scale, seed, max_iterations, initial
                     iterations=iteration, converged=converged)
 
 
-def _scale_cluster_axis(values, mode, axis):
+def _scale_cluster_axis(values, mode, axis, *, keep_missing=False):
     if mode == "none":
         return values
     if mode not in {"center", "standardize"}:
         raise ValueError("Select none, center, or standardize for clustering scales.")
     dimension = "column" if axis == 0 else "row"
-    first = values.take([0], axis=axis)
-    constant = np.all(values == first, axis=axis, keepdims=True)
+    if keep_missing:
+        first = np.nanmin(values, axis=axis, keepdims=True)
+        constant = first == np.nanmax(values, axis=axis, keepdims=True)
+        mean, deviation = np.nanmean, np.nanstd
+    else:
+        first = values.take([0], axis=axis)
+        constant = np.all(values == first, axis=axis, keepdims=True)
+        mean, deviation = np.mean, np.std
     if mode == "standardize" and constant.any():
         raise ValueError(f"Cannot standardize a constant {dimension}.")
     with np.errstate(over="ignore", invalid="ignore"):
         # Subtract the original value on constant slices to center them exactly.
-        mean = np.where(constant, first, values.mean(axis=axis, keepdims=True))
-        centered = values - mean
+        center = np.where(constant, first, mean(values, axis=axis, keepdims=True))
+        centered = values - center
         if mode == "standardize":
-            sd = values.std(axis=axis, ddof=1, keepdims=True)
+            sd = deviation(values, axis=axis, ddof=1, keepdims=True)
             if not np.isfinite(sd).all() or np.any(sd == 0):
                 raise ValueError(f"Cannot calculate a finite, positive {dimension} standard deviation.")
             centered = centered / sd
-    if not np.isfinite(centered).all():
+    present = centered[~np.isnan(values)] if keep_missing else centered
+    if not np.isfinite(present).all():
         raise ValueError(f"{dimension.capitalize()} scaling produced non-finite values.")
     return centered
 
 
 def hierarchical(frame, columns, count, standardize=False, linkage="average", metric="euclidean",
                  *, column_scale=None, row_scale="none", axis="rows", cut_height=None,
-                 height_cut_rule=SUBTREE_CUT, cancel=None):
+                 height_cut_rule=SUBTREE_CUT, scale_available=False, cancel=None):
     """Cluster a complete numeric block after scaling columns, then rows.
 
     Scaled data retain the original orientation. Raw data and distances use
     the clustering axis as observations. The default height cut excludes equal merges.
+    With scale_available, incomplete rows can contribute to column scaling.
     """
     if axis not in {"rows", "columns"}:
         raise ValueError("Select rows or columns for hierarchical clustering.")
@@ -1354,7 +1367,9 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
         if not np.isfinite(cut_height) or cut_height < 0:
             raise ValueError("Cut height must be finite and non-negative.")
 
-    data = complete(frame, columns)
+    selected = _validated_columns(frame, columns)
+    keep = selected.notna().all(axis=1).to_numpy()
+    data = selected.loc[keep]
     observations = data if axis == "rows" else data.T
     size = len(observations)
     if data.empty or size < 2:
@@ -1367,7 +1382,15 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
 
     if column_scale is None:
         column_scale = "standardize" if standardize else "none"
-    values = _scale_cluster_axis(data.to_numpy(dtype=float), column_scale, axis=0)
+    scaled_report = None
+    if scale_available and column_scale != "none" and not keep.all():
+        columns_scaled = _scale_cluster_axis(selected.to_numpy(dtype=float), column_scale, axis=0,
+                                             keep_missing=True)
+        values = columns_scaled[keep]
+        if row_scale == "none":
+            scaled_report = pd.DataFrame(columns_scaled, index=selected.index, columns=selected.columns)
+    else:
+        values = _scale_cluster_axis(data.to_numpy(dtype=float), column_scale, axis=0)
     values = _scale_cluster_axis(values, row_scale, axis=1)
     scaled = pd.DataFrame(values, index=data.index, columns=data.columns)
     vectors = values if axis == "rows" else values.T
@@ -1405,7 +1428,8 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
             count_tree[:, 2] = np.arange(len(tree))
         groups = cluster.hierarchy.cut_tree(count_tree, n_clusters=[count]).ravel() + 1
         labels = pd.Series(groups, index=observations.index, name="Cluster")
-    return Clusters(observations, labels, tree=tree, scaled=scaled, distances=distances)
+    return Clusters(observations, labels, tree=tree, scaled=scaled, distances=distances,
+                    scaled_report=scaled_report)
 
 
 def ellipse(points, level=.95, kind="mean"):

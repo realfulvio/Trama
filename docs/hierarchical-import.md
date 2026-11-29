@@ -2,7 +2,7 @@
 
 Supported hierarchical analyses in imported ZIP projects can reopen as native **Hierarchical clustering** analyses. They remain connected to their imported source worksheet.
 
-The converter restores row, column or combined clustering, supported column and row transforms, and observation labels using the saved column identifiers. A saved tree can use a cluster count, a cut height or no cut. Supported transforms are None, Center and Standardize. Standardization uses the sample standard deviation and transforms columns before rows.
+The converter restores row, column or combined clustering, supported column and row transforms, and observation labels using the saved column identifiers. A saved tree can use a cluster count, a cut height or no cut. Supported transforms are None, Center and Standardize. Standardization uses the sample standard deviation and transforms columns before rows. For imported analyses that cluster rows with column standardization alone, each column uses all its available values. Only complete rows enter the clustering. The optional Scaled data report also shows the available values of incomplete rows.
 
 Editable imports support Euclidean, Manhattan, cosine and Pearson correlation distances with complete, single, group-average (UPGMA) and simple-average (WPGMA) linkage. Group average weights the children by their numbers of observations. Simple average gives the two children equal weight.
 

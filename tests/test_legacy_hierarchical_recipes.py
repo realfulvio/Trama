@@ -694,6 +694,31 @@ class HierarchicalRecipeTests(unittest.TestCase):
         self.assertIn("Cophenetic correlation", result.tables)
         self.assertFalse(result.tables["Cophenetic distances"].isna().any().any())
 
+    def test_row_standardization_uses_available_cells_before_selecting_complete_observations(self):
+        args = fixture()
+        content = args[1]["content"]
+        content["data"]["inputType"] = "ROWS"
+        content["calc"].update(columnTransform="STANDARDIZE", rowTransform="NONE")
+        content["defineClusters"]["columns"] = {"method": "NONE"}
+        content["report"]["outputFullMatrix"] = True
+        frame, method, options = self.converted(args)
+        frame.loc[1, ["A", "B"]] = [np.nan, 30.]
+        result = analyse(method, frame, options)
+        selected = frame[options["Variables"]]
+        expected = (selected - selected.mean()) / selected.std()
+        pd.testing.assert_frame_equal(result.tables["Scaled data"], expected)
+        self.assertEqual(result.tables["Distance matrix"].index.tolist(), ["a", "c", "d"])
+        self.assertAlmostEqual(result.tables["Distance matrix"].loc["a", "c"],
+                               np.linalg.norm(expected.loc[0] - expected.loc[2]))
+        self.assertEqual(len(result.tables["Merges"]), 2)
+
+        from analisi.hierarchical_workbench import SCALE_AVAILABLE
+        native_options = {key: value for key, value in options.items() if key != SCALE_AVAILABLE}
+        native = analyse(method, frame, native_options)
+        self.assertEqual(native.tables["Scaled data"].index.tolist(), [0, 2, 3])
+        self.assertNotAlmostEqual(native.tables["Distance matrix"].loc["a", "c"],
+                                  result.tables["Distance matrix"].loc["a", "c"])
+
     def test_saved_elbow_only_restores_the_plot(self):
         args = fixture()
         args[1]["content"]["graph"]["plots"] = ["ELBOW_PLOT"]
