@@ -938,6 +938,29 @@ def _saved_anova_grouped_members(archive, path, record, factor):
     return graph_id, dict.fromkeys(datasets)
 
 
+def _saved_anova_bar_interval(archive, graph, uid):
+    """Read the interval flag for the verified vertical interleaved mean-bar profile."""
+    from struct import error as StructError, unpack_from
+    from .legacy_zip_xy import _MAX_GRAPH_BYTES, _graph_records
+
+    intervals = {132: "None", 133: "SD", 134: "SEM", 135: "Confidence interval"}
+    try:
+        member = archive.getinfo(f"graphs/{uid}/data.bin")
+        if not 0 < member.file_size <= _MAX_GRAPH_BYTES:
+            return None
+        records = _graph_records(archive.read(member), graph["fenID"])
+        header, = [data for tag, parents, data in records if tag == 0x9E and not parents]
+        if len(header) != 142 or unpack_from("<H", header)[0] != 18 or header[13] != 8:
+            return None
+        # Orientation and the drawing modes of the repeated series records must agree.
+        modes = [unpack_from("<H", header, offset)[0] for offset in (20, 22, 50, 74, 124)]
+        if modes == [1, 1, 1, 1, 1]:
+            return intervals.get(header[12])
+    except (KeyError, TypeError, ValueError, StructError, OverflowError):
+        return None
+    return None
+
+
 def _link_extracted_grouped_plot(producer, slot, frame, members, label):
     groups = [frame.attrs["legacy_columns"].get(uid, []) for uid in members]
     columns = [name for group in groups for name in group]
@@ -1362,6 +1385,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     series = [members[uid] for uid in datasets]
                     if all(name is not None for name in series):
                         chart[anova_grouped_plot.SERIES] = series
+                    if interval := _saved_anova_bar_interval(archive, graph, uid):
+                        chart[anova_grouped_plot.BAR_INTERVAL] = interval
                     if _append_linked_recipe(parent, slot, anova_grouped_plot.TABLE, anova_grouped_plot.METHOD, chart):
                         options[anova_grouped_plot.PRIMARY] = primary
                         continue

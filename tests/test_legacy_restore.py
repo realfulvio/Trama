@@ -44,6 +44,25 @@ class LegacyRestoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "selected series"):
             analyse(METHOD, table, {SERIES: ["Unknown"]})
 
+    def test_grouped_anova_mean_bars_use_the_saved_interval(self):
+        from matplotlib.container import BarContainer
+        from scipy.stats import t
+        from analisi.anova_grouped_plot import BAR_INTERVAL, METHOD, SERIES, observations
+
+        model = pd.DataFrame({"response": [2., 4., 6., 8., 10., 12.],
+                              "factor0": ["Day"] * 3 + ["Night"] * 3,
+                              "factor1": ["A"] * 6})
+        table = observations(model, ["Batch", "Group"], "Group")
+        for name, radius in (("SD", 2.), ("SEM", 2. / np.sqrt(3.)),
+                             ("Confidence interval", 2. / np.sqrt(3.) * t.ppf(.975, 2))):
+            with self.subTest(interval=name):
+                result = analyse(METHOD, table, {SERIES: ["A"], BAR_INTERVAL: name})
+                report = result.tables["Graph data"]
+                np.testing.assert_allclose(report["Mean"], [4., 10.])
+                np.testing.assert_allclose(report["Lower"], np.array([4., 10.]) - radius)
+                np.testing.assert_allclose(report["Upper"], np.array([4., 10.]) + radius)
+                self.assertTrue(any(isinstance(item, BarContainer) for item in result.figure.axes[0].containers))
+
     def test_anova_comparison_plot_uses_absolute_interval_endpoints(self):
         from analisi.anova_comparison_plot import METHOD
 

@@ -3,13 +3,14 @@
 import pandas as pd
 
 from . import extract_rearrange as rearrange
-from .category_graphs import SYMBOLS, category_graph
+from .category_graphs import BARS, INTERLEAVED, SYMBOLS, category_graph
 
 METHOD = "ANOVA grouped observations"
 TABLE = "Grouped observations"
 PRIMARY = "Grouped plot factor"
 RESPONSE_LABEL = "Response label"
 SERIES = "ANOVA grouped plot series"
+BAR_INTERVAL = "ANOVA grouped bar interval"
 
 
 def observations(data, factors, primary):
@@ -48,9 +49,11 @@ def graph(frame, options):
         frame = frame.copy(deep=False)
         frame.attrs["worksheet_roles"] = {**roles, "y": groups}
     y = [name for columns in groups for name in columns]
-    result = category_graph(frame, {
-        "Variables": y, "Row titles": "Row title", "Graph style": SYMBOLS, "Overlay observations": True,
-    }, grouped=True)
+    style = {"Graph style": SYMBOLS, "Overlay observations": True}
+    if interval := options.get(BAR_INTERVAL):
+        style = {"Graph style": BARS, "Center": "Mean", "Interval": interval,
+                 "Placement of groups": INTERLEAVED}
+    result = category_graph(frame, {"Variables": y, "Row titles": "Row title", **style}, grouped=True)
     if response := options.get(RESPONSE_LABEL):
         result.figure.axes[0].set_ylabel(str(response), parse_math=False)
     return result

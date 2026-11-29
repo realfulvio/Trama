@@ -55,7 +55,7 @@ Supported imported multifactor ANOVA recipes keep their requested tests and diag
 
 **Linked diagnostic graphs.** On the Options page in Classica Qt, enable residual diagnostics and select the graphs to add in **Add linked diagnostic graphs**. Residuals vs fitted, Homoscedasticity and Normal Q–Q can be created together from one fit. The graphs appear as separate entries in the Navigator and follow changes to the model and data. The diagnostic graph field still controls the graph on the analysis itself. Repeating a request keeps any linked graphs that already exist for the analysis.
 
-**Grouped observations.** Import restores compatible grouped graphs as views of the raw observations used by the ANOVA. If the saved graph shows a subset of the groups, the linked view preserves the selection and order.
+**Grouped observations.** Import restores compatible grouped graphs as views of the raw observations used by the ANOVA. If the saved graph shows a subset of the groups, the linked view preserves the selection and order. Supported interleaved mean bars retain their interval setting, including sample SD, SEM and the 95% confidence interval.
 
 
 
