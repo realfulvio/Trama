@@ -53,6 +53,9 @@ Supported imported multifactor ANOVA recipes keep their requested tests and diag
 
 **False discovery rate.** In Classica Qt, choose Benjamini–Hochberg, Benjamini–Yekutieli or two-stage Benjamini–Krieger–Yekutieli from **Correction**, then set the desired FDR as a percentage. For simple effects, **Separate** runs one correction per stratum and **Pooled** adjusts the combined family. The result reports the original p, adjusted p and discovery decision. This choice does not produce confidence intervals. The two-stage adjusted p values depend on the requested level. An imported Q of 0.05 becomes 5% in the editable recipe. The saved result sheet is also available and may show different discovery decisions. [Benjamini, Krieger and Yekutieli, Biometrika 93, 491–507](https://doi.org/10.1093/biomet/93.3.491).
 
+**Linked diagnostic graphs.** On the Diagnostics page in Classica Qt, enable residual diagnostics and select the graphs to add in **Add linked diagnostic graphs**. Residuals vs fitted, Homoscedasticity and Normal Q–Q can be created together from one fit. The graphs appear as separate entries in the Navigator and follow changes to the model and data. The diagnostic graph field still controls the graph on the analysis itself. Repeating a request keeps any linked graphs that already exist for the analysis.
+
+
 
 When the ticked terms are the Full hierarchy of the chosen Factors, the numbers equal the Full hierarchy numbers; a unit test compares them to the historical Patsy fit for orders 1 to 3, including factor levels that look like numbers.
 

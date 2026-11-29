@@ -33,6 +33,7 @@ ASSUMPTIONS = "ANOVA assumption tests"
 TEST_SET = "ANOVA assumption tests included"
 ALPHA = "ANOVA diagnostic alpha"
 GRAPH = "ANOVA diagnostic graph"
+LINKED_PLOTS = "Add linked ANOVA diagnostic graphs"
 QQ_LINE = "ANOVA Q–Q reference line"
 GRAPH_NONE = "None"
 GRAPH_RESIDUALS = "Residuals vs fitted"
@@ -61,6 +62,7 @@ LABEL_KEYS = {
     TEST_SET: "anova.diag.field.test_set",
     ALPHA: "anova.diag.field.alpha",
     GRAPH: "anova.diag.field.graph",
+    LINKED_PLOTS: "anova.diag.field.linked_plots",
     QQ_LINE: "anova.diag.field.qq_line",
 }
 GRAPH_CHOICE_KEYS = {
@@ -114,6 +116,18 @@ def graph_choice(options):
     return choice
 
 
+def requested_linked_plots(options):
+    """Validate the graph requests that Classica Qt consumes after calculating the ANOVA."""
+    requested = options.get(LINKED_PLOTS, ())
+    available = GRAPHS[1:]
+    if (not isinstance(requested, (tuple, list))
+            or any(not isinstance(graph, str) or graph not in available for graph in requested)
+            or len(set(requested)) != len(requested)):
+        raise FieldError(LINKED_PLOTS, "Choose distinct diagnostic graphs.")
+    inline = options.get(GRAPH, GRAPH_NONE)
+    return tuple(graph for graph in available if graph in requested and graph != inline)
+
+
 def _alpha(options):
     value = options.get(ALPHA, 0.05)
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)):
@@ -132,8 +146,10 @@ def validate(options):
     diagnostics = _flag(options, DIAGNOSTICS)
     assumptions = _flag(options, ASSUMPTIONS)
     graph = graph_choice(options)
-    if graph != GRAPH_NONE and not diagnostics:
-        raise FieldError(GRAPH, "Turn on ANOVA residual diagnostics before choosing a diagnostic graph.")
+    linked = requested_linked_plots(options)
+    if (graph != GRAPH_NONE or linked) and not diagnostics:
+        field = LINKED_PLOTS if linked else GRAPH
+        raise FieldError(field, "Turn on ANOVA residual diagnostics before choosing a diagnostic graph.")
     alpha = _alpha(options) if assumptions else None
     if assumptions and options.get(TEST_SET, ALL_TESTS) not in TEST_SETS:
         raise FieldError(TEST_SET, "Choose which assumption tests to include.")
@@ -147,10 +163,11 @@ def active(options):
     return diagnostics or assumptions or graph != GRAPH_NONE
 
 
-def ensure_graph_budget(n, graph):
+def ensure_graph_budget(n, graph, linked=()):
     """Refuse a diagnostic graph before any large array for that graph is allocated."""
-    if graph != GRAPH_NONE and n > MAX_POINTS:
-        raise FieldError(GRAPH, f"A diagnostic graph accepts at most {MAX_POINTS:,} points.")
+    if (graph != GRAPH_NONE or linked) and n > MAX_POINTS:
+        field = LINKED_PLOTS if linked and graph == GRAPH_NONE else GRAPH
+        raise FieldError(field, f"A diagnostic graph accepts at most {MAX_POINTS:,} points.")
 
 
 def translate_anova_error(error):
@@ -166,7 +183,7 @@ def format_anova_error(error):
     ``anova_terms.format_error``.
     """
     field = getattr(error, "field", None)
-    if field not in LABEL_KEYS or field not in (DIAGNOSTICS, ASSUMPTIONS, ALPHA, GRAPH, QQ_LINE):
+    if field not in LABEL_KEYS or field not in (DIAGNOSTICS, ASSUMPTIONS, ALPHA, GRAPH, LINKED_PLOTS, QQ_LINE):
         # Model terms and the comparison controls (0.83) and the sums of squares word their own errors.
         from .anova_covariates import format_error as format_covariate_error
         from .anova_marginal_means import format_error as format_marginal_error
@@ -390,7 +407,7 @@ def build(options, index, observed, design, beta, sse, df):
     """Sheets and the optional figure for a fit the ANOVA has already accepted."""
     diagnostics, assumptions, alpha, graph, line = validate(options)
     observed = np.asarray(observed, dtype=float)
-    ensure_graph_budget(len(observed), graph)
+    ensure_graph_budget(len(observed), graph, requested_linked_plots(options))
     design = np.asarray(design, dtype=float)
     beta = np.asarray(beta, dtype=float).reshape(-1)
     fitted = design @ beta

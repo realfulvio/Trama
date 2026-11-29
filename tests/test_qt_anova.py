@@ -22,6 +22,7 @@ except ImportError:  # PySide6 missing, or libEGL/libGL missing on a headless ma
 import numpy as np
 import pandas as pd
 
+from analisi import anova_diagnostics as diag
 from analisi.anova_terms import (CELLS_FIELD, COMPARISON_CONFIDENCE, COMPARE_FIELD, FULL, MODEL_TERMS,
                                   SELECTED, TERM_SELECTION, WITHIN_FIELD, label)
 from analisi.fdr_control import BKY, LEVEL
@@ -431,6 +432,56 @@ class QtAnovaWindowTests(unittest.TestCase):
         self.assertEqual(list(run.result.tables["Model terms"].index), [label((A,)), label((B,))])
         self.assertEqual(run.options[MODEL_TERMS], [[A], [B]])
         self.assertEqual(run.options["Interaction order"], 2)  # kept from the recipe for Full hierarchy
+
+    def test_creates_linked_residual_graphs_without_refitting_or_duplicate_recipes(self):
+        from analisi import workbench
+        self.open_frame(BALANCED, "balanced")
+
+        def configure(dialog):
+            _tick(dialog, [A, B])
+            dialog.controls["Interaction order"][1].setText("2")
+            dialog.controls[diag.DIAGNOSTICS][1].setChecked(True)
+            for box in dialog.anova.linked_plots.values():
+                self.assertTrue(box.isEnabled())
+                box.setChecked(True)
+            dialog.accept()
+            return True
+
+        fit = workbench.engine._factorial_anova_components
+        with mock.patch.object(workbench.engine, "_factorial_anova_components", wraps=fit) as traced:
+            with self.drive(configure):
+                self.window.analyze(method=METHOD)
+            self.wait()
+            self.assertEqual(traced.call_count, 1)
+        project = self.window.project
+        parent, *children = project.runs
+        self.assertEqual([run.options[diag.GRAPH] for run in children], list(diag.GRAPHS[1:]))
+        self.assertNotIn(diag.LINKED_PLOTS, parent.options)
+        self.assertTrue(all(run.source.analysis_id == parent.uid and run.source.table == diag.SHEET for run in children))
+        self.assertTrue(all(run.calculation_error is None and run.result.figure is not None for run in children))
+        self.assertEqual(len({run.name for run in children}), 3)
+        old_ids = [run.uid for run in children]
+
+        with self.drive(configure):
+            self.window.change_parameters()
+        self.wait()
+        self.assertEqual([run.uid for run in project.runs[1:]], old_ids)
+        path = self.folder / "linked-diagnostics.alab"
+        project.save(path)
+        self.window.open_path(path)
+        self.wait()
+        reopened = self.window.project
+        self.assertEqual([run.uid for run in reopened.runs[1:]], old_ids)
+        child = reopened.runs[1]
+        self.window.open_sheet(("graph", 1))
+        self.wait()
+        self.assertIsNotNone(child.result.figure)
+        before = float(child.result.figure.axes[0].collections[0].get_offsets()[0, 1])
+        to_refresh = reopened.paste("balanced", 0, 0, [["10.6"]])
+        self.window.refresh_runs(to_refresh)
+        self.wait()
+        residuals = child.result.figure.axes[0].collections[0].get_offsets()
+        self.assertNotAlmostEqual(float(residuals[0, 1]), before)
 
     def test_unbalanced_type_one_order(self):
         self.open_frame(UNBALANCED, "unbalanced")

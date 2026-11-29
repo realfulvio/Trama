@@ -594,11 +594,11 @@ def _anova(frame, o, cancel=None):
     if marginal is not None:
         marginal_means.check_data(marginal, frame, y, model_factors)
     graph = anova_graph_choice(o)
-    if graph != "None":
-        count = _anova_row_count(frame, y, anova_active_factors(factors, terms) if terms is not None else factors,
-                                 covariate_names or ())
+    linked = anova_diagnostics.requested_linked_plots(o)
+    if graph != "None" or linked:
+        count = _anova_row_count(frame, y, model_factors, covariate_names or ())
         if count is not None:
-            ensure_anova_graph_budget(count, graph)
+            ensure_anova_graph_budget(count, graph, linked)
     table, fit, data, design, beta, error, df = engine._factorial_anova_components(
         frame, y, factors, order, terms=terms, sums_of_squares=kind, covariates=covariate_names,
         references=covariate_references, cancel=cancel)

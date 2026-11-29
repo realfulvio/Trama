@@ -27,6 +27,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
+from analisi import anova_diagnostics as diagnostic
 from analisi import anova_marginal_means as marginal
 from analisi import anova_planned_contrasts as planned
 from analisi import fdr_control
@@ -504,6 +505,7 @@ class AnovaFields:
         self.assumptions = controls[ASSUMPTIONS][1]
         self.assumptions.toggled.connect(self.sync_assumption_tests)
         self.sync_assumption_tests(self.assumptions.isChecked())
+        self.attach_linked_plots()
         self.order = FactorOrder(self.saved.get(FACTORS))
         _caption, widget, form = dialog.rows[SUMS_OF_SQUARES]
         row, _role = form.getWidgetPosition(widget)
@@ -565,6 +567,35 @@ class AnovaFields:
             self.order.moved.connect(self.sync_covariates)
             self.editor.changed.connect(self.sync_covariates)
             self.sync_covariates()
+
+    def attach_linked_plots(self):
+        self.diagnostics = self.dialog.controls[diagnostic.DIAGNOSTICS][1]
+        self.inline_graph = self.dialog.controls[diagnostic.GRAPH][1]
+        group = QWidget()
+        layout = QVBoxLayout(group)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.linked_plots = {}
+        initial = diagnostic.requested_linked_plots(self.saved)
+        for graph in diagnostic.GRAPHS[1:]:
+            box = QCheckBox(tr(diagnostic.GRAPH_CHOICE_KEYS[graph]))
+            box.setChecked(graph in initial)
+            self.linked_plots[graph] = box
+            layout.addWidget(box)
+        group.setFocusProxy(next(iter(self.linked_plots.values())))
+        caption = _plain(QLabel(tr(diagnostic.LABEL_KEYS[diagnostic.LINKED_PLOTS])))
+        _, field, form = self.dialog.rows[diagnostic.GRAPH]
+        row, _role = form.getWidgetPosition(field)
+        form.insertRow(row + 1, caption, group)
+        self.dialog.rows[diagnostic.LINKED_PLOTS] = caption, group, form
+        self.diagnostics.toggled.connect(self.sync_linked_plots)
+        self.inline_graph.currentIndexChanged.connect(self.sync_linked_plots)
+        self.sync_linked_plots()
+
+    def sync_linked_plots(self, _changed=None):
+        self.dialog._set_field_visibility({diagnostic.LINKED_PLOTS: self.diagnostics.isChecked()})
+        for graph, box in self.linked_plots.items():
+            box.setEnabled(graph != self.inline_graph.currentData())
 
     def sync_comparison_levels(self, _changed=None):
         compared = self.compare.currentData()
@@ -678,6 +709,10 @@ class AnovaFields:
                 options.pop(TERM_SELECTION, None)
         if options.get(SUMS_OF_SQUARES) == TYPE_III and SUMS_OF_SQUARES not in self.saved:
             options.pop(SUMS_OF_SQUARES, None)
+        if self.diagnostics.isChecked():
+            selected = [graph for graph, box in self.linked_plots.items() if box.isEnabled() and box.isChecked()]
+            if selected:
+                options[diagnostic.LINKED_PLOTS] = selected
         from analisi.workbench import METHODS
         keys = list(METHODS[METHOD])
         return {**{key: options[key] for key in keys if key in options},
@@ -706,11 +741,12 @@ class AnovaFields:
             marginal.check_data(request, self.dialog.data, options.get("Response"), model)
         validate_diagnostics(options)
         graph = graph_choice(options)
-        if graph != "None":
+        linked = diagnostic.requested_linked_plots(options)
+        if graph != "None" or linked:
             used = active_factors(factors, terms) if terms is not None else factors
             count = _anova_row_count(self.dialog.data, options.get("Response"), used, covariate_names)
             if count is not None:
-                ensure_graph_budget(count, graph)
+                ensure_graph_budget(count, graph, linked)
 
     @staticmethod
     def message(error):

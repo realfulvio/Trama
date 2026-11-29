@@ -146,7 +146,13 @@ class Run:
     @property
     def name(self):
         source_title = self.source.table if self.source is not None else self.title
-        return self.label or self.options.get(LEGACY_TITLE) or f"{self.method} of {source_title}"
+        if name := self.label or self.options.get(LEGACY_TITLE):
+            return name
+        if self.method == anova_diagnostics.METHOD:
+            kind = self.options.get(anova_diagnostics.GRAPH)
+            if caption := anova_diagnostics.GRAPH_CHOICE_KEYS.get(kind):
+                return f"{tr(caption)} · {self.title}"
+        return f"{self.method} of {source_title}"
 
     @property
     def notes(self):
@@ -1290,10 +1296,16 @@ class Project(WorksheetJoinSources, SheetCommands):
 
     def add_result(self, run, result, index=None, *, graph_type=False):
         """Confirm a calculated candidate. Returns its index and the analyses that read it."""
+        children = self._anova_linked_plots(run)
+        if len(self.runs) + (index is None) + len(children) > MAX_ANALYSIS_NODES:
+            raise ValueError(tr("chain.node_budget"))
         previous = self.runs[index] if index is not None else None
         converted = graph_type and previous is not None and run.method != previous.method
         if converted:
             self._check_graph_type_result(previous, result)
+        if run.method == "Multifactor ANOVA" and anova_diagnostics.LINKED_PLOTS in run.options:
+            run.options = dict(run.options)
+            run.options.pop(anova_diagnostics.LINKED_PLOTS)
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1319,10 +1331,27 @@ class Project(WorksheetJoinSources, SheetCommands):
             dependents = [other for other in self.runs if other is not run and (
                 (other.source is not None and other.source.analysis_id == previous.uid)
                 or (read_pairwise(other.options)[0] or {}).get("slot") == run.slot and other.title == run.title)]
+        for child in children:
+            child.slot = len(recipes)
+            recipes.append((child.method, child.options))
+            self.runs.append(child)
+        dependents.extend(children)
         self.dirty = True
         self.sync_links(persist=True)
         self.update_linked_tables()
         return index, dependents
+
+    def _anova_linked_plots(self, run):
+        if run.method != "Multifactor ANOVA":
+            return []
+        requested = anova_diagnostics.requested_linked_plots(run.options)
+        if not requested:
+            return []
+        source = ResultSource(run.uid, anova_diagnostics.SHEET)
+        existing = {child.options.get(anova_diagnostics.GRAPH) for child in self.runs
+                    if child.method == anova_diagnostics.METHOD and child.source == source}
+        return [Run(anova_diagnostics.METHOD, run.title, {anova_diagnostics.GRAPH: graph}, source=source)
+                for graph in requested if graph not in existing]
 
     def _check_graph_type_result(self, previous, result):
         """Keep the original graph until the new figure and any linked result tables are usable."""
