@@ -773,6 +773,88 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(restored.options, run.options)
         self.assertEqual(reopened.layout_panel_graphs(restored)["3"], reopened.layout_panel_graphs(restored)["1"])
 
+    def test_grouping_imported_nonadjacent_panels_keeps_the_unselected_foreground(self):
+        from copy import deepcopy
+        from io import BytesIO
+        from xml.etree import ElementTree as ET
+
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.project import Project
+
+        source = self.folder / "group-stacking.pzt"
+        _write(source, layout_link=9, second_source=True, extended_page=True, arrow_direction=1,
+               panel_bounds=((400, 600, 3000, 2400), (800, 2000, 3400, 3800), (1200, 3400, 3800, 5200)))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        window.plot_tools.fit_action.setChecked(True)
+        self.app.processEvents()
+        initial = deepcopy(run.options)
+        links = project.layout_panel_graphs(run)
+
+        def click(x, y, modifier=Qt.KeyboardModifier.NoModifier):
+            controller = window.page.positioned_selection
+            canvas = controller.canvas
+            point = QPoint(round(x * canvas.width() / (600 * canvas.paper[0])),
+                           round(y * canvas.height() / (600 * canvas.paper[1])))
+            QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, modifier, point)
+            self.app.processEvents()
+            return controller.selected
+
+        def action(key, modifiers=Qt.KeyboardModifier.ControlModifier):
+            QTest.keyClick(window.page.positioned_selection.canvas, key, modifiers)
+            self.app.processEvents()
+
+        self.assertEqual(click(1400, 2180), {1})  # Panels 0 and 1 overlap here.
+        self.assertEqual(click(1400, 900), {0})
+        self.assertEqual(click(2400, 4700, Qt.KeyboardModifier.ControlModifier), {0, 2})
+        action(Qt.Key.Key_G)
+        grouped = deepcopy(run.options[ZIP_LAYOUT])
+        self.assertEqual(grouped["arrangement"], {"groups": [[0, 2]], "layers": [1, 0, 2, 3]})
+        self.assertEqual(grouped["panels"], initial[ZIP_LAYOUT]["panels"])
+        self.assertEqual(grouped["connectors"], initial[ZIP_LAYOUT]["connectors"])
+        self.assertEqual(click(1400, 2180), {0, 2})
+        self.assertEqual(click(2400, 3550), {0, 2})  # The original foreground within the group is retained.
+
+        figure = run.result.figure
+        for number, panel in enumerate(figure.subfigs):
+            panel.set_gid(f"panel-{number}")
+        figure.artists[0].set_gid("connector")
+        stream = BytesIO()
+        figure.savefig(stream, format="svg")
+        tags = {"connector", *(f"panel-{number}" for number in range(3))}
+        self.assertEqual([node.get("id") for node in ET.fromstring(stream.getvalue()).iter()
+                          if node.get("id") in tags], ["panel-1", "panel-0", "panel-2", "connector"])
+
+        window.undo()
+        self.assertEqual(run.options, initial)
+        window.undo(redo=True)
+        self.assertEqual(run.options[ZIP_LAYOUT], grouped)
+        self.assertEqual(click(1400, 900), {0, 2})
+        self.assertEqual(click(1000, 2700, Qt.KeyboardModifier.ControlModifier), {0, 1, 2})
+        action(Qt.Key.Key_G)
+        self.assertEqual(run.options[ZIP_LAYOUT]["arrangement"],
+                         {"groups": [[0, 1, 2]], "layers": [1, 0, 2, 3]})
+        action(Qt.Key.Key_G, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(run.options[ZIP_LAYOUT]["arrangement"], {"layers": [1, 0, 2, 3]})
+        self.assertEqual(project.layout_panel_graphs(run), links)
+        saved = self.folder / "stacked-groups.alab"
+        project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        restored, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
+        self.assertEqual(restored.options, run.options)
+
     def test_imported_layout_duplicate_mixed_group_preserves_slots_and_overlap(self):
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT
         from analisi.legacy_zip_layout import ZIP_LAYOUT

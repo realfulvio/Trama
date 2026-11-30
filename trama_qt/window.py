@@ -4973,7 +4973,7 @@ class MainWindow(QMainWindow):
         if command in {"front", "back"}:
             arrangement = layered(arrangement, controller.selected, len(controller.panels), front=command == "front")
         elif command in {"group", "ungroup", "lock", "unlock"}:
-            arrangement = change_objects(arrangement, objects, command)
+            arrangement = change_objects(arrangement, objects, command, len(controller.panels))
         else:
             try:
                 shifts = layout_shifts(controller.panels, objects, command)

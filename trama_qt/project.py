@@ -1610,16 +1610,17 @@ class Project(WorksheetJoinSources, SheetCommands):
             return False
         if command == "group" and len(objects) < 2:
             return False
+        scene_count = positioned_object_count(layout)
         if stacking:
             picked = (index for members in objects for index in members)
-            updated = layered(arrangement, picked, positioned_object_count(layout), front=command == "front")
+            updated = layered(arrangement, picked, scene_count, front=command == "front")
         else:
-            updated = change_objects(arrangement, objects, command)
+            updated = change_objects(arrangement, objects, command, scene_count)
         if updated == arrangement:
             return False
         set_positioned_arrangement(layout, updated)
         result = run.result
-        if stacking:
+        if updated.layers != arrangement.layers:
             candidate = replace(run, options=options)
             result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
         self.history.record_format(run.uid, "Arrange layout panels", run.options, options, run.style, run.style)

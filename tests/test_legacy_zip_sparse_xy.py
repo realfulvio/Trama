@@ -89,7 +89,7 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
     references = pack("<H", len(linked_ids))
     references += b"".join(pack("<IH6s", uid, 65535, bytes(6)) for uid in linked_ids)
     objects = b""
-    panel_ids = (8, graph_id if empty_slot is None else 65535)
+    panel_ids = (8, graph_id if empty_slot is None else 65535) + (8,) * (len(panel_bounds) - 2)
     for index, (uid, bounds) in enumerate(zip(panel_ids, panel_bounds, strict=True)):
         panel = pack("<H", 11) + bytes(16) + pack("<4h2H", *bounds, 0, 8 if index in locked_panels else 0)
         link = _record(0x2F, pack("<H", uid))
@@ -111,7 +111,7 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
     pack_into("<f", stroke, 22, 6)
     endpoint_group = _group(0x80D8, pack("<I", 2) + bytes(28), points)
     objects += _group(0x8020, line, _record(0x23, stroke) + endpoint_group)
-    scene = _group(0x8018, pack("<3I", 11, 3, int(grouped)), objects)
+    scene = _group(0x8018, pack("<3I", 11, len(panel_ids) + 1, int(grouped)), objects)
     layout = _record(0xA, dimensions) + _record(0x37, references) + scene
     header = bytearray(pack("<i", 500 if extended_page or resaved_page else 600) + bytes(100))
     if resaved_page:

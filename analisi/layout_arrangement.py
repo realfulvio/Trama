@@ -171,11 +171,18 @@ def validated_arrangement(value, count):
                             indices(value.get("clear_backgrounds", ())))
 
 
-def change_objects(arrangement, objects, command):
+def change_objects(arrangement, objects, command, count):
     selected = {index for members in objects for index in members}
     remaining = tuple(group for group in arrangement.groups if not selected.intersection(group))
     if command == "group":
-        return replace(arrangement, groups=tuple(sorted((*remaining, tuple(sorted(selected))))))
+        groups = tuple(sorted((*remaining, tuple(sorted(selected)))))
+        order = arrangement.paint_order(count)
+        end = max(i for i, index in enumerate(order) if index in selected) + 1
+        prefix = order[:end]
+        # A group is a single layer at its foremost selected member. Keep the order within it.
+        layers = (tuple(index for index in prefix if index not in selected)
+                  + tuple(index for index in prefix if index in selected) + order[end:])
+        return replace(arrangement, groups=groups, layers=() if layers == tuple(range(count)) else layers)
     if command == "ungroup":
         return replace(arrangement, groups=remaining)
     locked = set(arrangement.locked)
