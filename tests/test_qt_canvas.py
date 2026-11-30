@@ -656,9 +656,26 @@ class QtCanvasTests(unittest.TestCase):
         self.assertFalse(self.window.actions["draw_rectangle"].isEnabled())
         self.assertEqual(self.window.drawing.problem(), tr("shape.native"))
 
-    def test_a_twin_axis_graph_is_out_of_scope_with_a_reason(self):
-        axes = self.graph.result.figure.axes[0]
-        axes.twinx()
+    def test_a_saved_graph_with_an_independent_right_axis_accepts_pointer_drawing(self):
+        document = json.loads(FIXTURE.read_bytes())
+        options = document["tables"][0]["analyses"][0][1]
+        options["Y columns"] = ["Risposta", "Controllo"]
+        options["Series side"] = {"Controllo": "Right"}
+        path = self.folder / "right-axis.alab"
+        path.write_text(json.dumps(document), encoding="utf-8")
+        self.window.open_path(path)
+        self.window.open_sheet(("graph", 0))
+        self.wait()
+        self.assertEqual(len(self.graph.result.figure.axes), 2)
+        self.assertIsNotNone(self.window.drawing.controller)
+        before = self.shapes
+        self.draw_rectangle()
+        self.assertEqual(self.shapes[:-1], before)
+        self.assertEqual(self.shapes[-1]["kind"], "rectangle")
+
+    def test_a_separate_plotting_area_disables_pointer_drawing_with_a_reason(self):
+        figure = self.graph.result.figure
+        figure.add_axes((0.6, 0.6, 0.25, 0.2))
         self.window.drawing.attach(self.window.page, self.canvas, None, self.graph)
         self.assertIsNone(self.window.drawing.controller)
         self.assertIn("single-panel", self.window.drawing.problem())
