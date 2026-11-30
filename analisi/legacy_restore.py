@@ -27,6 +27,7 @@ from .pca_graphs import COLOR_GROUPS, SAVED_DIRECTIONS, SAVED_VIEWPORT
 from .pca_overlays import KIND as PCA_OVERLAY, SAVED_APPEARANCE as PCA_OVERLAY_APPEARANCE
 from .pca_parallel_archive import ARCHIVE as PCA_PARALLEL_ARCHIVE
 from .legacy_import import _identifier, _json_object, _store_table, _zip_table
+from .legacy_project_metadata import XML_ERROR_BARS
 from .legacy_fit_graph import FIT_GRAPH, FIT_GRAPH_POINTS, FIT_GRAPH_SPEC, FIT_GRAPH_TICKS, fit_graph_spec, saved_samples
 from .nonlinear_calibration import PADE_DRAWING
 from .stats import STARTING_COEFFICIENTS_BY_SERIES
@@ -88,7 +89,7 @@ def paired_graph_index(run, runs):
             continue
         if run.method == SAVED_BINARY_GRAPH:
             if (other.method == SAVED_EDITABLE_GRAPH or linked_curve_view(other)
-                    or (other.method == SAVED_XY and SAVED_AXES in other.options)):
+                    or (other.method == SAVED_XY and any(key in other.options for key in (SAVED_AXES, XML_ERROR_BARS)))):
                 matches.append(index)
         elif other.method == SAVED_BINARY_GRAPH:
             matches.append(index)
@@ -1634,6 +1635,7 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title):
     from .legacy_grouped_bars import saved_binary_grouped_bars
     from .legacy_layout_edit import LEGACY_EDITABLE_PANELS
     from .legacy_pdf_stacks import STACK_KIND
+    from .legacy_xml_xy import binary_error_recipes
 
     source_names = set(tables)
     dose_curves, classic_curves, calibration_curves, global_curves = {}, {}, {}, {}
@@ -1679,6 +1681,16 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title):
     restored_graphs = set()
     if graphs or without_preview:
         indexed = {record["id"]: record["title"] for record in records}
+        for uid, frame, options in binary_error_recipes(data, sources):
+            recipes = frame.attrs.setdefault("legacy_recipes", [])
+            if uid not in indexed or len(recipes) >= 256:
+                continue
+            recipes.append((SAVED_XY, {
+                **options, LEGACY_TITLE: indexed[uid][:150] + " · Linked", LEGACY_GRAPH_LINK: graph_links[uid],
+                LEGACY_NOTES: "Edit the original XY replicates to redraw the graph and its error bars.",
+            }))
+            restored_graphs.add(uid)
+            without_preview.pop(uid, None)
         for uid, frame, options, style in saved_binary_grouped_bars(data, sources):
             recipes = frame.attrs.setdefault("legacy_recipes", [])
             if uid not in indexed or len(recipes) >= 256:
@@ -1690,8 +1702,9 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title):
         result_frames = {frame.attrs["legacy_binary_result"]["sheet_id"]: frame for frame in tables.values()
                          if "legacy_binary_result" in frame.attrs}
         if classic_curves:
-            restored_graphs = restore_dose_graphs(data, graphs, graph_links, {}, result_frames,
-                                                 classic_curves=classic_curves)
+            remaining = [graph for graph in graphs if graph["id"] not in restored_graphs]
+            restored_graphs.update(restore_dose_graphs(data, remaining, graph_links, {}, result_frames,
+                                                       classic_curves=classic_curves))
         if calibration_curves:
             restored_graphs.update(restore_dose_graphs(
                 data, [graph for graph in graphs if graph["id"] not in restored_graphs], graph_links,

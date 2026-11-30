@@ -37,6 +37,9 @@ _TEMPLATE_TYPE = "{urn:schemas-microsoft-com:datatypes}dt"
 _MARKERS = {1: "s", 5: "o"}
 _LINKS = Struct("<3i")
 _POINT_STRIDE = 249
+_BINARY_POINT_STRIDE = 253
+_UPPER, _LOWER, _BOTH = 0, 1, 2
+_ERROR_DIRECTIONS = (_UPPER, _LOWER, _BOTH)
 _MAX_GRAPH_POINTS = 50_000
 _MAX_TICKS = 200
 # The observed profile uses the minimum and maximum row means separately for each series.
@@ -122,6 +125,31 @@ def attach_xml_error_graphs(root, namespace, sources):
         except (IndexError, KeyError, TypeError, ValueError, StructError):
             continue
         frame.attrs.setdefault("legacy_recipes", []).append((SAVED_XY, options))
+
+
+def binary_error_recipes(data, sources):
+    """Restore supported replicate error graphs from the binary graph and table records."""
+    if not sources:
+        return
+    try:
+        index, encoding, graphs, tables = _project_records(data, set(sources))
+    except (ValueError, StructError):
+        return
+    for uid in index:
+        graph = graphs.get(uid)
+        if not graph:
+            continue
+        try:
+            table, = _id_array(_one(graph, 0x14))
+            frame = sources[table]
+            roles = frame.attrs["worksheet_roles"]
+            x, = roles["x"]
+            groups = [(_series_name(columns[0], True), columns) for columns in roles["y"]]
+            columns = _replicate_columns(tables[table], table, groups, binary=True)
+            style = _graph_style(graph, encoding, table, columns, len(frame), binary=True)
+        except (IndexError, KeyError, TypeError, ValueError, StructError):
+            continue
+        yield uid, frame, {"X": x, XML_ERROR_BARS: style}
 
 
 def _single_result_sheet(contents):
@@ -264,7 +292,7 @@ def _xml_normalized_fit(uid, kind, contents, x, columns):
     }
 
 
-def _replicate_columns(records, table, groups, *, analysis=-1):
+def _replicate_columns(records, table, groups, *, analysis=-1, binary=False):
     fields = {}
     links = {}
     empty_titles = set()
@@ -275,7 +303,8 @@ def _replicate_columns(records, table, groups, *, analysis=-1):
             index, uid, repeat = unpack_from("<3I", data)
             _require(index not in links and index < len(groups))
             label, columns = groups[index]
-            _require(len(data) == 24 + 8 * repeat and 2 <= repeat == len(columns))
+            length = 12 + 12 * repeat if binary else 24 + 8 * repeat
+            _require(len(data) == length and 2 <= repeat == len(columns))
             links[index] = uid, label, columns
         elif tag == 0x800F:
             uid, _, _, result, owner, storage, _, kind, role, form, repeat, linked_x, _, rows, cells = (
@@ -300,23 +329,25 @@ def _replicate_columns(records, table, groups, *, analysis=-1):
     return result
 
 
-def _point_directions(payload, dataset, rows):
+def _point_directions(payload, dataset, rows, *, binary=False):
     _, count, stride = unpack_from("<3I", payload)
-    _require(stride == _POINT_STRIDE and count == rows and len(payload) == 12 + count * stride)
+    expected_stride = _BINARY_POINT_STRIDE if binary else _POINT_STRIDE
+    flags = (0, 1, 0x41) if binary else (0, 0x41)
+    _require(stride == expected_stride and count == rows and len(payload) == 12 + count * stride)
     seen, changes = set(), []
     for offset in range(12, len(payload), stride):
         uid, row = unpack_from("<2I", payload, offset + 4)
         flag = payload[offset]
-        _require(uid == dataset and row < count and row not in seen and flag in (0, 0x41))
+        _require(uid == dataset and row < count and row not in seen and flag in flags)
         seen.add(row)
         if flag == 0x41:
             direction = payload[offset + 77]
-            _require(direction in (0, 1))
+            _require(direction in _ERROR_DIRECTIONS)
             changes.append([f"base:{row + 1}", direction])
     return changes
 
 
-def _graph_style(graph, encoding, table, columns, rows):
+def _graph_style(graph, encoding, table, columns, rows, *, binary=False):
     charts = list(_subgroups(graph, 0x8018))
     _require(len(charts) == 1 and len(charts[0][0]) == 12)
     order = _id_array(_one(graph, 0x15))
@@ -355,9 +386,9 @@ def _graph_style(graph, encoding, table, columns, rows):
         symbol, marker, size, stroke = unpack_from("<4H", style, 58)
         _require(key in points and key not in series and dataset in linked and
                  (family, visible, error, draw, bars, symbol, stroke) == (0, 1, 2, 1, 2, 8, 1)
-                 and direction in (0, 1) and marker in _MARKERS and 1 <= size <= 30)
+                 and direction in _ERROR_DIRECTIONS and marker in _MARKERS and 1 <= size <= 30)
         label, names = columns[dataset]
-        changes = _point_directions(points[key], dataset, rows)
+        changes = _point_directions(points[key], dataset, rows, binary=binary)
         # Three little-endian COLORREF fields describe the symbol, line and whisker.
         colors = [bytes(style[offset:offset + 4]) for offset in (68, 84, 88)]
         _require(all(not color[3] for color in colors))
@@ -404,7 +435,7 @@ def pin_error_directions(style, frame):
         if (changes and isinstance(changes, list) and len(changes) <= _MAX_GRAPH_POINTS
                 and all(isinstance(point, (list, tuple)) and len(point) == 2
                         and type(point[0]) is int and 0 <= point[0] < _MAX_GRAPH_POINTS
-                        and point[1] in (0, 1) for point in changes)):
+                        and point[1] in _ERROR_DIRECTIONS for point in changes)):
             present = [(row, side) for row, side in changes if row < len(frame)]
             tokens = row_tokens(frame, (row for row, _ in present))
             item = {**item, "changes": [[token, side] for token, (_, side) in zip(tokens, present, strict=True)]}
@@ -441,7 +472,7 @@ def _render(frame, options):
     for item in series:
         columns, changes = item["columns"], item["changes"]
         _require(isinstance(columns, list) and len(columns) >= 2 and len(columns) == len(set(columns))
-                 and isinstance(changes, list) and len(changes) <= _MAX_GRAPH_POINTS and item["default"] in (0, 1))
+                 and isinstance(changes, list) and len(changes) <= _MAX_GRAPH_POINTS and item["default"] in _ERROR_DIRECTIONS)
         raw = frame[columns].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float, na_value=np.nan)
         raw = np.where(np.isfinite(raw), raw, np.nan)
         counts = np.isfinite(raw).sum(axis=1)
@@ -460,7 +491,7 @@ def _render(frame, options):
         direction = np.full(len(frame), item["default"], dtype=np.int8)
         overrides = {}
         for reference, side in changes:
-            _require(side in (0, 1))
+            _require(side in _ERROR_DIRECTIONS)
             if type(reference) is int:
                 # Direct calls may still supply a recipe predating worksheet identities.
                 _require(0 <= reference < _MAX_GRAPH_POINTS)
@@ -472,8 +503,8 @@ def _render(frame, options):
         for row, side in zip(rows_of(spans, overrides), overrides.values(), strict=True):
             if row is not None:
                 direction[row] = side
-        below = np.where(direction == 1, deviation, 0)
-        above = np.where(direction == 0, deviation, 0)
+        below = np.where(direction != _UPPER, deviation, 0)
+        above = np.where(direction != _LOWER, deviation, 0)
         marker_color, line_color, whisker_color = item["colors"]
         _require(item["marker"] in _MARKERS.values() and 1 <= item["size"] <= 30
                  and all(is_color_like(color) for color in item["colors"]))

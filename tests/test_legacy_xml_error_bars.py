@@ -114,15 +114,30 @@ def fit_graph(*, gap=100, tick=b"Blank", dataset=52, replicate_display=False, la
     return _group(0x8012, pack("<H", 3), graph + _group(0x8018, bytes(12), objects))
 
 
-def template(*, row=2, transform_heading=None, selected=(21, 22)):
+def template(*, row=2, transform_heading=None, selected=(21, 22),
+             directions=((1, 0), (0, 1)), binary=False):
     # Two replicate columns and three rows. Each series changes direction
     # on the last row, and the stored series order differs from the XML order.
     source = b""
+    if binary:
+        layout = bytearray(36)
+        pack_into("<i", layout, 16, 61)
+        source += _record(9, b"Measurements\0") + _record(0x8E, layout)
     for index, uid in enumerate((21, 22)):
-        source += _record(0x0D, pack("<3I", index, uid, 2) + bytes(28))
-    for uid, role, form, repeat in ((20, 4, 10, 1), (21, 8, 61, 2), (22, 8, 61, 2)):
+        source += _record(0x0D, pack("<3I", index, uid, 2) + bytes(24 if binary else 28))
+    columns = ((20, 4, 10, 1, [1, 2, 3]), (21, 8, 61, 2, [2, 4, 6, 8, 10, 12]),
+               (22, 8, 61, 2, [12, 14, 16, 18, 20, 22]))
+    for uid, role, form, repeat, values in columns:
+        records = b""
+        if binary:
+            count = len(values)
+            numeric = pack("<HI", 0, count) + b"".join(pack("<IIf", 1, 0, value) for value in values)
+            attributes = pack("<4I", 2, 16, 16, count) + pack("<4I", 0, 1, 0xFFFFFFFF, 0x7FFFFFFF) * count
+            name = {20: b"Time", 21: b"A", 22: b"B"}[uid]
+            records = _record(9, name + b"\0") + _record(0x10, numeric) + _record(0xF3, attributes)
         source += _group(0x800F, pack("<15i", uid, 0, 1, -1, 8, 101, -1, 1,
-                                     role, form, repeat, 20, 0, 0, 0))
+                                     role, form, repeat, 20, 0, 3 if binary else 0,
+                                     len(values) if binary else 0), records)
     graph = _record(9, b"Signals\x00") + _record(0x13, bytes(48))
     graph += _record(0x14, pack("<2i", 1, 8))
     graph += _record(0x15, pack("<3i", 2, 10, 11))
@@ -136,8 +151,8 @@ def template(*, row=2, transform_heading=None, selected=(21, 22)):
         pack_into("<d", scale, 54, step)
         graph += _record(0x17, axis) + _group(0x8025, scale)
     objects = b""
-    for key, uid, default, marker, color in ((11, 21, 1, 5, b"\xdd\x19\x22"),
-                                               (10, 22, 0, 1, b"\x22\x33\xaa")):
+    formats = ((11, 21, 5, b"\xdd\x19\x22"), (10, 22, 1, b"\x22\x33\xaa"))
+    for (key, uid, marker, color), (default, override) in zip(formats, directions, strict=True):
         header = bytearray(144)
         pack_into("<10H", header, 0, key, 0, uid, 1, default, 2, 1, 2, 0, 256)
         pack_into("<4H", header, 58, 8, marker, 5, 1)
@@ -145,17 +160,18 @@ def template(*, row=2, transform_heading=None, selected=(21, 22)):
             header[offset:offset + 3] = color
         records = _group(0x8028, header, _record(0x29, bytes(4)))
         objects += _group(0x8020, pack("<H", 9) + bytes(28), records)
-        points = bytearray(3 * 249)
+        stride = 253 if binary else 249
+        points = bytearray(3 * stride)
         for i in range(3):
-            pack_into("<II", points, i * 249 + 4, uid, i if i < 2 else row)
-        points[2 * 249] = 0x41
-        points[2 * 249 + 77] = 1 - default
-        graph += _record(0xAE, pack("<3I", key, 3, 249) + points)
+            pack_into("<II", points, i * stride + 4, uid, i if i < 2 else row)
+        points[2 * stride] = 0x41
+        points[2 * stride + 77] = override
+        graph += _record(0xAE, pack("<3I", key, 3, stride) + points)
     graph += _group(0x8018, bytes(12), objects)
     source = _group(0x8008, pack("<H", 8), source)
     graph = _group(0x8012, pack("<H", 6), graph)
     if transform_heading is None:
-        return _project([6], source, graph)
+        return _project([6], source, graph, source_ids=[8] if binary else ())
     analysis = _group(0x8039, pack("<H", 4), (
         _record(9, b"Log concentrations\0")
         + _record(0xA, (bytes(24) + transform_heading).ljust(300, b"\0"))
@@ -225,6 +241,43 @@ class LegacyXmlErrorBarsTests(unittest.TestCase):
                 self.assertEqual(frame.shape, (3, 5))
                 self.assertEqual(info[0].title, "Notebook")
                 self.assertFalse(Dataset(frame).analyses)
+
+    def test_mixed_direction_bars_stay_linked_when_reordered_and_saved(self):
+        from trama_qt.project import Project
+
+        title = "Measurements"
+        configurations = ((2, 1), (0, 2))
+        pzt = self.project(compress(template(directions=configurations)))
+        pzf = self.path / "replicates.pzf"
+        pzf.write_bytes(template(directions=configurations, binary=True))
+
+        def sides(workspace):
+            dataset = workspace.tables[title]
+            self.assertEqual(len(dataset.analyses), 1)
+            method, options = dataset.analyses[0]
+            points = analyse(method, dataset.frame(mask_excluded=True), options).tables["Saved XY coordinates"]
+            return {(label, x): (lower, upper) for label, x, lower, upper in
+                    points[["Series", "X", "Y minus", "Y plus"]].itertuples(index=False, name=None)}
+
+        error = 2 ** .5
+        for file in (pzt, pzf):
+            with self.subTest(format=file.suffix):
+                project = Project()
+                project.load(file)
+                expected = {("A", 1): (error, error), ("A", 2): (error, error), ("A", 3): (error, 0),
+                            ("B", 1): (0, error), ("B", 2): (0, error), ("B", 3): (error, error)}
+                self.assertEqual(sides(project), expected)
+                project.move_rows(title, 2, 3, 0)
+                self.assertEqual(sides(project), expected)
+                project.insert_rows(title, 1)
+                project.paste(title, 1, 0, [["2.5", "10", "12", "20", "22"]])
+                expected.update({("A", 2.5): (error, error), ("B", 2.5): (0, error)})
+                self.assertEqual(sides(project), expected)
+                native = self.path / "mixed.alab"
+                project.save(native)
+                reopened = Project()
+                reopened.load(native)
+                self.assertEqual(sides(reopened), expected)
 
     def test_error_direction_stays_with_its_source_row(self):
         from trama_qt.project import Project

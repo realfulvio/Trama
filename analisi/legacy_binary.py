@@ -147,7 +147,7 @@ def _cell_storage(records, count, *, text=False):
     return cells, attributes[16:], stride
 
 
-def _numeric_values(records, count, *, grouped_integers=False, excluded_slots=None):
+def _numeric_values(records, count, *, grouped_integers=False, excluded_slots=None, replicated_xy=False):
     cells, attributes, stride = _cell_storage(records, count)
     can_exclude = (excluded_slots is not None and stride == 4
                    and unpack_from("<H", _record_once(records, 0x10))[0] == 0)
@@ -158,8 +158,13 @@ def _numeric_values(records, count, *, grouped_integers=False, excluded_slots=No
         # Status zero can retain an earlier value after the cell was cleared.
         expected = (0, status, 0, 0) if stride == 16 else (0,)
         excluded = status == 3 and can_exclude
+        observed = unpack_from("<4I" if stride == 16 else "<I", attributes, i * stride)
+        # A current binary save marks the unused format and text references
+        # of numeric cells in an XY replicate table with two sentinel values.
+        default_xy_format = (replicated_xy and stride == 16 and width == 0
+                             and observed == (0, status, 0xFFFFFFFF, 0x7FFFFFFF))
         if ((status not in (0, 1, 5) and not integer_status and not excluded)
-                or unpack_from("<4I" if stride == 16 else "<I", attributes, i * stride) != expected
+                or (observed != expected and not default_xy_format)
                 or (status and not isfinite(value))):
             raise _UnsupportedSheet("Unrecognized numeric cell status")
         if excluded:
@@ -422,7 +427,8 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
         else:
             slots = [] if analysis_id == -1 and role == 8 and form in (_PLAIN, _REPLICATES) else None
             values = _numeric_values(records, count, grouped_integers=grouped and form == _PLAIN and role == 8,
-                                     excluded_slots=slots)
+                                     excluded_slots=slots,
+                                     replicated_xy=analysis_id == -1 and bool(xs) and mode == _REPLICATES)
             if slots:
                 start = len(columns)
                 excluded_cells.extend((i // repeats, start + i % repeats) for i in slots)
