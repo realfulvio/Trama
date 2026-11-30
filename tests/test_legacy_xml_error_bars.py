@@ -114,19 +114,30 @@ def fit_graph(*, gap=100, tick=b"Blank", dataset=52, replicate_display=False, la
     return _group(0x8012, pack("<H", 3), graph + _group(0x8018, bytes(12), objects))
 
 
+def replicate_rows(replicates):
+    return [
+        [index, *[4 * index + offset for offset in (-2, 0, 5)[:replicates]],
+         *[4 * index + offset for offset in (8, 10, 15)[:replicates]]]
+        for index in (1, 2, 3)
+    ]
+
+
 def template(*, row=2, transform_heading=None, selected=(21, 22),
-             directions=((1, 0), (0, 1)), binary=False):
-    # Two replicate columns and three rows. Each series changes direction
-    # on the last row, and the stored series order differs from the XML order.
+             directions=((1, 0), (0, 1)), measures=(1, 1), replicates=2, binary=False):
+    # Each series changes direction on the last row, and the stored series
+    # order differs from the worksheet order.
     source = b""
     if binary:
         layout = bytearray(36)
         pack_into("<i", layout, 16, 61)
         source += _record(9, b"Measurements\0") + _record(0x8E, layout)
     for index, uid in enumerate((21, 22)):
-        source += _record(0x0D, pack("<3I", index, uid, 2) + bytes(24 if binary else 28))
-    columns = ((20, 4, 10, 1, [1, 2, 3]), (21, 8, 61, 2, [2, 4, 6, 8, 10, 12]),
-               (22, 8, 61, 2, [12, 14, 16, 18, 20, 22]))
+        source += _record(0x0D, pack("<3I", index, uid, replicates) +
+                          bytes(12 * replicates if binary else 12 + 8 * replicates))
+    rows = replicate_rows(replicates)
+    columns = ((20, 4, 10, 1, [row[0] for row in rows]),
+               (21, 8, 61, replicates, [value for row in rows for value in row[1:1 + replicates]]),
+               (22, 8, 61, replicates, [value for row in rows for value in row[1 + replicates:]]))
     for uid, role, form, repeat, values in columns:
         records = b""
         if binary:
@@ -142,7 +153,8 @@ def template(*, row=2, transform_heading=None, selected=(21, 22),
     graph += _record(0x14, pack("<2i", 1, 8))
     graph += _record(0x15, pack("<3i", 2, 10, 11))
     graph += _record(0x16, pack("<H6i", 2, 21, 8, 0, 22, 8, 0))
-    for uid, high, step in ((1, 4, 1), (2, 24, 6), (3, 24, 6)):
+    ymax = 24 if replicates == 2 else 48
+    for uid, high, step in ((1, 4, 1), (2, ymax, ymax / 4), (3, ymax, ymax / 4)):
         axis, scale = bytearray(60), bytearray(134)
         pack_into("<2d", axis, 16, 0, high)
         pack_into("<H", axis, 42, 1200)
@@ -152,9 +164,9 @@ def template(*, row=2, transform_heading=None, selected=(21, 22),
         graph += _record(0x17, axis) + _group(0x8025, scale)
     objects = b""
     formats = ((11, 21, 5, b"\xdd\x19\x22"), (10, 22, 1, b"\x22\x33\xaa"))
-    for (key, uid, marker, color), (default, override) in zip(formats, directions, strict=True):
+    for (key, uid, marker, color), (default, override), measure in zip(formats, directions, measures, strict=True):
         header = bytearray(144)
-        pack_into("<10H", header, 0, key, 0, uid, 1, default, 2, 1, 2, 0, 256)
+        pack_into("<10H", header, 0, key, 0, uid, 1, default, 2, measure, 2, 0, 256)
         pack_into("<4H", header, 58, 8, marker, 5, 1)
         for offset in (68, 84, 88):
             header[offset:offset + 3] = color
@@ -189,19 +201,70 @@ class LegacyXmlErrorBarsTests(unittest.TestCase):
         self.addCleanup(workspace.cleanup)
         self.path = Path(workspace.name)
 
-    def project(self, payload):
+    def project(self, payload, *, replicates=2):
         source = self.path / "replicates.pzt"
+        columns = list(zip(*replicate_rows(replicates), strict=True))
+
+        def data_column(title, tag, values):
+            subcolumns = "".join("<Subcolumn>" + "".join(f"<d>{cell}</d>" for cell in column) +
+                                 "</Subcolumn>" for column in values)
+            return f"<{tag}><Title>{title}</Title>{subcolumns}</{tag}>"
+
         source.write_text(
             '<GraphPadPrismFile PrismXMLVersion="5.00" xmlns:dt="urn:schemas-microsoft-com:datatypes">'
             '<Info ID="Info0"><Title>Notebook</Title><Constant><Name>Batch</Name><Value>A</Value></Constant></Info>'
-            '<Table ID="Table8" XFormat="numbers" YFormat="replicates" Replicates="2" TableType="XY">'
-            '<Title>Measurements</Title><XColumn><Title>Time</Title><Subcolumn><d>1</d><d>2</d><d>3</d>'
-            '</Subcolumn></XColumn><YColumn><Title>A</Title><Subcolumn><d>2</d><d>6</d><d>10</d></Subcolumn>'
-            '<Subcolumn><d>4</d><d>8</d><d>12</d></Subcolumn></YColumn><YColumn><Title>B</Title>'
-            '<Subcolumn><d>12</d><d>16</d><d>20</d></Subcolumn><Subcolumn><d>14</d><d>18</d><d>22</d>'
-            '</Subcolumn></YColumn></Table><Template dt:dt="bin.base64">'
+            f'<Table ID="Table8" XFormat="numbers" YFormat="replicates" Replicates="{replicates}" TableType="XY">'
+            '<Title>Measurements</Title>' + data_column("Time", "XColumn", columns[:1])
+            + data_column("A", "YColumn", columns[1:1 + replicates])
+            + data_column("B", "YColumn", columns[1 + replicates:]) + '</Table><Template dt:dt="bin.base64">'
             + b64encode(payload).decode() + '</Template></GraphPadPrismFile>', encoding="utf-8")
         return source
+
+    def test_sem_is_retained_per_series_and_uses_only_present_replicates(self):
+        from trama_qt.project import Project
+
+        for binary in (False, True):
+            with self.subTest(binary=binary):
+                payload = template(replicates=3, measures=(2, 1), binary=binary,
+                                   directions=((2, 1), (2, 2)))
+                if binary:
+                    path = self.path / "replicates.pzf"
+                    path.write_bytes(payload)
+                else:
+                    path = self.project(compress(payload), replicates=3)
+                project = Project()
+                project.load(path)
+                dataset = project.tables["Measurements"]
+                dataset.raw.loc[1, "A [3]"] = np.nan
+                dataset.raw.loc[2, ["A [1]", "A [3]"]] = np.nan
+                native = self.path / "sem.alab"
+                project.save(native)
+                project.load(native)
+                dataset = project.tables["Measurements"]
+                method, options = dataset.analyses[0]
+                points = analyse(method, dataset.frame(mask_excluded=True), options).tables["Saved XY coordinates"]
+                a, b = (points.loc[points["Series"].eq(label)] for label in ("A", "B"))
+                self.assertEqual(a["Y"].tolist(), [5, 7, 12])
+                np.testing.assert_allclose(a["Y minus"], [np.sqrt(13 / 3), 1, np.nan])
+                np.testing.assert_allclose(a["Y plus"], [np.sqrt(13 / 3), 1, 0])
+                np.testing.assert_allclose(b["Y minus"], [np.sqrt(13)] * 3)
+
+    def test_confidence_and_asymmetric_range_respect_each_point_direction(self):
+        path = self.project(compress(template(replicates=3, measures=(3, 4),
+                                              directions=((1, 2), (2, 0)))), replicates=3)
+        dataset = Dataset(load_tables(path, restore_legacy=True)["Measurements"])
+        method, options = dataset.analyses[0]
+        dataset.raw.loc[1, "A [3]"] = np.nan
+        result = analyse(method, dataset.frame(mask_excluded=True), options)
+        points = result.tables["Saved XY coordinates"]
+        a, b = (points.loc[points["Series"].eq(label)] for label in ("A", "B"))
+        ci = 4.3026527299 * np.sqrt(13 / 3)
+        np.testing.assert_allclose(a["Y minus"], [ci, 12.7062047362, ci])
+        np.testing.assert_allclose(a["Y plus"], [0, 0, ci])
+        self.assertEqual(b["Y minus"].tolist(), [3, 3, 0])
+        self.assertEqual(b["Y plus"].tolist(), [4, 4, 4])
+        range_artist = result.figure.axes[0].containers[0].lines[2][0]
+        np.testing.assert_allclose(range_artist.get_segments()[0], [[1, 12], [1, 19]])
 
     def test_error_directions_follow_replicates_through_edit_and_reopen(self):
         source = self.project(compress(template()))
@@ -234,7 +297,8 @@ class LegacyXmlErrorBarsTests(unittest.TestCase):
         self.assertAlmostEqual(updated["Y plus"].iloc[-1], 2 * 2 ** 0.5)
 
     def test_invalid_graph_metadata_keeps_data_and_info(self):
-        for payload in (compress(template(row=1)), compress(template()) + b"junk", b"invalid zlib"):
+        for payload in (compress(template(row=1)), compress(template(measures=(5, 1))),
+                        compress(template()) + b"junk", b"invalid zlib"):
             with self.subTest(size=len(payload)):
                 info = []
                 frame = load_tables(self.project(payload), restore_legacy=True, info_sheets=info)["Measurements"]

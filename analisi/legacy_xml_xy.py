@@ -13,6 +13,7 @@ from matplotlib.figure import Figure
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
+from scipy.special import stdtrit
 
 from .data import MAX_ENTRY
 from .legacy_binary import _DATASET
@@ -40,6 +41,7 @@ _POINT_STRIDE = 249
 _BINARY_POINT_STRIDE = 253
 _UPPER, _LOWER, _BOTH = 0, 1, 2
 _ERROR_DIRECTIONS = (_UPPER, _LOWER, _BOTH)
+_REPLICATE_MEASURES = {1: "sd", 2: "sem", 3: "ci95", 4: "range"}
 _MAX_GRAPH_POINTS = 50_000
 _MAX_TICKS = 200
 # The observed profile uses the minimum and maximum row means separately for each series.
@@ -382,11 +384,12 @@ def _graph_style(graph, encoding, table, columns, rows, *, binary=False):
             continue
         style = _one(records, 0x8028)
         _require(len(style) == 144)
-        key, family, dataset, visible, direction, error, draw, bars = unpack_from("<8H", style)
+        key, family, dataset, visible, direction, error, measure, bars = unpack_from("<8H", style)
         symbol, marker, size, stroke = unpack_from("<4H", style, 58)
         _require(key in points and key not in series and dataset in linked and
-                 (family, visible, error, draw, bars, symbol, stroke) == (0, 1, 2, 1, 2, 8, 1)
-                 and direction in _ERROR_DIRECTIONS and marker in _MARKERS and 1 <= size <= 30)
+                 (family, visible, error, bars, symbol, stroke) == (0, 1, 2, 2, 8, 1)
+                 and direction in _ERROR_DIRECTIONS and measure in _REPLICATE_MEASURES
+                 and marker in _MARKERS and 1 <= size <= 30)
         label, names = columns[dataset]
         changes = _point_directions(points[key], dataset, rows, binary=binary)
         # Three little-endian COLORREF fields describe the symbol, line and whisker.
@@ -394,7 +397,7 @@ def _graph_style(graph, encoding, table, columns, rows, *, binary=False):
         _require(all(not color[3] for color in colors))
         series[key] = {"label": label, "columns": names, "dataset": dataset,
                        "marker": _MARKERS[marker], "size": size, "colors": ["#" + c[:3].hex() for c in colors],
-                       "default": direction, "changes": changes}
+                       "default": direction, "changes": changes, "measure": _REPLICATE_MEASURES[measure]}
     _require(series.keys() == set(order) and {item["dataset"] for item in series.values()} == linked)
 
     chart = _one(graph, 0x13)
@@ -471,8 +474,10 @@ def _render(frame, options):
     spans = current_spans(frame)
     for item in series:
         columns, changes = item["columns"], item["changes"]
+        measure = item.get("measure", "sd")
         _require(isinstance(columns, list) and len(columns) >= 2 and len(columns) == len(set(columns))
-                 and isinstance(changes, list) and len(changes) <= _MAX_GRAPH_POINTS and item["default"] in _ERROR_DIRECTIONS)
+                 and isinstance(changes, list) and len(changes) <= _MAX_GRAPH_POINTS
+                 and item["default"] in _ERROR_DIRECTIONS and measure in _REPLICATE_MEASURES.values())
         raw = frame[columns].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float, na_value=np.nan)
         raw = np.where(np.isfinite(raw), raw, np.nan)
         counts = np.isfinite(raw).sum(axis=1)
@@ -480,12 +485,24 @@ def _render(frame, options):
         if not shown.any():
             continue
         center = np.full(len(frame), np.nan)
-        deviation = np.full(len(frame), np.nan)
+        lower = np.full(len(frame), np.nan)
+        upper = np.full(len(frame), np.nan)
+        complete = shown & (counts > 1)
+        replicates = raw[complete]
         with np.errstate(over="ignore", invalid="ignore"):
             center[shown] = np.nanmean(raw[shown], axis=1)
-            complete = shown & (counts > 1)
-            deviation[complete] = np.nanstd(raw[complete], axis=1, ddof=1)
-        if not np.isfinite(center[shown]).all() or not np.isfinite(deviation[complete]).all():
+            if measure == "range":
+                lower[complete] = np.maximum(center[complete] - np.nanmin(replicates, axis=1), 0)
+                upper[complete] = np.maximum(np.nanmax(replicates, axis=1) - center[complete], 0)
+            else:
+                distance = np.nanstd(replicates, axis=1, ddof=1)
+                if measure in ("sem", "ci95"):
+                    distance /= np.sqrt(counts[complete])
+                if measure == "ci95":
+                    distance *= stdtrit(counts[complete] - 1, .975)
+                lower[complete] = upper[complete] = distance
+        if not (np.isfinite(center[shown]).all() and np.isfinite(lower[complete]).all()
+                and np.isfinite(upper[complete]).all()):
             raise ValueError("The saved XY graph has values outside the supported numerical range.")
 
         direction = np.full(len(frame), item["default"], dtype=np.int8)
@@ -503,8 +520,8 @@ def _render(frame, options):
         for row, side in zip(rows_of(spans, overrides), overrides.values(), strict=True):
             if row is not None:
                 direction[row] = side
-        below = np.where(direction != _UPPER, deviation, 0)
-        above = np.where(direction != _LOWER, deviation, 0)
+        below = np.where(direction != _UPPER, lower, 0)
+        above = np.where(direction != _LOWER, upper, 0)
         marker_color, line_color, whisker_color = item["colors"]
         _require(item["marker"] in _MARKERS.values() and 1 <= item["size"] <= 30
                  and all(is_color_like(color) for color in item["colors"]))
