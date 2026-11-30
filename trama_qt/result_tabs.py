@@ -8,6 +8,7 @@ from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
 from analisi import kmeans_options, kmeans_reports, multinomial_logit, multinomial_logit_labels
+from analisi import ols_compare
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
 
@@ -61,6 +62,8 @@ def result_labels(method, title, frame=None):
             return sheet_labels(title)
     if method == "Multiple regression" and title == LACK_OF_FIT_SHEET:
         return tr("mlr.lof.sheet"), {name: tr(key) for name, key in HEADER_KEYS.items()}
+    if method == "Multiple regression" and title in ols_compare.SHEET_KEYS:
+        return ols_compare.sheet_labels(title)
     if method == "t-test" and title == PAIRED_DIFFERENCES:
         return tr("ttest.pairs.table"), {
             "Subject": tr("ttest.pairs.subject"), "Difference": tr("ttest.pairs.difference"),

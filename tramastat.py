@@ -373,7 +373,7 @@ from analisi.cox_dialog import TABS as COX_TABS, ProfileEditor, cox_message, mod
 from analisi import deming_dialog
 from analisi.ols_diagnostics import (LINEAR_CI, LINEAR_DIAGNOSTICS, LINEAR_PROFILES, LINEAR_RESIDUAL_PLOT,
                                      REPLICATE_LACK_OF_FIT, TABS as OLS_TABS, check_weighted_profiles)
-from analisi import mlr_weighting
+from analisi import mlr_weighting, ols_compare
 from analisi import logistic_validation
 from analisi.logistic_diagnostics import (LOGISTIC_CI, LOGISTIC_CUTOFF, LOGISTIC_DIAGNOSTICS, LOGISTIC_PROFILES,
                                           TABS as LOGISTIC_TABS)
@@ -1669,8 +1669,8 @@ class AnalysisDialog(simpledialog.Dialog):
             category_roles.add(precision_recall.OUTCOME)
         numeric_position, category_position = 0, 0
         for label, kind in METHODS[self.method].items():
-            if label == REPLICATE_LACK_OF_FIT:
-                continue  # The Qt dialog owns this option.
+            if label == REPLICATE_LACK_OF_FIT or label in ols_compare.KEYS:
+                continue  # The Qt dialog owns these options.
             if self.method == "Multifactor ANOVA" and label in planned_contrasts.KEYS:
                 continue  # The planned-contrast editor owns these four fields.
             if self.method == "Multifactor ANOVA" and label in marginal_means.KEYS:

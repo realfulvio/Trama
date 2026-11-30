@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
 from analisi import cohen_kappa as kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
-from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, result_display
+from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, result_display
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
@@ -2978,6 +2978,8 @@ class MainWindow(QMainWindow):
                 if run.method == "Multiple regression" and title == "Lack of fit on replicates":
                     from analisi.ols_diagnostics import show_component, show_note
                     formatters = {"Component": show_component, "Note": show_note}
+                if run.method == "Multiple regression" and title in ols_compare.SHEET_KEYS:
+                    formatters = ols_compare.formatters(title) or formatters
                 if run.method == "Kaplan–Meier survival":
                     from analisi.weighted_logrank import cell_formatters
                     formatters = cell_formatters(title) or formatters

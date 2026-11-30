@@ -1,0 +1,9 @@
+"case","df1","df2","F","p"
+"factor_nested",2,20,0.218663314075214,0.8054880432088
+"interaction_nested",1,19,0.946301540394216,0.342885169578942
+"factor_interaction",2,18,0.528571462726897,0.598318492275904
+"factor_not_nested",,,,
+"identical",,,,
+"aliased_second",,,,
+"intercept_only",1,22,181.043171595606,4.28253965156017e-12
+"numeric_vs_factor",,,,

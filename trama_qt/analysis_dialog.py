@@ -89,7 +89,8 @@ from analisi.stats import GEOMETRIC_REPORT, SUMMARY_FORMAT, summary_confidence, 
 
 from . import (ancova_panels, anova_covariates, anova_model, ellipse_groups, global_catalog, global_fit, logistic_validation, marginal_means,
                 planned_contrasts)
-from . import coefficient_links
+from . import coefficient_links, ols_compare_panel
+from analisi import ols_compare
 from . import kmeans_stability as stability_options
 from . import bland_altman_repeated as repeated_agreement
 from . import rm_sphericity_dialog as sphericity_options
@@ -519,7 +520,7 @@ class AnalysisDialog(QDialog):
             page_specs = (("variables", tr(mood_median.TAB_KEYS["Data"])),
                           ("options", tr(mood_median.TAB_KEYS["Test"])))
         if self.method == "Multiple regression":
-            page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")))
+            page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")), ("compare", tr("mlr.cmp.tab")))
         if self.method == "Multifactor ANOVA":
             page_specs = (*page_specs, ("ancova", tr("ancova_ext.page")))
         if self.method == multinomial_dialog.engine.METHOD:
@@ -692,6 +693,8 @@ class AnalysisDialog(QDialog):
                     or (variables if variable else options))
             if self.method == "Multiple regression" and label == "Replicate lack-of-fit test":
                 form = pages["lack-of-fit"]
+            if self.method == "Multiple regression" and label in ols_compare.KEYS:
+                form = pages["compare"]
             if kind in ANCOVA_PANELS:
                 form = pages["ancova"]
             if hierarchy_method and label == "Direction":
@@ -813,6 +816,9 @@ class AnalysisDialog(QDialog):
                 model.currentIndexChanged.connect(lambda _index, editor=widget: editor.set_model(model.currentData()))
             elif kind == transpose_xy.SETS_LIST:
                 widget = TransposeSets(self.data, self.controls[transpose_xy.X][1], saved.get(label, ()))
+            elif kind == ols_compare.INTERACTION_LIST:  # Compare tab: pairs among the second model's predictors
+                widget = ols_compare_panel.InteractionList(self.controls[ols_compare.SECOND_PREDICTORS][1],
+                                                           saved.get(label, ()))
             elif kind == TERM_LIST:  # Multifactor ANOVA model terms; bound below by anova_model.attach
                 widget = anova_model.TermEditor(saved.get(label))
             elif kind == CONTRAST_LIST:  # Multifactor ANOVA planned contrasts; bound by anova_model.attach
@@ -897,7 +903,7 @@ class AnalysisDialog(QDialog):
                 continue
             full_width = (kind in (TERM_LIST, CONTRAST_LIST, global_fit.PARAMETER_LIST, global_fit.SERIES_LIST)
                           or isinstance(widget, (Profiles, ordinal_options.OrderEditor, kappa_options.CategoryOrder,
-                                                 FunctionCurves, TransposeSets,
+                                                 FunctionCurves, TransposeSets, ols_compare_panel.InteractionList,
                                                  coefficient_links.SingleParameterEditor)))
             if bare:
                 form.addRow(widget)  # the panel carries its own caption, so the form label is not repeated
@@ -1188,6 +1194,7 @@ class AnalysisDialog(QDialog):
             options.addRow(note)
         if self.method == "Multiple regression":
             self._configure_lack_of_fit(pages["lack-of-fit"], scrolls["lack-of-fit"])
+            ols_compare_panel.configure(self, pages["compare"], scrolls["compare"])
         attach_mixed_covariance(self)
         if options.rowCount() == 0:
             self.tabs.removeTab(self.tabs.indexOf(scrolls["options"]))
@@ -1641,7 +1648,7 @@ class AnalysisDialog(QDialog):
             ):
                 options[name] = control.value()
             elif kind in (TERM_LIST, select_editor.EDITOR, plot_function.CURVE_LIST, transpose_xy.SETS_LIST,
-                          PAIRWISE_PAIR_LIST):
+                          PAIRWISE_PAIR_LIST, ols_compare.INTERACTION_LIST):
                 options[name] = control.values()
             elif kind == CONTRAST_LIST:
                 options.update(control.values())  # the four planned-contrast keys, or none
@@ -1858,6 +1865,8 @@ class AnalysisDialog(QDialog):
                 check_passing(options)
             if self.method == "Mixed-effects model (REML)":
                 check_mixed_options(self.data, options)
+            if self.method == "Multiple regression" and options.get("Family") == "Linear":
+                ols_compare.check_dialog(self.data, options)  # the second model's fields; no fit before the worker
         except FieldError as error:
             self.show_error(self.anova.message(error) if self.anova is not None else error, error.field)
             return
