@@ -4,6 +4,7 @@ from functools import lru_cache
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFrame, QGraphi
 from analisi import ui_icons
 
 from .strings import qt
+from .toolbar_icons import ICONS as TOOLBAR_ART
 
 
 def asset_root():
@@ -41,14 +43,24 @@ LIGHT = dict(bg="#EEF1F4", panel="#FAFBFC", panel2="#F4F6F8", border="#D3DAE0", 
              grid="#E1E6EA", scroll="#C9D2D7", scroll_hover="#A9B6BD", warning_bg="#FBEFE9", warning="#7A2E12",
              error_bg="#FDF2F1", error="#B3261E", header="#EEF1F4", icon_ink="#3A4E5A", icon_off="#7E8D98",
              group_ink="#465661", kind_data="#0A7C76", kind_result="#3F6498", kind_graph="#B0611A",
-             table_move_ink="#176676", setup_icon="#A9E3DD", snap_guide="#0A7C76")
+             table_move_ink="#176676", setup_icon="#A9E3DD", snap_guide="#0A7C76",
+             toolbar_ink="#344A5B", toolbar_blue="#2863A9", toolbar_mint="#08786C", toolbar_amber="#9C5F12",
+             toolbar_purple="#7045A8", toolbar_coral="#B34C49", toolbar_paper="#FAFCFF",
+             toolbar_softblue="#CFE0F7", toolbar_softmint="#BEE6DA", toolbar_softamber="#F8DE9F",
+             toolbar_softpurple="#E5D7F4", toolbar_softcoral="#F5D3CE", toolbar_off="#778894",
+             toolbar_offfill="#E3E8EC")
 DARK = dict(bg="#0D1417", panel="#152025", panel2="#18252B", border="#22323A", text="#E3EBEE",
             text2="#9BABB3", text3="#6F808A", accent="#35B8AC", accent_dark="#6AD3C9", accent_hi="#4CC9BD",
             tint="#123936", field="#2E424B", field_hover="#445C66", hover="#1D2C32", on_accent="#04211E",
             grid="#1E2B31", scroll="#33464E", scroll_hover="#4A626C", warning_bg="#3A2319", warning="#F3B79E",
             error_bg="#3B1C1F", error="#F2A7A9", header="#18252B", icon_ink="#C3D0D6", icon_off="#7F929C",
             group_ink="#B6C4CB", kind_data="#4CC9BD", kind_result="#8DB0E0", kind_graph="#E5A765",
-            table_move_ink="#35B8AC", setup_icon="#A9E3DD", snap_guide="#35B8AC")
+            table_move_ink="#35B8AC", setup_icon="#A9E3DD", snap_guide="#35B8AC",
+            toolbar_ink="#D3E2E9", toolbar_blue="#8DBEFF", toolbar_mint="#74DBC1", toolbar_amber="#FFD281",
+            toolbar_purple="#C7A5F8", toolbar_coral="#F6A19A", toolbar_paper="#244052",
+            toolbar_softblue="#294C72", toolbar_softmint="#27544E", toolbar_softamber="#5C4626",
+            toolbar_softpurple="#4A3865", toolbar_softcoral="#633D42", toolbar_off="#718794",
+            toolbar_offfill="#263740")
 # Shadows under the panels (blur, vertical offset, opacity) and the veil over a window behind a modal dialog.
 SHADOWS = {False: ((18, 5, 0.10), (3, 1, 0.06)), True: ((20, 6, 0.55), (3, 1, 0.35))}
 SHADOW_RGB = {False: (18, 42, 52), True: (0, 0, 0)}
@@ -135,9 +147,7 @@ def _svg_source(name, colour, stroke):
     return QByteArray(svg.encode("utf-8"))
 
 
-@lru_cache(maxsize=1024)
-def _icon_pixmap(name, colour, width, height, ratio, stroke=1.75):
-    source = _svg_source(name, colour, stroke)
+def _render_icon(source, width, height, ratio):
     pixmap = QPixmap(max(1, round(width * ratio)), max(1, round(height * ratio)))
     pixmap.fill(Qt.GlobalColor.transparent)
     if source is not None:
@@ -149,6 +159,11 @@ def _icon_pixmap(name, colour, width, height, ratio, stroke=1.75):
         painter.end()
     pixmap.setDevicePixelRatio(ratio)
     return pixmap
+
+
+@lru_cache(maxsize=1024)
+def _icon_pixmap(name, colour, width, height, ratio, stroke=1.75):
+    return _render_icon(_svg_source(name, colour, stroke), width, height, ratio)
 
 
 class SvgIcon(QIconEngine):
@@ -218,7 +233,43 @@ class ClassicIcon(SvgIcon):
         return _classic_pixmap(self.name, min(size.width(), size.height()), float(ratio), ink, accent, T["panel2"])
 
 
-def classic_icon(name, colour=None):
+@lru_cache(maxsize=256)
+def _toolbar_pixmap(name, width, height, ratio, dark, disabled):
+    palette = DARK if dark else LIGHT
+
+    def colour(match):
+        token = match[1]
+        if disabled and token != "paper":
+            token = "offfill" if token.startswith("soft") else "off"
+        return palette[f"toolbar_{token}"]
+
+    artwork = re.sub(r"@([a-z]+)", colour, TOOLBAR_ART[name])
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+           '<g fill="none" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">'
+           f'{artwork}</g></svg>')
+    return _render_icon(QByteArray(svg.encode("utf-8")), width, height, ratio)
+
+
+class ToolbarIcon(SvgIcon):
+    """Original Classica artwork redrawn for the current palette and device pixel ratio."""
+
+    def clone(self):
+        return ToolbarIcon(self.name)
+
+    def key(self):
+        return "trama-toolbar"
+
+    def isNull(self):
+        return self.name not in TOOLBAR_ART
+
+    def _pixmap(self, size, mode, ratio):
+        return _toolbar_pixmap(self.name, size.width(), size.height(), float(ratio),
+                               STATE["dark"], mode == QIcon.Mode.Disabled)
+
+
+def classic_icon(name, colour=None, *, toolbar=False):
+    if toolbar:
+        return QIcon(ToolbarIcon(name))
     return QIcon(ClassicIcon(name, colour, "icon_off"))
 
 

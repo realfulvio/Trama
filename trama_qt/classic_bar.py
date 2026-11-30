@@ -11,6 +11,7 @@ from analisi.i18n import tr, ui
 from . import theme
 from .strings import qt
 from .text_format import ICONS as TEXT_ICONS, MENU as TEXT_MENU, ToolbarTextControls
+from .toolbar_icons import ICONS as TOOLBAR_ART
 
 
 FILLED_SELECTION_COMMANDS = {
@@ -263,13 +264,16 @@ class ClassicToolbar(QFrame):
             action.setIconText(STEPS[key])
         elif key in SHORT:
             action.setIconText(qt(SHORT[key]))
-        if key in ICONS:
+        has_toolbar_art = key in TOOLBAR_ART
+        if has_toolbar_art:
+            action.setIcon(theme.classic_icon(key, toolbar=True))
+        elif key in ICONS:
             action.setIcon(theme.classic_icon(ICONS[key], "on_accent" if key == "analyze" else None))
         elif key in QT_ICONS:
             action.setIcon(theme.icon(QT_ICONS[key]))
         button = QToolButton(self)
         button.setDefaultAction(action)
-        button.setIconSize(theme.icon_size(14))
+        button.setIconSize(theme.icon_size(16 if has_toolbar_art else 14))
         button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         button.setMinimumHeight(24)
         if key == "analyze":

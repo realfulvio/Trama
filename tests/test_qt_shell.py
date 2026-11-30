@@ -4867,6 +4867,38 @@ class QtShellTests(unittest.TestCase):
                 self.assertEqual(window.selected, ("data", "Measurements"))
                 self.assertEqual(recent_projects(), (paths[2], *paths[:2]))
 
+    def test_classic_toolbar_icons_follow_the_theme_and_scale(self):
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QIcon
+        from trama_qt import theme
+
+        mode = theme.STATE["mode"]
+        self.addCleanup(theme.set_mode, mode, self.app, remember=False)
+        buttons = self.window.toolbar.buttons
+        open_icon = buttons["open"].icon()
+        linear_icon = buttons["linear"].icon()
+        icon_size = QSize(16, 16)
+        self.assertEqual(buttons["open"].iconSize(), icon_size)
+        self.assertEqual(buttons["linear"].iconSize(), icon_size)
+        self.assertEqual(buttons["undo"].iconSize(), QSize(14, 14))
+
+        def colours(icon, state):
+            pixmap = icon.pixmap(icon_size, 1.5, state)
+            self.assertEqual(pixmap.size(), QSize(24, 24))
+            self.assertEqual(pixmap.devicePixelRatio(), 1.5)
+            image = pixmap.toImage()
+            return {image.pixelColor(x, y).name() for y in range(image.height()) for x in range(image.width())
+                    if image.pixelColor(x, y).alpha() == 255}
+
+        for palette, folder_fill, fit_stroke in (("light", "#f8de9f", "#2863a9"),
+                                                 ("dark", "#5c4626", "#8dbeff")):
+            with self.subTest(palette=palette):
+                theme.set_mode(palette, self.app, remember=False)
+                self.assertIn(folder_fill, colours(open_icon, QIcon.Mode.Normal))
+                self.assertNotIn(folder_fill, colours(open_icon, QIcon.Mode.Disabled))
+                self.assertIn(fit_stroke, colours(linear_icon, QIcon.Mode.Normal))
+                self.assertNotIn(fit_stroke, colours(linear_icon, QIcon.Mode.Disabled))
+
     def test_classic_toolbar_keeps_commands_reachable_without_overlap(self):
         from PySide6.QtCore import QPoint
 
