@@ -76,7 +76,8 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
                                    resolve_layout_panel_graphs)
 from analisi.legacy_xml_binding import SCATCHARD
 from analisi.layout_arrangement import change_objects, layered
-from analisi.legacy_zip_layout import (ZIP_LAYOUT, duplicate_positioned_panels, fitted_panel, position_panels,
+from analisi.legacy_zip_layout import (ZIP_LAYOUT, duplicate_positioned_panels, fit_edited_layout_text, fitted_panel,
+                                       position_panels,
                                        positioned_arrangement, positioned_object_count, positioned_objects,
                                        set_positioned_arrangement)
 from analisi.legacy_zip_xy import ZIP_SPARSE_XY
@@ -1588,6 +1589,29 @@ class Project(WorksheetJoinSources, SheetCommands):
         candidate = replace(run, options=options)
         result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
         self.history.record_format(run.uid, "Change panel size and position", run.options, options, run.style, run.style)
+        self._set_positioned_layout(run, options, result)
+        return True
+
+    def edit_imported_layout_text(self, run, text_index, value):
+        index = next((i for i, item in enumerate(self.runs) if item is run), None)
+        if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
+                or self.sheet_locked(("saved-layout", index))):
+            return False
+        options = deepcopy(run.options)
+        layout = options[ZIP_LAYOUT]
+        texts = layout.get("texts", [])
+        if type(text_index) is not int or not 0 <= text_index < len(texts) or texts[text_index]["text"] == value:
+            return False
+        arrangement = positioned_arrangement(layout)
+        scene_index = positioned_object_count(layout) - len(texts) + text_index
+        members, = arrangement.objects((scene_index,))
+        if not set(members).isdisjoint(arrangement.locked):
+            return False
+        texts[text_index]["text"] = value
+        candidate = replace(run, options=options)
+        result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
+        fit_edited_layout_text(layout, text_index, result.figure)
+        self.history.record_format(run.uid, "Edit layout text", run.options, options, run.style, run.style)
         self._set_positioned_layout(run, options, result)
         return True
 

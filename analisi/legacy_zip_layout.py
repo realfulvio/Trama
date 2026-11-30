@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from math import hypot, isclose
-from struct import error as StructError, unpack_from
+from struct import Struct, error as StructError, unpack_from
 
 from matplotlib.colors import is_color_like
 from matplotlib.figure import Figure
@@ -10,6 +10,7 @@ from matplotlib.gridspec import GridSpec
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
+from .graph_annotations import STYLE_FLAGS, TextUnderline, validate_annotation
 from .layout_arrangement import validated_arrangement
 from .layout_panels import bounded_translation
 from .legacy_binary import _records
@@ -24,6 +25,9 @@ ZIP_LAYOUT = "Legacy ZIP layout"
 _MAX_BYTES = 2 * 1024 * 1024
 _MAX_OBJECTS = 32
 _ARROW_ENDS = {1: [1], 2: [0], 3: [0, 1]}
+_TEXT_PROPERTY = Struct("<HI")
+_TEXT_ENCODINGS = {1252: "cp1252", 1253: "cp1253", 65001: "utf-8"}
+_TEXT_TRANSFORM = Struct("<5I").pack(0, 0, 0, 1, 0)
 
 
 def imported_paper(run):
@@ -57,14 +61,18 @@ def imported_graph_panels(run):
 
 
 def positioned_object_count(layout):
-    return len(layout["panels"]) + len(layout.get("placeholders", ())) + len(layout["connectors"])
+    return sum(len(collection) for _, collection in _positioned_collections(layout))
+
+
+def _positioned_collections(layout):
+    return ((True, layout["panels"]), (False, layout.get("placeholders", [])),
+            (None, layout["connectors"]), ("text", layout.get("texts", [])))
 
 
 def positioned_objects(layout):
-    """Map occupied slots, empty slots and connectors to records in scene index order."""
+    """Map slots, connectors and text to records in scene index order."""
     return {(occupied, index): record
-            for occupied, collection in ((True, layout["panels"]), (False, layout.get("placeholders", ())),
-                                         (None, layout["connectors"]))
+            for occupied, collection in _positioned_collections(layout)
             for index, record in enumerate(collection)}
 
 
@@ -74,7 +82,7 @@ def connector_bounds(connector):
 
 
 def positioned_arrangement(layout):
-    """Use indices in panel, placeholder, connector order, independent of paint order."""
+    """Use scene indices independent of paint order."""
     record = layout.get("arrangement", {})
     _require(isinstance(record, dict) and record.keys() <= {"groups", "locked", "layers"})
     return validated_arrangement(record, positioned_object_count(layout))
@@ -155,7 +163,7 @@ def fitted_panel(bounds, title, size, *, style=None, picture=None):
 
 
 def position_panels(layout, bounds_by_panel):
-    """Position slots and connectors, keeping each drawing's fit inside its bounds."""
+    """Position slots, connectors and text within the page."""
     units = layout["units_per_inch"]
     width, height = (size * units for size in layout["paper"])
     objects = positioned_objects(layout)
@@ -179,7 +187,13 @@ def position_panels(layout, bounds_by_panel):
         current = record.get("slot_bounds", record["bounds"])
         if all(isclose(old, new, rel_tol=0., abs_tol=1e-9) for old, new in zip(current, bounds, strict=True)):
             continue
-        if "slot_bounds" in record:
+        if occupied == "text":
+            old_height = current[3] - current[1]
+            new_height = new_bottom - new_top
+            if not isclose(old_height, new_height, rel_tol=0., abs_tol=1e-8):
+                record["size"] *= new_height / old_height
+            record["bounds"] = bounds
+        elif "slot_bounds" in record:
             left, top, right, bottom = current
             old_left, old_top, old_right, old_bottom = record["bounds"]
             x_scale = (new_right - new_left) / (right - left)
@@ -201,7 +215,7 @@ def can_duplicate_positioned_panels(layout, count):
 def duplicate_positioned_panels(layout, selected):
     """Append a copy of each selected object in the foreground, keeping groups together."""
     arrangement = positioned_arrangement(layout)
-    collections = {True: layout["panels"], False: layout.get("placeholders", []), None: layout["connectors"]}
+    collections = dict(_positioned_collections(layout))
     objects = positioned_objects(layout)
     keys = tuple(objects)
     count = len(keys)
@@ -282,6 +296,33 @@ def _connector(records):
     return connector
 
 
+def _layout_text(header, records):
+    """Restore a horizontal note with one saved text style."""
+    _require(bytes(_one(records, 0x22)) == _TEXT_TRANSFORM)
+    base = 0x1000 if any(tag == 0x902B and not path for tag, path, _ in records) else 0
+    group = base + 0x2B
+    text_header = _one(records, 0x8000 + group)
+    raw, = (payload for tag, path, payload in records if tag == base + 0x2C and path == (group,))
+    style, = (payload for tag, path, payload in records if tag == base + 0x2D and path == (group,))
+    paragraph, = (payload for tag, path, payload in records if tag == base + 0x2E and path == (group,))
+    _require(len(text_header) == 18 and unpack_from("<H", text_header, 6)[0] == len(raw)
+             and len(paragraph) == 8 and unpack_from("<2H", paragraph) == (0, 1))
+    runs, fields, start = unpack_from("<HHI", style)
+    _require(runs == 1 and start == 0 and len(style) == 8 + fields * _TEXT_PROPERTY.size)
+    properties = dict(_TEXT_PROPERTY.iter_unpack(style[8:]))
+    _require(len(properties) == fields and properties.keys() <= {1, 2, 8, 9, 10}
+             and properties.get(9) == 20000)
+    encoding = properties[10]
+    _require(encoding in _TEXT_ENCODINGS and (not base or encoding == 65001))
+    flags = properties.get(2, 0)
+    _require(0 <= flags <= 7)
+    rgba = properties.get(8, 0xFF000000).to_bytes(4, "little")
+    _require(rgba[3] == 255)
+    return {"bounds": list(unpack_from("<4h", header, 18)), "text": bytes(raw).decode(_TEXT_ENCODINGS[encoding]),
+            "font": "Arial", "size": properties[1], "color": "#" + rgba[:3].hex(),
+            **{flag: True for i, flag in enumerate(STYLE_FLAGS) if flags & (1 << i)}}
+
+
 def _empty_media(collection):
     """Recognize the empty media entries used by graph placeholders."""
     if collection is None:
@@ -324,7 +365,7 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
     _require(len(header) == 12)
     count, groups = unpack_from("<II", header, 4)
     objects = _scene_objects(scene, count, groups)
-    panels, connectors, references, placeholders = [], [], [], []
+    panels, connectors, references, placeholders, texts = [], [], [], [], []
     membership = []
     seen_graphs = set()
     unplaced = set(empty_media)
@@ -364,11 +405,15 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
         elif kind == 3:
             membership.append((group, "connector", len(connectors), locked))
             connectors.append(_connector(details))
+        elif kind == 2:
+            membership.append((group, "text", len(texts), locked))
+            texts.append(_layout_text(header, details))
         else:
             raise ValueError("Unrecognized object on the saved layout.")
     _require(seen_graphs == graphs.keys() and not unplaced)
     grouped, locked_indices, layers = {}, [], []
-    offsets = {"panel": 0, "empty": len(panels), "connector": len(panels) + len(placeholders)}
+    first_connector = len(panels) + len(placeholders)
+    offsets = {"panel": 0, "empty": len(panels), "connector": first_connector, "text": first_connector + len(connectors)}
     for group, kind, i, locked in membership:
         index = offsets[kind] + i
         layers.append(index)
@@ -378,7 +423,7 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
             locked_indices.append(index)
     arrangement = validated_arrangement(
         {"groups": list(grouped.values()), "locked": locked_indices, "layers": layers}, count)
-    return panels, connectors, references, placeholders, arrangement
+    return panels, connectors, references, placeholders, texts, arrangement
 
 
 def saved_positioned_layout(archive, uid, sheet, restored_graphs):
@@ -408,11 +453,13 @@ def saved_positioned_layout(archive, uid, sheet, restored_graphs):
         else:
             _require(len(page) == 300)
         paper = [value / 100 for value in unpack_from("<2i", page)]
-        panels, connectors, references, placeholders, arrangement = _linked_objects(records, graphs, empty_media,
-                                                                                      retained_links=True)
+        panels, connectors, references, placeholders, texts, arrangement = _linked_objects(
+            records, graphs, empty_media, retained_links=True)
         layout = {"paper": paper, "units_per_inch": units, "panels": panels, "connectors": connectors}
         if placeholders:
             layout["placeholders"] = placeholders
+        if texts:
+            layout["texts"] = texts
         set_positioned_arrangement(layout, arrangement)
         _page_size(layout)
         sources = [] if all(item[0] is frame for item in graph_data) else [options[key] for key in references]
@@ -425,12 +472,12 @@ def _page_size(layout):
     width, height = layout["paper"]
     units = layout["units_per_inch"]
     _require(1 <= width <= 36 and 1 <= height <= 36 and 0 < units <= 2400)
-    panels, connectors, placeholders = layout["panels"], layout["connectors"], layout.get("placeholders", [])
-    _require(isinstance(placeholders, list)
-             and bool(panels or placeholders) and len(panels) + len(connectors) + len(placeholders) <= _MAX_OBJECTS)
+    panels, placeholders, connectors, texts = (collection for _, collection in _positioned_collections(layout))
+    _require(all(isinstance(collection, list) for collection in (panels, connectors, placeholders, texts))
+             and bool(panels or placeholders) and positioned_object_count(layout) <= _MAX_OBJECTS)
     positioned_arrangement(layout)
     w, h = width * units, height * units
-    boxes = [panel["bounds"] for panel in (*panels, *placeholders)]
+    boxes = [panel["bounds"] for panel in (*panels, *placeholders, *texts)]
     boxes.extend(panel["slot_bounds"] for panel in panels if "slot_bounds" in panel)
     for left, top, right, bottom in boxes:
         _require(0 <= left < right <= w and 0 <= top < bottom <= h)
@@ -444,6 +491,10 @@ def _page_size(layout):
         _require(start != end and all(0 <= x <= w and 0 <= y <= h for x, y in (start, end))
                  and 0 < connector["thickness"] <= 200 and is_color_like(connector["color"])
                  and arrow_ends in ([], [0], [1], [0, 1]) and all(type(end) is int for end in arrow_ends))
+    for text in texts:
+        fields = {key: value for key, value in text.items() if key != "bounds"}
+        _require(fields.keys() <= {"text", "font", "size", "color", *STYLE_FLAGS})
+        validate_annotation({**fields, "position": (0, 0), "units": "axes", "align": "left"})
     return w, h
 
 
@@ -513,6 +564,33 @@ def _draw_connector(figure, connector, width, height, units, zorder):
     return artists
 
 
+def _draw_layout_text(figure, record, width, height, zorder):
+    left, top, _, _ = record["bounds"]
+    artist = figure.text(left / width, 1 - top / height, record["text"], va="top", ha="left",
+                         fontsize=record["size"], fontfamily=[record.get("font", "Arial"), "sans-serif"],
+                         fontweight="bold" if record.get("bold") else "normal",
+                         fontstyle="italic" if record.get("italic") else "normal",
+                         color=record["color"], parse_math=False, zorder=zorder)
+    if record.get("underline"):
+        figure.add_artist(TextUnderline(artist, record["color"]))
+    return artist
+
+
+def fit_edited_layout_text(layout, index, figure):
+    """Measure edited text at its physical font size while keeping its page anchor."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    label = figure.trama_layout_texts[index]
+    renderer = FigureCanvasAgg(figure).get_renderer()
+    extent = label.get_window_extent(renderer)
+    record = layout["texts"][index]
+    left, top, _, _ = record["bounds"]
+    scale = layout["units_per_inch"] / figure.dpi
+    record["bounds"] = [left, top, round(left + float(extent.width) * scale, 9),
+                        round(top + float(extent.height) * scale, 9)]
+    _page_size(layout)
+
+
 def render_positioned_layout(frame, layout, panel_data=None, *, required_links=None):
     """Redraw the worksheet-linked panels in their saved page rectangles."""
     if panel_data is not None and isinstance(layout, dict) and isinstance(layout.get("panels"), list):
@@ -535,10 +613,16 @@ def render_positioned_layout(frame, layout, panel_data=None, *, required_links=N
             page = figure.add_subfigure(grid[1, 1])
             page.set_zorder(levels[number - 1])
             _draw_panel(page, frame, panel, panel_data or {}, number)
-        first_connector = count - len(layout["connectors"])
+        texts = layout.get("texts", ())
+        first_text = count - len(texts)
+        first_connector = first_text - len(layout["connectors"])
         figure.trama_layout_connectors = [
             _draw_connector(figure, connector, width, height, layout["units_per_inch"], levels[index])
             for index, connector in enumerate(layout["connectors"], first_connector)
+        ]
+        figure.trama_layout_texts = [
+            _draw_layout_text(figure, record, width, height, levels[index])
+            for index, record in enumerate(texts, first_text)
         ]
         return figure
     except (KeyError, TypeError, ValueError, OverflowError) as error:

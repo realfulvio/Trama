@@ -173,12 +173,14 @@ def attach_binding_layout(data, sources, binding):
         page = _one(records, 0xA)
         _require(len(page) == 300)
         rendered = {key: (_read_title(_one(graphs[key], 9), encoding)[:160], charts[key][3]) for key in charts}
-        panels, connectors, references, _, arrangement = _linked_objects(records, rendered)
+        panels, connectors, references, _, texts, arrangement = _linked_objects(records, rendered)
         for number, key in enumerate(references):
             if key == ratio_key:
                 panels[number]["binding_panel"] = str(references.index(fit_key) + 1)
         geometry = {"paper": [value / 100 for value in unpack_from("<2i", page)], "units_per_inch": units,
                     "panels": panels, "connectors": connectors}
+        if texts:
+            geometry["texts"] = texts
         set_positioned_arrangement(geometry, arrangement)
         _page_size(geometry)
         _require(len(fit_frame.attrs["legacy_recipes"]) < 255

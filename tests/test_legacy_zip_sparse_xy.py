@@ -79,9 +79,20 @@ def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, dataset
 _PANEL_BOUNDS = ((300, 400, 4000, 1800), (500, 2200, 4200, 3600))
 
 
+def _layout_text(text, *, bounds=(1100, 1850, 2500, 2110), emphasis=1, color=0xFF000000):
+    raw = text.encode("cp1252")
+    header = pack("<H", 2) + bytes(16) + pack("<4h2H", *bounds, 0, 0)
+    style = pack("<HHIHIHIHIHIHI", 1, 5, 0, 1, 20, 9, 20000, 2, emphasis, 8, color, 10, 1252)
+    children = (_record(0x2C, raw) + _record(0x2D, style)
+                + _record(0x2E, pack("<4H", 0, 1, 107, 100)))
+    text_header = pack("<4H", 9, 1, 1, len(raw)) + bytes(10)
+    properties = _record(0x22, pack("<5I", 0, 0, 0, 1, 0))
+    return _group(0x8020, header, properties + _group(0x802B, text_header, children))
+
+
 def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended_page=False, empty_slot=None,
             resaved_page=False, retained_empty=(), panel_bounds=_PANEL_BOUNDS, grouped=False, locked_panels=(),
-            grouped_connector=None):
+            grouped_connector=None, layout_text=None):
     if extended_page or resaved_page:
         dimensions = pack("<2i", 826, 1169) + bytes(293 if extended_page else 292)
     else:
@@ -115,7 +126,10 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
         objects = b"".join(graphs[1:]) + _group(0x8019, pack("<H", 1), graphs[0] + connector)
     else:
         objects = (_group(0x8019, pack("<H", 1), b"".join(graphs)) if grouped else b"".join(graphs)) + connector
-    scene = _group(0x8018, pack("<3I", 11, len(panel_ids) + 1, int(grouped or bool(grouped_connector))), objects)
+    if layout_text is not None:
+        objects += layout_text
+    scene = _group(0x8018, pack("<3I", 11, len(panel_ids) + 1 + (layout_text is not None),
+                               int(grouped or bool(grouped_connector))), objects)
     layout = _record(0xA, dimensions) + _record(0x37, references) + scene
     header = bytearray(pack("<i", 500 if extended_page or resaved_page else 600) + bytes(100))
     if resaved_page:
@@ -128,7 +142,7 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
            second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
            detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False,
            retained_empty=(), panel_bounds=_PANEL_BOUNDS, grouped=False, locked_panels=(),
-           grouped_connector=None):
+           grouped_connector=None, layout_text=None):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -199,7 +213,7 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
                                                             resaved_page=resaved_page, retained_empty=retained_empty,
                                                             panel_bounds=panel_bounds, grouped=grouped,
                                                             locked_panels=locked_panels,
-                                                            grouped_connector=grouped_connector))
+                                                            grouped_connector=grouped_connector, layout_text=layout_text))
 
 
 class LegacyZipSparseXYTests(unittest.TestCase):
@@ -723,6 +737,30 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             refresh(project, [page])
             self.assertEqual([[bar.tolist() for bar in side] for side in segments(page)],
                              [[bar.tolist() for bar in side] for side in (a, b)])
+
+    def test_layout_text_preserves_page_placement_and_literal_vector_text(self):
+        from matplotlib import rc_context
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "label.pzt"
+            _write(path, layout_link=9, layout_text=_layout_text("Dose $ en µmol", emphasis=3, color=0xFF896723))
+            dataset = Dataset(load_tables(path, restore_legacy=True)["Signals"])
+            layouts = [options for method, options in dataset.analyses if method == SAVED_BINARY_LAYOUT]
+            self.assertEqual(len(layouts), 1)
+            options, = layouts
+            figure = analyse(SAVED_BINARY_LAYOUT, dataset.frame(), options).figure
+            label, = figure.texts
+            self.assertEqual(label.get_text(), "Dose $ en µmol")
+            self.assertEqual(label.get_fontsize(), 20)
+            self.assertEqual(label.get_fontweight(), "bold")
+            self.assertEqual(label.get_fontstyle(), "italic")
+            self.assertEqual(label.get_color(), "#236789")
+            self.assertEqual(label.get_position(), (1100 / 5100, 1 - 1850 / 6600))
+            self.assertGreater(label.get_zorder(), max(panel.get_zorder() for panel in figure.subfigs))
+            svg = Path(scratch) / "label.svg"
+            with rc_context({"svg.fonttype": "none"}):
+                figure.savefig(svg)
+            self.assertIn("Dose $ en µmol", svg.read_text(encoding="utf-8"))
 
     def test_layout_arrows_keep_the_saved_direction_at_each_endpoint(self):
         from matplotlib.patches import Polygon

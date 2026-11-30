@@ -917,6 +917,7 @@ class MainWindow(QMainWindow):
         a("edit_layout", tr("command.edit_layout"), lambda: self.new_layout(edit=True), icon="layout-grid")
         a("place_layout_graph", qt("qt.layout_place_graph"), self.place_layout_graph, icon="chart-line")
         a("replace_layout_graph", qt("qt.layout_replace_graph"), self.replace_layout_graph, icon="chart-line")
+        a("edit_layout_text", qt("qt.edit_layout_text"), self.edit_layout_text, icon="type")
         a("layout_clear_background", qt("qt.layout_clear_background"), self.toggle_layout_panel_background,
           tip=qt("qt.layout_clear_background_tip")).setCheckable(True)
         a("layout_go_origin", qt("qt.layout_go_origin"), self.go_to_layout_origin, icon="move-up-right",
@@ -3043,6 +3044,9 @@ class MainWindow(QMainWindow):
         for i, connector in enumerate(layout["connectors"]):
             targets[None, i] = tuple(value / limit for value, limit in zip(
                 connector_bounds(connector), page_limits, strict=True))
+        for i, text in enumerate(layout.get("texts", ())):
+            targets["text", i] = tuple(value / limit for value, limit in zip(
+                text["bounds"], page_limits, strict=True))
         keys = tuple(targets)
         indices = {target: i for i, target in enumerate(keys)}
         order = tuple(keys[i] for i in arrangement.paint_order(len(keys)))
@@ -3116,10 +3120,18 @@ class MainWindow(QMainWindow):
         def open_slot(event):
             if event.button != 1 or not event.dblclick or not active():
                 return
-            if (target := assignable_at((event.x, event.y), event)) is not None:
+            target = target_at((event.x, event.y), event)
+            if target is not None and target[0] == "text":
+                selection.select((indices[target],))
+                QTimer.singleShot(0, page, lambda: self.edit_layout_text(target[1]) if active() else None)
+            elif target in assignable:
                 filled, slot = target
                 QTimer.singleShot(0, page, lambda: self.place_imported_layout_graph(index, slot, occupied=filled)
                                   if active() else None)
+
+        def edit_text_key(event):
+            if event.key in {"enter", "return"} and active() and self._selected_layout_text(selection) is not None:
+                QTimer.singleShot(0, page, lambda: self.edit_layout_text() if active() else None)
 
         def resolve_graph(identifier):
             if active():
@@ -3138,8 +3150,10 @@ class MainWindow(QMainWindow):
         page.positioned_sizes = {i: size for i, (size, _, _) in enumerate(drawings) if size is not None}
         page.positioned_scales = {i: scale for i, (_, _, scale) in enumerate(drawings) if scale is not None}
         slot_press = canvas.mpl_connect("button_press_event", open_slot)
+        text_key = canvas.mpl_connect("key_press_event", edit_text_key)
         callbacks = canvas.figure._canvas_callbacks
         canvas.destroyed.connect(lambda: callbacks.disconnect(slot_press))
+        canvas.destroyed.connect(lambda: callbacks.disconnect(text_key))
         canvas.layout_drop = LayoutDrop(canvas, self.navigator, assignable_at, resolve_graph, assign,
                                         hover=lambda target: canvas.show_drop_target(targets.get(target)))
 
@@ -4585,6 +4599,35 @@ class MainWindow(QMainWindow):
             self.error(ui(str(error)))
         return False
 
+    def _selected_layout_text(self, controller):
+        if controller is None or controller.locked or len(controller.selected) != 1:
+            return None
+        layout = self.project.runs[self.selected[1]].options[ZIP_LAYOUT]
+        first_text = len(controller.panels) - len(layout.get("texts", ()))
+        index, = controller.selected
+        return index - first_text if index >= first_text else None
+
+    def edit_layout_text(self, index=None):
+        controller = self._active_positioned_selection()
+        if controller is None or controller.locked:
+            return
+        if index is None:
+            index = self._selected_layout_text(controller)
+        if index is None:
+            return
+        project = self.project
+        run = project.runs[self.selected[1]]
+        options = run.options
+        text = options[ZIP_LAYOUT]["texts"][index]["text"]
+        value, accepted = QInputDialog.getMultiLineText(self, qt("qt.edit_layout_text"), tr("annotation.text"), text)
+        if not accepted or self._active_positioned_selection() is not controller or run.options is not options:
+            return
+        try:
+            if project.edit_imported_layout_text(run, index, value):
+                self._refresh_imported_layout(controller.selected)
+        except (ValueError, TypeError, RuntimeError, OverflowError, OSError) as error:
+            self.error(ui(str(error)))
+
     def _refresh_imported_layout(self, selection=()):
         view = getattr(self.page, "figure_view", None)
         fit, scroll = (view.fit_page, view.verticalScrollBar().value()) if isinstance(view, ImportedPaperPreview) else (False, 0)
@@ -4756,6 +4799,7 @@ class MainWindow(QMainWindow):
         objects = controller.objects if controller else ()
         movable = bool(controller and not controller.locked)
         positioned_selection = self._active_positioned_selection()
+        self.actions["edit_layout_text"].setEnabled(self._selected_layout_text(positioned_selection) is not None)
         arrangable = controller or positioned_selection
         selected_objects = arrangable.objects if arrangable is not None else ()
         can_align = len(selected_objects) >= 2 and not arrangable.locked

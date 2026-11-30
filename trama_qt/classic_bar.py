@@ -68,7 +68,7 @@ MENUS = (
                 "format_axis_x", "format_axis_y", "format_axis_right", "format_grouped_bar", "bubble_style",
                 "series_drawing_order", "reverse_series_drawing_order", "format_legend", "reverse_legend",
                 "graph_style_presets", "batch_figure_styles",
-                "plot_margins", "edit_layout", "replace_layout_graph", "layout_clear_background",
+                "plot_margins", "edit_layout", "replace_layout_graph", "edit_layout_text", "layout_clear_background",
                 "variable_properties", "category_order", "cell_background",
                 "clear_cell_background", "conditional_formatting", "edit_column_titles", "edit_subcolumn_titles", "|",
                 *TEXT_MENU, "|",

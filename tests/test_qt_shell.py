@@ -941,6 +941,77 @@ class QtShellTests(unittest.TestCase):
         window.undo()
         self.assertEqual(run.options, moved)
 
+    def test_imported_layout_text_can_be_edited_and_grouped_without_losing_its_style(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _layout_text, _write
+        from trama_qt.project import Project, compute
+
+        source = self.folder / "labelled-layout.pzt"
+        _write(source, layout_link=9, layout_text=_layout_text("Study note", emphasis=3))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        window.plot_tools.fit_action.setChecked(True)
+        self.app.processEvents()
+        run = project.runs[index]
+        start = deepcopy(run.options[ZIP_LAYOUT])
+        action = window.actions["edit_layout_text"]
+        self.assertIn(action, window.command_menus["Change"].actions())
+        self.assertFalse(action.isEnabled())
+        canvas = window.page.positioned_selection.canvas
+        point = QPoint(round(1800 * canvas.width() / 5100), round(1970 * canvas.height() / 6600))
+        QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=point)
+        self.assertEqual(window.page.positioned_selection.selected, {3})
+        self.assertTrue(action.isEnabled())
+        with patch("trama_qt.window.QInputDialog.getMultiLineText", return_value=("Revised µmol $", True)):
+            action.trigger()
+        edited = deepcopy(run.options[ZIP_LAYOUT])
+        text, = edited["texts"]
+        self.assertEqual(text["bounds"][:2], start["texts"][0]["bounds"][:2])
+        self.assertEqual((text["text"], text["size"], text["bold"], text["italic"]), ("Revised µmol $", 20, True, True))
+        window.undo()
+        self.assertEqual(run.options[ZIP_LAYOUT], start)
+        window.undo(redo=True)
+        self.assertEqual(run.options[ZIP_LAYOUT], edited)
+
+        window.page.positioned_selection.select((0, 3))
+        window.actions["layout_group"].trigger()
+        before_move = deepcopy(run.options[ZIP_LAYOUT])
+        QTest.keyClick(window.page.positioned_selection.canvas, Qt.Key.Key_Right)
+        after_move = deepcopy(run.options[ZIP_LAYOUT])
+        self.assertEqual(after_move["arrangement"]["groups"], [[0, 3]])
+        shift = after_move["panels"][0]["bounds"][0] - before_move["panels"][0]["bounds"][0]
+        self.assertGreater(shift, 0)
+        self.assertAlmostEqual(after_move["texts"][0]["bounds"][0] - before_move["texts"][0]["bounds"][0], shift)
+        self.assertEqual(after_move["texts"][0]["size"], text["size"])
+
+        window.actions["layout_lock"].trigger()
+        self.assertFalse(project.edit_imported_layout_text(run, 0, "Locked"))
+        window.actions["layout_lock"].trigger()
+        window.actions["layout_duplicate"].trigger()
+        layout = run.options[ZIP_LAYOUT]
+        self.assertEqual([record["text"] for record in layout["texts"]], ["Revised µmol $"] * 2)
+        self.assertEqual(layout["arrangement"]["groups"], [[0, 4], [2, 5]])
+        saved = self.folder / "labelled-layout.alab"
+        project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        restored, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
+        result = compute(restored, reopened.input_frame(restored), layout_data=reopened.layout_panel_data(restored))
+        self.assertEqual([artist.get_text() for artist in result.figure.trama_layout_texts], ["Revised µmol $"] * 2)
+        self.assertEqual(restored.options, run.options)
+
     def test_imported_layout_duplicate_mixed_group_preserves_slots_and_overlap(self):
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT
         from analisi.legacy_zip_layout import ZIP_LAYOUT
