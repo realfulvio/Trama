@@ -123,12 +123,10 @@ def parse_threshold(text):
 
 
 def format_threshold(value, decimal_mark="."):
-    """Format a validated numeric threshold for UI display using ``decimal_mark``."""
+    """Produce editable text that round-trips to the original numeric threshold."""
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
-    text = f"{float(value):.15g}"
-    if text == "-0":
-        text = "0"
+    text = "0" if value == 0 else repr(float(value)).removesuffix(".0")
     return text.replace(".", decimal_mark) if decimal_mark != "." else text
 
 

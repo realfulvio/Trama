@@ -575,6 +575,25 @@ class QtConditionalFormattingTests(unittest.TestCase):
         editor.deleteLater()
         dlg2.deleteLater()
 
+    def test_reopening_rule_editor_preserves_thresholds_without_numeric_edits(self):
+        from trama_qt.conditional_formatting import ConditionalRuleEditor
+
+        ref = ColumnRef("base:1", "Dose")
+        for decimal_mark in (".", ","):
+            for condition, values in ((GREATER_EQUAL, (1.0000000000000002,)),
+                                      (BETWEEN, (-1.0000000000000002, 10.000000000000002))):
+                with self.subTest(decimal_mark=decimal_mark, condition=condition):
+                    rule = ConditionalRule("Dose", (ref,), condition, values, "#c4e7d3")
+                    editor = ConditionalRuleEditor([(ref.id, ref.name)], rule=rule, decimal_mark=decimal_mark)
+                    self.addCleanup(editor.deleteLater)
+                    editor.show()
+                    field = editor.threshold_edit if condition == GREATER_EQUAL else editor.low_edit
+                    field.setFocus()
+                    self.app.processEvents()
+                    QTest.keyClick(field, Qt.Key.Key_Return)
+                    self.assertEqual(editor.result(), QDialog.DialogCode.Accepted)
+                    self.assertEqual(editor.rule().values, values)
+
     def test_collaudo_7_benchmark_50k_by_20_with_10_rules(self):
         from trama_qt.conditional_formatting import ConditionalFormattingDialog
         from trama_qt.models import WorksheetModel
