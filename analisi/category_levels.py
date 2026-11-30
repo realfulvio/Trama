@@ -680,6 +680,17 @@ def _recipe_hits(run, col, removed):
             if hits:
                 blocks.append(("Profiles", tuple(hits)))
 
+    elif method == "Multinomial logistic regression":
+        if o.get("Response") == col:
+            if hits := _hits(o.get("Class order") or (), removed):
+                blocks.append(("Class order", tuple(hits)))
+            if hits := _hits([o.get("Reference class")], removed):
+                blocks.append(("Reference class", tuple(hits)))
+        for field_name in ("Reference levels", "Graph fixed values"):
+            chosen = o.get(field_name)
+            if isinstance(chosen, dict) and (hits := _hits([chosen.get(col)], removed)):
+                blocks.append((field_name, tuple(hits)))
+
     elif method in {"Weibull AFT", "Cox regression", "Linear regression", "Logistic validation"}:
         profiles = o.get("Profiles") or o.get("Linear prediction profiles") or o.get("Logistic profiles") or ()
         hits = []

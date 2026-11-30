@@ -62,7 +62,7 @@ MENUS = (
     ("Analyze", ("analyze", "change", "recalculate", "analyze_result", "source_analysis", "change_input",
                  "repeat_analysis", "use_result", "|", "descriptive", "ttest", "anova", "correlation", "correlation_matrix",
                  "partial_correlation",
-                 "linear", "nonlinear", "survival", "contingency", "load_example")),
+                 "linear", "nonlinear", "multinomial", "survival", "contingency", "load_example")),
     ("Change", ("format_data_table", "number_format", "|", "change", "change_graph_type", "format_graph",
                 "format_axis_x", "format_axis_y", "format_axis_right", "format_grouped_bar", "bubble_style",
                 "series_drawing_order", "reverse_series_drawing_order", "format_legend", "reverse_legend",

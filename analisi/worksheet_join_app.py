@@ -1,6 +1,23 @@
 """Resolve the right worksheet of a join in either desktop interface."""
-from . import worksheet_join
+from . import multinomial_logit, worksheet_join
+from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
+
+
+def side_title(method, options):
+    """The exact title of the second worksheet an analysis reads: the right sheet of a join, the prediction sheet of a
+    multinomial model. None for every other analysis, and when no sheet is chosen."""
+    if method == worksheet_join.METHOD:
+        return worksheet_join.right_title(options)
+    if method == multinomial_logit.METHOD:
+        return multinomial_logit.prediction_title(options)
+    return None
+
+
+def side_field(method):
+    """The recipe field that holds ``side_title``."""
+    return {worksheet_join.METHOD: worksheet_join.RIGHT_SHEET,
+            multinomial_logit.METHOD: multinomial_logit.PREDICT_SHEET}.get(method)
 
 
 def stored_legacy_view(dataset):
@@ -27,9 +44,30 @@ class WorksheetJoinSources:
             return worksheet_join.same_source(title)
         return None
 
+    def prediction_problem(self, run):
+        """Why the prediction worksheet of a multinomial model cannot be read, or None: the exact title is the identity
+        of the sheet, and a missing one is never replaced by another."""
+        title = multinomial_logit.prediction_title(run.options)
+        if title is None:
+            return None
+        if title not in self.tables or stored_legacy_view(self.tables[title]):
+            return FieldError(multinomial_logit.PREDICT_SHEET,
+                              multinomial_logit.message("predict_missing", name=title))
+        if run.source is None and title == run.title:
+            return FieldError(multinomial_logit.PREDICT_SHEET,
+                              multinomial_logit.message("predict_same", name=title))
+        return None
+
     def join_data(self, run):
-        """The evaluated right worksheet of a join (excluded cells blank), read on the window thread so the
-        worker gets a consistent copy; the FieldError of a source that cannot be read; None for other runs."""
+        """The evaluated second worksheet of an analysis (excluded cells blank), read on the window thread so the
+        worker gets a consistent copy: the right sheet of a join or the prediction sheet of a multinomial model. The
+        FieldError of a source that cannot be read; None for other runs and when no sheet is chosen."""
+        if run.method == multinomial_logit.METHOD:
+            title = multinomial_logit.prediction_title(run.options)
+            if title is None:
+                return None
+            problem = self.prediction_problem(run)
+            return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
         if run.method != worksheet_join.METHOD:
             return None
         problem = self.join_problem(run)

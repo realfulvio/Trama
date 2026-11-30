@@ -90,6 +90,7 @@ from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, 
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
 from .ordinal_logit import ORDINAL_LOGIT, OPTIONS as ORDINAL_LOGIT_OPTIONS, ordinal_logit
+from .multinomial_logit import METHOD as MULTINOMIAL_LOGIT, OPTIONS as MULTINOMIAL_LOGIT_OPTIONS, multinomial_logit
 from .variance_ratio import METHOD as VARIANCE_RATIO, SHOW as VARIANCE_SHOW, analysis as variance_ratio_analysis, attach_ttest
 from .summary_anova import METHOD as SUMMARY_ANOVA, OPTIONS as SUMMARY_ANOVA_OPTIONS, summary_anova
 from .summary_twoway import METHOD as SUMMARY_TWOWAY, OPTIONS as SUMMARY_TWOWAY_OPTIONS, summary_twoway
@@ -312,6 +313,7 @@ METHODS = {
     COMPETING_RISKS: COMPETING_RISKS_OPTIONS,
     WEIBULL_AFT: WEIBULL_AFT_OPTIONS,
     ORDINAL_LOGIT: ORDINAL_LOGIT_OPTIONS,
+    MULTINOMIAL_LOGIT: MULTINOMIAL_LOGIT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
     SUMMARY_TTEST: SUMMARY_TTEST_OPTIONS,
@@ -492,7 +494,7 @@ GROUPS = {
                               NB2, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
                               "Interpolate a standard curve", SPLINE_FIT,
-                              "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT),
+                              "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT),
     "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", BRUNNER_MUNZEL, "Wilcoxon signed-rank",
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", MOOD_MEDIAN, "Friedman", "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
@@ -1566,6 +1568,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return weibull_aft(frame, o)
     if method == ORDINAL_LOGIT:
         return ordinal_logit(frame, o)
+    if method == MULTINOMIAL_LOGIT:
+        return multinomial_logit(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:
         return rmst(frame, o)
     if method == SUMMARY_ANOVA:

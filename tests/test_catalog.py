@@ -154,6 +154,9 @@ class CatalogTests(unittest.TestCase):
             "Ordinal logistic regression": {"Response": "Stage", "Predictors": ["z"], "Categorical predictors": [],
                                             "Category order": ["Low", "Medium", "High"],
                                             "Confidence level (%)": 95., "Profiles": [], "Show graph": False},
+            "Multinomial logistic regression": {"Response": "Stage", "Predictors": ["z"], "Categorical predictors": [],
+                                                "Class order": ["Low", "Medium", "High"], "Reference class": "Medium",
+                                                "Confidence level (%)": 95., "Show graph": False},
             "Cox regression": {"Time": "x", "Event": "Event", "Predictors": ["z"],
                                "Categorical predictors": [], "Ties": "Efron"},
             "Competing risks": {"Time": "x", "Status": "Event", "Group": "Group", "Censor code": "0",
@@ -254,7 +257,7 @@ class CatalogTests(unittest.TestCase):
                 if name == "Paired proportions":
                     selected = pd.DataFrame({"Before": ["off", "off", "on", "on", "off"],
                                              "After": ["on", "off", "off", "on", "on"]})
-                if name == "Ordinal logistic regression":
+                if name in {"Ordinal logistic regression", "Multinomial logistic regression"}:
                     selected = data.assign(Stage=np.tile(["Low", "Medium", "High", "Medium"], 4))
                 if name == "Friedman":
                     selected = pd.DataFrame({"y": [1, 2, 4, 2, 1, 4, 2, 3, 5, 4, 3, 8],

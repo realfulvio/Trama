@@ -102,6 +102,7 @@ from . import pareto_plot as pareto_binding
 from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
+from . import multinomial_dialog
 from . import worksheet_join as join_editor
 from . import kappa_options, ordinal_options, permutation_options, rmst_options, survival_pairs, weibull_options
 from .function_curves import FunctionCurves
@@ -237,6 +238,7 @@ class AnalysisDialog(QDialog):
         # Join worksheets by key: the other data sheets with their columns, and the title of the left one.
         self.join_sources, self.join_left = join_sources, join_left
         self.join = None
+        self.multinomial = None
         self.graph_type_source = graph_type_source
         self.setWindowTitle(qt("qt.graph_type_title" if graph_type_source else "qt.analysis_title"))
         self.data = frame
@@ -456,6 +458,7 @@ class AnalysisDialog(QDialog):
         self.calibration = None
         self.reshape = None
         self.join = None
+        self.multinomial = None
         self._rank_legacy_start = False
         pages, scrolls = {}, {}
         power_method = self.method == power_plan.METHOD
@@ -518,6 +521,9 @@ class AnalysisDialog(QDialog):
             page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")))
         if self.method == "Multifactor ANOVA":
             page_specs = (*page_specs, ("ancova", tr("ancova_ext.page")))
+        if self.method == multinomial_dialog.engine.METHOD:
+            page_specs = (("variables", tr("mnl.tab.data")), ("options", tr("mnl.tab.model")),
+                          ("prediction", tr("mnl.tab.prediction")), ("graph", tr("mnl.tab.graph")))
         for key, name in page_specs:
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
@@ -631,7 +637,8 @@ class AnalysisDialog(QDialog):
         if self.method == anova_grouped.METHOD:
             fields = anova_grouped.PLOT_FIELDS
         else:
-            fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD} else METHODS[self.method]
+            fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
+                                           multinomial_dialog.engine.METHOD} else METHODS[self.method]
         if hierarchy_method:
             fields = {"Variables": fields["Variables"], "Direction": fields["Direction"],
                       "Observation labels": fields["Observation labels"], **fields}
@@ -1137,6 +1144,7 @@ class AnalysisDialog(QDialog):
                 changed.connect(lambda _value, field=name: self.clear_field_error(field))
             self._sync_extraction_fields()
         self.join = join_editor.attach(self, pages, saved)
+        self.multinomial = multinomial_dialog.attach(self, pages, saved)
         if power_method:
             self._configure_power_fields(pages)
         if paired_power:
@@ -1544,6 +1552,8 @@ class AnalysisDialog(QDialog):
             return self.reshape.focus(name, error)
         if self.join is not None:
             return self.join.focus(name, error)
+        if self.multinomial is not None:
+            return self.multinomial.focus(name, error)
         row = self.rows.get(name)
         if row is None:
             return False
@@ -1573,6 +1583,8 @@ class AnalysisDialog(QDialog):
             return self.reshape.options()
         if self.join is not None:
             return self.join.options()
+        if self.multinomial is not None:
+            return self.multinomial.options()
         options = {}
         for name, (kind, control) in self.controls.items():
             if self.method == kappa.METHOD and name in kappa_form.TYPED_FIELDS:
@@ -1805,6 +1817,8 @@ class AnalysisDialog(QDialog):
                 self.reshape.check(options)  # keys and levels only; the matrix is built on the worker
             if self.join is not None:
                 self.join.check(options)
+            if self.multinomial is not None:
+                self.multinomial.check(options)
             if self.method == cluster_silhouette.METHOD:
                 cluster_silhouette.check_options(self.data, options)
             if self.method == bubble_engine.BUBBLE:
@@ -1961,6 +1975,8 @@ class AnalysisDialog(QDialog):
             return translate_bubble_error(error)
         if self.method == join_editor.wj.METHOD:
             return join_editor.message(error)
+        if self.method == multinomial_dialog.engine.METHOD:
+            return multinomial_dialog.message(error, field)
         if self.method == cluster_silhouette.METHOD:
             return translate_message(str(error), "silhouette.error.", convert={"field": field_label})
         if self.method == paired.PAIRED_PROPORTIONS:

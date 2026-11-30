@@ -5643,6 +5643,18 @@ for _english, _key in (("First rating", "kappa.field.first"), ("Second rating", 
                        ("Category order", "kappa.field.order"), ("Resamples", "kappa.field.resamples")):
     KEY_BY_LABEL.setdefault(_english, _key)
 
+# Multinomial logistic regression: captions, hints, result labels and engine messages, kept in a leaf module. Merged
+# after the label map above so that its generic words (Class, Term, Value) do not change how other dialogs translate
+# them; only the method name joins the map.
+from .multinomial_logit_catalog import EN as _MNL_EN, IT as _MNL_IT
+
+_EN.update(_MNL_EN)
+_IT.update(_MNL_IT)
+for _key in ("mnl.method", "mnl.field.order", "mnl.field.reference", "mnl.field.base_levels",
+             "mnl.field.intercept_only", "mnl.field.sheet", "mnl.field.columns", "mnl.field.graph_predictor",
+             "mnl.field.graph_values"):
+    KEY_BY_LABEL.setdefault(_MNL_EN[_key], _key)
+
 # Repeat analysis on other sheets…: the feature keeps its texts in a leaf module; only the menu command joins the
 # table, so the classic menu translates it through ui() like its neighbours.
 from .repeat_analysis_text import _TEXT as _REPEAT_TEXT

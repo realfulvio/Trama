@@ -80,8 +80,7 @@ from analisi.select_transform import SELECT_TRANSFORM, seeded_transform_options
 from analisi.survival_plot import style_after_parameter_change as survival_style
 from analisi.survival_plot import SURVIVAL_GRAPH
 from analisi.workbench import GROUPS, analyse
-from analisi import worksheet_join
-from analisi.worksheet_join_app import WorksheetJoinSources, stored_legacy_view
+from analisi.worksheet_join_app import WorksheetJoinSources, side_title, stored_legacy_view
 from analisi.worksheet_history import WorksheetChange, WorksheetHistory, WorksheetState
 from analisi.conditional_formatting import sync_rule_names, validate_rules as validate_conditional_rules
 from analisi.worksheet_column_identity import (COLUMN_IDS, after_deletion as column_ids_after_deletion,
@@ -1087,10 +1086,11 @@ class Project(WorksheetJoinSources, SheetCommands):
 
     # -- joins ----------------------------------------------------------------------------------------
     def readers(self, titles):
-        """The runs that read the worksheets ``titles``: their analyses and the joins that read them on the right."""
+        """The runs that read the worksheets ``titles``: their analyses, the joins that read them on the right and the
+        multinomial models that predict on them."""
         titles = set(titles)
         return [run for run in self.runs if run.title in titles and run.source is None
-                or run.method == worksheet_join.METHOD and worksheet_join.right_title(run.options) in titles]
+                or side_title(run.method, run.options) in titles]
 
     # -- recalculation --------------------------------------------------------------------------
     def plan_refresh(self, seeds):
@@ -1109,8 +1109,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             clone.options, clone.style = deepcopy(run.options), deepcopy(run.style)
             pairwise[identifier] = self.pairwise_snapshot(run)
             layout_data[identifier] = self.layout_panel_data(run)
-            if run.method == worksheet_join.METHOD:
-                joins[identifier] = self.join_data(run)
+            if (side := self.join_data(run)) is not None:
+                joins[identifier] = side
             if run.source is None:
                 if run.title not in frames:
                     frames[run.title] = self.tables[run.title].frame(mask_excluded=True)
@@ -2558,7 +2558,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 or any(sheet.uid not in info_ids and (sheet.table in titles or sheet.worksheet in owners)
                        for sheet in self.info_sheets.values())
                 or any(run.title in titles or run.source and run.source.analysis_id in uids
-                       or run.method == worksheet_join.METHOD and worksheet_join.right_title(run.options) in titles
+                       or side_title(run.method, run.options) in titles
                        or reads_copy((run.style or {}).get(TABLES, ())) for run in self.runs[:-len(runs)])
                 or any(refs.intersection(layout.panels) or reads_copy(layout.tables)
                        for index, layout in enumerate(self.layouts) if index != change.index)):

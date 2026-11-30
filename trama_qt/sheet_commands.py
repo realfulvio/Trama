@@ -3,7 +3,8 @@ from copy import copy, deepcopy
 from dataclasses import replace
 from uuid import uuid4
 
-from analisi import linked_tables, worksheet_join
+from analisi import linked_tables
+from analisi.worksheet_join_app import side_field, side_title
 from analisi.data import info_references
 from analisi.info import InfoSheet, info_contexts
 from analisi.legacy_layout_edit import LEGACY_PANEL_DATA
@@ -162,8 +163,8 @@ class SheetCommands:
         for run in self.runs:
             if run.title == title:
                 run.title = name
-            if run.method == worksheet_join.METHOD and worksheet_join.right_title(run.options) == title:
-                run.options = {**run.options, worksheet_join.RIGHT_SHEET: name}
+            if side_title(run.method, run.options) == title:
+                run.options = {**run.options, side_field(run.method): name}
                 self.tables[run.title].analyses[run.slot] = run.method, run.options
         records = self.sheet_metadata.get("sheets", {})
         if (state := records.pop(f"data:{title}", None)) is not None:

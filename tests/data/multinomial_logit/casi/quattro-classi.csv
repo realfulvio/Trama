@@ -1,0 +1,350 @@
+ID,Esito,X,Gruppo,Esclusa
+r0001,stabile,-2,Controllo,0
+r0002,stabile,-2,Controllo,0
+r0003,stabile,-2,Controllo,0
+r0004,stabile,-2,Controllo,0
+r0005,stabile,-2,Controllo,0
+r0006,stabile,-2,Controllo,0
+r0007,stabile,-2,Controllo,0
+r0008,stabile,-2,Controllo,0
+r0009,stabile,-2,Controllo,0
+r0010,stabile,-2,Controllo,0
+r0011,stabile,-2,Controllo,0
+r0012,stabile,-2,Controllo,0
+r0013,x / y,-2,Controllo,0
+r0014,x / y,-2,Controllo,0
+r0015,x / y,-2,Controllo,0
+r0016,x / y,-2,Controllo,0
+r0017,Esito $3,-2,Controllo,0
+r0018,Esito $3,-2,Controllo,0
+r0019,Esito $3,-2,Controllo,0
+r0020,Esito $3,-2,Controllo,0
+r0021,Esito $3,-2,Controllo,0
+r0022,Esito $3,-2,Controllo,0
+r0023,Esito $3,-2,Controllo,0
+r0024,Esito $3,-2,Controllo,0
+r0025,Esito $3,-2,Controllo,0
+r0026,Esito $3,-2,Controllo,0
+r0027,µ incerto,-2,Controllo,0
+r0028,µ incerto,-2,Controllo,0
+r0029,µ incerto,-2,Controllo,0
+r0030,µ incerto,-2,Controllo,0
+r0031,µ incerto,-2,Controllo,0
+r0032,stabile,-2,Dose 'B',0
+r0033,stabile,-2,Dose 'B',0
+r0034,stabile,-2,Dose 'B',0
+r0035,stabile,-2,Dose 'B',0
+r0036,stabile,-2,Dose 'B',0
+r0037,stabile,-2,Dose 'B',0
+r0038,stabile,-2,Dose 'B',0
+r0039,stabile,-2,Dose 'B',0
+r0040,stabile,-2,Dose 'B',0
+r0041,stabile,-2,Dose 'B',0
+r0042,stabile,-2,Dose 'B',0
+r0043,stabile,-2,Dose 'B',0
+r0044,stabile,-2,Dose 'B',0
+r0045,x / y,-2,Dose 'B',0
+r0046,x / y,-2,Dose 'B',0
+r0047,x / y,-2,Dose 'B',0
+r0048,Esito $3,-2,Dose 'B',0
+r0049,Esito $3,-2,Dose 'B',0
+r0050,Esito $3,-2,Dose 'B',0
+r0051,Esito $3,-2,Dose 'B',0
+r0052,Esito $3,-2,Dose 'B',0
+r0053,Esito $3,-2,Dose 'B',0
+r0054,Esito $3,-2,Dose 'B',0
+r0055,Esito $3,-2,Dose 'B',0
+r0056,Esito $3,-2,Dose 'B',0
+r0057,Esito $3,-2,Dose 'B',0
+r0058,Esito $3,-2,Dose 'B',0
+r0059,Esito $3,-2,Dose 'B',0
+r0060,µ incerto,-2,Dose 'B',0
+r0061,µ incerto,-2,Dose 'B',0
+r0062,µ incerto,-2,Dose 'B',0
+r0063,µ incerto,-2,Dose 'B',0
+r0064,µ incerto,-2,Dose 'B',0
+r0065,µ incerto,-2,Dose 'B',0
+r0066,stabile,-1,Controllo,0
+r0067,stabile,-1,Controllo,0
+r0068,stabile,-1,Controllo,0
+r0069,stabile,-1,Controllo,0
+r0070,stabile,-1,Controllo,0
+r0071,stabile,-1,Controllo,0
+r0072,stabile,-1,Controllo,0
+r0073,stabile,-1,Controllo,0
+r0074,stabile,-1,Controllo,0
+r0075,stabile,-1,Controllo,0
+r0076,stabile,-1,Controllo,0
+r0077,x / y,-1,Controllo,0
+r0078,x / y,-1,Controllo,0
+r0079,x / y,-1,Controllo,0
+r0080,x / y,-1,Controllo,0
+r0081,x / y,-1,Controllo,0
+r0082,x / y,-1,Controllo,0
+r0083,Esito $3,-1,Controllo,0
+r0084,Esito $3,-1,Controllo,0
+r0085,Esito $3,-1,Controllo,0
+r0086,Esito $3,-1,Controllo,0
+r0087,Esito $3,-1,Controllo,0
+r0088,Esito $3,-1,Controllo,0
+r0089,Esito $3,-1,Controllo,0
+r0090,Esito $3,-1,Controllo,0
+r0091,Esito $3,-1,Controllo,0
+r0092,µ incerto,-1,Controllo,0
+r0093,µ incerto,-1,Controllo,0
+r0094,µ incerto,-1,Controllo,0
+r0095,µ incerto,-1,Controllo,0
+r0096,µ incerto,-1,Controllo,0
+r0097,µ incerto,-1,Controllo,0
+r0098,stabile,-1,Dose 'B',0
+r0099,stabile,-1,Dose 'B',0
+r0100,stabile,-1,Dose 'B',0
+r0101,stabile,-1,Dose 'B',0
+r0102,stabile,-1,Dose 'B',0
+r0103,stabile,-1,Dose 'B',0
+r0104,stabile,-1,Dose 'B',0
+r0105,stabile,-1,Dose 'B',0
+r0106,stabile,-1,Dose 'B',0
+r0107,stabile,-1,Dose 'B',0
+r0108,stabile,-1,Dose 'B',0
+r0109,stabile,-1,Dose 'B',0
+r0110,x / y,-1,Dose 'B',0
+r0111,x / y,-1,Dose 'B',0
+r0112,x / y,-1,Dose 'B',0
+r0113,x / y,-1,Dose 'B',0
+r0114,x / y,-1,Dose 'B',0
+r0115,Esito $3,-1,Dose 'B',0
+r0116,Esito $3,-1,Dose 'B',0
+r0117,Esito $3,-1,Dose 'B',0
+r0118,Esito $3,-1,Dose 'B',0
+r0119,Esito $3,-1,Dose 'B',0
+r0120,Esito $3,-1,Dose 'B',0
+r0121,Esito $3,-1,Dose 'B',0
+r0122,Esito $3,-1,Dose 'B',0
+r0123,Esito $3,-1,Dose 'B',0
+r0124,Esito $3,-1,Dose 'B',0
+r0125,Esito $3,-1,Dose 'B',0
+r0126,µ incerto,-1,Dose 'B',0
+r0127,µ incerto,-1,Dose 'B',0
+r0128,µ incerto,-1,Dose 'B',0
+r0129,µ incerto,-1,Dose 'B',0
+r0130,µ incerto,-1,Dose 'B',0
+r0131,µ incerto,-1,Dose 'B',0
+r0132,µ incerto,-1,Dose 'B',0
+r0133,stabile,0,Controllo,0
+r0134,stabile,0,Controllo,0
+r0135,stabile,0,Controllo,0
+r0136,stabile,0,Controllo,0
+r0137,stabile,0,Controllo,0
+r0138,stabile,0,Controllo,0
+r0139,stabile,0,Controllo,0
+r0140,stabile,0,Controllo,0
+r0141,stabile,0,Controllo,0
+r0142,stabile,0,Controllo,0
+r0143,x / y,0,Controllo,0
+r0144,x / y,0,Controllo,0
+r0145,x / y,0,Controllo,0
+r0146,x / y,0,Controllo,0
+r0147,x / y,0,Controllo,0
+r0148,x / y,0,Controllo,0
+r0149,x / y,0,Controllo,0
+r0150,x / y,0,Controllo,0
+r0151,Esito $3,0,Controllo,0
+r0152,Esito $3,0,Controllo,0
+r0153,Esito $3,0,Controllo,0
+r0154,Esito $3,0,Controllo,0
+r0155,Esito $3,0,Controllo,0
+r0156,Esito $3,0,Controllo,0
+r0157,Esito $3,0,Controllo,0
+r0158,Esito $3,0,Controllo,0
+r0159,µ incerto,0,Controllo,0
+r0160,µ incerto,0,Controllo,0
+r0161,µ incerto,0,Controllo,0
+r0162,µ incerto,0,Controllo,0
+r0163,µ incerto,0,Controllo,0
+r0164,µ incerto,0,Controllo,0
+r0165,µ incerto,0,Controllo,0
+r0166,stabile,0,Dose 'B',0
+r0167,stabile,0,Dose 'B',0
+r0168,stabile,0,Dose 'B',0
+r0169,stabile,0,Dose 'B',0
+r0170,stabile,0,Dose 'B',0
+r0171,stabile,0,Dose 'B',0
+r0172,stabile,0,Dose 'B',0
+r0173,stabile,0,Dose 'B',0
+r0174,stabile,0,Dose 'B',0
+r0175,stabile,0,Dose 'B',0
+r0176,stabile,0,Dose 'B',0
+r0177,x / y,0,Dose 'B',0
+r0178,x / y,0,Dose 'B',0
+r0179,x / y,0,Dose 'B',0
+r0180,x / y,0,Dose 'B',0
+r0181,x / y,0,Dose 'B',0
+r0182,x / y,0,Dose 'B',0
+r0183,x / y,0,Dose 'B',0
+r0184,Esito $3,0,Dose 'B',0
+r0185,Esito $3,0,Dose 'B',0
+r0186,Esito $3,0,Dose 'B',0
+r0187,Esito $3,0,Dose 'B',0
+r0188,Esito $3,0,Dose 'B',0
+r0189,Esito $3,0,Dose 'B',0
+r0190,Esito $3,0,Dose 'B',0
+r0191,Esito $3,0,Dose 'B',0
+r0192,Esito $3,0,Dose 'B',0
+r0193,Esito $3,0,Dose 'B',0
+r0194,µ incerto,0,Dose 'B',0
+r0195,µ incerto,0,Dose 'B',0
+r0196,µ incerto,0,Dose 'B',0
+r0197,µ incerto,0,Dose 'B',0
+r0198,µ incerto,0,Dose 'B',0
+r0199,µ incerto,0,Dose 'B',0
+r0200,µ incerto,0,Dose 'B',0
+r0201,µ incerto,0,Dose 'B',0
+r0202,stabile,1,Controllo,0
+r0203,stabile,1,Controllo,0
+r0204,stabile,1,Controllo,0
+r0205,stabile,1,Controllo,0
+r0206,stabile,1,Controllo,0
+r0207,stabile,1,Controllo,0
+r0208,stabile,1,Controllo,0
+r0209,stabile,1,Controllo,0
+r0210,stabile,1,Controllo,0
+r0211,x / y,1,Controllo,0
+r0212,x / y,1,Controllo,0
+r0213,x / y,1,Controllo,0
+r0214,x / y,1,Controllo,0
+r0215,x / y,1,Controllo,0
+r0216,x / y,1,Controllo,0
+r0217,x / y,1,Controllo,0
+r0218,x / y,1,Controllo,0
+r0219,x / y,1,Controllo,0
+r0220,x / y,1,Controllo,0
+r0221,Esito $3,1,Controllo,0
+r0222,Esito $3,1,Controllo,0
+r0223,Esito $3,1,Controllo,0
+r0224,Esito $3,1,Controllo,0
+r0225,Esito $3,1,Controllo,0
+r0226,Esito $3,1,Controllo,0
+r0227,Esito $3,1,Controllo,0
+r0228,µ incerto,1,Controllo,0
+r0229,µ incerto,1,Controllo,0
+r0230,µ incerto,1,Controllo,0
+r0231,µ incerto,1,Controllo,0
+r0232,µ incerto,1,Controllo,0
+r0233,µ incerto,1,Controllo,0
+r0234,µ incerto,1,Controllo,0
+r0235,µ incerto,1,Controllo,0
+r0236,stabile,1,Dose 'B',0
+r0237,stabile,1,Dose 'B',0
+r0238,stabile,1,Dose 'B',0
+r0239,stabile,1,Dose 'B',0
+r0240,stabile,1,Dose 'B',0
+r0241,stabile,1,Dose 'B',0
+r0242,stabile,1,Dose 'B',0
+r0243,stabile,1,Dose 'B',0
+r0244,stabile,1,Dose 'B',0
+r0245,stabile,1,Dose 'B',0
+r0246,x / y,1,Dose 'B',0
+r0247,x / y,1,Dose 'B',0
+r0248,x / y,1,Dose 'B',0
+r0249,x / y,1,Dose 'B',0
+r0250,x / y,1,Dose 'B',0
+r0251,x / y,1,Dose 'B',0
+r0252,x / y,1,Dose 'B',0
+r0253,x / y,1,Dose 'B',0
+r0254,x / y,1,Dose 'B',0
+r0255,Esito $3,1,Dose 'B',0
+r0256,Esito $3,1,Dose 'B',0
+r0257,Esito $3,1,Dose 'B',0
+r0258,Esito $3,1,Dose 'B',0
+r0259,Esito $3,1,Dose 'B',0
+r0260,Esito $3,1,Dose 'B',0
+r0261,Esito $3,1,Dose 'B',0
+r0262,Esito $3,1,Dose 'B',0
+r0263,Esito $3,1,Dose 'B',0
+r0264,µ incerto,1,Dose 'B',0
+r0265,µ incerto,1,Dose 'B',0
+r0266,µ incerto,1,Dose 'B',0
+r0267,µ incerto,1,Dose 'B',0
+r0268,µ incerto,1,Dose 'B',0
+r0269,µ incerto,1,Dose 'B',0
+r0270,µ incerto,1,Dose 'B',0
+r0271,µ incerto,1,Dose 'B',0
+r0272,µ incerto,1,Dose 'B',0
+r0273,stabile,2,Controllo,0
+r0274,stabile,2,Controllo,0
+r0275,stabile,2,Controllo,0
+r0276,stabile,2,Controllo,0
+r0277,stabile,2,Controllo,0
+r0278,stabile,2,Controllo,0
+r0279,stabile,2,Controllo,0
+r0280,stabile,2,Controllo,0
+r0281,x / y,2,Controllo,0
+r0282,x / y,2,Controllo,0
+r0283,x / y,2,Controllo,0
+r0284,x / y,2,Controllo,0
+r0285,x / y,2,Controllo,0
+r0286,x / y,2,Controllo,0
+r0287,x / y,2,Controllo,0
+r0288,x / y,2,Controllo,0
+r0289,x / y,2,Controllo,0
+r0290,x / y,2,Controllo,0
+r0291,x / y,2,Controllo,0
+r0292,x / y,2,Controllo,0
+r0293,Esito $3,2,Controllo,0
+r0294,Esito $3,2,Controllo,0
+r0295,Esito $3,2,Controllo,0
+r0296,Esito $3,2,Controllo,0
+r0297,Esito $3,2,Controllo,0
+r0298,Esito $3,2,Controllo,0
+r0299,µ incerto,2,Controllo,0
+r0300,µ incerto,2,Controllo,0
+r0301,µ incerto,2,Controllo,0
+r0302,µ incerto,2,Controllo,0
+r0303,µ incerto,2,Controllo,0
+r0304,µ incerto,2,Controllo,0
+r0305,µ incerto,2,Controllo,0
+r0306,µ incerto,2,Controllo,0
+r0307,µ incerto,2,Controllo,0
+r0308,stabile,2,Dose 'B',0
+r0309,stabile,2,Dose 'B',0
+r0310,stabile,2,Dose 'B',0
+r0311,stabile,2,Dose 'B',0
+r0312,stabile,2,Dose 'B',0
+r0313,stabile,2,Dose 'B',0
+r0314,stabile,2,Dose 'B',0
+r0315,stabile,2,Dose 'B',0
+r0316,stabile,2,Dose 'B',0
+r0317,x / y,2,Dose 'B',0
+r0318,x / y,2,Dose 'B',0
+r0319,x / y,2,Dose 'B',0
+r0320,x / y,2,Dose 'B',0
+r0321,x / y,2,Dose 'B',0
+r0322,x / y,2,Dose 'B',0
+r0323,x / y,2,Dose 'B',0
+r0324,x / y,2,Dose 'B',0
+r0325,x / y,2,Dose 'B',0
+r0326,x / y,2,Dose 'B',0
+r0327,x / y,2,Dose 'B',0
+r0328,Esito $3,2,Dose 'B',0
+r0329,Esito $3,2,Dose 'B',0
+r0330,Esito $3,2,Dose 'B',0
+r0331,Esito $3,2,Dose 'B',0
+r0332,Esito $3,2,Dose 'B',0
+r0333,Esito $3,2,Dose 'B',0
+r0334,Esito $3,2,Dose 'B',0
+r0335,Esito $3,2,Dose 'B',0
+r0336,µ incerto,2,Dose 'B',0
+r0337,µ incerto,2,Dose 'B',0
+r0338,µ incerto,2,Dose 'B',0
+r0339,µ incerto,2,Dose 'B',0
+r0340,µ incerto,2,Dose 'B',0
+r0341,µ incerto,2,Dose 'B',0
+r0342,µ incerto,2,Dose 'B',0
+r0343,µ incerto,2,Dose 'B',0
+r0344,µ incerto,2,Dose 'B',0
+r0345,µ incerto,2,Dose 'B',0
+manca-x,stabile,,Controllo,0
+manca-gruppo,x / y,0,,0
+manca-esito,,0,Controllo,0
+esclusa,Esito $3,100,Controllo,1

@@ -31,7 +31,8 @@ from .pairwise_graph import SECTION, read_section
 from .presentation import Layout
 from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
-from . import worksheet_join
+from . import multinomial_logit, worksheet_join
+from .worksheet_join_app import side_title
 
 MAX_TABLES = 256
 MAX_LAYOUTS = 128
@@ -507,7 +508,7 @@ def _join_sources(tables, members):
     found = set()
     for title, slot in members:
         method, options = tables[title].analyses[slot]
-        right = worksheet_join.right_title(options) if method == worksheet_join.METHOD else None
+        right = side_title(method, options)
         if right in tables:
             found.add(right)
     return found
@@ -520,6 +521,9 @@ def _remap_options(options, slot_map, old_count, new_count, link_map, table_name
         # The right worksheet of a join travels with the family: the copy reads the copied sheet. A sheet
         # that stays behind keeps its exact title; nothing is relinked by a name that merely collides.
         options[worksheet_join.RIGHT_SHEET] = table_names[right]
+    prediction = multinomial_logit.prediction_title(options)
+    if prediction is not None and table_names and prediction in table_names:
+        options[multinomial_logit.PREDICT_SHEET] = table_names[prediction]  # The prediction sheet travels as well.
     section = options.get(SECTION)
     if isinstance(section, dict):
         settings, _ = read_section(options)
@@ -621,7 +625,8 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
         old_count, new_count = len(dataset.analyses), len(slots)
         analyses = [(dataset.analyses[slot][0],
                      _remap_options(dataset.analyses[slot][1], mapping, old_count, new_count, link_map,
-                                    table_names if dataset.analyses[slot][0] == worksheet_join.METHOD else None))
+                                    table_names if dataset.analyses[slot][0] in (worksheet_join.METHOD,
+                                                                                 multinomial_logit.METHOD) else None))
                     for slot in slots]
         sources = {}
         for slot in slots:

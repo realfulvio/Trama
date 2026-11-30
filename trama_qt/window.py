@@ -66,6 +66,7 @@ from analisi.legacy_zip_xy import ZIP_SPARSE_XY
 from analisi.survival_plot import SURVIVAL_GRAPH
 from analisi.text_import import TEXT_SUFFIXES
 from analisi.ordinal_logit import GRAPH as ORDINAL_GRAPH, ORDINAL_LOGIT
+from analisi.multinomial_logit import GRAPH as MULTINOMIAL_GRAPH, METHOD as MULTINOMIAL_LOGIT
 from analisi.tolerance_intervals import SHOW_GRAPH as TOLERANCE_GRAPH, TOLERANCE
 from analisi.weibull_aft import METHOD as WEIBULL_AFT, SHOW_GRAPH as WEIBULL_GRAPH
 from analisi.workbench import GRAPH_METHODS
@@ -121,6 +122,7 @@ except Exception:  # pragma: no cover
 ANALYSIS_GRAPH_OPTIONS = {
     WEIBULL_AFT: (WEIBULL_GRAPH, False),
     ORDINAL_LOGIT: (ORDINAL_GRAPH, False),
+    MULTINOMIAL_LOGIT: (MULTINOMIAL_GRAPH, False),
     rmst.METHOD: (rmst.SHOW_GRAPH, rmst.DEFAULTS[rmst.SHOW_GRAPH]),
     kappa.METHOD: (kappa.SHOW_GRAPH, kappa.DEFAULTS[kappa.SHOW_GRAPH]),
     mean_permutation.METHOD: (mean_permutation.SHOW_GRAPH, mean_permutation.OPTIONS[mean_permutation.SHOW_GRAPH]),
@@ -933,6 +935,7 @@ class MainWindow(QMainWindow):
                              ("linear", "Linear regression"), ("nonlinear", "Nonlinear regression"),
                              ("survival", "Kaplan–Meier survival"), ("contingency", "Contingency table")):
             a(name, method_label(method), lambda method=method: self.analyze(method=method))
+        a("multinomial", method_label(MULTINOMIAL_LOGIT) + "…", lambda: self.analyze(method=MULTINOMIAL_LOGIT))
         self.drawing = GraphDrawing(self)  # Pointer tools of the graph canvas: actions before the ribbon.
         self.drawing.create_actions()
         self.table_move = LinkedTableCanvas(self)
@@ -1429,7 +1432,7 @@ class MainWindow(QMainWindow):
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
         for key in ("analyze", "new_graph", "descriptive", "ttest", "anova", "correlation", "linear", "nonlinear",
-                    "survival", "contingency", "correlation_matrix", "monte_carlo", "transpose_xy"):
+                    "multinomial", "survival", "contingency", "correlation_matrix", "monte_carlo", "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
         for key in ("power", "paired_power", "simulate", "plot_function", "paste_table", "load_example",
                     "new_table", "new_info"):
@@ -2887,7 +2890,7 @@ class MainWindow(QMainWindow):
                 backgrounds = self.project.tables[run.title].result_backgrounds.get(run.slot, {}).get(title, {})
                 number_formats = self.project.tables[run.title].result_number_formats.get(run.slot, {}).get(title, {})
                 text_styles = self.project.tables[run.title].result_text_styles.get(run.slot, {}).get(title)
-                caption, headers = result_labels(run.method, title)
+                caption, headers = result_labels(run.method, title, frame)
                 view = FrameView(result_cells(run.method, title, frame), formatters,
                                  backgrounds=backgrounds, number_formats=number_formats,
                                  text_styles=text_styles, host=self, header_labels=headers,

@@ -15,6 +15,23 @@ Regole fisse: niente merge e niente cambio di versione da parte di Claude; la gr
 
 ## Avanzamenti
 
+### Regressione logistica multinomiale, pacchetto Logistica-multinomiale (ramo `claude/logistica-multinomiale`, base `codex/trama-118-intake` decb94f, 2026-11-30)
+
+PR draft verso `codex/trama-118-intake`. Windows NON PROVATO. Guida per chi usa il programma: `docs/multinomial-logit.md`.
+
+- Nuovo metodo **Analizza → Regressione logistica multinomiale…** (*Multinomial logistic regression*). Motore `analisi/multinomial_logit.py` (massima verosimiglianza con Newton–Raphson su predittori standardizzati, covarianza invertita con Cholesky e riportata alla scala originale, log-somma-esponenziali, rango controllato con QR, separazione riconosciuta), testi EN/IT in `analisi/multinomial_logit_catalog.py`, traduzione delle tabelle in `analisi/multinomial_logit_labels.py` (le tabelle del motore restano in inglese; la traduzione è solo di visualizzazione, come per la logistica ordinale).
+- Ricetta: nomi canonici inglesi (`Response`, `Predictors`, `Categorical predictors`, `Class order`, `Reference class`, `Reference levels`, `Intercept only`, `Confidence level (%)`, `Prediction sheet`, `Prediction columns`, `Show graph`, `Graph predictor`, `Graph fixed values`). Una ricetta senza foglio di predizione né grafico resta valida e uguale a prima.
+- Foglio di predizione: passa dal canale che usa già Unisci fogli per chiave (`Project.join_data`, `RefreshJob.join_data`). `analisi/worksheet_join_app.py` ha ora `side_title(method, options)` e `side_field(method)` al posto dei controlli sul solo join; `readers`, il rinomina foglio, la copia di famiglia e l'annulla leggono entrambi. Cambiare solo il foglio di predizione riusa la stima: cache LRU di 4 stime in `multinomial_logit._CACHE` (chiave: matrice di progetto, classi, riferimento), contatore `STATS["fits"]` per i test. Per questo il metodo sta in `LOCAL_METHODS` (nessun processo di calcolo separato).
+- Qt: editor `trama_qt/multinomial_dialog.py` (pagine Dati, Modello, Predizione, Grafico) agganciato in `analysis_dialog.py` con lo stesso schema del join. Le tabelle (predittori, livelli, associazione colonne, valori del grafico) hanno `setTabKeyNavigation(False)`: Tab le lascia, le frecce cambiano riga, Invio conferma il dialogo. Ogni pagina ha uno spazio elastico sotto l'ultima riga.
+- Condiviso toccato: una voce in `MENUS["Analyze"]` e una azione, una voce in `GROUPS["Regression and Curves"]`, `ANALYSIS_GRAPH_OPTIONS`, un ramo in `category_levels.py` (cancellare un livello della risposta o del predittore avvisa), un caso in `tests/test_catalog.py`.
+- Da provare su Windows, a 100% e 150%, chiaro e scuro:
+  - Aprire `docs/examples/Logistica-multinomiale.alab`: Esiti (una riga esclusa) e Nuovi; il risultato ha 11 tabelle e il grafico delle probabilità, Esito $3 / stabile / x / y.
+  - Cambia parametri: le quattro pagine si leggono per intero, Tab attraversa le tabelle, Invio esegue, Esc annulla; a 1024×768 e a 150% i pulsanti restano raggiungibili.
+  - Modificare una cella di Nuovi: cambiano solo le previsioni (nessuna nuova stima); modificare una cella di Esiti: nuova stima.
+  - Esportare il grafico in PNG, SVG e PDF e le tabelle in CSV; la legenda sta fuori dall'area dei dati anche in finestra stretta.
+- Packaging: aggiungere `multinomial-logit.md` ai docs di `package_windows.py` (non toccato qui).
+- Conflitti attesi: `analisi/workbench.py`, `analisi/i18n.py`, `trama_qt/analysis_dialog.py`, `trama_qt/window.py`, `trama_qt/classic_bar.py` (una voce) e la ANCOVA estesa in revisione (menu e catalogo).
+
 ### Assi secondari sincronizzati, pacchetto 0.99 (ramo `claude/assi-secondari`, base main `ba445f5`, 2026-11-23)
 
 PR draft verso main, in tre gruppi di commit: motore con test, dialogo Qt con Formato grafico e Ispettore, smoke con prestazioni e guida. Windows e scala di sistema: **NON PROVATI** (collaudo solo offscreen su Linux). Guida: `docs/linked-axes.md`.
