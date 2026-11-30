@@ -77,7 +77,8 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
 from analisi.legacy_xml_binding import SCATCHARD
 from analisi.layout_arrangement import change_objects, layered
 from analisi.legacy_zip_layout import (ZIP_LAYOUT, duplicate_positioned_panels, fitted_panel, position_panels,
-                                       positioned_arrangement, positioned_object_count, set_positioned_arrangement)
+                                       positioned_arrangement, positioned_object_count, positioned_objects,
+                                       set_positioned_arrangement)
 from analisi.legacy_zip_xy import ZIP_SPARSE_XY
 from analisi.shape_interaction import ShapeHistory
 from analisi.select_transform import SELECT_TRANSFORM, seeded_transform_options
@@ -1577,7 +1578,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                   for target, rect in rectangles.items()}
         position_panels(layout, bounds)
         arrangement = positioned_arrangement(layout)
-        touched = {i if occupied else len(layout["panels"]) + i for occupied, i in rectangles}
+        touched = {index for index, key in enumerate(positioned_objects(layout)) if key in rectangles}
         if not touched.isdisjoint(arrangement.locked) or any(
             not touched.issuperset(group) for group in arrangement.objects(touched)
         ):
@@ -1599,7 +1600,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             return False
         options = deepcopy(run.options)
         layout = options[ZIP_LAYOUT]
-        count = len(layout["panels"]) + len(layout.get("placeholders", ()))
+        count = positioned_object_count(layout)
         if any(type(i) is not int or not 0 <= i < count for i in selected):
             return False
         arrangement = positioned_arrangement(layout)
@@ -1610,12 +1611,11 @@ class Project(WorksheetJoinSources, SheetCommands):
             return False
         if command == "group" and len(objects) < 2:
             return False
-        scene_count = positioned_object_count(layout)
         if stacking:
             picked = (index for members in objects for index in members)
-            updated = layered(arrangement, picked, scene_count, front=command == "front")
+            updated = layered(arrangement, picked, count, front=command == "front")
         else:
-            updated = change_objects(arrangement, objects, command, scene_count)
+            updated = change_objects(arrangement, objects, command, count)
         if updated == arrangement:
             return False
         set_positioned_arrangement(layout, updated)

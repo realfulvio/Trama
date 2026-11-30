@@ -59,16 +59,24 @@ def positioned_object_count(layout):
     return len(layout["panels"]) + len(layout.get("placeholders", ())) + len(layout["connectors"])
 
 
+def positioned_objects(layout):
+    """Map occupied slots, empty slots and connectors to records in scene index order."""
+    return {(occupied, index): record
+            for occupied, collection in ((True, layout["panels"]), (False, layout.get("placeholders", ())),
+                                         (None, layout["connectors"]))
+            for index, record in enumerate(collection)}
+
+
+def connector_bounds(connector):
+    (x0, y0), (x1, y1) = connector["ends"]
+    return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+
 def positioned_arrangement(layout):
     """Use indices in panel, placeholder, connector order, independent of paint order."""
     record = layout.get("arrangement", {})
     _require(isinstance(record, dict) and record.keys() <= {"groups", "locked", "layers"})
-    count = positioned_object_count(layout)
-    arrangement = validated_arrangement(record, count)
-    slots = count - len(layout["connectors"])
-    _require(all(index < slots for index in arrangement.locked)
-             and all(index < slots for group in arrangement.groups for index in group))
-    return arrangement
+    return validated_arrangement(record, positioned_object_count(layout))
 
 
 def set_positioned_arrangement(layout, arrangement):
@@ -144,34 +152,42 @@ def fitted_panel(bounds, title, size, *, style=None, picture=None):
 
 
 def position_panels(layout, bounds_by_panel):
-    """Change panel rectangles while keeping the drawing's fit inside its reserved rectangle."""
+    """Position slots and connectors, keeping each drawing's fit inside its bounds."""
     units = layout["units_per_inch"]
     width, height = (size * units for size in layout["paper"])
+    objects = positioned_objects(layout)
     for (occupied, index), bounds in bounds_by_panel.items():
-        panels = layout.get("panels" if occupied else "placeholders", [])
-        _require(type(index) is int and 0 <= index < len(panels))
-        panel = panels[index]
+        _require(type(index) is int and (occupied, index) in objects)
+        record = objects[occupied, index]
         bounds = [
             min(max(value, 0.), edge) if -units * 1e-8 <= value <= edge + units * 1e-8 else value
             for value, edge in zip(bounds, (width, height, width, height), strict=True)
         ]
         new_left, new_top, new_right, new_bottom = bounds
+        if occupied is None:
+            left, top, right, bottom = connector_bounds(record)
+            _require(0 <= new_left <= new_right <= width and 0 <= new_top <= new_bottom <= height
+                     and (new_left == new_right) == (left == right)
+                     and (new_top == new_bottom) == (top == bottom))
+            record["ends"] = [[new_left if x == left else new_right, new_top if y == top else new_bottom]
+                              for x, y in record["ends"]]
+            continue
         _require(0 <= new_left < new_right <= width and 0 <= new_top < new_bottom <= height)
-        current = panel.get("slot_bounds", panel["bounds"])
+        current = record.get("slot_bounds", record["bounds"])
         if all(isclose(old, new, rel_tol=0., abs_tol=1e-9) for old, new in zip(current, bounds, strict=True)):
             continue
-        if "slot_bounds" in panel:
+        if "slot_bounds" in record:
             left, top, right, bottom = current
-            old_left, old_top, old_right, old_bottom = panel["bounds"]
+            old_left, old_top, old_right, old_bottom = record["bounds"]
             x_scale = (new_right - new_left) / (right - left)
             y_scale = (new_bottom - new_top) / (bottom - top)
-            panel["bounds"] = [
+            record["bounds"] = [
                 new_left + (old_left - left) * x_scale, new_top + (old_top - top) * y_scale,
                 new_left + (old_right - left) * x_scale, new_top + (old_bottom - top) * y_scale,
             ]
-            panel["slot_bounds"] = bounds
+            record["slot_bounds"] = bounds
         else:
-            panel["bounds"] = bounds
+            record["bounds"] = bounds
     _page_size(layout)
 
 
@@ -180,41 +196,47 @@ def can_duplicate_positioned_panels(layout, count):
 
 
 def duplicate_positioned_panels(layout, selected):
-    """Append a copy of each selected slot in the foreground, keeping groups together."""
+    """Append a copy of each selected object in the foreground, keeping groups together."""
     arrangement = positioned_arrangement(layout)
-    panels = layout["panels"]
-    placeholders = layout.get("placeholders", [])
-    filled_count = len(panels)
-    slots = panels + placeholders
-    _require(all(type(i) is int and 0 <= i < len(slots) for i in selected))
+    collections = {True: layout["panels"], False: layout.get("placeholders", []), None: layout["connectors"]}
+    objects = positioned_objects(layout)
+    keys = tuple(objects)
+    count = len(keys)
+    _require(all(type(i) is int and 0 <= i < count for i in selected))
     picked = sorted(index for group in arrangement.objects(selected) for index in group)
     _require(can_duplicate_positioned_panels(layout, len(picked)))
     width, height = _page_size(layout)
-    bounds = {index: slots[index].get("slot_bounds", slots[index]["bounds"]) for index in picked}
+    bounds = {}
+    for index in picked:
+        key = keys[index]
+        record = objects[key]
+        bounds[index] = connector_bounds(record) if key[0] is None else record.get("slot_bounds", record["bounds"])
     left, top, right, bottom = zip(*bounds.values(), strict=True)
     rect = min(left), min(top), max(right), max(bottom)
     step = layout["units_per_inch"] / 12  # Six points on the saved page.
     dx, dy = bounded_translation(rect, (step if rect[2] + step <= width else -step,
                                         step if rect[3] + step <= height else -step), (width, height))
 
-    count = positioned_object_count(layout)
     copies = {index: count + offset for offset, index in enumerate(picked)}
-    filled_order = list(range(filled_count))
-    empty_order = list(range(filled_count, len(slots)))
-    targets, copied_indices = {}, {}
+    layers = {occupied: [] for occupied in collections}
+    for index, (occupied, _) in enumerate(keys):
+        layers[occupied].append(index)
+    targets, copied_keys = {}, {}
     for index in picked:
-        occupied = index < filled_count
-        collection, order = (panels, filled_order) if occupied else (placeholders, empty_order)
-        i = len(collection)
-        collection.append(deepcopy(slots[index]))
-        order.append(copies[index])
+        key = keys[index]
+        occupied, _ = key
+        collection = collections[occupied]
+        target = occupied, len(collection)
+        collection.append(deepcopy(objects[key]))
+        layers[occupied].append(copies[index])
         left, top, right, bottom = bounds[index]
-        targets[occupied, i] = (left + dx, top + dy, right + dx, bottom + dy)
-        copied_indices[index] = (occupied, i)
-    order = filled_order + empty_order + list(range(len(slots), count))
+        targets[target] = (left + dx, top + dy, right + dx, bottom + dy)
+        copied_keys[index] = target
+    order = [index for collection in layers.values() for index in collection]
     set_positioned_arrangement(layout, arrangement.append_copies(copies).remap(order))
     position_panels(layout, targets)
-    return {index: i if occupied else len(panels) + i for index, (occupied, i) in copied_indices.items()}
+    copied_indices = {key: index for index, key in enumerate(positioned_objects(layout))}
+    return {index: copied_indices[target] for index, target in copied_keys.items()}
 
 
 def _positioned_records(data, fen_id, *, zip_profile=False):
@@ -244,11 +266,12 @@ def _connector(records):
     _require(len(path_header) == 32 and unpack_from("<I", path_header)[0] == 2)
     points = [payload for tag, path, payload in points if tag == 0xD9 and not path]
     _require(len(points) == 2 and 0 < thickness <= 200)
-    ends = []
+    ends, endpoint_flags = [], []
     for point in points:
-        _require(len(point) == 20 and unpack_from("<I", point)[0] == 2 and not any(point[12:]))
+        _require(len(point) == 20 and unpack_from("<I", point)[0] == 2)
         ends.append(list(unpack_from("<2i", point, 4)))
-    _require(ends[0] != ends[1])
+        endpoint_flags.append(unpack_from("<2I", point, 12))
+    _require(ends[0] != ends[1] and endpoint_flags in ([(0, 0), (0, 0)], [(0, 0x400), (0, 0x401)]))
     connector = {"ends": ends, "color": "#" + bytes(style[4:7]).hex(), "thickness": thickness}
     direction, profile, size = unpack_from("<3H", style, 8)
     if direction in _ARROW_ENDS and (profile, size) == (1, 0):
@@ -305,13 +328,12 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
     for header, details, group in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
+        locked = bool(unpack_from("<H", header, 28)[0] & 0x08)
         if kind == 11:
             link = _one(details, 0x2F)
             _require(len(link) == 2)
             graph, = unpack_from("<H", link)
             bounds = list(unpack_from("<4h", header, 18))
-            # The position lock is independent of the object's visibility and group membership.
-            locked = bool(unpack_from("<H", header, 28)[0] & 0x08)
             if graph == 0xFFFF:
                 media = _one(details, 0x20C7)
                 _require(len(media) == 4 and _one(details, 0xAC) == bytes(48))
@@ -337,8 +359,7 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
             panels.append(panel)
             references.append(graph)
         elif kind == 3:
-            _require(group is None)
-            membership.append((None, "connector", len(connectors), False))
+            membership.append((group, "connector", len(connectors), locked))
             connectors.append(_connector(details))
         else:
             raise ValueError("Unrecognized object on the saved layout.")
@@ -468,6 +489,7 @@ def _draw_connector(figure, connector, width, height, units, zorder):
     line = Line2D(x, y, transform=figure.transFigure, color=color,
                   linewidth=72 * connector["thickness"] / units, zorder=zorder)
     figure.add_artist(line)
+    artists = [line]
     for end in connector.get("arrow_ends", []):
         tip_x, tip_y = connector["ends"][end]
         other_x, other_y = connector["ends"][1 - end]
@@ -481,8 +503,11 @@ def _draw_connector(figure, connector, width, height, units, zorder):
         vertices = ((tip_x / width, 1 - tip_y / height),
                     ((base_x + side_x) / width, 1 - (base_y + side_y) / height),
                     ((base_x - side_x) / width, 1 - (base_y - side_y) / height))
-        figure.add_artist(Polygon(vertices, transform=figure.transFigure, facecolor=color,
-                                  edgecolor="none", zorder=zorder))
+        arrow = Polygon(vertices, transform=figure.transFigure, facecolor=color,
+                        edgecolor="none", zorder=zorder)
+        figure.add_artist(arrow)
+        artists.append(arrow)
+    return artists
 
 
 def render_positioned_layout(frame, layout, panel_data=None, *, required_links=None):
@@ -508,8 +533,10 @@ def render_positioned_layout(frame, layout, panel_data=None, *, required_links=N
             page.set_zorder(levels[number - 1])
             _draw_panel(page, frame, panel, panel_data or {}, number)
         first_connector = count - len(layout["connectors"])
-        for index, connector in enumerate(layout["connectors"], first_connector):
+        figure.trama_layout_connectors = [
             _draw_connector(figure, connector, width, height, layout["units_per_inch"], levels[index])
+            for index, connector in enumerate(layout["connectors"], first_connector)
+        ]
         return figure
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise ValueError("Invalid page geometry or source data for the saved layout.") from error

@@ -32,6 +32,12 @@ def figure_state(figure):
 
 
 class LayoutArrangementTests(unittest.TestCase):
+    def test_resize_projection_respects_page_edges_for_horizontal_and_vertical_lines(self):
+        from analisi.layout_panels import resize_factor
+
+        self.assertEqual(resize_factor((2, 0), (4, 0), (5, 0), (8, 10)), 1.5)
+        self.assertEqual(resize_factor((0, 2), (0, 4), (0, 6), (8, 5)), 1.5)
+
     def test_retained_empty_size_preserves_geometry_and_survives_reorder(self):
         from analisi.layout_arrangement import PanelArrangement
         from analisi.layout_panels import EMPTY_PANEL

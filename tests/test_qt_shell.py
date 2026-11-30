@@ -815,7 +815,7 @@ class QtShellTests(unittest.TestCase):
             QTest.keyClick(window.page.positioned_selection.canvas, key, modifiers)
             self.app.processEvents()
 
-        self.assertEqual(click(1400, 2180), {1})  # Panels 0 and 1 overlap here.
+        self.assertEqual(click(1400, 2335), {1})  # Panels 0 and 1 overlap here.
         self.assertEqual(click(1400, 900), {0})
         self.assertEqual(click(2400, 4700, Qt.KeyboardModifier.ControlModifier), {0, 2})
         action(Qt.Key.Key_G)
@@ -823,7 +823,7 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(grouped["arrangement"], {"groups": [[0, 2]], "layers": [1, 0, 2, 3]})
         self.assertEqual(grouped["panels"], initial[ZIP_LAYOUT]["panels"])
         self.assertEqual(grouped["connectors"], initial[ZIP_LAYOUT]["connectors"])
-        self.assertEqual(click(1400, 2180), {0, 2})
+        self.assertEqual(click(1400, 2335), {0, 2})
         self.assertEqual(click(2400, 3550), {0, 2})  # The original foreground within the group is retained.
 
         figure = run.result.figure
@@ -854,6 +854,92 @@ class QtShellTests(unittest.TestCase):
         reopened.load(saved)
         restored, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
         self.assertEqual(restored.options, run.options)
+
+    def test_imported_graph_and_connector_move_copy_and_lock_together(self):
+        from copy import deepcopy
+        from io import BytesIO
+
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.project import Project, compute
+
+        source = self.folder / "graph-and-arrow.pzt"
+        _write(source, layout_link=9, second_source=True, extended_page=True, arrow_direction=2,
+               panel_bounds=((324, 324, 4155, 2637), (962, 4044, 4793, 6357)),
+               grouped_connector=((1108, 3742), (3397, 3163)))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        window.plot_tools.fit_action.setChecked(True)
+        self.app.processEvents()
+        initial = deepcopy(run.options)
+        layout = initial[ZIP_LAYOUT]
+        self.assertEqual(layout["arrangement"], {"groups": [[1, 2]]})
+        self.assertEqual(layout["connectors"][0]["arrow_ends"], [0])
+
+        def point(x, y):
+            canvas = window.page.positioned_selection.canvas
+            return canvas, QPoint(round(x * canvas.width() / (600 * canvas.paper[0])),
+                                  round(y * canvas.height() / (600 * canvas.paper[1])))
+
+        canvas, p = point(2253, 3452)
+        QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=p)
+        self.assertEqual(window.page.positioned_selection.selected, {1, 2})
+        QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=p)
+        QTest.mouseMove(canvas, p + QPoint(16, 11), delay=25)
+        QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=p + QPoint(16, 11))
+        self.app.processEvents()
+
+        moved = deepcopy(run.options)
+        scene = moved[ZIP_LAYOUT]
+        self.assertEqual(scene["panels"][0], layout["panels"][0])
+        before, after = layout["panels"][1]["bounds"], scene["panels"][1]["bounds"]
+        dx, dy = after[0] - before[0], after[1] - before[1]
+        self.assertGreater(dx, 0)
+        self.assertGreater(dy, 0)
+        old_arrow, arrow = layout["connectors"][0], scene["connectors"][0]
+        for (x, y), (x1, y1) in zip(old_arrow["ends"], arrow["ends"], strict=True):
+            self.assertAlmostEqual(x1 - x, dx)
+            self.assertAlmostEqual(y1 - y, dy)
+        self.assertEqual(arrow["thickness"], old_arrow["thickness"])
+        self.assertEqual(arrow["arrow_ends"], old_arrow["arrow_ends"])
+        self.assertFalse(project.position_imported_layout_panels(run, {(None, 0): (1, 4, 2, 5)}))
+
+        window.actions["layout_lock"].trigger()
+        self.assertEqual(run.options[ZIP_LAYOUT]["arrangement"]["locked"], [1, 2])
+        QTest.keyClick(window.page.positioned_selection.canvas, Qt.Key.Key_Right)
+        self.assertEqual(run.options[ZIP_LAYOUT]["connectors"], scene["connectors"])
+        window.actions["layout_lock"].trigger()
+        self.assertEqual(run.options, moved)
+        window.actions["layout_duplicate"].trigger()
+        copy = run.options[ZIP_LAYOUT]
+        self.assertEqual(window.page.positioned_selection.selected, {2, 4})
+        self.assertEqual(copy["arrangement"]["groups"], [[1, 3], [2, 4]])
+        self.assertEqual(copy["connectors"][1], {**arrow, "ends": [[x + 50, y + 50] for x, y in arrow["ends"]]})
+        self.assertIs(project.layout_panel_graphs(run)["2"], project.layout_panel_graphs(run)["3"])
+
+        saved = self.folder / "group-with-arrow.alab"
+        project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        restored, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
+        self.assertEqual(restored.options, run.options)
+        result = compute(restored, reopened.input_frame(restored), layout_data=reopened.layout_panel_data(restored))
+        self.assertEqual(len(result.figure.trama_layout_connectors), 2)
+        svg = BytesIO()
+        result.figure.savefig(svg, format="svg")
+        self.assertEqual(svg.getvalue().count(b"stroke: #236789"), 2)
+        window.undo()
+        self.assertEqual(run.options, moved)
 
     def test_imported_layout_duplicate_mixed_group_preserves_slots_and_overlap(self):
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT

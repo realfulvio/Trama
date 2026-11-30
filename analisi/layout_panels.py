@@ -453,11 +453,13 @@ def resize_factor(anchor, corner, cursor, page):
     """Project the pointer onto the diagonal, stopping before either edge of the page."""
     x, y = anchor
     dx, dy = corner[0] - x, corner[1] - y
+    if not (dx or dy):
+        return 1.
     u, v = cursor[0] - x, cursor[1] - y
     result = (dx * u + dy * v) / (dx * dx + dy * dy)
-    right, bottom = page
-    limit = max(1e-8, min((right - x) / dx if dx > 0 else -x / dx,
-                           (bottom - y) / dy if dy > 0 else -y / dy))
+    limits = [(edge - start) / delta if delta > 0 else -start / delta
+              for start, delta, edge in zip(anchor, (dx, dy), page, strict=True) if delta]
+    limit = max(1e-8, min(limits))
     return max(min(.05, limit), min(result, max(1., limit)))
 
 

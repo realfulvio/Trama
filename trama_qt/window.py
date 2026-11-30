@@ -58,9 +58,9 @@ from analisi.legacy_mv_scatter import CLUSTERED_SCATTER
 from analisi.legacy_restore import (LEGACY_PREVIEW, SAVED_AXES, SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, initial_sheet_reference, layout_panel_sources,
                                    linked_curve_view, paired_graph_index)
-from analisi.legacy_zip_layout import (ZIP_LAYOUT, can_duplicate_positioned_panels, editable_positioned_slots,
-                                       imported_graph_panels, imported_paper, imported_placeholders,
-                                       positioned_arrangement, positioned_graph_geometry, positioned_object_count)
+from analisi.legacy_zip_layout import (ZIP_LAYOUT, can_duplicate_positioned_panels, connector_bounds,
+                                       editable_positioned_slots, imported_graph_panels, imported_paper,
+                                       imported_placeholders, positioned_arrangement, positioned_graph_geometry)
 from analisi.legacy_zip_column import ZIP_COLUMN
 from analisi.legacy_xml_xy import XML_ERROR_BARS
 from analisi.legacy_xml_generated import XML_GENERATED_XY
@@ -3034,20 +3034,24 @@ class MainWindow(QMainWindow):
         sheet_ref = ("saved-layout", index)
         targets = {(filled, i): bounds for filled, boxes in ((True, occupied), (False, empty))
                    for i, bounds in enumerate(boxes)}
-        keys = tuple(targets)
-        indices = {target: i for i, target in enumerate(keys)}
         width, height = canvas.paper
         layout = original[ZIP_LAYOUT]
         arrangement = positioned_arrangement(layout)
-        order = tuple(keys[i] for i in arrangement.paint_order(positioned_object_count(layout)) if i < len(keys))
-        canvas.placeholders = tuple(targets[target] for target in order if not target[0])
         units = layout["units_per_inch"]
         page_limits = (width * units, height * units) * 2
+        page.positioned_slot_count = len(targets)
+        for i, connector in enumerate(layout["connectors"]):
+            targets[None, i] = tuple(value / limit for value, limit in zip(
+                connector_bounds(connector), page_limits, strict=True))
+        keys = tuple(targets)
+        indices = {target: i for i, target in enumerate(keys)}
+        order = tuple(keys[i] for i in arrangement.paint_order(len(keys)))
+        canvas.placeholders = tuple(targets[target] for target in order if target[0] is False)
         graph_bounds = {target: tuple(value / limit for value, limit in zip(record["bounds"], page_limits, strict=True))
                         for target, record in zip(keys[:len(occupied)], layout["panels"], strict=True)}
         canvas.placeholder_covers = {
             targets[target]: tuple(graph_bounds[higher] for higher in order[i + 1:] if higher in graph_bounds)
-            for i, target in enumerate(order) if not target[0]
+            for i, target in enumerate(order) if target[0] is False
         }
         assignable = {(filled, i) for filled in (True, False)
                       for i in editable_positioned_slots(layout, occupied=filled)}
@@ -3064,16 +3068,22 @@ class MainWindow(QMainWindow):
                     and self.plot_tools is not None and not self.plot_tools.mode
                     and not project.sheet_locked(sheet_ref))
 
-        def target_at(point):
+        def target_at(point, event=None):
             x, y = canvas.figure.transFigure.inverted().transform(point)
             for target in reversed(order):
+                if target[0] is None:
+                    if event is not None and any(
+                        artist.contains(event)[0] for artist in canvas.figure.trama_layout_connectors[target[1]]
+                    ):
+                        return target
+                    continue
                 left, top, right, bottom = targets[target]
                 if left <= x <= right and top <= 1 - y <= bottom:
                     return target
             return None
 
-        def assignable_at(point):
-            target = target_at(point)
+        def assignable_at(point, event=None):
+            target = target_at(point, event)
             return target if target in assignable else None
 
         def apply_geometry(changes):
@@ -3106,7 +3116,7 @@ class MainWindow(QMainWindow):
         def open_slot(event):
             if event.button != 1 or not event.dblclick or not active():
                 return
-            if (target := assignable_at((event.x, event.y))) is not None:
+            if (target := assignable_at((event.x, event.y), event)) is not None:
                 filled, slot = target
                 QTimer.singleShot(0, page, lambda: self.place_imported_layout_graph(index, slot, occupied=filled)
                                   if active() else None)
@@ -3120,7 +3130,7 @@ class MainWindow(QMainWindow):
 
         selection = LayoutSelection(canvas, None, {}, active, self.update_layout_arrangement_actions,
                                     move_panels, apply_geometry, panels=panels,
-                                    panel_at=lambda event: indices.get(target_at((event.x, event.y))),
+                                    panel_at=lambda event: indices.get(target_at((event.x, event.y), event)),
                                     outline_changed=canvas.show_panel_selection, arrangement=arrangement)
         page.positioned_selection = selection
         page.apply_positioned_geometry = apply_geometry
@@ -4730,15 +4740,15 @@ class MainWindow(QMainWindow):
         return tuple(index for index, panel in enumerate(controller.panels)
                      if panel.figure is not None and index not in controller.layout.arrangement.locked)
 
-    @staticmethod
-    def _layout_centerable(controller):
+    def _layout_centerable(self, controller):
         if controller is None:
             return ()
         if controller.layout is not None and controller.selected:
             return () if controller.locked else tuple(controller.selected)
         arrangement = controller.arrangement
         locked = set(arrangement.locked)
-        objects = arrangement.objects(range(len(controller.panels)))
+        count = self.page.positioned_slot_count if controller.layout is None else len(controller.panels)
+        objects = arrangement.objects(range(count))
         return tuple(index for members in objects if locked.isdisjoint(members) for index in members)
 
     def update_layout_arrangement_actions(self):
