@@ -31,13 +31,13 @@ class LayoutSelection:
 
     def __init__(self, canvas, layout, axes, enabled, changed, moved, resized,
                  *, snap_options=None, guide_changed=None, panels=None, panel_at=None, outline_changed=None):
-        self.canvas, self.layout = canvas, layout
+        self.canvas, self.layout, self.axes = canvas, layout, axes
         self.arrangement = layout.arrangement if layout is not None else PanelArrangement()
         self.enabled, self.changed, self.moved, self.resized = enabled, changed, moved, resized
         self.snap_options = snap_options or (lambda: (False, False))
         self.guide_changed = guide_changed or (lambda _guides: None)
         self.panels = canvas.figure.trama_layout_panels if panels is None else panels
-        self.panel_at = panel_at if panel_at is not None else lambda event: axes.get(event.inaxes)
+        self.panel_at = panel_at if panel_at is not None else lambda event: self.axes.get(event.inaxes)
         self.outline_changed = outline_changed
         self.page = tuple(canvas.figure.get_size_inches())
         self.selected = set()
