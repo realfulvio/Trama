@@ -705,22 +705,43 @@ def _draw_mixed_layout_text(figure, record, x, y, align, zorder):
     return artist
 
 
-def fit_edited_layout_text(layout, index, figure):
-    """Measure edited text at its physical font size while keeping its page anchor."""
+def _layout_text_extent(label, figure, units):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-    label = figure.trama_layout_texts[index]
     renderer = FigureCanvasAgg(figure).get_renderer()
     extent = label.get_window_extent(renderer)
+    scale = units / figure.dpi
+    return float(extent.width) * scale, float(extent.height) * scale
+
+
+def append_centered_layout_text(layout, record):
+    """Measure a new note without rebuilding the linked figures, then center it."""
+    width, height = _page_size(layout)
+    count = positioned_object_count(layout)
+    arrangement = positioned_arrangement(layout)
+    note = {**record, "bounds": [0, 0, width, height]}
+    figure = Figure(figsize=layout["paper"])
+    label = _draw_layout_text(figure, note, width, height, 0)
+    text_width, text_height = _layout_text_extent(label, figure, layout["units_per_inch"])
+    if not (0 < text_width <= width and 0 < text_height <= height):
+        return False
+    left, top = (width - text_width) / 2, (height - text_height) / 2
+    note["bounds"] = [round(value, 9) for value in (left, top, left + text_width, top + text_height)]
+    layout.setdefault("texts", []).append(note)
+    set_positioned_arrangement(layout, arrangement.remap([*range(count), None]))
+    return True
+
+
+def fit_edited_layout_text(layout, index, figure):
+    """Measure edited text at its physical font size while keeping its page anchor."""
+    width, height = _layout_text_extent(figure.trama_layout_texts[index], figure, layout["units_per_inch"])
     record = layout["texts"][index]
     left, top, right, _ = record["bounds"]
-    scale = layout["units_per_inch"] / figure.dpi
     fraction = _TEXT_ANCHOR[record.get("align", "left")]
     anchor = left + (right - left) * fraction
-    width = float(extent.width) * scale
     left = anchor - width * fraction
     record["bounds"] = [round(left, 9) if fraction else left, top, round(left + width, 9),
-                        round(top + float(extent.height) * scale, 9)]
+                        round(top + height, 9)]
     _page_size(layout)
 
 

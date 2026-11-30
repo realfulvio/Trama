@@ -76,7 +76,8 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
                                    resolve_layout_panel_graphs)
 from analisi.legacy_xml_binding import SCATCHARD
 from analisi.layout_arrangement import change_objects, layered
-from analisi.legacy_zip_layout import (ZIP_LAYOUT, duplicate_positioned_panels, fit_edited_layout_text, fitted_panel,
+from analisi.legacy_zip_layout import (ZIP_LAYOUT, append_centered_layout_text, can_duplicate_positioned_panels,
+                                       duplicate_positioned_panels, fit_edited_layout_text, fitted_panel,
                                        position_panels, positioned_arrangement, positioned_object_count,
                                        positioned_objects, set_layout_note_text, set_positioned_arrangement)
 from analisi.legacy_zip_xy import ZIP_SPARSE_XY
@@ -1590,6 +1591,52 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.history.record_format(run.uid, "Change panel size and position", run.options, options, run.style, run.style)
         self._set_positioned_layout(run, options, result)
         return True
+
+    def add_imported_layout_text(self, run, value, *, note_styles, font, size, align):
+        index = next((i for i, item in enumerate(self.runs) if item is run), None)
+        if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
+                or self.sheet_locked(("saved-layout", index))):
+            return False
+        options = deepcopy(run.options)
+        layout = options[ZIP_LAYOUT]
+        if not can_duplicate_positioned_panels(layout, 1):
+            return False
+        note = {"font": font, "size": size, "color": "#000000"}
+        if align != "left":
+            note["align"] = align
+        set_layout_note_text(note, value, note_styles)
+        if not append_centered_layout_text(layout, note):
+            raise ValueError(qt("qt.layout_note_too_large"))
+        self._commit_layout_note_change(run, options, "Insert layout note")
+        return True
+
+    def remove_imported_layout_text(self, run, text_index):
+        index = next((i for i, item in enumerate(self.runs) if item is run), None)
+        if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
+                or self.sheet_locked(("saved-layout", index))):
+            return False
+        options = deepcopy(run.options)
+        layout = options[ZIP_LAYOUT]
+        texts = layout.get("texts", [])
+        if type(text_index) is not int or not 0 <= text_index < len(texts):
+            return False
+        count = positioned_object_count(layout)
+        scene_index = count - len(texts) + text_index
+        arrangement = positioned_arrangement(layout)
+        if scene_index in arrangement.locked or any(scene_index in group for group in arrangement.groups):
+            return False
+        texts.pop(text_index)
+        if not texts:
+            layout.pop("texts", None)
+        set_positioned_arrangement(layout, arrangement.remap([i for i in range(count) if i != scene_index]))
+        self._commit_layout_note_change(run, options, "Remove layout note")
+        return True
+
+    def _commit_layout_note_change(self, run, options, label):
+        candidate = replace(run, options=options)
+        result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
+        self.history.record_format(run.uid, label, run.options, options, run.style, run.style)
+        self._set_positioned_layout(run, options, result)
 
     def edit_imported_layout_text(self, run, text_index, value, *, note_styles=None, font=None, size=None,
                                   align=None):

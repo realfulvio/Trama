@@ -918,6 +918,8 @@ class MainWindow(QMainWindow):
         a("place_layout_graph", qt("qt.layout_place_graph"), self.place_layout_graph, icon="chart-line")
         a("replace_layout_graph", qt("qt.layout_replace_graph"), self.replace_layout_graph, icon="chart-line")
         a("edit_layout_text", qt("qt.edit_layout_text"), self.edit_layout_text, icon="type")
+        a("insert_layout_text", qt("qt.insert_layout_text"), lambda: self.edit_layout_text(insert=True), icon="type")
+        a("remove_layout_text", qt("qt.remove_layout_text"), self.remove_layout_text, icon="trash-2")
         a("layout_clear_background", qt("qt.layout_clear_background"), self.toggle_layout_panel_background,
           tip=qt("qt.layout_clear_background_tip")).setCheckable(True)
         a("layout_go_origin", qt("qt.layout_go_origin"), self.go_to_layout_origin, icon="move-up-right",
@@ -2884,6 +2886,7 @@ class MainWindow(QMainWindow):
             page.command(self.actions["replace_layout_graph"])
         if positioned.get("panels") or positioned.get("placeholders"):
             page.command(self.actions["layout_position"])
+            page.command(self.actions["insert_layout_text"])
         graphs = self.project.layout_panel_graphs(run)
         panels = run.options.get(LEGACY_EDITABLE_PANELS)
         if self.project.imported_vector_format(run) == "emf":
@@ -3130,8 +3133,12 @@ class MainWindow(QMainWindow):
                                   if active() else None)
 
         def edit_text_key(event):
-            if event.key in {"enter", "return"} and active() and self._selected_layout_text(selection) is not None:
-                QTimer.singleShot(0, page, lambda: self.edit_layout_text() if active() else None)
+            if not active() or self._selected_layout_text(selection) is None:
+                return
+            action = {"enter": self.edit_layout_text, "return": self.edit_layout_text,
+                      "delete": self.remove_layout_text}.get(event.key)
+            if action is not None:
+                QTimer.singleShot(0, page, lambda: action() if active() else None)
 
         def resolve_graph(identifier):
             if active():
@@ -4607,34 +4614,59 @@ class MainWindow(QMainWindow):
         index, = controller.selected
         return index - first_text if index >= first_text else None
 
-    def edit_layout_text(self, index=None):
+    def edit_layout_text(self, index=None, *, insert=False):
         controller = self._active_positioned_selection()
-        if controller is None or controller.locked:
-            return
-        if index is None:
-            index = self._selected_layout_text(controller)
-        if index is None:
+        if controller is None or (not insert and controller.locked):
             return
         project = self.project
         run = project.runs[self.selected[1]]
         options = run.options
+        layout = options[ZIP_LAYOUT]
+        if insert:
+            if not can_duplicate_positioned_panels(layout, 1):
+                return
+            record = {"text": "", "font": "Arial", "size": 12}
+        else:
+            if index is None:
+                index = self._selected_layout_text(controller)
+            if index is None:
+                return
+            record = layout["texts"][index]
         from .layout_note_dialog import LayoutNoteDialog
 
-        dialog = LayoutNoteDialog(self, options[ZIP_LAYOUT]["texts"][index])
+        dialog = LayoutNoteDialog(self, record, insert=insert)
         try:
-            if (dialog.exec() != QDialog.DialogCode.Accepted or self._active_positioned_selection() is not controller
-                    or run.options is not options):
+            while dialog.exec() == QDialog.DialogCode.Accepted:
+                if self._active_positioned_selection() is not controller or run.options is not options:
+                    return
+                value, styles = dialog.text_and_styles()
+                font, size = dialog.font_settings()
+                typography = dict(note_styles=styles, font=font, size=size, align=dialog.alignment.currentData())
+                try:
+                    if insert:
+                        if project.add_imported_layout_text(run, value, **typography):
+                            self._refresh_imported_layout((len(controller.panels),))
+                    elif project.edit_imported_layout_text(run, index, value, **typography):
+                        self._refresh_imported_layout(controller.selected)
+                except (ValueError, TypeError, RuntimeError, OverflowError, OSError) as error:
+                    self.error(ui(str(error)))
+                    if insert:
+                        continue
                 return
-            value, styles = dialog.text_and_styles()
-            font, size = dialog.font_settings()
-            if project.edit_imported_layout_text(
-                run, index, value, note_styles=styles, font=font, size=size, align=dialog.alignment.currentData()
-            ):
-                self._refresh_imported_layout(controller.selected)
-        except (ValueError, TypeError, RuntimeError, OverflowError, OSError) as error:
-            self.error(ui(str(error)))
         finally:
             dialog.deleteLater()
+
+    def remove_layout_text(self):
+        controller = self._active_positioned_selection()
+        index = self._selected_layout_text(controller)
+        if index is None:
+            return
+        run = self.project.runs[self.selected[1]]
+        try:
+            if self.project.remove_imported_layout_text(run, index):
+                self._refresh_imported_layout()
+        except (ValueError, TypeError, RuntimeError, OverflowError, OSError) as error:
+            self.error(ui(str(error)))
 
     def _refresh_imported_layout(self, selection=()):
         view = getattr(self.page, "figure_view", None)
@@ -4807,7 +4839,13 @@ class MainWindow(QMainWindow):
         objects = controller.objects if controller else ()
         movable = bool(controller and not controller.locked)
         positioned_selection = self._active_positioned_selection()
-        self.actions["edit_layout_text"].setEnabled(self._selected_layout_text(positioned_selection) is not None)
+        selected_text = self._selected_layout_text(positioned_selection) is not None
+        self.actions["edit_layout_text"].setEnabled(selected_text)
+        self.actions["remove_layout_text"].setEnabled(selected_text)
+        self.actions["insert_layout_text"].setEnabled(
+            positioned_selection is not None
+            and can_duplicate_positioned_panels(self.project.runs[self.selected[1]].options[ZIP_LAYOUT], 1)
+        )
         arrangable = controller or positioned_selection
         selected_objects = arrangable.objects if arrangable is not None else ()
         can_align = len(selected_objects) >= 2 and not arrangable.locked

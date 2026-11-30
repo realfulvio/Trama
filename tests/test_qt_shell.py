@@ -941,6 +941,92 @@ class QtShellTests(unittest.TestCase):
         window.undo()
         self.assertEqual(run.options, moved)
 
+    def test_imported_layout_note_can_be_added_removed_and_reopened(self):
+        from copy import deepcopy
+        from io import BytesIO
+
+        from PySide6.QtCore import QTimer
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QDialogButtonBox
+
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _layout_text, _write
+        from trama_qt.project import Project, compute
+
+        source = self.folder / "annotation-layout.pzt"
+        _write(source, layout_link=9, layout_text=_layout_text("Original note"))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        index, = (i for i, run in enumerate(window.project.runs) if run.method == SAVED_BINARY_LAYOUT)
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        run = window.project.runs[index]
+        action = window.actions["insert_layout_text"]
+        self.assertIn(action, window.command_menus["Insert"].actions())
+        self.assertTrue(action.isEnabled())
+        window.page.positioned_selection.select((0,))
+        window.actions["layout_front"].trigger()
+        before = deepcopy(run.options)
+
+        QTimer.singleShot(0, lambda: self.app.activeModalWidget().reject())
+        action.trigger()
+        self.assertEqual(run.options, before)
+
+        checked = []
+
+        def enter_note():
+            dialog = self.app.activeModalWidget()
+            try:
+                ok = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+                checked.append(not ok.isEnabled())
+                QTest.keyClicks(dialog.editor, "New layout note")
+                QTest.keyClick(dialog.editor, Qt.Key.Key_Tab)
+                checked.append(dialog.focusWidget() is ok)
+                QTest.keyClick(ok, Qt.Key.Key_Return)
+            finally:
+                if dialog.isVisible():
+                    dialog.reject()
+
+        QTimer.singleShot(0, enter_note)
+        action.trigger()
+        self.assertEqual(checked, [True, True])
+        added = deepcopy(run.options)
+        layout = added[ZIP_LAYOUT]
+        old, note = layout["texts"]
+        self.assertEqual(old, before[ZIP_LAYOUT]["texts"][0])
+        self.assertEqual(note["text"], "New layout note")
+        self.assertAlmostEqual((note["bounds"][0] + note["bounds"][2]) / 2, 2550)
+        self.assertAlmostEqual((note["bounds"][1] + note["bounds"][3]) / 2, 3300)
+        self.assertEqual(layout["arrangement"]["layers"], [1, 2, 3, 0, 4])
+        self.assertEqual(window.page.positioned_selection.selected, {4})
+        window.undo()
+        self.assertEqual(run.options, before)
+        window.undo(redo=True)
+        self.assertEqual(run.options, added)
+
+        window.page.positioned_selection.select((4,))
+        window.actions["layout_lock"].trigger()
+        self.assertFalse(window.actions["remove_layout_text"].isEnabled())
+        window.actions["layout_lock"].trigger()
+        QTest.keyClick(window.page.positioned_selection.canvas, Qt.Key.Key_Delete)
+        self.app.processEvents()
+        self.assertEqual(run.options, before)
+        window.undo()
+        self.assertEqual(run.options, added)
+
+        saved = self.folder / "annotation-layout.alab"
+        window.project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        restored, = (item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT)
+        self.assertEqual(restored.options, added)
+        figure = compute(restored, reopened.input_frame(restored), layout_data=reopened.layout_panel_data(restored)).figure
+        svg = BytesIO()
+        figure.savefig(svg, format="svg")
+        self.assertIn(b"New layout note", svg.getvalue())
+
     def test_imported_layout_text_can_be_edited_and_grouped_without_losing_its_style(self):
         from copy import deepcopy
 

@@ -49,9 +49,9 @@ class LayoutNoteEditor(QTextEdit):
 
 
 class LayoutNoteDialog(QDialog):
-    def __init__(self, parent, record):
+    def __init__(self, parent, record, *, insert=False):
         super().__init__(parent)
-        self.setWindowTitle(qt("qt.edit_layout_text"))
+        self.setWindowTitle(qt("qt.insert_layout_text" if insert else "qt.edit_layout_text"))
         layout = QVBoxLayout(self)
         self.editor = LayoutNoteEditor()
         self.editor.setObjectName("layoutNoteText")
@@ -120,6 +120,13 @@ class LayoutNoteDialog(QDialog):
         layout.addWidget(buttons)
         self.setTabOrder(self.editor, ok)
         write_formatted_note(self.editor, record["text"], layout_note_styles(record))
+        if insert:
+            def update_ok():
+                text = self.editor.toPlainText()
+                ok.setEnabled(bool(text.strip()) and len(text) <= 500)
+
+            ok.setEnabled(False)
+            self.editor.textChanged.connect(update_ok)
         self.alignment.currentIndexChanged.connect(self._preview_alignment)
         self._preview_alignment()
         self.editor.selectAll()
