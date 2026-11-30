@@ -12,7 +12,10 @@ from scipy.special import stdtrit
 from .legacy_binary import _records
 from .legacy_binary_editable import _axis_config, _id_array, _one, _require, _subgroups
 from .legacy_import import _identifier, _json_object
+from .legacy_xy_intervals import (DIRECTIONS, MEASURES, directional_errors, read_point_directions,
+                                  summarize_replicates)
 from .reporting import Result
+from .worksheet_row_identity import current_spans
 
 
 ZIP_SPARSE_XY = "Legacy ZIP XY data"
@@ -150,7 +153,7 @@ def saved_graph_axes(archive, graph_uid, fen_id, *, viewport_only=False):
         return None
 
 
-def _hidden_legend_keys(objects):
+def _legend_visibility(objects):
     entries = {}
     for header, details in objects:
         if unpack_from("<H", header)[0] != 14:
@@ -161,10 +164,10 @@ def _hidden_legend_keys(objects):
             key, = unpack_from("<I", description, 8)
             kind, _, linked_key = unpack_from("<IfI", marker)
             _require(kind == 2 and linked_key == key and key not in entries)
-            entries[key] = bool(unpack_from("<H", header, 28)[0] & 0x200)
+            entries[key] = not bool(unpack_from("<H", header, 28)[0] & 0x200)
         except (ValueError, StructError):
-            return set()
-    return {key for key, hidden in entries.items() if hidden}
+            return {}
+    return entries
 
 
 def _saved_plot_box(records, objects):
@@ -195,24 +198,12 @@ def _saved_plot_box(records, objects):
         return None
 
 
-def _replicate_summary(values):
-    values = np.where(np.isfinite(values), values, np.nan)
-    count = np.isfinite(values).sum(axis=1)
-    mean = np.full(len(values), np.nan)
-    deviation = np.full(len(values), np.nan)
-    present, complete = count > 0, count > 1
-    with np.errstate(over="ignore", invalid="ignore"):
-        mean[present] = np.nanmean(values[present], axis=1)
-        deviation[complete] = np.nanstd(values[complete], axis=1, ddof=1)
-    return mean, deviation, count
-
-
 def _confirmed_sample_sd(frame, x, columns, drawing):
     """Verify the statistic against the cached source and error extents."""
     valid_x = np.isfinite(x)
     x = x[valid_x]
     values = frame[columns].to_numpy(dtype=float, na_value=np.nan)[valid_x]
-    means, deviations, counts = _replicate_summary(values)
+    means, deviations, _, counts = summarize_replicates(values, "sd")
     present = counts > 0
     if not present.any() or not (np.isfinite(means[present]).all()
                                  and np.isfinite(deviations[counts > 1]).all()):
@@ -237,44 +228,62 @@ def _confirmed_sample_sd(frame, x, columns, drawing):
 
 def _series(records, datasets, *, replica_data):
     replicates = replica_data is not None
-    if replicates:
-        _require(not any(tag == 0xAE and not path for tag, path, _ in records))
     order = _id_array(_one(records, 0x15))
-    links = _one(records, 0x16)
-    _require(len(links) == 2 + len(order) * _LINKS.size and unpack_from("<H", links)[0] == len(order))
+    member = _one(records, 0x16)
+    _require(len(member) == 2 + len(order) * _LINKS.size and unpack_from("<H", member)[0] == len(order))
+    links = tuple(_LINKS.iter_unpack(member[2:]))
+    interval_lines = replicates and all(first == second == -1 for _, first, second in links)
+    selector = -2 if replicates and not interval_lines else -1
     linked = set()
-    selector = -2 if replicates else -1
-    for dataset, first, second in _LINKS.iter_unpack(links[2:]):
+    for dataset, first, second in links:
         _require(dataset in datasets and dataset not in linked and first == second == selector)
         linked.add(dataset)
     _require(linked == datasets.keys())
+    points = {}
+    if replicates:
+        for tag, path, payload in records:
+            if tag == 0xAE and not path:
+                key, = unpack_from("<I", payload)
+                _require(interval_lines and key not in points)
+                points[key] = payload
+        if interval_lines:
+            _require(points.keys() == set(order))
 
     scene, = list(_subgroups(records, 0x8018))
     objects = list(_subgroups(scene[1], 0x8020))
     _require(all(len(header) == 30 for header, _ in objects))
-    hidden = _hidden_legend_keys(objects)
+    legend = _legend_visibility(objects)
     styles, seen = {}, set()
     for header, details in objects:
         if unpack_from("<H", header)[0] != 9:
             continue
         style = _one(details, 0x8028)
         _require(len(style) == 144)
-        key, family, dataset, visible, side, error, draw, bars = unpack_from("<8H", style)
+        key, family, dataset, visible, side, error, measure, bars = unpack_from("<8H", style)
         _require(key not in styles and (family, visible) == (0, 1) and dataset in linked
                  and dataset not in seen and style[71] == 0)
-        if replicates:
-            _require((side, error, draw, bars) == (2, 1, 1, 2)
+        if interval_lines:
+            _require((error, bars) == (2, 2) and side in DIRECTIONS and measure in MEASURES
+                     and unpack_from("<H", style, 58)[0] == 8
+                     and unpack_from("<H", style, 64)[0] == 1 and not (style[87] or style[91]))
+        elif replicates:
+            _require((side, error, measure, bars) == (2, 1, 1, 2)
                      and unpack_from("<H", style, 58)[0] == 14)
         else:
-            _require((error, draw) == (0, 0))
+            _require((error, measure) == (0, 0))
         seen.add(dataset)
         item = {**datasets[dataset], "color": "#" + bytes(style[68:71]).hex()}
         marker, size = unpack_from("<2H", style, 60)
         if marker in _MARKERS and 1 <= size <= 30:
             item.update(marker=_MARKERS[marker], marker_size=size)
-        if key in hidden:
+        if not legend.get(key, not interval_lines):
             item["legend"] = False
-        if (replicates and unpack_from("<H", style, 64)[0] == 0 and not (style[87] or style[91])
+        if interval_lines:
+            _require("marker" in item and key in points)
+            item.update(measure=MEASURES[measure], default=side,
+                        changes=read_point_directions(points[key], dataset, len(replica_data[0]), binary=True),
+                        line_color="#" + bytes(style[84:87]).hex(), whisker_color="#" + bytes(style[88:91]).hex())
+        elif (replicates and unpack_from("<H", style, 64)[0] == 0 and not (style[87] or style[91])
                 and _confirmed_sample_sd(*replica_data, item["columns"], style)):
             item.update(line_color="#" + bytes(style[84:87]).hex(),
                         whisker_color="#" + bytes(style[88:91]).hex())
@@ -335,7 +344,9 @@ def _saved_zip_xy(archive, graph, graph_uid, owners, sources, *, replicates):
     replica_data = (frame, frame[x].to_numpy(dtype=float, na_value=np.nan)) if replicates else None
     series, captions, plot = _series(records, datasets, replica_data=replica_data)
     style = {"x": x, "series": series, "axes": list(_linear_axes(records)), "captions": captions}
-    if replicates and all("whisker_color" in item for item in series):
+    if replicates and all("measure" in item for item in series):
+        style["replicate_intervals"] = True
+    elif replicates and all("whisker_color" in item for item in series):
         style["sample_sd"] = True
     if plot is not None:
         style["plot"] = plot
@@ -383,14 +394,20 @@ def _render_sparse_xy(frame, style, title, axes):
         ticks(values)
         limits(low, high)
     x = pd.to_numeric(frame[style["x"]], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
-    sample_sd = style.get("sample_sd") is True
+    interval_lines = style.get("replicate_intervals") is True
+    summarize = interval_lines or style.get("sample_sd") is True
+    spans = current_spans(frame) if interval_lines else None
     portions = []
     for number, (item, (columns, name)) in enumerate(zip(series, fields, strict=True), 1):
         values = frame[columns].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float, na_value=np.nan)
-        if sample_sd:
-            mean, error, count = _replicate_summary(values)
+        if summarize:
+            mean, lower, upper, count = summarize_replicates(values, item["measure"] if interval_lines else "sd")
             valid = np.isfinite(x) & (count > 0)
-            _require(np.isfinite(mean[valid]).all() and np.isfinite(error[valid & (count > 1)]).all())
+            complete = valid & (count > 1)
+            _require(np.isfinite(mean[valid]).all() and np.isfinite(lower[complete]).all()
+                     and np.isfinite(upper[complete]).all())
+            if interval_lines:
+                lower, upper = directional_errors(lower, upper, item["default"], item["changes"], spans)
             xs, y = x, mean
         else:
             xs, y = np.repeat(x, len(columns)), values.ravel()
@@ -400,13 +417,15 @@ def _render_sparse_xy(frame, style, title, axes):
         shown_x, shown_y = xs[valid], y[valid]
         label = name if item.get("legend", True) else "_nolegend_"
         markers = {"marker": item.get("marker", "o"), "markersize": item.get("marker_size"), "label": label}
-        data = {"X": shown_x, "Y": shown_y, "Series": name, "Dataset": number, "Geometry": "points"}
-        if sample_sd:
+        data = {"X": shown_x, "Y": shown_y, "Series": name, "Dataset": number,
+                "Geometry": "line" if interval_lines else "points"}
+        if summarize:
             _require(is_color_like(item["line_color"]) and is_color_like(item["whisker_color"]))
-            error = error[valid]
-            axes.errorbar(shown_x, shown_y, yerr=error, color=item["line_color"], ecolor=item["whisker_color"],
-                          markerfacecolor=item["color"], markeredgecolor=item["color"], capsize=3, **markers)
-            data.update({"Y minus": error, "Y plus": error})
+            below, above = lower[valid], upper[valid]
+            axes.errorbar(shown_x, shown_y, yerr=np.array([below, above]), color=item["line_color"],
+                          ecolor=item["whisker_color"], markerfacecolor=item["color"], markeredgecolor=item["color"],
+                          capsize=0 if interval_lines else 3, **markers)
+            data.update({"Y minus": below, "Y plus": above})
         else:
             axes.plot(shown_x, shown_y, color=item["color"], linestyle="none", **markers)
         portions.append(pd.DataFrame(data))

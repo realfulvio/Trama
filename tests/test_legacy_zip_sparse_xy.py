@@ -15,12 +15,13 @@ from test_legacy_binary_graphs import _record
 
 
 def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, datasets=(205, 206),
-           replicates=False, saved_extents=None):
+           replicates=False, saved_extents=None, intervals=None):
     graph = _record(0x14, pack("<2i", 1, source_id))
     graph += _record(0x15, pack("<3i", 2, 21, 20))
-    selector = -2 if replicates else -1
+    selector = -2 if replicates and intervals is None else -1
     graph += _record(0x16, pack("<H6i", 2, datasets[0], selector, selector, datasets[1], selector, selector))
-    for uid, limits, tick in ((1, (0, 4), 1), (2, (0, 6), 2), (3, (0, 6), 2)):
+    y_max = 6 if intervals is None else 48
+    for uid, limits, tick in ((1, (0, 4), 1), (2, (0, y_max), y_max / 3), (3, (0, y_max), y_max / 3)):
         low, high = limits
         axis, scale = bytearray(60), bytearray(134)
         pack_into("<2d", axis, 16, low, high)
@@ -39,6 +40,17 @@ def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, dataset
         if saved_extents is not None:
             pack_into("<4d", header, 26, *saved_extents[uid])
         header[68:71] = bytes.fromhex(color)
+        if intervals is not None:
+            measure, direction, override = intervals[uid]
+            pack_into("<4H", header, 8, direction, 2, measure, 2)
+            pack_into("<4H", header, 58, 8, 1 if uid == datasets[1] else 5, 5, 1)
+            header[84:87] = header[88:91] = bytes.fromhex(color)
+            points = bytearray(3 * 253)
+            for row in range(3):
+                pack_into("<II", points, row * 253 + 4, uid, row)
+            points[2 * 253] = 0x41
+            points[2 * 253 + 77] = override
+            graph += _record(0xAE, pack("<3I", key, 3, 253) + points)
         objects += _group(0x8020, pack("<H", 9) + bytes(28), _group(0x8028, header))
     if saved_presentation:
         chart = bytearray(48)
@@ -90,15 +102,17 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False):
 
 
 def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, saved_presentation=False,
-           second_source=False, replicates=False, saved_extents=None, opening=None):
+           second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None):
+    replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
     if replicates:
-        table["replicatesCount"] = 2
+        table["replicatesCount"] = 2 if intervals is None else 3
+    columns = 1 + 2 * table.get("replicatesCount", 1)
     members = {
         "document.json": {"sheets": {"data": ["source"], "graphs": ["chart"], "info": []}},
         "data/sheets/source/sheet.json": {"uid": "source", "fenID": 14, "title": "Signals", "table": table},
-        "data/tables/raw/content.json": {"numberOfColumns": 5 if replicates else 3, "numberOfRows": 3},
+        "data/tables/raw/content.json": {"numberOfColumns": columns, "numberOfRows": 3},
         "data/sets/x.json": {"title": "Time", "dataType": "real", "fenID": 204},
         "data/sets/first.json": {"title": "A", "dataType": "real", "fenID": 205},
         "data/sets/second.json": {"title": "B", "dataType": "real", "fenID": 206},
@@ -133,11 +147,14 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
         for name, data in members.items():
             archive.writestr(name, json.dumps(data))
         csv = "1,3,4,2,\n2,,,1,2\n3,5,,3,2\n" if replicates else "1,3,\n2,,\n3,5,\n"
+        if intervals is not None:
+            csv = "1,2,4,9,12,14,19\n2,6,8,13,16,18,23\n3,10,12,17,20,22,27\n"
         archive.writestr("data/tables/raw/data.csv", csv)
         archive.writestr("graphs/chart/data.bin", _graph([(20, 205, "22aaff"),
                                                          (21, 207 if bad_link else 206, "ff0088")],
                                                         saved_presentation=saved_presentation,
-                                                        replicates=replicates, saved_extents=saved_extents))
+                                                        replicates=replicates, saved_extents=saved_extents,
+                                                        intervals=intervals))
         if second_source:
             archive.writestr("data/tables/other/data.csv", "1,2,\n2,,\n3,6,\n")
         if layout_link is not None:
@@ -149,6 +166,44 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
 
 
 class LegacyZipSparseXYTests(unittest.TestCase):
+    def test_saved_intervals_follow_replicate_rows_in_the_linked_graph(self):
+        from trama_qt.project import Project
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "mixed.pzt"
+            _write(path, intervals={205: (4, 2, 1), 206: (2, 0, 2)})
+            project = Project()
+            project.load(path)
+            self.assertEqual(list(project.tables), ["Signals"])
+            project.move_rows("Signals", 2, 3, 0)
+            project.paste("Signals", 1, 1, [["8"]])
+            saved = Path(scratch) / "reopened.alab"
+            project.save(saved)
+            project.load(saved)
+            source = project.tables["Signals"]
+            method, options = source.analyses[0]
+            result = analyse(method, source.frame(mask_excluded=True), options)
+            points = result.tables["Saved XY coordinates"]
+            a, b = (points.loc[points["Series"].eq(label)] for label in ("A", "B"))
+            self.assertEqual(a["X"].tolist(), [3, 1, 2])
+            self.assertEqual(a["Y"].tolist(), [13, 7, 9])
+            self.assertEqual(a["Y minus"].tolist(), [3, 3, 3])
+            self.assertEqual(a["Y plus"].tolist(), [0, 2, 4])
+            self.assertAlmostEqual(b["Y minus"].iloc[0], sqrt(13 / 3))
+            self.assertEqual(b["Y minus"].iloc[1:].tolist(), [0, 0])
+            self.assertTrue(all(abs(value - sqrt(13 / 3)) < 1e-12 for value in b["Y plus"]))
+
+    def test_unknown_interval_measure_or_point_direction_keeps_the_saved_view(self):
+        for a in ((99, 2, 1), (4, 2, 9)):
+            with self.subTest(series=a), TemporaryDirectory() as scratch:
+                path = Path(scratch) / "invalid-intervals.pzt"
+                _write(path, intervals={205: a, 206: (2, 0, 2)})
+                tables = load_tables(path, restore_legacy=True)
+                self.assertEqual(list(tables), ["Signals", "Imported graph · Signals by date"])
+                self.assertFalse(Dataset(tables["Signals"]).analyses)
+                snapshot = Dataset(tables["Imported graph · Signals by date"])
+                self.assertNotIn(ZIP_SPARSE_XY, snapshot.analyses[0][1])
+
     def test_opening_sheet_references_use_the_imported_identities_and_recipe_slots(self):
         examples = (
             ("Data", "data", "separate", ("data", "Independent signals")),

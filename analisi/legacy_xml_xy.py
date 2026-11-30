@@ -13,7 +13,6 @@ from matplotlib.figure import Figure
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
-from scipy.special import stdtrit
 
 from .data import MAX_ENTRY
 from .legacy_binary import _DATASET
@@ -28,21 +27,17 @@ from .legacy_xml_binding_layout import attach_binding_layout
 from .legacy_xml_fit_axes import fit_result_sheets, fit_viewport, indexed_fit_views
 from .legacy_xml_fit_band import attach_fit_interval_bands
 from .legacy_xml_range_fit import attach_bounded_line
+from .legacy_xy_intervals import (DIRECTIONS, MAX_POINTS, MEASURES, directional_errors, read_point_directions,
+                                  summarize_replicates)
 from .reference_normalization import EACH, KEEP, MAXIMUM, METHOD, MINIMUM, NORMALIZED, PERCENTAGES, RAW
 from .repeated_input import SAVED_REPLICATE_DISPLAY, _series_name
 from .reporting import Result
-from .worksheet_row_identity import current_spans, row_tokens, rows_of, valid_token
+from .worksheet_row_identity import current_spans, row_tokens
 from .worksheet_series import series_columns
 
 _TEMPLATE_TYPE = "{urn:schemas-microsoft-com:datatypes}dt"
 _MARKERS = {1: "s", 5: "o"}
 _LINKS = Struct("<3i")
-_POINT_STRIDE = 249
-_BINARY_POINT_STRIDE = 253
-_UPPER, _LOWER, _BOTH = 0, 1, 2
-_ERROR_DIRECTIONS = (_UPPER, _LOWER, _BOTH)
-_REPLICATE_MEASURES = {1: "sd", 2: "sem", 3: "ci95", 4: "range"}
-_MAX_GRAPH_POINTS = 50_000
 _MAX_TICKS = 200
 # The observed profile uses the minimum and maximum row means separately for each series.
 _REPLICATE_NORMALIZE_PROFILE = "ba9596bc8702eee7a46c1bb40bef4a00eb77b5f1bf5f92791f61ced5a4744c1b"
@@ -331,29 +326,11 @@ def _replicate_columns(records, table, groups, *, analysis=-1, binary=False):
     return result
 
 
-def _point_directions(payload, dataset, rows, *, binary=False):
-    _, count, stride = unpack_from("<3I", payload)
-    expected_stride = _BINARY_POINT_STRIDE if binary else _POINT_STRIDE
-    flags = (0, 1, 0x41) if binary else (0, 0x41)
-    _require(stride == expected_stride and count == rows and len(payload) == 12 + count * stride)
-    seen, changes = set(), []
-    for offset in range(12, len(payload), stride):
-        uid, row = unpack_from("<2I", payload, offset + 4)
-        flag = payload[offset]
-        _require(uid == dataset and row < count and row not in seen and flag in flags)
-        seen.add(row)
-        if flag == 0x41:
-            direction = payload[offset + 77]
-            _require(direction in _ERROR_DIRECTIONS)
-            changes.append([f"base:{row + 1}", direction])
-    return changes
-
-
 def _graph_style(graph, encoding, table, columns, rows, *, binary=False):
     charts = list(_subgroups(graph, 0x8018))
     _require(len(charts) == 1 and len(charts[0][0]) == 12)
     order = _id_array(_one(graph, 0x15))
-    _require(len(order) * rows <= _MAX_GRAPH_POINTS and len(set(order)) == len(order))
+    _require(len(order) * rows <= MAX_POINTS and len(set(order)) == len(order))
 
     links = _one(graph, 0x16)
     _require(len(links) == 2 + len(order) * _LINKS.size and unpack_from("<H", links)[0] == len(order))
@@ -388,16 +365,16 @@ def _graph_style(graph, encoding, table, columns, rows, *, binary=False):
         symbol, marker, size, stroke = unpack_from("<4H", style, 58)
         _require(key in points and key not in series and dataset in linked and
                  (family, visible, error, bars, symbol, stroke) == (0, 1, 2, 2, 8, 1)
-                 and direction in _ERROR_DIRECTIONS and measure in _REPLICATE_MEASURES
+                 and direction in DIRECTIONS and measure in MEASURES
                  and marker in _MARKERS and 1 <= size <= 30)
         label, names = columns[dataset]
-        changes = _point_directions(points[key], dataset, rows, binary=binary)
+        changes = read_point_directions(points[key], dataset, rows, binary=binary)
         # Three little-endian COLORREF fields describe the symbol, line and whisker.
         colors = [bytes(style[offset:offset + 4]) for offset in (68, 84, 88)]
         _require(all(not color[3] for color in colors))
         series[key] = {"label": label, "columns": names, "dataset": dataset,
                        "marker": _MARKERS[marker], "size": size, "colors": ["#" + c[:3].hex() for c in colors],
-                       "default": direction, "changes": changes, "measure": _REPLICATE_MEASURES[measure]}
+                       "default": direction, "changes": changes, "measure": MEASURES[measure]}
     _require(series.keys() == set(order) and {item["dataset"] for item in series.values()} == linked)
 
     chart = _one(graph, 0x13)
@@ -435,10 +412,10 @@ def pin_error_directions(style, frame):
     pinned = []
     for item in series:
         changes = item.get("changes") if isinstance(item, dict) else None
-        if (changes and isinstance(changes, list) and len(changes) <= _MAX_GRAPH_POINTS
+        if (changes and isinstance(changes, list) and len(changes) <= MAX_POINTS
                 and all(isinstance(point, (list, tuple)) and len(point) == 2
-                        and type(point[0]) is int and 0 <= point[0] < _MAX_GRAPH_POINTS
-                        and point[1] in _ERROR_DIRECTIONS for point in changes)):
+                        and type(point[0]) is int and 0 <= point[0] < MAX_POINTS
+                        and point[1] in DIRECTIONS for point in changes)):
             present = [(row, side) for row, side in changes if row < len(frame)]
             tokens = row_tokens(frame, (row for row, _ in present))
             item = {**item, "changes": [[token, side] for token, (_, side) in zip(tokens, present, strict=True)]}
@@ -450,7 +427,7 @@ def _render(frame, options):
     style = options[XML_ERROR_BARS]
     series, scales = style["series"], style["axes"]
     _require(isinstance(series, list) and 0 < len(series) <= 128 and len(scales) == 2)
-    _require(len(series) * len(frame) <= _MAX_GRAPH_POINTS)
+    _require(len(series) * len(frame) <= MAX_POINTS)
     aspect = float(style["aspect"])
     _require(isfinite(aspect) and 0.005 <= aspect <= 200)
     width = float(np.clip(5 / aspect, 4, 12))
@@ -473,55 +450,18 @@ def _render(frame, options):
     tables = []
     spans = current_spans(frame)
     for item in series:
-        columns, changes = item["columns"], item["changes"]
-        measure = item.get("measure", "sd")
-        _require(isinstance(columns, list) and len(columns) >= 2 and len(columns) == len(set(columns))
-                 and isinstance(changes, list) and len(changes) <= _MAX_GRAPH_POINTS
-                 and item["default"] in _ERROR_DIRECTIONS and measure in _REPLICATE_MEASURES.values())
+        columns = item["columns"]
+        _require(isinstance(columns, list) and len(columns) >= 2 and len(columns) == len(set(columns)))
         raw = frame[columns].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float, na_value=np.nan)
-        raw = np.where(np.isfinite(raw), raw, np.nan)
-        counts = np.isfinite(raw).sum(axis=1)
+        center, lower, upper, counts = summarize_replicates(raw, item.get("measure", "sd"))
         shown = np.isfinite(x) & (counts > 0)
         if not shown.any():
             continue
-        center = np.full(len(frame), np.nan)
-        lower = np.full(len(frame), np.nan)
-        upper = np.full(len(frame), np.nan)
         complete = shown & (counts > 1)
-        replicates = raw[complete]
-        with np.errstate(over="ignore", invalid="ignore"):
-            center[shown] = np.nanmean(raw[shown], axis=1)
-            if measure == "range":
-                lower[complete] = np.maximum(center[complete] - np.nanmin(replicates, axis=1), 0)
-                upper[complete] = np.maximum(np.nanmax(replicates, axis=1) - center[complete], 0)
-            else:
-                distance = np.nanstd(replicates, axis=1, ddof=1)
-                if measure in ("sem", "ci95"):
-                    distance /= np.sqrt(counts[complete])
-                if measure == "ci95":
-                    distance *= stdtrit(counts[complete] - 1, .975)
-                lower[complete] = upper[complete] = distance
         if not (np.isfinite(center[shown]).all() and np.isfinite(lower[complete]).all()
                 and np.isfinite(upper[complete]).all()):
             raise ValueError("The saved XY graph has values outside the supported numerical range.")
-
-        direction = np.full(len(frame), item["default"], dtype=np.int8)
-        overrides = {}
-        for reference, side in changes:
-            _require(side in _ERROR_DIRECTIONS)
-            if type(reference) is int:
-                # Direct calls may still supply a recipe predating worksheet identities.
-                _require(0 <= reference < _MAX_GRAPH_POINTS)
-                if reference < len(frame):
-                    direction[reference] = side
-            else:
-                _require(valid_token(reference))
-                overrides[reference] = side
-        for row, side in zip(rows_of(spans, overrides), overrides.values(), strict=True):
-            if row is not None:
-                direction[row] = side
-        below = np.where(direction != _UPPER, lower, 0)
-        above = np.where(direction != _LOWER, upper, 0)
+        below, above = directional_errors(lower, upper, item["default"], item["changes"], spans)
         marker_color, line_color, whisker_color = item["colors"]
         _require(item["marker"] in _MARKERS.values() and 1 <= item["size"] <= 30
                  and all(is_color_like(color) for color in item["colors"]))
