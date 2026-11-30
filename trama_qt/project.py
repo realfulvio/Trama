@@ -75,9 +75,9 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, linked_curve_view, linked_panel_readers, panel_source_style,
                                    resolve_layout_panel_graphs)
 from analisi.legacy_xml_binding import SCATCHARD
-from analisi.layout_arrangement import change_objects
-from analisi.legacy_zip_layout import (ZIP_LAYOUT, fitted_panel, position_panels, positioned_arrangement,
-                                       set_positioned_arrangement)
+from analisi.layout_arrangement import change_objects, layered
+from analisi.legacy_zip_layout import (ZIP_LAYOUT, duplicate_positioned_panels, fitted_panel, position_panels,
+                                       positioned_arrangement, positioned_object_count, set_positioned_arrangement)
 from analisi.legacy_zip_xy import ZIP_SPARSE_XY
 from analisi.shape_interaction import ShapeHistory
 from analisi.select_transform import SELECT_TRANSFORM, seeded_transform_options
@@ -1482,7 +1482,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         members, = arrangement.objects((panel_index,))
         if not set(members).isdisjoint(arrangement.locked):
             return False
-        order = list(range(panel_count + len(empty)))
+        order = list(range(positioned_object_count(layout)))
         if graph is None:
             if not occupied:
                 return False
@@ -1508,7 +1508,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         if graph is None:
             panels.pop(slot)
             empty.append({"bounds": bounds})
-            order.append(order.pop(panel_index))
+            order.insert(len(panels) + len(empty) - 1, order.pop(panel_index))
             moved = {str(i + 1): str(i) for i in range(slot + 1, len(panels) + 1)}
             links = {moved.get(k, k): value for k, value in links.items()}
             data = {moved.get(k, k): value for k, value in data.items()}
@@ -1591,10 +1591,11 @@ class Project(WorksheetJoinSources, SheetCommands):
         return True
 
     def arrange_imported_layout_panels(self, run, selected, command):
+        stacking = command in {"front", "back"}
         index = next((i for i, item in enumerate(self.runs) if item is run), None)
         if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
                 or self.sheet_locked(("saved-layout", index)) or not selected
-                or command not in {"group", "ungroup", "lock", "unlock"}):
+                or (not stacking and command not in {"group", "ungroup", "lock", "unlock"})):
             return False
         options = deepcopy(run.options)
         layout = options[ZIP_LAYOUT]
@@ -1609,13 +1610,41 @@ class Project(WorksheetJoinSources, SheetCommands):
             return False
         if command == "group" and len(objects) < 2:
             return False
-        updated = change_objects(arrangement, objects, command)
+        if stacking:
+            picked = (index for members in objects for index in members)
+            updated = layered(arrangement, picked, positioned_object_count(layout), front=command == "front")
+        else:
+            updated = change_objects(arrangement, objects, command)
         if updated == arrangement:
             return False
         set_positioned_arrangement(layout, updated)
+        result = run.result
+        if stacking:
+            candidate = replace(run, options=options)
+            result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
         self.history.record_format(run.uid, "Arrange layout panels", run.options, options, run.style, run.style)
-        self._set_positioned_layout(run, options, run.result)
+        self._set_positioned_layout(run, options, result)
         return True
+
+    def duplicate_imported_layout_panels(self, run, selected):
+        index = next((i for i, item in enumerate(self.runs) if item is run), None)
+        if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
+                or self.sheet_locked(("saved-layout", index)) or not selected):
+            return ()
+        options = deepcopy(run.options)
+        layout = options[ZIP_LAYOUT]
+        filled_count = len(layout["panels"])
+        copies = duplicate_positioned_panels(layout, selected)
+        links = options.get(LEGACY_PANEL_DATA, {})
+        for original, copy in copies.items():
+            key = str(original + 1)
+            if original < filled_count and key in links:
+                links[str(copy + 1)] = links[key]
+        candidate = replace(run, options=options)
+        result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(candidate))
+        self.history.record_format(run.uid, "Duplicate layout panels", run.options, options, run.style, run.style)
+        self._set_positioned_layout(run, options, result)
+        return tuple(copies.values())
 
     def put_layout(self, layout, key=None, *, family=None):
         if key is None:

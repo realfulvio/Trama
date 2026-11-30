@@ -41,6 +41,8 @@ _TEXT = {
     "qt.layout_center_page": ("Center panels on page", "Centra pannelli nella pagina"),
     "qt.layout_center_page_tip": ("Center the selection, or all movable panels if nothing is selected",
                                   "Centra la selezione o tutti i pannelli spostabili senza selezione"),
+    "qt.positioned_center_page_tip": ("Center the movable panels together on the page",
+                                      "Centra insieme i pannelli spostabili nella pagina"),
     "qt.layout_duplicate": ("Duplicate panels", "Duplica pannelli"),
     "qt.layout_duplicate_tip": ("Copy the selected panels and place the copies in front",
                                 "Copia i pannelli selezionati e porta le copie in primo piano"),

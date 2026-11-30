@@ -11,7 +11,8 @@ from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from PySide6 import __version__ as PYSIDE_VERSION
 from PySide6.QtCore import QEvent, QRectF, QSignalBlocker, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QShortcut, QPainter, QPen
+from PySide6.QtGui import (QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QShortcut, QPainter,
+                           QPen, QRegion)
 from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
                                QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter, QTabBar, QToolBar,
@@ -57,8 +58,9 @@ from analisi.legacy_mv_scatter import CLUSTERED_SCATTER
 from analisi.legacy_restore import (LEGACY_PREVIEW, SAVED_AXES, SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, initial_sheet_reference, layout_panel_sources,
                                    linked_curve_view, paired_graph_index)
-from analisi.legacy_zip_layout import (ZIP_LAYOUT, editable_positioned_slots, imported_graph_panels, imported_paper,
-                                       imported_placeholders, positioned_arrangement, positioned_graph_geometry)
+from analisi.legacy_zip_layout import (ZIP_LAYOUT, can_duplicate_positioned_panels, editable_positioned_slots,
+                                       imported_graph_panels, imported_paper, imported_placeholders,
+                                       positioned_arrangement, positioned_graph_geometry, positioned_object_count)
 from analisi.legacy_zip_column import ZIP_COLUMN
 from analisi.legacy_xml_xy import XML_ERROR_BARS
 from analisi.legacy_xml_generated import XML_GENERATED_XY
@@ -249,6 +251,7 @@ class PaperCanvas(SheetCanvas):
     def __init__(self, figure, paper, *, placeholders=()):
         self.paper = tuple(paper)
         self.placeholders = placeholders
+        self.placeholder_covers = {}
         self.drop_target = None
         self.selection_rectangles = ()
         self.selection_handles = False
@@ -281,12 +284,19 @@ class PaperCanvas(SheetCanvas):
         metrics = painter.fontMetrics()
         for bounds in self.placeholders:
             rect = self._page_rect(bounds)
+            painter.save()
+            if covers := self.placeholder_covers.get(bounds):
+                clip = QRegion(rect.toAlignedRect().adjusted(-1, -1, 1, 1))
+                for cover in covers:
+                    clip -= QRegion(self._page_rect(cover).toAlignedRect())
+                painter.setClipRegion(clip)
             painter.setPen(theme.color("border"))
             painter.setBrush(theme.color("panel2"))
             painter.drawRect(rect)
             if rect.width() >= metrics.horizontalAdvance(caption) + 12 and rect.height() >= metrics.height() + 8:
                 painter.setPen(theme.color("text2"))
                 painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, caption)
+            painter.restore()
         if self.drop_target is not None or self.selection_rectangles:
             pen = QPen(theme.color("accent"))
             pen.setWidth(2)
@@ -3029,6 +3039,16 @@ class MainWindow(QMainWindow):
         width, height = canvas.paper
         layout = original[ZIP_LAYOUT]
         arrangement = positioned_arrangement(layout)
+        order = tuple(keys[i] for i in arrangement.paint_order(positioned_object_count(layout)) if i < len(keys))
+        canvas.placeholders = tuple(targets[target] for target in order if not target[0])
+        units = layout["units_per_inch"]
+        page_limits = (width * units, height * units) * 2
+        graph_bounds = {target: tuple(value / limit for value, limit in zip(record["bounds"], page_limits, strict=True))
+                        for target, record in zip(keys[:len(occupied)], layout["panels"], strict=True)}
+        canvas.placeholder_covers = {
+            targets[target]: tuple(graph_bounds[higher] for higher in order[i + 1:] if higher in graph_bounds)
+            for i, target in enumerate(order) if not target[0]
+        }
         assignable = {(filled, i) for filled in (True, False)
                       for i in editable_positioned_slots(layout, occupied=filled)}
         drawings = tuple(positioned_graph_geometry(record, drawing, layout["units_per_inch"])
@@ -3046,7 +3066,8 @@ class MainWindow(QMainWindow):
 
         def target_at(point):
             x, y = canvas.figure.transFigure.inverted().transform(point)
-            for target, (left, top, right, bottom) in reversed(targets.items()):
+            for target in reversed(order):
+                left, top, right, bottom = targets[target]
                 if left <= x <= right and top <= 1 - y <= bottom:
                     return target
             return None
@@ -4713,9 +4734,9 @@ class MainWindow(QMainWindow):
     def _layout_centerable(controller):
         if controller is None:
             return ()
-        if controller.selected:
+        if controller.layout is not None and controller.selected:
             return () if controller.locked else tuple(controller.selected)
-        arrangement = controller.layout.arrangement
+        arrangement = controller.arrangement
         locked = set(arrangement.locked)
         objects = arrangement.objects(range(len(controller.panels)))
         return tuple(index for members in objects if locked.isdisjoint(members) for index in members)
@@ -4740,11 +4761,16 @@ class MainWindow(QMainWindow):
         for mode in LAYOUT_AXIS_ALIGNMENT:
             self.actions[f"layout_{mode}"].setEnabled(axes)
         self.actions["layout_group"].setEnabled(can_align)
-        self.actions["layout_front"].setEnabled(bool(objects))
-        self.actions["layout_back"].setEnabled(bool(objects))
-        self.actions["layout_center_page"].setEnabled(bool(self._layout_centerable(controller)))
-        self.actions["layout_duplicate"].setEnabled(
-            bool(objects) and len(controller.selected) + len(controller.panels) <= PANEL_LIMIT)
+        self.actions["layout_front"].setEnabled(bool(selected_objects))
+        self.actions["layout_back"].setEnabled(bool(selected_objects))
+        center = self.actions["layout_center_page"]
+        center.setEnabled(bool(self._layout_centerable(arrangable)))
+        center.setToolTip(qt("qt.positioned_center_page_tip" if positioned_selection else "qt.layout_center_page_tip"))
+        duplicate = (bool(objects) and len(controller.selected) + len(controller.panels) <= PANEL_LIMIT)
+        if positioned_selection is not None:
+            layout = self.project.runs[self.selected[1]].options[ZIP_LAYOUT]
+            duplicate = can_duplicate_positioned_panels(layout, len(positioned_selection.selected))
+        self.actions["layout_duplicate"].setEnabled(duplicate)
         single = movable and len(controller.selected) == 1
         self.actions["layout_position"].setEnabled(single or (
             positioned_selection is not None and not positioned_selection.locked
@@ -4796,16 +4822,32 @@ class MainWindow(QMainWindow):
             refreshed.canvas.setFocus()
 
     def center_layout_panels(self):
-        controller = self._active_layout_selection()
+        positioned_selection = self._active_positioned_selection()
+        controller = self._active_layout_selection() or positioned_selection
         indices = self._layout_centerable(controller)
         if indices:
             shifts = center_on_page(controller.panels, indices, controller.page)
+            if positioned_selection is not None:
+                self.page.apply_positioned_shifts(shifts)
+                return
             self._commit_layout_arrangement(controller, translated(controller.layout.arrangement,
                                                                     shifts, controller.page))
 
     def duplicate_layout_panels(self):
+        if not self.actions["layout_duplicate"].isEnabled():
+            return
+        if (positioned_selection := self._active_positioned_selection()) is not None:
+            run = self.project.runs[self.selected[1]]
+            try:
+                selected = self.project.duplicate_imported_layout_panels(run, positioned_selection.selected)
+            except (ValueError, RuntimeError, TypeError, OverflowError, OSError) as error:
+                self.error(ui(str(error)))
+                return
+            if selected:
+                self._refresh_imported_layout(selected)
+            return
         controller = self._active_layout_selection()
-        if controller is None or not self.actions["layout_duplicate"].isEnabled():
+        if controller is None:
             return
         try:
             candidate = copy_layout_panels(controller.layout, controller.panels, controller.selected)
@@ -4909,23 +4951,28 @@ class MainWindow(QMainWindow):
     def arrange_layout_selection(self, command):
         controller = self._active_layout_selection()
         imported_command = command in (*LAYOUT_EDGES, *LAYOUT_DISTRIBUTIONS, *LAYOUT_AXIS_ALIGNMENT,
-                                       "group", "ungroup", "lock")
+                                       "group", "ungroup", "lock", "front", "back")
         positioned_selection = self._active_positioned_selection() if imported_command else None
         controller = controller or positioned_selection
         if controller is None or not self.actions[f"layout_{command}"].isEnabled():
             return
         objects = controller.objects
         arrangement = controller.arrangement
+        if command == "lock" and controller.selected.issubset(arrangement.locked):
+            command = "unlock"
+        if positioned_selection is not None and command in {"front", "back", "group", "ungroup", "lock", "unlock"}:
+            run = self.project.runs[self.selected[1]]
+            try:
+                changed = self.project.arrange_imported_layout_panels(run, controller.selected, command)
+            except (ValueError, RuntimeError, TypeError, OverflowError, OSError) as error:
+                self.error(ui(str(error)))
+                return
+            if changed:
+                self._refresh_imported_layout(controller.selected)
+            return
         if command in {"front", "back"}:
             arrangement = layered(arrangement, controller.selected, len(controller.panels), front=command == "front")
-        elif command in {"group", "ungroup", "lock"}:
-            if command == "lock" and controller.selected.issubset(arrangement.locked):
-                command = "unlock"
-            if positioned_selection is not None:
-                run = self.project.runs[self.selected[1]]
-                if self.project.arrange_imported_layout_panels(run, controller.selected, command):
-                    self._refresh_imported_layout(controller.selected)
-                return
+        elif command in {"group", "ungroup", "lock", "unlock"}:
             arrangement = change_objects(arrangement, objects, command)
         else:
             try:

@@ -683,6 +683,130 @@ class QtShellTests(unittest.TestCase):
         layout, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
         self.assertEqual(layout.options[ZIP_LAYOUT], moved)
 
+    def test_imported_layout_center_duplicate_and_stacking_in_preview_and_svg(self):
+        from copy import deepcopy
+        from io import BytesIO
+        from xml.etree import ElementTree as ET
+
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+
+        from analisi.legacy_layout_edit import LEGACY_PANEL_DATA
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.project import Project
+
+        source = self.folder / "stack.pzt"
+        _write(source, layout_link=9, second_source=True, extended_page=True, arrow_direction=1,
+               panel_bounds=((324, 324, 4155, 2638), (962, 4044, 4793, 6358)))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        window.plot_tools.fit_action.setChecked(True)
+        self.app.processEvents()
+        initial = deepcopy(run.options)
+
+        def click_at_panel_center(panel):
+            controller = window.page.positioned_selection
+            canvas = controller.canvas
+            left, top, right, bottom = controller._boundary((panel,))
+            point = QPoint(round((left + right) * canvas.width() / (2 * canvas.paper[0])),
+                           round((top + bottom) * canvas.height() / (2 * canvas.paper[1])))
+            QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=point)
+            self.app.processEvents()
+            return controller.selected
+
+        def exported_order(figure):
+            for number, panel in enumerate(figure.subfigs):
+                panel.set_gid(f"panel-{number}")
+            figure.artists[0].set_gid("connector")
+            stream = BytesIO()
+            figure.savefig(stream, format="svg")
+            names = {"connector", *(f"panel-{number}" for number in range(3))}
+            return [node.get("id") for node in ET.fromstring(stream.getvalue()).iter()
+                    if node.get("id") in names]
+
+        self.assertEqual(click_at_panel_center(0), {0})
+        self.assertTrue(window.actions["layout_center_page"].isEnabled())
+        window.actions["layout_center_page"].trigger()
+        centered = deepcopy(run.options)
+        old_page, page = initial[ZIP_LAYOUT], centered[ZIP_LAYOUT]
+        width, height = (size * page["units_per_inch"] for size in page["paper"])
+        before = [panel["bounds"] for panel in old_page["panels"]]
+        after = [panel["bounds"] for panel in page["panels"]]
+        self.assertAlmostEqual(after[0][0] + after[1][2], width)
+        self.assertAlmostEqual(after[0][1] + after[1][3], height)
+        for old, new in zip(before, after, strict=True):
+            self.assertAlmostEqual(new[0] - old[0], -80.5)
+            self.assertAlmostEqual(new[1] - old[1], 166)
+        self.assertEqual(page["connectors"], old_page["connectors"])
+        QTest.keyClick(window.page.positioned_selection.canvas, Qt.Key.Key_D, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(window.page.positioned_selection.selected, {2})
+        duplicated = deepcopy(run.options)
+        copied = duplicated[ZIP_LAYOUT]
+        self.assertEqual(copied["panels"][:2], page["panels"])
+        self.assertEqual(copied["panels"][2]["bounds"], [value + 50 for value in after[0]])
+        self.assertEqual(duplicated[LEGACY_PANEL_DATA]["3"], initial[LEGACY_PANEL_DATA]["1"])
+        self.assertEqual(exported_order(run.result.figure), ["panel-0", "panel-1", "connector", "panel-2"])
+        self.assertEqual(click_at_panel_center(0), {2})
+        window.actions["layout_back"].trigger()
+        self.assertEqual(exported_order(run.result.figure), ["panel-2", "panel-0", "panel-1", "connector"])
+        window.actions["layout_front"].trigger()
+        self.assertEqual(run.options, duplicated)
+        window.actions["layout_back"].trigger()
+        self.assertEqual(click_at_panel_center(2), {0})
+        window.undo()
+        self.assertEqual(run.options, duplicated)
+        window.undo(redo=True)
+        self.assertEqual(run.options[ZIP_LAYOUT]["arrangement"]["layers"], [2, 0, 1, 3])
+        saved = self.folder / "stacked-layout.alab"
+        project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        restored, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
+        self.assertEqual(restored.options, run.options)
+        self.assertEqual(reopened.layout_panel_graphs(restored)["3"], reopened.layout_panel_graphs(restored)["1"])
+
+    def test_imported_layout_duplicate_mixed_group_preserves_slots_and_overlap(self):
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+
+        source = self.folder / "copy-group.pzt"
+        _write(source, layout_link=8, extended_page=True, empty_slot=1, grouped=True, locked_panels=(0, 1),
+               panel_bounds=((324, 324, 4155, 2638), (324, 324, 4155, 2638)),
+               media=[{"@class": "MediaObject", "uid": "empty", "fenID": 1, "representations": []}])
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        window.page.positioned_selection.select((0,))
+        self.assertFalse(window.actions["layout_center_page"].isEnabled())
+        window.actions["layout_duplicate"].trigger()
+        layout = run.options[ZIP_LAYOUT]
+        self.assertEqual(window.page.positioned_selection.selected, {1, 3})
+        self.assertEqual(layout["arrangement"], {"groups": [[0, 2], [1, 3]], "locked": [0, 2],
+                                                 "layers": [0, 2, 4, 1, 3]})
+        self.assertEqual(layout["panels"][1]["bounds"], layout["placeholders"][1]["bounds"])
+        self.assertEqual(layout["panels"][1]["bounds"], [value + 50 for value in layout["panels"][0]["bounds"]])
+        self.assertTrue(project.put_imported_layout_panel(run, 1, None, None, occupied=True))
+        self.assertEqual(run.options[ZIP_LAYOUT]["arrangement"]["layers"], [0, 1, 4, 3, 2])
+        graph = next(item for item in project.imported_layout_candidates() if item.title == "Signals")
+        window.open_sheet(("graph", project.runs.index(graph)))
+        self.wait()
+        self.assertTrue(project.put_imported_layout_panel(run, 2, graph, graph.result.figure))
+        self.assertEqual(run.options[ZIP_LAYOUT]["arrangement"], layout["arrangement"])
+
     def test_positioned_groups_follow_slots_when_a_graph_is_cleared_and_refilled(self):
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT
         from analisi.legacy_zip_layout import ZIP_LAYOUT

@@ -1,5 +1,6 @@
 """Restore positioned pages with worksheet-linked XY graphs."""
 
+from copy import deepcopy
 from math import hypot, isclose
 from struct import error as StructError, unpack_from
 
@@ -10,6 +11,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
 from .layout_arrangement import validated_arrangement
+from .layout_panels import bounded_translation
 from .legacy_binary import _records
 from .legacy_binary_editable import _one, _require, _subgroups
 from .legacy_binary_layouts import _placement_references
@@ -53,11 +55,20 @@ def imported_graph_panels(run):
                  for left, top, right, bottom in panels)
 
 
+def positioned_object_count(layout):
+    return len(layout["panels"]) + len(layout.get("placeholders", ())) + len(layout["connectors"])
+
+
 def positioned_arrangement(layout):
-    """Read the arrangement of occupied panels followed by placeholders."""
+    """Use indices in panel, placeholder, connector order, independent of paint order."""
     record = layout.get("arrangement", {})
-    _require(isinstance(record, dict) and record.keys() <= {"groups", "locked"})
-    return validated_arrangement(record, len(layout["panels"]) + len(layout.get("placeholders", ())))
+    _require(isinstance(record, dict) and record.keys() <= {"groups", "locked", "layers"})
+    count = positioned_object_count(layout)
+    arrangement = validated_arrangement(record, count)
+    slots = count - len(layout["connectors"])
+    _require(all(index < slots for index in arrangement.locked)
+             and all(index < slots for group in arrangement.groups for index in group))
+    return arrangement
 
 
 def set_positioned_arrangement(layout, arrangement):
@@ -66,6 +77,8 @@ def set_positioned_arrangement(layout, arrangement):
         record["groups"] = [list(group) for group in arrangement.groups]
     if arrangement.locked:
         record["locked"] = list(arrangement.locked)
+    if arrangement.layers:
+        record["layers"] = list(arrangement.layers)
     if record:
         layout["arrangement"] = record
     else:
@@ -160,6 +173,48 @@ def position_panels(layout, bounds_by_panel):
         else:
             panel["bounds"] = bounds
     _page_size(layout)
+
+
+def can_duplicate_positioned_panels(layout, count):
+    return 0 < count <= _MAX_OBJECTS - positioned_object_count(layout)
+
+
+def duplicate_positioned_panels(layout, selected):
+    """Append a copy of each selected slot in the foreground, keeping groups together."""
+    arrangement = positioned_arrangement(layout)
+    panels = layout["panels"]
+    placeholders = layout.get("placeholders", [])
+    filled_count = len(panels)
+    slots = panels + placeholders
+    _require(all(type(i) is int and 0 <= i < len(slots) for i in selected))
+    picked = sorted(index for group in arrangement.objects(selected) for index in group)
+    _require(can_duplicate_positioned_panels(layout, len(picked)))
+    width, height = _page_size(layout)
+    bounds = {index: slots[index].get("slot_bounds", slots[index]["bounds"]) for index in picked}
+    left, top, right, bottom = zip(*bounds.values(), strict=True)
+    rect = min(left), min(top), max(right), max(bottom)
+    step = layout["units_per_inch"] / 12  # Six points on the saved page.
+    dx, dy = bounded_translation(rect, (step if rect[2] + step <= width else -step,
+                                        step if rect[3] + step <= height else -step), (width, height))
+
+    count = positioned_object_count(layout)
+    copies = {index: count + offset for offset, index in enumerate(picked)}
+    filled_order = list(range(filled_count))
+    empty_order = list(range(filled_count, len(slots)))
+    targets, copied_indices = {}, {}
+    for index in picked:
+        occupied = index < filled_count
+        collection, order = (panels, filled_order) if occupied else (placeholders, empty_order)
+        i = len(collection)
+        collection.append(deepcopy(slots[index]))
+        order.append(copies[index])
+        left, top, right, bottom = bounds[index]
+        targets[occupied, i] = (left + dx, top + dy, right + dx, bottom + dy)
+        copied_indices[index] = (occupied, i)
+    order = filled_order + empty_order + list(range(len(slots), count))
+    set_positioned_arrangement(layout, arrangement.append_copies(copies).remap(order))
+    position_panels(layout, targets)
+    return {index: i if occupied else len(panels) + i for index, (occupied, i) in copied_indices.items()}
 
 
 def _positioned_records(data, fen_id, *, zip_profile=False):
@@ -263,14 +318,14 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
                 number, = unpack_from("<I", media)
                 _require(number in unplaced)
                 unplaced.remove(number)
-                membership.append((group, False, len(placeholders), locked))
+                membership.append((group, "empty", len(placeholders), locked))
                 placeholders.append({"bounds": bounds})
                 continue
             title, style = graphs[graph]
             seen_graphs.add(graph)
             visibility = [data for tag, path, data in details if tag == 0x84 and not path]
             if retained_links and visibility == [bytes(2)]:
-                membership.append((group, False, len(placeholders), locked))
+                membership.append((group, "empty", len(placeholders), locked))
                 placeholders.append({"bounds": bounds})
                 continue
             panel = {"title": title, "style": style, "bounds": bounds}
@@ -278,23 +333,27 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
             if style.get("plot") and len(original) == 1 and len(original[0]) == 4:
                 if list(unpack_from("<2H", original[0])) == style["plot"]["size"]:
                     panel["axes_box"] = style["plot"]["axes_box"]
-            membership.append((group, True, len(panels), locked))
+            membership.append((group, "panel", len(panels), locked))
             panels.append(panel)
             references.append(graph)
         elif kind == 3:
             _require(group is None)
+            membership.append((None, "connector", len(connectors), False))
             connectors.append(_connector(details))
         else:
             raise ValueError("Unrecognized object on the saved layout.")
     _require(seen_graphs == graphs.keys() and not unplaced)
-    grouped, locked_indices = {}, []
-    for group, occupied, i, locked in membership:
-        index = i if occupied else len(panels) + i
+    grouped, locked_indices, layers = {}, [], []
+    offsets = {"panel": 0, "empty": len(panels), "connector": len(panels) + len(placeholders)}
+    for group, kind, i, locked in membership:
+        index = offsets[kind] + i
+        layers.append(index)
         if group is not None:
             grouped.setdefault(group, []).append(index)
         if locked:
             locked_indices.append(index)
-    arrangement = validated_arrangement({"groups": list(grouped.values()), "locked": locked_indices}, len(membership))
+    arrangement = validated_arrangement(
+        {"groups": list(grouped.values()), "locked": locked_indices, "layers": layers}, count)
     return panels, connectors, references, placeholders, arrangement
 
 
@@ -402,12 +461,12 @@ def positioned_panel_figure(frame, layout, index, panel_data=None):
     return figure
 
 
-def _draw_connector(figure, connector, width, height, units):
+def _draw_connector(figure, connector, width, height, units, zorder):
     color = connector["color"]
     x = tuple(point[0] / width for point in connector["ends"])
     y = tuple(1 - point[1] / height for point in connector["ends"])
     line = Line2D(x, y, transform=figure.transFigure, color=color,
-                  linewidth=72 * connector["thickness"] / units)
+                  linewidth=72 * connector["thickness"] / units, zorder=zorder)
     figure.add_artist(line)
     for end in connector.get("arrow_ends", []):
         tip_x, tip_y = connector["ends"][end]
@@ -422,7 +481,8 @@ def _draw_connector(figure, connector, width, height, units):
         vertices = ((tip_x / width, 1 - tip_y / height),
                     ((base_x + side_x) / width, 1 - (base_y + side_y) / height),
                     ((base_x - side_x) / width, 1 - (base_y - side_y) / height))
-        figure.add_artist(Polygon(vertices, transform=figure.transFigure, facecolor=color, edgecolor="none"))
+        figure.add_artist(Polygon(vertices, transform=figure.transFigure, facecolor=color,
+                                  edgecolor="none", zorder=zorder))
 
 
 def render_positioned_layout(frame, layout, panel_data=None, *, required_links=None):
@@ -436,15 +496,20 @@ def render_positioned_layout(frame, layout, panel_data=None, *, required_links=N
     try:
         width, height = _page_size(layout)
         figure = Figure(figsize=layout["paper"])
+        count = positioned_object_count(layout)
+        order = positioned_arrangement(layout).paint_order(count)
+        levels = {index: level for level, index in enumerate(order)}
         for number, panel in enumerate(layout["panels"], 1):
             left, top, right, bottom = panel["bounds"]
             grid = GridSpec(3, 3, figure=figure, left=0, right=1, bottom=0, top=1, wspace=0, hspace=0,
                             width_ratios=(left, right - left, width - right),
                             height_ratios=(top, bottom - top, height - bottom))
             page = figure.add_subfigure(grid[1, 1])
+            page.set_zorder(levels[number - 1])
             _draw_panel(page, frame, panel, panel_data or {}, number)
-        for connector in layout["connectors"]:
-            _draw_connector(figure, connector, width, height, layout["units_per_inch"])
+        first_connector = count - len(layout["connectors"])
+        for index, connector in enumerate(layout["connectors"], first_connector):
+            _draw_connector(figure, connector, width, height, layout["units_per_inch"], levels[index])
         return figure
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise ValueError("Invalid page geometry or source data for the saved layout.") from error
