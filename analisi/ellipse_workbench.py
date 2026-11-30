@@ -10,7 +10,7 @@ from scipy.spatial import ConvexHull, QhullError
 from . import stats as engine
 from .category_order import preferred_levels, ranks
 from .graph_legend import typed_group_token
-from .presentation import LINE_STYLES, MARKERS
+from .presentation import ConfidenceEllipseArtists, LINE_STYLES, MARKERS
 from .processing import FieldError
 
 
@@ -240,6 +240,8 @@ def draw_confidence_overlays(axes, frame, options, point_colors, *, allow_unavai
     separate_legend = grouping == SEPARATE_GROUP and group != point_group
     palette_offset = len(point_colors) if separate_legend else 0
     rows, centers, calculated = [], [], 0
+    point_bounds = axes.dataLim.frozen()
+    artists = []
     has_fill = False
     for index, (label, part) in enumerate(groups):
         points = part[[x, y]].to_numpy()
@@ -278,13 +280,13 @@ def draw_confidence_overlays(axes, frame, options, point_colors, *, allow_unavai
             if "Border style" in override:
                 edge_pattern = LINE_PATTERNS[override["Border style"]]
         if face_alpha:
-            axes.add_patch(Polygon(xy, closed=True, facecolor=face,
-                                   edgecolor="none", alpha=face_alpha, zorder=.9,
-                                   label=legend_label if not edge_alpha else None))
+            patch = Polygon(xy, closed=True, facecolor=face, edgecolor="none", alpha=face_alpha, zorder=.9,
+                            label=legend_label if not edge_alpha else None)
+            artists.append(axes.add_patch(patch))
             has_fill = True
         if edge_alpha:
-            axes.plot(*xy.T, color=edge, linewidth=edge_width, linestyle=edge_pattern,
-                      alpha=None if edge_alpha == 1 else edge_alpha, label=legend_label)
+            artists.extend(axes.plot(*xy.T, color=edge, linewidth=edge_width, linestyle=edge_pattern,
+                                     alpha=None if edge_alpha == 1 else edge_alpha, label=legend_label))
         if marker:
             custom_border = override.get("Border color") if border == BY_GROUP and edge_alpha else None
             custom_fill = override.get("Fill color") if fill == BY_GROUP and face_alpha else None
@@ -295,7 +297,10 @@ def draw_confidence_overlays(axes, frame, options, point_colors, *, allow_unavai
     if not calculated and not allow_unavailable:
         raise ValueError(f"No confidence overlay could be drawn. {rows[0]['Status']}")
     for center_x, center_y, color in centers:
-        axes.plot([center_x], [center_y], marker=marker, markersize=size, linestyle="none", color=color, zorder=3)
+        artists.extend(axes.plot([center_x], [center_y], marker=marker, markersize=size,
+                                 linestyle="none", color=color, zorder=3))
     if has_fill:
         axes.autoscale_view()
+    if artists and overlay != HULL:
+        axes._tramastat_confidence_ellipses = ConfidenceEllipseArtists(tuple(artists), point_bounds, axes.dataLim.frozen())
     return pd.DataFrame(rows)

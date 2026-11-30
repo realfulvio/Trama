@@ -110,3 +110,54 @@ class EllipseGroupTests(unittest.TestCase):
         buttons = dialog.findChild(QDialogButtonBox)
         self.assertEqual(buttons.button(QDialogButtonBox.StandardButton.Cancel).text(), "Annulla")
         dialog.reject()
+
+    def test_axis_dialog_suspends_and_restores_the_ellipse(self):
+        from analisi.presentation import apply_style
+        from analisi.workbench import analyse
+        from trama_qt.graph_format import GraphFormatDialog
+
+        frame = pd.DataFrame({"x": [.05, .9, .9, .05], "y": [.1, .1, .7, .7], "cohort": ["A"] * 4})
+        recipe = {"X": "x", "Y": "y", "Ellipse": "Data ellipse", "Fill": "By group",
+                  "Center marker": "Circle", "Ellipse grouping": "Separate categorical variable",
+                  "Ellipse group": "cohort"}
+        result = analyse("Scatter / confidence ellipse", frame, recipe)
+        axes = result.figure.axes[0]
+        source_dots, = axes.collections
+        contour, center = axes.lines
+        fill, = axes.patches
+        self.assertLess(axes.dataLim.xmin, 0)
+        self.assertGreater(axes.dataLim.ymax, 1)
+        self.assertEqual([t.get_text() for t in axes.get_legend().get_texts()], ["cohort · A"])
+        dialog = GraphFormatDialog(None, axes, {})
+        self.addCleanup(dialog.close)
+        dialog.scales["x"].setCurrentIndex(dialog.scales["x"].findData("log"))
+        dialog.scales["y"].setCurrentIndex(dialog.scales["y"].findData("probability"))
+        self.assertFalse(dialog.ellipse_scale_note.isHidden())
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+
+        apply_style(result.figure, dialog.result)
+        self.assertEqual((axes.get_xscale(), axes.get_yscale()), ("log", "probability"))
+        self.assertTrue(source_dots.get_visible())
+        self.assertFalse(any(artist.get_visible() for artist in (contour, center, fill)))
+        self.assertIsNone(axes.get_legend())
+        self.assertGreater(axes.dataLim.xmin, 0)
+        self.assertLess(axes.dataLim.ymax, 1)
+
+        apply_style(result.figure, {})
+        self.assertEqual((axes.get_xscale(), axes.get_yscale()), ("linear", "linear"))
+        self.assertTrue(all(artist.get_visible() for artist in (contour, center, fill)))
+        self.assertEqual([t.get_text() for t in axes.get_legend().get_texts()], ["cohort · A"])
+        self.assertLess(axes.dataLim.xmin, 0)
+
+    def test_convex_hull_is_available_on_positive_log_axes(self):
+        from analisi.presentation import apply_style
+        from analisi.workbench import analyse
+
+        frame = pd.DataFrame({"x": [.05, .9, .9, .05], "y": [.1, .1, .7, .7]})
+        recipe = {"X": "x", "Y": "y", "Ellipse": "Convex hull", "Fill": "By group"}
+        figure = analyse("Scatter / confidence ellipse", frame, recipe).figure
+        apply_style(figure, {"xscale": "log"})
+        axes = figure.axes[0]
+        self.assertTrue(axes.lines[0].get_visible())
+        self.assertTrue(axes.patches[0].get_visible())

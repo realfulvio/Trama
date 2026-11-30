@@ -8,6 +8,7 @@ from sys import float_info
 
 import numpy as np
 from matplotlib import cbook, rcParams
+from matplotlib.artist import Artist
 from matplotlib.collections import PathCollection
 from matplotlib.collections import Collection
 from matplotlib.colors import is_color_like, to_rgba, to_rgba_array
@@ -20,7 +21,7 @@ from matplotlib.markers import MarkerStyle
 from matplotlib.mathtext import MathTextParser
 from matplotlib.ticker import (AutoMinorLocator, FixedFormatter, FuncFormatter, Locator,
                                MaxNLocator, NullLocator, StrMethodFormatter)
-from matplotlib.transforms import IdentityTransform
+from matplotlib.transforms import Bbox, IdentityTransform
 
 from .xy_series import X_ERROR_ARTISTS
 from .series_layers import XY_SERIES_ORDER, apply_xy_layers, validate_xy_order
@@ -703,6 +704,34 @@ def _check_linked_axes(style, scales):
                 raise ValueError(problem)
 
 
+@dataclass(frozen=True)
+class ConfidenceEllipseArtists:
+    artists: tuple[Artist, ...]
+    point_bounds: Bbox
+    full_bounds: Bbox
+
+    def show(self, axes, visible):
+        if self.artists[0].get_visible() == visible:
+            return False
+        for artist in self.artists:
+            artist.set_visible(visible)
+        bounds = self.full_bounds if visible else self.point_bounds
+        axes.dataLim.set(bounds)
+        axes.dataLim.minpos[:] = bounds.minpos
+        return True
+
+
+def _primary_scales(axes, style, defaults):
+    return {name: style.get(name + "scale", defaults["axes"][name]["scale"] if defaults else
+                            getattr(axes, name + "axis").get_scale()) for name in ("x", "y")}
+
+
+def confidence_ellipses_hidden(axes, scales=None):
+    if not hasattr(axes, "_tramastat_confidence_ellipses"):
+        return False
+    return any(scale != "linear" for scale in (scales or _primary_scales(axes, {}, None)).values())
+
+
 def validate_graph_style(axes, style):
     validated_style(style)
     if "bubble" in style:
@@ -723,10 +752,15 @@ def validate_graph_style(axes, style):
         _check_math_text(ref.get("label", ""))
     defaults = getattr(axes, "_tramastat_defaults", None)
     _check_xy_bar_scales(axes, style, defaults)
+    scales = _primary_scales(axes, style, defaults)
+    ellipses = getattr(axes, "_tramastat_confidence_ellipses", None)
+    if ellipses:
+        bounds = ellipses.point_bounds if confidence_ellipses_hidden(axes, scales) else ellipses.full_bounds
+    else:
+        bounds = axes.dataLim
     for dimension in ("x", "y"):
-        axis = getattr(axes, dimension + "axis")
         baseline = defaults["axes"][dimension] if defaults else _axis_defaults(axes, dimension)
-        scale = style.get(dimension + "scale", baseline["scale"])
+        scale = scales[dimension]
         options = style.get("axis", {}).get(dimension, {})
         refs = [ref for ref in style.get("reference_lines", []) if ref["axis"] == dimension]
         _check_axis_options(options, scale)
@@ -737,7 +771,7 @@ def validate_graph_style(axes, style):
             raise ValueError(f"Stacked bars start at zero, so the {dimension.upper()} axis cannot use a {name} "
                              "scale. Choose linear, or change Placement of groups in Graph settings.")
         if scale == "log" and dimension + "scale" in style:
-            low, high = axis.get_data_interval()
+            low, high = getattr(bounds, "interval" + dimension)
             omit_zero = getattr(axes, f"_tramastat_log_{dimension}_omit_zero", False) and low == 0 < high
             # Empty axes report (inf, -inf). Their explicit limits are checked above.
             if low <= high and (low <= 0 or high <= 0) and not omit_zero:
@@ -746,7 +780,7 @@ def validate_graph_style(axes, style):
             raise ValueError("A reference on a logarithmic axis must be strictly positive.")
         if scale in PROBABILITY_SCALES:
             divisor = PROBABILITY_SCALES[scale]
-            low, high = axis.get_data_interval()
+            low, high = getattr(bounds, "interval" + dimension)
             if dimension + "scale" in style and np.isfinite([low, high]).all() and (low < 0 or high > divisor):
                 raise ValueError(f"A probability axis accepts data from 0 to {divisor:g}.")
             if any(not 0 < ref["value"] < divisor for ref in refs):
@@ -755,16 +789,14 @@ def validate_graph_style(axes, style):
             limits = (options["min"], options["max"]) if "min" in options else baseline["limits"]
             if not _tick_domain(limits, options["step"], options.get("start", 0), options.get("minor", 0)):
                 raise ValueError("The major interval places too many ticks or is too small at this range.")
-    xscale = style.get("xscale", defaults["axes"]["x"]["scale"] if defaults else axes.xaxis.get_scale())
-    yscale = style.get("yscale", defaults["axes"]["y"]["scale"] if defaults else axes.yaxis.get_scale())
     validate_axis_guides_domain(
         axes,
         normalise_guides(list(style.get(AXIS_GUIDES, ()))),
         normalise_bands(list(style.get(AXIS_BANDS, ()))),
-        xscale=xscale,
-        yscale=yscale,
+        xscale=scales["x"],
+        yscale=scales["y"],
     )
-    _check_linked_axes(style, {"x": xscale, "y": yscale})
+    _check_linked_axes(style, scales)
     if style.get(LEGEND_OPTIONS_KEY) and is_non_native_figure(axes.figure):
         raise ValueError("Legend formatting is not supported on raster or archived preview figures without native artists.")
     return style
@@ -1048,6 +1080,8 @@ def _apply_legend(axes, style, defaults, series_changed):
         axes.legend_ = None
         return
     grouped_meta = grouped_graph_metadata(axes)
+    ellipses = getattr(axes, "_tramastat_confidence_ellipses", None)
+    hidden = set(ellipses.artists) if ellipses and not ellipses.artists[0].get_visible() else set()
     if grouped_meta and (original is not None or location):
         order = grouped_meta.get("worksheet_order", grouped_meta.get("series_order", ()))
         by_name = grouped_meta.get("handles", {})
@@ -1060,15 +1094,19 @@ def _apply_legend(axes, style, defaults, series_changed):
             anchor = {"bbox_to_anchor": original.get_bbox_to_anchor(), "bbox_transform": IdentityTransform()}
         axes.legend(handles, [h.get_label() for h in handles], loc=location or original._loc,
                     title=(original.get_title().get_text() or None) if original else None, **anchor)
-    elif location or (series_changed and original):
+    elif location or (original and (series_changed or hidden)):
         handles, labels = axes.get_legend_handles_labels()
-        if handles:
+        entries = [(handle, label) for handle, label in zip(handles, labels, strict=True) if handle not in hidden]
+        if entries:
+            handles, labels = zip(*entries)
             # A legend placed outside the axes keeps its anchor when only the series change.
             anchor = {}
             if not location and original and original._bbox_to_anchor is not None:
                 anchor = {"bbox_to_anchor": original.get_bbox_to_anchor(), "bbox_transform": IdentityTransform()}
             axes.legend(handles, labels, loc=location or original._loc,
                         title=(original.get_title().get_text() or None) if original else None, **anchor)
+        elif hidden:
+            axes.legend_ = None
     legend = axes.get_legend()
     if legend:
         for artist in [legend.get_title(), *legend.get_texts()]:
@@ -1302,8 +1340,13 @@ def apply_style(figure, style):
     for artist in (*getattr(axes, "_tramastat_references", ()), *getattr(axes, "_tramastat_annotations", ()),
                    *getattr(axes, "_tramastat_shapes", ())):
         artist.remove()
+    ellipses = getattr(axes, "_tramastat_confidence_ellipses", None)
+    changed_bounds = ellipses and ellipses.show(
+        axes, not confidence_ellipses_hidden(axes, _primary_scales(axes, style, defaults)))
     for dimension in ("x", "y"):
         _apply_axis(axes, dimension, style, previous, defaults["axes"][dimension])
+    if changed_bounds:
+        axes.autoscale_view()
     axes.set_axisbelow(True if style.get("grid") or style.get("grid_minor") else defaults["axisbelow"])
     for (artist, label, font), key, size in zip(defaults["texts"], ("title", "xlabel", "ylabel"),
                                                 ("title_size", "label_size", "label_size"), strict=True):

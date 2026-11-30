@@ -7,3 +7,5 @@ For grouped overlays, choose **By group** for the fill, the border or both on **
 Save the project to retain the overrides. Trama stores them with the grouping column and the underlying value, so numeric `1` and text `"1"` have separate styles. Changes to source values still recalculate each contour. The per-group settings apply whenever the corresponding fill or border is set to **By group**.
 
 In the Qt analysis dialog, open **Options → Edit group styles…** after choosing a grouping column and **By group** for the fill or border. Choose the group by its displayed value. Changing groups keeps your edits in the open dialog. **OK** returns them to the analysis and **Run** confirms them. Cancelling either dialog discards its pending edits.
+
+Confidence ellipses use linear coordinates. If either axis changes to a logarithmic or probability scale, the graph shows the observations and hides the ellipses and their center markers. The automatic ranges use the observations in this view. Return both axes to linear to display the same ellipses again. Convex hulls still follow the range rules for the chosen scales.

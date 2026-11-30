@@ -383,6 +383,8 @@ _TEXT = {
     "qt.graph_export_options_short": ("Export options", "Opzioni export"),
     "qt.recalculate": ("Recalculate", "Ricalcola"),
     "qt.use_as_data": ("Use result as data", "Usa risultato come dati"),
+    "qt.ellipse_scale_note": ("Confidence ellipses are hidden until both axes use a linear scale.",
+                              "Le ellissi di confidenza sono nascoste finché entrambi gli assi non sono in scala lineare."),
     "qt.export_table": ("Export table…", "Esporta tabella…"),
     "qt.export_graph": ("Export graph…", "Esporta grafico…"),
     "qt.print_action": ("Print…", "Stampa…"),

@@ -46,7 +46,7 @@ from analisi.partial_correlation import METHOD as PARTIAL_CORRELATION, PartialCo
 from analisi.weighted_logrank import WeightedComparisonCancelled
 from analisi.plot_function import CURVES as FUNCTION_CURVES, PLOT_FUNCTION
 from analisi.transpose_xy import TRANSPOSE_XY
-from analisi.presentation import apply_style, graph_series, validate_graph_style
+from analisi.presentation import apply_style, confidence_ellipses_hidden, graph_series, validate_graph_style
 from analisi.series_layers import MAX_ORDERED_SERIES, XY_SERIES_ORDER, xy_layer_groups, xy_order_record
 from analisi.bubble_style import ATTR as BUBBLE_ARTISTS, describe_bubble_artists
 from analisi.legacy_binary_range import BINARY_XY_RANGE
@@ -2919,6 +2919,8 @@ class MainWindow(QMainWindow):
                 warning = None
             if warning:
                 page.notice(warning)
+            if result.figure.axes and confidence_ellipses_hidden(result.figure.axes[0]):
+                page.notice(qt("qt.ellipse_scale_note"))
             paper = imported_paper(run)
             saved_layout = kind == "saved-layout"
             reference = (kind, index) if kind == "graph" and run.method not in LEGACY_GRAPH_METHODS else None

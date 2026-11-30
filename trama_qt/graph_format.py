@@ -43,7 +43,7 @@ from analisi.linked_axes import LINKED_AXES, P_RIGHT, linked_axes_reasons
 from analisi.i18n import active_language, tr, translate_message
 from analisi.grouped_bar_style import BAR_APPEARANCE
 from analisi.presentation import (FONT_FAMILIES, GROUPED_PREFIX, INTERVAL_STYLE_FIELDS, LEGEND_LOCATIONS, LINE_STYLES, MARKERS, SCALES,
-                                  active_series_fields, apply_style, axis_has_numeric_ticks, graph_series,
+                                  active_series_fields, apply_style, axis_has_numeric_ticks, confidence_ellipses_hidden, graph_series,
                                   validate_graph_style, zero_baseline_axes)
 from analisi.probability_scale import FRACTION_SCALE, PERCENT_SCALE, PROBABILITY_SCALES
 from analisi.qq_panels import PANEL_KEY
@@ -52,6 +52,7 @@ from analisi.xy_series import (BAR_WIDTH, BARS, DRAW_STYLES, RECIPE_KEYS, SCALES
                                assign_colors, parse_bar_width, prune_options, xy_series)
 
 from .graph_axis_click import right_y_axes
+from .strings import qt
 from .theme import fit_dialog
 
 # Captions are catalog keys shared with the classic dialog (analisi/graph_dialog.py, which needs Tk).
@@ -394,6 +395,8 @@ class GraphFormatDialog(QDialog):
             zero = dimension in zero_baseline_axes(self.axes)
             scale = Choice(("linear",) if zero else SCALES, SCALE_LABELS,
                            self.style.get(dimension + "scale", axis.get_scale()))
+            scale.setObjectName(f"format{dimension.upper()}Scale")
+            scale.setAccessibleName(f"{box.title()}: {tr('graph.axis.scale')}")
             self.scales[dimension] = scale
             numeric = self.numeric[dimension] = axis_has_numeric_ticks(self.axes, dimension)
             self.scale_enabled[dimension] = numeric and not (zero and scale.value() == "linear")
@@ -415,6 +418,13 @@ class GraphFormatDialog(QDialog):
         hint.setObjectName("muted")
         hint.setWordWrap(True)
         layout.addWidget(hint)
+        self.ellipse_scale_note = QLabel(qt("qt.ellipse_scale_note"))
+        self.ellipse_scale_note.setObjectName("infoBanner")
+        self.ellipse_scale_note.setWordWrap(True)
+        layout.addWidget(self.ellipse_scale_note)
+        for choice in self.scales.values():
+            choice.currentIndexChanged.connect(self._ellipse_scale_state)
+        self._ellipse_scale_state()
         self.right = self.right_box = None
         if self.xy is not None or self._grouped_right_supported:
             options = (self.xy or self.grouped).get("options") or {}
@@ -477,6 +487,9 @@ class GraphFormatDialog(QDialog):
         for choice in self.scales.values():
             choice.currentIndexChanged.connect(lambda _=0: self._linked_states())
         self._linked_states()
+
+    def _ellipse_scale_state(self):
+        self.ellipse_scale_note.setVisible(confidence_ellipses_hidden(self.axes, self._scale_values()))
 
     def _scale_values(self):
         return {dimension: choice.value() for dimension, choice in self.scales.items()}
