@@ -30,6 +30,17 @@ def imported_paper(run):
     return None
 
 
+def imported_placeholders(run):
+    """Return the empty rectangles as fractions of the saved page, for the editor only."""
+    layout = run.options.get(ZIP_LAYOUT, {})
+    placeholders = layout.get("placeholders", ())
+    if not placeholders:
+        return ()
+    width, height = _page_size(layout)
+    return tuple((left / width, top / height, right / width, bottom / height)
+                 for left, top, right, bottom in (panel["bounds"] for panel in placeholders))
+
+
 def _positioned_records(data, fen_id):
     records, identifiers, factors = [], [], []
     for tag, path, payload in _records(data):
@@ -65,21 +76,48 @@ def _connector(records):
     return connector
 
 
-def _linked_objects(records, graphs):
+def _empty_media(collection):
+    """Recognize the empty media entries used by graph placeholders."""
+    if collection is None:
+        return set()
+    _require(isinstance(collection, list) and len(collection) <= _MAX_OBJECTS)
+    ids, uids = set(), set()
+    for item in collection:
+        _require(isinstance(item, dict) and item.get("@class") == "MediaObject"
+                 and item.get("representations") == [])
+        number, uid = item["fenID"], _identifier(item["uid"])
+        _require(type(number) is int and 0 <= number <= 0xFFFFFFFF and number not in ids and uid not in uids)
+        ids.add(number)
+        uids.add(uid)
+    return ids
+
+
+def _linked_objects(records, graphs, empty_media=()):
     _require(_placement_references(_one(records, 0x37)) == graphs.keys())
     (header, scene), = list(_subgroups(records, 0x8018))
     _require(len(header) == 12)
     count, groups = unpack_from("<II", header, 4)
     objects = list(_subgroups(scene, 0x8020))
     _require(not groups and 0 < count == len(objects) <= _MAX_OBJECTS)
-    panels, connectors, references = [], [], []
+    panels, connectors, references, placeholders = [], [], [], []
+    unplaced = set(empty_media)
     for header, details in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
         if kind == 11:
-            graph, = unpack_from("<H", _one(details, 0x2F))
-            title, style = graphs[graph]
+            link = _one(details, 0x2F)
+            _require(len(link) == 2)
+            graph, = unpack_from("<H", link)
             bounds = list(unpack_from("<4h", header, 18))
+            if graph == 0xFFFF:
+                media = _one(details, 0x20C7)
+                _require(len(media) == 4 and _one(details, 0xAC) == bytes(48))
+                number, = unpack_from("<I", media)
+                _require(number in unplaced)
+                unplaced.remove(number)
+                placeholders.append({"bounds": bounds})
+                continue
+            title, style = graphs[graph]
             panel = {"title": title, "style": style, "bounds": bounds}
             original = [data for tag, path, data in details if tag == 0x30 and not path]
             if style.get("plot") and len(original) == 1 and len(original[0]) == 4:
@@ -91,8 +129,8 @@ def _linked_objects(records, graphs):
             connectors.append(_connector(details))
         else:
             raise ValueError("Unrecognized object on the saved layout.")
-    _require(set(references) == graphs.keys())
-    return panels, connectors, references
+    _require(set(references) == graphs.keys() and not unplaced)
+    return panels, connectors, references, placeholders
 
 
 def saved_positioned_layout(archive, uid, sheet, restored_graphs):
@@ -102,7 +140,8 @@ def saved_positioned_layout(archive, uid, sheet, restored_graphs):
     try:
         linked = [_identifier(graph) for graph in sheet["linkedGraphSheets"]]
         _require(sheet.get("uid") == uid and type(sheet.get("fenID")) is int
-                 and not sheet.get("mediaCollection") and 0 < len(linked) <= 16 and len(set(linked)) == len(linked))
+                 and 0 < len(linked) <= 16 and len(set(linked)) == len(linked))
+        empty_media = _empty_media(sheet.get("mediaCollection"))
         graph_data = [restored_graphs[link] for link in linked]
         frame = graph_data[0][0]
         options = {graph_id: recipe for _, graph_id, recipe in graph_data}
@@ -121,8 +160,10 @@ def saved_positioned_layout(archive, uid, sheet, restored_graphs):
         else:
             _require(len(page) == 300)
         paper = [value / 100 for value in unpack_from("<2i", page)]
-        panels, connectors, references = _linked_objects(records, graphs)
+        panels, connectors, references, placeholders = _linked_objects(records, graphs, empty_media)
         layout = {"paper": paper, "units_per_inch": units, "panels": panels, "connectors": connectors}
+        if placeholders:
+            layout["placeholders"] = placeholders
         _page_size(layout)
         sources = [] if all(item[0] is frame for item in graph_data) else [options[key] for key in references]
         return frame, layout, sources
@@ -134,15 +175,18 @@ def _page_size(layout):
     width, height = layout["paper"]
     units = layout["units_per_inch"]
     _require(1 <= width <= 36 and 1 <= height <= 36 and 0 < units <= 2400)
-    _require(0 < len(layout["panels"]) <= _MAX_OBJECTS and len(layout["connectors"]) <= _MAX_OBJECTS)
+    panels, connectors, placeholders = layout["panels"], layout["connectors"], layout.get("placeholders", [])
+    _require(isinstance(placeholders, list)
+             and len(panels) > 0 and len(panels) + len(connectors) + len(placeholders) <= _MAX_OBJECTS)
     w, h = width * units, height * units
-    for panel in layout["panels"]:
+    for panel in (*panels, *placeholders):
         left, top, right, bottom = panel["bounds"]
         _require(0 <= left < right <= w and 0 <= top < bottom <= h)
+    for panel in panels:
         if "axes_box" in panel:
             x, y, width, height = panel["axes_box"]
             _require(0 <= x < x + width <= 1 and 0 <= y < y + height <= 1)
-    for connector in layout["connectors"]:
+    for connector in connectors:
         start, end = connector["ends"]
         arrow_ends = connector.get("arrow_ends", [])
         _require(start != end and all(0 <= x <= w and 0 <= y <= h for x, y in (start, end))

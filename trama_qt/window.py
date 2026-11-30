@@ -10,7 +10,7 @@ from matplotlib.backend_bases import FigureCanvasBase
 from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from PySide6 import __version__ as PYSIDE_VERSION
-from PySide6.QtCore import QEvent, QSignalBlocker, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QRectF, QSignalBlocker, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QShortcut, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
@@ -56,7 +56,7 @@ from analisi.legacy_mv_scatter import CLUSTERED_SCATTER
 from analisi.legacy_restore import (LEGACY_PREVIEW, SAVED_AXES, SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, initial_sheet_reference, layout_panel_sources,
                                    linked_curve_view, paired_graph_index)
-from analisi.legacy_zip_layout import ZIP_LAYOUT, imported_paper
+from analisi.legacy_zip_layout import ZIP_LAYOUT, imported_paper, imported_placeholders
 from analisi.legacy_zip_column import ZIP_COLUMN
 from analisi.legacy_xml_xy import XML_ERROR_BARS
 from analisi.legacy_xml_generated import XML_GENERATED_XY
@@ -244,9 +244,29 @@ class SheetCanvas(FigureCanvasQTAgg):
 class PaperCanvas(SheetCanvas):
     """Change preview resolution while keeping the saved paper size."""
 
-    def __init__(self, figure, paper):
+    def __init__(self, figure, paper, *, placeholders=()):
         self.paper = tuple(paper)
+        self.placeholders = placeholders
         super().__init__(figure)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.placeholders:
+            return
+        painter = QPainter(self)
+        painter.setFont(theme.font())
+        caption = qt("qt.imported_empty_panel")
+        metrics = painter.fontMetrics()
+        for left, top, right, bottom in self.placeholders:
+            rect = QRectF(left * self.width(), top * self.height(),
+                          (right - left) * self.width(), (bottom - top) * self.height())
+            painter.setPen(theme.color("border"))
+            painter.setBrush(theme.color("panel2"))
+            painter.drawRect(rect)
+            if rect.width() >= metrics.horizontalAdvance(caption) + 12 and rect.height() >= metrics.height() + 8:
+                painter.setPen(theme.color("text2"))
+                painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, caption)
+        painter.end()
 
     def resizeEvent(self, event):
         size = event.size()
@@ -2516,13 +2536,16 @@ class MainWindow(QMainWindow):
         if self.selected and self.selected[0] == "info":
             self._worksheet_command(self.selected, "delete")
 
-    def _canvas(self, page, figure, *, toolbar=True, run=None, paper=None, imported_layout=False, reference=None):
-        canvas = SheetCanvas(figure) if paper is None else PaperCanvas(figure, paper)
+    def _canvas(self, page, figure, *, toolbar=True, run=None, paper=None, imported_layout=False, reference=None,
+                placeholders=()):
+        canvas = SheetCanvas(figure) if paper is None else PaperCanvas(figure, paper, placeholders=placeholders)
         canvas.setMinimumSize(200, 160)
         page.canvases.append(canvas)
         if toolbar:
             canvas.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             canvas.setAccessibleName(qt("qt.canvas_layout" if paper is not None else "qt.canvas_graph"))
+            if placeholders:
+                canvas.setAccessibleDescription(qt("qt.imported_empty_panel"))
             tools = self.plot_tools = PlotNavigation(canvas, page)
             tools.setIconSize(theme.icon_size(18))
             theme.plot_toolbar(tools)
@@ -2926,7 +2949,8 @@ class MainWindow(QMainWindow):
             reference = (kind, index) if kind == "graph" and run.method not in LEGACY_GRAPH_METHODS else None
             self._canvas(page, result.figure, run=run if kind == "graph" else None,
                          paper=paper if paper is not None or not saved_layout else result.figure.get_size_inches(),
-                         imported_layout=saved_layout and paper is not None, reference=reference)
+                         imported_layout=saved_layout and paper is not None, reference=reference,
+                         placeholders=imported_placeholders(run) if saved_layout else ())
         else:
             page.notice(qt("qt.not_calculated"))
             page.layout_.addStretch(1)

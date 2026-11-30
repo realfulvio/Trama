@@ -117,6 +117,7 @@ _TEXT = {
     "qt.layout_arrange_outside": ("The alignment would place a panel outside the page.",
                                   "L’allineamento porterebbe un pannello fuori dalla pagina."),
     "qt.layout_empty_preview": ("Panel {letter}\nPlace graph…", "Pannello {letter}\nInserisci grafico…"),
+    "qt.imported_empty_panel": ("Empty panel", "Riquadro vuoto"),
     "qt.layout_empty_slot": ("Empty panel", "Pannello vuoto"),
     "qt.layout_no_assigned_graph": ("No graph", "Nessun grafico"),
     "qt.layout_clear_preview": ("The panel will keep its position and size.",

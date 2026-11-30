@@ -87,6 +87,33 @@ class QtShellTests(unittest.TestCase):
         self.app.processEvents()
         self.assertIsNone(self.window.job, "calculation still running")
 
+    def test_imported_layout_draws_empty_panel_only_on_the_canvas(self):
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt import theme
+        from trama_qt.strings import qt
+
+        source = self.folder / "reserved.pzt"
+        _write(source, layout_link=8, extended_page=True, empty_slot=1,
+               media=[{"@class": "MediaObject", "uid": "empty", "fenID": 1, "representations": []}])
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        index, = [number for number, run in enumerate(window.project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        window.page.figure_view.set_fit_page(True)
+        self.app.processEvents()
+        canvas, = window.page.canvases
+        self.assertEqual(canvas.accessibleDescription(), qt("qt.imported_empty_panel"))
+        left, top, _, _ = canvas.placeholders[0]
+        image = canvas.grab().toImage()
+        x = int(image.width() * left) + 8
+        y = int(image.height() * top) + 8
+        self.assertEqual(image.pixelColor(x, y), theme.color("panel2"))
+        self.assertEqual(len(canvas.figure.axes), 1)
+        self.assertEqual(len(canvas.figure.artists), 1)  # The connector is part of the page.
+
     def test_grouped_zip_import_keeps_the_graph_link_and_editable_interval(self):
         from analisi.category_graphs import BOTH_INTERVALS, INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL
         from test_legacy_zip_grouped import write_fixture

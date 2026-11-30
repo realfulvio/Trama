@@ -173,7 +173,7 @@ def attach_binding_layout(data, sources, binding):
         page = _one(records, 0xA)
         _require(len(page) == 300)
         rendered = {key: (_read_title(_one(graphs[key], 9), encoding)[:160], charts[key][3]) for key in charts}
-        panels, connectors, references = _linked_objects(records, rendered)
+        panels, connectors, references, _ = _linked_objects(records, rendered)
         for number, key in enumerate(references):
             if key == ratio_key:
                 panels[number]["binding_panel"] = str(references.index(fit_key) + 1)
