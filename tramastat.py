@@ -401,6 +401,7 @@ from analisi.pca_retention import (CHOICE_KEYS as PCA_CHOICE_KEYS, LABEL_KEYS as
 from analisi.cox_exact import (EXACT as COX_EXACT, TIES as COX_TIES, check_outputs as check_cox_exact_outputs,
                                is_exact as cox_is_exact, translate_error as translate_cox_exact_error)
 from analisi.cox_fit_diagnostics import COX_SNELL, SCALED as COX_SCALED
+from analisi.cox_ph_test import PH_TEST as COX_PH_TEST, TRANSFORM as COX_PH_TRANSFORM
 from analisi.cox_outputs import (METHOD as COX, GRAPH as COX_GRAPH, GRAPH_TERM as COX_TERM, PREDICT as COX_PREDICT, PROFILE_LIST,
                                  DIAGNOSTICS as COX_DIAGNOSTICS, FIT_DIAGNOSTICS as COX_FIT_DIAGNOSTICS,
                                  PROFILES as COX_PROFILES, SCHOENFELD as COX_SCHOENFELD,
@@ -1676,6 +1677,8 @@ class AnalysisDialog(simpledialog.Dialog):
                 continue  # Qt owns estimated marginal means; a saved recipe is copied back below.
             if self.method == "Multifactor ANOVA" and label == ANOVA_COVARIATES:
                 continue  # Qt owns the covariate panel; a saved recipe is copied back below.
+            if label in (COX_PH_TEST, COX_PH_TRANSFORM):
+                continue  # The proportional hazards test is configured in Classica Qt.
             use_vars = (kind in (MULTIPLE, OPTIONAL_MULTIPLE, OPTIONAL, None) or label == "Input format"
                         or (self.method == "t-test" and label in ("Design", ttest_options.INPUT))) and label not in {
                 "Comparison factor", "Condition on factors",
@@ -4704,6 +4707,9 @@ class AnalysisDialog(simpledialog.Dialog):
             if self.method == FDR_METHOD:
                 # Columns, domains and budgets stay in the dialog. Adjustment and the figure run on the worker.
                 validate_fdr_request(self.data, options)
+            if self.method == COX and self.current and self.current[0] == COX:
+                saved = self.current[1]
+                options.update({name: saved[name] for name in (COX_PH_TEST, COX_PH_TRANSFORM) if name in saved})
             cox_exact_request = self.method == COX and cox_is_exact(options)
             if cox_exact_request:
                 # The exact fit runs on the worker, where it can be cancelled and where its row, column and work limits

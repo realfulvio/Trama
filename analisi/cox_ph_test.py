@@ -168,19 +168,21 @@ def ph_test(fit, predictors, categories, transform):
 
 def _ph_test(fit, groups, transform):
     p = fit.design.shape[1]
-    g = transformed_time(fit.time, fit.event, transform)
-    centered = g - g[fit.event].mean()
-    spread = float(np.sqrt(np.mean(centered[fit.event] ** 2)))
+    event_time = transformed_time(fit.time, fit.event, transform)[fit.event]
+    shifted = event_time - event_time[0]
+    span = float(np.abs(shifted).max())
     rows = [(name, np.nan, len(cols), np.nan, NOTES["time"]) for name, cols in groups]
     rows.append((GLOBAL, np.nan, p, np.nan, NOTES["time"]))
-    if not np.isfinite(spread) or spread <= 1e-12 * max(1., float(np.abs(g[fit.event]).max())):
+    if not np.isfinite(span) or span == 0:
         return _frame(rows)
-    # The weight of an event time is the common value of g over the rows that fail then, scaled to unit spread.
+    # Center bounded differences so a large origin or a small unit cannot erase time variation.
+    scaled = shifted / span
+    scaled -= scaled.mean()
     sums = _Sums(fit)
     problem = sums.problem
-    scaled = (centered / spread)[np.argsort(-fit.time, kind="stable")]
+    order = np.argsort(-fit.time[fit.event], kind="stable")
     h = np.zeros(problem.n_times)
-    h[problem.event_time] = scaled[problem.event_rows]
+    h[problem.event_time] = scaled[order]
     ones = np.ones(problem.n_times)
     _, base = sums.combine(ones)
     u, cross = sums.combine(h)

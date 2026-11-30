@@ -160,6 +160,16 @@ class DegenerateTests(unittest.TestCase):
 
 
 class ScaleTests(unittest.TestCase):
+    def test_identity_accepts_small_time_units_and_large_origins(self):
+        frame = pd.read_csv(DATA / "dati.csv")
+        opts = options("Efron", ph.IDENTITY)
+        reference = cox.cox_result(frame, opts).tables[ph.SHEET]
+        for scale, offset in ((1e-14, 0), (1, 1e14)):
+            with self.subTest(scale=scale, offset=offset):
+                changed = frame.assign(Tempo=frame["Tempo"] * scale + offset)
+                sheet = cox.cox_result(changed, opts).tables[ph.SHEET]
+                pd.testing.assert_frame_equal(sheet, reference, rtol=1e-9, atol=1e-9)
+
     def test_a_translation_a_rescaling_and_a_time_unit_change_nothing(self):
         rng = np.random.default_rng(7)
         n = 400

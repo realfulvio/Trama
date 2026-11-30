@@ -3,13 +3,11 @@ import tkinter as tk
 from tkinter import ttk
 
 from .cox_fit_diagnostics import COX_SNELL, SCALED, X_AXIS
-from .cox_ph_test import PH_TEST, TRANSFORM
 from .cox_outputs import LABEL, MAX_PROFILES, VALUES, _number, categories_of, cox_message, model_terms
 from .i18n import tr
 
 TABS = {"Predicted survival": ("Predict survival", "Profiles"),
-        "Diagnostics": ("Cox diagnostics", "Schoenfeld residuals", SCALED, COX_SNELL, PH_TEST, TRANSFORM,
-                        "Graph display",
+        "Diagnostics": ("Cox diagnostics", "Schoenfeld residuals", SCALED, COX_SNELL, "Graph display",
                         "Schoenfeld term", X_AXIS)}
 
 
