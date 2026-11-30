@@ -114,6 +114,61 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(len(canvas.figure.axes), 1)
         self.assertEqual(len(canvas.figure.artists), 1)  # The connector is part of the page.
 
+    def test_imported_layout_placement_dialog_shows_context_and_fills_the_clicked_panel(self):
+        from unittest.mock import patch
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLabel
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.layout_dialog import LayoutGraphDialog
+        from trama_qt.strings import qt
+
+        source = self.folder / "choose-panel.pzt"
+        _write(source, layout_link=8, extended_page=True, empty_slot=1,
+               media=[{"@class": "MediaObject", "uid": "empty", "fenID": 1, "representations": []}])
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        index, = [number for number, run in enumerate(window.project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        self.assertTrue(window.actions["place_layout_graph"].isEnabled())
+        self.assertEqual(window.page.findChild(QLabel, "contextHint").text(), qt("qt.imported_layout_click_hint"))
+        window.page.figure_view.set_fit_page(True)
+        self.app.processEvents()
+        canvas, = window.page.canvases
+        left, top, right, bottom = canvas.placeholders[0]
+        calls = []
+
+        def choose(dialog):
+            calls.append(dialog.panels.currentData())
+            self.assertEqual(dialog.panels.currentData(), 0)
+            self.assertEqual(dialog.findChild(QLabel, "contextHint").text(), qt("qt.imported_layout_fit_hint"))
+            self.assertEqual(dialog.mode_note.property("mode"), "live")
+            self.assertFalse(dialog.graphs.itemIcon(0).isNull())
+            end = time.monotonic() + 3
+            while dialog.pending is not None and time.monotonic() < end:
+                QTest.qWait(20)
+            self.assertIsNotNone(dialog.source_figure)
+            dialog.embed.setChecked(True)
+            self.assertEqual(dialog.mode_note.property("mode"), "picture")
+            dialog.embed.setChecked(False)
+            return dialog.DialogCode.Accepted
+
+        at = QPoint(round((left + right) * canvas.width() / 2), round((top + bottom) * canvas.height() / 2))
+        with patch.object(LayoutGraphDialog, "exec", choose):
+            QTest.mouseDClick(canvas, Qt.MouseButton.LeftButton, pos=at)
+            self.app.processEvents()
+        self.assertEqual(calls, [0])
+        self.assertEqual(window.selected, ("saved-layout", index))
+        self.assertFalse(window.actions["place_layout_graph"].isEnabled())
+        self.assertIsNone(window.page.findChild(QLabel, "contextHint"))
+        self.assertEqual(len(window.page.canvases[0].figure.axes), 2)
+        window.undo()
+        self.assertEqual(len(window.page.canvases[0].figure.axes), 1)
+        self.assertTrue(window.actions["place_layout_graph"].isEnabled())
+
     def test_grouped_zip_import_keeps_the_graph_link_and_editable_interval(self):
         from analisi.category_graphs import BOTH_INTERVALS, INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL
         from test_legacy_zip_grouped import write_fixture

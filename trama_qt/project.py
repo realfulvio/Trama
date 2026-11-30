@@ -75,6 +75,8 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, linked_curve_view, linked_panel_readers, panel_source_style,
                                    resolve_layout_panel_graphs)
 from analisi.legacy_xml_binding import SCATCHARD
+from analisi.legacy_zip_layout import ZIP_LAYOUT, fitted_panel
+from analisi.legacy_zip_xy import ZIP_SPARSE_XY
 from analisi.shape_interaction import ShapeHistory
 from analisi.select_transform import SELECT_TRANSFORM, seeded_transform_options
 from analisi.survival_plot import style_after_parameter_change as survival_style
@@ -1453,6 +1455,58 @@ class Project(WorksheetJoinSources, SheetCommands):
                     and run.result is not None and run.result.figure is not None)
                 or (current is not None and run.reference in current.panels)]
 
+    def imported_layout_candidates(self):
+        return [run for index, run in enumerate(self.runs)
+                if run_view(run.method) != "saved-layout" and run.slot >= 0
+                and not self.sheet_state(("graph", index)).get("hidden") and not run.calculation_error
+                and (ZIP_SPARSE_XY in run.options or (run.result is not None and run.result.figure is not None))]
+
+    def put_imported_layout_panel(self, run, slot, graph, figure, *, picture=False):
+        """Fill an imported rectangle and record one undo step after a successful render."""
+        index = next((i for i, item in enumerate(self.runs) if item is run), None)
+        if index is None or self.sheet_locked(("saved-layout", index)) or run.method != SAVED_BINARY_LAYOUT:
+            return False
+        options = deepcopy(run.options)
+        layout = options.get(ZIP_LAYOUT, {})
+        empty = layout.get("placeholders", ())
+        if type(slot) is not int or not 0 <= slot < len(empty) or not any(
+                item is graph for item in self.imported_layout_candidates()):
+            return False
+        graph_link = None
+        data = self.layout_panel_data(run) or {}
+        title = graph.name[:160]
+        size = figure.get_size_inches()
+        if picture:
+            from analisi.layout_picture import capture_picture
+
+            panel = fitted_panel(layout, slot, title, size, picture=capture_picture(figure))
+        else:
+            style = graph.options.get(ZIP_SPARSE_XY)
+            if graph.method != SAVED_XY or not isinstance(style, dict):
+                raise ValueError(qt("qt.imported_layout_picture_only"))
+            graph_link = graph.options.get(LEGACY_GRAPH_LINK) or uuid4().hex
+            if any(item is not graph and item.options.get(LEGACY_GRAPH_LINK) == graph_link for item in self.runs):
+                raise ValueError(qt("qt.imported_layout_graph_ambiguous"))
+            panel = fitted_panel(layout, slot, title, size, style=deepcopy(style))
+            key = str(len(layout["panels"]) + 1)
+            options.setdefault(LEGACY_PANEL_DATA, {})[key] = graph_link
+            data[key] = (self.input_frame(graph), style)
+        empty.pop(slot)
+        layout["panels"].append(panel)
+        candidate = replace(run, options=options)
+        result = compute(candidate, self.input_frame(candidate), layout_data=data)
+        self.history.record_format(run.uid, "Place graph on layout", run.options, options, run.style, run.style)
+        if graph_link is not None:
+            graph.options = {**graph.options, LEGACY_GRAPH_LINK: graph_link}
+            self.tables[graph.title].analyses[graph.slot] = (graph.method, graph.options)
+        self._set_positioned_layout(run, options, result)
+        return True
+
+    def _set_positioned_layout(self, run, options, result):
+        run.options, run.result, run.calculation_error = options, result, None
+        self.tables[run.title].analyses[run.slot] = (run.method, options)
+        self.dirty = True
+
     def put_layout(self, layout, key=None, *, family=None):
         if key is None:
             if len(self.layouts) >= 128:
@@ -2586,7 +2640,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         if isinstance(change, FormatChange):
             if change.uid in self.sheet_metadata.get("frozen_runs", {}):
                 return False
-            return any(run.uid == change.uid and run.method == GROUPED_GRAPH for run in self.runs)
+            return any(run.uid == change.uid and (run.method == GROUPED_GRAPH
+                       or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options) for run in self.runs)
         return isinstance(change, LayoutChange)
 
     def undo(self, *, redo=False):
@@ -2615,6 +2670,14 @@ class Project(WorksheetJoinSources, SheetCommands):
                 raise ValueError("The formatted graph is no longer in this project.")
             target_options = deepcopy(change.after_options if redo else change.before_options)
             target_style = deepcopy(change.after_style if redo else change.before_style)
+            if run.method == SAVED_BINARY_LAYOUT:
+                candidate = replace(run, options=target_options)
+                result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(candidate))
+                self._set_positioned_layout(run, target_options, result)
+                self.history.position += 1 if redo else -1
+                self.undo_changed_data = False
+                self.undo_style_uids = (run.uid,)
+                return None, []
             if target_options is not None and target_options != run.options:
                 temp = Run(run.method, run.title, target_options, slot=run.slot, style=target_style,
                            uid=run.uid, source=run.source, label=run.label)

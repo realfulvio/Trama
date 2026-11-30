@@ -44,6 +44,7 @@ LIGHT = dict(bg="#EEF1F4", panel="#FAFBFC", panel2="#F4F6F8", border="#D3DAE0", 
              error_bg="#FDF2F1", error="#B3261E", header="#EEF1F4", icon_ink="#3A4E5A", icon_off="#7E8D98",
              group_ink="#465661", kind_data="#0A7C76", kind_result="#3F6498", kind_graph="#B0611A",
              table_move_ink="#176676", setup_icon="#A9E3DD", snap_guide="#0A7C76",
+             hint_bg="#FAF2DB", hint_ink="#59420D", hint_edge="#AD7C22",
              toolbar_ink="#344A5B", toolbar_blue="#2863A9", toolbar_mint="#08786C", toolbar_amber="#9C5F12",
              toolbar_purple="#7045A8", toolbar_coral="#B34C49", toolbar_paper="#FAFCFF",
              toolbar_softblue="#CFE0F7", toolbar_softmint="#BEE6DA", toolbar_softamber="#F8DE9F",
@@ -56,6 +57,7 @@ DARK = dict(bg="#0D1417", panel="#152025", panel2="#18252B", border="#22323A", t
             error_bg="#3B1C1F", error="#F2A7A9", header="#18252B", icon_ink="#C3D0D6", icon_off="#7F929C",
             group_ink="#B6C4CB", kind_data="#4CC9BD", kind_result="#8DB0E0", kind_graph="#E5A765",
             table_move_ink="#35B8AC", setup_icon="#A9E3DD", snap_guide="#35B8AC",
+            hint_bg="#382E1B", hint_ink="#F7DDA0", hint_edge="#DEAF59",
             toolbar_ink="#D3E2E9", toolbar_blue="#8DBEFF", toolbar_mint="#74DBC1", toolbar_amber="#FFD281",
             toolbar_purple="#C7A5F8", toolbar_coral="#F6A19A", toolbar_paper="#244052",
             toolbar_softblue="#294C72", toolbar_softmint="#27544E", toolbar_softamber="#5C4626",
@@ -340,6 +342,15 @@ def stylesheet():
     QToolButton#projectTabClose:hover {{ background: {t['field']}; }}
     QToolButton#newProjectTab {{ margin: 1px 0 0 2px; padding: 2px; }}
     QLabel#notice {{ background: {t['warning_bg']}; color: {t['warning']}; border-radius: 0px; padding: 8px 12px; }}
+    QLabel#contextHint {{ background: {t['hint_bg']}; color: {t['hint_ink']};
+                          border-left: 3px solid {t['hint_edge']}; padding: 6px 9px; }}
+    QLabel#layoutGraphPreview {{ background: {t['panel2']}; border: 1px solid {t['border']}; padding: 7px; }}
+    QLabel#layoutGraphMode {{ background: {t['tint']}; color: {t['accent_dark']};
+                             border-left: 3px solid {t['accent']}; padding: 6px 9px; }}
+    QLabel#layoutGraphMode[mode="picture"] {{ background: {t['warning_bg']}; color: {t['warning']};
+                                             border-left: 3px solid {t['kind_graph']}; }}
+    QLabel#layoutGraphMode[mode="family"] {{ background: {t['panel2']}; color: {t['text']};
+                                            border-left: 3px solid {t['kind_result']}; }}
     QLabel#errorBanner {{ background: {t['error_bg']}; color: {t['error']}; border-radius: 0px; padding: 8px 12px; }}
     QLabel#errorText {{ color: {t['error']}; }}
 

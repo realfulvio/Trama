@@ -75,12 +75,13 @@ def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, dataset
     return b"PCFFGRA4" + _group(0x8001, bytes(12), _group(0x8012, pack("<H", fen_id), graph))
 
 
-def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended_page=False, empty_slot=None):
-    if extended_page:
-        dimensions = pack("<2i", 826, 1169) + bytes(293)
+def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended_page=False, empty_slot=None,
+            resaved_page=False):
+    if extended_page or resaved_page:
+        dimensions = pack("<2i", 826, 1169) + bytes(293 if extended_page else 292)
     else:
         dimensions = pack("<2i", 850, 1100) + bytes(292)
-    linked_ids = (8, 9) if empty_slot is None else (8,)
+    linked_ids = (8, 9) if empty_slot is None and not resaved_page else (8,)
     references = pack("<H", len(linked_ids))
     references += b"".join(pack("<IH6s", uid, 65535, bytes(6)) for uid in linked_ids)
     objects = b""
@@ -104,13 +105,16 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
     objects += _group(0x8020, line, _record(0x23, stroke) + endpoint_group)
     scene = _group(0x8018, pack("<3I", 11, 3, 0), objects)
     layout = _record(0xA, dimensions) + _record(0x37, references) + scene
-    units = _record(0xA1, pack("<i", 500 if extended_page else 600) + bytes(100))
+    header = bytearray(pack("<i", 500 if extended_page or resaved_page else 600) + bytes(100))
+    if resaved_page:
+        pack_into("<2i", header, 16, 1100, 2)
+    units = _record(0xA1, header)
     return b"PCFFGRA4" + _group(0x8001, bytes(12), units + _group(0x8035, pack("<H", 0), layout))
 
 
 def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, saved_presentation=False,
            second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
-           detail_intervals=None, extended_page=False, empty_slot=None, media=None):
+           detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -138,7 +142,7 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
         chart = members["graphs/chart/sheet.json"]
         members["graphs/detail/sheet.json"] = {**chart, "uid": "detail", "fenID": 9, "title": "Detailed signals"}
         members["layouts/page/sheet.json"] = {"uid": "page", "fenID": 0, "title": "Results page",
-                                              "linkedGraphSheets": (["chart", "detail"] if empty_slot is None
+                                              "linkedGraphSheets": (["chart", "detail"] if empty_slot is None and not resaved_page
                                                                     else ["chart"]),
                                               "mediaCollection": [] if media is None else media}
     detail_datasets = (205, 206)
@@ -177,7 +181,8 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
                             intervals=detail_intervals)
             archive.writestr("graphs/detail/data.bin", detail)
             archive.writestr("layouts/page/data.bin", _layout(layout_link, arrow_direction, saved_presentation,
-                                                            extended_page=extended_page, empty_slot=empty_slot))
+                                                            extended_page=extended_page, empty_slot=empty_slot,
+                                                            resaved_page=resaved_page))
 
 
 class LegacyZipSparseXYTests(unittest.TestCase):
@@ -444,6 +449,90 @@ class LegacyZipSparseXYTests(unittest.TestCase):
                 dataset = Dataset(load_tables(path, restore_legacy=True)["Signals"])
                 self.assertEqual(len(dataset.analyses), 2)
                 self.assertFalse(any(method == SAVED_BINARY_LAYOUT for method, _ in dataset.analyses))
+
+    def test_resaved_layout_repeats_the_same_graph_at_the_saved_page_scale(self):
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "resaved.pzt"
+            _write(path, layout_link=8, resaved_page=True)
+            table = Dataset(load_tables(path, restore_legacy=True)["Signals"])
+            method, options = table.analyses[-1]
+            self.assertEqual(method, SAVED_BINARY_LAYOUT)
+            self.assertEqual(options[ZIP_LAYOUT]["units_per_inch"], 600)
+            figure = analyse(method, table.frame(mask_excluded=True), options).figure
+            self.assertEqual([axes.get_title() for axes in figure.axes], ["Signals by date"] * 2)
+            self.assertAlmostEqual(figure.subfigs[1].bbox.x0 / figure.bbox.width, 500 / 4956)
+
+    def test_place_live_graph_recalculates_its_own_sheet_and_round_trips(self):
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from trama_qt.project import Project
+
+        def refresh(project, seeds):
+            job = project.plan_refresh(seeds)
+            self.assertFalse(project.apply_refresh(job, project.run_refresh(job)))
+
+        def values(layout):
+            return [list(axis.lines[0].get_ydata()) for axis in layout.result.figure.axes]
+
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            path = folder / "reserved.pzt"
+            _write(path, layout_link=8, empty_slot=1, second_source=True,
+                   media=[{"@class": "MediaObject", "uid": "empty", "fenID": 1, "representations": []}])
+            project = Project()
+            project.load(path)
+            layout, = [run for run in project.runs if run.method == SAVED_BINARY_LAYOUT]
+            graph, = [run for run in project.imported_layout_candidates() if run.title == "Independent signals"]
+            refresh(project, [layout, graph])
+            self.assertTrue(project.put_imported_layout_panel(layout, 0, graph, graph.result.figure))
+            self.assertEqual(values(layout), [[3, 5], [2, 6]])
+            self.assertEqual(layout.options[ZIP_LAYOUT]["placeholders"], [])
+            self.assertEqual(layout.options[ZIP_LAYOUT]["panels"][1]["bounds"][:2], [500, 2200])
+            project.undo()
+            self.assertEqual(values(layout), [[3, 5]])
+            self.assertEqual(len(layout.options[ZIP_LAYOUT]["placeholders"]), 1)
+            project.undo(redo=True)
+            self.assertEqual(values(layout), [[3, 5], [2, 6]])
+            project.paste("Independent signals", 0, 1, [["7"]])
+            refresh(project, project.table_runs("Independent signals"))
+            self.assertEqual(values(layout), [[3, 5], [7, 6]])
+            saved = folder / "placed.alab"
+            project.save(saved)
+            project.load(saved)
+            layout, = [run for run in project.runs if run.method == SAVED_BINARY_LAYOUT]
+            refresh(project, [layout])
+            self.assertEqual(values(layout), [[3, 5], [7, 6]])
+
+    def test_picture_in_an_imported_panel_stays_fixed_after_source_edit(self):
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from trama_qt.project import Project
+
+        def refresh(project, seeds):
+            job = project.plan_refresh(seeds)
+            self.assertFalse(project.apply_refresh(job, project.run_refresh(job)))
+
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            path = folder / "image-slot.pzt"
+            _write(path, layout_link=8, empty_slot=1,
+                   media=[{"@class": "MediaObject", "uid": "empty", "fenID": 1, "representations": []}])
+            project = Project()
+            project.load(path)
+            layout, = [run for run in project.runs if run.method == SAVED_BINARY_LAYOUT]
+            graph = project.imported_layout_candidates()[0]
+            refresh(project, [layout, graph])
+            self.assertTrue(project.put_imported_layout_panel(layout, 0, graph, graph.result.figure, picture=True))
+            picture = layout.options[ZIP_LAYOUT]["panels"][1]["picture"]
+            self.assertFalse(project.layout_panel_graphs(layout))
+            project.paste("Signals", 0, 1, [["20"]])
+            project.save(folder / "placed.alab")
+            project.load(folder / "placed.alab")
+            layout, = [run for run in project.runs if run.method == SAVED_BINARY_LAYOUT]
+            refresh(project, [layout])
+            self.assertEqual(layout.options[ZIP_LAYOUT]["panels"][1]["picture"], picture)
+            self.assertEqual(layout.result.figure.axes[0].lines[0].get_ydata().tolist(), [20, 5])
+            self.assertEqual(len(layout.result.figure.axes[1].images), 1)
 
     def test_layout_with_two_sources_recalculates_following_each_original_sheet(self):
         from analisi.family_workflow import duplicate_family

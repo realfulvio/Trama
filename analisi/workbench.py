@@ -1473,7 +1473,9 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
 
         if ZIP_LAYOUT in o:
             panels = (layout_data or {}) if LEGACY_PANEL_DATA in o else None
-            return Result({}, render_positioned_layout(frame, o[ZIP_LAYOUT], panels))
+            links = o.get(LEGACY_PANEL_DATA)
+            required_links = links if isinstance(links, dict) and "placeholders" in o[ZIP_LAYOUT] else None
+            return Result({}, render_positioned_layout(frame, o[ZIP_LAYOUT], panels, required_links=required_links))
         return Result({}, _imported_layout(o, layout_data))
     if method == SAVED_EDITABLE_GRAPH:
         from .legacy_emf_edit import CURVE, POINTS, edit_emf_preview

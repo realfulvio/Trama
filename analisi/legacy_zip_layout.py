@@ -41,7 +41,25 @@ def imported_placeholders(run):
                  for left, top, right, bottom in (panel["bounds"] for panel in placeholders))
 
 
-def _positioned_records(data, fen_id):
+def fitted_panel(layout, slot, title, size, *, style=None, picture=None):
+    """Use the reserved origin and fit the drawing inside the rectangle with its aspect ratio."""
+    left, top, right, bottom = layout["placeholders"][slot]["bounds"]
+    width, height = size
+    plot = style.get("plot") if style is not None else None
+    if plot is not None:
+        width, height = plot["size"]
+    fit = min((right - left) / width, (bottom - top) / height)
+    panel = {"title": title, "bounds": [left, top, left + width * fit, top + height * fit]}
+    if picture is not None:
+        panel["picture"] = list(picture)
+    else:
+        panel["style"] = style
+        if plot is not None:
+            panel["axes_box"] = plot["axes_box"]
+    return panel
+
+
+def _positioned_records(data, fen_id, *, zip_profile=False):
     records, identifiers, factors = [], [], []
     for tag, path, payload in _records(data):
         if path == (1,) and tag == 0x8035:
@@ -49,7 +67,11 @@ def _positioned_records(data, fen_id):
             identifiers.append(unpack_from("<H", payload)[0])
         elif path == (1,) and tag == 0xA1:
             _require(len(payload) == 104)
-            factors.append(unpack_from("<i", payload)[0])
+            units, = unpack_from("<i", payload)
+            # This ZIP document profile stores layout rectangles at 600 units per inch.
+            if zip_profile and units == 500 and unpack_from("<2i", payload, 16) == (1100, 2):
+                units = 600
+            factors.append(units)
         elif path[:2] == (1, 53):
             records.append((tag, path[2:], payload))
     _require(identifiers == [fen_id] and len(factors) == 1 and 0 < factors[0] <= 2400)
@@ -150,12 +172,12 @@ def saved_positioned_layout(archive, uid, sheet, restored_graphs):
         _require(len(graphs) == len(linked))
         member = archive.getinfo(f"layouts/{uid}/data.bin")
         _require(0 < member.file_size <= _MAX_BYTES)
-        records, units = _positioned_records(archive.read(member), sheet["fenID"])
+        records, units = _positioned_records(archive.read(member), sheet["fenID"], zip_profile=True)
         page = _one(records, 0xA)
         if len(page) == 301:
             # The extended page profile stores its rectangles at 600 units per inch.
             # In this profile the 500 in the document header is not the page scale.
-            _require(units == 500 and page[300] == 0)
+            _require(units in (500, 600) and page[300] == 0)
             units = 600
         else:
             _require(len(page) == 300)
@@ -218,27 +240,38 @@ def _draw_connector(figure, connector, width, height, units):
         figure.add_artist(Polygon(vertices, transform=figure.transFigure, facecolor=color, edgecolor="none"))
 
 
-def render_positioned_layout(frame, layout, panel_data=None):
+def render_positioned_layout(frame, layout, panel_data=None, *, required_links=None):
     """Redraw the worksheet-linked panels in their saved page rectangles."""
     from .legacy_xml_binding_layout import render_binding_graph
 
     if panel_data is not None and isinstance(layout, dict) and isinstance(layout.get("panels"), list):
-        for number in range(1, len(layout["panels"]) + 1):
-            if str(number) not in panel_data:
+        if required_links is None:
+            required_links = (str(number) for number in range(1, len(layout["panels"]) + 1))
+        for number in required_links:
+            if number not in panel_data:
                 raise ValueError(f"Panel {number} has no unique source worksheet.")
     try:
         width, height = _page_size(layout)
         figure = Figure(figsize=layout["paper"])
         for number, panel in enumerate(layout["panels"], 1):
-            if panel_data is None:
-                source, style = frame, panel["style"]
-            else:
-                source, style = panel_data[str(number)]
             left, top, right, bottom = panel["bounds"]
             grid = GridSpec(3, 3, figure=figure, left=0, right=1, bottom=0, top=1, wspace=0, hspace=0,
                             width_ratios=(left, right - left, width - right),
                             height_ratios=(top, bottom - top, height - bottom))
             page = figure.add_subfigure(grid[1, 1])
+            if "picture" in panel:
+                from .layout_picture import picture_figure, validate_picture
+
+                validate_picture(*panel["picture"])
+                drawing = picture_figure(panel["picture"])
+                axes = page.add_axes((0, 0, 1, 1))
+                axes.imshow(drawing.axes[0].images[0].get_array(), aspect="auto")
+                axes.set_axis_off()
+                continue
+            if panel_data is not None and str(number) in panel_data:
+                source, style = panel_data[str(number)]
+            else:
+                source, style = frame, panel["style"]
             axes = page.add_axes(panel.get("axes_box", (.09, .18, .86, .67)))
             if style.get("kind") in ("binding", "ratio"):
                 other = (panel_data or {}).get(panel.get("binding_panel"))

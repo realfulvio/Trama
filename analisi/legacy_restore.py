@@ -147,12 +147,13 @@ def layout_panel_sources(run, graphs):
     positioned = layout.get("panels") if isinstance(layout, dict) else None
     if isinstance(positioned, list) and run.result is not None:
         choices = []
-        linked = LEGACY_PANEL_DATA in run.options
+        linked = run.options.get(LEGACY_PANEL_DATA)
+        linked = linked if isinstance(linked, dict) else {}
         for number, panel in enumerate(positioned, 1):
             if not isinstance(panel, dict) or not isinstance(caption := panel.get("title"), str):
                 continue
             graph = graphs.get(str(number))
-            if graph is not None or not linked:
+            if "picture" not in panel and (graph is not None or str(number) not in linked):
                 choices.append((f"{number} · {caption}", graph.title if graph is not None else run.title))
             binding = panel.get("binding_panel")
             companion = graphs.get(binding) if isinstance(binding, str) else None
