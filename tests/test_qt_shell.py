@@ -943,10 +943,10 @@ class QtShellTests(unittest.TestCase):
 
     def test_imported_layout_text_can_be_edited_and_grouped_without_losing_its_style(self):
         from copy import deepcopy
-        from unittest.mock import patch
 
-        from PySide6.QtCore import QPoint
+        from PySide6.QtCore import QPoint, QTimer
         from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QDialogButtonBox, QPlainTextEdit
 
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT
         from analisi.legacy_zip_layout import ZIP_LAYOUT
@@ -974,8 +974,25 @@ class QtShellTests(unittest.TestCase):
         QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=point)
         self.assertEqual(window.page.positioned_selection.selected, {3})
         self.assertTrue(action.isEnabled())
-        with patch("trama_qt.window.QInputDialog.getMultiLineText", return_value=("Revised µmol $", True)):
-            action.trigger()
+        focus_moved = []
+
+        def edit_note():
+            dialog = self.app.activeModalWidget()
+            try:
+                editor = dialog.findChild(QPlainTextEdit)
+                editor.setPlainText("Revised µmol $")
+                QTest.keyClick(editor, Qt.Key.Key_Tab)
+                confirm = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+                focus_moved.append(dialog.focusWidget() is confirm)
+                if focus_moved[-1]:
+                    QTest.keyClick(confirm, Qt.Key.Key_Return)
+            finally:
+                if dialog.isVisible():
+                    dialog.reject()
+
+        QTimer.singleShot(0, edit_note)
+        action.trigger()
+        self.assertEqual(focus_moved, [True])
         edited = deepcopy(run.options[ZIP_LAYOUT])
         text, = edited["texts"]
         self.assertEqual(text["bounds"][:2], start["texts"][0]["bounds"][:2])
