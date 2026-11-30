@@ -39,6 +39,14 @@ def _runs(flags):
             start = position
 
 
+def _held_style(index):
+    if index < len(HELD_STYLES):
+        return HELD_STYLES[index]
+    dash, space = divmod(index - len(HELD_STYLES), 8)
+    gap = 1.75 + space * .5
+    return 0, (2 + dash * .75, gap, 1, gap)
+
+
 def profile_graph(frame, options):
     """Draw the saved profile sheet. ``options`` carries nothing the sheet does not already hold."""
     if frame is None or frame.empty or not frame.columns.is_unique or not set(REQUIRED).issubset(frame.columns):
@@ -59,11 +67,13 @@ def profile_graph(frame, options):
     held = _held_columns(curve, x_column)
     group_names = list(dict.fromkeys(curve["Group"].astype(str)))
     colors = {name: f"C{index % 10}" for index, name in enumerate(group_names)}
-    keys = [(str(group), tuple(values)) for group, *values in curve.loc[:, ["Group", *held]].itertuples(index=False, name=None)]
     entries = []
-    held_sets = list(dict.fromkeys(values for _group, values in keys))
-    for series in dict.fromkeys(keys):
-        part = curve.loc[[key == series for key in keys]]
+    held_styles = {}
+    for (group, *values), part in curve.groupby(["Group", *held], sort=False, dropna=False):
+        group = str(group)
+        values = tuple(values)
+        if values not in held_styles:
+            held_styles[values] = _held_style(len(held_styles))
         x = part[x_column].to_numpy(dtype=float)
         order = np.argsort(x, kind="stable")
         part = part.iloc[order]
@@ -72,9 +82,9 @@ def profile_graph(frame, options):
         low = part[low_name].to_numpy(dtype=float)
         high = part[high_name].to_numpy(dtype=float)
         outside = (part["Outside observed range"] == "Yes").to_numpy()
-        color = colors[series[0]]
-        label = series[0] + ("".join(f" · {name} = {value:g}" for name, value in zip(held, series[1])) if held else "")
-        style = HELD_STYLES[held_sets.index(series[1]) % len(HELD_STYLES)]
+        color = colors[group]
+        label = group + "".join(f" · {name} = {value:g}" for name, value in zip(held, values))
+        style = held_styles[values]
         entries.append((color, style, label))
         for start, stop, flagged in _runs(outside):
             # Neighbouring stretches share their joint so the curve stays connected.

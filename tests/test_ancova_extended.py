@@ -548,6 +548,21 @@ class ProfileTests(unittest.TestCase):
             self.assertGreater(box.width * width, 1.0)
             self.assertGreater(box.height * height, 0.6)
 
+    def test_held_values_keep_distinct_line_patterns_after_the_fourth_value(self):
+        expected = [-1, -.6, -.2, .2, .6, 1]
+        profile = run(**{"Profile held values": {"Z": expected}, "Profile grid points": 9}).tables[
+            "Prediction profile"]
+        axes = ancova_profile_plot.profile_graph(profile, {}).figure.axes[0]
+        keys = [line for line in axes.lines if not len(line.get_xdata())]
+        patterns = {}
+        for line in keys:
+            value = float(line.get_label().rsplit("= ", 1)[1])
+            offset, dashes = line._unscaled_dash_pattern
+            style = (offset, tuple(dashes) if dashes is not None else ())
+            self.assertEqual(patterns.setdefault(value, style), style)
+        self.assertEqual(list(patterns), expected)
+        self.assertEqual(len(set(patterns.values())), len(expected))
+
     def test_long_labels_of_24_curves_fit_the_default_figure(self):
         from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
 
