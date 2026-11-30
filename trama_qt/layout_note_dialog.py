@@ -14,7 +14,7 @@ from .strings import qt
 class LayoutNoteEditor(QTextEdit):
     def _replace_selection(self, value):
         cursor = self.textCursor()
-        if not cursor.hasSelection():
+        if not value or not cursor.hasSelection():
             return False
         first = QTextCursor(cursor)
         first.setPosition(cursor.selectionStart())

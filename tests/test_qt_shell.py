@@ -1032,7 +1032,6 @@ class QtShellTests(unittest.TestCase):
 
     def test_imported_layout_note_edits_preserve_mixed_emphasis(self):
         from PySide6.QtCore import QTimer
-        from PySide6.QtGui import QTextCursor
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QPushButton
 
@@ -1057,15 +1056,12 @@ class QtShellTests(unittest.TestCase):
         def edit_note():
             dialog = self.app.activeModalWidget()
             try:
-                cursor = dialog.editor.textCursor()
-                cursor.setPosition(16)
-                cursor.setPosition(9, QTextCursor.MoveMode.KeepAnchor)
-                dialog.editor.setTextCursor(cursor)
+                QTest.keyClick(dialog.editor, Qt.Key.Key_End)
+                for _ in range(7):
+                    QTest.keyClick(dialog.editor, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
                 QTest.keyClicks(dialog.editor, "halved")
-                cursor = dialog.editor.textCursor()
-                cursor.setPosition(9)
-                cursor.setPosition(15, QTextCursor.MoveMode.KeepAnchor)
-                dialog.editor.setTextCursor(cursor)
+                for _ in range(6):
+                    QTest.keyClick(dialog.editor, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
                 dialog.findChild(QPushButton, "layoutNoteEmphasisUnderline").click()
                 dialog.accept()
             finally:
