@@ -25,7 +25,7 @@ from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
                                    copy_layout_panels, layout_shifts, panel_rectangle, plan_panels,
                                    replacement_geometry, targets_fit)
-from analisi.xy_series import XY_METHOD
+from analisi.xy_series import SERIES_SOURCES, XY_METHOD
 from analisi._version import VERSION
 from analisi.analysis_chain import ChainCancelled
 from analisi.ar1 import MixedModelCancelled
@@ -1906,6 +1906,10 @@ class MainWindow(QMainWindow):
                     self.show_sheet(*renamed)
                 else:
                     self.refresh()
+                if ref[0] == "data":
+                    affected = [run for run in project.xy_source_readers([renamed[1]]) if run.result is not None]
+                    if affected:
+                        self.refresh_runs(affected)
                 return
             if command in {"move_up", "move_down"}:
                 project.move_sheet(ref, self._worksheet_group(ref), -1 if command == "move_up" else 1)
@@ -5318,6 +5322,9 @@ class MainWindow(QMainWindow):
         pairwise = self.project.pairwise_snapshot(candidate)
         layout_data = self.project.layout_panel_data(candidate)
         join_data = self.project.join_data(candidate)  # read here: the worker never looks a sheet up
+        xy_sources = (self.project.xy_sources_snapshot(candidate)
+                      if candidate.method == XY_METHOD and isinstance(candidate.options, dict)
+                      and SERIES_SOURCES in candidate.options else None)
         control = CalculationControl()
 
         def done(future, cancelled):
@@ -5369,6 +5376,8 @@ class MainWindow(QMainWindow):
                 self.refresh_runs(dependents)
 
         extra = {} if join_data is None else {"join_data": join_data}
+        if xy_sources is not None:
+            extra["xy_sources"] = xy_sources
         future = self.worker.submit(compute, candidate, frame, control, layout_data, pairwise, **extra)
         self._start(future, control, done, qt("qt.running", method=method_label(candidate.method)))
 

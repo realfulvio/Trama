@@ -495,7 +495,8 @@ def _series(axes):
     for artist in xy_lines:
         key = xy_gid(artist)
         if len(key) <= 1024:
-            yield GraphSeries(key, key[len(XY_PREFIX):], "xy", artist)
+            name = getattr(artist, "_tramastat_xy_name", None) or key[len(XY_PREFIX):]
+            yield GraphSeries(key, name, "xy", artist)
 
 
 @dataclass

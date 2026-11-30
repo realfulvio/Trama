@@ -15,6 +15,7 @@ import re
 from secrets import randbits
 import tokenize
 from pathlib import Path
+from uuid import uuid4
 from zipfile import ZipFile
 
 import numpy as np
@@ -765,6 +766,7 @@ class Dataset:
     source_link: object = None
     worksheet_titles: WorksheetTitles = field(default_factory=WorksheetTitles)
     conditional_formats: tuple = ()
+    uid: str | None = field(default=None, repr=False, compare=False)
 
     @property
     def displayed_backgrounds(self):
@@ -881,6 +883,10 @@ class Dataset:
         return (2, 3) if self.table_format == EDITABLE_LEGACY_XY else ()
 
     def __post_init__(self):
+        if self.uid is None:
+            self.uid = uuid4().hex
+        elif not isinstance(self.uid, str) or not self.uid or len(self.uid) > 64:
+            raise ValueError("Invalid worksheet identity.")
         self.excluded.update(tuple(value) for value in self.raw.attrs.get("excluded", []))
         self.table_format = saved_table_format(self.raw.attrs.get("table_format", self.table_format))
         if not self.analyses:
@@ -1162,7 +1168,17 @@ GROUPED_RIGHT_LOG_AXIS_VERSION = 26
 GROUPED_SINGLE_BAR_VERSION = 27
 BAR_APPEARANCE_VERSION = 28
 BUBBLE_ENCODING_VERSION = 29
+XY_MULTI_SHEET_VERSION = 30
 XY_SERIES_ORDER = "xy_series_order"
+
+
+def has_multi_sheet_xy(tables):
+    """True when any table stores a multi-sheet or per-series XY recipe using persistent sheet identities."""
+    return any(
+        method == "XY series" and isinstance(options, dict) and "Series sources" in options
+        for table in tables.values()
+        for method, options in table.analyses
+    )
 
 
 def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=None):
@@ -1276,6 +1292,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             for table in tables.values() for method, options in table.analyses)
             or any("bubble" in (style or {}) for table in tables.values() for style in table.graph_styles.values())):
         version = BUBBLE_ENCODING_VERSION
+    if has_multi_sheet_xy(tables):
+        version = XY_MULTI_SHEET_VERSION
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
@@ -1367,6 +1385,10 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             record[ROW_SPANS] = saved_spans(raw.attrs[ROW_SPANS], len(raw))
         if ids := kept_ids(raw.attrs.get(COLUMN_IDS) or {}, raw.columns):
             record[COLUMN_IDS] = ids
+        if version >= XY_MULTI_SHEET_VERSION:
+            if not isinstance(dataset.uid, str) or not dataset.uid or len(dataset.uid) > 64:
+                raise ValueError("Invalid worksheet identity.")
+            record["uid"] = dataset.uid
         roles = _worksheet_roles(raw)
         if roles is not None:
             record["worksheet_roles"] = _validated_worksheet_roles(roles, raw.columns)
@@ -1424,7 +1446,7 @@ def load_workspace(path, *, include_info=False):
                 GROUPED_SERIES_ORDER_VERSION, GROUPED_BAR_SPACING_VERSION, GROUPED_SERIES_INTERVAL_VERSION,
                 GROUPED_BAR_DIRECTION_VERSION, GROUPED_INTERVAL_APPEARANCE_VERSION, GROUPED_BAR_BASELINE_VERSION,
                 GROUPED_RIGHT_AXIS_VERSION, GROUPED_RIGHT_LOG_AXIS_VERSION, GROUPED_SINGLE_BAR_VERSION,
-                BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION)
+                BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])
@@ -1438,12 +1460,22 @@ def load_workspace(path, *, include_info=False):
     contexts = info_contexts(sheets)
     result = ProjectTables(sheets)
     result.sheet_metadata = validate_sheet_metadata(obj.get("sheet_metadata", {}))
+    seen_table_uids = set()
     for table in obj["tables"]:
         rows = [[_decode_cell(value) for value in row] for row in table["rows"]]
         title = table["title"]
+        if "uid" in table:
+            if version < XY_MULTI_SHEET_VERSION:
+                raise ValueError("Worksheet identities require project format version 30 or later.")
+            uid = table["uid"]
+            if not isinstance(uid, str) or not uid or len(uid) > 64 or uid in seen_table_uids:
+                raise ValueError("Invalid or duplicate worksheet identity.")
+            seen_table_uids.add(uid)
+        else:
+            uid = None
         state = result.sheet_metadata.get("sheets", {}).get(f"data:{title}", {})
         info = state.get("info", contexts.get(title, contexts[None]))
-        data = Dataset(_table(table["columns"], rows, table["kinds"], max_columns=MAX_CELLS), info=info)
+        data = Dataset(_table(table["columns"], rows, table["kinds"], max_columns=MAX_CELLS), info=info, uid=uid)
         for row, col in table.get("excluded", []):
             if type(row) is not int or type(col) is not int or not (0 <= row < len(data.raw) and 0 <= col < len(data.raw.columns)):
                 raise ValueError("Invalid excluded cell position.")
@@ -1502,6 +1534,13 @@ def load_workspace(path, *, include_info=False):
                                     for method, options in entries):
             raise ValueError("Invalid saved analysis settings.")
         data.analyses = [saved_analysis(method, options, row_frame=data.raw) for method, options in entries]
+        for method, options in data.analyses:
+            if method == "XY series" and "Series sources" in options:
+                if version < XY_MULTI_SHEET_VERSION:
+                    raise ValueError("Multi-sheet XY series require project format version 30 or later.")
+                from .xy_series import validate_series_sources
+
+                validate_series_sources(options["Series sources"])
         for slot, colored in _analysis_slots(table.get("result_backgrounds", {}), len(entries)).items():
             if not isinstance(colored, dict):
                 raise ValueError("Invalid saved result backgrounds.")

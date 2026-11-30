@@ -9,11 +9,12 @@ from copy import deepcopy
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
-from PySide6.QtCore import QLocale, QTimer
+from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame,
-                               QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
-                               QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+                               QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea,
+                               QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from analisi.axis_breaks import (AXIS_BREAKS, P_RIGHT, SUPPORT_ATTR, axis_breaks_panel_problem, axis_breaks_problem,
                                  axis_breaks_reason)
@@ -43,13 +44,14 @@ from analisi.linked_axes import LINKED_AXES, P_RIGHT, linked_axes_reasons
 from analisi.i18n import active_language, tr, translate_message
 from analisi.grouped_bar_style import BAR_APPEARANCE
 from analisi.presentation import (FONT_FAMILIES, GROUPED_PREFIX, INTERVAL_STYLE_FIELDS, LEGEND_LOCATIONS, LINE_STYLES, MARKERS, SCALES,
-                                  active_series_fields, apply_style, axis_has_numeric_ticks, confidence_ellipses_hidden, graph_series,
-                                  validate_graph_style, zero_baseline_axes)
+                                  GraphSeries, active_series_fields, apply_style, axis_has_numeric_ticks,
+                                  confidence_ellipses_hidden, graph_series, validate_graph_style, zero_baseline_axes)
 from analisi.probability_scale import FRACTION_SCALE, PERCENT_SCALE, PROBABILITY_SCALES
 from analisi.qq_panels import PANEL_KEY
 from analisi.series_layers import XY_SERIES_ORDER
-from analisi.xy_series import (BAR_WIDTH, BARS, DRAW_STYLES, RECIPE_KEYS, SCALES as XY_SCALES, SIDES, STEP,
-                               assign_colors, parse_bar_width, prune_options, xy_series)
+from analisi.xy_series import (BAR_WIDTH, BARS, DRAW_STYLES, RECIPE_KEYS, SCALES as XY_SCALES, SERIES_SOURCES,
+                               SIDES, STEP, _is_compatible_column, assign_colors, new_series_id, parse_bar_width,
+                               prune_options, resolve_xy_entries, series_entries_from_options, xy_series)
 
 from .graph_axis_click import right_y_axes
 from .strings import qt
@@ -163,6 +165,103 @@ def _color_button(field):
     return button
 
 
+def _xy_series_id(series):
+    if series.key.startswith("xy:1:"):
+        return series.key[len("xy:1:"):]
+    return series.name
+
+
+class _SeriesSourceDialog(QDialog):
+    """Picker for a worksheet and its X/Y numeric columns when adding or replacing an XY series."""
+
+    def __init__(self, parent, sheets, *, title, initial=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.sheets = sheets
+        self.result = None
+
+        outer = QVBoxLayout(self)
+        self.banner = QLabel()
+        self.banner.setObjectName("errorBanner")
+        self.banner.setWordWrap(True)
+        self.banner.setVisible(False)
+        outer.addWidget(self.banner)
+
+        form = QFormLayout()
+        self.sheet = QComboBox()
+        for name in sheets:
+            self.sheet.addItem(name, name)
+        self.x = QComboBox()
+        self.y = QComboBox()
+        form.addRow(tr("graph.series.source_sheet"), self.sheet)
+        form.addRow(tr("graph.series.source_x"), self.x)
+        form.addRow(tr("graph.series.source_y"), self.y)
+        outer.addLayout(form)
+
+        buttons = QDialogButtonBox()
+        ok = buttons.addButton(tr("graph.format.apply"), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton(tr("graph.format.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        outer.addWidget(buttons)
+        for btn in self.findChildren(QPushButton):
+            btn.setAutoDefault(False)
+        ok.setAutoDefault(True)
+        ok.setDefault(True)
+
+        self.sheet.currentIndexChanged.connect(self._populate_columns)
+        if initial and initial.get("sheet_name") in sheets:
+            self.sheet.setCurrentIndex(list(sheets).index(initial["sheet_name"]))
+        self._populate_columns(initial=initial)
+        QWidget.setTabOrder(self.sheet, self.x)
+        QWidget.setTabOrder(self.x, self.y)
+        if hasattr(parent, "parent") and hasattr(parent.parent(), "show_shortcuts"):
+            QShortcut(QKeySequence("F1"), self, parent.parent().show_shortcuts)
+        fit_dialog(self, 440, 210)
+
+    def _populate_columns(self, *_args, initial=None):
+        sheet_name = self.sheet.currentData()
+        record = self.sheets.get(sheet_name)
+        columns = list(record["frame"].columns) if record else []
+        for box in (self.x, self.y):
+            box.clear()
+            for col in columns:
+                box.addItem(str(col), str(col))
+        if initial:
+            if initial.get("x_name") in columns:
+                self.x.setCurrentIndex(columns.index(initial["x_name"]))
+            if initial.get("y_name") in columns:
+                self.y.setCurrentIndex(columns.index(initial["y_name"]))
+        elif len(columns) > 1:
+            self.y.setCurrentIndex(1)
+
+    def accept(self):
+        sheet_name = self.sheet.currentData()
+        record = self.sheets.get(sheet_name)
+        x_name = self.x.currentData()
+        y_name = self.y.currentData()
+        if not record or not x_name or not y_name or x_name == y_name:
+            self.banner.setText(tr("graph.series.bad_source"))
+            self.banner.setVisible(True)
+            return
+        frame = record["frame"]
+        var_types = record.get("var_types", {})
+        if not (_is_compatible_column(frame, x_name, var_types) and _is_compatible_column(frame, y_name, var_types)):
+            self.banner.setText(tr("graph.series.bad_source"))
+            self.banner.setVisible(True)
+            return
+        col_ids = record.get("col_ids", {})
+        self.result = {
+            "sheet_id": record.get("uid"),
+            "sheet_name": sheet_name,
+            "x_id": col_ids.get(x_name),
+            "x_name": x_name,
+            "y_id": col_ids.get(y_name),
+            "y_name": y_name,
+        }
+        super().accept()
+
+
 class GraphFormatDialog(QDialog):
     """Returns ``result`` (the new style); for XY / Grouped also ``*_update`` and ``*_result``."""
 
@@ -177,6 +276,12 @@ class GraphFormatDialog(QDialog):
         options = (xy or {}).get("options") or {}
         self.xy_style = dict(options.get("Series style") or {})
         self.xy_side = dict(options.get("Series side") or {})
+        self.xy_color = dict(options.get("Series color") or {})
+        self.xy_entries = self._initial_xy_entries() if self.xy is not None else []
+        self.xy_sources_group = self.xy_sources_table = self.xy_warnings_banner = None
+        self.xy_add_button = self.xy_replace_button = self.xy_remove_button = None
+        self.xy_move_up_button = self.xy_move_down_button = None
+        self._xy_table_sync = False
         grouped_meta = getattr(axes, "_tramastat_grouped", None) or getattr(axes, "_tramastat_grouped_context", None)
         grouped_options = (grouped or {}).get("options") or {}
         self.grouped_meta = grouped_meta
@@ -229,11 +334,13 @@ class GraphFormatDialog(QDialog):
         self.bar_baseline = None
         if self.grouped is not None and self._grouped_global_style == GROUPED_BARS:
             self._bar_arrangement(grouped_options)
-        if self.preview_canvas is not None:
+        if self.preview_canvas is not None and self.grouped is not None:
             self._update_grouped_preview()
+        elif self.preview_canvas is not None and self.xy is not None:
+            self._update_xy_preview()
         buttons = QDialogButtonBox()
         buttons.addButton(tr("graph.format.reset"), QDialogButtonBox.ButtonRole.ResetRole).clicked.connect(self.reset)
-        if self.grouped is not None:
+        if self.grouped is not None or self.xy is not None:
             self.preview_button = buttons.addButton(tr("graph.format.preview"), QDialogButtonBox.ButtonRole.ActionRole)
             self.preview_button.setObjectName("formatPreviewButton")
             self.preview_button.setToolTip(tr("graph.format.preview_hint"))
@@ -247,7 +354,8 @@ class GraphFormatDialog(QDialog):
             button.setAutoDefault(False)
         apply_button.setAutoDefault(True)
         apply_button.setDefault(True)
-        fit_dialog(self, 920 if self.grouped is not None else 620, 560)
+        fit_dialog(self, 940 if (self.grouped is not None or self.xy is not None) else 620,
+                   600 if self.xy is not None else 560)
         if hasattr(parent, "show_shortcuts"):
             QShortcut(QKeySequence("F1"), self, parent.show_shortcuts)
         if initial_axis == "right" and self.right is not None:
@@ -501,8 +609,8 @@ class GraphFormatDialog(QDialog):
         right = None
         if self.xy is not None:
             self._store_series()
-            columns = self.xy["options"].get("Y columns") or ()
-            right = any(self.xy_side.get(column) == "Right" for column in columns)
+            ids = [entry["id"] for entry in self.xy_entries]
+            right = any(self.xy_side.get(sid) == "Right" for sid in ids)
         elif self._grouped_right_supported:
             right = bool(self.grouped_right_names)
         return available_conflicts(self.axes, scales=self._scale_values(), breaks=bool(self.axis_breaks),
@@ -545,8 +653,8 @@ class GraphFormatDialog(QDialog):
         panel_blocker = axis_breaks_panel_problem(self.axes)
         if self.xy is not None and hasattr(self, "xy_side"):
             self._store_series()
-            columns = self.xy["options"].get("Y columns") or ()
-            if any(self.xy_side.get(column) == "Right" for column in columns):
+            ids = [entry["id"] for entry in self.xy_entries]
+            if any(self.xy_side.get(sid) == "Right" for sid in ids):
                 panel_blocker = P_RIGHT
         scales = self._scale_values()
         reason = panel_blocker or (axis_breaks_problem(self.axes, self.axis_breaks, scales=scales) if axis else None)
@@ -592,8 +700,8 @@ class GraphFormatDialog(QDialog):
             problem = axis_breaks_problem(self.axes, record, scales=scales)
             if not problem and self.xy is not None:
                 self._store_series()
-                columns = self.xy["options"].get("Y columns") or ()
-                if any(self.xy_side.get(column) == "Right" for column in columns):
+                ids = [entry["id"] for entry in self.xy_entries]
+                if any(self.xy_side.get(sid) == "Right" for sid in ids):
                     problem = P_RIGHT
             if problem:
                 raise ValueError(problem)
@@ -645,11 +753,357 @@ class GraphFormatDialog(QDialog):
                         or (fields_broken and key in {"min", "max", "step", "start"}))
             field.setEnabled(not disabled)
 
+    def _initial_xy_entries(self):
+        options = self.xy["options"]
+        sources = self.xy.get("sources")
+        owner = self.xy.get("owner") or ""
+        sheets = (sources or {}).get("sheets", {})
+        owner_rec = sheets.get(owner)
+        owner_uid = owner_rec["uid"] if owner_rec else None
+        col_ids = owner_rec["col_ids"] if owner_rec else None
+        entries = series_entries_from_options(options, owner_title=owner, owner_uid=owner_uid, col_ids=col_ids)
+        return [dict(entry) for entry in entries]
+
+    def _available_xy_sheets(self):
+        sources = (self.xy or {}).get("sources") or {}
+        if "sheets" in sources and sources["sheets"]:
+            return sources["sheets"]
+        frame = self.xy["frame"]
+        name = self.xy.get("owner") or ""
+        return {name: {"uid": None, "frame": frame, "col_ids": {}, "var_types": {}, "titles": {}}}
+
+    def _xy_resolve_now(self):
+        temp = {
+            **self.xy["options"],
+            SERIES_SOURCES: [dict(entry) for entry in self.xy_entries],
+        }
+        return resolve_xy_entries(self.xy["frame"], temp, sources=self.xy.get("sources"))
+
+    def _build_xy_sources_group(self):
+        box = self.xy_sources_group = QGroupBox(tr("graph.series.sources_group"))
+        box.setObjectName("xySeriesSources")
+        layout = QVBoxLayout(box)
+
+        self.xy_warnings_banner = QLabel()
+        self.xy_warnings_banner.setObjectName("infoBanner")
+        self.xy_warnings_banner.setWordWrap(True)
+        self.xy_warnings_banner.setVisible(False)
+        layout.addWidget(self.xy_warnings_banner)
+
+        table = self.xy_sources_table = QTableWidget(0, 6)
+        table.setObjectName("xySourcesTable")
+        table.setHorizontalHeaderLabels([
+            tr("graph.series.col_order"),
+            tr("graph.series.col_name"),
+            tr("graph.series.col_sheet"),
+            tr("graph.series.col_x"),
+            tr("graph.series.col_y"),
+            tr("graph.series.col_visible"),
+        ])
+        table.verticalHeader().setVisible(False)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setMinimumHeight(135)
+        table.setMaximumHeight(195)
+        header = table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        table.currentCellChanged.connect(self._on_xy_row_selected)
+        table.cellChanged.connect(self._on_xy_cell_changed)
+        layout.addWidget(table)
+
+        bar = QHBoxLayout()
+        self.xy_add_button = QPushButton(tr("graph.series.add"))
+        self.xy_replace_button = QPushButton(tr("graph.series.replace"))
+        self.xy_remove_button = QPushButton(tr("graph.series.remove"))
+        self.xy_move_up_button = QPushButton(tr("graph.series.move_up"))
+        self.xy_move_down_button = QPushButton(tr("graph.series.move_down"))
+        for btn, slot in (
+            (self.xy_add_button, self._on_xy_add),
+            (self.xy_replace_button, self._on_xy_replace),
+            (self.xy_remove_button, self._on_xy_remove),
+            (self.xy_move_up_button, self._on_xy_move_up),
+            (self.xy_move_down_button, self._on_xy_move_down),
+        ):
+            btn.setAutoDefault(False)
+            btn.clicked.connect(slot)
+            bar.addWidget(btn)
+        layout.addLayout(bar)
+
+        hint = QLabel(tr("graph.series.sources_hint"))
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        return box
+
+    def _rebuild_xy_series_list(self, selected_row=None):
+        resolved = self._xy_resolve_now()
+        self.series_index = -1
+        existing_by_key = {item.key: item for item in self.series if item.kind == "xy"}
+        rebuilt = []
+        for item in resolved:
+            key = "xy:1:" + item.series_id
+            prev = existing_by_key.get(key)
+            rebuilt.append(GraphSeries(key, item.display_name, "xy", prev.artist if prev is not None else None))
+        rebuilt.extend(item for item in self.series if item.kind != "xy")
+        self.series = rebuilt
+        self.selector.blockSignals(True)
+        self.selector.clear()
+        for item in self.series:
+            self.selector.addItem(item.name if item.key.startswith(GROUPED_PREFIX) else series_name(item))
+        self.selector.setEnabled(bool(self.series))
+        if self.series:
+            idx = 0 if selected_row is None else max(0, min(selected_row, len(self.series) - 1))
+            self.selector.setCurrentIndex(idx)
+        self.selector.blockSignals(False)
+        self._sync_xy_sources_ui(resolved=resolved, selected_row=selected_row)
+        self._select_series()
+
+    def _sync_xy_sources_ui(self, *, resolved=None, selected_row=None):
+        if self.xy_sources_table is None:
+            return
+        resolved = self._xy_resolve_now() if resolved is None else resolved
+        table = self.xy_sources_table
+        if selected_row is None:
+            selected_row = table.currentRow()
+        if selected_row < 0 and resolved:
+            selected_row = 0
+        self._xy_table_sync = True
+        try:
+            table.setRowCount(len(resolved))
+            issues = []
+            for row, item in enumerate(resolved):
+                entry = self.xy_entries[row]
+                status_suffix = ""
+                if not item.ok:
+                    tag = tr("graph.series.source_missing" if item.status in {"missing_sheet", "missing_column"}
+                             else "graph.series.source_incompatible")
+                    status_suffix = f" [{tag}]"
+                    issues.append(translate_message(item.message, "xy.error."))
+                order_item = QTableWidgetItem(str(row + 1))
+                name_item = QTableWidgetItem(item.display_name + status_suffix)
+                sheet_item = QTableWidgetItem(item.sheet_title)
+                x_item = QTableWidgetItem(item.x_name)
+                y_item = QTableWidgetItem(item.y_name)
+                for cell in (order_item, name_item, sheet_item, x_item, y_item):
+                    cell.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
+                table.setItem(row, 0, order_item)
+                table.setItem(row, 1, name_item)
+                table.setItem(row, 2, sheet_item)
+                table.setItem(row, 3, x_item)
+                table.setItem(row, 4, y_item)
+
+                sid = item.series_id
+                draw = self.xy_style.get(sid, "Points")
+                style_hidden = (draw in {STEP, BARS}
+                                and self.series_values.get("xy:1:" + sid, {}).get("visible") is False)
+                shown = entry.get("visible", True) and not style_hidden
+                vis_item = QTableWidgetItem()
+                vis_item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
+                                  | Qt.ItemFlag.ItemIsUserCheckable)
+                vis_item.setCheckState(Qt.CheckState.Checked if shown else Qt.CheckState.Unchecked)
+                table.setItem(row, 5, vis_item)
+            if 0 <= selected_row < len(resolved):
+                table.selectRow(selected_row)
+            if issues:
+                self.xy_warnings_banner.setText(
+                    tr("graph.series.warnings_banner", details=" ".join(issues))
+                )
+                self.xy_warnings_banner.setVisible(True)
+            else:
+                self.xy_warnings_banner.clear()
+                self.xy_warnings_banner.setVisible(False)
+        finally:
+            self._xy_table_sync = False
+        self._update_xy_button_states()
+
+    def _update_xy_button_states(self):
+        if self.xy_sources_table is None:
+            return
+        row = self.xy_sources_table.currentRow()
+        count = len(self.xy_entries)
+        valid = 0 <= row < count
+        self.xy_replace_button.setEnabled(valid)
+        self.xy_remove_button.setEnabled(valid and count > 1)
+        self.xy_move_up_button.setEnabled(valid and row > 0)
+        self.xy_move_down_button.setEnabled(valid and row < count - 1)
+
+    def _on_xy_row_selected(self, row, *_):
+        if self._xy_table_sync:
+            return
+        self._update_xy_button_states()
+        if 0 <= row < self.selector.count() and self.selector.currentIndex() != row:
+            self.selector.setCurrentIndex(row)
+
+    def _on_xy_cell_changed(self, row, column):
+        if self._xy_table_sync or column != 5 or not 0 <= row < len(self.xy_entries):
+            return
+        item = self.xy_sources_table.item(row, column)
+        if item is None:
+            return
+        self.set_xy_series_visible(row, item.checkState() == Qt.CheckState.Checked)
+
+    def add_xy_series_entry(self, sheet_title, x_name, y_name, *, sheet_id=None, x_id=None, y_id=None):
+        """Append a series from any sheet cleanly, update UI controls, and refresh preview."""
+        self._store_series()
+        sheets = self._available_xy_sheets()
+        record = sheets.get(sheet_title)
+        if record is None:
+            raise ValueError(tr("graph.series.bad_source"))
+        col_ids = record.get("col_ids", {})
+        sid = new_series_id([entry["id"] for entry in self.xy_entries])
+        entry = {
+            "id": sid,
+            "sheet_id": sheet_id if sheet_id is not None else record.get("uid"),
+            "sheet_name": sheet_title,
+            "x_id": x_id if x_id is not None else col_ids.get(x_name),
+            "x_name": x_name,
+            "y_id": y_id if y_id is not None else col_ids.get(y_name),
+            "y_name": y_name,
+        }
+        self.xy_entries.append(entry)
+        self.xy_style.setdefault(sid, "Points")
+        self.xy_side.setdefault(sid, "Left")
+        all_ids = [item["id"] for item in self.xy_entries]
+        self.xy_color = assign_colors(all_ids, self.xy_color)
+        new_row = len(self.xy_entries) - 1
+        self._rebuild_xy_series_list(selected_row=new_row)
+        self._break_states()
+        self._linked_states()
+        self._update_xy_preview()
+        return sid
+
+    def replace_xy_series_entry(self, row, sheet_title, x_name, y_name, *, sheet_id=None, x_id=None, y_id=None):
+        """Replace a series's sheet/X/Y source in place while preserving its identity, style, and position."""
+        if not 0 <= row < len(self.xy_entries):
+            raise IndexError("Series row out of range.")
+        self._store_series()
+        sheets = self._available_xy_sheets()
+        record = sheets.get(sheet_title)
+        if record is None:
+            raise ValueError(tr("graph.series.bad_source"))
+        col_ids = record.get("col_ids", {})
+        current = dict(self.xy_entries[row])
+        current.update({
+            "sheet_id": sheet_id if sheet_id is not None else record.get("uid"),
+            "sheet_name": sheet_title,
+            "x_id": x_id if x_id is not None else col_ids.get(x_name),
+            "x_name": x_name,
+            "y_id": y_id if y_id is not None else col_ids.get(y_name),
+            "y_name": y_name,
+        })
+        self.xy_entries[row] = current
+        self._rebuild_xy_series_list(selected_row=row)
+        self._break_states()
+        self._linked_states()
+        self._update_xy_preview()
+
+    def remove_xy_series_entry(self, row):
+        if len(self.xy_entries) <= 1:
+            raise ValueError(tr("graph.series.need_one"))
+        self._store_series()
+        removed = self.xy_entries.pop(row)
+        sid = removed["id"]
+        self.xy_style.pop(sid, None)
+        self.xy_side.pop(sid, None)
+        self.xy_color.pop(sid, None)
+        self.series_values.pop("xy:1:" + sid, None)
+        next_row = min(row, len(self.xy_entries) - 1)
+        self._rebuild_xy_series_list(selected_row=next_row)
+        self._break_states()
+        self._linked_states()
+        self._update_xy_preview()
+
+    def move_xy_series_entry(self, row, step):
+        target = row + step
+        if not (0 <= row < len(self.xy_entries) and 0 <= target < len(self.xy_entries)):
+            return
+        self._store_series()
+        self.xy_entries[row], self.xy_entries[target] = self.xy_entries[target], self.xy_entries[row]
+        self._rebuild_xy_series_list(selected_row=target)
+        self._update_xy_preview()
+
+    def set_xy_series_visible(self, row, visible):
+        if not 0 <= row < len(self.xy_entries):
+            return
+        self._store_series()
+        entry = self.xy_entries[row]
+        sid = entry["id"]
+        if visible:
+            entry.pop("visible", None)
+        else:
+            entry["visible"] = False
+        draw = self.xy_style.get(sid, "Points")
+        key = "xy:1:" + sid
+        if draw in {STEP, BARS}:
+            if visible:
+                if key in self.series_values:
+                    self.series_values[key].pop("visible", None)
+                    if not self.series_values[key]:
+                        self.series_values.pop(key)
+            else:
+                self.series_values.setdefault(key, {})["visible"] = False
+        if self.series_index == row and "visible" in self.series_fields:
+            box = self.series_fields["visible"]
+            box.blockSignals(True)
+            box.setChecked(visible)
+            box.blockSignals(False)
+        self._sync_xy_sources_ui(selected_row=row)
+        self._update_xy_preview()
+
+    def _on_xy_add(self):
+        sheets = self._available_xy_sheets()
+        initial = None
+        if 0 <= self.xy_sources_table.currentRow() < len(self.xy_entries):
+            initial = self.xy_entries[self.xy_sources_table.currentRow()]
+        dialog = _SeriesSourceDialog(self, sheets, title=tr("graph.series.add_title"), initial=initial)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.result is not None:
+                res = dialog.result
+                self.add_xy_series_entry(res["sheet_name"], res["x_name"], res["y_name"],
+                                         sheet_id=res["sheet_id"], x_id=res["x_id"], y_id=res["y_id"])
+        finally:
+            dialog.deleteLater()
+
+    def _on_xy_replace(self):
+        row = self.xy_sources_table.currentRow()
+        if not 0 <= row < len(self.xy_entries):
+            return
+        sheets = self._available_xy_sheets()
+        dialog = _SeriesSourceDialog(self, sheets, title=tr("graph.series.replace_title"),
+                                     initial=self.xy_entries[row])
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.result is not None:
+                res = dialog.result
+                self.replace_xy_series_entry(row, res["sheet_name"], res["x_name"], res["y_name"],
+                                             sheet_id=res["sheet_id"], x_id=res["x_id"], y_id=res["y_id"])
+        finally:
+            dialog.deleteLater()
+
+    def _on_xy_remove(self):
+        row = self.xy_sources_table.currentRow()
+        if 0 <= row < len(self.xy_entries):
+            try:
+                self.remove_xy_series_entry(row)
+            except ValueError as error:
+                self.show_error(error)
+
+    def _on_xy_move_up(self):
+        self.move_xy_series_entry(self.xy_sources_table.currentRow(), -1)
+
+    def _on_xy_move_down(self):
+        self.move_xy_series_entry(self.xy_sources_table.currentRow(), 1)
+
     def _series(self):
         title = tr("graph.format.series")
         self.series_scroll = None
         can_style_bars = any(BAR_APPEARANCE in series.fields for series in self.series)
-        if self.grouped is not None or can_style_bars:
+        if self.grouped is not None or self.xy is not None or can_style_bars:
             page = QWidget()
             self.tabs.addTab(page, title)
             columns = QHBoxLayout(page)
@@ -657,7 +1111,13 @@ class GraphFormatDialog(QDialog):
             self.series_scroll.setFrameShape(QFrame.Shape.NoFrame)
             self.series_scroll.setWidgetResizable(True)
             left_host = QWidget()
-            form = QFormLayout(left_host)
+            left_box = QVBoxLayout(left_host)
+            left_box.setContentsMargins(0, 0, 0, 0)
+            if self.xy is not None:
+                left_box.addWidget(self._build_xy_sources_group())
+            form = QFormLayout()
+            left_box.addLayout(form)
+            left_box.addStretch(1)
             self.series_scroll.setWidget(left_host)
             columns.addWidget(self.series_scroll, 1)
         else:
@@ -709,8 +1169,8 @@ class GraphFormatDialog(QDialog):
         if self.xy is not None:
             self.draw = Choice(DRAW_STYLES, DRAW_LABELS)
             self.side = Choice(SIDES, SIDE_LABELS)
-            self.draw.currentIndexChanged.connect(self._series_states)
-            self.side.currentIndexChanged.connect(lambda _=0: self._break_states())
+            self.draw.currentIndexChanged.connect(self._on_xy_control_changed)
+            self.side.currentIndexChanged.connect(self._on_xy_side_changed)
             form.addRow(tr("graph.series.draw_style"), self.draw)
             form.addRow(tr("graph.series.side"), self.side)
             saved_width = self.xy["options"].get(BAR_WIDTH)
@@ -719,6 +1179,7 @@ class GraphFormatDialog(QDialog):
                 text = text.replace(".", ",")
             self.bar_width = QLineEdit(text)
             self.bar_width.setPlaceholderText(tr("graph.series.bar_width_hint"))
+            self.bar_width.editingFinished.connect(self._update_xy_preview)
             form.addRow(tr("graph.series.bar_width"), self.bar_width)
         if self._grouped_present:
             self.grouped_draw = Choice(SERIES_DRAW_STYLES, GROUPED_DRAW_LABELS)
@@ -770,15 +1231,17 @@ class GraphFormatDialog(QDialog):
             self.series_bar_fields = BarAppearanceFields()
             appearance.addWidget(self.series_bar_fields)
             form.addRow(self.series_bar_group)
-        if self.grouped is not None:
+        if self.grouped is not None or self.xy is not None:
             self.preview_group = QGroupBox(tr("graph.format.preview"))
             self.series_columns = columns
             preview_layout = QVBoxLayout(self.preview_group)
             self.preview_canvas = FigureCanvasQTAgg(Figure(figsize=(4.4, 3.0), dpi=76))
-            self.preview_canvas.setObjectName("groupedPreviewCanvas")
-            self.preview_canvas.setMinimumSize(320, 240)
+            self.preview_canvas.setObjectName("xyPreviewCanvas" if self.xy is not None else "groupedPreviewCanvas")
+            self.preview_canvas.setMinimumSize(300, 220)
             preview_layout.addWidget(self.preview_canvas, 1)
             columns.addWidget(self.preview_group, 1)
+        if self.xy is not None:
+            self._rebuild_xy_series_list(selected_row=0 if self.xy_entries else None)
         self.selector.currentIndexChanged.connect(self._select_series)
         self._select_series()
         self._break_states()
@@ -918,13 +1381,30 @@ class GraphFormatDialog(QDialog):
             self._linked_states()
         self._update_grouped_preview()
 
+    def _on_xy_control_changed(self, *_):
+        if 0 <= self.series_index < len(self.series):
+            series = self.series[self.series_index]
+            if self.draw is not None and series.kind == "xy":
+                self.xy_style[_xy_series_id(series)] = self.draw.value() or "Points"
+        self._series_states()
+        self._update_xy_preview()
+
+    def _on_xy_side_changed(self, *_):
+        if 0 <= self.series_index < len(self.series):
+            series = self.series[self.series_index]
+            if self.side is not None and series.kind == "xy":
+                self.xy_side[_xy_series_id(series)] = self.side.value() or "Left"
+        self._break_states()
+        self._linked_states()
+        self._update_xy_preview()
+
     def _has_bars(self):
         styles = dict(self.xy_style)
         if self.draw is not None and 0 <= self.series_index < len(self.series):
             series = self.series[self.series_index]
             if series.kind == "xy":
-                styles[series.name] = self.draw.value()
-        return any(styles.get(name) == BARS for name in self.xy["options"].get("Y columns", ()))
+                styles[_xy_series_id(series)] = self.draw.value()
+        return any(styles.get(entry["id"]) == BARS for entry in self.xy_entries)
 
     def _store_series(self):
         if not 0 <= self.series_index < len(self.series):
@@ -958,8 +1438,9 @@ class GraphFormatDialog(QDialog):
         else:
             self.series_values.pop(series.key, None)
         if self.draw is not None and series.kind == "xy":
-            self.xy_style[series.name] = self.draw.value() or "Points"
-            self.xy_side[series.name] = self.side.value() or "Left"
+            sid = _xy_series_id(series)
+            self.xy_style[sid] = self.draw.value() or "Points"
+            self.xy_side[sid] = self.side.value() or "Left"
         if self.grouped_draw is not None and self._grouped_editable and series.key.startswith(GROUPED_PREFIX):
             chosen = self.grouped_draw.value() or AS_GRAPH
             if chosen == AS_GRAPH:
@@ -971,6 +1452,13 @@ class GraphFormatDialog(QDialog):
         self._store_series()
         self.series_index = self.selector.currentIndex()
         series = self.series[self.series_index] if 0 <= self.series_index < len(self.series) else None
+        if self.xy_sources_table is not None and 0 <= self.series_index < self.xy_sources_table.rowCount():
+            self._xy_table_sync = True
+            try:
+                self.xy_sources_table.selectRow(self.series_index)
+            finally:
+                self._xy_table_sync = False
+            self._update_xy_button_states()
         options = self.series_values.get(series.key, {}) if series else {}
         for key, field in self.series_fields.items():
             value = options.get(key, "")
@@ -998,8 +1486,9 @@ class GraphFormatDialog(QDialog):
             self.draw.setEnabled(active)
             self.side.setEnabled(active)
             if active:
-                self.draw.set(self.xy_style.get(series.name, "Points"))
-                self.side.set(self.xy_side.get(series.name, "Left"))
+                sid = _xy_series_id(series)
+                self.draw.set(self.xy_style.get(sid, "Points"))
+                self.side.set(self.xy_side.get(sid, "Left"))
         if self.grouped_draw is not None:
             is_grouped = series is not None and series.key.startswith(GROUPED_PREFIX)
             can_edit = self._grouped_editable and is_grouped
@@ -1215,9 +1704,48 @@ class GraphFormatDialog(QDialog):
 
     def _xy_options(self, style):
         options = dict(self.xy["options"])
-        columns = list(options.get("Y columns") or [])
-        options["Series style"] = {column: self.xy_style.get(column, "Points") for column in columns}
-        options["Series side"] = {column: self.xy_side.get(column, "Left") for column in columns}
+        entries = [dict(entry) for entry in self.xy_entries]
+        owner = self.xy.get("owner") or ""
+        sheets = (self.xy.get("sources") or {}).get("sheets", {})
+        owner_rec = sheets.get(owner)
+        owner_uid = owner_rec["uid"] if owner_rec else None
+        ids = [entry["id"] for entry in entries]
+        x_names = {entry["x_name"] for entry in entries}
+        y_names = [entry["y_name"] for entry in entries]
+        single_sheet_compact = (
+            bool(entries)
+            and len(x_names) == 1
+            and len(set(y_names)) == len(y_names)
+            and all(
+                ((entry.get("sheet_id") == owner_uid)
+                 or (entry.get("sheet_id") is None and entry.get("sheet_name") in ("", owner)))
+                and entry.get("visible", True) is True
+                and entry["id"] == entry["y_name"]
+                and entry["y_name"] in self.xy["frame"].columns
+                for entry in entries
+            )
+            and entries[0]["x_name"] in self.xy["frame"].columns
+        )
+        if single_sheet_compact:
+            options.pop(SERIES_SOURCES, None)
+            options["X"] = entries[0]["x_name"]
+            options["Y columns"] = y_names
+        else:
+            options[SERIES_SOURCES] = entries
+            first_x = next((e["x_name"] for e in entries if e["x_name"] in self.xy["frame"].columns),
+                           options.get("X"))
+            if first_x:
+                options["X"] = first_x
+            primary_ys = [e["y_name"] for e in entries
+                          if ((e.get("sheet_id") == owner_uid)
+                              or (e.get("sheet_id") is None and e.get("sheet_name") in ("", owner)))
+                          and e["y_name"] in self.xy["frame"].columns]
+            if primary_ys:
+                options["Y columns"] = primary_ys
+        options["Series style"] = {sid: self.xy_style.get(sid, "Points") for sid in ids}
+        options["Series side"] = {sid: self.xy_side.get(sid, "Left") for sid in ids}
+        if self.xy_color:
+            options["Series color"] = {sid: self.xy_color[sid] for sid in ids if sid in self.xy_color}
         if self._has_bars():
             width = parse_bar_width(self.bar_width.text())
             if width is None:
@@ -1257,12 +1785,18 @@ class GraphFormatDialog(QDialog):
             options.pop("Right minimum", None)
             options.pop("Right maximum", None)
 
-    def _prepare_xy(self, style, options):
+    def _xy_result_for(self, style, options):
         options = prune_options(options)
-        options["Series color"] = assign_colors(options["Y columns"], options.get("Series color"))
-        result = xy_series(self.xy["frame"], options, left_scale=style.get("yscale", "linear"))
+        ids = ([entry["id"] for entry in options[SERIES_SOURCES]] if SERIES_SOURCES in options
+               else list(options["Y columns"]))
+        options["Series color"] = assign_colors(ids, options.get("Series color"))
+        result = xy_series(self.xy["frame"], options, left_scale=style.get("yscale", "linear"),
+                           sources=self.xy.get("sources"))
         apply_style(result.figure, style)
-        self.xy_update, self.xy_result = options, result
+        return options, result
+
+    def _prepare_xy(self, style, options):
+        self.xy_update, self.xy_result = self._xy_result_for(style, options)
 
     def _grouped_options(self):
         options = dict(self.grouped["options"])
@@ -1349,11 +1883,39 @@ class GraphFormatDialog(QDialog):
         except (ValueError, FieldError):
             pass
 
+    def _render_xy_preview(self, style, options):
+        if self.preview_canvas is None:
+            return
+        _opts, result = self._xy_result_for(style, options)
+        canvas = self.preview_canvas
+        dpi = canvas.figure._original_dpi
+        result.figure._original_dpi = dpi
+        result.figure.set_dpi(dpi * canvas.device_pixel_ratio)
+        result.figure.set_size_inches(canvas.width() / dpi, canvas.height() / dpi, forward=False)
+        result.figure.set_canvas(canvas)
+        canvas.figure = result.figure
+        canvas.draw_idle()
+
+    def _update_xy_preview(self):
+        if self.preview_canvas is None or self.xy is None or not hasattr(self, "references"):
+            return
+        try:
+            style = self.read_style()
+            self._render_xy_preview(style, self._xy_options(style))
+        except (ValueError, FieldError):
+            pass
+
     def preview(self):
         """Validate current edits and refresh the embedded preview canvas without committing."""
         try:
-            options = self._grouped_options()
-            self._render_grouped_preview(self._grouped_style(self.read_style(), options), options)
+            if self.xy is not None:
+                style = self.read_style()
+                if "ylabel" not in self.style and style.get("ylabel") == self.axes.get_ylabel():
+                    style.pop("ylabel")
+                self._render_xy_preview(style, self._xy_options(style))
+            else:
+                options = self._grouped_options()
+                self._render_grouped_preview(self._grouped_style(self.read_style(), options), options)
         except ValueError as error:
             self.show_error(error)
             return False
@@ -1372,7 +1934,7 @@ class GraphFormatDialog(QDialog):
             self._focus(1, self.right[{"Right scale": "scale", "Right minimum": "min", "Right maximum": "max"}[field]])
         elif field == "Y columns" and getattr(error, "column", None):
             for index, series in enumerate(self.series):
-                if series.kind == "xy" and series.name == error.column:
+                if series.kind == "xy" and (_xy_series_id(series) == error.column or series.name == error.column):
                     self.selector.setCurrentIndex(index)
                     break
             self._focus(2, self.draw)

@@ -91,7 +91,9 @@ from analisi.conditional_formatting import sync_rule_names, validate_rules as va
 from analisi.worksheet_column_identity import (COLUMN_IDS, after_deletion as column_ids_after_deletion,
                                                after_insertion as column_ids_after_insertion,
                                                after_rename as column_ids_after_rename,
-                                               store as store_column_ids)
+                                               current_ids, store as store_column_ids)
+from analisi.xy_series import (SERIES_SOURCES, XY_METHOD, XY_WARNINGS_ATTR, assign_colors, retain_recipe_options,
+                               style_after_parameter_change as xy_style, xy_series, xy_source_references)
 from analisi.worksheet_row_identity import (ROW_SPANS, after_deletion, after_insertion, after_move, after_permutation,
                                            current_spans, move_row_index, row_move_slices, row_tokens,
                                            validate_permutation)
@@ -104,8 +106,6 @@ from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_DIRECTION, BARS
                                      SERIES_PLACEMENT, SERIES_SIDE, SERIES_STYLE, STACKED_PLACEMENTS, series_interval_directions,
                                      grouped_right_series, grouped_series_names, grouped_series_order, grouped_style_after_parameter_change,
                                      prune_series_styles, series_placements, transpose_grouped_bar_style)
-from analisi.xy_series import (XY_METHOD, assign_colors, retain_recipe_options,
-                               style_after_parameter_change as xy_style, xy_series)
 from .graph_style_presets import TRANSFERABLE, plan_preset_batch
 from .strings import qt
 
@@ -200,14 +200,27 @@ def breaks_warning(figure, style):
     return tr("axis_breaks.status.ignored", reason=translate_message(reason, "axis_breaks.error."))
 
 
+def _xy_source_warnings(figure):
+    if figure is None or not getattr(figure, "axes", ()):
+        return ()
+    raw = getattr(figure.axes[0], XY_WARNINGS_ATTR, ())
+    return tuple(translate_message(item["message"], "xy.error.") for item in raw if item.get("message"))
+
+
 def graph_warning(figure, style):
     """The notes about saved style sections that the graph cannot draw right now (breaks, linked axes)."""
-    notes = [note for note in (breaks_warning(figure, style), linked_axes_status(figure, style),
+    notes = [note for note in (_xy_source_warnings(figure), breaks_warning(figure, style), linked_axes_status(figure, style),
                                point_styles_status(figure, (style or {}).get(POINTS)),
                                label_status_line(figure, (style or {}).get(LABELS))) if note]
+    flattened = []
+    for item in notes:
+        if isinstance(item, tuple):
+            flattened.extend(item)
+        else:
+            flattened.append(item)
     if count := unavailable_bar_styles(figure, (style or {}).get(BAR_STYLES)):
-        notes.append(tr("grouped_bar.suspended", count=count))
-    return " ".join(notes) or None
+        flattened.append(tr("grouped_bar.suspended", count=count))
+    return " ".join(flattened) or None
 
 
 def _attach_pairwise(result, frame, pairwise, method):
@@ -226,7 +239,7 @@ def _attach_pairwise(result, frame, pairwise, method):
     attach_pairwise(result.figure, rows, pairwise["settings"], message=message)
 
 
-def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result=None, join_data=None):
+def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result=None, join_data=None, xy_sources=None):
     """Calculate a run and apply its style and comparisons on the window's worker thread.
 
     ``join_data`` is the right worksheet of a join, read on the window thread by ``Project.join_data``: a frame,
@@ -241,7 +254,8 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
         elif run.method == logistic_validation.METHOD and control is not None:
             result = logistic_validation.analysis(frame, run.options, cancel=control.cancel, progress=control.report)
         elif run.method == XY_METHOD:
-            result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"))
+            result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),
+                               sources=xy_sources)
         else:
             result = analyse(run.method, frame, run.options, layout_data=layout_data,
                              cancel=control.cancel if control is not None else None, join_data=join_data)
@@ -252,6 +266,8 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
             result.style_warning = str(error)
         else:
             result.style_warning = graph_warning(result.figure, run.style)
+    elif result.figure is not None:
+        result.style_warning = graph_warning(result.figure, run.style)
     if pairwise is None or result.figure is None or not result.figure.axes:
         sync_letters_table(result)
     else:
@@ -298,6 +314,7 @@ class RefreshJob:
     layout_data: dict
     control: CalculationControl
     join_data: dict = field(default_factory=dict)  # uid -> right worksheet frame (or its FieldError) of a join
+    xy_sources: dict = field(default_factory=dict)  # uid -> multi-sheet XY snapshot dict
 
 
 @dataclass(frozen=True)
@@ -1090,12 +1107,69 @@ class Project(WorksheetJoinSources, SheetCommands):
         return [by_reference[reference] for reference in layout.panels if reference in by_reference]
 
     # -- joins ----------------------------------------------------------------------------------------
-    def readers(self, titles):
-        """The runs that read the worksheets ``titles``: their analyses, the joins that read them on the right and the
-        multinomial models that predict on them."""
+    def _xy_run_uses_any(self, run, titles):
+        if run.method != XY_METHOD or run.source is not None or not isinstance(run.options, dict):
+            return False
+        ids, names = xy_source_references(run.options)
+        target_uids = {getattr(self.tables[t], "uid", None) for t in titles if t in self.tables} - {None}
+        return bool(ids & target_uids or names & titles)
+
+    def xy_source_readers(self, titles):
+        """XY runs that read any of ``titles`` via multi-sheet ``Series sources``."""
         titles = set(titles)
-        return [run for run in self.runs if run.title in titles and run.source is None
-                or side_title(run.method, run.options) in titles]
+        return [run for run in self.runs if self._xy_run_uses_any(run, titles)]
+
+    def xy_sources_snapshot(self, run, *, include_all_sheets=False, frame_cache=None):
+        """Read referenced (or all) worksheet snapshots for ``run`` on the main thread."""
+        if run.method != XY_METHOD:
+            return None
+        has_sources = isinstance(run.options, dict) and SERIES_SOURCES in run.options
+        if not include_all_sheets and not has_sources:
+            return None
+        cache = {} if frame_cache is None else frame_cache
+        if include_all_sheets:
+            target_titles = list(self.tables)
+        else:
+            by_uid = {getattr(ds, "uid", None): title for title, ds in self.tables.items() if getattr(ds, "uid", None)}
+            ids, names = xy_source_references(run.options)
+            target_titles = []
+            if run.title in self.tables:
+                target_titles.append(run.title)
+            for sid in ids:
+                if (title := by_uid.get(sid)) and title not in target_titles:
+                    target_titles.append(title)
+            for name in names:
+                if name in self.tables and name not in target_titles:
+                    target_titles.append(name)
+        sheets = {}
+        for title in target_titles:
+            ds = self.tables.get(title)
+            if ds is None:
+                continue
+            if title not in cache:
+                cache[title] = ds.frame(mask_excluded=True)
+            sheets[title] = {
+                "uid": getattr(ds, "uid", None),
+                "frame": cache[title],
+                "col_ids": current_ids(ds.raw, ds.formulas),
+                "var_types": ds.raw.attrs.get(VARIABLE_TYPES, {}),
+                "titles": cache[title].attrs.get("worksheet_series_labels", {}),
+            }
+        return {"owner_title": run.title, "sheets": sheets}
+
+    def readers(self, titles, *, include_xy_sources=True):
+        """The runs that read the worksheets ``titles``: their analyses, the joins that read them on the right, the
+        multinomial models that predict on them, and multi-sheet XY graphs referencing them."""
+        titles = set(titles)
+        found = [run for run in self.runs if run.title in titles and run.source is None
+                 or side_title(run.method, run.options) in titles]
+        if include_xy_sources:
+            seen = {id(run) for run in found}
+            for run in self.xy_source_readers(titles):
+                if id(run) not in seen:
+                    found.append(run)
+                    seen.add(id(run))
+        return found
 
     # -- recalculation --------------------------------------------------------------------------
     def plan_refresh(self, seeds):
@@ -1107,7 +1181,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                                   blocked=self.sheet_metadata.get("frozen_runs", {}))
         cached = {run.uid: run.result for run in self.runs
                   if run.result is not None and not run.calculation_error and run.uid not in selected}
-        frames, roots, clones, pairwise, layout_data, joins = {}, {}, {}, {}, {}, {}
+        frames, roots, clones, pairwise, layout_data, joins, xy_sources = {}, {}, {}, {}, {}, {}, {}
         for identifier in selected:
             run = live[identifier]
             clone = clones[identifier] = copy(run)
@@ -1120,7 +1194,10 @@ class Project(WorksheetJoinSources, SheetCommands):
                 if run.title not in frames:
                     frames[run.title] = self.tables[run.title].frame(mask_excluded=True)
                 roots[identifier] = frames[run.title]
-        return RefreshJob(graph, selected, roots, cached, clones, pairwise, layout_data, CalculationControl(), joins)
+            if run.method == XY_METHOD and isinstance(run.options, dict) and SERIES_SOURCES in run.options:
+                xy_sources[identifier] = self.xy_sources_snapshot(run, frame_cache=frames)
+        return RefreshJob(graph, selected, roots, cached, clones, pairwise, layout_data, CalculationControl(),
+                          joins, xy_sources)
 
     @staticmethod
     def run_refresh(job):
@@ -1147,6 +1224,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             options = {"control": job.control, "layout_data": job.layout_data[identifier], "pairwise": snapshot}
             if identifier in job.join_data:
                 options["join_data"] = job.join_data[identifier]
+            if identifier in job.xy_sources:
+                options["xy_sources"] = job.xy_sources[identifier]
             if outcome is not None:
                 options["result"] = outcome.value
             return compute(job.clones[identifier], frame.copy(deep=True), **options)
@@ -1878,7 +1957,12 @@ class Project(WorksheetJoinSources, SheetCommands):
                 y_axis["min"], y_axis["max"] = run.options["Y minimum"], run.options["Y maximum"]
                 axis["y"] = y_axis
                 style["axis"] = axis
-            xy = {"frame": self.tables[run.title].frame(mask_excluded=True), "options": dict(run.options)}
+            xy = {
+                "frame": self.tables[run.title].frame(mask_excluded=True),
+                "options": dict(run.options),
+                "owner": run.title,
+                "sources": self.xy_sources_snapshot(run, include_all_sheets=True),
+            }
         return style, xy
 
     def grouped_format_inputs(self, run):
@@ -2003,13 +2087,26 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.dirty = True
         return BatchStyleOutcome(preset["name"], tuple(ids), changed_uids, unchanged_uids)
 
+    def _pin_xy_source_ids(self, options):
+        if not isinstance(options, dict) or SERIES_SOURCES not in options:
+            return
+        ids, names = xy_source_references(options)
+        by_uid = {getattr(ds, "uid", None): ds for ds in self.tables.values() if getattr(ds, "uid", None)}
+        targets = [by_uid[sid] for sid in ids if sid in by_uid]
+        targets.extend(self.tables[name] for name in names if name in self.tables)
+        for ds in targets:
+            if COLUMN_IDS not in ds.raw.attrs:
+                store_column_ids(ds.raw, current_ids(ds.raw))
+
     def apply_format(self, run, style, *, xy_update=None, xy_result=None,
                      grouped_update=None, grouped_result=None):
-        before_options, before_style = run.options, run.style
+        before_options, before_style = deepcopy(run.options), deepcopy(run.style)
         grouped = run.method == GROUPED_GRAPH
         grouped_changed = grouped and grouped_update is not None
+        xy_changed = run.method == XY_METHOD and xy_update is not None and xy_update != before_options
         bubble_changed = (before_style or {}).get("bubble") != (style or {}).get("bubble")
         if run.method == XY_METHOD and xy_update is not None:
+            self._pin_xy_source_ids(xy_update)
             run.options = xy_update
             run.result = xy_result
             self.tables[run.title].analyses[run.slot] = (run.method, run.options)
@@ -2040,6 +2137,14 @@ class Project(WorksheetJoinSources, SheetCommands):
                 run.options if grouped_changed else None,
                 before_style, style,
             )
+        elif run.method == XY_METHOD and xy_update is not None:
+            if xy_changed or (before_style or {}) != (style or {}):
+                self.history.record_format(
+                    run.uid, "Format graph",
+                    before_options if xy_changed else None,
+                    run.options if xy_changed else None,
+                    before_style, style,
+                )
         elif bubble_changed:
             self.history.record_style_batch(tr("bubble.style.title"), {run.uid: before_style}, {run.uid: style})
         self.dirty = True
@@ -2542,10 +2647,46 @@ class Project(WorksheetJoinSources, SheetCommands):
 
         readers = self.readers([title])
         for name in names:
-            if any(uses_name(run.options, name) for run in readers):
-                raise ValueError(tr("variables.error.reference", name=name))
+            for run in readers:
+                options = run.options
+                if run.method == XY_METHOD and isinstance(options, dict) and SERIES_SOURCES in options:
+                    options = {k: v for k, v in options.items() if k not in {SERIES_SOURCES, "X", "Y columns"}}
+                if uses_name(options, name):
+                    raise ValueError(tr("variables.error.reference", name=name))
+
+    def _sync_xy_column_rename(self, title, rename):
+        if not rename or title not in self.tables:
+            return
+        ds = self.tables[title]
+        uid = getattr(ds, "uid", None)
+        col_ids = current_ids(ds.raw, ds.formulas)
+        renamed_ids = {col_ids[new]: new for old, new in rename.items() if new in col_ids}
+        for run in self.runs:
+            if run.method != XY_METHOD or not isinstance(run.options, dict) or SERIES_SOURCES not in run.options:
+                continue
+            changed = False
+            entries = []
+            for entry in run.options[SERIES_SOURCES]:
+                sid = entry.get("sheet_id")
+                matches_sheet = (uid and sid == uid) or (sid is None and entry.get("sheet_name") == title)
+                if not matches_sheet:
+                    entries.append(entry)
+                    continue
+                updated = dict(entry)
+                for id_key, name_key in (("x_id", "x_name"), ("y_id", "y_name")):
+                    tok = updated.get(id_key)
+                    if tok in renamed_ids and updated.get(name_key) != renamed_ids[tok]:
+                        updated[name_key] = renamed_ids[tok]
+                        changed = True
+                entries.append(updated)
+            if changed:
+                run.options = {**run.options, SERIES_SOURCES: entries}
+                if run.slot >= 0:
+                    self.tables[run.title].analyses[run.slot] = run.method, run.options
 
     def rename_column(self, title, column, name):
+        renamed = []
+
         def change(dataset):
             raw = dataset.raw
             name_ = name.strip()
@@ -2558,6 +2699,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             if name_ == previous:
                 return
             rename = {previous: name_}
+            renamed.append(rename)
             formulas = {key: rename_formula_columns(expr, rename) for key, expr in dataset.formulas.items()}
             if formulas != dataset.formulas:
                 self._check_column_rename(title, rename)
@@ -2586,7 +2728,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             dataset.text_styles = dataset.text_styles.rename(previous, name_)
             if previous != name_ and dataset.conditional_formats:
                 dataset.conditional_formats = sync_rule_names(dataset.conditional_formats, frame, dataset.formulas)
-        return self.edit(title, "Rename column", change)
+        affected = self.edit(title, "Rename column", change)
+        if affected is not None and renamed:
+            self._sync_xy_column_rename(title, renamed[0])
+        return affected
 
     def change_variables(self, title, changes):
         """Apply source names and explicit variable types as a single worksheet edit."""
@@ -2650,7 +2795,10 @@ class Project(WorksheetJoinSources, SheetCommands):
                     candidate.conditional_formats, frame, candidate.formulas,
                 )
 
-        return self.edit(title, tr("variables.title"), change)
+        affected = self.edit(title, tr("variables.title"), change)
+        if affected is not None and rename:
+            self._sync_xy_column_rename(title, rename)
+        return affected
 
     def category_level_blockers(self, title, plan):
         """Return any recipes reading ``(title, plan.column)`` blocked by removed levels."""
@@ -2818,7 +2966,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         if isinstance(change, FormatChange):
             if change.uid in self.sheet_metadata.get("frozen_runs", {}):
                 return False
-            return any(run.uid == change.uid and (run.method == GROUPED_GRAPH
+            return any(run.uid == change.uid and (run.method in (GROUPED_GRAPH, XY_METHOD)
                        or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options) for run in self.runs)
         return isinstance(change, LayoutChange)
 
@@ -2859,7 +3007,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             if target_options is not None and target_options != run.options:
                 temp = Run(run.method, run.title, target_options, slot=run.slot, style=target_style,
                            uid=run.uid, source=run.source, label=run.label)
-                fresh = compute(temp, self.input_frame(temp), pairwise=self.pairwise_snapshot(temp))
+                fresh = compute(temp, self.input_frame(temp), pairwise=self.pairwise_snapshot(temp),
+                                xy_sources=self.xy_sources_snapshot(temp)
+                                if temp.method == XY_METHOD and isinstance(target_options, dict)
+                                and SERIES_SOURCES in target_options else None)
                 run.options = target_options
                 run.result = fresh
                 self.tables[run.title].analyses[run.slot] = (run.method, run.options)
