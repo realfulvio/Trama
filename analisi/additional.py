@@ -17,7 +17,7 @@ from .reporting import Result, _plot, _report
 from .repeated_workbench import METHODS as REPEATED_METHODS, global_analysis, mixed_analysis
 from . import curve_pipeline, custom_fit, global_custom_fit, spline_fit
 from .stats import complete
-from . import fdr_control, rm_sphericity
+from . import fdr_control, ols_compare, rm_sphericity
 
 MULTIPLE, OPTIONAL, OPTIONAL_MULTIPLE = "Multiple", "Optional", "Multiple (optional)"
 CORRECTIONS = {"Holm": "holm", "Bonferroni": "bonferroni", "FDR (Benjamini–Hochberg)": "fdr_bh",
@@ -110,6 +110,11 @@ EXTRA_METHODS = {
                             ols_diagnostics.LINEAR_CI: 95.0,
                             # Off, including when the key is missing, so older projects keep their sheets.
                             ols_diagnostics.REPLICATE_LACK_OF_FIT: False,
+                            # Linear only, unweighted. Off, including when the keys are missing: no comparison sheets.
+                            ols_compare.COMPARE: False, ols_compare.SECOND_INTERCEPT_ONLY: False,
+                            ols_compare.SECOND_PREDICTORS: OPTIONAL_MULTIPLE,
+                            ols_compare.SECOND_CATEGORICAL: OPTIONAL_MULTIPLE,
+                            ols_compare.SECOND_INTERACTIONS: ols_compare.INTERACTION_LIST,
                             mlr_weighting.FUTURE_PRECISION: False,
                             # Logistic only. Missing keys keep the coefficient sheets.
                             logistic_diagnostics.LOGISTIC_DIAGNOSTICS: False,
@@ -256,18 +261,28 @@ def regression_visibility(family, diagnostics, logistic_diagnostics_on=False, lo
 
 def _multiple_regression(frame, o):
     family = o["Family"]
+    comparing = False
     if family == "Linear":
         # The Family check comes first: Logistic and Poisson never read the Gaussian keys, even stale invalid ones.
         weighted = mlr_weighting.weighted(o)
+        comparing = ols_compare.present(o) and ols_compare.requested(o)
+        if comparing and not weighted:
+            # A bad second model is a field error before any fit; with weights the comparison only explains itself.
+            ols_compare.validate(o, set(frame.columns), o["Response"])
         if weighted:
             ols_diagnostics.validate(o)
             fit, weights = mlr_weighting.weighted_linear_fit(frame, o)
-            return ols_diagnostics.linear_result(o, fit, weights)
+            result = ols_diagnostics.linear_result(o, fit, weights)
+            return ols_compare.add_tables(result, frame, o) if comparing else result
     if family == "Linear" and ols_diagnostics.present(o):
         ols_diagnostics.validate(o)
         if ols_diagnostics.requested(o):
             fit = models.linear_fit(frame, o["Response"], o["Predictors"], o["Categorical predictors"])
-            return ols_diagnostics.linear_result(o, fit)
+            result = ols_diagnostics.linear_result(o, fit)
+            return ols_compare.add_tables(result, frame, o, fit) if comparing else result
+    if comparing:
+        fit = models.linear_fit(frame, o["Response"], o["Predictors"], o["Categorical predictors"])
+        return ols_compare.add_tables(Result(fit[0]), frame, o, fit)
     if family == "Logistic" and logistic_diagnostics.present(o):
         logistic_diagnostics.validate(o)
         if logistic_diagnostics.requested(o):

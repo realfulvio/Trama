@@ -3362,6 +3362,122 @@ _MLR_WEIGHT_IT = {
 _EN.update(_MLR_WEIGHT_EN)
 _IT.update(_MLR_WEIGHT_IT)
 
+# Multiple regression (Linear family): comparison with a second model on a common sample.
+_MLR_COMPARE_EN = {
+    "mlr.cmp.tab": "Compare", "mlr.cmp.field": "Compare with a second model",
+    "mlr.cmp.predictors": "Second model predictors", "mlr.cmp.categorical": "Second model categorical predictors",
+    "mlr.cmp.interactions": "Second model interactions", "mlr.cmp.intercept_only": "Second model intercept only",
+    "mlr.cmp.too_many_pairs": "Too many predictors to list every pair of interactions.",
+    "mlr.cmp.weights": "Comparing two models needs an unweighted ordinary least squares fit. With weights it is not "
+                       "calculated and the fit is unchanged.",
+    "mlr.cmp.sheet.comparison": "Model comparison", "mlr.cmp.sheet.test": "Comparison test",
+    "mlr.cmp.sheet.sample": "Comparison sample", "mlr.cmp.sheet.second": "Second model coefficients",
+    "mlr.cmp.sheet.first_common": "First model on the common sample",
+    "mlr.cmp.sheet.levels": "Comparison reference levels",
+    "mlr.cmp.role.first": "First model", "mlr.cmp.role.second": "Second model",
+    "mlr.cmp.role.unavailable": "Unavailable", "mlr.cmp.test.partial": "Partial F test",
+    "mlr.cmp.sample.rows": "Worksheet rows", "mlr.cmp.sample.n": "Common sample N",
+    "mlr.cmp.sample.excluded": "Excluded rows", "mlr.cmp.sample.main": "Rows of the main fit",
+    "mlr.cmp.column.model": "Model", "mlr.cmp.column.test": "Test", "mlr.cmp.column.quantity": "Quantity",
+    "mlr.cmp.column.terms": "Terms", "mlr.cmp.column.n": "N", "mlr.cmp.column.rank": "Rank",
+    "mlr.cmp.column.residual_df": "Residual df", "mlr.cmp.column.sse": "SSE",
+    "mlr.cmp.column.loglik": "Log likelihood", "mlr.cmp.column.aicc": "AICc", "mlr.cmp.column.bic": "BIC",
+    "mlr.cmp.column.note": "Note", "mlr.cmp.column.reduced": "Reduced model", "mlr.cmp.column.full": "Full model",
+    "mlr.cmp.column.df1": "Numerator df", "mlr.cmp.column.df2": "Denominator df", "mlr.cmp.column.f": "F",
+    "mlr.cmp.column.p": "p",
+    "mlr.cmp.note.aliased": "The design is rank deficient: some columns are combinations of earlier ones and their "
+                            "coefficients are not estimated.",
+    "mlr.cmp.note.aicc": "AICc is not defined because N − K − 1 is not positive.",
+    "mlr.cmp.note.zero": "The residual sum of squares is zero: the log-likelihood, AICc and BIC are not defined.",
+    "mlr.cmp.note.partial": "Partial F test of the terms that the full model adds to the reduced one.",
+    "mlr.cmp.note.not_nested": "The designs are not nested, because neither column space contains the other. F and p "
+                               "are not available; compare the information criteria.",
+    "mlr.cmp.note.identical": "The two designs span the same column space, so the fits are identical and there is "
+                              "nothing to test.",
+    "mlr.cmp.note.no_df": "The full model has no residual degrees of freedom, so F and p are not available.",
+    "mlr.cmp.note.zero_full": "The residual sum of squares of the full model is zero, so F and p are not available.",
+    "mlr.cmp.note.weights": "Comparing two models needs an unweighted ordinary least squares fit. With weights it is "
+                            "not calculated and the fit above is unchanged.",
+    "mlr.error.cmp_list": "{name} must be a list of columns.",
+    "mlr.error.cmp_twice": "{name} lists a column twice.",
+    "mlr.error.cmp_pairs": "Interactions must be a list of column pairs.",
+    "mlr.error.cmp_pair": "Each interaction must name two columns.",
+    "mlr.error.cmp_same": 'An interaction needs two different columns, not "{column}" twice.',
+    "mlr.error.cmp_unknown_pair": 'The interaction uses "{column}", which is not a predictor of the second model.',
+    "mlr.error.cmp_only": "Intercept only excludes predictors and interactions: clear them or turn it off.",
+    "mlr.error.cmp_none": "Choose at least one predictor for the second model, or select intercept only.",
+    "mlr.error.cmp_response": "The response cannot be a predictor of the second model.",
+    "mlr.error.cmp_categories": "Identify the categorical predictors from the second model predictors.",
+    "mlr.error.cmp_missing": 'Choose existing columns for the second model ("{column}" is not in the worksheet).',
+    "mlr.error.cmp_levels": 'Categorical predictor "{column}" needs 2 to 100 levels on the rows shared by both '
+                            "models; it has {count}.",
+    "mlr.error.cmp_duplicate": 'Duplicate model term "{column}". Rename the source column.',
+    "mlr.error.cmp_size": "Model has too many parameters for these data.",
+    "mlr.error.cmp_no_rows": "No row is complete for the response and the columns of both models.",
+    "mlr.error.cmp_response_missing": "Choose an existing column for the response.",
+    "mlr.error.cmp_range": "The design contains values outside the numeric range.",
+}
+_MLR_COMPARE_IT = {
+    "mlr.cmp.tab": "Confronta", "mlr.cmp.field": "Confronta con un secondo modello",
+    "mlr.cmp.predictors": "Predittori del secondo modello",
+    "mlr.cmp.categorical": "Predittori categorici del secondo modello",
+    "mlr.cmp.interactions": "Interazioni del secondo modello",
+    "mlr.cmp.intercept_only": "Secondo modello con la sola intercetta",
+    "mlr.cmp.too_many_pairs": "Troppi predittori per elencare tutte le coppie di interazioni.",
+    "mlr.cmp.weights": "Il confronto fra due modelli richiede un fit ai minimi quadrati ordinari senza pesi. Con i "
+                       "pesi non viene calcolato e il fit resta invariato.",
+    "mlr.cmp.sheet.comparison": "Confronto dei modelli", "mlr.cmp.sheet.test": "Test del confronto",
+    "mlr.cmp.sheet.sample": "Campione del confronto", "mlr.cmp.sheet.second": "Coefficienti del secondo modello",
+    "mlr.cmp.sheet.first_common": "Primo modello sul campione comune",
+    "mlr.cmp.sheet.levels": "Livelli di riferimento del confronto",
+    "mlr.cmp.role.first": "Primo modello", "mlr.cmp.role.second": "Secondo modello",
+    "mlr.cmp.role.unavailable": "Non disponibile", "mlr.cmp.test.partial": "Test F parziale",
+    "mlr.cmp.sample.rows": "Righe del foglio", "mlr.cmp.sample.n": "N del campione comune",
+    "mlr.cmp.sample.excluded": "Righe escluse", "mlr.cmp.sample.main": "Righe del fit principale",
+    "mlr.cmp.column.model": "Modello", "mlr.cmp.column.test": "Test", "mlr.cmp.column.quantity": "Grandezza",
+    "mlr.cmp.column.terms": "Termini", "mlr.cmp.column.n": "N", "mlr.cmp.column.rank": "Rango",
+    "mlr.cmp.column.residual_df": "gdl residui", "mlr.cmp.column.sse": "SSE",
+    "mlr.cmp.column.loglik": "Log-verosimiglianza", "mlr.cmp.column.aicc": "AICc", "mlr.cmp.column.bic": "BIC",
+    "mlr.cmp.column.note": "Nota", "mlr.cmp.column.reduced": "Modello ridotto",
+    "mlr.cmp.column.full": "Modello completo", "mlr.cmp.column.df1": "gdl numeratore",
+    "mlr.cmp.column.df2": "gdl denominatore", "mlr.cmp.column.f": "F", "mlr.cmp.column.p": "p",
+    "mlr.cmp.note.aliased": "Il disegno è a rango deficiente: alcune colonne sono combinazioni di quelle precedenti e "
+                            "i loro coefficienti non sono stimati.",
+    "mlr.cmp.note.aicc": "L'AICc non è definito perché N − K − 1 non è positivo.",
+    "mlr.cmp.note.zero": "La somma dei quadrati dei residui è zero: log-verosimiglianza, AICc e BIC non sono definiti.",
+    "mlr.cmp.note.partial": "Test F parziale dei termini che il modello completo aggiunge a quello ridotto.",
+    "mlr.cmp.note.not_nested": "I disegni non sono annidati, perché nessuno dei due spazi delle colonne contiene "
+                               "l'altro. F e p non sono disponibili; confronta gli indici di informazione.",
+    "mlr.cmp.note.identical": "I due disegni generano lo stesso spazio delle colonne: i fit sono identici e non c'è "
+                              "nulla da verificare.",
+    "mlr.cmp.note.no_df": "Il modello completo non ha gradi di libertà residui: F e p non sono disponibili.",
+    "mlr.cmp.note.zero_full": "La somma dei quadrati dei residui del modello completo è zero: F e p non sono "
+                              "disponibili.",
+    "mlr.cmp.note.weights": "Il confronto fra due modelli richiede un fit ai minimi quadrati ordinari senza pesi. Con "
+                            "i pesi non viene calcolato e il fit qui sopra resta invariato.",
+    "mlr.error.cmp_list": "{name} deve essere un elenco di colonne.",
+    "mlr.error.cmp_twice": "{name} elenca due volte la stessa colonna.",
+    "mlr.error.cmp_pairs": "Le interazioni devono essere un elenco di coppie di colonne.",
+    "mlr.error.cmp_pair": "Ogni interazione deve indicare due colonne.",
+    "mlr.error.cmp_same": 'Un\'interazione richiede due colonne diverse, non "{column}" due volte.',
+    "mlr.error.cmp_unknown_pair": 'L\'interazione usa "{column}", che non è un predittore del secondo modello.',
+    "mlr.error.cmp_only": "Con la sola intercetta non si usano predittori né interazioni: svuotali oppure disattiva "
+                          "l'opzione.",
+    "mlr.error.cmp_none": "Scegli almeno un predittore per il secondo modello, oppure seleziona la sola intercetta.",
+    "mlr.error.cmp_response": "La risposta non può essere un predittore del secondo modello.",
+    "mlr.error.cmp_categories": "Indica i predittori categorici fra i predittori del secondo modello.",
+    "mlr.error.cmp_missing": 'Scegli colonne esistenti per il secondo modello ("{column}" non è nel foglio).',
+    "mlr.error.cmp_levels": 'Il predittore categorico "{column}" richiede da 2 a 100 livelli sulle righe comuni ai '
+                            "due modelli; ne ha {count}.",
+    "mlr.error.cmp_duplicate": 'Termine duplicato "{column}" nel modello. Rinomina la colonna sorgente.',
+    "mlr.error.cmp_size": "Il modello ha troppi parametri per questi dati.",
+    "mlr.error.cmp_no_rows": "Nessuna riga è completa per la risposta e per le colonne di entrambi i modelli.",
+    "mlr.error.cmp_response_missing": "Scegli una colonna esistente per la risposta.",
+    "mlr.error.cmp_range": "Il disegno contiene valori fuori dall'intervallo numerico.",
+}
+_EN.update(_MLR_COMPARE_EN)
+_IT.update(_MLR_COMPARE_IT)
+
 # Negative binomial regression (NB2, 0.93): dialog captions, choices, the hint and the engine messages.
 # Error texts match the English strings of analisi/nb2_regression.py exactly; recipes and sheets stay English.
 _EN.update({
