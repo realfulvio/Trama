@@ -20,6 +20,8 @@ The filter affects the calculation. Each row with a group receives that group's 
 
 `MEAN`, `SUM`, `MIN`, `MAX`, `STDEV`, `STDERR`, `COUNT` and `COUNTA` support these clauses. `STDEV` and `STDERR` use the sample standard deviation and return blank with fewer than two observations. `COUNT` counts numeric values and `COUNTA` counts nonblank values, including text. A formula such as `=STDERR(Response)` uses the full column and repeats the result on each row. Omit `OVER` to use a single group covering the worksheet. Put a statistic and its clauses in parentheses before combining it with a larger formula.
 
+`STDEV` and `STDERR` scale their samples before calculating squared deviations. This preserves differences between measurements on a large baseline and keeps results available when squaring values in the original units would overflow or underflow. The output uses the units of the input column.
+
 Use `MEANIF(values, condition)`, `SUMIF`, `MINIF`, `MAXIF`, `STDEVIF`, `STDERRIF`, `COUNTIF` or `COUNTAIF` to write the condition inside the function. These forms also accept `OVER`. If you add a `WHERE` clause, a row must satisfy both conditions to contribute.
 
 ## Calculated columns that use other formulas

@@ -6,9 +6,10 @@ import numpy as np
 import pandas as pd
 from pandas.api.indexers import BaseIndexer
 
-from .formula_row_statistics import ROW_STATISTICS, row_statistic
+from .formula_row_statistics import ROW_STATISTICS, moving_deviation, row_statistic, sample_deviation
 
 _SUMMARY_STATISTICS = {"MEAN", "SUM", "MIN", "MAX", "STDEV", "STDERR", "COUNT", "COUNTA"}
+_DEVIATIONS = {"STDEV", "STDERR"}
 WINDOW_CALLS = _SUMMARY_STATISTICS | ROW_STATISTICS
 CONDITIONAL_CALLS = {f"{name}IF": name for name in _SUMMARY_STATISTICS}
 # These statistics use the same evaluator with or without explicit window clauses.
@@ -257,9 +258,12 @@ def _moving_statistic(numeric, labels, selected, ordering, bounds, name, operati
             values = numeric[rows]
             result[rows] = row_statistic(name, values, values, window)
             continue
+        if name in _DEVIATIONS:
+            result[rows] = moving_deviation(numeric[rows], window, standard_error=name == "STDERR")
+            continue
         minimum = 0 if operation in {"sum", "count"} else 1
         rolling = pd.Series(numeric[rows]).rolling(window, min_periods=minimum)
-        result[rows] = (rolling.std() / np.sqrt(rolling.count()) if name == "STDERR" else getattr(rolling, operation)())
+        result[rows] = getattr(rolling, operation)()
     return result
 
 
@@ -292,7 +296,7 @@ def worksheet_statistic(name, values, partition, condition, size, *, sort_keys=(
         labels = pd.Series([None if _missing(value) else (type(value), value)
                             for value in _aligned(partition, size)], dtype=object)
     ordering = [(_aligned(key, size), ascending) for key, ascending in sort_keys]
-    operation = {"STDEV": "std", "STDERR": "std", "COUNTA": "count"}.get(name, name.lower())
+    operation = "count" if name == "COUNTA" else name.lower()
     if bounds is not None:
         return _moving_statistic(numeric, labels, selected, ordering, bounds, name, operation)
     if name in ROW_STATISTICS:
@@ -301,6 +305,9 @@ def worksheet_statistic(name, values, partition, condition, size, *, sort_keys=(
             result[rows] = row_statistic(name, numeric[rows], numeric[rows[selected[rows]]])
         return result
     groups = pd.Series(np.where(selected, numeric, np.nan)).groupby(labels, sort=False, dropna=True)
-    if name == "STDERR":
-        return (groups.transform("std") / np.sqrt(groups.transform("count"))).to_numpy()
+    if name in _DEVIATIONS:
+        result = np.full(size, np.nan)
+        for rows in groups.indices.values():
+            result[rows] = sample_deviation(numeric[rows[selected[rows]]], standard_error=name == "STDERR")
+        return result
     return groups.transform(operation).to_numpy()

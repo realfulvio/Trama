@@ -1,5 +1,6 @@
 """Regression cases for worksheet statistics scoped to groups and filters."""
 import json
+from decimal import Decimal, localcontext
 from math import erf, erfc
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,6 +18,55 @@ class WindowFormulaTests(unittest.TestCase):
         self.frame = pd.DataFrame({"X": [10, 30, 40, 50, np.nan, 100],
                                    "Category": [1, 1, "1", "1", "1", None],
                                    "Keep": [1, 0, 1, 0, 1, 1]})
+
+    def test_sample_deviation_and_error_keep_small_differences_and_extreme_scales(self):
+        pairs = ((1e16, 1e16 + 2), (1e200, 1e200 + 1e190), (1e-200, 2e-200), (-1.6e308, 1.6e308))
+        for left, right in pairs:
+            with localcontext() as context:
+                context.prec = 80
+                difference = abs(Decimal.from_float(right) - Decimal.from_float(left))
+                deviation = float(difference / Decimal(2).sqrt())
+                error = float(difference / 2)
+            frame = pd.DataFrame({"Reading": [left, right, 0, 43],
+                                  "Subject": ["a", "a", "b", "a"], "Visit": [1, 2, 1, 3]})
+            for statistic, expected in (("STDEV", deviation), ("STDERR", error)):
+                if not np.isfinite(expected):
+                    expected = np.nan
+                for call, trailing, wanted in (
+                    (f"{statistic}(Reading)", "OVER Subject WHERE Visit <= 2", [expected, expected, np.nan, expected]),
+                    (f"{statistic}IF(Reading, Visit <= 2)", "OVER Subject", [expected, expected, np.nan, expected]),
+                    (f"{statistic}(Reading)", "OVER Subject WHERE Visit <= 2 ORDER BY Visit ROWS 1 PRECEDING",
+                     [np.nan, expected, np.nan, np.nan]),
+                ):
+                    expression = f"{call} {trailing}"
+                    with self.subTest(values=(left, right), expression=expression):
+                        np.testing.assert_allclose(formula(frame, expression), wanted, rtol=3e-15, atol=0)
+
+    def test_moving_deviation_recovers_local_scale_after_an_outlier_leaves_the_window(self):
+        frame = pd.DataFrame({"Reading": [1e200, 1e-200, 2e-200, 3e-200, 3e-200]})
+        for statistic, divisor in (("STDEV", np.sqrt(2)), ("STDERR", 2)):
+            with self.subTest(statistic=statistic):
+                result = formula(frame, f"{statistic}(Reading) ROWS 1 PRECEDING")
+                np.testing.assert_allclose(result, [np.nan, 1e200 / divisor, 1e-200 / divisor,
+                                                    1e-200 / divisor, 0], rtol=3e-15, atol=0)
+
+    def test_running_error_of_long_suffixes_reuses_moments_at_their_local_scale(self):
+        # After the first row, the sample is consecutive integers scaled by 10^-200.
+        # Their squared deviations in original units would all underflow.
+        size = 80
+        frame = pd.DataFrame({"Reading": np.r_[1e200, np.arange(size) * 1e-200]})
+        result = formula(frame, "STDERR(Reading) ROWS UNBOUNDED FOLLOWING")
+        expected = np.r_[1e200 / (size + 1), np.sqrt((np.arange(size, 1, -1) + 1) / 12) * 1e-200, np.nan]
+        np.testing.assert_allclose(result, expected, rtol=1e-14, atol=0)
+
+    def test_moving_deviation_does_not_keep_variance_from_departed_rows(self):
+        # Use exactly representable increments and a different spread around the outlier.
+        base = float(2**52)
+        offsets = [1, 6, 2, 4, 3, 7, 1, 3, 6]
+        frame = pd.DataFrame({"Reading": [base, base * 4, *(base + x for x in offsets)]})
+        result = formula(frame, "STDEV(Reading) ROWS 4 PRECEDING")
+        expected = [np.std(offsets[i - 4:i + 1], ddof=1) for i in range(4, len(offsets))]
+        np.testing.assert_allclose(result.iloc[6:], expected, rtol=3e-15, atol=0)
 
     def test_unqualified_sample_statistics_and_nonblank_count(self):
         frame = pd.DataFrame({"Reading": pd.Series([2, 4, "100", None], dtype=object),

@@ -1,17 +1,22 @@
 """Row-relative statistics evaluated against each worksheet window."""
 
+from math import frexp, isfinite, ldexp, sqrt
+
 import numpy as np
 import pandas as pd
 
 ROW_STATISTICS = {"CENTER", "STANDARDIZE", "ZSCORE", "RANK"}
 
 
+def _sample_exponent(finite):
+    return np.frexp(np.max(np.abs(finite)))[1]
+
+
 def _centered(values, reference, standardize):
     finite = reference[np.isfinite(reference)]
     if not finite.size:
         return np.full_like(values, np.nan)
-    scale = np.max(np.abs(finite))
-    exponent = np.frexp(scale)[1]
+    exponent = _sample_exponent(finite)
     sample = np.ldexp(finite, -exponent)
     # At similar magnitudes this subtraction preserves increments even when
     # the physical-scale average is rounded to one of two neighboring values.
@@ -32,7 +37,7 @@ def _rolling_centered(values, window, standardize):
     finite = values[np.isfinite(values)]
     if not finite.size:
         return np.full_like(values, np.nan)
-    exponent = np.frexp(np.max(np.abs(finite)))[1]
+    exponent = _sample_exponent(finite)
     scaled = np.ldexp(values, -exponent)
     sample = np.ldexp(finite, -exponent)
     # Shifting improves accuracy for a common baseline. Keep small values
@@ -68,6 +73,104 @@ def _rolling_centered(values, window, standardize):
                                          standardize)[0]
     result[~np.isfinite(values)] = np.nan
     return result
+
+
+def sample_deviation(values, *, standard_error=False):
+    """Reduce a masked worksheet sample without squaring values in their original units."""
+    finite = values[np.isfinite(values)]
+    if finite.size < 2:
+        return np.nan
+    exponent = _sample_exponent(finite)
+    scaled = np.ldexp(finite, -exponent)
+    deviation = (scaled - scaled[0]).std(ddof=1)
+    if standard_error:
+        deviation /= np.sqrt(finite.size)
+    with np.errstate(over="ignore"):
+        return np.ldexp(deviation, exponent)
+
+
+def _merge_moments(left, right):
+    """Combine counts, shifted means and centered sums of squares at a shared scale."""
+    if left is None or right is None:
+        return right if left is None else left
+    left_count, left_origin, left_offset, left_squares, left_exponent = left
+    right_count, right_origin, right_offset, right_squares, right_exponent = right
+    exponent = max(left_exponent, right_exponent)
+    left_scale, right_scale = left_exponent - exponent, right_exponent - exponent
+    origin = ldexp(left_origin, left_scale)
+    offset = ldexp(left_offset, left_scale)
+    difference = (ldexp(right_origin, right_scale) - origin) + (ldexp(right_offset, right_scale) - offset)
+    count = left_count + right_count
+    fraction = right_count / count
+    squares = (ldexp(left_squares, 2 * left_scale) + ldexp(right_squares, 2 * right_scale)
+               + difference * difference * left_count * fraction)
+    return count, origin, offset + difference * fraction, squares, exponent
+
+
+def _one_moment(value):
+    value = float(value)
+    if not isfinite(value):
+        return None
+    fraction, exponent = frexp(value)
+    # Zero has no scale and must not underflow the variance of tiny values.
+    return 1, fraction, 0., 0., exponent if value != 0 else -1073
+
+
+def _expanding_moments(values, limits):
+    moment = None
+    added = 0
+    for limit in limits:
+        while added < limit:
+            moment = _merge_moments(moment, _one_moment(values[added]))
+            added += 1
+        yield moment
+
+
+def _window_moments(values, starts, stops):
+    # A fixed lower bound lets each expanding window reuse one aggregate.
+    if starts[-1] == 0:
+        yield from _expanding_moments(values, stops)
+        return
+    # General windows keep forward and backward aggregates so removing a row
+    # never subtracts two nearly equal sums of squares.
+    front, back = [], []
+    start = stop = 0
+    for first, last in zip(starts, stops, strict=True):
+        while stop < last:
+            item = _one_moment(values[stop])
+            back.append((item, _merge_moments(back[-1][1] if back else None, item)))
+            stop += 1
+        while start < first:
+            if not front:
+                while back:
+                    item, _ = back.pop()
+                    front.append((item, _merge_moments(item, front[-1][1] if front else None)))
+            front.pop()
+            start += 1
+        yield _merge_moments(front[-1][1] if front else None, back[-1][1] if back else None)
+
+
+def moving_deviation(values, window, *, standard_error=False):
+    """Evaluate ordered sample deviations by combining locally scaled moments."""
+    result = np.full(len(values), np.nan)
+    exponents = np.zeros(len(values), dtype=np.int32)
+    if not len(values):
+        return result
+    starts, stops = window.get_window_bounds(len(values))
+    if stops[0] == len(values):
+        moments_in_order = _expanding_moments(values[::-1], len(values) - starts[::-1])
+        indices = range(len(values) - 1, -1, -1)
+    else:
+        moments_in_order = _window_moments(values, starts, stops)
+        indices = range(len(values))
+    for index, moments in zip(indices, moments_in_order, strict=True):
+        if moments is not None and moments[0] > 1:
+            count, _, _, squares, exponent = moments
+            divisor = (count - 1) * (count if standard_error else 1)
+            result[index] = sqrt(squares / divisor)
+            exponents[index] = exponent
+    with np.errstate(over="ignore"):
+        return np.ldexp(result, exponents)
 
 
 def _ranks(values, reference):
