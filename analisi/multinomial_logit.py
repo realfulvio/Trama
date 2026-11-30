@@ -198,10 +198,14 @@ class Categories:
 
 
 def _categories(raw, used, name, field_name, *, limit):
-    codes, uniques = pd.factorize(raw[used], sort=False)
+    factors = raw[used]
+    if pd.api.types.infer_dtype(factors, skipna=False) in {"mixed", "mixed-integer"}:
+        # Keep flags separate from 0 and 1 when pandas factorizes mixed Python values.
+        factors[:] = [(bool(value),) if isinstance(value, (bool, np.bool_)) else value for value in factors]
+    codes, uniques = pd.factorize(factors, sort=False)
     if len(uniques) > limit:
         _fail(field_name, "levels_many", name=name, limit=limit)
-    values = list(uniques)
+    values = [value[0] if isinstance(value, tuple) else value for value in uniques]
     labels = [label_of(value) for value in values]
     if len(set(labels)) != len(labels):
         clash = next(label for label in labels if labels.count(label) > 1)

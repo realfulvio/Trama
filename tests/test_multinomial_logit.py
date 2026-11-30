@@ -254,6 +254,21 @@ class Parametrization(unittest.TestCase):
         four = analyse(mnl.METHOD, worksheet("quattro-classi"), recipe(CLASSES4, "µ incerto"))
         self.assertIn("µ incerto", set(four.tables["Classes"]["Class"]))
 
+    def test_boolean_and_numeric_levels_are_distinct_in_both_worksheets(self):
+        records = [(label, group) for label in (True, 1, "other") for group in (False, 0, "none")] * 3
+        frame = Dataset(pd.DataFrame(records, columns=["Y", "G"], dtype=object)).frame()
+        new = Dataset(pd.DataFrame({"G": pd.Series([False, 0, "none"], dtype=object)})).frame()
+        self.assertEqual(mnl.proposed_classes(frame, "Y", ["G"]), ["True", "1", "other"])
+        self.assertEqual(set(mnl.proposed_levels(frame, "Y", ["G"], "G")), {"False", "0", "none"})
+        result = analyse(mnl.METHOD, frame, {mnl.RESPONSE: "Y", mnl.PREDICTORS: ["G"],
+                                             mnl.PREDICT_SHEET: "New", mnl.PREDICT_COLUMNS: {"G": "G"}},
+                         join_data=new)
+        classes = result.tables[mnl.CLASSES]
+        self.assertEqual(dict(zip(classes["Class"], classes["Rows"], strict=True)), {"True": 9, "1": 9, "other": 9})
+        predictions = result.tables[mnl.PREDICTIONS]
+        self.assertEqual(list(predictions["Reason"]), ["", "", ""])
+        np.testing.assert_allclose(predictions[["P(True)", "P(1)", "P(other)"]], 1 / 3)
+
 
 class IndependentFit(unittest.TestCase):
     """statsmodels MNLogit on simulated data: no code of the engine is shared with it."""
