@@ -18,9 +18,11 @@ from sys import float_info
 
 import numpy as np
 from matplotlib.collections import FillBetweenPolyCollection, LineCollection, PathCollection, PolyCollection
+from matplotlib.container import BarContainer, ErrorbarContainer
 from matplotlib.gridspec import GridSpec
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
 from matplotlib.path import Path
 from matplotlib.ticker import AutoMinorLocator, FixedLocator, Formatter, Locator, MaxNLocator, NullLocator, ScalarFormatter
 from matplotlib.transforms import Bbox, IdentityTransform
@@ -73,11 +75,14 @@ M_MINOR = "Segment {row}: enter 0 to 10 minor ticks per interval, or leave it bl
 M_TICK_BUDGET = "Segment {row}: the intervals would place more than 200 major and minor ticks."
 M_NONNEGATIVE = "Segment {row}: Kaplan–Meier time limits must be zero or positive."
 
-P_SUPPORT = "Axis breaks are available for XY series, XY error bars, global nonlinear fits and Kaplan–Meier survival curves."
+P_SUPPORT = ("Axis breaks are available for XY series, XY error bars, global nonlinear fits, Kaplan–Meier "
+             "survival curves and vertical column or grouped bar graphs.")
 P_NATIVE = "Axis breaks need a native graph, not an imported picture."
 P_PANELS = "Axis breaks need a graph with a single plot panel."
 P_RIGHT = "Axis breaks cannot be combined with a right Y axis. Move every series to the left axis first."
 P_LAYOUT = "Axis breaks need the standard graph layout."
+P_HORIZONTAL = "Axis breaks are only available for vertical bar graphs, not horizontal bars."
+P_STACKED = "Axis breaks are not available for stacked or 100% stacked bar graphs."
 P_ARTISTS = "This graph has drawing elements that axis breaks cannot repeat on every panel."
 P_KM_AXIS = "On Kaplan–Meier survival graphs, axis breaks are available for the X axis only."
 P_KM_NONNEGATIVE = "Kaplan–Meier time segments require limits greater than or equal to zero."
@@ -225,12 +230,40 @@ def is_survival_axes(axes):
     return bool(getattr(axes, SURVIVAL_ATTR, False))
 
 
+def _bar_patches(axes):
+    """Rectangles belonging to bar containers on ``axes`` (order-preserving)."""
+    patches = []
+    for container in axes.containers:
+        if isinstance(container, BarContainer):
+            patches.extend(patch for patch in container.patches if isinstance(patch, Rectangle))
+    return patches
+
+
+def _errorbar_parts(axes):
+    caps, whiskers = set(), set()
+    for container in axes.containers:
+        if isinstance(container, ErrorbarContainer):
+            _, cap_lines, whisker_cols = container.lines
+            caps.update(cap_lines)
+            whiskers.update(whisker_cols)
+    return caps, whiskers
+
+
+def _bar_layout_problem(axes):
+    if getattr(axes, "_tramastat_horizontal_bars", False):
+        return P_HORIZONTAL
+    if getattr(axes, "_tramastat_stacked_bars", False) or (
+            "y" in getattr(axes, "_tramastat_zero_baseline", ()) and bool(_bar_patches(axes))):
+        return P_STACKED
+    return None
+
+
 def axis_breaks_panel_problem(axes):
     """Reason ``axes`` cannot take axis breaks because of its panel layout, or None."""
-    if not getattr(axes, SUPPORT_ATTR, False):
-        return P_SUPPORT
     if getattr(axes, "_tramastat_non_native", False) or not getattr(axes, "axison", True):
         return P_NATIVE
+    if not getattr(axes, SUPPORT_ATTR, False):
+        return P_SUPPORT
     figure = axes.figure
     state = getattr(figure, STATE_ATTR, None)
     own = set(state["panels"]) if state else {axes}
@@ -240,6 +273,8 @@ def axis_breaks_panel_problem(axes):
     others = [other for other in figure.axes if other not in own]
     if any(not axes.get_shared_x_axes().joined(axes, other) for other in others):
         return P_PANELS
+    if layout_problem := _bar_layout_problem(axes):
+        return layout_problem
     return None
 
 
@@ -270,9 +305,11 @@ def _data_band(artist):
             and np.array_equal(artist.get_offsets(), [[0, 0]]) and artist.get_array() is None)
 
 
-def _foreign_artists(axes):
+def _foreign_artists(axes, dimension="y"):
     """Artists that the panels cannot repeat."""
-    return (list(axes.patches) + list(axes.images) + list(axes.tables)
+    repeatable_bars = set(_bar_patches(axes)) if dimension == "y" else set()
+    return ([patch for patch in axes.patches if patch not in repeatable_bars]
+            + list(axes.images) + list(axes.tables)
             + [artist for artist in axes.collections
                if not isinstance(artist, LineCollection) and not _plain_scatter(artist) and not _data_band(artist)]
             + list(axes.texts))
@@ -283,10 +320,10 @@ def axis_breaks_problem(axes, record, *, scales=None):
     if not record:
         return None
     figure = axes.figure
-    if not getattr(axes, SUPPORT_ATTR, False):
-        return P_SUPPORT
     if getattr(axes, "_tramastat_non_native", False) or not getattr(axes, "axison", True):
         return P_NATIVE
+    if not getattr(axes, SUPPORT_ATTR, False):
+        return P_SUPPORT
     state = getattr(figure, STATE_ATTR, None)
     own = set(state["panels"]) if state else {axes}
     risk = getattr(axes, KM_RISK_ATTR, None)
@@ -297,6 +334,8 @@ def axis_breaks_problem(axes, record, *, scales=None):
         if any(not axes.get_shared_x_axes().joined(axes, other) for other in others):
             return P_PANELS
         return P_RIGHT
+    if layout_problem := _bar_layout_problem(axes):
+        return layout_problem
     if not isinstance(figure.get_layout_engine(), ConstrainedLayoutEngine) or axes.get_subplotspec() is None:
         return P_LAYOUT
     dimension = record["axis"]
@@ -318,7 +357,7 @@ def axis_breaks_problem(axes, record, *, scales=None):
         low, high = getattr(axes, f"get_{dimension}lim")()
         if low > high:
             return P_INVERTED.format(axis=dimension.upper())
-        if _foreign_artists(axes):
+        if _foreign_artists(axes, dimension=dimension):
             return P_ARTISTS
     return None
 
@@ -594,13 +633,106 @@ def _is_data_line(line):
     return not gid.startswith((GID_PREFIX, *_OWN_GIDS))
 
 
-def _repeat_data(primary, panel, dimension, position):
+def _segment_bounds(segment):
+    if segment is None:
+        return None
+    return float(segment["low"]), float(segment["high"])
+
+
+def _copy_cap_line(source, xs, ys, panel, gid):
+    clone = Line2D(xs, ys)
+    _clone_artist(clone, source, panel, gid)
+    clone.set_clip_path(panel.patch)
+    clone.set_clip_on(True)
+    panel.add_artist(clone)
+    return clone
+
+
+def _copy_whisker_collection(source, panel, dimension, position, index, bounds):
+    segments = source.get_segments()
+    axis_idx = 0 if dimension == "x" else 1
+    colors = source.get_colors()
+    widths = source.get_linewidths()
+    styles = source.get_linestyles()
+    kept_segs, kept_indices = [], []
+    if bounds is None:
+        kept_segs, kept_indices = list(segments), list(range(len(segments)))
+    else:
+        lo, hi = bounds
+        for idx, seg in enumerate(segments):
+            if len(seg) != 2:
+                continue
+            p0, p1 = np.array(seg[0], dtype=float), np.array(seg[1], dtype=float)
+            s_lo, s_hi = min(p0[axis_idx], p1[axis_idx]), max(p0[axis_idx], p1[axis_idx])
+            if (s_hi > lo and s_lo < hi) or (s_lo == s_hi and lo <= s_lo <= hi):
+                p0[axis_idx] = min(max(p0[axis_idx], lo), hi)
+                p1[axis_idx] = min(max(p1[axis_idx], lo), hi)
+                kept_segs.append(np.vstack((p0, p1)))
+                kept_indices.append(idx)
+    if not kept_segs:
+        return None
+    clone = LineCollection(kept_segs)
+    _clone_artist(clone, source, panel, f"eb-whisker:{position}:{index}")
+    if len(colors) > 1:
+        clone.set_color([colors[i] for i in kept_indices])
+    if len(widths) > 1:
+        clone.set_linewidth([widths[i] for i in kept_indices])
+    if len(styles) > 1:
+        clone.set_linestyle([styles[i] for i in kept_indices])
+    clone.set_clip_path(panel.patch)
+    clone.set_clip_on(True)
+    panel.add_collection(clone, autolim=False)
+    return clone
+
+
+def _copy_bar_patch(source, panel, position, index, bounds):
+    y, h = float(source.get_y()), float(source.get_height())
+    b0, b1 = min(y, y + h), max(y, y + h)
+    if bounds is not None:
+        lo, hi = bounds
+        if not ((b1 > lo and b0 < hi) or (b0 == b1 and lo <= b0 <= hi)):
+            return None
+    clone = Rectangle(source.get_xy(), source.get_width(), source.get_height())
+    orig_gid = str(source.get_gid() or "")
+    _clone_artist(clone, source, panel, f"bar:{position}:{index}:{orig_gid}")
+    clone.set_hatch(source.get_hatch())
+    clone.set_hatchcolor(source._hatch_color)
+    clone.set_clip_path(panel.patch)
+    clone.set_clip_on(True)
+    panel.add_patch(clone)
+    return clone
+
+
+def _repeat_data(primary, panel, dimension, position, segment=None):
     """Repeat the data artists of ``primary`` on panel number ``position``; on ``primary`` only the edge symbols."""
     made = []
+    bounds = _segment_bounds(segment)
+    eb_caps, eb_whiskers = _errorbar_parts(primary)
     for index, source in enumerate(list(primary.lines)):
         if not _is_data_line(source):
             continue
         tag = f"{position}:{index}:{source.get_gid() or ''}"
+        if source in eb_caps:
+            xs = np.asarray(source.get_xdata(orig=False), dtype=float)
+            ys = np.asarray(source.get_ydata(orig=False), dtype=float)
+            vals = xs if dimension == "x" else ys
+            if bounds is not None:
+                lo, hi = bounds
+                tol = max(EDGE_TOLERANCE, EDGE_TOLERANCE * abs(hi - lo))
+                inside = np.isfinite(xs) & np.isfinite(ys) & (vals >= lo - tol) & (vals <= hi + tol)
+                xs, ys = xs[inside], ys[inside]
+            if not len(xs):
+                continue
+            if position:
+                made.append(_copy_cap_line(source, xs, ys, panel, f"eb-cap:{tag}"))
+            edge = _EdgeMarkers(xs, ys, dimension)
+            _clone_artist(edge, source, panel, f"edge:eb-cap:{tag}")
+            edge.set_linestyle("None")
+            edge.set_clip_on(False)
+            edge.set_in_layout(False)
+            panel.add_artist(edge)
+            made.append(edge)
+            continue
         has_marker = source.get_marker() not in _NO_LINE
         if position:
             made.append(_copy_line(source, panel, f"line:{tag}"))
@@ -608,12 +740,21 @@ def _repeat_data(primary, panel, dimension, position):
             made.append(_copy_edge_markers(source, panel, dimension, f"edge:{tag}"))
     if position:
         for index, source in enumerate(list(primary.collections)):
-            made.append(_copy_collection(source, panel, position, index))
+            if source in eb_whiskers:
+                if (clone := _copy_whisker_collection(source, panel, dimension, position, index, bounds)) is not None:
+                    made.append(clone)
+            else:
+                made.append(_copy_collection(source, panel, position, index))
+        if dimension == "y":
+            for index, source in enumerate(_bar_patches(primary)):
+                if (clone := _copy_bar_patch(source, panel, position, index, bounds)) is not None:
+                    source._tramastat_break_clones = (*getattr(source, "_tramastat_break_clones", ()), clone)
+                    made.append(clone)
     return made
 
 
 def _data_points(primary, *, between=False):
-    """Finite coordinates from lines and scatter points, with optional line midpoints."""
+    """Finite coordinates from lines, scatter points, bars and error-bar whiskers."""
     points = []
     for source in primary.lines:
         if not _is_data_line(source):
@@ -629,6 +770,22 @@ def _data_points(primary, *, between=False):
         offsets = np.ma.asarray(scatter.get_offsets(), dtype=float).filled(np.nan)
         x, y = offsets[np.isfinite(offsets).all(axis=1)].T
         points.append((x, y))
+    _, eb_whiskers = _errorbar_parts(primary)
+    for col in eb_whiskers:
+        segs = col.get_segments()
+        if segs:
+            pts = np.asarray(segs, dtype=float).reshape(-1, 2)
+            finite = np.isfinite(pts).all(axis=1)
+            if finite.any():
+                points.append((pts[finite, 0], pts[finite, 1]))
+    bar_patches = _bar_patches(primary)
+    if bar_patches:
+        bx = np.array([float(p.get_x() + p.get_width() / 2) for p in bar_patches for _ in (0, 1)], dtype=float)
+        by = np.array([val for p in bar_patches for val in (float(p.get_y()), float(p.get_y() + p.get_height()))],
+                      dtype=float)
+        finite = np.isfinite(bx) & np.isfinite(by)
+        if finite.any():
+            points.append((bx[finite], by[finite]))
     return points
 
 
@@ -852,7 +1009,7 @@ def _build(figure, primary, record):
     minor, formatter = saved["minor_locator"], saved["major_formatter"]
     # Everything the panels repeat is copied before the first panel is trimmed.
     for index, (panel, segment) in enumerate(zip(state["panels"], segments, strict=True)):
-        state["artists"].extend(_repeat_data(primary, panel, dimension, index))
+        state["artists"].extend(_repeat_data(primary, panel, dimension, index, segment))
         _set_segment(panel, dimension, segment, formatter, minor)
         _trim_panel(panel, dimension, index, count)
         setattr(panel, SCOPE_ATTR, (dimension, segment["low"], segment["high"], index, count))
@@ -884,6 +1041,9 @@ def clear_axis_breaks(figure):
                 artist.remove()
             except (ValueError, NotImplementedError):
                 pass
+    for source in _bar_patches(primary):
+        if hasattr(source, "_tramastat_break_clones"):
+            delattr(source, "_tramastat_break_clones")
     for panel in state["clones"]:
         figure.delaxes(panel)
         setattr(panel, SCOPE_ATTR, None)

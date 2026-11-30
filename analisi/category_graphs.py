@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import t
 
+from .axis_breaks import mark_supported
 from .data import _worksheet_roles
 from .grouped_bar_style import register_bars
 from .pairwise_graph import register_anchors
@@ -1193,6 +1194,11 @@ def category_graph(frame, options, *, grouped=False):
         ticklabels = axes.get_xticklabels()
     axes._tramastat_numeric_axes = (numeric_axis,)
     axes._tramastat_categorical_axes = (category_axis,)
+    mark_supported(axes)
+    if horizontal:
+        axes._tramastat_horizontal_bars = True
+    if stacked:
+        axes._tramastat_stacked_bars = True
     for label in ticklabels:
         label.set_parse_math(False)
     if legend:

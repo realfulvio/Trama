@@ -86,12 +86,16 @@ def bar_appearance(patch):
 
 
 def apply_appearance(patch, appearance):
-    for field, setter in (("fill", patch.set_facecolor), ("border", patch.set_edgecolor),
-                          ("width", patch.set_linewidth), ("pattern_color", patch.set_hatchcolor)):
+    targets = (patch, *getattr(patch, "_tramastat_break_clones", ()))
+    for field, method in (("fill", "set_facecolor"), ("border", "set_edgecolor"),
+                          ("width", "set_linewidth"), ("pattern_color", "set_hatchcolor")):
         if field in appearance:
-            setter(appearance[field])
+            for target in targets:
+                getattr(target, method)(appearance[field])
     if "pattern" in appearance:
-        patch.set_hatch(PATTERNS[appearance["pattern"]])
+        hatch = PATTERNS[appearance["pattern"]]
+        for target in targets:
+            target.set_hatch(hatch)
 
 
 def register_bars(figure, patches, rows, columns, categories, series):
@@ -108,6 +112,8 @@ def register_bars(figure, patches, rows, columns, categories, series):
 def restore_bar_styles(figure):
     for patch, appearance in getattr(figure, "_tramastat_individual_bar_defaults", ()):
         patch.set(**appearance)
+        for clone in getattr(patch, "_tramastat_break_clones", ()):
+            clone.set(**appearance)
     figure._tramastat_individual_bar_defaults = ()
 
 
@@ -134,16 +140,23 @@ def unavailable_bar_styles(figure, records):
 
 
 def bars_at(event):
-    """Find visible rectangles at the pointer, highest painted first, including the right axis."""
+    """Find visible rectangles at the pointer, highest painted first, including right axis and break panels."""
     if event.x is None or event.y is None:
         return ()
     point = event.x, event.y
     figure = event.canvas.figure
     axis_order = {axes: index for index, axes in enumerate(figure.axes)}
-    found = [bar for bar in grouped_bars(figure)
-             if bar.patch.get_visible() and bar.patch.axes.bbox.contains(*point)
-             and bar.patch.get_height() and bar.patch.get_width()
-             and bar.patch.contains_point(point)]
-    return tuple(sorted(reversed(found),
-                        key=lambda bar: (bar.patch.axes.get_zorder(), axis_order[bar.patch.axes], bar.patch.get_zorder()),
-                        reverse=True))
+    hits = []
+    for order, bar in enumerate(grouped_bars(figure)):
+        for target in (bar.patch, *getattr(bar.patch, "_tramastat_break_clones", ())):
+            if (target.axes is not None and target.axes in axis_order and target.get_visible()
+                    and target.axes.bbox.contains(*point) and target.get_height() and target.get_width()
+                    and target.contains_point(point)):
+                hits.append(((target.axes.get_zorder(), axis_order[target.axes], target.get_zorder(), -order), bar))
+    seen = set()
+    ordered = []
+    for _, bar in sorted(hits, key=lambda item: item[0], reverse=True):
+        if bar.key not in seen:
+            seen.add(bar.key)
+            ordered.append(bar)
+    return tuple(ordered)
