@@ -319,7 +319,7 @@ class ConditionalRuleEditor(QDialog):
         self.help_banner.setObjectName("infoBanner")
         self.help_banner.setWordWrap(True)
         self.help_banner.hide()
-        body.addWidget(self.help_banner)
+        self.layout().addWidget(self.help_banner)
 
         body.addStretch(1)
 
@@ -667,7 +667,7 @@ class ConditionalFormattingDialog(QDialog):
         self.help_banner.setObjectName("infoBanner")
         self.help_banner.setWordWrap(True)
         self.help_banner.hide()
-        body.addWidget(self.help_banner)
+        self.layout().addWidget(self.help_banner)
 
         # Footer outside scroll area
         footer = QHBoxLayout()

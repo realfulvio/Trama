@@ -575,6 +575,35 @@ class QtConditionalFormattingTests(unittest.TestCase):
         editor.deleteLater()
         dlg2.deleteLater()
 
+    def test_f1_displays_help_within_short_manager_and_editor_windows(self):
+        from trama_qt.conditional_formatting import ConditionalFormattingDialog, ConditionalRuleEditor
+
+        self._load_oracle_project()
+        self._apply_six_oracle_rules(via_dialog=False)
+        manager = ConditionalFormattingDialog(self.window.project, "Misure", parent=self.window)
+        columns, _ = manager._live_column_pairs()
+        editor = ConditionalRuleEditor(columns, parent=self.window)
+        for dialog, field, width in ((manager, manager.rules_table, 860), (editor, editor.name_edit, 560)):
+            with self.subTest(dialog=type(dialog).__name__):
+                self.addCleanup(dialog.deleteLater)
+                dialog.resize(width, 380)
+                dialog.show()
+                dialog.activateWindow()
+                try:
+                    self.app.processEvents()
+                    field.setFocus()
+                    self.app.processEvents()
+                    self.assertFalse(dialog.help_banner.isVisible())
+                    QTest.keyClick(field, Qt.Key.Key_F1)
+                    self.app.processEvents()
+                    self.assertEqual(dialog.help_banner.visibleRegion().boundingRect(), dialog.help_banner.rect())
+                    self.assertIs(self.app.focusWidget(), field)
+                    QTest.keyClick(field, Qt.Key.Key_F1)
+                    self.app.processEvents()
+                    self.assertFalse(dialog.help_banner.isVisible())
+                finally:
+                    dialog.reject()
+
     def test_reopening_rule_editor_preserves_thresholds_without_numeric_edits(self):
         from trama_qt.conditional_formatting import ConditionalRuleEditor
 
