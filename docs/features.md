@@ -27,6 +27,7 @@ L’[editor delle legende](graph-legends.md) modifica titolo, colonne, cornice e
 - Tabelle XY, Column, Grouped, Nested, Contingency, Survival, Parts of whole e Multiple variables.
 - Selezione di intervalli, repliche in sottocolonne, copia/incolla con Excel, incolla speciale e trasposizione, annulla/ripeti ed esclusione di celle.
 - [Trova e sostituisci nelle celle](cell-search.md), con ricerca nei risultati e anteprima delle modifiche in blocco.
+- [Formattazione condizionale](worksheet-conditional-formatting.md) per evidenziare le celle in base ai valori e riportare gli sfondi in stampa e PDF.
 - Formule nel foglio, costanti dai fogli Info, risultati riutilizzabili come dati, più progetti e navigazione fra fogli.
 - Importazione CSV, TSV e XLSX; salvataggio di dati, ricette e presentazione nel formato `.alab`.
 - Fogli collegati al file CSV/TSV di origine: *File → Aggiorna da file…* rilegge il file solo su richiesta, mostra righe aggiunte, modificate, rimosse e spostate (con colonna chiave e conflitti decisi riga per riga) e applica tutto in un solo passo annullabile ([source-link.md](source-link.md)). Lo stesso collegamento vale per un foglio di una cartella `.xlsx`, scelto per nome, con riga d'intestazione o lettura per posizione ([source-link-xlsx.md](source-link-xlsx.md)).

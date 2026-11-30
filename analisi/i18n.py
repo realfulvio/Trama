@@ -4167,8 +4167,8 @@ _WORKSHEET_CONDITIONAL_FORMATTING = {
     "command.conditional_formatting": ("Conditional formatting…", "Formattazione condizionale…"),
     "cond_fmt.title": ("Conditional formatting", "Formattazione condizionale"),
     "cond_fmt.subtitle": (
-        "Rules color entire columns from top to bottom without changing values, number formats, copy, export, or linked analyses.",
-        "Le regole colorano intere colonne dall’alto in basso senza modificare valori, formato numerico, copia, esportazione o analisi collegate.",
+        "The first active matching rule sets the background of each cell in the selected columns.",
+        "La prima regola attiva corrispondente imposta lo sfondo di ciascuna cella nelle colonne selezionate.",
     ),
     "cond_fmt.rules_heading": (
         "Rules (first active match applies)",
