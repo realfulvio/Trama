@@ -1,6 +1,7 @@
 """Restore positioned pages with worksheet-linked XY graphs."""
 
 from copy import deepcopy
+from itertools import pairwise
 from math import hypot, isclose
 from struct import Struct, error as StructError, unpack_from
 
@@ -8,15 +9,18 @@ from matplotlib.colors import is_color_like
 from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec
 from matplotlib.lines import Line2D
+from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, TextArea, VPacker
 from matplotlib.patches import Polygon
 
 from .graph_annotations import STYLE_FLAGS, TextUnderline, validate_annotation
+from .info import NOTE_BOLD, NOTE_ITALIC, NOTE_STYLE_MASK, NOTE_UNDERLINE, _note_styles
 from .layout_arrangement import validated_arrangement
 from .layout_panels import bounded_translation
 from .legacy_binary import _records
 from .legacy_binary_editable import _one, _require, _subgroups
 from .legacy_binary_layouts import _placement_references
 from .legacy_import import _identifier
+from .legacy_notes import normalize_note_lines
 from .legacy_restore import LEGACY_TITLE
 from .legacy_zip_xy import ZIP_SPARSE_XY, render_sparse_xy
 
@@ -297,7 +301,7 @@ def _connector(records):
 
 
 def _layout_text(header, records):
-    """Restore a horizontal note with one saved text style."""
+    """Restore a horizontal note and its saved emphasis runs."""
     _require(bytes(_one(records, 0x22)) == _TEXT_TRANSFORM)
     base = 0x1000 if any(tag == 0x902B and not path for tag, path, _ in records) else 0
     group = base + 0x2B
@@ -307,20 +311,63 @@ def _layout_text(header, records):
     paragraph, = (payload for tag, path, payload in records if tag == base + 0x2E and path == (group,))
     _require(len(text_header) == 18 and unpack_from("<H", text_header, 6)[0] == len(raw)
              and len(paragraph) == 8 and unpack_from("<2H", paragraph) == (0, 1))
-    runs, fields, start = unpack_from("<HHI", style)
-    _require(runs == 1 and start == 0 and len(style) == 8 + fields * _TEXT_PROPERTY.size)
-    properties = dict(_TEXT_PROPERTY.iter_unpack(style[8:]))
-    _require(len(properties) == fields and properties.keys() <= {1, 2, 8, 9, 10}
-             and properties.get(9) == 20000)
+    count, = unpack_from("<H", text_header, 2)
+    properties, runs = _layout_note_runs(style, count)
     encoding = properties[10]
     _require(encoding in _TEXT_ENCODINGS and (not base or encoding == 65001))
-    flags = properties.get(2, 0)
-    _require(0 <= flags <= 7)
     rgba = properties.get(8, 0xFF000000).to_bytes(4, "little")
     _require(rgba[3] == 255)
-    return {"bounds": list(unpack_from("<4h", header, 18)), "text": bytes(raw).decode(_TEXT_ENCODINGS[encoding]),
-            "font": "Arial", "size": properties[1], "color": "#" + rgba[:3].hex(),
-            **{flag: True for i, flag in enumerate(STYLE_FLAGS) if flags & (1 << i)}}
+    source = bytes(raw).decode(_TEXT_ENCODINGS[encoding])
+    _require(runs[-1][0] < len(source))
+    spans = [(start, stop, mask) for (start, mask), (stop, _) in pairwise([*runs, (len(source), 0)]) if mask]
+    text, spans = normalize_note_lines(source, spans)
+    result = {"bounds": list(unpack_from("<4h", header, 18)), "font": "Arial", "size": properties[1],
+              "color": "#" + rgba[:3].hex()}
+    set_layout_note_text(result, text, spans)
+    return result
+
+
+def _layout_note_runs(style, count):
+    stored, = unpack_from("<H", style)
+    _require(count == stored and 0 < count <= 500)
+    common, runs, offset, mask = {}, [], 2, 0
+    for index in range(count):
+        fields, start = _TEXT_PROPERTY.unpack_from(style, offset)
+        offset += _TEXT_PROPERTY.size
+        end = offset + fields * _TEXT_PROPERTY.size
+        _require(end <= len(style) and (start > runs[-1][0] if index else start == 0))
+        props = dict(_TEXT_PROPERTY.iter_unpack(style[offset:end]))
+        _require(len(props) == fields and props.keys() <= {1, 2, 8, 9, 10})
+        mask = props.pop(2, mask)
+        _require(0 <= mask <= NOTE_STYLE_MASK)
+        if index:
+            _require(all(value == common.get(key) for key, value in props.items()))
+        else:
+            common = {8: 0xFF000000, **props}
+            _require(common.get(9) == 20000)
+        runs.append((start, mask))
+        offset = end
+    _require(offset == len(style))
+    return common, runs
+
+
+def layout_note_styles(record):
+    if "note_styles" in record:
+        return _note_styles(record["note_styles"], len(record["text"]))
+    mask = sum(1 << index for index, flag in enumerate(STYLE_FLAGS) if record.get(flag))
+    return ((0, len(record["text"]), mask),) if mask else ()
+
+
+def set_layout_note_text(record, text, styles):
+    """Keep the existing uniform representation when a note has only one style."""
+    spans = _note_styles(styles, len(text))
+    record["text"] = text
+    for key in (*STYLE_FLAGS, "note_styles"):
+        record.pop(key, None)
+    if len(spans) == 1 and spans[0][:2] == (0, len(text)):
+        record.update({flag: True for index, flag in enumerate(STYLE_FLAGS) if spans[0][2] & (1 << index)})
+    elif spans:
+        record["note_styles"] = [list(span) for span in spans]
 
 
 def _empty_media(collection):
@@ -492,9 +539,12 @@ def _page_size(layout):
                  and 0 < connector["thickness"] <= 200 and is_color_like(connector["color"])
                  and arrow_ends in ([], [0], [1], [0, 1]) and all(type(end) is int for end in arrow_ends))
     for text in texts:
-        fields = {key: value for key, value in text.items() if key != "bounds"}
+        fields = {key: value for key, value in text.items() if key not in {"bounds", "note_styles"}}
         _require(fields.keys() <= {"text", "font", "size", "color", *STYLE_FLAGS})
         validate_annotation({**fields, "position": (0, 0), "units": "axes", "align": "left"})
+        if "note_styles" in text:
+            _require(not any(flag in fields for flag in STYLE_FLAGS))
+            layout_note_styles(text)
     return w, h
 
 
@@ -566,6 +616,8 @@ def _draw_connector(figure, connector, width, height, units, zorder):
 
 def _draw_layout_text(figure, record, width, height, zorder):
     left, top, _, _ = record["bounds"]
+    if record.get("note_styles"):
+        return _draw_mixed_layout_text(figure, record, left / width, 1 - top / height, zorder)
     artist = figure.text(left / width, 1 - top / height, record["text"], va="top", ha="left",
                          fontsize=record["size"], fontfamily=[record.get("font", "Arial"), "sans-serif"],
                          fontweight="bold" if record.get("bold") else "normal",
@@ -573,6 +625,44 @@ def _draw_layout_text(figure, record, width, height, zorder):
                          color=record["color"], parse_math=False, zorder=zorder)
     if record.get("underline"):
         figure.add_artist(TextUnderline(artist, record["color"]))
+    return artist
+
+
+def _draw_mixed_layout_text(figure, record, x, y, zorder):
+    text = record["text"]
+    runs = [0] * len(text)
+    for start, stop, mask in layout_note_styles(record):
+        runs[start:stop] = [mask] * (stop - start)
+    font = {"fontsize": record["size"], "family": [record.get("font", "Arial"), "sans-serif"],
+            "color": record["color"], "parse_math": False}
+    rows, underlined, position = [], [], 0
+    for line in text.split("\n"):
+        start = position
+        position += len(line) + 1
+        boxes = []
+        while start < position - 1:
+            stop = start + 1
+            mask = runs[start]
+            while stop < position - 1 and runs[stop] == mask:
+                stop += 1
+            box = TextArea(text[start:stop], textprops={
+                **font, "weight": "bold" if mask & NOTE_BOLD else "normal",
+                "style": "italic" if mask & NOTE_ITALIC else "normal",
+            })
+            boxes.append(box)
+            if mask & NOTE_UNDERLINE:
+                underlined.extend(box.get_children())
+            start = stop
+        rows.append(HPacker(children=boxes or [TextArea("", textprops=font)], pad=0, sep=0, align="baseline"))
+    packed = VPacker(children=rows, pad=0, sep=record["size"] * 0.18, align="left")
+    artist = AnchoredOffsetbox("upper left", child=packed, pad=0, borderpad=0, frameon=False,
+                               bbox_to_anchor=(x, y), bbox_transform=figure.transFigure)
+    artist.set_zorder(zorder)
+    figure.add_artist(artist)
+    for glyphs in underlined:
+        underline = TextUnderline(glyphs, record["color"])
+        underline.set_zorder(zorder)
+        figure.add_artist(underline)
     return artist
 
 

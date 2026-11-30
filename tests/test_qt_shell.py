@@ -946,7 +946,7 @@ class QtShellTests(unittest.TestCase):
 
         from PySide6.QtCore import QPoint, QTimer
         from PySide6.QtTest import QTest
-        from PySide6.QtWidgets import QDialogButtonBox, QPlainTextEdit
+        from PySide6.QtWidgets import QDialogButtonBox, QTextEdit
 
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT
         from analisi.legacy_zip_layout import ZIP_LAYOUT
@@ -979,8 +979,9 @@ class QtShellTests(unittest.TestCase):
         def edit_note():
             dialog = self.app.activeModalWidget()
             try:
-                editor = dialog.findChild(QPlainTextEdit)
-                editor.setPlainText("Revised µmol $")
+                editor = dialog.findChild(QTextEdit)
+                cursor = editor.textCursor()
+                cursor.insertText("Revised µmol $")
                 QTest.keyClick(editor, Qt.Key.Key_Tab)
                 confirm = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
                 focus_moved.append(dialog.focusWidget() is confirm)
@@ -1028,6 +1029,58 @@ class QtShellTests(unittest.TestCase):
         result = compute(restored, reopened.input_frame(restored), layout_data=reopened.layout_panel_data(restored))
         self.assertEqual([artist.get_text() for artist in result.figure.trama_layout_texts], ["Revised µmol $"] * 2)
         self.assertEqual(restored.options, run.options)
+
+    def test_imported_layout_note_edits_preserve_mixed_emphasis(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtGui import QTextCursor
+        from PySide6.QtWidgets import QPushButton
+
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _layout_text, _write
+        from trama_qt.project import Project
+
+        source = self.folder / "mixed-emphasis.pzt"
+        _write(source, layout_link=9, layout_text=_layout_text("Dose was doubled", style_changes=((9, 3),)))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        index, = (i for i, run in enumerate(window.project.runs) if run.method == SAVED_BINARY_LAYOUT)
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        selection = window.page.positioned_selection
+        selection.select((3,))
+        run = window.project.runs[index]
+        before = run.options[ZIP_LAYOUT]["texts"][0]
+
+        def edit_note():
+            dialog = self.app.activeModalWidget()
+            try:
+                cursor = dialog.editor.textCursor()
+                cursor.setPosition(9)
+                cursor.setPosition(16, QTextCursor.MoveMode.KeepAnchor)
+                dialog.editor.setTextCursor(cursor)
+                dialog.findChild(QPushButton, "layoutNoteEmphasisUnderline").click()
+                dialog.accept()
+            finally:
+                if dialog.isVisible():
+                    dialog.reject()
+
+        QTimer.singleShot(0, edit_note)
+        window.actions["edit_layout_text"].trigger()
+        after = run.options[ZIP_LAYOUT]["texts"][0]
+        self.assertEqual(after["text"], before["text"])
+        self.assertEqual(after["note_styles"], [[0, 9, 1], [9, 16, 7]])
+        self.assertEqual(after["bounds"][:2], before["bounds"][:2])
+        window.undo()
+        self.assertEqual(run.options[ZIP_LAYOUT]["texts"][0], before)
+        window.undo(redo=True)
+        saved = self.folder / "mixed-emphasis.alab"
+        window.project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        restored, = (item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT)
+        self.assertEqual(restored.options[ZIP_LAYOUT]["texts"][0], after)
 
     def test_imported_layout_duplicate_mixed_group_preserves_slots_and_overlap(self):
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT

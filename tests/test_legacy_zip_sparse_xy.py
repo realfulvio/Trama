@@ -79,13 +79,15 @@ def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, dataset
 _PANEL_BOUNDS = ((300, 400, 4000, 1800), (500, 2200, 4200, 3600))
 
 
-def _layout_text(text, *, bounds=(1100, 1850, 2500, 2110), emphasis=1, color=0xFF000000):
+def _layout_text(text, *, bounds=(1100, 1850, 2500, 2110), emphasis=1, color=0xFF000000, style_changes=()):
     raw = text.encode("cp1252")
     header = pack("<H", 2) + bytes(16) + pack("<4h2H", *bounds, 0, 0)
-    style = pack("<HHIHIHIHIHIHI", 1, 5, 0, 1, 20, 9, 20000, 2, emphasis, 8, color, 10, 1252)
+    runs = 1 + len(style_changes)
+    style = pack("<HHIHIHIHIHIHI", runs, 5, 0, 1, 20, 9, 20000, 2, emphasis, 8, color, 10, 1252)
+    style += b"".join(pack("<HIHI", 1, start, 2, mask) for start, mask in style_changes)
     children = (_record(0x2C, raw) + _record(0x2D, style)
                 + _record(0x2E, pack("<4H", 0, 1, 107, 100)))
-    text_header = pack("<4H", 9, 1, 1, len(raw)) + bytes(10)
+    text_header = pack("<4H", 9, runs, 1, len(raw)) + bytes(10)
     properties = _record(0x22, pack("<5I", 0, 0, 0, 1, 0))
     return _group(0x8020, header, properties + _group(0x802B, text_header, children))
 
@@ -761,6 +763,33 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             with rc_context({"svg.fonttype": "none"}):
                 figure.savefig(svg)
             self.assertIn("Dose $ en µmol", svg.read_text(encoding="utf-8"))
+
+    def test_layout_text_preserves_style_changes_in_vector_export(self):
+        from matplotlib import rc_context
+        from xml.etree.ElementTree import parse
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "label.pzt"
+            _write(path, layout_link=9, layout_text=_layout_text(
+                "Dose was doubled µmol", style_changes=((9, 3), (16, 0))))
+            dataset = Dataset(load_tables(path, restore_legacy=True)["Signals"])
+            options, = (options for method, options in dataset.analyses if method == SAVED_BINARY_LAYOUT)
+            note, = options[ZIP_LAYOUT]["texts"]
+            self.assertEqual(note["note_styles"], [[0, 9, 1], [9, 16, 3]])
+            figure = analyse(SAVED_BINARY_LAYOUT, dataset.frame(), options).figure
+            svg = Path(scratch) / "layout.svg"
+            with rc_context({"svg.fonttype": "none"}):
+                figure.savefig(svg)
+            labels = {node.text: node for node in parse(svg).iter("{http://www.w3.org/2000/svg}text")}
+            bold = labels["Dose was "]
+            italic = labels["doubled"]
+            plain = labels[" µmol"]
+            self.assertIn("700", bold.attrib["style"])
+            self.assertIn("italic", italic.attrib["style"])
+            self.assertNotIn("italic", plain.attrib["style"])
+            self.assertEqual(bold.attrib["y"], italic.attrib["y"])
+            self.assertLess(float(bold.attrib["x"]), float(italic.attrib["x"]))
 
     def test_layout_arrows_keep_the_saved_direction_at_each_endpoint(self):
         from matplotlib.patches import Polygon

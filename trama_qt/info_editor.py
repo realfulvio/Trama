@@ -50,6 +50,53 @@ def _spans(masks):
     return tuple(spans)
 
 
+def note_char_format(mask):
+    style = QTextCharFormat()
+    style.setFontWeight(QFont.Weight.Bold if mask & NOTE_BOLD else QFont.Weight.Normal)
+    style.setFontItalic(bool(mask & NOTE_ITALIC))
+    style.setFontUnderline(bool(mask & NOTE_UNDERLINE))
+    return style
+
+
+def write_formatted_note(editor, text, styles):
+    editor.setUndoRedoEnabled(False)
+    editor.clear()
+    cursor = QTextCursor(editor.document())
+    position = 0
+    for start, end, mask in styles:
+        cursor.insertText(text[position:start], note_char_format(0))
+        cursor.insertText(text[start:end], note_char_format(mask))
+        position = end
+    cursor.insertText(text[position:], note_char_format(0))
+    editor.setUndoRedoEnabled(True)
+
+
+def note_style_mask(style):
+    return ((NOTE_BOLD if style.fontWeight() >= QFont.Weight.Bold else 0)
+            | (NOTE_ITALIC if style.fontItalic() else 0)
+            | (NOTE_UNDERLINE if style.fontUnderline() else 0))
+
+
+def read_formatted_note(editor):
+    """Read plain text and emphasis spans indexed by Python characters."""
+    masks, parts, block = [], [], editor.document().begin()
+    while block.isValid():
+        if block.blockNumber() > 0:
+            # Qt associates the preceding paragraph separator with this block.
+            parts.append("\n")
+            masks.append(note_style_mask(block.charFormat()))
+        fragments = block.begin()
+        while not fragments.atEnd():
+            fragment = fragments.fragment()
+            text = fragment.text()
+            parts.append(text)
+            masks.extend([note_style_mask(fragment.charFormat())] * len(text))
+            fragments += 1
+        block = block.next()
+    text = "".join(parts)
+    return text, _spans(masks) if len(text) <= MAX_INFO_NOTES else ()
+
+
 class InfoDetails(QDialog):
     """Name and scope of an Info sheet; ``result`` is ``(title, table)``."""
 
@@ -216,52 +263,14 @@ class InfoEditor(QWidget):
                 self._fill_table(target)
 
     # -- notes --------------------------------------------------------------------------------------
-    @staticmethod
-    def _format(mask):
-        style = QTextCharFormat()
-        style.setFontWeight(QFont.Weight.Bold if mask & NOTE_BOLD else QFont.Weight.Normal)
-        style.setFontItalic(bool(mask & NOTE_ITALIC))
-        style.setFontUnderline(bool(mask & NOTE_UNDERLINE))
-        return style
-
     def _render_notes(self):
         self._loading = True
-        self.notes.setUndoRedoEnabled(False)
-        self.notes.clear()
-        cursor = QTextCursor(self.notes.document())
-        text, position = self.sheet.notes, 0
-        for start, end, mask in self.sheet.note_styles:
-            cursor.insertText(text[position:start], self._format(0))
-            cursor.insertText(text[start:end], self._format(mask))
-            position = end
-        cursor.insertText(text[position:], self._format(0))
-        self.notes.setUndoRedoEnabled(True)
+        write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles)
         self._loading = False
-
-    @staticmethod
-    def _style_mask(style):
-        return ((NOTE_BOLD if style.fontWeight() >= QFont.Weight.Bold else 0)
-                | (NOTE_ITALIC if style.fontItalic() else 0)
-                | (NOTE_UNDERLINE if style.fontUnderline() else 0))
 
     def read_notes(self):
         """``(text, styles)`` of the editor, styles in Python characters."""
-        masks, parts, block = [], [], self.notes.document().begin()
-        while block.isValid():
-            if block.blockNumber() > 0:
-                # Qt keeps the preceding paragraph separator's style on the following block.
-                parts.append("\n")
-                masks.append(self._style_mask(block.charFormat()))
-            fragments = block.begin()
-            while not fragments.atEnd():
-                fragment = fragments.fragment()
-                text = fragment.text()
-                parts.append(text)
-                masks.extend([self._style_mask(fragment.charFormat())] * len(text))
-                fragments += 1
-            block = block.next()
-        text = "".join(parts)
-        return text, _spans(masks) if len(text) <= MAX_INFO_NOTES else ()
+        return read_formatted_note(self.notes)
 
     def flush(self):
         """Store the notes as typed (called on a pause, before leaving the sheet and before saving)."""
@@ -304,5 +313,5 @@ class InfoEditor(QWidget):
         if text:
             cursor = self.notes.textCursor()
             cursor.movePosition(QTextCursor.MoveOperation.End)
-            cursor.insertText(text, self._format(0))
+            cursor.insertText(text, note_char_format(0))
             self.flush()

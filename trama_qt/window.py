@@ -13,10 +13,9 @@ from PySide6 import __version__ as PYSIDE_VERSION
 from PySide6.QtCore import QEvent, QRectF, QSignalBlocker, QSize, Qt, QTimer
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QShortcut, QPainter,
                            QPen, QRegion)
-from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplication, QComboBox, QDialog,
-                               QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                               QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-                               QScrollArea, QSlider, QSplitter, QTabBar, QToolBar,
+from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QFrame,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
+                               QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter, QTabBar, QToolBar,
                                QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
 from analisi import cohen_kappa as kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
@@ -4619,27 +4618,20 @@ class MainWindow(QMainWindow):
         project = self.project
         run = project.runs[self.selected[1]]
         options = run.options
-        text = options[ZIP_LAYOUT]["texts"][index]["text"]
-        dialog = QInputDialog(self)
-        dialog.setWindowTitle(qt("qt.edit_layout_text"))
-        dialog.setLabelText(tr("annotation.text"))
-        dialog.setOption(QInputDialog.InputDialogOption.UsePlainTextEditForTextInput)
-        dialog.setTextValue(text)
-        editor = dialog.findChild(QPlainTextEdit)
-        editor.setTabChangesFocus(True)
-        buttons = dialog.findChild(QDialogButtonBox)
-        dialog.setTabOrder(editor, buttons.button(QDialogButtonBox.StandardButton.Ok))
-        editor.setFocus()
-        accepted = dialog.exec() == QDialog.DialogCode.Accepted
-        value = dialog.textValue()
-        dialog.deleteLater()
-        if not accepted or self._active_positioned_selection() is not controller or run.options is not options:
-            return
+        from .layout_note_dialog import LayoutNoteDialog
+
+        dialog = LayoutNoteDialog(self, options[ZIP_LAYOUT]["texts"][index])
         try:
-            if project.edit_imported_layout_text(run, index, value):
+            if (dialog.exec() != QDialog.DialogCode.Accepted or self._active_positioned_selection() is not controller
+                    or run.options is not options):
+                return
+            value, styles = dialog.text_and_styles()
+            if project.edit_imported_layout_text(run, index, value, note_styles=styles):
                 self._refresh_imported_layout(controller.selected)
         except (ValueError, TypeError, RuntimeError, OverflowError, OSError) as error:
             self.error(ui(str(error)))
+        finally:
+            dialog.deleteLater()
 
     def _refresh_imported_layout(self, selection=()):
         view = getattr(self.page, "figure_view", None)

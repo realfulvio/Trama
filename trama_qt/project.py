@@ -77,9 +77,8 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
 from analisi.legacy_xml_binding import SCATCHARD
 from analisi.layout_arrangement import change_objects, layered
 from analisi.legacy_zip_layout import (ZIP_LAYOUT, duplicate_positioned_panels, fit_edited_layout_text, fitted_panel,
-                                       position_panels,
-                                       positioned_arrangement, positioned_object_count, positioned_objects,
-                                       set_positioned_arrangement)
+                                       position_panels, positioned_arrangement, positioned_object_count,
+                                       positioned_objects, set_layout_note_text, set_positioned_arrangement)
 from analisi.legacy_zip_xy import ZIP_SPARSE_XY
 from analisi.shape_interaction import ShapeHistory
 from analisi.select_transform import SELECT_TRANSFORM, seeded_transform_options
@@ -1592,7 +1591,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         self._set_positioned_layout(run, options, result)
         return True
 
-    def edit_imported_layout_text(self, run, text_index, value):
+    def edit_imported_layout_text(self, run, text_index, value, *, note_styles=None):
         index = next((i for i, item in enumerate(self.runs) if item is run), None)
         if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
                 or self.sheet_locked(("saved-layout", index))):
@@ -1600,14 +1599,20 @@ class Project(WorksheetJoinSources, SheetCommands):
         options = deepcopy(run.options)
         layout = options[ZIP_LAYOUT]
         texts = layout.get("texts", [])
-        if type(text_index) is not int or not 0 <= text_index < len(texts) or texts[text_index]["text"] == value:
+        if type(text_index) is not int or not 0 <= text_index < len(texts):
             return False
         arrangement = positioned_arrangement(layout)
         scene_index = positioned_object_count(layout) - len(texts) + text_index
         members, = arrangement.objects((scene_index,))
         if not set(members).isdisjoint(arrangement.locked):
             return False
-        texts[text_index]["text"] = value
+        note = texts[text_index]
+        if note_styles is not None:
+            set_layout_note_text(note, value, note_styles)
+        elif "note_styles" not in note:
+            note["text"] = value
+        if options == run.options:
+            return False
         candidate = replace(run, options=options)
         result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
         fit_edited_layout_text(layout, text_index, result.figure)
