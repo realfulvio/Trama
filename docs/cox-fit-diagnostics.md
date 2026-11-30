@@ -1,6 +1,6 @@
 # Regressione di Cox: residui di Schoenfeld scalati e diagnostica Cox–Snell
 
-In **Analyze → Survival Analysis → Cox regression** (in italiano **Analisi di sopravvivenza → Regressione di Cox**) la scheda **Diagnostics** (**Diagnostica**) ha due controlli nuovi: **Scaled Schoenfeld residuals** e **Cox-Snell diagnostics**. Producono fogli e grafici che servono a *guardare* il modello adattato. Non sono test: Trama non calcola nessun p-value dell'ipotesi dei rischi proporzionali e non legge il grafico al posto dell'analista.
+In **Analyze → Survival Analysis → Cox regression** (in italiano **Analisi di sopravvivenza → Regressione di Cox**) la scheda **Diagnostics** (**Diagnostica**) ha due controlli nuovi: **Scaled Schoenfeld residuals** e **Cox-Snell diagnostics**. Producono fogli e grafici che servono a *guardare* il modello adattato. Non sono test: non leggono il grafico al posto dell'analista. Il test formale dei rischi proporzionali è un controllo a parte, descritto in [Test dei rischi proporzionali](cox-ph-test.md).
 
 ![Scheda Diagnostics del dialogo Cox](media/cox-fit-diagnostics/dialog-en.png)
 
@@ -82,7 +82,7 @@ I grafici sono figure Matplotlib come le altre: Format Graph e Graph Inspector l
 
 - Nei Schoenfeld scalati una nube di punti senza andamento intorno a zero è coerente con un effetto costante nel tempo; un andamento sistematico fa pensare a un effetto che cambia. **Il grafico non lo decide**: serve giudizio, soprattutto con pochi eventi, dove i punti sono pochi e rumorosi.
 - Con Cox–Snell la curva vicina alla diagonale è coerente con un buon adattamento complessivo. Con molta censura la coda a destra è instabile, e il grafico dipende da come è stimata la base di Breslow.
-- **Non c'è un test dell'ipotesi dei rischi proporzionali**, nessun lisciamento, nessuna banda di confidenza. La covarianza usata per scalare è quella *naive* (non robusta) della stessa stima.
+- **Questi due output non sono un test** dell'ipotesi dei rischi proporzionali (per quello c'è il [test dedicato](cox-ph-test.md)); nessun lisciamento, nessuna banda di confidenza. La covarianza usata per scalare è quella *naive* (non robusta) della stessa stima.
 - **Centratura.** Spostare un predittore continuo di una costante non cambia i residui scalati né quelli di Cox–Snell (il prodotto *H*₀ · exp(η) è invariante). Cambia solo la rappresentazione numerica: con predittori molto lontani da zero, o scale estreme, la covarianza può non essere finita e il residuo può sottopassare lo zero; in quel caso l'errore invita a centrare o riscalare.
 - **Dimensioni.** Non c'è un limite diverso dalle dimensioni della tabella. Il costo dei Schoenfeld scalati è dominato dal calcolo dei residui grezzi, che già c'era; vedi le misure sotto.
 

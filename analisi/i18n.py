@@ -5464,8 +5464,8 @@ _IT.update({
 _EN.update({
     "cox.exact.choice": "Exact (conditional)",
     "cox.exact.hint": "Exact (conditional) gives the coefficient and model sheets only, for up to 2000 complete rows "
-                      "and 8 design columns. Predicted survival, Cox diagnostics, Schoenfeld residuals and graphs "
-                      "need Efron or Breslow.",
+                      "and 8 design columns. Predicted survival, Cox diagnostics, Schoenfeld residuals, the "
+                      "proportional hazards test and graphs need Efron or Breslow.",
     "cox.exact.unavailable": "Not available with Exact (conditional) ties. Choose Efron or Breslow, or turn this "
                              "off. Profiles already set are kept.",
     "cox.exact.cancelled.new": "Cox regression cancelled. No analysis was added.",
@@ -5522,7 +5522,7 @@ _IT.update({
     "cox.exact.choice": "Esatto (condizionale)",
     "cox.exact.hint": "Esatto (condizionale) produce solo i fogli dei coefficienti e del modello, fino a 2000 righe "
                       "complete e 8 colonne nel disegno. Stima della sopravvivenza, diagnostica di Cox, residui di "
-                      "Schoenfeld e grafici richiedono Efron o Breslow.",
+                      "Schoenfeld, test dei rischi proporzionali e grafici richiedono Efron o Breslow.",
     "cox.exact.unavailable": "Non disponibile con i pari merito esatti (condizionali). Scegli Efron o Breslow, "
                              "oppure disattiva questa opzione. I profili già impostati restano.",
     "cox.exact.cancelled.new": "Regressione di Cox annullata. Nessuna analisi aggiunta.",

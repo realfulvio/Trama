@@ -727,6 +727,10 @@ Schoenfeld residuals|Residui di Schoenfeld
 Schoenfeld term|Termine di Schoenfeld
 Scaled Schoenfeld residuals|Residui di Schoenfeld scalati
 Cox-Snell diagnostics|Diagnostica Cox–Snell
+Proportional hazards test|Test dei rischi proporzionali
+Proportional hazards time transform|Trasformazione del tempo del test
+Kaplan–Meier|Kaplan–Meier
+Average rank|Rango medio
 Schoenfeld x axis|Asse X di Schoenfeld
 Event time|Tempo dell’evento
 Source row|Riga di origine
