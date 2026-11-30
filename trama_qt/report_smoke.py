@@ -95,9 +95,18 @@ def run(smoke, window):
         return QMessageBox.StandardButton.No if len(answers) == 1 else QMessageBox.StandardButton.Yes
 
     errors = []
+    status_messages = []
+    show_status = window.status
+
+    def record_status(message):
+        show_status(message)
+        status_messages.append(window.message.text())
+
+    # Read the confirmation while it is displayed, before the status timer can clear it.
     with mock.patch.object(report_dialog.ReportDialog, "exec", drive), \
             mock.patch.object(report_dialog.QFileDialog, "getSaveFileName", return_value=(str(target), "")), \
             mock.patch.object(report_dialog.QMessageBox, "question", side_effect=question), \
+            mock.patch.object(window, "status", side_effect=record_status), \
             mock.patch.object(window, "error", lambda error: errors.append(str(error))):
         window.actions["export_report"].trigger()  # Answers No: nothing is written.
         smoke.wait()
@@ -125,7 +134,7 @@ def run(smoke, window):
           "the index refers to the network")
     check(str(folder).encode() not in blob, "the report contains a local path")
     check(not project.dirty and window.selected == selected, "exporting changed the project or the selection")
-    check(str(target) in window.message.text(), "the status does not show the report path")
+    check(any(str(target) in message for message in status_messages), "the status does not show the report path")
     smoke.shot(window, "report-done")
     (folder / "manifest-letto.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
                                                 encoding="utf-8")
