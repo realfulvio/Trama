@@ -901,6 +901,31 @@ _GRAPH_EN = {
     # Mixed XY series: Step and Bars (analisi/xy_series.py). Recipes keep the English values.
     "graph.series.visible": "Show series", "graph.series.bar_width": "Bar cluster width",
     "graph.series.bar_width_hint": "X units; blank is Auto",
+    "graph.series.sources_group": "Series and sources",
+    "graph.series.col_name": "Series",
+    "graph.series.col_sheet": "Sheet",
+    "graph.series.col_x": "X",
+    "graph.series.col_y": "Y",
+    "graph.series.col_visible": "Visible",
+    "graph.series.col_order": "Order",
+    "graph.series.add": "Add…",
+    "graph.series.replace": "Replace…",
+    "graph.series.remove": "Remove",
+    "graph.series.move_up": "Up",
+    "graph.series.move_down": "Down",
+    "graph.series.add_title": "Add XY Series",
+    "graph.series.replace_title": "Replace Series Source",
+    "graph.series.source_sheet": "Source sheet",
+    "graph.series.source_x": "X column",
+    "graph.series.source_y": "Y column",
+    "graph.series.source_missing": "Missing",
+    "graph.series.source_incompatible": "Incompatible",
+    "graph.series.sources_hint": ("Order sets legend and bar cluster order. "
+                                  "Unchecked series remain saved without drawing."),
+    "graph.series.need_one": "Keep at least one series on the graph.",
+    "graph.series.bad_source": "Choose a sheet with distinct numeric X and Y columns.",
+    "graph.series.warnings_banner": ("Unresolved series sources remain saved; repair them with Replace…: "
+                                     "{details}"),
     "graph.series.hint": "Choose a plot element. Blank fields keep their original settings.",
     "graph.series.inactive_hint": ("Choose a plot element. Blank fields keep their original settings. "
                                    "Disabled fields stay saved for the other draw styles."),
@@ -1314,6 +1339,31 @@ _GRAPH_IT = {
     "graph.series.draw_style": "Stile di disegno", "graph.series.side": "Asse",
     "graph.series.visible": "Mostra la serie", "graph.series.bar_width": "Larghezza del gruppo di barre",
     "graph.series.bar_width_hint": "unità di X; vuoto è Automatica",
+    "graph.series.sources_group": "Serie e sorgenti",
+    "graph.series.col_name": "Serie",
+    "graph.series.col_sheet": "Foglio",
+    "graph.series.col_x": "X",
+    "graph.series.col_y": "Y",
+    "graph.series.col_visible": "Visibile",
+    "graph.series.col_order": "Ordine",
+    "graph.series.add": "Aggiungi…",
+    "graph.series.replace": "Sostituisci…",
+    "graph.series.remove": "Rimuovi",
+    "graph.series.move_up": "Su",
+    "graph.series.move_down": "Giù",
+    "graph.series.add_title": "Aggiungi serie XY",
+    "graph.series.replace_title": "Sostituisci sorgente serie",
+    "graph.series.source_sheet": "Foglio sorgente",
+    "graph.series.source_x": "Colonna X",
+    "graph.series.source_y": "Colonna Y",
+    "graph.series.source_missing": "Mancante",
+    "graph.series.source_incompatible": "Incompatibile",
+    "graph.series.sources_hint": ("L'ordine imposta legenda e gruppi di barre. "
+                                  "Le serie deselezionate restano salvate senza essere disegnate."),
+    "graph.series.need_one": "Mantieni almeno una serie nel grafico.",
+    "graph.series.bad_source": "Scegli un foglio con colonne X e Y numeriche e distinte.",
+    "graph.series.warnings_banner": ("Sorgenti serie non risolte mantenute in elenco; riparale con "
+                                     "Sostituisci…: {details}"),
     "graph.series.hint": "Scegli un elemento del grafico. I campi vuoti mantengono le impostazioni originali.",
     "graph.series.inactive_hint": ("Scegli un elemento del grafico. I campi vuoti mantengono le impostazioni "
                                    "originali; i campi disabilitati restano salvati per gli altri stili di disegno."),
@@ -6264,6 +6314,10 @@ _EN.update({
     "xy.error.bar_width": "Enter a finite positive bar cluster width in X units, or leave it blank for Auto.",
     "xy.error.bar_geometry": ("The bars cannot be drawn at these X values with this cluster width: the rectangles "
                               "would collapse or overflow. Enter another bar cluster width in X units."),
+    "xy.error.missing_sheet": "Missing source sheet: {sheet} ({x}, {y}).",
+    "xy.error.missing_column": "Missing source column '{column}' in sheet '{sheet}'.",
+    "xy.error.same_column": "Incompatible source in '{sheet}': X and Y cannot be the same column '{column}'.",
+    "xy.error.incompatible": "Incompatible non-numeric column '{column}' in sheet '{sheet}'.",
 })
 _IT.update({
     "xy.error.draw_style": "Scegli uno stile di disegno tra Punti, Linea, Linea e punti, Gradini, Barre.",
@@ -6277,6 +6331,10 @@ _IT.update({
     "xy.error.bar_geometry": ("Con questa larghezza del gruppo le barre non si possono disegnare a questi valori "
                               "di X: i rettangoli collasserebbero o andrebbero in overflow. Inserisci un'altra "
                               "larghezza del gruppo di barre in unità di X."),
+    "xy.error.missing_sheet": "Foglio sorgente mancante: {sheet} ({x}, {y}).",
+    "xy.error.missing_column": "Colonna sorgente mancante '{column}' nel foglio '{sheet}'.",
+    "xy.error.same_column": "Sorgente incompatibile in '{sheet}': X e Y non possono essere la stessa colonna '{column}'.",
+    "xy.error.incompatible": "Colonna non numerica incompatibile '{column}' nel foglio '{sheet}'.",
 })
 
 _EN.update({

@@ -33,6 +33,7 @@ from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
 from . import multinomial_logit, worksheet_join
 from .worksheet_join_app import side_title
+from .xy_series import SERIES_SOURCES, XY_METHOD, xy_source_references
 
 MAX_TABLES = 256
 MAX_LAYOUTS = 128
@@ -299,10 +300,11 @@ def plan_family(tables, layouts, infos, selected, *, include_layouts=True, expor
     by_table = {}
     for title, slot in members:
         by_table.setdefault(title, []).append(slot)
-    # A self-contained export also carries the right worksheet of every join, so the joins open on their own.
-    # A copy in the same project keeps reading the original right sheet, which is certainly there.
+    # A self-contained export also carries the right worksheet of every join and secondary XY sheets.
+    # A copy in the same project keeps reading uncopied external sheets, while copied sheets remap cleanly.
     joined = _join_sources(tables, members) if export else set()
     if export:
+        joined.update(_xy_source_tables(tables, members))
         if members & graph.broken_overlays:
             raise FamilyError("missing-source", "A graph in this family refers to a missing table.")
         joined.update(title for node in members for title in graph.overlay_sheets.get(node, ()))
@@ -514,7 +516,25 @@ def _join_sources(tables, members):
     return found
 
 
-def _remap_options(options, slot_map, old_count, new_count, link_map, table_names=None):
+def _xy_source_tables(tables, members):
+    """Titles of existing external worksheets read by multi-sheet XY graphs among ``members``."""
+    by_uid = {getattr(dataset, "uid", None): title for title, dataset in tables.items() if getattr(dataset, "uid", None)}
+    found = set()
+    for title, slot in members:
+        method, options = tables[title].analyses[slot]
+        if method != XY_METHOD or not isinstance(options, dict) or SERIES_SOURCES not in options:
+            continue
+        ids, names = xy_source_references(options)
+        for sid in ids:
+            if sid in by_uid:
+                found.add(by_uid[sid])
+        for name in names:
+            if name in tables:
+                found.add(name)
+    return found
+
+
+def _remap_options(options, slot_map, old_count, new_count, link_map, table_names=None, sheet_uid_map=None):
     options = deepcopy(options)
     right = worksheet_join.right_title(options)
     if right is not None and table_names and right in table_names and worksheet_join.LEFT_KEYS in options:
@@ -524,6 +544,21 @@ def _remap_options(options, slot_map, old_count, new_count, link_map, table_name
     prediction = multinomial_logit.prediction_title(options)
     if prediction is not None and table_names and prediction in table_names:
         options[multinomial_logit.PREDICT_SHEET] = table_names[prediction]  # The prediction sheet travels as well.
+    if SERIES_SOURCES in options and isinstance(options[SERIES_SOURCES], list):
+        uid_map = sheet_uid_map or {}
+        t_names = table_names or {}
+        remapped = []
+        for entry in options[SERIES_SOURCES]:
+            updated = dict(entry)
+            sid = updated.get("sheet_id")
+            if sid in uid_map:
+                new_uid, new_name = uid_map[sid]
+                updated["sheet_id"] = new_uid
+                updated["sheet_name"] = new_name
+            elif sid is None and updated.get("sheet_name") in t_names:
+                updated["sheet_name"] = t_names[updated["sheet_name"]]
+            remapped.append(updated)
+        options[SERIES_SOURCES] = remapped
     section = options.get(SECTION)
     if isinstance(section, dict):
         settings, _ = read_section(options)
@@ -618,15 +653,32 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
                 for link in _recovered_links(tables[title].analyses[slot][1]):
                     link_map.setdefault(link, f"{uuid4().hex}:{link.rpartition(':')[2][:64]}")
 
+    existing_uids = {getattr(dataset, "uid", None) for dataset in tables.values()}
+    sheet_uid_map = {}
+    new_table_uids = {}
+    if renew:
+        for title in plan.tables:
+            fresh_uid = uuid4().hex
+            while fresh_uid in existing_uids:
+                fresh_uid = uuid4().hex
+            existing_uids.add(fresh_uid)
+            new_table_uids[title] = fresh_uid
+            old_uid = getattr(tables[title], "uid", None)
+            if old_uid:
+                sheet_uid_map[old_uid] = (fresh_uid, table_names[title])
+
     built = {}
     for title in plan.tables:
         _cancelled(cancel)
         dataset, slots, mapping = tables[title], plan.slots[title], slot_maps[title]
         old_count, new_count = len(dataset.analyses), len(slots)
         analyses = [(dataset.analyses[slot][0],
-                     _remap_options(dataset.analyses[slot][1], mapping, old_count, new_count, link_map,
-                                    table_names if dataset.analyses[slot][0] in (worksheet_join.METHOD,
-                                                                                 multinomial_logit.METHOD) else None))
+                     _remap_options(
+                         dataset.analyses[slot][1], mapping, old_count, new_count, link_map,
+                         table_names if dataset.analyses[slot][0] in (worksheet_join.METHOD,
+                                                                     multinomial_logit.METHOD, XY_METHOD) else None,
+                         sheet_uid_map=sheet_uid_map,
+                     ))
                     for slot in slots]
         sources = {}
         for slot in slots:
@@ -671,7 +723,8 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
                                    for slot, sheets in dataset.result_number_formats.items() if slot in mapping},
             text_styles=dataset.text_styles,
             result_text_styles={mapping[slot]: dict(sheets)
-                                for slot, sheets in dataset.result_text_styles.items() if slot in mapping})
+                                for slot, sheets in dataset.result_text_styles.items() if slot in mapping},
+            uid=new_table_uids.get(title, dataset.uid))
         # Sources are rebuilt from identities of the copies, so they can only refer to the copies.
         built[title].analysis_sources.update(sources)
 

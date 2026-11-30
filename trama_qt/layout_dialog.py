@@ -603,7 +603,11 @@ class LayoutGraphDialog(QDialog):
             if run.result is None:
                 project = self.parentWidget().project
                 frame = project.input_frame(run)
-                self._request_source(lambda control: compute(run, frame, control).figure, self._external_preview)
+                xy_sources = project.xy_sources_snapshot(run)
+                self._request_source(
+                    lambda control, xy_sources=xy_sources: compute(run, frame, control, xy_sources=xy_sources).figure,
+                    self._external_preview,
+                )
                 return
         else:
             self.embed.setEnabled(run is not None and run.result is not None and run.result.figure is not None

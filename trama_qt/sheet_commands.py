@@ -13,6 +13,7 @@ from analisi.linked_tables import TABLES
 from analisi.pairwise_graph import SECTION as PAIRWISE_SECTION, read_section
 from analisi.sheet_metadata import HIGHLIGHTS, RUN_KINDS, validate_sheet_title
 from analisi.worksheet_history import WorksheetChange
+from analisi.xy_series import SERIES_SOURCES, XY_METHOD
 
 from .strings import qt
 
@@ -159,6 +160,7 @@ class SheetCommands:
         self.tables = {name if key == title else key: dataset for key, dataset in self.tables.items()}
         self.info_sheets = {uid: replace(sheet, table=name) if sheet.table == title else sheet
                             for uid, sheet in self.info_sheets.items()}
+        renamed_uid = getattr(self.tables[name], "uid", None)
         self._remap_worksheet_references(title, name)
         for run in self.runs:
             if run.title == title:
@@ -166,6 +168,22 @@ class SheetCommands:
             if side_title(run.method, run.options) == title:
                 run.options = {**run.options, side_field(run.method): name}
                 self.tables[run.title].analyses[run.slot] = run.method, run.options
+            if run.method == XY_METHOD and isinstance(run.options, dict) and SERIES_SOURCES in run.options:
+                entries = run.options[SERIES_SOURCES]
+                changed = False
+                updated_entries = []
+                for entry in entries:
+                    sid = entry.get("sheet_id")
+                    if (renamed_uid and sid == renamed_uid) or (sid is None and entry.get("sheet_name") == title):
+                        if entry.get("sheet_name") != name:
+                            updated_entries.append({**entry, "sheet_name": name})
+                            changed = True
+                            continue
+                    updated_entries.append(entry)
+                if changed:
+                    run.options = {**run.options, SERIES_SOURCES: updated_entries}
+                    if run.slot >= 0:
+                        self.tables[run.title].analyses[run.slot] = run.method, run.options
         records = self.sheet_metadata.get("sheets", {})
         if (state := records.pop(f"data:{title}", None)) is not None:
             records[f"data:{name}"] = state
@@ -212,6 +230,11 @@ class SheetCommands:
             if len(self.tables) >= 256:
                 raise ValueError("A project supports up to 256 data tables.")
             twin = deepcopy(self.tables[key])
+            existing_uids = {getattr(table, "uid", None) for table in self.tables.values()}
+            fresh_uid = uuid4().hex
+            while fresh_uid in existing_uids:
+                fresh_uid = uuid4().hex
+            twin.uid = fresh_uid
             twin.analyses = []
             for field in SLOT_RECORDS:
                 setattr(twin, field, {})
@@ -287,7 +310,7 @@ class SheetCommands:
     def sheet_delete_problem(self, ref, *, peer_visible=False):
         kind, key = ref
         if kind == "data":
-            if any(run.title == key for run in self.runs) or self.readers([key]):
+            if any(run.title == key for run in self.runs) or self.readers([key], include_xy_sources=False):
                 return qt("qt.sheet_delete_data_dependency")
             if any(sheet.table == key for sheet in self.info_sheets.values()):
                 return qt("qt.sheet_delete_info_dependency")
@@ -320,6 +343,7 @@ class SheetCommands:
                 if position > key:
                     self.info_sheets[uid] = replace(note, worksheet=f"layout:{position - 1}")
         if kind == "data":
+            stale = [run for run in self.xy_source_readers([key]) if run.title != key]
             self._remap_worksheet_references(key, None)
             del self.tables[key]
             self._remove_history(lambda edit: isinstance(edit, WorksheetChange) and edit.title == key)
