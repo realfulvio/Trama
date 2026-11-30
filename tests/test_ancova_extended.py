@@ -603,6 +603,7 @@ class ProfileTests(unittest.TestCase):
                 legend = axes.get_legend()
                 bounds = legend.get_window_extent(canvas.get_renderer())
                 self.assertEqual(len(legend.get_texts()), 24)
+                self.assertGreaterEqual(legend._ncols, 3)
                 self.assertGreater(bounds.x0, axes.bbox.x1)
                 self.assertLessEqual(bounds.x1, figure.bbox.width)
                 self.assertGreaterEqual(bounds.y0, 0)

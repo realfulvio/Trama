@@ -135,7 +135,10 @@ def _draw_legend(axes, entries):
     side_legend = len(entries) > 2 * LEGEND_ROWS
     margin_x = (SIDE_LEGEND_MARGIN_X_PT if side_legend else LEGEND_MARGIN_X_PT) / 72
     margin_y = LEGEND_MARGIN_Y_PT / 72
-    columns = min(columns, max(1, int((width_in - margin_x) / column_width)))
+    # Size the columns against the plot's normal canvas, then reserve the separate
+    # gutter. Subtracting the full gutter first forces short legends to grow tall.
+    available_width = width_in - LEGEND_MARGIN_X_PT / 72
+    columns = min(columns, max(1, int(available_width / column_width)))
     anchor = (1.02, 1) if side_legend else None
     legend = axes.legend(handles, labels, ncols=columns, fontsize=fontsize, framealpha=0.85,
                          loc="upper left", bbox_to_anchor=anchor)
