@@ -733,16 +733,22 @@ def append_centered_layout_text(layout, record):
 
 
 def fit_edited_layout_text(layout, index, figure):
-    """Measure edited text at its physical font size while keeping its page anchor."""
+    """Report movement from the original anchor, or None if the note cannot fit."""
+    page_width, page_height = _page_size(layout)
     width, height = _layout_text_extent(figure.trama_layout_texts[index], figure, layout["units_per_inch"])
+    if not (0 < width <= page_width and 0 < height <= page_height):
+        return None
     record = layout["texts"][index]
     left, top, right, _ = record["bounds"]
     fraction = _TEXT_ANCHOR[record.get("align", "left")]
     anchor = left + (right - left) * fraction
-    left = anchor - width * fraction
-    record["bounds"] = [round(left, 9) if fraction else left, top, round(left + width, 9),
-                        round(top + height, 9)]
+    anchored_left = anchor - width * fraction
+    left = min(max(anchored_left, 0), page_width - width)
+    fitted_top = min(top, page_height - height)
+    record["bounds"] = [round(left, 9) if fraction else left, fitted_top,
+                        min(round(left + width, 9), page_width), min(round(fitted_top + height, 9), page_height)]
     _page_size(layout)
+    return left != anchored_left or fitted_top != top
 
 
 def render_positioned_layout(frame, layout, panel_data=None, *, required_links=None):

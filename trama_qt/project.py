@@ -1671,7 +1671,11 @@ class Project(WorksheetJoinSources, SheetCommands):
             return False
         candidate = replace(run, options=options)
         result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
-        fit_edited_layout_text(layout, text_index, result.figure)
+        moved = fit_edited_layout_text(layout, text_index, result.figure)
+        if moved is None:
+            raise ValueError(qt("qt.layout_note_too_large"))
+        if moved:
+            result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
         self.history.record_format(run.uid, "Edit layout text", run.options, options, run.style, run.style)
         self._set_positioned_layout(run, options, result)
         return True

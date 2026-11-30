@@ -859,6 +859,29 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             box = figure.trama_layout_texts[0].get_window_extent(canvas.get_renderer())
             self.assertAlmostEqual((box.x0 + box.x1) / 2 / figure.bbox.width, 1800 / 5100)
 
+    def test_editing_a_layout_note_near_the_edge_keeps_it_on_the_page(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from trama_qt.project import Project
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "edge.pzt"
+            note = _layout_text("A", bounds=(160, 6440, 350, 6580),
+                                paragraph=(0, 2, 100, 2, 107, 100))
+            _write(path, layout_link=9, layout_text=note)
+            project = Project()
+            project.load(path)
+            run, = (run for run in project.runs if run.method == SAVED_BINARY_LAYOUT)
+            self.assertTrue(project.edit_imported_layout_text(run, 0, "A longer note", size=28))
+            note, = run.options[ZIP_LAYOUT]["texts"]
+            self.assertEqual((note["text"], note["align"]), ("A longer note", "right"))
+            self.assertEqual((note["bounds"][0], note["bounds"][3]), (0, 6600))
+            figure = run.result.figure
+            canvas = FigureCanvasAgg(figure)
+            box = figure.trama_layout_texts[0].get_window_extent(canvas.get_renderer())
+            self.assertAlmostEqual(box.x0, 0)
+            self.assertAlmostEqual(box.y0, 0)
+
     def test_layout_arrows_keep_the_saved_direction_at_each_endpoint(self):
         from matplotlib.patches import Polygon
 

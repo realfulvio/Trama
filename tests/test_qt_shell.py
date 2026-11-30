@@ -1173,7 +1173,9 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(after["note_styles"], [[0, 9, 1], [9, 15, 7]])
         self.assertEqual((after["font"], after["size"]), (chosen[0], 31.5))
         self.assertEqual(after["align"], "right")
-        self.assertEqual(after["bounds"][1:3], before["bounds"][1:3])
+        left, top, right, _ = after["bounds"]
+        self.assertEqual(top, before["bounds"][1])
+        self.assertAlmostEqual(right, max(before["bounds"][2], right - left))
         window.undo()
         self.assertEqual(run.options[ZIP_LAYOUT]["texts"][0], before)
         window.undo(redo=True)
