@@ -52,6 +52,36 @@ def imported_graph_panels(run):
                  for left, top, right, bottom in panels)
 
 
+def positioned_graph_geometry(panel, figure, units):
+    """Measure a drawing in inches, including its Cartesian frame and source scale when known."""
+    if "picture" in panel:
+        return None, None, None
+    left, top, right, bottom = panel["bounds"]
+    width, height = right - left, bottom - top
+    size = width / units, height / units
+    scale = None
+    plot = panel["style"].get("plot")
+    source = plot.get("size") if isinstance(plot, dict) else None
+    if (isinstance(source, (list, tuple)) and len(source) == 2
+            and all(type(value) is int and value > 0 for value in source)
+            and isclose(height, width * source[1] / source[0], rel_tol=0., abs_tol=2.)):
+        scale = width / source[0]
+    if len(figure.axes) != 1:
+        return size, None, scale
+    axis = figure.axes[0]
+    if (not axis.get_visible() or not axis.axison or axis.name != "rectilinear"
+            or axis.get_aspect() != "auto" or axis.get_box_aspect() is not None
+            or axis.get_axes_locator() is not None):
+        return size, None, scale
+    x, y, w, h = axis.get_position().bounds
+    slot_left, slot_top, slot_right, slot_bottom = panel.get("slot_bounds", panel["bounds"])
+    slot_width, slot_height = slot_right - slot_left, slot_bottom - slot_top
+    bounds = ((left + x * width - slot_left) / slot_width,
+              (slot_bottom - bottom + y * height) / slot_height,
+              w * width / slot_width, h * height / slot_height)
+    return size, bounds, scale
+
+
 def fitted_panel(bounds, title, size, *, style=None, picture=None):
     """Use the reserved origin and fit the drawing inside the rectangle with its aspect ratio."""
     left, top, right, bottom = bounds

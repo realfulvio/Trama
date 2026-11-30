@@ -459,6 +459,147 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(layout.options[ZIP_LAYOUT], nudged)
         self.assertEqual(reopened.layout_panel_graphs(layout)["1"].title, graph.title)
 
+    def test_positioned_layout_equalizes_drawn_sizes_and_aligns_axes(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.layout_geometry_dialog import PanelScaleDialog
+        from trama_qt.project import Project
+        from trama_qt.strings import qt
+
+        source = self.folder / "arrange-imported.pzt"
+        _write(source, layout_link=8, second_source=True, empty_slot=1, arrow_direction=1,
+               media=[{"@class": "MediaObject", "uid": "empty", "fenID": 1, "representations": []}])
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        ref = "saved-layout", index
+        window.open_sheet(ref)
+        self.wait()
+        self.assertFalse(window.actions["layout_equalize"].isEnabled())
+        graph_index, = [i for i, item in enumerate(project.runs) if item.title == "Independent signals"]
+        graph = project.runs[graph_index]
+        window.open_sheet(("graph", graph_index))
+        self.wait()
+        self.assertTrue(project.put_imported_layout_panel(run, 0, graph, graph.result.figure))
+        window.open_sheet(ref)
+        self.wait()
+        before = deepcopy(run.options[ZIP_LAYOUT])
+        self.assertTrue(before["connectors"])
+        self.assertNotEqual(before["panels"][1]["slot_bounds"], before["panels"][1]["bounds"])
+        self.assertTrue(window.actions["layout_equalize"].isEnabled())
+        self.assertEqual(window.actions["layout_equalize"].text(), qt("qt.layout_equalize_size"))
+
+        def sizes(layout):
+            return [(panel["bounds"][2] - panel["bounds"][0], panel["bounds"][3] - panel["bounds"][1])
+                    for panel in layout["panels"]]
+
+        original_sizes = sizes(before)
+
+        def equalize(dialog):
+            self.assertEqual(dialog.windowTitle(), qt("qt.layout_equalize_size_title"))
+            dialog.mode.setCurrentIndex(dialog.mode.findData("custom"))
+            dialog.amount.setValue(dialog.page[0] * 2.54)
+            dialog.accept()
+            self.assertIsNone(dialog.targets)
+            self.assertEqual(dialog.problem.text(), qt("qt.layout_geometry_outside"))
+            dialog.mode.setCurrentIndex(dialog.mode.findData("min"))
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(PanelScaleDialog, "exec", equalize):
+            window.actions["layout_equalize"].trigger()
+        after = deepcopy(run.options[ZIP_LAYOUT])
+        for (width, height), (old_width, old_height) in zip(sizes(after), original_sizes, strict=True):
+            self.assertAlmostEqual(width, min(w for w, _ in original_sizes), places=7)
+            self.assertAlmostEqual(width / height, old_width / old_height, places=8)
+        self.assertEqual(after["panels"][1], before["panels"][1])
+        self.assertEqual(after["connectors"], before["connectors"])
+        window.undo()
+        self.assertEqual(run.options[ZIP_LAYOUT], before)
+        window.undo(redo=True)
+        self.assertEqual(run.options[ZIP_LAYOUT], after)
+
+        window.plot_tools.fit_action.setChecked(True)
+        self.app.processEvents()
+        canvas, = window.page.canvases
+        for i, modifier in enumerate((Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ControlModifier)):
+            left, top, right, bottom = window.page.positioned_selection._boundary((i,))
+            point = QPoint(round((left + right) * canvas.width() / (2 * canvas.paper[0])),
+                           round((top + bottom) * canvas.height() / (2 * canvas.paper[1])))
+            QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, modifier, point)
+        self.assertEqual(window.page.positioned_selection.selected, {0, 1})
+
+        def align(axis_name, coordinate):
+            action = window.actions[f"layout_align_{axis_name}"]
+            self.assertTrue(action.isEnabled())
+            action.trigger()
+            self.app.processEvents()
+            anchors = [axis.transAxes.transform((0, 0))[coordinate] for axis in run.result.figure.axes]
+            self.assertAlmostEqual(*anchors, places=6)
+
+        align("y", 0)
+        aligned_y = deepcopy(run.options[ZIP_LAYOUT])
+        align("x", 1)
+        aligned_both = deepcopy(run.options[ZIP_LAYOUT])
+        self.assertNotEqual(aligned_both, aligned_y)
+        self.assertEqual(project.layout_panel_graphs(run), {"2": graph})
+        self.assertEqual(aligned_both["connectors"], before["connectors"])
+        window.undo()
+        self.assertEqual(run.options[ZIP_LAYOUT], aligned_y)
+        window.undo(redo=True)
+        self.assertEqual(run.options[ZIP_LAYOUT], aligned_both)
+
+        saved = self.folder / "arranged.alab"
+        project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        layout, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
+        self.assertEqual(layout.options[ZIP_LAYOUT], aligned_both)
+        self.assertEqual(reopened.layout_panel_graphs(layout)["2"].title, graph.title)
+
+    def test_positioned_layout_scales_relative_to_saved_graph_size(self):
+        from unittest.mock import patch
+
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.layout_geometry_dialog import PanelScaleDialog
+
+        source = self.folder / "source-scale.pzt"
+        _write(source, layout_link=9, second_source=True, saved_presentation=True,
+               panel_bounds=((300, 400, 3096, 3256), (700, 3600, 2098, 5028)))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        index, = [i for i, run in enumerate(window.project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        run = window.project.runs[index]
+        self.assertEqual(window.page.positioned_scales, {0: 2., 1: 1.})
+
+        def apply_scale(dialog):
+            self.assertEqual(dialog.dimension.currentData(), 2)
+            self.assertEqual(dialog.amount.value(), 100.)
+            dialog.mode.setCurrentIndex(dialog.mode.findData("custom"))
+            dialog.amount.setValue(125.)
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(PanelScaleDialog, "exec", apply_scale):
+            window.actions["layout_equalize"].trigger()
+        self.assertEqual(window.page.positioned_scales, {0: 1.25, 1: 1.25})
+        self.assertEqual([item["bounds"] for item in run.options[ZIP_LAYOUT]["panels"]],
+                         [[300, 400, 2047.5, 2185.], [700, 3600, 2447.5, 5385.]])
+
     def test_grouped_zip_import_keeps_the_graph_link_and_editable_interval(self):
         from analisi.category_graphs import BOTH_INTERVALS, INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL
         from test_legacy_zip_grouped import write_fixture

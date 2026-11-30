@@ -57,7 +57,8 @@ from analisi.legacy_mv_scatter import CLUSTERED_SCATTER
 from analisi.legacy_restore import (LEGACY_PREVIEW, SAVED_AXES, SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, initial_sheet_reference, layout_panel_sources,
                                    linked_curve_view, paired_graph_index)
-from analisi.legacy_zip_layout import ZIP_LAYOUT, imported_graph_panels, imported_paper, imported_placeholders
+from analisi.legacy_zip_layout import (ZIP_LAYOUT, imported_graph_panels, imported_paper, imported_placeholders,
+                                       positioned_graph_geometry)
 from analisi.legacy_zip_column import ZIP_COLUMN
 from analisi.legacy_xml_xy import XML_ERROR_BARS
 from analisi.legacy_xml_generated import XML_GENERATED_XY
@@ -3020,9 +3021,13 @@ class MainWindow(QMainWindow):
         keys = tuple(targets)
         indices = {target: i for i, target in enumerate(keys)}
         width, height = canvas.paper
+        layout = original[ZIP_LAYOUT]
+        drawings = tuple(positioned_graph_geometry(record, drawing, layout["units_per_inch"])
+                         for record, drawing in zip(layout["panels"], canvas.figure.subfigs, strict=True))
         panels = tuple(LayoutPanel(None, ((right - left) * width, (bottom - top) * height),
-                                   (left * width, top * height, 1.0))
-                       for left, top, right, bottom in targets.values())
+                                   (left * width, top * height, 1.0),
+                                   bounds=drawings[i][1] if i < len(drawings) else None)
+                       for i, (left, top, right, bottom) in enumerate(targets.values()))
 
         def active():
             return (self.project is project and self.selected == sheet_ref and self.page is page
@@ -3038,7 +3043,7 @@ class MainWindow(QMainWindow):
             return None
 
         def apply_geometry(changes):
-            if not active() or not changes.keys() <= selection.selected:
+            if not active():
                 return
             if not targets_fit(panels, changes, canvas.paper):
                 self.status(qt("qt.layout_geometry_outside"))
@@ -3065,10 +3070,12 @@ class MainWindow(QMainWindow):
             updated.select(selection.selected)
             updated.canvas.setFocus()
 
-        def move_panels(shift):
-            dx, dy = shift
+        def apply_shifts(shifts):
             apply_geometry({i: (panels[i].box[0] + dx, panels[i].box[1] + dy, panels[i].box[2])
-                            for i in selection.selected})
+                            for i, (dx, dy) in shifts.items()})
+
+        def move_panels(shift):
+            apply_shifts(dict.fromkeys(selection.selected, shift))
 
         def open_slot(event):
             if event.button != 1 or not event.dblclick or not active():
@@ -3091,6 +3098,9 @@ class MainWindow(QMainWindow):
                                     outline_changed=canvas.show_panel_selection)
         page.positioned_selection = selection
         page.apply_positioned_geometry = apply_geometry
+        page.apply_positioned_shifts = apply_shifts
+        page.positioned_sizes = {i: size for i, (size, _, _) in enumerate(drawings) if size is not None}
+        page.positioned_scales = {i: scale for i, (_, _, scale) in enumerate(drawings) if scale is not None}
         slot_press = canvas.mpl_connect("button_press_event", open_slot)
         callbacks = canvas.figure._canvas_callbacks
         canvas.destroyed.connect(lambda: callbacks.disconnect(slot_press))
@@ -4672,6 +4682,10 @@ class MainWindow(QMainWindow):
         controller = getattr(self.page, "layout_selection", None)
         return controller if controller is not None and controller.enabled() else None
 
+    def _active_positioned_selection(self):
+        controller = getattr(self.page, "positioned_selection", None)
+        return controller if controller is not None and controller.enabled() else None
+
     @staticmethod
     def _layout_scalable(controller):
         return tuple(index for index, panel in enumerate(controller.panels)
@@ -4692,27 +4706,30 @@ class MainWindow(QMainWindow):
         controller = self._active_layout_selection()
         objects = controller.objects if controller else ()
         movable = bool(controller and not controller.locked)
-        can_align = len(objects) >= 2 and movable
-        can_distribute = len(objects) >= 3 and movable
+        positioned_selection = self._active_positioned_selection()
+        arrangable = controller or positioned_selection
+        selected_objects = arrangable.objects if arrangable is not None else ()
+        can_align = len(selected_objects) >= 2 and not arrangable.locked
+        can_distribute = len(selected_objects) >= 3 and not arrangable.locked
         for key in ("layout_align_edges", *(f"layout_{mode}" for mode in LAYOUT_EDGES)):
             self.actions[key].setEnabled(can_align)
         for key in ("layout_distribute", *(f"layout_{mode}" for mode in LAYOUT_DISTRIBUTIONS)):
             self.actions[key].setEnabled(can_distribute)
-        axes = can_align and all(len(obj) == 1 and controller.panels[obj[0]].figure is not None
-                                 and not controller.panels[obj[0]].angle for obj in objects)
+        axes = can_align and all(len(obj) == 1 and not arrangable.panels[obj[0]].angle
+                                 and (arrangable.panels[obj[0]].figure is not None
+                                      or arrangable.panels[obj[0]].bounds is not None)
+                                 for obj in selected_objects)
         for mode in LAYOUT_AXIS_ALIGNMENT:
             self.actions[f"layout_{mode}"].setEnabled(axes)
-        self.actions["layout_group"].setEnabled(can_align)
+        self.actions["layout_group"].setEnabled(len(objects) >= 2 and movable)
         self.actions["layout_front"].setEnabled(bool(objects))
         self.actions["layout_back"].setEnabled(bool(objects))
         self.actions["layout_center_page"].setEnabled(bool(self._layout_centerable(controller)))
         self.actions["layout_duplicate"].setEnabled(
             bool(objects) and len(controller.selected) + len(controller.panels) <= PANEL_LIMIT)
         single = movable and len(controller.selected) == 1
-        positioned_selection = getattr(self.page, "positioned_selection", None)
         self.actions["layout_position"].setEnabled(single or (
-            positioned_selection is not None and positioned_selection.enabled()
-            and len(positioned_selection.selected) == 1))
+            positioned_selection is not None and len(positioned_selection.selected) == 1))
         reference = self.selected
         imported = False
         if reference and reference[0] == "saved-layout" and not self.busy() and not self.project.sheet_locked(reference):
@@ -4727,7 +4744,11 @@ class MainWindow(QMainWindow):
                               and not hasattr(figure, "_trama_layout_picture_pdf"))
         background.setChecked(slot is not None and slot in controller.layout.arrangement.clear_backgrounds)
         self.actions["layout_go_origin"].setEnabled(self._layout_origin(controller) is not None)
-        self.actions["layout_equalize"].setEnabled(controller is not None and len(self._layout_scalable(controller)) >= 2)
+        equalize = self.actions["layout_equalize"]
+        sizes = getattr(self.page, "positioned_sizes", None)
+        equalize.setText(qt("qt.layout_equalize_size" if sizes is not None else "qt.layout_equalize"))
+        equalize.setEnabled((controller is not None and len(self._layout_scalable(controller)) >= 2)
+                            or (positioned_selection is not None and len(sizes) >= 2))
         self.actions["layout_ungroup"].setEnabled(movable and any(len(obj) > 1 for obj in objects))
         lock = self.actions["layout_lock"]
         lock.setEnabled(bool(objects))
@@ -4833,35 +4854,33 @@ class MainWindow(QMainWindow):
             self._apply_layout_geometry(controller, targets)
 
     def edit_layout_geometry(self, *, equalize=False):
-        controller = self._active_layout_selection()
         name = "layout_equalize" if equalize else "layout_position"
         if not self.actions[name].isEnabled():
             return
         from .layout_geometry_dialog import PanelPositionDialog, PanelScaleDialog
+        page = self.page
+        positioned_selection = self._active_positioned_selection()
+        controller = self._active_layout_selection() or positioned_selection
         if controller is None:
-            page = self.page
-            positioned_selection = getattr(page, "positioned_selection", None)
-            if positioned_selection is None or equalize or not positioned_selection.enabled():
-                return
-            index, = positioned_selection.selected
-            dialog = PanelPositionDialog(self, positioned_selection.panels, index, positioned_selection.page)
-            try:
-                if dialog.exec() == dialog.DialogCode.Accepted and self.page is page:
-                    page.apply_positioned_geometry(dialog.targets)
-            finally:
-                dialog.deleteLater()
             return
         if equalize:
-            eligible = self._layout_scalable(controller)
+            sizes = page.positioned_sizes if positioned_selection is not None else None
+            scales = page.positioned_scales if positioned_selection is not None else None
+            eligible = tuple(sizes) if sizes is not None else self._layout_scalable(controller)
             selected = tuple(index for index in eligible if index in controller.selected)
-            dialog = PanelScaleDialog(self, controller.panels, eligible, selected, controller.page)
+            dialog = PanelScaleDialog(self, controller.panels, eligible, selected, controller.page,
+                                      drawing_sizes=sizes, drawing_scales=scales)
         else:
             index, = controller.selected
-            dialog = PanelPositionDialog(self, controller.panels, index, controller.page,
-                                         picture=(controller.layout.arrangement.picture(index)
-                                                  if controller.layout.graph_link(index) is None else None))
+            picture = (controller.layout.arrangement.picture(index)
+                       if positioned_selection is None and controller.layout.graph_link(index) is None else None)
+            dialog = PanelPositionDialog(self, controller.panels, index, controller.page, picture=picture)
         try:
-            if dialog.exec() == dialog.DialogCode.Accepted and self._active_layout_selection() is controller:
+            if dialog.exec() != dialog.DialogCode.Accepted or self.page is not page:
+                return
+            if positioned_selection is not None:
+                page.apply_positioned_geometry(dialog.targets)
+            elif self._active_layout_selection() is controller:
                 self._apply_layout_geometry(controller, dialog.targets, appearance=dialog.appearance,
                                             picture_size=getattr(dialog, "picture_size", None))
         finally:
@@ -4869,10 +4888,13 @@ class MainWindow(QMainWindow):
 
     def arrange_layout_selection(self, command):
         controller = self._active_layout_selection()
+        movable_command = command in (*LAYOUT_EDGES, *LAYOUT_DISTRIBUTIONS, *LAYOUT_AXIS_ALIGNMENT)
+        positioned_selection = self._active_positioned_selection() if movable_command else None
+        controller = controller or positioned_selection
         if controller is None or not self.actions[f"layout_{command}"].isEnabled():
             return
         objects = controller.objects
-        arrangement = controller.layout.arrangement
+        arrangement = controller.arrangement
         if command in {"front", "back"}:
             arrangement = layered(arrangement, controller.selected, len(controller.panels), front=command == "front")
         elif command in {"group", "ungroup", "lock"}:
@@ -4888,6 +4910,9 @@ class MainWindow(QMainWindow):
                         raise PanelAlignmentError("outside")
             except PanelAlignmentError as error:
                 self.status(qt(f"qt.layout_arrange_{error}"))
+                return
+            if positioned_selection is not None:
+                self.page.apply_positioned_shifts(shifts)
                 return
             arrangement = translated(arrangement, shifts, controller.page)
         self._commit_layout_arrangement(controller, arrangement)

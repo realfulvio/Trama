@@ -335,7 +335,7 @@ def copy_layout_panels(layout, panels, indices):
 
 
 def _axis_anchor(panel, axis):
-    if panel.figure is None:
+    if panel.bounds is None and panel.figure is None:
         return None
     measured = (panel.axes, panel.bounds) if panel.bounds is not None else _plot_bounds(panel)
     if measured is None:

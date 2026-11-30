@@ -257,37 +257,76 @@ class PanelPositionDialog(PanelGeometryDialog):
 
 
 class PanelScaleDialog(PanelGeometryDialog):
-    def __init__(self, parent, panels, eligible, selected, page):
-        super().__init__(parent, qt("qt.layout_equalize_title"))
+    def __init__(self, parent, panels, eligible, selected, page, *, drawing_sizes=None, drawing_scales=None):
+        physical_size = drawing_sizes is not None
+        super().__init__(parent, qt("qt.layout_equalize_size_title" if physical_size else "qt.layout_equalize_title"))
         self.panels, self.page = panels, page
+        self.drawing_sizes = drawing_sizes
+        self.drawing_scales = drawing_scales
         self.eligible, self.selected = tuple(eligible), tuple(selected)
         scopes = [(qt("qt.layout_all_graphs"), self.eligible)]
         if len(self.selected) > 1:
             scopes.append((qt("qt.layout_selected_graphs"), self.selected))
         self.scope = self.choice(qt("qt.layout_scale_scope"), scopes)
-        self.mode = self.choice(qt("qt.layout_scale_target"), (
+        if physical_size and len(scopes) > 1:
+            self.scope.setCurrentIndex(1)
+        self.dimension = None
+        if physical_size:
+            dimensions = [
+                (qt("qt.layout_size_width"), 0), (qt("qt.layout_size_height"), 1),
+            ]
+            if drawing_scales is not None and all(drawing_scales.get(i) is not None for i in self.eligible):
+                dimensions.insert(0, (qt("qt.layout_scale_percent"), 2))
+            self.dimension = self.choice(qt("qt.layout_size_dimension"), dimensions)
+            self.dimension.currentIndexChanged.connect(self.update_range)
+        self.mode = self.choice(qt("qt.layout_size_target" if physical_size else "qt.layout_scale_target"), (
             (qt("qt.layout_scale_smallest"), "min"),
             (qt("qt.layout_scale_largest"), "max"),
-            (qt("qt.layout_scale_custom"), "custom"),
+            (qt("qt.layout_size_custom" if physical_size else "qt.layout_scale_custom"), "custom"),
         ))
-        self.percent = self.spin(qt("qt.layout_scale_percent"), 100, .001, 10000., " %")
+        self.amount = self.spin(qt("qt.layout_size_value" if physical_size else "qt.layout_scale_percent"),
+                                100., .001, 10000., " %")
+        self.hint = None
+        if physical_size:
+            self.hint = QLabel()
+            self.hint.setObjectName("infoBanner")
+            self.hint.setWordWrap(True)
+            self.form.addRow(self.hint)
         self.scope.currentIndexChanged.connect(self.update_range)
         self.mode.currentIndexChanged.connect(self.update_range)
-        self.buttons()
         self.update_range()
+        self.buttons()
         self.mode.setFocus()
 
+    def measures(self):
+        indices = self.scope.currentData()
+        if self.dimension is None:
+            return {index: self.panels[index].box[2] for index in indices}
+        direction = self.dimension.currentData()
+        if direction == 2:
+            return {index: self.drawing_scales[index] for index in indices}
+        return {index: self.drawing_sizes[index][direction] for index in indices}
+
+    def units(self):
+        return 100. if self.dimension is None or self.dimension.currentData() == 2 else 2.54
+
     def update_range(self):
-        scales = [self.panels[index].box[2] for index in self.scope.currentData()]
+        measures = self.measures().values()
         mode = self.mode.currentData()
-        self.percent.setEnabled(mode == "custom")
+        percentage = self.units() == 100.
+        self.amount.setSuffix(" %" if percentage else " cm")
+        self.amount.setMaximum(10000. if percentage else max(self.page) * 2.54)
+        if self.hint is not None:
+            self.hint.setText(qt("qt.layout_scale_ratio" if percentage else "qt.layout_size_proportional"))
+        self.amount.setEnabled(mode == "custom")
         if mode != "custom":
-            self.percent.setValue((min(scales) if mode == "min" else max(scales)) * 100)
+            self.amount.setValue((min(measures) if mode == "min" else max(measures)) * self.units())
 
     def accept(self):
-        panels = self.scope.currentData()
-        scales = [self.panels[index].box[2] for index in panels]
+        measures = self.measures()
         mode = self.mode.currentData()
-        scale = (min(scales) if mode == "min" else max(scales) if mode == "max" else self.percent.value() / 100)
-        targets = {index: (*self.panels[index].box[:2], scale) for index in panels}
+        measure = (min(measures.values()) if mode == "min" else max(measures.values())
+                   if mode == "max" else self.amount.value() / self.units())
+        targets = {index: (*self.panels[index].box[:2], measure if self.dimension is None else measure / current)
+                   for index, current in measures.items()}
         self.submit(self.panels, targets, self.page)

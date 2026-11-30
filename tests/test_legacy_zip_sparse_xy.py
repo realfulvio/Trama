@@ -76,8 +76,11 @@ def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, dataset
     return b"PCFFGRA4" + _group(0x8001, bytes(12), _group(0x8012, pack("<H", fen_id), graph))
 
 
+_PANEL_BOUNDS = ((300, 400, 4000, 1800), (500, 2200, 4200, 3600))
+
+
 def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended_page=False, empty_slot=None,
-            resaved_page=False, retained_empty=()):
+            resaved_page=False, retained_empty=(), panel_bounds=_PANEL_BOUNDS):
     if extended_page or resaved_page:
         dimensions = pack("<2i", 826, 1169) + bytes(293 if extended_page else 292)
     else:
@@ -87,7 +90,7 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
     references += b"".join(pack("<IH6s", uid, 65535, bytes(6)) for uid in linked_ids)
     objects = b""
     panel_ids = (8, graph_id if empty_slot is None else 65535)
-    for index, (uid, bounds) in enumerate(zip(panel_ids, ((300, 400, 4000, 1800), (500, 2200, 4200, 3600)))):
+    for index, (uid, bounds) in enumerate(zip(panel_ids, panel_bounds, strict=True)):
         panel = pack("<H", 11) + bytes(16) + pack("<4h", *bounds) + bytes(4)
         link = _record(0x2F, pack("<H", uid))
         if index in retained_empty:
@@ -118,7 +121,7 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
 def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, saved_presentation=False,
            second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
            detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False,
-           retained_empty=()):
+           retained_empty=(), panel_bounds=_PANEL_BOUNDS):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -186,7 +189,8 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
             archive.writestr("graphs/detail/data.bin", detail)
             archive.writestr("layouts/page/data.bin", _layout(layout_link, arrow_direction, saved_presentation,
                                                             extended_page=extended_page, empty_slot=empty_slot,
-                                                            resaved_page=resaved_page, retained_empty=retained_empty))
+                                                            resaved_page=resaved_page, retained_empty=retained_empty,
+                                                            panel_bounds=panel_bounds))
 
 
 class LegacyZipSparseXYTests(unittest.TestCase):
