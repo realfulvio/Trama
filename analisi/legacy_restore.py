@@ -1623,6 +1623,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
 
 
 def restore_binary_views(data, sources, tables, cells, fonts, document_title):
+    from .i18n import tr
     from .legacy_binary_dose import restore_dose_graphs, restore_pade_graphs
     from .legacy_binary_editable import read_editable_graphs
     from .legacy_binary_global import restore_global_graphs
@@ -1685,10 +1686,10 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title):
             recipes = frame.attrs.setdefault("legacy_recipes", [])
             if uid not in indexed or len(recipes) >= 256:
                 continue
-            recipes.append((SAVED_XY, {
-                **options, LEGACY_TITLE: indexed[uid][:150] + " · Linked", LEGACY_GRAPH_LINK: graph_links[uid],
-                LEGACY_NOTES: "Edit the original XY replicates to redraw the graph and its error bars.",
-            }))
+            title = indexed[uid][:150]
+            if uid not in without_preview:
+                title = tr("graph.imported_editable_title", title=title)
+            recipes.append((SAVED_XY, {**options, LEGACY_TITLE: title, LEGACY_GRAPH_LINK: graph_links[uid]}))
             restored_graphs.add(uid)
             without_preview.pop(uid, None)
         for uid, frame, options, style in saved_binary_grouped_bars(data, sources):
