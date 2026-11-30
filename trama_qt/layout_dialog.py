@@ -1,7 +1,7 @@
 """Compose or edit a layout on Qt: name, paper, columns, background and up to twelve graph panels."""
 from pathlib import Path
 
-from PySide6.QtGui import QColor, QKeySequence, QPixmap, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QSpinBox,
@@ -17,6 +17,7 @@ from analisi.legacy_layout_edit import edited_layout_preview
 from analisi.legacy_zip_xy import ZIP_SPARSE_XY
 
 from . import theme
+from .graph_preview import GraphPreview
 from .strings import qt
 from .theme import fit_dialog
 
@@ -253,7 +254,9 @@ class LayoutGraphDialog(QDialog):
                         layout.panels[panel] if layout is not None and panel is not None else None)
         self.setWindowTitle(qt("qt.layout_replace_graph" if self.current else "qt.layout_place_graph").rstrip("…"))
         QShortcut(QKeySequence("F1"), self, self.show_shortcuts)
-        form = QFormLayout(self)
+        body = theme.scroll_body(self)
+        self.form = form = QFormLayout()
+        body.addLayout(form, 1)
         hint = QLabel(qt("qt.imported_layout_fit_hint" if self.imported else "qt.layout_drag_hint"))
         hint.setObjectName("contextHint")
         hint.setWordWrap(True)
@@ -321,12 +324,9 @@ class LayoutGraphDialog(QDialog):
         self.mode_note.setObjectName("layoutGraphMode")
         self.mode_note.setWordWrap(True)
         form.addRow(self.mode_note)
-        self.preview = QLabel()
+        self.preview = GraphPreview(145)
         self.preview.setObjectName("layoutGraphPreview")
         self.preview.setAccessibleName(qt("qt.layout_graph_preview"))
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumHeight(145)
-        self.preview.setWordWrap(True)
         form.addRow(self.preview)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
@@ -341,14 +341,14 @@ class LayoutGraphDialog(QDialog):
         self.ok_button.setDefault(True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
+        self.layout().addWidget(buttons)
         self.sources.currentIndexChanged.connect(self._change_source)
         self.method.currentIndexChanged.connect(self._show_transfer_options)
         self.embed.toggled.connect(self._update_mode_note)
         self.graphs.currentIndexChanged.connect(self.update_preview)
+        fit_dialog(self, 740, 550)
         self._change_source()
         self.graphs.setFocus()
-        fit_dialog(self, 520, self.sizeHint().height())
 
     def _browse(self):
         from .project import PROJECT_SUFFIXES
@@ -377,9 +377,9 @@ class LayoutGraphDialog(QDialog):
     def _show_transfer_options(self, *_):
         source = self.sources.currentData()
         external = source is not None and not isinstance(source, LayoutGraphLink)
-        self.layout().setRowVisible(self.embed, source is None)
-        self.layout().setRowVisible(self.method, external)
-        self.layout().setRowVisible(self.prefix, external and self.method.currentData() == "family")
+        self.form.setRowVisible(self.embed, source is None)
+        self.form.setRowVisible(self.method, external)
+        self.form.setRowVisible(self.prefix, external and self.method.currentData() == "family")
         self._update_mode_note()
 
     def _update_mode_note(self, *_):
@@ -494,16 +494,8 @@ class LayoutGraphDialog(QDialog):
         self._fill_graphs({run.reference: run for run in runs})
         self.update_preview()
 
-    def _show_figure(self, figure):
-        from .gallery_thumbs import figure_image
-
-        ratio = self.preview.devicePixelRatioF()
-        pixmap = QPixmap.fromImage(figure_image(figure, round(410 * ratio), round(145 * ratio)))
-        pixmap.setDevicePixelRatio(ratio)
-        self.preview.setPixmap(pixmap)
-
     def _external_preview(self, figure):
-        self._show_figure(figure)
+        self.preview.set_figure(figure)
         self.source_figure = figure
         self.ok_button.setEnabled(True)
         self.origin_button.setEnabled(True)
@@ -592,7 +584,7 @@ class LayoutGraphDialog(QDialog):
             else:
                 figure = None
             if figure is not None:
-                self._show_figure(figure)
+                self.preview.set_figure(figure)
                 if self.imported:
                     self.source_figure = figure
         except (ValueError, RuntimeError):

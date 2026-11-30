@@ -151,9 +151,23 @@ class QtShellTests(unittest.TestCase):
             while dialog.pending is not None and time.monotonic() < end:
                 QTest.qWait(20)
             self.assertIsNotNone(dialog.source_figure)
+            dialog.show()
+            dialog.resize(740, 550)
+            QTest.qWait(100)
+            large = dialog.preview.pixmap().deviceIndependentSize()
+            self.assertGreater(large.height(), 240)
+            dialog.resize(510, 365)
+            QTest.qWait(100)
+            compact = dialog.preview.pixmap().deviceIndependentSize()
+            self.assertLess(compact.height(), large.height())
+            self.assertLessEqual(compact.height(), dialog.preview.contentsRect().height())
+            self.assertAlmostEqual(compact.width() / compact.height(), large.width() / large.height(), places=1)
+            self.assertTrue(dialog.ok_button.isVisible())
+            self.assertTrue(dialog.rect().contains(dialog.ok_button.mapTo(dialog, dialog.ok_button.rect().bottomRight())))
             dialog.embed.setChecked(True)
             self.assertEqual(dialog.mode_note.property("mode"), "picture")
             dialog.embed.setChecked(False)
+            dialog.hide()
             return dialog.DialogCode.Accepted
 
         at = QPoint(round((left + right) * canvas.width() / 2), round((top + bottom) * canvas.height() / 2))

@@ -398,13 +398,23 @@ class BatchFigureStylesTests(unittest.TestCase):
         color1_before = to_hex(hom1.result.figure.axes[0].lines[0].get_color())
         color2_before = to_hex(hom2.result.figure.axes[0].lines[0].get_color())
 
-        # 1. Mini preview + Esc clears preview and leaves project & library untouched.
+        # 1. Preview grows with the window; Esc clears it and leaves the project and library untouched.
         def preview_then_esc(dialog):
-            self.assertFalse(dialog.preview_image.pixmap().isNull())
             self.assertIsNotNone(dialog._preview_figure)
+            dialog.resize(740, 510)
+            QTest.qWait(100)
+            compact = dialog.preview_image.pixmap().deviceIndependentSize()
+            dialog.resize(740, 680)
+            QTest.qWait(100)
+            large = dialog.preview_image.pixmap().deviceIndependentSize()
+            self.assertGreater(large.height(), compact.height())
+            self.assertGreater(large.height(), 165)
+            self.assertLessEqual(large.width(), dialog.preview_image.contentsRect().width())
             # Original figure was never altered by the preview copy.
             self.assertEqual(to_hex(hom1.result.figure.axes[0].lines[0].get_color()), color1_before)
+            dialog.resize(720, 500)
             QTest.keyClick(dialog, Qt.Key.Key_Escape)
+            QTest.qWait(100)
             self.assertTrue(dialog.preview_image.pixmap().isNull())
             self.assertIsNone(dialog._preview_figure)
 

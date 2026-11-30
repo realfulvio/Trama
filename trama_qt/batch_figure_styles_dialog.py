@@ -10,7 +10,6 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem, QPushButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -21,7 +20,7 @@ from analisi.presentation import apply_style, validate_graph_style
 from . import graph_style_presets as gsp
 from . import theme
 from .gallery_catalog import graph_runs
-from .gallery_thumbs import figure_image
+from .graph_preview import GraphPreview
 from .graph_style_preset_dialog import _swatch, describe, message as preset_message
 from .project import run_view
 
@@ -50,7 +49,7 @@ _TEXT = {
               "{selected} di {eligible} grafici idonei selezionati"),
     "count_plan": ("{selected} of {eligible} eligible selected · {changed} to update · {unchanged} already up to date",
                    "{selected} di {eligible} idonei selezionati · {changed} da aggiornare · {unchanged} già aggiornati"),
-    "preview": ("Mini preview", "Mini anteprima"),
+    "preview": ("Preview", "Anteprima"),
     "preview_of": ("Preview copy: {name} ({source})", "Copia di anteprima: {name} ({source})"),
     "preview_choose": ("Choose a style and a selected graph to see a preview copy.",
                        "Scegli uno stile e un grafico selezionato per vedere una copia di anteprima."),
@@ -195,7 +194,7 @@ class BatchFigureStylesDialog(QDialog):
         self._populate_graphs()
         self._load_library()
         self._refresh_state()
-        theme.fit_dialog(self, 860, 620)
+        theme.fit_dialog(self, 920, 660)
 
     # -- layout -----------------------------------------------------------------------------------
     def _build(self):
@@ -245,7 +244,7 @@ class BatchFigureStylesDialog(QDialog):
         self.graph_tree.setObjectName("batchGraphList")
         self.graph_tree.setRootIsDecorated(False)
         self.graph_tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.graph_tree.setMinimumHeight(150)
+        self.graph_tree.setMinimumHeight(125)
         self.graph_tree.setHeaderLabels([t("col_graph"), t("col_source"), t("col_status")])
         header = self.graph_tree.header()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -281,13 +280,10 @@ class BatchFigureStylesDialog(QDialog):
         self.preview_caption.setObjectName("muted")
         self.preview_caption.setWordWrap(True)
         preview_layout.addWidget(self.preview_caption)
-        self.preview_image = QLabel()
+        self.preview_image = GraphPreview(175)
         self.preview_image.setObjectName("batchMiniPreview")
-        self.preview_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview_image.setMinimumSize(220, 140)
-        self.preview_image.setFixedHeight(155)
         preview_layout.addWidget(self.preview_image)
-        right.addWidget(preview_box, 1)
+        right.addWidget(preview_box, 3)
 
         columns.addLayout(right, 3)
 
@@ -452,7 +448,7 @@ class BatchFigureStylesDialog(QDialog):
         self.apply_button.setEnabled(preset is not None and bool(chosen_rows))
         self._update_preview()
 
-    # -- mini preview on an independent figure copy -----------------------------------------------
+    # -- preview on an independent figure copy ----------------------------------------------------
     def _preview_target_row(self):
         item = self.graph_tree.currentItem()
         if item is not None:
@@ -464,6 +460,7 @@ class BatchFigureStylesDialog(QDialog):
         return chosen[0] if chosen else None
 
     def _clear_preview(self):
+        self.preview_image.clear()
         if self._preview_figure is not None:
             try:
                 self._preview_figure.clear()
@@ -472,8 +469,6 @@ class BatchFigureStylesDialog(QDialog):
             self._preview_figure = None
         self._preview_uid = None
         self._preview_preset_name = None
-        self.preview_image.clear()
-        self.preview_image.setPixmap(QPixmap())
 
     def _update_preview(self):
         preset = self.current_preset()
@@ -492,10 +487,7 @@ class BatchFigureStylesDialog(QDialog):
             _detach_copied_overlays(copy_figure)
             validate_graph_style(copy_figure.axes[0], candidate)
             apply_style(copy_figure, candidate)
-            ratio = max(1.0, float(self.devicePixelRatioF()))
-            box_w = max(240, self.preview_image.width() or 360)
-            box_h = max(125, self.preview_image.height() or 145)
-            image = figure_image(copy_figure, round(box_w * ratio), round(box_h * ratio))
+            self.preview_image.set_figure(copy_figure)
         except Exception as error:  # noqa: BLE001 - show why the preview copy could not be drawn
             if copy_figure is not None:
                 try:
@@ -508,9 +500,6 @@ class BatchFigureStylesDialog(QDialog):
         self._preview_figure = copy_figure
         self._preview_uid = row.uid
         self._preview_preset_name = preset["name"]
-        pixmap = QPixmap.fromImage(image)
-        pixmap.setDevicePixelRatio(ratio)
-        self.preview_image.setPixmap(pixmap)
         self.preview_caption.setText(t("preview_of", name=row.name, source=row.source))
 
     # -- status and closing -----------------------------------------------------------------------
