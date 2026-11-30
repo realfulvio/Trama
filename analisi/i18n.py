@@ -3742,12 +3742,15 @@ _AXIS_BREAKS_EN = {
     "axis_breaks.error.m_tick_budget": "Segment {row}: the intervals would place more than 200 major and minor ticks.",
     "axis_breaks.error.m_nonnegative": "Segment {row}: Kaplan–Meier time limits must be zero or positive.",
     "axis_breaks.error.p_support": (
-        "Axis breaks are available for XY series, XY error bars, global nonlinear fits and Kaplan–Meier survival curves."),
+        "Axis breaks are available for XY series, XY error bars, global nonlinear fits, Kaplan–Meier survival "
+        "curves and vertical column or grouped bar graphs."),
     "axis_breaks.error.p_native": "Axis breaks need a native graph, not an imported picture.",
     "axis_breaks.error.p_panels": "Axis breaks need a graph with a single plot panel.",
     "axis_breaks.error.p_right": (
         "Axis breaks cannot be combined with a right Y axis. Move every series to the left axis first."),
     "axis_breaks.error.p_layout": "Axis breaks need the standard graph layout.",
+    "axis_breaks.error.p_horizontal": "Axis breaks are only available for vertical bar graphs, not horizontal bars.",
+    "axis_breaks.error.p_stacked": "Axis breaks are not available for stacked or 100% stacked bar graphs.",
     "axis_breaks.error.p_artists": "This graph has drawing elements that axis breaks cannot repeat on every panel.",
     "axis_breaks.error.p_km_axis": "On Kaplan–Meier survival graphs, axis breaks are available for the X axis only.",
     "axis_breaks.error.p_km_nonnegative": "Kaplan–Meier time segments require limits greater than or equal to zero.",
@@ -3842,13 +3845,17 @@ _AXIS_BREAKS_IT = {
     "axis_breaks.error.m_nonnegative": (
         "Segmento {row}: i limiti temporali Kaplan–Meier devono essere maggiori o uguali a 0."),
     "axis_breaks.error.p_support": (
-        "Le interruzioni sono disponibili per Serie XY, Barre di errore XY, fit non lineari globali e curve di "
-        "sopravvivenza Kaplan–Meier."),
+        "Le interruzioni sono disponibili per Serie XY, Barre di errore XY, fit non lineari globali, curve di "
+        "sopravvivenza Kaplan–Meier e grafici verticali a colonne o a barre raggruppate."),
     "axis_breaks.error.p_native": "Le interruzioni richiedono un grafico nativo, non un'immagine importata.",
     "axis_breaks.error.p_panels": "Le interruzioni richiedono un grafico con un solo pannello di tracciamento.",
     "axis_breaks.error.p_right": (
         "Le interruzioni non si combinano con un asse Y destro. Sposta prima tutte le serie sull'asse sinistro."),
     "axis_breaks.error.p_layout": "Le interruzioni richiedono il layout standard del grafico.",
+    "axis_breaks.error.p_horizontal": (
+        "Le interruzioni asse sono disponibili solo per i grafici a barre verticali, non per le barre orizzontali."),
+    "axis_breaks.error.p_stacked": (
+        "Le interruzioni asse non sono disponibili per i grafici a barre impilate o impilate al 100%."),
     "axis_breaks.error.p_artists": (
         "Il grafico contiene elementi che le interruzioni non possono ripetere su ogni pannello."),
     "axis_breaks.error.p_km_axis": (

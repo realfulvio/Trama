@@ -76,7 +76,12 @@ class AxisBreaksDialog(QDialog):
         body.setContentsMargins(0, 0, 4, 0)
         grid = QGridLayout()
         body.addLayout(grid)
-        axis_choices = ("", "x") if self.survival else AXIS_CHOICES
+        if self.survival:
+            axis_choices = ("", "x")
+        elif "x" in getattr(axes, "_tramastat_categorical_axes", ()):
+            axis_choices = ("", "y")
+        else:
+            axis_choices = AXIS_CHOICES
         current_axis = record.get("axis", "") if record.get("axis", "") in axis_choices else ""
         self.axis = Choice(axis_choices, AXIS_LABELS, current_axis)
         grid.addWidget(QLabel(tr("axis_breaks.field.axis")), 0, 0)

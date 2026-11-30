@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDia
                                QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
 
-from analisi.axis_breaks import (AXIS_BREAKS, P_RIGHT, SUPPORT_ATTR, axis_breaks_panel_problem, axis_breaks_problem,
-                                 axis_breaks_reason)
+from analisi.axis_breaks import (AXIS_BREAKS, P_HORIZONTAL, P_RIGHT as P_BREAKS_RIGHT, P_STACKED, SUPPORT_ATTR,
+                                 axis_breaks_panel_problem, axis_breaks_problem, axis_breaks_reason)
 from analisi.axis_guides import AXIS_BANDS, AXIS_GUIDES
 from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_DIRECTION, BAR_DIRECTIONS,
                                      BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BOTH_INTERVALS,
@@ -540,6 +540,19 @@ class GraphFormatDialog(QDialog):
                 self.tabs.setCurrentIndex(1)
                 raise ValueError(reasons[dimension])
 
+    def _grouped_break_blocker(self):
+        if self.grouped is None:
+            return None
+        direction = (self.bar_direction.value() if getattr(self, "bar_direction", None) is not None
+                     else self.grouped["options"].get(BAR_DIRECTION, VERTICAL_BARS))
+        if direction == HORIZONTAL_BARS:
+            return P_HORIZONTAL
+        if self._grouped_stacked or STACK_PREVIOUS in self.grouped_placement_map.values():
+            return P_STACKED
+        if self.grouped_right_names and self._grouped_right_supported:
+            return P_BREAKS_RIGHT
+        return None
+
     def _break_reason(self):
         axis = self.axis_breaks.get("axis")
         panel_blocker = axis_breaks_panel_problem(self.axes)
@@ -547,7 +560,9 @@ class GraphFormatDialog(QDialog):
             self._store_series()
             columns = self.xy["options"].get("Y columns") or ()
             if any(self.xy_side.get(column) == "Right" for column in columns):
-                panel_blocker = P_RIGHT
+                panel_blocker = P_BREAKS_RIGHT
+        elif (grouped_blocker := self._grouped_break_blocker()) is not None:
+            panel_blocker = grouped_blocker
         scales = self._scale_values()
         reason = panel_blocker or (axis_breaks_problem(self.axes, self.axis_breaks, scales=scales) if axis else None)
         if reason is None and axis:
@@ -589,12 +604,12 @@ class GraphFormatDialog(QDialog):
             return
         if record:
             scales = self._scale_values()
-            problem = axis_breaks_problem(self.axes, record, scales=scales)
+            problem = self._grouped_break_blocker() or axis_breaks_problem(self.axes, record, scales=scales)
             if not problem and self.xy is not None:
                 self._store_series()
                 columns = self.xy["options"].get("Y columns") or ()
                 if any(self.xy_side.get(column) == "Right" for column in columns):
-                    problem = P_RIGHT
+                    problem = P_BREAKS_RIGHT
             if problem:
                 raise ValueError(problem)
         candidate = deepcopy(self.style)
@@ -798,7 +813,7 @@ class GraphFormatDialog(QDialog):
         caption = tr("grouped.bars.direction")
         self.bar_direction.setAccessibleName(caption)
         self.bar_direction.setToolTip(tr("grouped.bars.direction_hint"))
-        self.bar_direction.currentIndexChanged.connect(self._update_grouped_preview)
+        self.bar_direction.currentIndexChanged.connect(self._on_bar_direction_changed)
         direction.addRow(caption, self.bar_direction)
         baseline = options.get(BAR_BASELINE)
         text = str(baseline) if baseline else ""
@@ -882,6 +897,13 @@ class GraphFormatDialog(QDialog):
         self._series_states()
         self._update_grouped_preview()
 
+    def _on_bar_direction_changed(self, *_):
+        if hasattr(self, "breaks_summary"):
+            self._break_states()
+        if hasattr(self, "linked_summary"):
+            self._linked_states()
+        self._update_grouped_preview()
+
     def _change_grouped_placement(self):
         if not self.grouped_place.isEnabled() or self.series_index <= 0:
             return
@@ -892,6 +914,8 @@ class GraphFormatDialog(QDialog):
         else:
             self.grouped_placement_map[name] = value
         self._series_states()
+        if hasattr(self, "breaks_summary"):
+            self._break_states()
         self._update_grouped_preview()
 
     def _change_grouped_interval(self):
@@ -914,6 +938,8 @@ class GraphFormatDialog(QDialog):
         else:
             self.grouped_right_names.discard(name)
         self.right_box.setEnabled(bool(self.grouped_right_names))
+        if hasattr(self, "breaks_summary"):
+            self._break_states()
         if hasattr(self, "linked_summary"):
             self._linked_states()
         self._update_grouped_preview()
@@ -1419,11 +1445,12 @@ class GraphFormatDialog(QDialog):
         try:
             style = self.read_style()
             if self.grouped is not None:
+                raw_style = style
                 options = self._grouped_options()
                 style = self._grouped_style(style, options)
                 if self._grouped_changed(options):
                     self._prepare_grouped(style, options)
-                    if style.get(AXIS_BREAKS) and style[AXIS_BREAKS] != self.style.get(AXIS_BREAKS):
+                    if style.get(AXIS_BREAKS) and raw_style.get(AXIS_BREAKS) != self.style.get(AXIS_BREAKS):
                         reason = axis_breaks_reason(self.grouped_result.figure)
                         if reason:
                             from .axis_breaks import translate_breaks_error
