@@ -696,7 +696,14 @@ class QtConditionalFormattingTests(unittest.TestCase):
         open_s = time.perf_counter() - t0
         self.assertEqual(dlg.preview_table.rowCount(), 18)
         self.assertLess(open_s, 1.5)
+
+        # Drain the manager's own layout and paint events before timing the worksheet repaint.
+        t0 = time.perf_counter()
+        dlg.reject()
         dlg.deleteLater()
+        self.app.sendPostedEvents(dlg, QEvent.Type.DeferredDelete)
+        self.app.processEvents()
+        close_s = time.perf_counter() - t0
 
         # Measure Apply (refresh_backgrounds without copying frame).
         t0 = time.perf_counter()
@@ -730,7 +737,7 @@ class QtConditionalFormattingTests(unittest.TestCase):
 
         print(
             f"\n[BENCH 50k x 20 x 10 rules] "
-            f"open_manager={open_s*1000:.1f}ms, apply={apply_s*1000:.1f}ms, "
+            f"open_manager={open_s*1000:.1f}ms, close_manager={close_s*1000:.1f}ms, apply={apply_s*1000:.1f}ms, "
             f"scroll_plain={scroll_plain_s*1000:.1f}ms ({calls_plain} calls), "
             f"scroll_rules={scroll_rules_s*1000:.1f}ms ({calls_rules} calls, {bg_calls_rules} bg), "
             f"single_edit={single_edit_s*1000:.1f}ms"
