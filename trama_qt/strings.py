@@ -124,6 +124,7 @@ _TEXT = {
                                           "Il layout non riesce a identificare il grafico in modo univoco."),
     "qt.layout_empty_slot": ("Empty panel", "Pannello vuoto"),
     "qt.layout_no_assigned_graph": ("No graph", "Nessun grafico"),
+    "qt.imported_layout_current_panel": ("Current panel · {name}", "Pannello attuale · {name}"),
     "qt.layout_clear_preview": ("The panel will keep its position and size.",
                                 "Il pannello manterrà posizione e dimensioni."),
     "qt.layout_add_empty": ("Add empty", "Aggiungi vuoti"),

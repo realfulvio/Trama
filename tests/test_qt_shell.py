@@ -183,6 +183,72 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(len(window.page.canvases[0].figure.axes), 1)
         self.assertTrue(window.actions["place_layout_graph"].isEnabled())
 
+    def test_imported_layout_replaces_and_clears_the_current_panel(self):
+        from unittest.mock import patch
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT, imported_graph_panels
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.layout_dialog import LayoutGraphDialog
+        from trama_qt.strings import qt
+
+        source = self.folder / "occupied.pzt"
+        _write(source, layout_link=9, second_source=True)
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        index, = [i for i, run in enumerate(window.project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = window.project.runs[index]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        window.page.figure_view.set_fit_page(True)
+        self.app.processEvents()
+        canvas, = window.page.canvases
+        box = run.options[ZIP_LAYOUT]["panels"][1]["bounds"].copy()
+        left, top, right, bottom = imported_graph_panels(run)[1]
+        at = QPoint(round((left + right) * canvas.width() / 2), round((top + bottom) * canvas.height() / 2))
+        chart = next(graph for graph in window.project.imported_layout_candidates() if graph.title == "Signals")
+
+        def ready(dialog):
+            end = time.monotonic() + 3
+            while dialog.pending is not None and time.monotonic() < end:
+                QTest.qWait(20)
+            self.assertIsNotNone(dialog.source_figure)
+
+        def replace_panel(dialog):
+            self.assertEqual(dialog.panels.currentData(), 1)
+            self.assertEqual(dialog.graphs.currentData(), LayoutGraphDialog.CURRENT_IMPORTED)
+            ready(dialog)
+            self.assertTrue(dialog.origin_button.isEnabled())
+            dialog.graphs.setCurrentIndex(next(i for i in range(dialog.graphs.count())
+                                               if dialog.graphs.itemData(i) == chart.reference))
+            ready(dialog)
+            return dialog.DialogCode.Accepted
+
+        with patch.object(LayoutGraphDialog, "exec", replace_panel):
+            QTest.mouseDClick(canvas, Qt.MouseButton.LeftButton, pos=at)
+            self.app.processEvents()
+        self.assertEqual(window.project.layout_panel_graphs(run)["2"], chart)
+        self.assertEqual(run.options[ZIP_LAYOUT]["panels"][1]["slot_bounds"], box)
+
+        def clear_panel(dialog):
+            dialog.panels.setCurrentIndex(dialog.panels.findData(1))
+            dialog.graphs.setCurrentIndex(dialog.graphs.findData(None))
+            self.assertEqual(dialog.preview.text(), qt("qt.layout_clear_preview"))
+            self.assertTrue(dialog.ok_button.isEnabled())
+            self.assertIsNone(dialog.pending)
+            return dialog.DialogCode.Accepted
+
+        with patch.object(LayoutGraphDialog, "exec", clear_panel):
+            window.actions["replace_layout_graph"].trigger()
+        self.assertEqual(run.options[ZIP_LAYOUT]["placeholders"], [{"bounds": box}])
+        self.assertEqual(len(run.result.figure.axes), 1)
+        self.assertTrue(window.actions["place_layout_graph"].isEnabled())
+        window.undo()
+        self.assertEqual(len(run.result.figure.axes), 2)
+        self.assertFalse(window.actions["place_layout_graph"].isEnabled())
+
     def test_grouped_zip_import_keeps_the_graph_link_and_editable_interval(self):
         from analisi.category_graphs import BOTH_INTERVALS, INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL
         from test_legacy_zip_grouped import write_fixture

@@ -56,7 +56,7 @@ from analisi.legacy_mv_scatter import CLUSTERED_SCATTER
 from analisi.legacy_restore import (LEGACY_PREVIEW, SAVED_AXES, SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, initial_sheet_reference, layout_panel_sources,
                                    linked_curve_view, paired_graph_index)
-from analisi.legacy_zip_layout import ZIP_LAYOUT, imported_paper, imported_placeholders
+from analisi.legacy_zip_layout import ZIP_LAYOUT, imported_graph_panels, imported_paper, imported_placeholders
 from analisi.legacy_zip_column import ZIP_COLUMN
 from analisi.legacy_xml_xy import XML_ERROR_BARS
 from analisi.legacy_xml_generated import XML_GENERATED_XY
@@ -2824,8 +2824,11 @@ class MainWindow(QMainWindow):
             page.button(ui(label), lambda: self.open_sheet(("graph", related)), icon="chart-line")
 
     def _imported_layout_actions(self, page, run, index):
-        if run.options.get(ZIP_LAYOUT, {}).get("placeholders"):
+        positioned = run.options.get(ZIP_LAYOUT, {})
+        if positioned.get("placeholders"):
             page.command(self.actions["place_layout_graph"])
+        if positioned.get("panels"):
+            page.command(self.actions["replace_layout_graph"])
         graphs = self.project.layout_panel_graphs(run)
         panels = run.options.get(LEGACY_EDITABLE_PANELS)
         if self.project.imported_vector_format(run) == "emf":
@@ -2959,19 +2962,23 @@ class MainWindow(QMainWindow):
             saved_layout = kind == "saved-layout"
             reference = (kind, index) if kind == "graph" and run.method not in LEGACY_GRAPH_METHODS else None
             empty = imported_placeholders(run) if saved_layout else ()
+            occupied = imported_graph_panels(run) if saved_layout else ()
             canvas = self._canvas(page, result.figure, run=run if kind == "graph" else None,
                          paper=paper if paper is not None or not saved_layout else result.figure.get_size_inches(),
                          imported_layout=saved_layout and paper is not None, reference=reference,
                          placeholders=empty)
-            if empty:
+            if empty or occupied:
                 def open_slot(event):
                     if event.button != 1 or not event.dblclick or self.plot_tools is None or self.plot_tools.mode:
                         return
                     x, y = canvas.figure.transFigure.inverted().transform((event.x, event.y))
-                    slot = next((i for i, (left, top, right, bottom) in enumerate(empty)
-                                 if left <= x <= right and top <= 1-y <= bottom), None)
-                    if slot is not None:
-                        QTimer.singleShot(0, page, lambda: self.place_layout_graph(slot) if self.page is page else None)
+                    for filled, boxes in ((False, empty), (True, occupied)):
+                        slot = next((i for i, (left, top, right, bottom) in reversed(tuple(enumerate(boxes)))
+                                     if left <= x <= right and top <= 1-y <= bottom), None)
+                        if slot is not None:
+                            QTimer.singleShot(0, page, lambda: self.place_imported_layout_graph(index, slot,
+                                              occupied=filled) if self.page is page else None)
+                            break
 
                 canvas.mpl_connect("button_press_event", open_slot)
         else:
@@ -4227,8 +4234,13 @@ class MainWindow(QMainWindow):
         return None
 
     def replace_layout_graph(self):
+        if not self.actions["replace_layout_graph"].isEnabled():
+            return
+        if self.selected and self.selected[0] == "saved-layout":
+            self.place_imported_layout_graph(self.selected[1], None, occupied=True)
+            return
         controller = self._active_layout_selection()
-        if controller is not None and self.actions["replace_layout_graph"].isEnabled():
+        if controller is not None:
             slot, = controller.selected
             self.place_layout_graph(slot)
 
@@ -4370,17 +4382,21 @@ class MainWindow(QMainWindow):
             return
         self._assign_layout_graph(key, slot, graph, picture=picture)
 
-    def place_imported_layout_graph(self, index, panel):
+    def place_imported_layout_graph(self, index, panel, *, occupied=False):
         from .layout_dialog import LayoutGraphDialog
 
         project, reference = self.project, self.selected
+        if self.busy() or reference != ("saved-layout", index) or project.sheet_locked(reference):
+            return
         run = project.runs[index]
-        slots = range(len(run.options.get(ZIP_LAYOUT, {}).get("placeholders", ())))
+        kind = "panels" if occupied else "placeholders"
+        slots = range(len(run.options.get(ZIP_LAYOUT, {}).get(kind, ())))
         candidates = project.imported_layout_candidates()
-        if not slots or (panel is not None and panel not in slots) or not candidates:
+        if not slots or (panel is not None and panel not in slots) or (not occupied and not candidates):
             return
         original = run.options
-        dialog = LayoutGraphDialog(self, None, candidates, panel, imported_slots=slots)
+        dialog = LayoutGraphDialog(self, None, candidates, panel, imported_slots=slots,
+                                   occupied_layout=run if occupied else None)
         try:
             choice = dialog.exec()
             if self.project is not project or self.selected != reference or run.options is not original or self.busy():
@@ -4388,11 +4404,15 @@ class MainWindow(QMainWindow):
             if choice == LayoutGraphDialog.GO_ORIGIN:
                 self._open_graph_origin(*dialog.origin)
                 return
-            if choice != LayoutGraphDialog.DialogCode.Accepted or dialog.source_figure is None:
+            if choice != LayoutGraphDialog.DialogCode.Accepted:
                 return
-            graph = dialog.runs.get(dialog.graphs.currentData())
+            selected = dialog.graphs.currentData()
+            if selected == LayoutGraphDialog.CURRENT_IMPORTED or (selected is not None and dialog.source_figure is None):
+                return
+            graph = dialog.runs.get(selected)
             if project.put_imported_layout_panel(run, dialog.panels.currentData(), graph,
-                                                 dialog.source_figure, picture=dialog.embed.isChecked()):
+                                                 dialog.source_figure, picture=dialog.embed.isChecked(),
+                                                 occupied=occupied):
                 self.show_sheet(*reference)
         except (ValueError, RuntimeError, TypeError, OverflowError) as error:
             self.error(ui(str(error)))
@@ -4537,8 +4557,13 @@ class MainWindow(QMainWindow):
             bool(objects) and len(controller.selected) + len(controller.panels) <= PANEL_LIMIT)
         single = movable and len(controller.selected) == 1
         self.actions["layout_position"].setEnabled(single)
+        reference = self.selected
+        imported = False
+        if reference and reference[0] == "saved-layout" and not self.busy() and not self.project.sheet_locked(reference):
+            run = self.project.runs[reference[1]]
+            imported = run.result is not None and bool(run.options.get(ZIP_LAYOUT, {}).get("panels"))
         self.actions["replace_layout_graph"].setEnabled(
-            single and next(iter(controller.selected)) not in controller.layout.empty_panels)
+            imported or (single and next(iter(controller.selected)) not in controller.layout.empty_panels))
         background = self.actions["layout_clear_background"]
         slot = next(iter(controller.selected)) if single else None
         figure = controller.panels[slot].figure if slot is not None else None

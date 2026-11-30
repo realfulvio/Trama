@@ -235,8 +235,9 @@ class LayoutGraphDialog(QDialog):
     EDIT_GEOMETRY = 2
     GO_ORIGIN = 3
     CURRENT_PICTURE = "current-picture"
+    CURRENT_IMPORTED = "current-imported"
 
-    def __init__(self, parent, layout, runs, panel=None, *, imported_slots=None):
+    def __init__(self, parent, layout, runs, panel=None, *, imported_slots=None, occupied_layout=None):
         super().__init__(parent)
         self.runs = {run.reference: run for run in runs}
         self.local_runs = self.runs
@@ -246,12 +247,15 @@ class LayoutGraphDialog(QDialog):
         self.poll.timeout.connect(self._receive_source)
         self.finished.connect(self._discard_source_request)
         self.imported = imported_slots is not None
+        self.occupied_layout = occupied_layout
         self.picture = layout.arrangement.picture(panel) if layout is not None else None
         self.current_link = layout.graph_link(panel) if layout is not None else None
         self.clear_background = layout is not None and panel in layout.arrangement.clear_backgrounds
         self.source_path = None
         self.current = (self.CURRENT_PICTURE if self.picture else
                         layout.panels[panel] if layout is not None and panel is not None else None)
+        if self.occupied_layout is not None:
+            self.current = self.CURRENT_IMPORTED
         self.setWindowTitle(qt("qt.layout_replace_graph" if self.current else "qt.layout_place_graph").rstrip("…"))
         QShortcut(QKeySequence("F1"), self, self.show_shortcuts)
         body = theme.scroll_body(self)
@@ -334,7 +338,7 @@ class LayoutGraphDialog(QDialog):
         cancel.setAutoDefault(False)
         self.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.geometry_button = None
-        if self.current is not None and len(layout.arrangement.objects((panel,))[0]) == 1:
+        if layout is not None and self.current is not None and len(layout.arrangement.objects((panel,))[0]) == 1:
             self.geometry_button = buttons.addButton(qt("qt.layout_position"), QDialogButtonBox.ButtonRole.ActionRole)
             self.geometry_button.setAutoDefault(False)
             self.geometry_button.clicked.connect(lambda: self.done(self.EDIT_GEOMETRY))
@@ -343,6 +347,8 @@ class LayoutGraphDialog(QDialog):
         buttons.rejected.connect(self.reject)
         self.layout().addWidget(buttons)
         self.sources.currentIndexChanged.connect(self._change_source)
+        if self.occupied_layout is not None:
+            self.panels.currentIndexChanged.connect(self._change_source)
         self.method.currentIndexChanged.connect(self._show_transfer_options)
         self.embed.toggled.connect(self._update_mode_note)
         self.graphs.currentIndexChanged.connect(self.update_preview)
@@ -382,12 +388,23 @@ class LayoutGraphDialog(QDialog):
         self.form.setRowVisible(self.prefix, external and self.method.currentData() == "family")
         self._update_mode_note()
 
+    def _current_imported_panel(self):
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+
+        return self.occupied_layout.options[ZIP_LAYOUT]["panels"][self.panels.currentData()]
+
+    def _current_imported_graph(self):
+        return self.parentWidget().project.layout_panel_graphs(self.occupied_layout).get(
+            str(self.panels.currentData() + 1))
+
     def _update_mode_note(self, *_):
         graph = self.graphs.currentData()
         source = self.sources.currentData()
         product = self.method.currentData() if source is not None else "picture" if self.embed.isChecked() else "live"
         if graph == self.CURRENT_PICTURE:
             product = "live" if self.current_link is not None else "picture"
+        elif graph == self.CURRENT_IMPORTED:
+            product = "picture" if "picture" in self._current_imported_panel() else "live"
         self.mode_note.setVisible(graph is not None)
         if graph is None:
             return
@@ -410,6 +427,9 @@ class LayoutGraphDialog(QDialog):
                 elif self.picture is not None and self.current_link is None:
                     label = qt("qt.layout_picture")
                     self.graphs.addItem(label, self.CURRENT_PICTURE)
+                elif self.occupied_layout is not None:
+                    self.graphs.addItem(qt("qt.imported_layout_current_panel", name=self._current_imported_panel()["title"]),
+                                        self.CURRENT_IMPORTED)
             for run in runs.values():
                 self.graphs.addItem(theme.classic_icon("graph", "kind_graph"),
                                     f"{run.name} · {run.title} ({run.slot + 1})", run.reference)
@@ -498,7 +518,8 @@ class LayoutGraphDialog(QDialog):
         self.preview.set_figure(figure)
         self.source_figure = figure
         self.ok_button.setEnabled(True)
-        self.origin_button.setEnabled(True)
+        self.origin_button.setEnabled(self.graphs.currentData() != self.CURRENT_IMPORTED
+                                      or self._current_imported_graph() is not None)
 
     def _go_origin(self):
         if not self.origin_button.isEnabled():
@@ -507,6 +528,11 @@ class LayoutGraphDialog(QDialog):
         selected = self.sources.currentData()
         if graph == self.CURRENT_PICTURE:
             self.origin = (self.current_link, None)
+        elif graph == self.CURRENT_IMPORTED:
+            source = self._current_imported_graph()
+            if source is None:
+                return
+            self.origin = (source.reference, self.parentWidget().sessions.active)
         elif isinstance(selected, Path):
             from .layout_transfer import make_graph_link
 
@@ -530,6 +556,8 @@ class LayoutGraphDialog(QDialog):
         self.preview.clear()
         self.preview.setToolTip("")
         graph = self.graphs.currentData()
+        if self.occupied_layout is not None:
+            self.form.setRowVisible(self.embed, graph not in (None, self.CURRENT_IMPORTED))
         self._update_mode_note()
         self.graphs.setToolTip(self.graphs.currentText())
         external = self.source_project is not None
@@ -539,6 +567,19 @@ class LayoutGraphDialog(QDialog):
         self.ok_button.setEnabled(not external and bool(self.graphs.count()))
         self.origin_button.setEnabled(not external and (run is not None
                                       or (graph == self.CURRENT_PICTURE and self.current_link is not None)))
+        if graph == self.CURRENT_IMPORTED:
+            from analisi.legacy_zip_layout import ZIP_LAYOUT, positioned_panel_figure
+
+            project = self.parentWidget().project
+            source = self.occupied_layout
+            try:
+                frame, data = project.input_frame(source), project.layout_panel_data(source)
+                layout, index = source.options[ZIP_LAYOUT], self.panels.currentData()
+                self._request_source(lambda _: positioned_panel_figure(frame, layout, index, data),
+                                     self._external_preview)
+            except (ValueError, KeyError, TypeError) as error:
+                self._show_source_error(error)
+            return
         if external:
             from .layout_transfer import prepare_preview
 

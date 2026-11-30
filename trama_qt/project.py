@@ -1461,38 +1461,81 @@ class Project(WorksheetJoinSources, SheetCommands):
                 and not self.sheet_state(("graph", index)).get("hidden") and not run.calculation_error
                 and (ZIP_SPARSE_XY in run.options or (run.result is not None and run.result.figure is not None))]
 
-    def put_imported_layout_panel(self, run, slot, graph, figure, *, picture=False):
-        """Fill an imported rectangle and record one undo step after a successful render."""
+    def put_imported_layout_panel(self, run, slot, graph, figure, *, picture=False, occupied=False):
+        """Assign or clear a positioned panel, recording one undo step after a successful render."""
         index = next((i for i, item in enumerate(self.runs) if item is run), None)
         if index is None or self.sheet_locked(("saved-layout", index)) or run.method != SAVED_BINARY_LAYOUT:
             return False
         options = deepcopy(run.options)
-        layout = options.get(ZIP_LAYOUT, {})
-        empty = layout.get("placeholders", ())
-        if type(slot) is not int or not 0 <= slot < len(empty) or not any(
-                item is graph for item in self.imported_layout_candidates()):
+        if ZIP_LAYOUT not in options:
             return False
+        layout = options[ZIP_LAYOUT]
+        panels, empty = layout["panels"], layout.setdefault("placeholders", [])
+        slots = panels if occupied else empty
+        if type(slot) is not int or not 0 <= slot < len(slots):
+            return False
+        if graph is None:
+            if not occupied:
+                return False
+        elif figure is None or not any(item is graph for item in self.imported_layout_candidates()):
+            return False
+        bounds = slots[slot].get("slot_bounds", slots[slot]["bounds"])
+        key = str(slot + 1 if occupied else len(panels) + 1)
         graph_link = None
         data = self.layout_panel_data(run) or {}
-        title = graph.name[:160]
-        size = figure.get_size_inches()
-        if picture:
-            from analisi.layout_picture import capture_picture
-
-            panel = fitted_panel(layout, slot, title, size, picture=capture_picture(figure))
+        links = options.get(LEGACY_PANEL_DATA, {})
+        if occupied:
+            companions = [panel for i, panel in enumerate(panels)
+                          if i != slot and panel.get("binding_panel") == key]
+            if companions:
+                if key not in data or key not in links:
+                    raise ValueError(ui("The binding observations worksheet is missing."))
+                alias = "binding:" + links[key]
+                links[alias], data[alias] = links[key], data[key]
+                for companion in companions:
+                    companion["binding_panel"] = alias
+            links.pop(key, None)
+            data.pop(key, None)
+        if graph is None:
+            panels.pop(slot)
+            empty.append({"bounds": bounds})
+            moved = {str(i + 1): str(i) for i in range(slot + 1, len(panels) + 1)}
+            links = {moved.get(k, k): value for k, value in links.items()}
+            data = {moved.get(k, k): value for k, value in data.items()}
+            for panel in panels:
+                binding = panel.get("binding_panel")
+                if binding in moved:
+                    panel["binding_panel"] = moved[binding]
         else:
-            style = graph.options.get(ZIP_SPARSE_XY)
-            if graph.method != SAVED_XY or not isinstance(style, dict):
-                raise ValueError(qt("qt.imported_layout_picture_only"))
-            graph_link = graph.options.get(LEGACY_GRAPH_LINK) or uuid4().hex
-            if any(item is not graph and item.options.get(LEGACY_GRAPH_LINK) == graph_link for item in self.runs):
-                raise ValueError(qt("qt.imported_layout_graph_ambiguous"))
-            panel = fitted_panel(layout, slot, title, size, style=deepcopy(style))
-            key = str(len(layout["panels"]) + 1)
-            options.setdefault(LEGACY_PANEL_DATA, {})[key] = graph_link
-            data[key] = (self.input_frame(graph), style)
-        empty.pop(slot)
-        layout["panels"].append(panel)
+            title, size = graph.name[:160], figure.get_size_inches()
+            if picture:
+                from analisi.layout_picture import capture_picture
+
+                panel = fitted_panel(bounds, title, size, picture=capture_picture(figure))
+            else:
+                style = graph.options.get(ZIP_SPARSE_XY)
+                if graph.method != SAVED_XY or not isinstance(style, dict):
+                    raise ValueError(qt("qt.imported_layout_picture_only"))
+                graph_link = graph.options.get(LEGACY_GRAPH_LINK) or uuid4().hex
+                if any(item is not graph and item.options.get(LEGACY_GRAPH_LINK) == graph_link for item in self.runs):
+                    raise ValueError(qt("qt.imported_layout_graph_ambiguous"))
+                panel = fitted_panel(bounds, title, size, style=deepcopy(style))
+                links[key], data[key] = graph_link, (self.input_frame(graph), style)
+            panel["slot_bounds"] = bounds
+            if occupied:
+                panels[slot] = panel
+            else:
+                empty.pop(slot)
+                panels.append(panel)
+        needed = {panel.get("binding_panel") for panel in panels}
+        for key in tuple(links):
+            if key.startswith("binding:") and key not in needed:
+                del links[key]
+                data.pop(key, None)
+        if links:
+            options[LEGACY_PANEL_DATA] = links
+        else:
+            options.pop(LEGACY_PANEL_DATA, None)
         candidate = replace(run, options=options)
         result = compute(candidate, self.input_frame(candidate), layout_data=data)
         self.history.record_format(run.uid, "Place graph on layout", run.options, options, run.style, run.style)

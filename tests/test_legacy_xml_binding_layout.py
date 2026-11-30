@@ -129,6 +129,30 @@ class BindingLayoutTests(unittest.TestCase):
             _refresh(project, [run])
             self.assertEqual(run.result.figure.axes[1].lines[1].get_ydata().tolist(), [24, 0])
 
+    def test_clearing_the_fit_panel_keeps_the_ratio_data_link(self):
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "binding.pzt"
+            _write(path)
+            project = Project()
+            project.load(path)
+            run, = [item for item in project.runs if item.method == SAVED_BINARY_LAYOUT]
+            _refresh(project, [run])
+            self.assertTrue(project.put_imported_layout_panel(run, 0, None, None, occupied=True))
+            ratio, = run.result.figure.axes
+            remaining, = run.options[ZIP_LAYOUT]["panels"]
+            self.assertTrue(remaining["binding_panel"].startswith("binding:"))
+            self.assertEqual(ratio.lines[0].get_ydata()[0], 15)
+            _refresh(project, project.paste("Binding", 0, 1, [["12"]]))
+            self.assertEqual(run.result.figure.axes[0].lines[0].get_ydata()[0], 12)
+            saved = path.with_suffix(".alab")
+            project.save(saved)
+            project.load(saved)
+            run, = [item for item in project.runs if item.method == SAVED_BINARY_LAYOUT]
+            _refresh(project, [run])
+            self.assertEqual(run.result.figure.axes[0].lines[0].get_ydata()[0], 12)
+
     def test_multiline_graph_notes_remain_literal_in_the_linked_layout(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "binding.pzt"

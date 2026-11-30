@@ -41,9 +41,20 @@ def imported_placeholders(run):
                  for left, top, right, bottom in (panel["bounds"] for panel in placeholders))
 
 
-def fitted_panel(layout, slot, title, size, *, style=None, picture=None):
+def imported_graph_panels(run):
+    """Return occupied rectangles in the same coordinates as the empty panels."""
+    layout = run.options.get(ZIP_LAYOUT)
+    if not layout or not layout["panels"]:
+        return ()
+    width, height = _page_size(layout)
+    panels = [panel.get("slot_bounds", panel["bounds"]) for panel in layout["panels"]]
+    return tuple((left / width, top / height, right / width, bottom / height)
+                 for left, top, right, bottom in panels)
+
+
+def fitted_panel(bounds, title, size, *, style=None, picture=None):
     """Use the reserved origin and fit the drawing inside the rectangle with its aspect ratio."""
-    left, top, right, bottom = layout["placeholders"][slot]["bounds"]
+    left, top, right, bottom = bounds
     width, height = size
     plot = style.get("plot") if style is not None else None
     if plot is not None:
@@ -114,7 +125,7 @@ def _empty_media(collection):
     return ids
 
 
-def _linked_objects(records, graphs, empty_media=()):
+def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
     _require(_placement_references(_one(records, 0x37)) == graphs.keys())
     (header, scene), = list(_subgroups(records, 0x8018))
     _require(len(header) == 12)
@@ -122,6 +133,7 @@ def _linked_objects(records, graphs, empty_media=()):
     objects = list(_subgroups(scene, 0x8020))
     _require(not groups and 0 < count == len(objects) <= _MAX_OBJECTS)
     panels, connectors, references, placeholders = [], [], [], []
+    seen_graphs = set()
     unplaced = set(empty_media)
     for header, details in objects:
         _require(len(header) == 30)
@@ -140,6 +152,11 @@ def _linked_objects(records, graphs, empty_media=()):
                 placeholders.append({"bounds": bounds})
                 continue
             title, style = graphs[graph]
+            seen_graphs.add(graph)
+            visibility = [data for tag, path, data in details if tag == 0x84 and not path]
+            if retained_links and visibility == [bytes(2)]:
+                placeholders.append({"bounds": bounds})
+                continue
             panel = {"title": title, "style": style, "bounds": bounds}
             original = [data for tag, path, data in details if tag == 0x30 and not path]
             if style.get("plot") and len(original) == 1 and len(original[0]) == 4:
@@ -151,7 +168,7 @@ def _linked_objects(records, graphs, empty_media=()):
             connectors.append(_connector(details))
         else:
             raise ValueError("Unrecognized object on the saved layout.")
-    _require(set(references) == graphs.keys() and not unplaced)
+    _require(seen_graphs == graphs.keys() and not unplaced)
     return panels, connectors, references, placeholders
 
 
@@ -182,7 +199,8 @@ def saved_positioned_layout(archive, uid, sheet, restored_graphs):
         else:
             _require(len(page) == 300)
         paper = [value / 100 for value in unpack_from("<2i", page)]
-        panels, connectors, references, placeholders = _linked_objects(records, graphs, empty_media)
+        panels, connectors, references, placeholders = _linked_objects(records, graphs, empty_media,
+                                                                        retained_links=True)
         layout = {"paper": paper, "units_per_inch": units, "panels": panels, "connectors": connectors}
         if placeholders:
             layout["placeholders"] = placeholders
@@ -199,10 +217,11 @@ def _page_size(layout):
     _require(1 <= width <= 36 and 1 <= height <= 36 and 0 < units <= 2400)
     panels, connectors, placeholders = layout["panels"], layout["connectors"], layout.get("placeholders", [])
     _require(isinstance(placeholders, list)
-             and len(panels) > 0 and len(panels) + len(connectors) + len(placeholders) <= _MAX_OBJECTS)
+             and bool(panels or placeholders) and len(panels) + len(connectors) + len(placeholders) <= _MAX_OBJECTS)
     w, h = width * units, height * units
-    for panel in (*panels, *placeholders):
-        left, top, right, bottom = panel["bounds"]
+    boxes = [panel["bounds"] for panel in (*panels, *placeholders)]
+    boxes.extend(panel["slot_bounds"] for panel in panels if "slot_bounds" in panel)
+    for left, top, right, bottom in boxes:
         _require(0 <= left < right <= w and 0 <= top < bottom <= h)
     for panel in panels:
         if "axes_box" in panel:
@@ -215,6 +234,44 @@ def _page_size(layout):
                  and 0 < connector["thickness"] <= 200 and is_color_like(connector["color"])
                  and arrow_ends in ([], [0], [1], [0, 1]) and all(type(end) is int for end in arrow_ends))
     return w, h
+
+
+def _draw_panel(page, frame, panel, panel_data, number):
+    from .legacy_xml_binding_layout import render_binding_graph
+
+    if "picture" in panel:
+        from .layout_picture import picture_figure, validate_picture
+
+        validate_picture(*panel["picture"])
+        drawing = picture_figure(panel["picture"])
+        axes = page.add_axes((0, 0, 1, 1))
+        axes.imshow(drawing.axes[0].images[0].get_array(), aspect="auto")
+        axes.set_axis_off()
+        return
+    source, style = panel_data.get(str(number), (frame, panel["style"]))
+    axes = page.add_axes(panel.get("axes_box", (.09, .18, .86, .67)))
+    if style.get("kind") in ("binding", "ratio"):
+        render_binding_graph(source, style, panel["title"],
+                             binding=panel_data.get(panel.get("binding_panel")), axes=axes)
+    else:
+        render_sparse_xy(source, style, panel["title"], axes=axes)
+    axes.title.set_fontsize(10)
+    axes.tick_params(labelsize=8)
+    if axes.get_legend():
+        handles, captions = axes.get_legend_handles_labels()
+        axes.get_legend().remove()
+        legend = axes.legend(handles, captions, ncols=(len(handles) + 3) // 4, fontsize=7)
+        for label in legend.get_texts():
+            label.set_parse_math(False)
+
+
+def positioned_panel_figure(frame, layout, index, panel_data=None):
+    panel = layout["panels"][index]
+    left, top, right, bottom = panel["bounds"]
+    units = layout["units_per_inch"]
+    figure = Figure(figsize=((right - left) / units, (bottom - top) / units))
+    _draw_panel(figure, frame, panel, panel_data or {}, index + 1)
+    return figure
 
 
 def _draw_connector(figure, connector, width, height, units):
@@ -242,8 +299,6 @@ def _draw_connector(figure, connector, width, height, units):
 
 def render_positioned_layout(frame, layout, panel_data=None, *, required_links=None):
     """Redraw the worksheet-linked panels in their saved page rectangles."""
-    from .legacy_xml_binding_layout import render_binding_graph
-
     if panel_data is not None and isinstance(layout, dict) and isinstance(layout.get("panels"), list):
         if required_links is None:
             required_links = (str(number) for number in range(1, len(layout["panels"]) + 1))
@@ -259,33 +314,7 @@ def render_positioned_layout(frame, layout, panel_data=None, *, required_links=N
                             width_ratios=(left, right - left, width - right),
                             height_ratios=(top, bottom - top, height - bottom))
             page = figure.add_subfigure(grid[1, 1])
-            if "picture" in panel:
-                from .layout_picture import picture_figure, validate_picture
-
-                validate_picture(*panel["picture"])
-                drawing = picture_figure(panel["picture"])
-                axes = page.add_axes((0, 0, 1, 1))
-                axes.imshow(drawing.axes[0].images[0].get_array(), aspect="auto")
-                axes.set_axis_off()
-                continue
-            if panel_data is not None and str(number) in panel_data:
-                source, style = panel_data[str(number)]
-            else:
-                source, style = frame, panel["style"]
-            axes = page.add_axes(panel.get("axes_box", (.09, .18, .86, .67)))
-            if style.get("kind") in ("binding", "ratio"):
-                other = (panel_data or {}).get(panel.get("binding_panel"))
-                render_binding_graph(source, style, panel["title"], binding=other, axes=axes)
-            else:
-                render_sparse_xy(source, style, panel["title"], axes=axes)
-            axes.title.set_fontsize(10)
-            axes.tick_params(labelsize=8)
-            if legend := axes.get_legend():
-                handles, captions = axes.get_legend_handles_labels()
-                legend.remove()
-                legend = axes.legend(handles, captions, ncols=(len(handles) + 3) // 4, fontsize=7)
-                for label in legend.get_texts():
-                    label.set_parse_math(False)
+            _draw_panel(page, frame, panel, panel_data or {}, number)
         for connector in layout["connectors"]:
             _draw_connector(figure, connector, width, height, layout["units_per_inch"])
         return figure

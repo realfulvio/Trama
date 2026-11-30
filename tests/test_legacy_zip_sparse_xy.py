@@ -1,3 +1,4 @@
+from copy import deepcopy
 import json
 from math import sqrt
 from pathlib import Path
@@ -76,7 +77,7 @@ def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, dataset
 
 
 def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended_page=False, empty_slot=None,
-            resaved_page=False):
+            resaved_page=False, retained_empty=()):
     if extended_page or resaved_page:
         dimensions = pack("<2i", 826, 1169) + bytes(293 if extended_page else 292)
     else:
@@ -86,9 +87,11 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
     references += b"".join(pack("<IH6s", uid, 65535, bytes(6)) for uid in linked_ids)
     objects = b""
     panel_ids = (8, graph_id if empty_slot is None else 65535)
-    for uid, bounds in zip(panel_ids, ((300, 400, 4000, 1800), (500, 2200, 4200, 3600))):
+    for index, (uid, bounds) in enumerate(zip(panel_ids, ((300, 400, 4000, 1800), (500, 2200, 4200, 3600)))):
         panel = pack("<H", 11) + bytes(16) + pack("<4h", *bounds) + bytes(4)
         link = _record(0x2F, pack("<H", uid))
+        if index in retained_empty:
+            link += _record(0x84, bytes(2))
         if saved_presentation:
             link += _record(0x30, pack("<2H", 1398, 1428))
         if empty_slot is not None and uid == 65535:
@@ -114,7 +117,8 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
 
 def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, saved_presentation=False,
            second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
-           detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False):
+           detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False,
+           retained_empty=()):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -182,7 +186,7 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
             archive.writestr("graphs/detail/data.bin", detail)
             archive.writestr("layouts/page/data.bin", _layout(layout_link, arrow_direction, saved_presentation,
                                                             extended_page=extended_page, empty_slot=empty_slot,
-                                                            resaved_page=resaved_page))
+                                                            resaved_page=resaved_page, retained_empty=retained_empty))
 
 
 class LegacyZipSparseXYTests(unittest.TestCase):
@@ -463,6 +467,69 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             figure = analyse(method, table.frame(mask_excluded=True), options).figure
             self.assertEqual([axes.get_title() for axes in figure.axes], ["Signals by date"] * 2)
             self.assertAlmostEqual(figure.subfigs[1].bbox.x0 / figure.bbox.width, 500 / 4956)
+
+    def test_layout_recovers_a_cleared_rectangle_even_if_the_old_graph_link_is_retained(self):
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from trama_qt.project import Project
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "cleared.pzt"
+            for hidden in ((1,), (0, 1)):
+                with self.subTest(hidden=hidden):
+                    _write(path, layout_link=9, second_source=True, retained_empty=hidden)
+                    project = Project()
+                    project.load(path)
+                    run, = [item for item in project.runs if item.method == SAVED_BINARY_LAYOUT]
+                    layout = run.options[ZIP_LAYOUT]
+                    self.assertEqual(len(layout["panels"]), 2 - len(hidden))
+                    self.assertEqual(len(layout["placeholders"]), len(hidden))
+                    self.assertEqual(layout["placeholders"][-1]["bounds"], [500, 2200, 4200, 3600])
+                    plan = project.plan_refresh([run])
+                    self.assertFalse(project.apply_refresh(plan, project.run_refresh(plan)))
+                    self.assertEqual(len(run.result.figure.axes), 2 - len(hidden))
+                    self.assertEqual(len(run.result.figure.artists), 1)
+
+    def test_clear_and_replace_imported_panels_keep_independent_data_links_and_rectangles(self):
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from trama_qt.project import Project
+
+        def refresh(project, seeds):
+            job = project.plan_refresh(seeds)
+            self.assertFalse(project.apply_refresh(job, project.run_refresh(job)))
+
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            path = folder / "occupied.pzt"
+            _write(path, layout_link=9, second_source=True)
+            project = Project()
+            project.load(path)
+            run, = [item for item in project.runs if item.method == SAVED_BINARY_LAYOUT]
+            chart, detail = project.imported_layout_candidates()
+            refresh(project, [run, chart, detail])
+            original = deepcopy(run.options[ZIP_LAYOUT])
+            self.assertTrue(project.put_imported_layout_panel(run, 0, None, None, occupied=True))
+            self.assertEqual(run.options[ZIP_LAYOUT]["placeholders"], [{"bounds": original["panels"][0]["bounds"]}])
+            self.assertEqual(project.layout_panel_graphs(run), {"1": detail})
+            self.assertEqual(run.result.figure.axes[0].lines[0].get_ydata().tolist(), [2, 6])
+            project.undo()
+            self.assertEqual(run.options[ZIP_LAYOUT], original)
+            project.undo(redo=True)
+            bounds = list(run.options[ZIP_LAYOUT]["panels"][0]["bounds"])
+            self.assertTrue(project.put_imported_layout_panel(run, 0, chart, chart.result.figure, occupied=True))
+            self.assertEqual(project.layout_panel_graphs(run), {"1": chart})
+            self.assertEqual(run.options[ZIP_LAYOUT]["panels"][0]["slot_bounds"], bounds)
+            self.assertTrue(project.put_imported_layout_panel(run, 0, None, None, occupied=True))
+            self.assertEqual(run.options[ZIP_LAYOUT]["placeholders"][-1]["bounds"], bounds)
+            self.assertEqual(run.result.figure.axes, [])
+            saved = folder / "empty.alab"
+            project.save(saved)
+            project.load(saved)
+            run, = [item for item in project.runs if item.method == SAVED_BINARY_LAYOUT]
+            chart, detail = project.imported_layout_candidates()
+            refresh(project, [run, chart])
+            self.assertTrue(project.put_imported_layout_panel(run, 1, chart, chart.result.figure, picture=True))
+            self.assertEqual(len(run.result.figure.axes[0].images), 1)
+            self.assertFalse(project.layout_panel_graphs(run))
 
     def test_place_live_graph_recalculates_its_own_sheet_and_round_trips(self):
         from analisi.legacy_zip_layout import ZIP_LAYOUT
