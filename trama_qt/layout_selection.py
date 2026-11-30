@@ -6,6 +6,7 @@ from matplotlib.patches import Rectangle
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QApplication
 
+from analisi.layout_arrangement import PanelArrangement
 from analisi.layout_panels import (SNAP_TOLERANCE_PX, bounded_translation, enclosing_rectangle, resize_factor,
                                    resized_panels, snap_translation)
 
@@ -29,12 +30,15 @@ class LayoutSelection:
     """A temporary selection. Translations are committed once, after releasing the pointer."""
 
     def __init__(self, canvas, layout, axes, enabled, changed, moved, resized,
-                 *, snap_options=None, guide_changed=None):
-        self.canvas, self.layout, self.axes = canvas, layout, axes
+                 *, snap_options=None, guide_changed=None, panels=None, panel_at=None, outline_changed=None):
+        self.canvas, self.layout = canvas, layout
+        self.arrangement = layout.arrangement if layout is not None else PanelArrangement()
         self.enabled, self.changed, self.moved, self.resized = enabled, changed, moved, resized
         self.snap_options = snap_options or (lambda: (False, False))
         self.guide_changed = guide_changed or (lambda _guides: None)
-        self.panels = canvas.figure.trama_layout_panels
+        self.panels = canvas.figure.trama_layout_panels if panels is None else panels
+        self.panel_at = panel_at if panel_at is not None else lambda event: axes.get(event.inaxes)
+        self.outline_changed = outline_changed
         self.page = tuple(canvas.figure.get_size_inches())
         self.selected = set()
         self.indicators = []
@@ -53,11 +57,11 @@ class LayoutSelection:
 
     @property
     def objects(self):
-        return self.layout.arrangement.objects(self.selected)
+        return self.arrangement.objects(self.selected)
 
     @property
     def locked(self):
-        return bool(self.selected.intersection(self.layout.arrangement.locked))
+        return bool(self.selected.intersection(self.arrangement.locked))
 
     def select(self, panels):
         self.pending = None
@@ -65,7 +69,7 @@ class LayoutSelection:
         self.dragged = False
         self._drag_bg = None
         self.guide_changed((None, None))
-        objects = self.layout.arrangement.objects(panels)
+        objects = self.arrangement.objects(panels)
         self.selected = {index for obj in objects for index in obj}
         self.indicate()
         self.changed()
@@ -90,11 +94,7 @@ class LayoutSelection:
                     return members, corners[(index + 2) % 4], (left, top)
         return None
 
-    def _build_indicators(self, shift=(0., 0.), *, scaled=None, animated=False):
-        for artist in self.indicators:
-            artist.remove()
-        self.indicators.clear()
-        width, height = self.page
+    def _outlined_rectangles(self, shift, scaled):
         dx, dy = shift
         for members in self.objects:
             left, top, right, bottom = self._boundary(members)
@@ -102,8 +102,16 @@ class LayoutSelection:
                 (anchor_x, anchor_y), factor = scaled[1:]
                 left, right = (anchor_x + (value - anchor_x) * factor for value in (left, right))
                 top, bottom = (anchor_y + (value - anchor_y) * factor for value in (top, bottom))
-            locked = bool(set(members).intersection(self.layout.arrangement.locked))
-            outline = Rectangle(((left + dx) / width, 1 - (bottom + dy) / height),
+            yield (left + dx, top + dy, right + dx, bottom + dy), bool(
+                set(members).intersection(self.arrangement.locked))
+
+    def _build_indicators(self, shift=(0., 0.), *, scaled=None, animated=False):
+        for artist in self.indicators:
+            artist.remove()
+        self.indicators.clear()
+        width, height = self.page
+        for (left, top, right, bottom), locked in self._outlined_rectangles(shift, scaled):
+            outline = Rectangle((left / width, 1 - bottom / height),
                                 (right - left) / width, (bottom - top) / height,
                                 transform=self.canvas.figure.transFigure, fill=False, clip_on=False,
                                 edgecolor=theme.T["accent"], linewidth=1.5, linestyle="--" if locked else "-",
@@ -111,7 +119,7 @@ class LayoutSelection:
             self.canvas.figure.add_artist(outline)
             self.indicators.append(outline)
             if not self.locked:
-                corners = self._corners((left + dx, top + dy, right + dx, bottom + dy))
+                corners = self._corners((left, top, right, bottom))
                 xs, ys = zip(*((x / width, 1 - y / height) for x, y in corners), strict=True)
                 handles = Line2D(xs, ys, transform=self.canvas.figure.transFigure, linestyle="none", marker="s",
                                  markersize=4, markerfacecolor=theme.T["panel"], markeredgecolor=theme.T["accent"],
@@ -121,6 +129,9 @@ class LayoutSelection:
 
     def indicate(self, shift=(0., 0.), *, scaled=None):
         self._drag_bg = None
+        if self.outline_changed is not None:
+            self.outline_changed(tuple(bounds for bounds, _ in self._outlined_rectangles(shift, scaled)))
+            return
         self._build_indicators(shift, scaled=scaled, animated=False)
         self.canvas.draw_idle()
 
@@ -136,6 +147,9 @@ class LayoutSelection:
         return all(hasattr(self.canvas, name) for name in ("copy_from_bbox", "restore_region", "blit"))
 
     def _preview(self, shift=(0., 0.), *, scaled=None):
+        if self.outline_changed is not None:
+            self.indicate(shift, scaled=scaled)
+            return
         if not self._can_blit():
             self._build_indicators(shift, scaled=scaled, animated=False)
             self.canvas.draw_idle()
@@ -176,7 +190,7 @@ class LayoutSelection:
     def press(self, event):
         if event.button != MouseButton.LEFT or event.dblclick or not self.enabled():
             return
-        index = self.axes.get(event.inaxes)
+        index = self.panel_at(event)
         self.pending = None
         self.resize_corners = None
         self.dragged = False
@@ -192,7 +206,7 @@ class LayoutSelection:
         if index is None:
             self.select(())
             return
-        members, = self.layout.arrangement.objects((index,))
+        members, = self.arrangement.objects((index,))
         if event.modifiers.intersection({"ctrl", "shift"}):
             self.select(self.selected.symmetric_difference(members))
             return

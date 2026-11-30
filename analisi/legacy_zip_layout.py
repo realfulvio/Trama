@@ -1,6 +1,6 @@
 """Restore positioned pages with worksheet-linked XY graphs."""
 
-from math import hypot
+from math import hypot, isclose
 from struct import error as StructError, unpack_from
 
 from matplotlib.colors import is_color_like
@@ -68,6 +68,38 @@ def fitted_panel(bounds, title, size, *, style=None, picture=None):
         if plot is not None:
             panel["axes_box"] = plot["axes_box"]
     return panel
+
+
+def position_panels(layout, bounds_by_panel):
+    """Change panel rectangles while keeping the drawing's fit inside its reserved rectangle."""
+    units = layout["units_per_inch"]
+    width, height = (size * units for size in layout["paper"])
+    for (occupied, index), bounds in bounds_by_panel.items():
+        panels = layout.get("panels" if occupied else "placeholders", [])
+        _require(type(index) is int and 0 <= index < len(panels))
+        panel = panels[index]
+        bounds = [
+            min(max(value, 0.), edge) if -units * 1e-8 <= value <= edge + units * 1e-8 else value
+            for value, edge in zip(bounds, (width, height, width, height), strict=True)
+        ]
+        new_left, new_top, new_right, new_bottom = bounds
+        _require(0 <= new_left < new_right <= width and 0 <= new_top < new_bottom <= height)
+        current = panel.get("slot_bounds", panel["bounds"])
+        if all(isclose(old, new, rel_tol=0., abs_tol=1e-9) for old, new in zip(current, bounds, strict=True)):
+            continue
+        if "slot_bounds" in panel:
+            left, top, right, bottom = current
+            old_left, old_top, old_right, old_bottom = panel["bounds"]
+            x_scale = (new_right - new_left) / (right - left)
+            y_scale = (new_bottom - new_top) / (bottom - top)
+            panel["bounds"] = [
+                new_left + (old_left - left) * x_scale, new_top + (old_top - top) * y_scale,
+                new_left + (old_right - left) * x_scale, new_top + (old_bottom - top) * y_scale,
+            ]
+            panel["slot_bounds"] = bounds
+        else:
+            panel["bounds"] = bounds
+    _page_size(layout)
 
 
 def _positioned_records(data, fen_id, *, zip_profile=False):

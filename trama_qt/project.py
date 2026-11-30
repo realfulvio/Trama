@@ -75,7 +75,7 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, linked_curve_view, linked_panel_readers, panel_source_style,
                                    resolve_layout_panel_graphs)
 from analisi.legacy_xml_binding import SCATCHARD
-from analisi.legacy_zip_layout import ZIP_LAYOUT, fitted_panel
+from analisi.legacy_zip_layout import ZIP_LAYOUT, fitted_panel, position_panels
 from analisi.legacy_zip_xy import ZIP_SPARSE_XY
 from analisi.shape_interaction import ShapeHistory
 from analisi.select_transform import SELECT_TRANSFORM, seeded_transform_options
@@ -1551,6 +1551,26 @@ class Project(WorksheetJoinSources, SheetCommands):
         run.options, run.result, run.calculation_error = options, result, None
         self.tables[run.title].analyses[run.slot] = (run.method, options)
         self.dirty = True
+
+    def position_imported_layout_panels(self, run, rectangles):
+        """Store page rectangles in inches, leaving the graph and worksheet references intact."""
+        index = next((i for i, item in enumerate(self.runs) if item is run), None)
+        if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
+                or self.sheet_locked(("saved-layout", index)) or not rectangles):
+            return False
+        options = deepcopy(run.options)
+        layout = options[ZIP_LAYOUT]
+        units = layout["units_per_inch"]
+        bounds = {target: [round(float(coordinate * units), 9) for coordinate in rect]
+                  for target, rect in rectangles.items()}
+        position_panels(layout, bounds)
+        if options == run.options:
+            return False
+        candidate = replace(run, options=options)
+        result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
+        self.history.record_format(run.uid, "Change panel size and position", run.options, options, run.style, run.style)
+        self._set_positioned_layout(run, options, result)
+        return True
 
     def put_layout(self, layout, key=None, *, family=None):
         if key is None:

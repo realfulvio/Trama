@@ -347,6 +347,118 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(window.message.text(), qt("qt.imported_layout_drop_picture"))
         self.assertEqual(len(run.result.figure.axes[0].images), 1)
 
+    def test_positioned_layout_moves_and_scales_panels_without_breaking_links(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.layout_geometry_dialog import PanelPositionDialog
+        from trama_qt.project import Project
+
+        source = self.folder / "move-and-scale.pzt"
+        _write(source, layout_link=8, second_source=True, empty_slot=1,
+               media=[{"@class": "MediaObject", "uid": "empty", "fenID": 1, "representations": []}])
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        graph_index, = [i for i, item in enumerate(project.runs) if item.title == "Independent signals"]
+        graph = project.runs[graph_index]
+        window.open_sheet(("graph", graph_index))
+        self.wait()
+        self.assertTrue(project.put_imported_layout_panel(run, 0, graph, graph.result.figure, occupied=True))
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        window.plot_tools.fit_action.setChecked(True)
+        self.app.processEvents()
+        before = deepcopy(run.options[ZIP_LAYOUT])
+        units = before["units_per_inch"]
+        width, height = (value * units for value in before["paper"])
+
+        def point(x, y):
+            canvas, = window.page.canvases
+            return QPoint(round(x / width * canvas.width()), round(y / height * canvas.height()))
+
+        def drag(start, end):
+            canvas, = window.page.canvases
+            QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)
+            QTest.mouseMove(canvas, end)
+            self.assertTrue(canvas.selection_rectangles)
+            QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=end)
+            self.app.processEvents()
+
+        panel = before["panels"][0]
+        left, top, right, bottom = panel["slot_bounds"]
+        start = point((left + right) / 2, (top + bottom) / 2)
+        drag(start, start + QPoint(16, 12))
+        moved = deepcopy(run.options[ZIP_LAYOUT])
+        moved_panel = moved["panels"][0]
+        dx, dy = moved_panel["slot_bounds"][0] - left, moved_panel["slot_bounds"][1] - top
+        self.assertGreater(dx, 0)
+        self.assertGreater(dy, 0)
+        for original, actual, shift in zip(panel["bounds"], moved_panel["bounds"], (dx, dy, dx, dy), strict=True):
+            self.assertAlmostEqual(original + shift, actual, places=7)
+        self.assertEqual(project.layout_panel_graphs(run), {"1": graph})
+        self.assertEqual(moved["placeholders"], before["placeholders"])
+        self.assertEqual(moved["connectors"], before["connectors"])
+        self.assertTrue(window.plot_tools.fit_action.isChecked())
+        self.assertTrue(window.actions["layout_position"].isEnabled())
+        self.assertFalse(window.page.positioned_selection.indicators)
+        window.undo()
+        self.assertEqual(run.options[ZIP_LAYOUT], before)
+        window.undo(redo=True)
+        self.assertEqual(run.options[ZIP_LAYOUT], moved)
+        window.plot_tools.fit_action.setChecked(True)
+        self.app.processEvents()
+
+        canvas, = window.page.canvases
+        left, top, right, bottom = moved["placeholders"][0]["bounds"]
+        QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=point((left + right) / 2, (top + bottom) / 2))
+        corner = point(right, bottom)
+        drag(corner, corner - QPoint(30, 20))
+        scaled = deepcopy(run.options[ZIP_LAYOUT])
+        new_left, new_top, new_right, new_bottom = scaled["placeholders"][0]["bounds"]
+        self.assertAlmostEqual(new_left, left, places=7)
+        self.assertAlmostEqual(new_top, top, places=7)
+        self.assertLess(new_right, right)
+        self.assertAlmostEqual((new_right - left) / (right - left), (new_bottom - top) / (bottom - top))
+        self.assertEqual(scaled["panels"], moved["panels"])
+
+        def edit(dialog):
+            dialog.fields[0].setValue(dialog.page[0] * 2.54)
+            dialog.accept()
+            self.assertIsNone(dialog.targets)
+            self.assertTrue(dialog.problem.text())
+            dialog.fields[0].setValue((left / units + .25) * 2.54)
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(PanelPositionDialog, "exec", edit):
+            window.actions["layout_position"].trigger()
+        exact = deepcopy(run.options[ZIP_LAYOUT])
+        self.assertAlmostEqual(exact["placeholders"][0]["bounds"][0], left + units * .25, delta=units * .0002)
+        canvas, = window.page.canvases
+        QTest.keyClick(canvas, Qt.Key.Key_Down)
+        nudged = run.options[ZIP_LAYOUT]
+        self.assertAlmostEqual(nudged["placeholders"][0]["bounds"][1], exact["placeholders"][0]["bounds"][1] + units / 72)
+        with self.assertRaises(ValueError):
+            project.position_imported_layout_panels(run, {(False, -1): (0, 0, 1, 1)})
+        self.assertIs(run.options[ZIP_LAYOUT], nudged)
+
+        saved = self.folder / "positioned.alab"
+        project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        layout, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
+        self.assertEqual(layout.options[ZIP_LAYOUT], nudged)
+        self.assertEqual(reopened.layout_panel_graphs(layout)["1"].title, graph.title)
+
     def test_grouped_zip_import_keeps_the_graph_link_and_editable_interval(self):
         from analisi.category_graphs import BOTH_INTERVALS, INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL
         from test_legacy_zip_grouped import write_fixture
