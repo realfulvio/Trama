@@ -24,6 +24,7 @@ class WorksheetState:
     result_text_styles: dict | None = None
     source_link: object = None
     worksheet_titles: object = None
+    conditional_formats: tuple | None = None
 
     @classmethod
     def capture(cls, dataset, view=None):
@@ -33,7 +34,7 @@ class WorksheetState:
                    dataset.cell_backgrounds, dataset.result_backgrounds,
                    dataset.number_formats, dataset.result_number_formats, dataset.row_heights,
                    dataset.text_styles, dataset.result_text_styles, getattr(dataset, "source_link", None),
-                   dataset.worksheet_titles)
+                   dataset.worksheet_titles, getattr(dataset, "conditional_formats", ()))
 
     def data_changed(self, other):
         return (self.raw is not other.raw or self.formulas is not other.formulas
@@ -47,7 +48,8 @@ class WorksheetState:
                 or self.row_heights is not other.row_heights
                 or self.text_styles is not other.text_styles
                 or self.result_text_styles is not other.result_text_styles
-                or self.source_link is not other.source_link or self.worksheet_titles != other.worksheet_titles)
+                or self.source_link is not other.source_link or self.worksheet_titles != other.worksheet_titles
+                or self.conditional_formats != other.conditional_formats)
 
     def restore(self, dataset):
         candidate = copy(dataset)
@@ -68,6 +70,7 @@ class WorksheetState:
         dataset.source_link = self.source_link
         if self.worksheet_titles is not None:
             dataset.worksheet_titles = self.worksheet_titles
+        dataset.conditional_formats = self.conditional_formats if self.conditional_formats is not None else ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -116,6 +119,8 @@ class WorksheetHistory:
                 exclusions[id(state.excluded)] = len(state.excluded) * 72
                 if state.cell_backgrounds:
                     backgrounds[id(state.cell_backgrounds)] = len(state.cell_backgrounds) * 112
+                if state.conditional_formats:
+                    backgrounds[id(state.conditional_formats)] = len(state.conditional_formats) * 256
                 if state.row_heights:
                     backgrounds[id(state.row_heights)] = len(state.row_heights) * 64
                 for sheets in (state.result_backgrounds or {}).values():

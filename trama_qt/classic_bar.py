@@ -69,7 +69,7 @@ MENUS = (
                 "graph_style_presets", "batch_figure_styles",
                 "plot_margins", "edit_layout", "replace_layout_graph", "layout_clear_background",
                 "variable_properties", "category_order", "cell_background",
-                "clear_cell_background", "edit_column_titles", "edit_subcolumn_titles", "|",
+                "clear_cell_background", "conditional_formatting", "edit_column_titles", "edit_subcolumn_titles", "|",
                 *TEXT_MENU, "|",
                 "info_properties")),
     ("Arrange", ("layout_align_edges", "layout_distribute", "layout_align_x", "layout_align_y", "layout_center_page", "layout_equalize", "|",

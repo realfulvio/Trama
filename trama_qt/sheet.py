@@ -1020,6 +1020,7 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         menu.addSeparator()
         menu.addAction(self.host.actions["cell_background"])
         menu.addAction(self.host.actions["clear_cell_background"])
+        menu.addAction(self.host.actions["conditional_formatting"])
         menu.addAction(self.host.actions["number_format"])
         add_text_menu(menu, self.host)
         menu.exec(self.viewport().mapToGlobal(position))

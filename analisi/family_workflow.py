@@ -657,6 +657,7 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
                                    if (title, slot) in identities},
             analysis_sources={}, analysis_labels=labels, column_order=dataset.column_order,
             cell_backgrounds=dataset.cell_backgrounds.copy(),
+            conditional_formats=dataset.conditional_formats,
             row_heights=dataset.row_heights.copy(), worksheet_titles=dataset.worksheet_titles,
             result_backgrounds={mapping[slot]: deepcopy(sheets) for slot, sheets in dataset.result_backgrounds.items()
                                 if slot in mapping},

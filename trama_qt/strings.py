@@ -676,6 +676,11 @@ _TEXT = {
                             "Cella {cell}: il nuovo testo supera il limite della cella. Non è stato sostituito nulla."),
     "qt.replace_refused": ("The table refuses the new values: {error}", "La tabella non accetta i nuovi valori: {error}"),
     "qt.replaced": ("Replaced the text in {count} cells.", "Testo sostituito in {count} celle."),
+    "qt.formula_cell_error": ("#ERROR", "#ERRORE"),
+    "qt.conditional_formatting_history": ("Conditional formatting", "Formattazione condizionale"),
+    "qt.conditional_formatting_tip": ("Highlight worksheet cells automatically based on rules for column values.",
+                                        "Evidenzia automaticamente le celle del foglio in base a regole sui valori delle colonne."),
+    "qt.conditional_formatting_applied": ("Conditional formatting updated.", "Formattazione condizionale aggiornata."),
 }
 
 

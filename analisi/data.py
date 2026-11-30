@@ -34,6 +34,7 @@ from .formula_windows import (WINDOW_CLAUSES, WINDOW_FUNCTION, WINDOW_KEYWORDS, 
 from .grid_headings import column_label
 from .worksheet_appearance import (assign_row_heights, background_records, paint_cells, read_backgrounds,
                                    read_row_heights, row_height_records)
+from .conditional_formatting import CONDITIONAL_FORMATTING, read_rules as read_conditional_rules, rules_records as conditional_rule_records
 from .worksheet_text import TextStyles, read_text_styles
 from .worksheet_titles import WorksheetTitles
 from .worksheet_row_identity import ROW_SPANS, current_spans, saved_spans
@@ -761,6 +762,7 @@ class Dataset:
     # None. Immutable, replaced by a change, so Undo restores it with the data.
     source_link: object = None
     worksheet_titles: WorksheetTitles = field(default_factory=WorksheetTitles)
+    conditional_formats: tuple = ()
 
     @property
     def displayed_backgrounds(self):
@@ -1310,6 +1312,10 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             record["worksheet_titles"] = titles
         if dataset.cell_backgrounds:
             record["cell_backgrounds"] = background_records(dataset.cell_backgrounds)
+        if dataset.conditional_formats:
+            record[CONDITIONAL_FORMATTING] = conditional_rule_records(
+                dataset.conditional_formats, raw, dataset.formulas
+            )
         if dataset.row_heights:
             record["row_heights"] = row_height_records(dataset.row_heights)
         if dataset.result_backgrounds:
@@ -1461,6 +1467,8 @@ def load_workspace(path, *, include_info=False):
             data.column_order = _validated_column_order(table["column_order"], data.raw.columns, data.formulas)
         if "cell_backgrounds" in table:
             data.cell_backgrounds = read_backgrounds(table["cell_backgrounds"], len(data.raw), set(data.columns))
+        if CONDITIONAL_FORMATTING in table:
+            data.conditional_formats = read_conditional_rules(table[CONDITIONAL_FORMATTING])
         if "row_heights" in table:
             data.row_heights = read_row_heights(table["row_heights"], len(data.raw))
         if "number_formats" in table:

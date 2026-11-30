@@ -915,6 +915,8 @@ class MainWindow(QMainWindow):
         a("table_font", tr("command.table_font"), self.choose_table_font)
         a("cell_background", tr("command.cell_background"), self.change_cell_background)
         a("clear_cell_background", tr("command.clear_cell_background"), lambda: self.change_cell_background(clear=True))
+        a("conditional_formatting", tr("command.conditional_formatting"), self.edit_conditional_formatting,
+          tip=qt("qt.conditional_formatting_tip"))
         a("format_data_table", qt("qt.format_data_table"), self.format_data_table, icon="table", tip=qt("qt.format_table_tip"))
         a("edit_column_titles", qt("qt.edit_column_titles"), lambda: self.format_data_table(tab=1))
         a("edit_subcolumn_titles", qt("qt.edit_subcolumn_titles"), lambda: self.format_data_table(tab=2))
@@ -1322,6 +1324,7 @@ class MainWindow(QMainWindow):
         self.frozen_panes.update(has_table)
         for key in ("cell_background", "clear_cell_background", "number_format"):
             self.actions[key].setEnabled(has_table and idle and not locked)
+        self.actions["conditional_formatting"].setEnabled(editable and self.sheet is not None and idle)
         self.text_format.update()
         graph_clipboard = kind == "graph" and self.drawing.problem() is None
         from .cell_search import search_target
@@ -2351,6 +2354,48 @@ class MainWindow(QMainWindow):
                 self._refresh_result_backgrounds(run)
         elif self.project.set_table_background(self.selected[1], box, color):
             self.sheet.model().refresh_backgrounds()
+        self.update_title()
+        self.update_actions()
+
+    def edit_conditional_formatting(self):
+        if self.busy() or self.gallery is not None:
+            return
+        if not self.selected or self.selected[0] != "data" or self.sheet is None:
+            return
+        title = self.selected[1]
+        if self.project.sheet_locked(("data", title)) or stored_legacy_view(self.project.tables[title]):
+            return
+        self._commit_sheet_edit()
+        model = self.sheet.model()
+        box = selection_box(self.sheet)
+        selected_columns = ()
+        active_row = 0
+        if box is not None:
+            top, left, _bottom, right = box
+            active_row = top
+            selected_columns = tuple(
+                model.column_tokens[column]
+                for column in range(left, right + 1)
+                if 0 <= column < len(model.column_tokens)
+            )
+        from .conditional_formatting import ConditionalFormattingDialog
+
+        dialog = ConditionalFormattingDialog(
+            self.project,
+            title,
+            selected_columns=selected_columns,
+            active_row=active_row,
+            parent=self,
+        )
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.rules() is None:
+                return
+            changed = self.project.set_conditional_formats(title, dialog.rules())
+        finally:
+            dialog.deleteLater()
+        if changed:
+            self.sheet.model().refresh_backgrounds()
+            self.status(qt("qt.conditional_formatting_applied"))
         self.update_title()
         self.update_actions()
 
