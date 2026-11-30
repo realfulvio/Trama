@@ -249,6 +249,104 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(len(run.result.figure.axes), 2)
         self.assertFalse(window.actions["place_layout_graph"].isEnabled())
 
+    def test_imported_layout_accepts_graph_drops_only_on_live_panels(self):
+        from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt
+        from PySide6.QtGui import QDragLeaveEvent, QDropEvent
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT, imported_graph_panels, imported_placeholders
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.layout_drop import GRAPH_MIME
+        from trama_qt.strings import qt
+
+        source = self.folder / "drop-panels.pzt"
+        _write(source, layout_link=8, second_source=True, empty_slot=1,
+               media=[{"@class": "MediaObject", "uid": "empty", "fenID": 1, "representations": []}])
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        graph_index, = [i for i, graph in enumerate(project.runs) if graph.title == "Independent signals"]
+        graph = project.runs[graph_index]
+        graph.result = None
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        self.assertTrue(window.navigator.dragEnabled())
+        self.assertEqual(window.layout_drag_graph(("graph", graph_index)), graph.uid)
+        nav = window.navigator
+        mime = QMimeData()
+        mime.setData(GRAPH_MIME, graph.uid.encode("ascii"))
+
+        class Drop(QDropEvent):
+            def source(self):
+                return nav
+
+        class Move(Drop):
+            def type(self):
+                return QEvent.Type.DragMove
+
+        def prepare(cls, point):
+            return cls(point, Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+
+        def activate_drop(point):
+            canvas, = window.page.canvases
+            event = prepare(Drop, point)
+            self.assertTrue(canvas.layout_drop.eventFilter(canvas, event))
+            self.assertTrue(event.isAccepted())
+            pending, nav.pending_drop = nav.pending_drop, None
+            self.assertIsNotNone(pending)
+            self.assertIsNone(canvas.drop_target)
+            pending()
+            self.wait()
+
+        def center(bounds, canvas):
+            left, top, right, bottom = bounds
+            return QPointF((left + right) * canvas.width() / 2, (top + bottom) * canvas.height() / 2)
+
+        canvas, = window.page.canvases
+        empty, = imported_placeholders(run)
+        target = center(empty, canvas)
+        move = prepare(Move, target)
+        self.assertTrue(canvas.layout_drop.eventFilter(canvas, move))
+        self.assertEqual(canvas.drop_target, empty)
+        canvas.layout_drop.eventFilter(canvas, QDragLeaveEvent())
+        self.assertIsNone(canvas.drop_target)
+        outside = prepare(Drop, QPointF(canvas.width() * .96, canvas.height() * .94))
+        self.assertTrue(canvas.layout_drop.eventFilter(canvas, outside))
+        self.assertFalse(outside.isAccepted())
+        self.assertIsNone(nav.pending_drop)
+        self.assertFalse(canvas.layout_drop.eventFilter(canvas, prepare(QDropEvent, target)))
+
+        activate_drop(target)
+        self.assertEqual(project.layout_panel_graphs(run), {"2": graph})
+        self.assertEqual(len(run.options[ZIP_LAYOUT]["panels"]), 2)
+        self.assertEqual(run.result.figure.axes[1].lines[0].get_ydata().tolist(), [2, 6])
+        canvas, = window.page.canvases
+        activate_drop(center(imported_graph_panels(run)[0], canvas))
+        self.assertEqual(project.layout_panel_graphs(run), {"1": graph, "2": graph})
+        self.assertEqual(len(run.result.figure.axes), 2)
+        generation = run.options
+        canvas, = window.page.canvases
+        activate_drop(center(imported_graph_panels(run)[0], canvas))
+        self.assertIs(run.options, generation)
+        window.undo()
+        self.assertEqual(project.layout_panel_graphs(run), {"2": graph})
+        window.undo(redo=True)
+        self.assertEqual(project.layout_panel_graphs(run), {"1": graph, "2": graph})
+
+        window.open_sheet(("data", graph.title))
+        picture = self.run_method("XY series", {"X": "Time", "Y columns": ["A"]})
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        mime.setData(GRAPH_MIME, picture.uid.encode("ascii"))
+        canvas, = window.page.canvases
+        activate_drop(center(imported_graph_panels(run)[0], canvas))
+        self.assertEqual(project.layout_panel_graphs(run), {"2": graph})
+        self.assertIn("picture", run.options[ZIP_LAYOUT]["panels"][0])
+        self.assertEqual(window.message.text(), qt("qt.imported_layout_drop_picture"))
+        self.assertEqual(len(run.result.figure.axes[0].images), 1)
+
     def test_grouped_zip_import_keeps_the_graph_link_and_editable_interval(self):
         from analisi.category_graphs import BOTH_INTERVALS, INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL
         from test_legacy_zip_grouped import write_fixture

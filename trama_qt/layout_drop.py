@@ -35,15 +35,18 @@ class GraphNavigator(QTreeWidget):
 
 
 class LayoutDrop(QObject):
-    def __init__(self, canvas, navigator, slots, resolve, assign):
+    def __init__(self, canvas, navigator, slot_at, resolve, assign, *, hover=None):
         super().__init__(canvas)
-        self.canvas, self.navigator, self.slots = canvas, navigator, slots
-        self.resolve, self.assign = resolve, assign
+        self.canvas, self.navigator, self.slot_at = canvas, navigator, slot_at
+        self.resolve, self.assign, self.hover = resolve, assign, hover
         canvas.setAcceptDrops(True)
         canvas.installEventFilter(self)
 
     def eventFilter(self, _obj, event):
         phase = event.type()
+        if phase == QEvent.Type.DragLeave and self.hover is not None:
+            self.hover(None)
+            return False
         if phase not in (QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop):
             return False
         if event.source() is not self.navigator or not event.mimeData().hasFormat(GRAPH_MIME):
@@ -51,7 +54,9 @@ class LayoutDrop(QObject):
         identifier = bytes(event.mimeData().data(GRAPH_MIME)).decode("ascii", "replace")
         graph = self.resolve(identifier)
         point = self.canvas.mouseEventCoords(event.position())
-        slot = self.slots.get(self.canvas.inaxes(point))
+        slot = self.slot_at(point) if graph is not None else None
+        if self.hover is not None:
+            self.hover(None if phase == QEvent.Type.Drop else slot)
         if graph is None or (slot is None and phase != QEvent.Type.DragEnter):
             event.ignore()
         else:

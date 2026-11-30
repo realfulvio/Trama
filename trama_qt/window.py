@@ -247,25 +247,41 @@ class PaperCanvas(SheetCanvas):
     def __init__(self, figure, paper, *, placeholders=()):
         self.paper = tuple(paper)
         self.placeholders = placeholders
+        self.drop_target = None
         super().__init__(figure)
+
+    def show_drop_target(self, target):
+        if self.drop_target != target:
+            self.drop_target = target
+            self.update()
+
+    def _page_rect(self, bounds):
+        left, top, right, bottom = bounds
+        return QRectF(left * self.width(), top * self.height(),
+                      (right - left) * self.width(), (bottom - top) * self.height())
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        if not self.placeholders:
+        if not self.placeholders and self.drop_target is None:
             return
         painter = QPainter(self)
         painter.setFont(theme.font())
         caption = qt("qt.imported_empty_panel")
         metrics = painter.fontMetrics()
-        for left, top, right, bottom in self.placeholders:
-            rect = QRectF(left * self.width(), top * self.height(),
-                          (right - left) * self.width(), (bottom - top) * self.height())
+        for bounds in self.placeholders:
+            rect = self._page_rect(bounds)
             painter.setPen(theme.color("border"))
             painter.setBrush(theme.color("panel2"))
             painter.drawRect(rect)
             if rect.width() >= metrics.horizontalAdvance(caption) + 12 and rect.height() >= metrics.height() + 8:
                 painter.setPen(theme.color("text2"))
                 painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, caption)
+        if self.drop_target is not None:
+            pen = QPen(theme.color("accent"))
+            pen.setWidth(2)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(self._page_rect(self.drop_target).adjusted(1, 1, -1, -1))
         painter.end()
 
     def resizeEvent(self, event):
@@ -1421,13 +1437,15 @@ class MainWindow(QMainWindow):
         layout = self.project.layouts[self.selected[1]] if layout_editable else None
         unlocked = set(range(len(layout.panels))) - set(layout.arrangement.locked) if layout else set()
         can_place = bool(unlocked and unlocked.intersection(layout.empty_panels))
+        can_drag = bool(unlocked and self.project.layout_candidates())
         if idle and kind == "saved-layout" and not locked:
             recovered = self.project.runs[self.selected[1]]
-            can_place = bool(recovered.result is not None
-                             and recovered.options.get(ZIP_LAYOUT, {}).get("placeholders")
-                             and self.project.imported_layout_candidates())
+            positioned = recovered.options.get(ZIP_LAYOUT, {})
+            candidates = recovered.result is not None and positioned and self.project.imported_layout_candidates()
+            can_place = bool(candidates and positioned.get("placeholders"))
+            can_drag = bool(candidates and (positioned.get("panels") or positioned.get("placeholders")))
         self.actions["place_layout_graph"].setEnabled(can_place)
-        self.navigator.setDragEnabled(bool(unlocked and self.project.layout_candidates()))
+        self.navigator.setDragEnabled(can_drag)
         self.update_layout_arrangement_actions()
         self.actions["recalculate"].setEnabled((on_run and not locked or kind == "layout") and idle)
         self.actions["use_result"].setEnabled(kind == "result" and idle)
@@ -2806,7 +2824,8 @@ class MainWindow(QMainWindow):
                     return next((run.reference for run in project.layout_candidates() if run.uid == identifier), None)
 
                 # Hold the filter for the lifetime of the canvas.
-                canvas.layout_drop = LayoutDrop(canvas, self.navigator, slots, resolve_graph,
+                canvas.layout_drop = LayoutDrop(canvas, self.navigator, lambda point: slots.get(canvas.inaxes(point)),
+                                                resolve_graph,
                                                 lambda slot, graph: self._assign_layout_graph(index, slot, graph))
         return page
 
@@ -2968,19 +2987,43 @@ class MainWindow(QMainWindow):
                          imported_layout=saved_layout and paper is not None, reference=reference,
                          placeholders=empty)
             if empty or occupied:
+                project, original = self.project, run.options
+                sheet_ref = (kind, index)
+                targets = {(filled, i): bounds for filled, boxes in ((True, occupied), (False, empty))
+                           for i, bounds in enumerate(boxes)}
+
+                def active():
+                    return (self.project is project and self.selected == sheet_ref and self.page is page
+                            and run.options is original and self.job is None and self.gallery is None
+                            and self.plot_tools is not None and not self.plot_tools.mode
+                            and not project.sheet_locked(sheet_ref))
+
+                def target_at(point):
+                    x, y = canvas.figure.transFigure.inverted().transform(point)
+                    for target, (left, top, right, bottom) in reversed(targets.items()):
+                        if left <= x <= right and top <= 1-y <= bottom:
+                            return target
+                    return None
+
                 def open_slot(event):
-                    if event.button != 1 or not event.dblclick or self.plot_tools is None or self.plot_tools.mode:
+                    if event.button != 1 or not event.dblclick or not active():
                         return
-                    x, y = canvas.figure.transFigure.inverted().transform((event.x, event.y))
-                    for filled, boxes in ((False, empty), (True, occupied)):
-                        slot = next((i for i, (left, top, right, bottom) in reversed(tuple(enumerate(boxes)))
-                                     if left <= x <= right and top <= 1-y <= bottom), None)
-                        if slot is not None:
-                            QTimer.singleShot(0, page, lambda: self.place_imported_layout_graph(index, slot,
-                                              occupied=filled) if self.page is page else None)
-                            break
+                    if (target := target_at((event.x, event.y))) is not None:
+                        filled, slot = target
+                        QTimer.singleShot(0, page, lambda: self.place_imported_layout_graph(index, slot, occupied=filled)
+                                          if active() else None)
+
+                def resolve_graph(identifier):
+                    if active():
+                        return next((graph for graph in project.imported_layout_candidates()
+                                     if graph.uid == identifier), None)
+
+                def assign(target, graph):
+                    self._drop_imported_layout_graph(run, target, graph, active)
 
                 canvas.mpl_connect("button_press_event", open_slot)
+                canvas.layout_drop = LayoutDrop(canvas, self.navigator, target_at, resolve_graph, assign,
+                                                hover=lambda target: canvas.show_drop_target(targets.get(target)))
         else:
             page.notice(qt("qt.not_calculated"))
             page.layout_.addStretch(1)
@@ -4226,11 +4269,16 @@ class MainWindow(QMainWindow):
         self.open_sheet(("layout", key))
 
     def layout_drag_graph(self, reference):
-        if (reference and reference[0] == "graph" and 0 <= reference[1] < len(self.project.runs)
-                and self.navigator.dragEnabled() and self._active_layout_selection() is not None):
-            run = self.project.runs[reference[1]]
-            if run.result is not None and run.result.figure is not None:
+        if not (reference and reference[0] == "graph" and 0 <= reference[1] < len(self.project.runs)
+                and self.navigator.dragEnabled() and self.selected):
+            return None
+        run = self.project.runs[reference[1]]
+        if self.selected[0] == "saved-layout":
+            if any(item is run for item in self.project.imported_layout_candidates()):
                 return run.uid
+        elif (self._active_layout_selection() is not None and run.result is not None
+              and run.result.figure is not None):
+            return run.uid
         return None
 
     def replace_layout_graph(self):
@@ -4410,14 +4458,51 @@ class MainWindow(QMainWindow):
             if selected == LayoutGraphDialog.CURRENT_IMPORTED or (selected is not None and dialog.source_figure is None):
                 return
             graph = dialog.runs.get(selected)
-            if project.put_imported_layout_panel(run, dialog.panels.currentData(), graph,
-                                                 dialog.source_figure, picture=dialog.embed.isChecked(),
-                                                 occupied=occupied):
-                self.show_sheet(*reference)
-        except (ValueError, RuntimeError, TypeError, OverflowError) as error:
-            self.error(ui(str(error)))
+            self._assign_imported_layout_graph(run, dialog.panels.currentData(), graph, dialog.source_figure,
+                                               picture=dialog.embed.isChecked(), occupied=occupied)
         finally:
             dialog.deleteLater()
+
+    def _assign_imported_layout_graph(self, run, slot, graph, figure, *, picture, occupied):
+        try:
+            if self.project.put_imported_layout_panel(run, slot, graph, figure, picture=picture, occupied=occupied):
+                self.show_sheet(*self.selected)
+                return True
+        except (ValueError, RuntimeError, TypeError, OverflowError, OSError) as error:
+            self.error(ui(str(error)))
+        return False
+
+    def _drop_imported_layout_graph(self, run, target, graph, active):
+        if not active():
+            return
+        occupied, slot = target
+        picture = graph.method != SAVED_XY or ZIP_SPARSE_XY not in graph.options
+
+        def commit(figure):
+            if active() and self._assign_imported_layout_graph(run, slot, graph, figure,
+                                                               picture=picture, occupied=occupied) and picture:
+                self.status(qt("qt.imported_layout_drop_picture"))
+
+        if graph.result is not None:
+            commit(graph.result.figure)
+            return
+        try:
+            frame = self.project.input_frame(graph)
+        except ValueError as error:
+            self.error(ui(str(error)))
+            return
+
+        control = CalculationControl()
+
+        def finished(future, cancelled):
+            if cancelled or not active():
+                return
+            try:
+                commit(future.result().figure)
+            except Exception as error:
+                self.error(ui(str(error)))
+
+        self._start(self.worker.submit(compute, graph, frame, control), control, finished, qt("qt.layout_source_loading"))
 
     def _assign_layout_graph(self, key, slot, graph, *, picture=False, external_figure=None, imported=None, link=None):
         layout = self.project.layouts[key]

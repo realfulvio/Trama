@@ -1536,6 +1536,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             options[LEGACY_PANEL_DATA] = links
         else:
             options.pop(LEGACY_PANEL_DATA, None)
+        if options == run.options:
+            return False
         candidate = replace(run, options=options)
         result = compute(candidate, self.input_frame(candidate), layout_data=data)
         self.history.record_format(run.uid, "Place graph on layout", run.options, options, run.style, run.style)
