@@ -4,7 +4,9 @@ import pandas as pd
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont
 
-from analisi.data import EDITABLE_LEGACY_FIXED_VALUES, EDITABLE_LEGACY_XY
+from analisi.conditional_formatting import compile_column_rules, match_compiled
+from analisi.data import (EDITABLE_LEGACY_FIXED_VALUES, EDITABLE_LEGACY_XY, formula, formula_calculation_order,
+                          formula_column_references)
 from analisi.grid_headings import column_label, heading_bands
 from analisi.i18n import tr
 from analisi.worksheet_column_identity import current_ids
@@ -122,6 +124,19 @@ class TextStyleRoles:
             self.dataChanged.emit(self.index(0, 0), self.index(self.rowCount() - 1, self.columnCount() - 1), roles)
 
 
+def _column_accessor(series, column):
+    array = series.array
+    dtype = series.dtype
+    if (hasattr(array, "_ndarray")
+            and str(dtype) != "category"
+            and not pd.api.types.is_datetime64_any_dtype(dtype)
+            and not pd.api.types.is_timedelta64_dtype(dtype)):
+        return ("ndarray", array._ndarray)
+    if hasattr(array, "_data") and hasattr(array, "_mask"):
+        return ("masked", array._data, array._mask)
+    return ("iat", column)
+
+
 class WorksheetModel(TextStyleRoles, QAbstractTableModel):
     """A data table as the window shows it, with calculated columns in worksheet order."""
 
@@ -131,15 +146,25 @@ class WorksheetModel(TextStyleRoles, QAbstractTableModel):
         self.edit = edit
         self.read_only = read_only
         self.pending = []  # Typed cells waiting for the editor to close (see ``setData``).
+        self.formula_errors = {}
+        self._compiled_rules = ()
+        self._column_accessors = ()
+        self._bg_cache_key = None
+        self._bg_cache_value = None
         self.reload()
 
     def reload(self):
         """Read the table again. Same shape: cells change in place, so selection and the current cell stay."""
         before = (self.rowCount(), self.columnCount()) if hasattr(self, "frame") else None
-        try:
-            frame = self.dataset.frame()
-        except Exception:  # A formula that cannot be evaluated still shows the source cells.
-            frame = self.dataset.raw.reindex(columns=self.dataset.columns)
+        if not self.dataset.formulas and self.dataset.column_order is None:
+            frame = self.dataset.raw
+            formula_errors = {}
+        else:
+            try:
+                frame = self.dataset.frame()
+                formula_errors = {}
+            except Exception:  # Broken calculated columns stay visible as errors instead of blank cells.
+                frame, formula_errors = self._safe_frame()
         reset = before is None
         if reset or before != self._shape(frame):
             self.beginResetModel()
@@ -166,6 +191,11 @@ class WorksheetModel(TextStyleRoles, QAbstractTableModel):
         self.excluded = self.dataset.worksheet_excluded
         self.formats = Renderer(self.dataset.displayed_number_formats)
         self.text_styles = self.dataset.text_styles
+        self.formula_errors = formula_errors
+        self._column_accessors = tuple(_column_accessor(frame.iloc[:, index], index) for index in range(len(frame.columns)))
+        self._compiled_rules = compile_column_rules(self.dataset.conditional_formats, self.column_tokens)
+        self._bg_cache_key = None
+        self._bg_cache_value = None
         if reset:
             self.endResetModel()
         elif self.rowCount() and self.columnCount():
@@ -175,7 +205,84 @@ class WorksheetModel(TextStyleRoles, QAbstractTableModel):
     def cell_style(self, column, row):
         return self._style(self.frame.columns[column], row) if 0 <= column < len(self.frame.columns) else {}
 
+    def _safe_frame(self):
+        dataset = self.dataset
+        computed = dataset.raw.copy()
+        masked_columns = {column for _, column in dataset.excluded} if dataset.formulas else set()
+        for column in masked_columns:
+            if 0 <= column < len(computed.columns):
+                original = computed.iloc[:, column]
+                if pd.api.types.is_integer_dtype(original):
+                    computed.isetitem(column, original.convert_dtypes())
+        if masked_columns:
+            for row, column in dataset.excluded:
+                if 0 <= row < len(computed) and 0 <= column < len(computed.columns):
+                    computed.iat[row, column] = pd.NA
+        try:
+            order = formula_calculation_order(tuple(dataset.formulas.items()))
+            cycle_error = None
+        except Exception as exc:
+            order = tuple(dataset.formulas)
+            cycle_error = str(exc) or qt("qt.formula_cell_error")
+        failed = {}
+        for name in order:
+            expr = dataset.formulas[name]
+            refs = formula_column_references(expr, worksheet_columns=dataset.columns)
+            dep_error = next((failed[ref] for ref in refs if ref in failed), None)
+            if dep_error is not None:
+                failed[name] = dep_error
+                computed[name] = np.nan
+                continue
+            try:
+                computed[name] = formula(computed, expr, info=dataset.info)
+            except Exception as exc:
+                failed[name] = str(exc) or cycle_error or name
+                computed[name] = np.nan
+        columns_data = {}
+        for name in dataset.columns:
+            if name in dataset.raw.columns:
+                columns_data[name] = dataset.raw[name]
+            elif name in computed.columns:
+                columns_data[name] = computed[name]
+            else:
+                columns_data[name] = pd.Series(np.nan, index=dataset.raw.index)
+        frame = pd.DataFrame(columns_data, index=dataset.raw.index)
+        errors = {index: failed[name] for index, name in enumerate(frame.columns) if name in failed}
+        return frame, errors
+
+    def _cell_value(self, row, column):
+        accessor = self._column_accessors[column]
+        kind = accessor[0]
+        if kind == "ndarray":
+            return accessor[1][row]
+        if kind == "masked":
+            return pd.NA if accessor[2][row] else accessor[1][row]
+        return self.frame.iat[row, column]
+
+    def effective_background(self, row, column):
+        if not self.in_frame(row, column):
+            return None
+        if manual := self.dataset.cell_backgrounds.get((row, self.frame.columns[column])):
+            return manual
+        if (row, column) in self.excluded or column in self.formula_errors:
+            return None
+        if column >= len(self._compiled_rules):
+            return None
+        rules = self._compiled_rules[column]
+        if not rules:
+            return None
+        cache_key = (row, column)
+        if self._bg_cache_key == cache_key:
+            return self._bg_cache_value
+        result = match_compiled(rules, self._cell_value(row, column))
+        self._bg_cache_key = cache_key
+        self._bg_cache_value = result
+        return result
+
     def refresh_backgrounds(self):
+        self._compiled_rules = compile_column_rules(self.dataset.conditional_formats, self.column_tokens)
+        self._bg_cache_key = None
+        self._bg_cache_value = None
         if self.rowCount() and self.columnCount():
             roles = [Qt.ItemDataRole.BackgroundRole, Qt.ItemDataRole.ForegroundRole]
             self.dataChanged.emit(self.index(0, 0), self.index(self.rowCount() - 1, self.columnCount() - 1), roles)
@@ -217,40 +324,45 @@ class WorksheetModel(TextStyleRoles, QAbstractTableModel):
             return None
         row, column = index.row(), index.column()
         inside = self.in_frame(row, column)
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self.formula_errors[column] if inside and column in self.formula_errors else None
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
             if not inside:
                 return ""
-            value = self.frame.iat[row, column]
+            if column in self.formula_errors:
+                return qt("qt.formula_cell_error") if role == Qt.ItemDataRole.DisplayRole else ""
+            value = self._cell_value(row, column)
             if self.formats and (text := self.formats.text(column, value)) is not None:
                 # The cell shows the format; its editor starts from the stored, unrounded number.
                 return text if role == Qt.ItemDataRole.DisplayRole else edit_text(value)
             return display(value)
+        if role not in (Qt.ItemDataRole.TextAlignmentRole, Qt.ItemDataRole.ForegroundRole,
+                        Qt.ItemDataRole.BackgroundRole, Qt.ItemDataRole.FontRole):
+            return None
         style = self._style(self.frame.columns[column], row) if inside else {}
         if role == Qt.ItemDataRole.TextAlignmentRole:
             numeric = column < len(self.numeric) and self.numeric[column]
             return self.styled_alignment(style, numeric)
         excluded = (row, column) in self.excluded
-        background = self.dataset.cell_backgrounds.get((row, self.frame.columns[column])) if inside else None
+        if role == Qt.ItemDataRole.FontRole:
+            return self.styled_font(style, excluded)
+        background = self.effective_background(row, column)
         if role == Qt.ItemDataRole.ForegroundRole:
             if brush := self.styled_color(style):
                 return brush
             if background:
                 return QBrush(QColor(text_on_background(background)))
-            if excluded:
+            if excluded or (inside and column in self.formula_errors):
                 return QBrush(theme.color("error"))
             if column in self.calculated or column >= len(self.frame.columns):
                 return QBrush(theme.color("accent_dark"))
             return None
-        if role == Qt.ItemDataRole.BackgroundRole:
-            if background:
-                return QBrush(QColor(background))
-            if column in self.calculated:
-                return QBrush(theme.color("panel2"))
-            if not inside:
-                return QBrush(theme.color("panel"))
-            return None
-        if role == Qt.ItemDataRole.FontRole:
-            return self.styled_font(style, excluded)
+        if background:
+            return QBrush(QColor(background))
+        if column in self.calculated:
+            return QBrush(theme.color("panel2"))
+        if not inside:
+            return QBrush(theme.color("panel"))
         return None
 
     def band_label(self, column):

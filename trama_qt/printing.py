@@ -19,7 +19,7 @@ from analisi.legacy_pdf_preview import pdf_dimensions, render_pdf
 from analisi.legacy_zip_layout import imported_paper
 from analisi.worksheet_appearance import text_on_background
 
-from . import office
+from . import office, theme
 from .strings import qt
 from .theme import fit_dialog
 
@@ -142,15 +142,15 @@ def table_sheet(title, model, *, worksheet=False):
             text = f"<s>{text}</s>"
         alignment = model.data(index, Qt.ItemDataRole.TextAlignmentRole)
         align = ' align="right"' if alignment & Qt.AlignmentFlag.AlignRight else ""
-        key = (row, model.frame.columns[column]) if worksheet else (row, column)
-        backgrounds = model.dataset.cell_backgrounds if worksheet else model.backgrounds
-        colour = backgrounds.get(key)
+        colour = model.effective_background(row, column) if worksheet else model.backgrounds.get((row, column))
         look = model.cell_style(column, row)
         css = []
         if colour:
             css += [f"background-color:{colour}", f"color:{look.get('color') or text_on_background(colour)}"]
         elif "color" in look:
             css.append(f"color:{look['color']}")
+        elif worksheet and column in getattr(model, "formula_errors", ()):
+            css.append(f"color:{theme.color('error').name()}")
         if "font" in look:
             css.append(f"font-family:'{escape(look['font'])}'")
         if "size" in look:

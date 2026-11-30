@@ -4163,6 +4163,121 @@ _WORKSHEET_NUMBER_FORMAT = {
 _EN.update({key: en for key, (en, _) in _WORKSHEET_NUMBER_FORMAT.items()})
 _IT.update({key: it for key, (_, it) in _WORKSHEET_NUMBER_FORMAT.items()})
 
+_WORKSHEET_CONDITIONAL_FORMATTING = {
+    "command.conditional_formatting": ("Conditional formatting…", "Formattazione condizionale…"),
+    "cond_fmt.title": ("Conditional formatting", "Formattazione condizionale"),
+    "cond_fmt.subtitle": (
+        "Rules color entire columns from top to bottom without changing values, number formats, copy, export, or linked analyses.",
+        "Le regole colorano intere colonne dall’alto in basso senza modificare valori, formato numerico, copia, esportazione o analisi collegate.",
+    ),
+    "cond_fmt.rules_heading": (
+        "Rules (first active match applies)",
+        "Regole (si applica la prima regola attiva corrispondente)",
+    ),
+    "cond_fmt.col.name": ("Rule", "Regola"),
+    "cond_fmt.col.columns": ("Columns", "Colonne"),
+    "cond_fmt.col.condition": ("Condition", "Condizione"),
+    "cond_fmt.col.color": ("Color", "Colore"),
+    "cond_fmt.col.status": ("Status", "Stato"),
+    "cond_fmt.status.active": ("Active", "Attiva"),
+    "cond_fmt.status.disabled": ("Disabled", "Disattivata"),
+    "cond_fmt.status.missing_col": ("Missing column", "Colonna mancante"),
+    "cond_fmt.status.disabled_missing": ("Disabled · Missing col.", "Disattivata · Col. mancante"),
+    "cond_fmt.missing_badge": ("{name} (missing)", "{name} (mancante)"),
+    "cond_fmt.missing_tooltip": ("Column missing from worksheet: {names}", "Colonna assente dal foglio: {names}"),
+    "cond_fmt.empty_rules": (
+        "No conditional formatting rules on this sheet yet. Choose Add… to create one.",
+        "Nessuna regola di formattazione condizionale in questo foglio. Scegli Aggiungi… per crearne una.",
+    ),
+    "cond_fmt.btn.add": ("Add…", "Aggiungi…"),
+    "cond_fmt.btn.duplicate": ("Duplicate", "Duplica"),
+    "cond_fmt.btn.edit": ("Edit…", "Modifica…"),
+    "cond_fmt.btn.enable": ("Enable", "Attiva"),
+    "cond_fmt.btn.disable": ("Disable", "Disattiva"),
+    "cond_fmt.btn.up": ("Move up", "Sposta su"),
+    "cond_fmt.btn.down": ("Move down", "Sposta giù"),
+    "cond_fmt.btn.remove": ("Remove", "Rimuovi"),
+    "cond_fmt.btn.apply": ("Apply", "Applica"),
+    "cond_fmt.btn.cancel": ("Cancel", "Annulla"),
+    "cond_fmt.btn.ok": ("OK", "Conferma"),
+    "cond_fmt.preview_heading": ("Live worksheet preview", "Anteprima dal vivo del foglio"),
+    "cond_fmt.preview_note": (
+        "Showing representative rows ({shown} of {total}). Manual backgrounds prevail over rules; excluded cells keep their status look.",
+        "Righe rappresentative del foglio ({shown} di {total}). Gli sfondi manuali prevalgono sulle regole; le celle escluse mantengono il loro aspetto.",
+    ),
+    "cond_fmt.preview_empty": (
+        "The sheet has no data rows yet. Rules will apply automatically as values are entered.",
+        "Il foglio non contiene ancora righe di dati. Le regole si applicheranno appena inserisci dei valori.",
+    ),
+    "cond_fmt.help_hint": (
+        "Press F1 for help on rule order, precedence, and full-precision comparisons.",
+        "Premi F1 per la guida su ordine delle regole, precedenza e confronti a piena precisione.",
+    ),
+    "cond_fmt.help_text": (
+        "• Rules run top-to-bottom: the first active matching rule sets the cell background.\n"
+        "• Numeric rules compare stored or computed values at full precision, independent of display rounding.\n"
+        "• Manual cell backgrounds prevail; excluded cells and formula errors never match rules (including «Is empty»).",
+        "• Le regole vengono valutate dall’alto verso il basso: la prima regola attiva corrispondente imposta lo sfondo della cella.\n"
+        "• Le regole numeriche confrontano i valori memorizzati o calcolati a piena precisione, indipendentemente dagli arrotondamenti visivi.\n"
+        "• Gli sfondi manuali prevalgono; celle escluse ed errori di formula non vengono mai evidenziati dalle regole (incluso «È vuota»).",
+    ),
+    "cond_fmt.editor.title_add": ("Add conditional rule", "Aggiungi regola condizionale"),
+    "cond_fmt.editor.title_edit": ("Edit conditional rule", "Modifica regola condizionale"),
+    "cond_fmt.editor.name": ("Rule name", "Nome regola"),
+    "cond_fmt.editor.name_placeholder": ("e.g. Low dose highlight", "es. Evidenzia dose bassa"),
+    "cond_fmt.editor.default_name": ("Rule {index}", "Regola {index}"),
+    "cond_fmt.editor.columns": ("Target columns", "Colonne di destinazione"),
+    "cond_fmt.editor.columns_hint": (
+        "Checked columns keep the rule across renames, moves, and newly added rows.",
+        "Le colonne selezionate mantengono la regola dopo rinomina, spostamento e nuove righe aggiunte.",
+    ),
+    "cond_fmt.editor.condition": ("Condition", "Condizione"),
+    "cond_fmt.editor.threshold": ("Threshold", "Soglia"),
+    "cond_fmt.editor.low": ("Minimum", "Minimo"),
+    "cond_fmt.editor.high": ("Maximum", "Massimo"),
+    "cond_fmt.editor.text": ("Text to match", "Testo da cercare"),
+    "cond_fmt.editor.text_hint": (
+        "Case-insensitive literal substring (symbols such as $ match literally).",
+        "Sottostringa letterale senza distinzione tra maiuscole e minuscole (simboli come $ sono cercati letteralmente).",
+    ),
+    "cond_fmt.editor.color": ("Highlight color", "Colore evidenziatore"),
+    "cond_fmt.editor.choose_color": ("Pick color…", "Scegli colore…"),
+    "cond_fmt.editor.preset_colors": ("Preset colors", "Colori predefiniti"),
+    "cond_fmt.editor.enabled": ("Rule enabled", "Regola attiva"),
+    "cond_fmt.cond.lt": ("Less than (<)", "Minore di (<)"),
+    "cond_fmt.cond.ge": ("Greater than or equal to (≥)", "Maggiore o uguale a (≥)"),
+    "cond_fmt.cond.between": ("Between (inclusive)", "Compreso tra (estremi inclusi)"),
+    "cond_fmt.cond.is_empty": ("Is empty", "È vuota"),
+    "cond_fmt.cond.contains_text": ("Contains text", "Contiene testo"),
+    "cond_fmt.summary.lt": ("< {a}", "< {a}"),
+    "cond_fmt.summary.ge": ("≥ {a}", "≥ {a}"),
+    "cond_fmt.summary.between": ("{a} ≤ x ≤ {b}", "{a} ≤ x ≤ {b}"),
+    "cond_fmt.summary.is_empty": ("Empty cell", "Cella vuota"),
+    "cond_fmt.summary.contains_text": ("Contains «{text}»", "Contiene «{text}»"),
+    "cond_fmt.err.no_name": ("Enter a rule name.", "Inserisci un nome per la regola."),
+    "cond_fmt.err.no_columns": ("Select at least one column.", "Seleziona almeno una colonna."),
+    "cond_fmt.err.bad_number": ("Enter a valid finite number.", "Inserisci un numero finito valido."),
+    "cond_fmt.err.bad_bounds": ("The minimum must be less than or equal to the maximum.", "Il minimo deve essere minore o uguale al massimo."),
+    "cond_fmt.err.empty_text": ("Enter the text to search for.", "Inserisci il testo da cercare."),
+    "cond_fmt.err.bad_color": ("Enter a valid hex color such as #FDE68A.", "Inserisci un colore esadecimale valido come #FDE68A."),
+    "cond_fmt.err.stale": (
+        "The worksheet structure changed while the dialog was open (missing column or locked sheet). Review the rules before applying.",
+        "La struttura del foglio è cambiata mentre la finestra era aperta (colonna mancante o foglio protetto). Controlla le regole prima di applicare.",
+    ),
+    "cond_fmt.info.revalidated": (
+        "The worksheet changed while editing: column names and preview were refreshed.",
+        "Il foglio è cambiato durante la modifica: nomi delle colonne e anteprima aggiornati.",
+    ),
+    "cond_fmt.preset.amber": ("Warm Amber", "Ambra calda"),
+    "cond_fmt.preset.rose": ("Soft Rose", "Rosa tenue"),
+    "cond_fmt.preset.mint": ("Mint Green", "Verde menta"),
+    "cond_fmt.preset.sky": ("Sky Blue", "Azzurro cielo"),
+    "cond_fmt.preset.lavender": ("Soft Lavender", "Lavanda tenue"),
+    "cond_fmt.preset.peach": ("Peach", "Pesca"),
+}
+_EN.update({key: en for key, (en, _) in _WORKSHEET_CONDITIONAL_FORMATTING.items()})
+_IT.update({key: it for key, (_, it) in _WORKSHEET_CONDITIONAL_FORMATTING.items()})
+
 # Text group: font, size, color, bold, italic, underline, alignment, subscript and superscript.
 from .text_format_catalog import MESSAGES as _TEXT_FORMAT  # noqa: E402
 

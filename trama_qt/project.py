@@ -83,6 +83,7 @@ from analisi.workbench import GROUPS, analyse
 from analisi import worksheet_join
 from analisi.worksheet_join_app import WorksheetJoinSources, stored_legacy_view
 from analisi.worksheet_history import WorksheetChange, WorksheetHistory, WorksheetState
+from analisi.conditional_formatting import sync_rule_names, validate_rules as validate_conditional_rules
 from analisi.worksheet_column_identity import (COLUMN_IDS, after_deletion as column_ids_after_deletion,
                                                after_insertion as column_ids_after_insertion,
                                                after_rename as column_ids_after_rename,
@@ -451,6 +452,8 @@ class ProjectHistory(WorksheetHistory):
                 exclusions[id(state.excluded)] = len(state.excluded) * 72
                 if state.cell_backgrounds:
                     backgrounds[id(state.cell_backgrounds)] = len(state.cell_backgrounds) * 112
+                if state.conditional_formats:
+                    backgrounds[id(state.conditional_formats)] = len(state.conditional_formats) * 256
                 if state.row_heights:
                     backgrounds[id(state.row_heights)] = len(state.row_heights) * 64
                 for sheets in (state.result_backgrounds or {}).values():
@@ -835,6 +838,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             twin.analysis_sources = dict(dataset.analysis_sources)
             twin.analysis_labels = dict(dataset.analysis_labels)
             twin.row_heights = dict(dataset.row_heights)
+            twin.conditional_formats = dataset.conditional_formats
             if twin.source_link is not None and self.recovery_source:
                 twin.source_link = twin.source_link.with_relative(Path(self.recovery_source).absolute().parent)
             tables[title] = twin
@@ -1861,6 +1865,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         dataset.text_styles = candidate.text_styles
         dataset.source_link = candidate.source_link
         dataset.worksheet_titles = candidate.worksheet_titles
+        dataset.conditional_formats = candidate.conditional_formats
         after = WorksheetState.capture(dataset)
         if not self.history.record(title, label, before, after):
             return None
@@ -1931,6 +1936,15 @@ class Project(WorksheetJoinSources, SheetCommands):
         before = WorksheetState.capture(dataset)
         dataset.worksheet_titles = settings
         return self._record_background(title, dataset, before, qt("qt.format_data_table"))
+
+    def set_conditional_formats(self, title, rules):
+        dataset = self.editable(title)
+        validated = sync_rule_names(validate_conditional_rules(rules), dataset.raw, dataset.formulas)
+        before = WorksheetState.capture(dataset)
+        if validated == dataset.conditional_formats:
+            return False
+        dataset.conditional_formats = validated
+        return self._record_background(title, dataset, before, qt("qt.conditional_formatting_history"))
 
     def worksheet_replicate_limits(self, title):
         dataset = self.tables[title]
@@ -2329,6 +2343,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 dataset.number_formats = {name_ if key == previous else key: spec
                                           for key, spec in dataset.number_formats.items()}
             dataset.text_styles = dataset.text_styles.rename(previous, name_)
+            if previous != name_ and dataset.conditional_formats:
+                dataset.conditional_formats = sync_rule_names(dataset.conditional_formats, frame, dataset.formulas)
         return self.edit(title, "Rename column", change)
 
     def change_variables(self, title, changes):
@@ -2388,6 +2404,10 @@ class Project(WorksheetJoinSources, SheetCommands):
                                           for (row, name), color in candidate.cell_backgrounds.items()}
             candidate.number_formats = {names.get(name, name): spec for name, spec in candidate.number_formats.items()}
             candidate.text_styles = candidate.text_styles.rename_many(names)
+            if candidate.conditional_formats:
+                candidate.conditional_formats = sync_rule_names(
+                    candidate.conditional_formats, frame, candidate.formulas,
+                )
 
         return self.edit(title, tr("variables.title"), change)
 
