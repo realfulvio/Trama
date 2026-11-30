@@ -6,10 +6,11 @@ cell. Columns are identified by ``analisi.worksheet_column_identity`` tokens (``
 reference in the manager without reattaching to a new column of the same name.
 """
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 import math
 import re
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -274,6 +275,21 @@ def sync_rule_names(rules, raw, formulas=()):
             ))
         else:
             updated.append(rule)
+    return tuple(updated) if changed else rules
+
+
+def retarget_rule_column(rules, previous, current=None):
+    """Follow a conversion of the same column, or preserve an old derived reference as missing."""
+    changed = False
+    updated = []
+    for rule in rules:
+        if any(col.id == previous for col in rule.columns):
+            if current is None:
+                current = f"{uuid4().hex}:1"
+            columns = tuple(replace(col, id=current) if col.id == previous else col for col in rule.columns)
+            rule = replace(rule, columns=columns)
+            changed = True
+        updated.append(rule)
     return tuple(updated) if changed else rules
 
 

@@ -34,11 +34,13 @@ from .formula_windows import (WINDOW_CLAUSES, WINDOW_FUNCTION, WINDOW_KEYWORDS, 
 from .grid_headings import column_label
 from .worksheet_appearance import (assign_row_heights, background_records, paint_cells, read_backgrounds,
                                    read_row_heights, row_height_records)
-from .conditional_formatting import CONDITIONAL_FORMATTING, read_rules as read_conditional_rules, rules_records as conditional_rule_records
+from .conditional_formatting import (CONDITIONAL_FORMATTING, read_rules as read_conditional_rules,
+                                     retarget_rule_column, rules_records as conditional_rule_records)
 from .worksheet_text import TextStyles, read_text_styles
 from .worksheet_titles import WorksheetTitles
 from .worksheet_row_identity import ROW_SPANS, current_spans, saved_spans
-from .worksheet_column_identity import (COLUMN_IDS, after_deletion as column_ids_after_deletion,
+from .worksheet_column_identity import (COLUMN_IDS, FORMULA as FORMULA_COLUMN_PREFIX,
+                                        after_deletion as column_ids_after_deletion,
                                         after_insertion as column_ids_after_insertion, current_ids, kept_ids,
                                         saved_ids, store as store_column_ids)
 from .worksheet_number_format import (assign_formats, column_records, position_records, read_column_formats,
@@ -949,6 +951,9 @@ class Dataset:
         if self.column_order is not None and name not in self.formulas:
             candidate.column_order = (*self.column_order, name)
         candidate.frame()
+        if name not in self.formulas:
+            # A stale name-based reference must remain missing when a formula is newly created.
+            self.conditional_formats = retarget_rule_column(self.conditional_formats, FORMULA_COLUMN_PREFIX + name)
         self.formulas, self.column_order = candidate.formulas, candidate.column_order
 
     def can_enter_formula(self, column):
@@ -991,8 +996,12 @@ class Dataset:
                               if column_name in candidate.formulas}
         candidate.column_order = order if order != candidate.columns else None
 
+        if candidate.conditional_formats:
+            candidate.conditional_formats = retarget_rule_column(
+                candidate.conditional_formats, current_ids(self.raw)[name], FORMULA_COLUMN_PREFIX + name)
         self.raw, self.excluded = candidate.raw, candidate.excluded
         self.formulas, self.column_order = candidate.formulas, candidate.column_order
+        self.conditional_formats = candidate.conditional_formats
 
     def can_freeze_worksheet_formula(self, column):
         return self.can_enter_formula(column) and self.columns[column] in self.formulas
@@ -1011,11 +1020,13 @@ class Dataset:
         position = sum(index is not None for index in self.source_indices[:column])
         raw = self.raw.copy()
         raw.insert(position, name, values)
-        store_column_ids(raw, column_ids_after_insertion(self.raw, name))
+        ids = column_ids_after_insertion(self.raw, name)
+        store_column_ids(raw, ids)
         formulas = {key: expression for key, expression in self.formulas.items() if key != name}
         excluded = {(row, index + (index >= position)) for row, index in self.excluded}
         self.raw, self.formulas, self.excluded = raw, formulas, excluded
         self.column_order = order if order != (*raw.columns, *formulas) else None
+        self.conditional_formats = retarget_rule_column(self.conditional_formats, FORMULA_COLUMN_PREFIX + name, ids[name])
 
 
 def _validated_column_order(order, source_columns, formulas):

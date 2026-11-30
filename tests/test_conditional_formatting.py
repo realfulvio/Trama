@@ -259,6 +259,43 @@ class ConditionalFormattingCoreTests(unittest.TestCase):
             pd.testing.assert_frame_equal(old_loaded["Misure"].raw, loaded.raw)
             self.assertEqual(old_loaded["Misure"].conditional_formats, ())
 
+    def test_converting_and_freezing_a_column_keeps_its_rules(self):
+        project = Project()
+        table = project.tables["Misure"] = Dataset(pd.DataFrame({"A": [1.0, 3.0], "B": [None, None]}),
+                                                  table_format="multivariable")
+        token = current_ids(table.raw)["B"]
+        color = "#c4e7d3"
+        project.set_conditional_formats("Misure", [
+            ConditionalRule("B ≥ 4", (ColumnRef(token, "B"),), GREATER_EQUAL, (4,), color),
+        ])
+
+        def backgrounds(dataset):
+            token = current_ids(dataset.raw, dataset.formulas)["B"]
+            rules, = compile_column_rules(dataset.conditional_formats, [token])
+            return [match_compiled(rules, value) for value in dataset.frame()["B"]]
+
+        project.edit("Misure", "Calculate", lambda data: data.set_worksheet_formula(1, "=A*2"))
+        self.assertEqual(backgrounds(table), [None, color])
+        project.edit("Misure", "Freeze", lambda data: data.freeze_worksheet_formula(1))
+        self.assertEqual(backgrounds(table), [None, color])
+        project.undo()
+        self.assertIn("B", table.formulas)
+        self.assertEqual(backgrounds(table), [None, color])
+        project.undo(redo=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "misure.alab"
+            save_project(path, project.tables)
+            tables, _ = load_workspace(path)
+        self.assertEqual(backgrounds(tables["Misure"]), [None, color])
+
+        project.delete_columns("Misure", [1])
+        earlier_rule = ConditionalRule("Old formula", (ColumnRef("formula:B", "B"),),
+                                       GREATER_EQUAL, (1,), "#fde68a")
+        project.set_conditional_formats("Misure", [*table.conditional_formats, earlier_rule])
+        project.set_formula("Misure", "B", "=A*4")
+        self.assertEqual(backgrounds(table), [None, None])
+
     def test_history_snapshot_duplicate_sheet_and_duplicate_family(self):
         dataset, _ = _oracle_fixture()
         before = WorksheetState.capture(dataset)
