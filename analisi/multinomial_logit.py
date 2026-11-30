@@ -290,7 +290,7 @@ def _numeric_column(column, name):
     return numbers
 
 
-def graph_defaults(frame, response, predictors, categorical, base_levels=None):
+def graph_defaults(frame, response, predictors, categorical, base_levels=None, *, level_choices=None):
     """The value the graph holds every predictor at when the recipe gives none, for the dialog to show beside the field:
     the mean of a continuous predictor over the rows the model uses, the reference level of a categorical one. A
     predictor that cannot be read is left out."""
@@ -303,7 +303,8 @@ def graph_defaults(frame, response, predictors, categorical, base_levels=None):
         coded = _categorical_names(frame, predictors, categorical)
         for name in predictors:
             if name in coded:
-                levels = proposed_levels(frame, response, predictors, name)
+                levels = (proposed_levels(frame, response, predictors, name) if level_choices is None
+                          else level_choices.get(name, ()))
                 if levels:
                     found[name] = base_levels.get(name, levels[0])
             elif used.any():
@@ -552,8 +553,8 @@ def _encode(predictors, arrays, rows):
     return design
 
 
-def _check_identified(design, terms, rows, classes):
-    """Constant or collinear columns (named) and too few rows for the parameters."""
+def _check_identified(design, terms):
+    """Check for constant or collinear columns and name the offending term."""
     for index in range(1, design.shape[1]):
         if np.ptp(design[:, index]) == 0:
             _fail(PREDICTORS, "constant", name=terms[index])
@@ -565,9 +566,6 @@ def _check_identified(design, terms, rows, classes):
         scale = np.linalg.norm(centred[:, index])
         if abs(triangle[index, index]) <= RANK_TOLERANCE * max(scale, 1.0):
             _fail(PREDICTORS, "rank", name=terms[index])
-    parameters = design.shape[1] * (classes - 1)
-    if rows <= parameters:
-        _fail(PREDICTORS, "too_few", count=rows, parameters=parameters)
 
 
 def _resolve_graph(wanted, chosen, given, predictors, prepared_terms):
@@ -650,14 +648,17 @@ def check_options(frame, options):
                 _numeric_column(frame[name], name)
     else:
         plan, arrays = _build_design(frame, predictors, categorical, base_levels, used)
-    design = _encode(plan, arrays, rows)
-    if design.shape[1] * (len(labels) - 1) > MAX_PARAMETERS:
-        _fail(PREDICTORS, "coefficients", count=design.shape[1], limit=MAX_PARAMETERS)
     terms = [INTERCEPT, *[term for predictor in plan for term in predictor.terms]]
+    parameters = len(terms) * (len(labels) - 1)
+    if parameters > MAX_PARAMETERS:
+        _fail(PREDICTORS, "coefficients", count=len(terms), limit=MAX_PARAMETERS)
+    if rows <= parameters:
+        _fail(PREDICTORS, "too_few", count=rows, parameters=parameters)
     if len(set(terms)) != len(terms):
         duplicated = next(term for term in terms if terms.count(term) > 1)
         _fail(PREDICTORS, "term_repeat", name=duplicated)
-    _check_identified(design, terms, rows, len(labels))
+    design = _encode(plan, arrays, rows)
+    _check_identified(design, terms)
     graph = _resolve_graph(wanted, chosen, given, plan, terms)
     return Prepared(response=response, labels=labels, reference=reference, codes=codes,
                     source=np.flatnonzero(used) + 1, predictors=plan, terms=terms, design=design,

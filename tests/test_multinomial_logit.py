@@ -394,8 +394,17 @@ class Refusals(unittest.TestCase):
     def test_budgets(self):
         with unittest.mock.patch.object(mnl, "MAX_ROWS", 100):
             self.assertEqual(failure().field, "Response")
-        with unittest.mock.patch.object(mnl, "MAX_PARAMETERS", 4):
+        with (unittest.mock.patch.object(mnl, "MAX_PARAMETERS", 4),
+              unittest.mock.patch.object(mnl, "_encode") as encode):
             self.assertEqual(failure().field, "Predictors")
+            encode.assert_not_called()
+
+    def test_fewer_rows_than_design_columns_reports_insufficient_data(self):
+        frame = pd.DataFrame({"Class": list("abc"), "X": [1, 2, 3],
+                              "Z": [0, 1, 0], "W": [1, 0, 2]})
+        error = analyse_error(frame, {"Response": "Class", "Predictors": ["X", "Z", "W"]})
+        self.assertEqual(error.field, "Predictors")
+        self.assertEqual(str(error), mnl.message("too_few", count=3, parameters=8))
 
 
 class Reuse(unittest.TestCase):

@@ -187,8 +187,9 @@ class PredictorTable(Grid):
                 if self.item(row, 0).checkState() == Qt.CheckState.Checked]
 
     def categorical(self):
+        chosen = set(self.chosen())
         return [name for row, name in enumerate(self.columns)
-                if name in self.chosen() and self.item(row, 1).checkState() == Qt.CheckState.Checked]
+                if name in chosen and self.item(row, 1).checkState() == Qt.CheckState.Checked]
 
 
 class MultinomialEditor:
@@ -361,8 +362,10 @@ class MultinomialEditor:
         chosen, categorical = self._chosen(), self._categorical()
         response = self._response()
         coded = [name for name in chosen if name in categorical or engine.is_text_column(self.data, name)]
+        self.level_choices = {name: engine.proposed_levels(self.data, response, chosen, name)
+                              for name in coded} if response else {}
         self._keep_levels()
-        self._fill_levels(response, chosen, coded)
+        self._fill_levels(coded)
         self._fill_mapping(chosen, coded)
         self._fill_graph(response, chosen, coded)
 
@@ -374,14 +377,14 @@ class MultinomialEditor:
             if name and box is not None and box.currentData() not in (None, ""):
                 self.base_saved[name] = box.currentData()
 
-    def _fill_levels(self, response, chosen, coded):
+    def _fill_levels(self, coded):
         self.levels.blockSignals(True)
         self.levels.setRowCount(len(coded))
         for row, name in enumerate(coded):
             self.levels.text(row, 0, name)
             box = _combo(f"mnlLevel{row + 1}", contents=14)
             box.setAccessibleName(f"{name} · {tr('mnl.header.Reference level')}")
-            for level in engine.proposed_levels(self.data, response, chosen, name) if response else []:
+            for level in self.level_choices.get(name, ()):
                 box.addItem(level, level)
             _select(box, self.base_saved.get(name),
                     missing=lambda level: tr("mnl.caption.missing_level", level=level))
@@ -476,7 +479,7 @@ class MultinomialEditor:
         target = self.graph_predictor.currentData()
         others = [name for name in chosen if name != target]
         base = {name: self.base_saved[name] for name in coded if self.base_saved.get(name)}
-        self.defaults = engine.graph_defaults(self.data, response, chosen, coded, base) if (
+        self.defaults = engine.graph_defaults(self.data, response, chosen, coded, base, level_choices=self.level_choices) if (
             response and others) else {}
         self.fixed.blockSignals(True)
         self.fixed.setRowCount(len(others))
@@ -486,7 +489,7 @@ class MultinomialEditor:
             if name in coded:
                 box = _combo(f"mnlFixed{row + 1}", contents=14)
                 box.addItem(tr("mnl.caption.reference_level", level=default) if default is not None else "", "")
-                for level in engine.proposed_levels(self.data, response, chosen, name) if response else []:
+                for level in self.level_choices.get(name, ()):
                     box.addItem(level, level)
                 _select(box, self.fixed_saved.get(name),
                         missing=lambda level: tr("mnl.caption.missing_level", level=level))

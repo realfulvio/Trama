@@ -104,6 +104,5 @@ python -m unittest tests.test_multinomial_logit tests.test_qt_multinomial
 
 ## Limiti
 
-- Windows non è stato provato a 100% e 150% con mouse e tastiera nativi: i controlli a 150% usano lo schermo emulato di Qt (offscreen, 144 dpi).
 - La stima è nel processo dell'applicazione (nessun processo di calcolo separato, perché la cache del modello adattato vive lì).
 - Non c'è selezione automatica di predittori né regolarizzazione: la separazione si segnala, non si corregge.

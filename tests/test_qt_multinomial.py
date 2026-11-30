@@ -241,7 +241,9 @@ class QtMultinomialTests(unittest.TestCase):
         self.assertFalse(bool(editor.predictors.item(3, 1).flags() & Qt.ItemFlag.ItemIsUserCheckable))
         self.assertEqual(editor.predictors.item(2, 1).checkState(), Qt.CheckState.Unchecked)
         tick(editor.predictors, "X")
-        tick(editor.predictors, "Gruppo")
+        with mock.patch.object(mnl, "proposed_levels", wraps=mnl.proposed_levels) as proposed:
+            tick(editor.predictors, "Gruppo")
+            proposed.assert_called_once()
         self.assertEqual(editor.predictors.chosen(), ["X", "Gruppo"])
         # Reference levels and the column each predictor reads on the prediction sheet appear with the choices.
         self.assertEqual([editor.levels.item(r, 0).text() for r in range(editor.levels.rowCount())], ["Gruppo"])
