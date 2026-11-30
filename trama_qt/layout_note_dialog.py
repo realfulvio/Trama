@@ -1,6 +1,7 @@
 """Edit the text and emphasis of an imported layout note."""
 
-from PySide6.QtGui import QFont, QKeySequence, QShortcut, QTextCharFormat
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QTextEdit, QVBoxLayout
 
 from analisi.i18n import tr
@@ -10,6 +11,33 @@ from .info_editor import _python_index, note_style_mask, read_formatted_note, t,
 from .strings import qt
 
 
+class LayoutNoteEditor(QTextEdit):
+    def _replace_selection(self, value):
+        cursor = self.textCursor()
+        if not cursor.hasSelection():
+            return False
+        first = QTextCursor(cursor)
+        first.setPosition(cursor.selectionStart())
+        first.movePosition(QTextCursor.MoveOperation.NextCharacter)
+        cursor.insertText(value, first.charFormat())
+        self.setTextCursor(cursor)
+        return True
+
+    def keyPressEvent(self, event):
+        modifiers = event.modifiers()
+        command = modifiers & Qt.KeyboardModifier.MetaModifier or (
+            modifiers & Qt.KeyboardModifier.ControlModifier and not modifiers & Qt.KeyboardModifier.AltModifier)
+        if not command and event.text().isprintable() and self._replace_selection(event.text()):
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def insertFromMimeData(self, source):
+        if source.hasText() and self._replace_selection(source.text()):
+            return
+        super().insertFromMimeData(source)
+
+
 class LayoutNoteDialog(QDialog):
     def __init__(self, parent, record):
         super().__init__(parent)
@@ -17,7 +45,7 @@ class LayoutNoteDialog(QDialog):
         self.resize(420, 260)
         layout = QVBoxLayout(self)
         toolbar = QHBoxLayout()
-        self.editor = QTextEdit()
+        self.editor = LayoutNoteEditor()
         self.editor.setAcceptRichText(False)
         self.editor.setTabChangesFocus(True)
         caption = QLabel(tr("annotation.text"))

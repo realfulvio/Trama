@@ -1033,6 +1033,7 @@ class QtShellTests(unittest.TestCase):
     def test_imported_layout_note_edits_preserve_mixed_emphasis(self):
         from PySide6.QtCore import QTimer
         from PySide6.QtGui import QTextCursor
+        from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QPushButton
 
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT
@@ -1057,8 +1058,13 @@ class QtShellTests(unittest.TestCase):
             dialog = self.app.activeModalWidget()
             try:
                 cursor = dialog.editor.textCursor()
+                cursor.setPosition(16)
+                cursor.setPosition(9, QTextCursor.MoveMode.KeepAnchor)
+                dialog.editor.setTextCursor(cursor)
+                QTest.keyClicks(dialog.editor, "halved")
+                cursor = dialog.editor.textCursor()
                 cursor.setPosition(9)
-                cursor.setPosition(16, QTextCursor.MoveMode.KeepAnchor)
+                cursor.setPosition(15, QTextCursor.MoveMode.KeepAnchor)
                 dialog.editor.setTextCursor(cursor)
                 dialog.findChild(QPushButton, "layoutNoteEmphasisUnderline").click()
                 dialog.accept()
@@ -1069,8 +1075,8 @@ class QtShellTests(unittest.TestCase):
         QTimer.singleShot(0, edit_note)
         window.actions["edit_layout_text"].trigger()
         after = run.options[ZIP_LAYOUT]["texts"][0]
-        self.assertEqual(after["text"], before["text"])
-        self.assertEqual(after["note_styles"], [[0, 9, 1], [9, 16, 7]])
+        self.assertEqual(after["text"], "Dose was halved")
+        self.assertEqual(after["note_styles"], [[0, 9, 1], [9, 15, 7]])
         self.assertEqual(after["bounds"][:2], before["bounds"][:2])
         window.undo()
         self.assertEqual(run.options[ZIP_LAYOUT]["texts"][0], before)
