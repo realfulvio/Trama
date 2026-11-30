@@ -586,6 +586,28 @@ class ProfileTests(unittest.TestCase):
         self.assertGreaterEqual(box.y0, 0)
         self.assertLessEqual(box.x1, figure.bbox.width)
         self.assertLessEqual(box.y1, figure.bbox.height)
+        self.assertGreater(box.x0, figure.axes[0].bbox.x1)
+
+    def test_dense_legend_has_its_own_space_at_the_windows_viewport_sizes(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+        profile = run(**{"Profile grid points": 9, "Profile held values": {"Z": [-1, -.6, -.2, .2, .6, 1]}}).tables[
+            "Prediction profile"]
+        for width, height in ((7.56, 3.59), (10.12, 3.06)):
+            with self.subTest(size=(width, height)):
+                figure = ancova_profile_plot.profile_graph(profile, {}).figure
+                figure.set_size_inches(width, height)
+                canvas = FigureCanvasAgg(figure)
+                canvas.draw()
+                axes = figure.axes[0]
+                legend = axes.get_legend()
+                bounds = legend.get_window_extent(canvas.get_renderer())
+                self.assertEqual(len(legend.get_texts()), 24)
+                self.assertGreater(bounds.x0, axes.bbox.x1)
+                self.assertLessEqual(bounds.x1, figure.bbox.width)
+                self.assertGreaterEqual(bounds.y0, 0)
+                self.assertGreater(axes.bbox.width, 200)
+                self.assertGreater(axes.bbox.height, 120)
 
     def test_the_tables_reuse_one_fit(self):
         with mock.patch.object(workbench.engine, "_factorial_anova_components",

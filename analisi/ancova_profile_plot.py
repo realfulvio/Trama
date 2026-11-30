@@ -23,6 +23,7 @@ METHOD = "ANCOVA prediction profile graph"
 SOURCE_TABLE = PROFILE_SHEET
 LEGEND_ROWS = 8
 LEGEND_MARGIN_X_PT, LEGEND_MARGIN_Y_PT = 90, 80
+SIDE_LEGEND_MARGIN_X_PT = 250
 # One line style for each set of held covariate values, so the same group at two held values stays readable.
 # A dotted stretch always means "outside the observed range".
 HELD_STYLES = ("-", "--", "-.", (0, (6, 2, 1, 2, 1, 2)))
@@ -107,11 +108,14 @@ def profile_graph(frame, options):
 
 def legend_drawing_size(figure, renderer):
     """Minimum canvas in renderer pixels to fit the full legend and the axis labels."""
-    legend = figure.axes[0].get_legend()
+    axes = figure.axes[0]
+    legend = axes.get_legend()
     if legend is None or not legend.get_visible():
         return 0, 0
     bounds = legend.get_window_extent(renderer)
-    return (bounds.width + renderer.points_to_pixels(LEGEND_MARGIN_X_PT),
+    side_legend = legend.get_in_layout() and legend.get_bbox_to_anchor().x0 >= axes.bbox.x1
+    margin_x = SIDE_LEGEND_MARGIN_X_PT if side_legend else LEGEND_MARGIN_X_PT
+    return (bounds.width + renderer.points_to_pixels(margin_x),
             bounds.height + renderer.points_to_pixels(LEGEND_MARGIN_Y_PT))
 
 
@@ -128,12 +132,16 @@ def _draw_legend(axes, entries):
     # Estimate the size before drawing. On Windows, measuring glyphs while
     # building the legend on the analysis worker can block.
     column_width = (longest + 5) * fontsize / 72
-    margin_x, margin_y = LEGEND_MARGIN_X_PT / 72, LEGEND_MARGIN_Y_PT / 72
+    side_legend = len(entries) > 2 * LEGEND_ROWS
+    margin_x = (SIDE_LEGEND_MARGIN_X_PT if side_legend else LEGEND_MARGIN_X_PT) / 72
+    margin_y = LEGEND_MARGIN_Y_PT / 72
     columns = min(columns, max(1, int((width_in - margin_x) / column_width)))
-    legend = axes.legend(handles, labels, ncols=columns, fontsize=fontsize, framealpha=0.85, loc="upper left")
+    anchor = (1.02, 1) if side_legend else None
+    legend = axes.legend(handles, labels, ncols=columns, fontsize=fontsize, framealpha=0.85,
+                         loc="upper left", bbox_to_anchor=anchor)
     for text in legend.get_texts():
         text.set_parse_math(False)
-    legend.set_in_layout(False)
+    legend.set_in_layout(side_legend)
     rows = -(-len(entries) // columns)
     line_height = max(map(len, lines)) * 1.6 * fontsize / 72
     axes.figure.set_size_inches(max(width_in, columns * column_width + margin_x),
