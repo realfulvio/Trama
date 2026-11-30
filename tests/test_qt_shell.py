@@ -1059,6 +1059,10 @@ class QtShellTests(unittest.TestCase):
             dialog = self.app.activeModalWidget()
             try:
                 self.assertEqual(dialog.font_settings(), ("Calibri", 28))
+                self.assertEqual(dialog.alignment.currentData(), "left")
+                dialog.alignment.setCurrentIndex(dialog.alignment.findData("right"))
+                self.assertEqual(dialog.editor.document().defaultTextOption().alignment(),
+                                 Qt.AlignmentFlag.AlignRight)
                 family = next(dialog.family.itemText(i) for i in range(dialog.family.count())
                               if dialog.family.itemText(i) != "Calibri")
                 dialog.family.setCurrentText(family)
@@ -1082,7 +1086,8 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(after["text"], "Dose was halved")
         self.assertEqual(after["note_styles"], [[0, 9, 1], [9, 15, 7]])
         self.assertEqual((after["font"], after["size"]), (chosen[0], 31.5))
-        self.assertEqual(after["bounds"][:2], before["bounds"][:2])
+        self.assertEqual(after["align"], "right")
+        self.assertEqual(after["bounds"][1:3], before["bounds"][1:3])
         window.undo()
         self.assertEqual(run.options[ZIP_LAYOUT]["texts"][0], before)
         window.undo(redo=True)

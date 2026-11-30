@@ -4627,7 +4627,9 @@ class MainWindow(QMainWindow):
                 return
             value, styles = dialog.text_and_styles()
             font, size = dialog.font_settings()
-            if project.edit_imported_layout_text(run, index, value, note_styles=styles, font=font, size=size):
+            if project.edit_imported_layout_text(
+                run, index, value, note_styles=styles, font=font, size=size, align=dialog.alignment.currentData()
+            ):
                 self._refresh_imported_layout(controller.selected)
         except (ValueError, TypeError, RuntimeError, OverflowError, OSError) as error:
             self.error(ui(str(error)))

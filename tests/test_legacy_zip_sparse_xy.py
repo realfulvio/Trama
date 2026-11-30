@@ -80,7 +80,7 @@ _PANEL_BOUNDS = ((300, 400, 4000, 1800), (500, 2200, 4200, 3600))
 
 
 def _layout_text(text, *, bounds=(1100, 1850, 2500, 2110), emphasis=1, color=0xFF000000, style_changes=(),
-                 size=20, font_id=None):
+                 size=20, font_id=None, paragraph=(0, 1, 107, 100)):
     raw = text.encode("cp1252")
     header = pack("<H", 2) + bytes(16) + pack("<4h2H", *bounds, 0, 0)
     runs = 1 + len(style_changes)
@@ -91,7 +91,7 @@ def _layout_text(text, *, bounds=(1100, 1850, 2500, 2110), emphasis=1, color=0xF
     style += b"".join(pack("<HI", attribute, value) for attribute, value in attributes)
     style += b"".join(pack("<HIHI", 1, start, 2, mask) for start, mask in style_changes)
     children = (_record(0x2C, raw) + _record(0x2D, style)
-                + _record(0x2E, pack("<4H", 0, 1, 107, 100)))
+                + _record(0x2E, pack(f"<{len(paragraph)}H", *paragraph)))
     text_header = pack("<4H", 9, runs, 1, len(raw)) + bytes(10)
     properties = _record(0x22, pack("<5I", 0, 0, 0, 1, 0))
     return _group(0x8020, header, properties + _group(0x802B, text_header, children))
@@ -829,6 +829,35 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             for name in ("Dose was ", "doubled"):
                 self.assertIn("Calibri", labels[name]["style"])
                 self.assertIn("28px", labels[name]["style"])
+
+    def test_centered_layout_note_keeps_its_anchor_after_edit(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from trama_qt.project import Project, compute
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "label.pzt"
+            note = _layout_text("A centered note", paragraph=(0, 2, 100, 6, 107, 100))
+            _write(path, layout_link=9, layout_text=note)
+            project = Project()
+            project.load(path)
+            run, = (run for run in project.runs if run.method == SAVED_BINARY_LAYOUT)
+            self.assertTrue(project.edit_imported_layout_text(run, 0, "A longer centered note"))
+            saved = Path(scratch) / "label.alab"
+            project.save(saved)
+            reopened = Project()
+            reopened.load(saved)
+            run, = (run for run in reopened.runs if run.method == SAVED_BINARY_LAYOUT)
+            note, = run.options[ZIP_LAYOUT]["texts"]
+            left, top, right, _ = note["bounds"]
+            self.assertEqual(note["align"], "center")
+            self.assertAlmostEqual((left + right) / 2, 1800)
+            self.assertEqual(top, 1850)
+            result = compute(run, reopened.input_frame(run), layout_data=reopened.layout_panel_data(run))
+            figure = result.figure
+            canvas = FigureCanvasAgg(figure)
+            box = figure.trama_layout_texts[0].get_window_extent(canvas.get_renderer())
+            self.assertAlmostEqual((box.x0 + box.x1) / 2 / figure.bbox.width, 1800 / 5100)
 
     def test_layout_arrows_keep_the_saved_direction_at_each_endpoint(self):
         from matplotlib.patches import Polygon

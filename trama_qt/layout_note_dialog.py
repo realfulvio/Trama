@@ -13,6 +13,14 @@ from .strings import qt
 from .theme import fit_dialog
 
 
+_ALIGNMENTS = {
+    "left": Qt.AlignmentFlag.AlignLeft,
+    "center": Qt.AlignmentFlag.AlignHCenter,
+    "right": Qt.AlignmentFlag.AlignRight,
+    "justify": Qt.AlignmentFlag.AlignJustify,
+}
+
+
 class LayoutNoteEditor(QTextEdit):
     def _replace_selection(self, value):
         cursor = self.textCursor()
@@ -89,6 +97,17 @@ class LayoutNoteDialog(QDialog):
             QShortcut(QKeySequence(key), self.editor, activated=lambda flag=mask: self._toggle(flag))
             toolbar.addWidget(button)
         toolbar.addStretch()
+        self.alignment = QComboBox()
+        self.alignment.setObjectName("layoutNoteAlignment")
+        for key in _ALIGNMENTS:
+            title = qt("qt.layout_note_justify") if key == "justify" else tr(f"annotation.option.{key}")
+            self.alignment.addItem(title, key)
+        self.alignment.setCurrentIndex(self.alignment.findData(record.get("align", "left")))
+        label = QLabel(tr("annotation.align"))
+        label.setBuddy(self.alignment)
+        self.alignment.setAccessibleName(label.text())
+        toolbar.addWidget(label)
+        toolbar.addWidget(self.alignment)
         layout.addLayout(toolbar)
         layout.addWidget(self.editor, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -101,6 +120,8 @@ class LayoutNoteDialog(QDialog):
         layout.addWidget(buttons)
         self.setTabOrder(self.editor, ok)
         write_formatted_note(self.editor, record["text"], layout_note_styles(record))
+        self.alignment.currentIndexChanged.connect(self._preview_alignment)
+        self._preview_alignment()
         self.editor.selectAll()
         self.editor.setFocus()
         fit_dialog(self, 480, 328)
@@ -110,6 +131,12 @@ class LayoutNoteDialog(QDialog):
         font = QFont(family)
         font.setPointSizeF(size)
         self.editor.document().setDefaultFont(font)
+
+    def _preview_alignment(self):
+        document = self.editor.document()
+        options = document.defaultTextOption()
+        options.setAlignment(_ALIGNMENTS[self.alignment.currentData()])
+        document.setDefaultTextOption(options)
 
     def _toggle(self, bit):
         cursor = self.editor.textCursor()

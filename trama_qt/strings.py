@@ -148,6 +148,7 @@ _TEXT = {
     "qt.layout_needs_slot": ("Add a graph or an empty panel.", "Aggiungi un grafico o un pannello vuoto."),
     "qt.layout_replace_graph": ("Replace panel graph…", "Sostituisci grafico del pannello…"),
     "qt.edit_layout_text": ("Edit layout text…", "Modifica testo del layout…"),
+    "qt.layout_note_justify": ("Justified", "Giustificato"),
     "qt.layout_graph_preview": ("Graph preview", "Anteprima grafico"),
     "qt.layout_mode_live": ("Updates with the source graph", "Si aggiorna con il grafico di origine"),
     "qt.layout_mode_picture": ("Fixed image", "Immagine fissa"),

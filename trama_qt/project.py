@@ -1591,7 +1591,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         self._set_positioned_layout(run, options, result)
         return True
 
-    def edit_imported_layout_text(self, run, text_index, value, *, note_styles=None, font=None, size=None):
+    def edit_imported_layout_text(self, run, text_index, value, *, note_styles=None, font=None, size=None,
+                                  align=None):
         index = next((i for i, item in enumerate(self.runs) if item is run), None)
         if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
                 or self.sheet_locked(("saved-layout", index))):
@@ -1615,6 +1616,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             note["font"] = font
         if size is not None:
             note["size"] = size
+        if align == "left":
+            note.pop("align", None)
+        elif align is not None:
+            note["align"] = align
         if options == run.options:
             return False
         candidate = replace(run, options=options)

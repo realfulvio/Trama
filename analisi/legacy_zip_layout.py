@@ -30,6 +30,9 @@ _MAX_BYTES = 2 * 1024 * 1024
 _MAX_OBJECTS = 32
 _ARROW_ENDS = {1: [1], 2: [0], 3: [0, 1]}
 _TEXT_PROPERTY = Struct("<HI")
+_PARAGRAPH_PROPERTY = Struct("<2H")
+_PARAGRAPH_ALIGNMENT = {2: "right", 6: "center", 32: "justify"}
+_TEXT_ANCHOR = {"left": 0, "center": 0.5, "right": 1, "justify": 0}
 _TEXT_ENCODINGS = {1252: "cp1252", 1253: "cp1253", 65001: "utf-8"}
 _TEXT_TRANSFORM = Struct("<5I").pack(0, 0, 0, 1, 0)
 
@@ -330,8 +333,12 @@ def _layout_text(header, records, fonts):
     raw, = (payload for tag, path, payload in records if tag == base + 0x2C and path == (group,))
     style, = (payload for tag, path, payload in records if tag == base + 0x2D and path == (group,))
     paragraph, = (payload for tag, path, payload in records if tag == base + 0x2E and path == (group,))
-    _require(len(text_header) == 18 and unpack_from("<H", text_header, 6)[0] == len(raw)
-             and len(paragraph) == 8 and unpack_from("<2H", paragraph) == (0, 1))
+    _require(len(text_header) == 18 and unpack_from("<H", text_header, 6)[0] == len(raw))
+    start, fields = _PARAGRAPH_PROPERTY.unpack_from(paragraph)
+    _require(start == 0 and len(paragraph) == (fields + 1) * _PARAGRAPH_PROPERTY.size)
+    paragraph_properties = dict(_PARAGRAPH_PROPERTY.iter_unpack(paragraph[_PARAGRAPH_PROPERTY.size:]))
+    _require(len(paragraph_properties) == fields and paragraph_properties.keys() <= {100, 107}
+             and paragraph_properties.get(107) == 100)
     count, = unpack_from("<H", text_header, 2)
     properties, runs = _layout_note_runs(style, count)
     font = fonts[properties[0]]
@@ -347,6 +354,8 @@ def _layout_text(header, records, fonts):
     text, spans = normalize_note_lines(source, spans)
     result = {"bounds": list(unpack_from("<4h", header, 18)), "font": font, "size": size,
               "color": "#" + rgba[:3].hex()}
+    if 100 in paragraph_properties:
+        result["align"] = _PARAGRAPH_ALIGNMENT[paragraph_properties[100]]
     set_layout_note_text(result, text, spans)
     return result
 
@@ -563,7 +572,8 @@ def _page_size(layout):
                  and 0 < connector["thickness"] <= 200 and is_color_like(connector["color"])
                  and arrow_ends in ([], [0], [1], [0, 1]) and all(type(end) is int for end in arrow_ends))
     for text in texts:
-        fields = {key: value for key, value in text.items() if key not in {"bounds", "note_styles"}}
+        _require(text.get("align", "left") in _TEXT_ANCHOR)
+        fields = {key: value for key, value in text.items() if key not in {"align", "bounds", "note_styles"}}
         _require(fields.keys() <= {"text", "font", "size", "color", *STYLE_FLAGS})
         validate_annotation({**fields, "position": (0, 0), "units": "axes", "align": "left"})
         if "note_styles" in text:
@@ -639,10 +649,15 @@ def _draw_connector(figure, connector, width, height, units, zorder):
 
 
 def _draw_layout_text(figure, record, width, height, zorder):
-    left, top, _, _ = record["bounds"]
+    left, top, right, _ = record["bounds"]
+    alignment = record.get("align", "left")
+    x = (left + (right - left) * _TEXT_ANCHOR[alignment]) / width
+    y = 1 - top / height
+    # Saved lines end at paragraph breaks, so the final line of each justified paragraph is left aligned.
+    align = "left" if alignment == "justify" else alignment
     if record.get("note_styles"):
-        return _draw_mixed_layout_text(figure, record, left / width, 1 - top / height, zorder)
-    artist = figure.text(left / width, 1 - top / height, record["text"], va="top", ha="left",
+        return _draw_mixed_layout_text(figure, record, x, y, align, zorder)
+    artist = figure.text(x, y, record["text"], va="top", ha=align, multialignment=align,
                          fontsize=record["size"], fontfamily=[record.get("font", "Arial"), "sans-serif"],
                          fontweight="bold" if record.get("bold") else "normal",
                          fontstyle="italic" if record.get("italic") else "normal",
@@ -652,7 +667,7 @@ def _draw_layout_text(figure, record, width, height, zorder):
     return artist
 
 
-def _draw_mixed_layout_text(figure, record, x, y, zorder):
+def _draw_mixed_layout_text(figure, record, x, y, align, zorder):
     text = record["text"]
     runs = [0] * len(text)
     for start, stop, mask in layout_note_styles(record):
@@ -678,8 +693,8 @@ def _draw_mixed_layout_text(figure, record, x, y, zorder):
                 underlined.extend(box.get_children())
             start = stop
         rows.append(HPacker(children=boxes or [TextArea("", textprops=font)], pad=0, sep=0, align="baseline"))
-    packed = VPacker(children=rows, pad=0, sep=record["size"] * 0.18, align="left")
-    artist = AnchoredOffsetbox("upper left", child=packed, pad=0, borderpad=0, frameon=False,
+    packed = VPacker(children=rows, pad=0, sep=record["size"] * 0.18, align=align)
+    artist = AnchoredOffsetbox(f"upper {align}", child=packed, pad=0, borderpad=0, frameon=False,
                                bbox_to_anchor=(x, y), bbox_transform=figure.transFigure)
     artist.set_zorder(zorder)
     figure.add_artist(artist)
@@ -698,9 +713,13 @@ def fit_edited_layout_text(layout, index, figure):
     renderer = FigureCanvasAgg(figure).get_renderer()
     extent = label.get_window_extent(renderer)
     record = layout["texts"][index]
-    left, top, _, _ = record["bounds"]
+    left, top, right, _ = record["bounds"]
     scale = layout["units_per_inch"] / figure.dpi
-    record["bounds"] = [left, top, round(left + float(extent.width) * scale, 9),
+    fraction = _TEXT_ANCHOR[record.get("align", "left")]
+    anchor = left + (right - left) * fraction
+    width = float(extent.width) * scale
+    left = anchor - width * fraction
+    record["bounds"] = [round(left, 9) if fraction else left, top, round(left + width, 9),
                         round(top + float(extent.height) * scale, 9)]
     _page_size(layout)
 
