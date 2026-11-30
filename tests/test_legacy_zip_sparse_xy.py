@@ -75,8 +75,11 @@ def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, dataset
     return b"PCFFGRA4" + _group(0x8001, bytes(12), _group(0x8012, pack("<H", fen_id), graph))
 
 
-def _layout(graph_id=9, arrow_direction=0, saved_presentation=False):
-    dimensions = pack("<2i", 850, 1100) + bytes(292)
+def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended_page=False):
+    if extended_page:
+        dimensions = pack("<2i", 826, 1169) + bytes(293)
+    else:
+        dimensions = pack("<2i", 850, 1100) + bytes(292)
     references = pack("<H", 2)
     references += b"".join(pack("<IH6s", uid, 65535, bytes(6)) for uid in (8, 9))
     objects = b""
@@ -97,12 +100,13 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False):
     objects += _group(0x8020, line, _record(0x23, stroke) + endpoint_group)
     scene = _group(0x8018, pack("<3I", 11, 3, 0), objects)
     layout = _record(0xA, dimensions) + _record(0x37, references) + scene
-    units = _record(0xA1, pack("<i", 600) + bytes(100))
+    units = _record(0xA1, pack("<i", 500 if extended_page else 600) + bytes(100))
     return b"PCFFGRA4" + _group(0x8001, bytes(12), units + _group(0x8035, pack("<H", 0), layout))
 
 
 def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, saved_presentation=False,
-           second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None):
+           second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
+           detail_intervals=None, extended_page=False):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -156,13 +160,18 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
                                                         replicates=replicates, saved_extents=saved_extents,
                                                         intervals=intervals))
         if second_source:
-            archive.writestr("data/tables/other/data.csv", "1,2,\n2,,\n3,6,\n")
+            other = "1,2,\n2,,\n3,6,\n" if detail_intervals is None else (
+                "1,5,8,11,17,20,29\n2,7,10,13,19,22,31\n3,9,12,15,21,24,33\n"
+            )
+            archive.writestr("data/tables/other/data.csv", other)
         if layout_link is not None:
             detail = _graph([(20, detail_datasets[0], "22aaff"), (21, detail_datasets[1], "ff0088")], fen_id=9,
                             saved_presentation=saved_presentation, source_id=15 if second_source else 14,
-                            datasets=detail_datasets)
+                            datasets=detail_datasets, replicates=detail_intervals is not None,
+                            intervals=detail_intervals)
             archive.writestr("graphs/detail/data.bin", detail)
-            archive.writestr("layouts/page/data.bin", _layout(layout_link, arrow_direction, saved_presentation))
+            archive.writestr("layouts/page/data.bin", _layout(layout_link, arrow_direction, saved_presentation,
+                                                            extended_page=extended_page))
 
 
 class LegacyZipSparseXYTests(unittest.TestCase):
@@ -447,6 +456,53 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             self.assertEqual(samples(page), [[5], [4, 6]])
             self.assertEqual(layout_panel_sources(page, restored.layout_panel_graphs(page)),
                              [("1 · Signals by date", "Signals")])
+
+    def test_positioned_layout_preserves_each_replicate_interval_after_edit_and_reopen(self):
+        from trama_qt.project import Project
+
+        def refresh(project, seeds):
+            job = project.plan_refresh(seeds)
+            self.assertFalse(project.apply_refresh(job, project.run_refresh(job)))
+
+        def segments(page):
+            return [axes.containers[1].lines[2][0].get_segments() for axes in page.result.figure.axes]
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "interval-layout.pzt"
+            focused = {"viewMode": "sheet", "currentSheetType": "Layout", "currentSheets": {"layout": "page"}}
+            _write(path, intervals={205: (4, 2, 1), 206: (2, 0, 2)}, layout_link=9, second_source=True,
+                   detail_intervals={215: (4, 0, 2), 216: (3, 1, 2)}, opening=focused, extended_page=True)
+            project = Project()
+            initial_sheet = []
+            project.load(path, initial_sheet=initial_sheet)
+            layout, = [item for item in project.runs if item.method == SAVED_BINARY_LAYOUT]
+            self.assertEqual(initial_sheet, [("run", ("Signals", 1))])
+            self.assertEqual([graph.title for graph in project.layout_panel_graphs(layout).values()],
+                             ["Signals", "Independent signals"])
+            refresh(project, [layout])
+            figure = layout.result.figure
+            self.assertEqual(tuple(figure.get_size_inches()), (8.26, 11.69))
+            self.assertAlmostEqual(figure.subfigs[0].bbox.x0 / figure.bbox.width, 300 / 4956)
+            self.assertAlmostEqual(figure.subfigs[1].bbox.y1 / figure.bbox.height, 1 - 2200 / 7014)
+            a, b = segments(layout)
+            self.assertEqual(a[0].tolist(), [[1, 2], [1, 9]])
+            self.assertEqual(b[0].tolist(), [[1, 8], [1, 11]])
+
+            project.move_rows("Independent signals", 2, 3, 0)
+            project.paste("Independent signals", 1, 1, [["20"]])
+            refresh(project, project.table_runs("Independent signals"))
+            a, b = segments(layout)
+            self.assertEqual(a[0].tolist(), [[1, 2], [1, 9]])
+            self.assertEqual([bar.tolist() for bar in b],
+                             [[[3, 9], [3, 15]], [[1, 13], [1, 20]], [[2, 10], [2, 13]]])
+
+            saved = Path(scratch) / "positioned.alab"
+            project.save(saved)
+            project.load(saved)
+            page, = [item for item in project.runs if item.method == SAVED_BINARY_LAYOUT]
+            refresh(project, [page])
+            self.assertEqual([[bar.tolist() for bar in side] for side in segments(page)],
+                             [[bar.tolist() for bar in side] for side in (a, b)])
 
     def test_layout_arrows_keep_the_saved_direction_at_each_endpoint(self):
         from matplotlib.patches import Polygon

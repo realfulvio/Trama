@@ -113,7 +113,13 @@ def saved_positioned_layout(archive, uid, sheet, restored_graphs):
         _require(0 < member.file_size <= _MAX_BYTES)
         records, units = _positioned_records(archive.read(member), sheet["fenID"])
         page = _one(records, 0xA)
-        _require(len(page) == 300)
+        if len(page) == 301:
+            # The extended page profile stores its rectangles at 600 units per inch.
+            # In this profile the 500 in the document header is not the page scale.
+            _require(units == 500 and page[300] == 0)
+            units = 600
+        else:
+            _require(len(page) == 300)
         paper = [value / 100 for value in unpack_from("<2i", page)]
         panels, connectors, references = _linked_objects(records, graphs)
         layout = {"paper": paper, "units_per_inch": units, "panels": panels, "connectors": connectors}

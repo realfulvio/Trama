@@ -1526,7 +1526,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                             LEGACY_NOTES: note,
                         }
                         recipes.append((SAVED_XY, options))
-                        if points is None:
+                        if points is None or style.get("replicate_intervals") is True:
                             linked_xy[uid] = (source, graph["fenID"], options)
                         continue
             if points is None and graph.get("uid") == uid:
@@ -1601,8 +1601,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                 if len(recipes) < 256:
                     options = {
                         LEGACY_TITLE: label, ZIP_LAYOUT: layout,
-                        LEGACY_NOTES: "Linked data and saved page positions. "
-                                     "Trama draws the panels and connector lines with native formatting.",
+                        LEGACY_NOTES: tr("layout.imported_positioned_data"),
                     }
                     if panel_recipes:
                         options[LEGACY_PANEL_DATA] = {
