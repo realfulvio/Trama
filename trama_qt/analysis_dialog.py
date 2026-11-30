@@ -491,7 +491,8 @@ class AnalysisDialog(QDialog):
         if self.method in regression_range.METHODS:
             page_specs += (("range", ui(regression_range.TAB_TITLE)),)
         cox_fields = (cox_outputs.DIAGNOSTICS, cox_outputs.SCHOENFELD, *cox_outputs.FIT_DIAGNOSTICS,
-                      cox_outputs.GRAPH, cox_outputs.GRAPH_TERM, cox_outputs.X_AXIS)
+                      cox_outputs.PH_TEST, cox_outputs.PH_TRANSFORM, cox_outputs.GRAPH, cox_outputs.GRAPH_TERM,
+                      cox_outputs.X_AXIS)
         if cox_method:
             page_specs += (("diagnostics", ui("Diagnostics")),)
         if weibull_method:
@@ -1372,14 +1373,15 @@ class AnalysisDialog(QDialog):
         def sync():
             checks = [self.controls[name][1].isChecked() for name in cox.OUTPUT_FIELDS]
             fields = cox.cox_visibility(checks[0], graph.currentData(), *checks[1:])
-            self._set_field_visibility({name: fields[name] for name in (cox.GRAPH_TERM, cox.X_AXIS)})
+            self._set_field_visibility({name: fields[name] for name in (cox.GRAPH_TERM, cox.X_AXIS)}
+                                       | {cox.PH_TRANSFORM: self.controls[cox.PH_TEST][1].isChecked()})
             form.setRowVisible(note, ties.currentData() == cox_exact.EXACT)
             if self.error_field in self.hidden:
                 self.clear_field_error(self.error_field)
 
         for box in (predictors, categories):
             box.itemChanged.connect(lambda _item: update_terms(term.currentData()))
-        for name in cox.OUTPUT_FIELDS:
+        for name in (*cox.OUTPUT_FIELDS, cox.PH_TEST):
             self.controls[name][1].toggled.connect(sync)
         graph.currentIndexChanged.connect(sync)
         ties.currentIndexChanged.connect(sync)

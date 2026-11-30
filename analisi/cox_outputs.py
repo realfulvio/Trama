@@ -3,7 +3,8 @@
 The proportional hazards fit is the one of ``models.cox_regression``. This module adds what is built on it:
 event and censor codes read as the column's type, a Breslow baseline hazard, survival curves for explicit
 covariate profiles, and martingale, deviance and Schoenfeld residuals. Scaled Schoenfeld residuals and the
-Cox–Snell diagnostics of ``cox_fit_diagnostics`` reuse the same single fit. Recipes without any of the new options
+Cox–Snell diagnostics of ``cox_fit_diagnostics`` and the proportional hazards test of ``cox_ph_test`` reuse the same
+single fit. Recipes without any of the new options
 call the original function and return exactly its sheets.
 """
 from dataclasses import dataclass
@@ -15,6 +16,8 @@ from pandas.api.types import is_complex_dtype, is_numeric_dtype
 from . import cox_newton
 
 from . import models
+from .cox_ph_test import (PH_TEST, SETUP_SHEET as PH_SETUP_SHEET, SHEET as PH_SHEET, TRANSFORM as PH_TRANSFORM,
+                          TRANSFORMS as PH_TRANSFORMS, ph_test, setup_sheet as ph_setup_sheet, transform_of)
 from .cox_fit_diagnostics import (COX_SNELL, SCALED, SCALED_GRAPH, SCALED_SHEET, SNELL_GRAPH, SNELL_HAZARD_SHEET,
                                   SNELL_SHEET, X_AXES, X_AXIS, cox_snell_figure, cox_snell_hazard,
                                   cox_snell_residuals, scaled_figure, scaled_schoenfeld, stable_expected_events,
@@ -38,11 +41,11 @@ STATUS_DEFAULTS = {EVENT_VALUE: "1", CENSOR_VALUE: "0"}
 BASELINE_SHEET, PREDICTED_SHEET = "Baseline survival", "Predicted survival"
 RESIDUAL_SHEET, SCHOENFELD_SHEET = "Cox residuals", "Schoenfeld residuals"
 
-# Merged after the original Time, Event, Predictors, Categorical predictors and Ties fields. The scaled Schoenfeld
-# and Cox–Snell outputs are independent of the earlier checkboxes and default to off.
+# Merged after the original Time, Event, Predictors, Categorical predictors and Ties fields. The scaled Schoenfeld,
+# Cox–Snell and proportional hazards test outputs are independent of the earlier checkboxes and default to off.
 OPTIONS = {EVENT_VALUE: TEXT, CENSOR_VALUE: TEXT, PREDICT: False, PROFILES: PROFILE_LIST,
            DIAGNOSTICS: False, SCHOENFELD: False, SCALED: False, COX_SNELL: False,
-           GRAPH: GRAPHS, GRAPH_TERM: TEXT, X_AXIS: X_AXES}
+           PH_TEST: False, PH_TRANSFORM: PH_TRANSFORMS, GRAPH: GRAPHS, GRAPH_TERM: TEXT, X_AXIS: X_AXES}
 NEW_OPTIONS = frozenset(OPTIONS)
 FIT_DIAGNOSTICS = (SCALED, COX_SNELL)
 OUTPUT_FIELDS = (PREDICT, DIAGNOSTICS, SCHOENFELD, SCALED, COX_SNELL)
@@ -471,6 +474,7 @@ def cox_result(frame, o):
     predict, diagnostics, raw, scaled, snell = (bool(o.get(name, False)) for name in OUTPUT_FIELDS)
     graph = graph_view(o)
     axis = x_axis(o) if graph == SCALED_GRAPH else None
+    transform = transform_of(o) if o.get(PH_TEST) else None
     fit = fit_cox(frame, o)
     tables = dict(fit.tables)
     sheet = baseline(fit) if predict or diagnostics else None
@@ -493,6 +497,10 @@ def cox_result(frame, o):
     if snell:
         tables[SNELL_SHEET] = cox_snell_residuals(fit, snell_expectation(fit, sheet) if expected is None else expected)
         tables[SNELL_HAZARD_SHEET] = cox_snell_hazard(tables[SNELL_SHEET])
+    if transform:
+        # An extension of the one fit: it cannot change what the base analysis reports, whatever it finds.
+        tables[PH_SHEET] = ph_test(fit, o["Predictors"], o.get("Categorical predictors") or [], transform)
+        tables[PH_SETUP_SHEET] = ph_setup_sheet(fit, transform)
     figure = None
     if graph == CURVES:
         figure = _curves_figure(fit, tables[PREDICTED_SHEET], o["Time"])
