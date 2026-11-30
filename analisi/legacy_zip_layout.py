@@ -46,11 +46,12 @@ def imported_placeholders(run):
 
 def imported_graph_panels(run):
     """Return occupied rectangles in the same coordinates as the empty panels."""
-    layout = run.options.get(ZIP_LAYOUT)
-    if not layout or not layout["panels"]:
+    layout = run.options.get(ZIP_LAYOUT, {})
+    records = layout.get("panels", ())
+    if not records:
         return ()
     width, height = _page_size(layout)
-    panels = [panel.get("slot_bounds", panel["bounds"]) for panel in layout["panels"]]
+    panels = [panel.get("slot_bounds", panel["bounds"]) for panel in records]
     return tuple((left / width, top / height, right / width, bottom / height)
                  for left, top, right, bottom in panels)
 
@@ -96,10 +97,12 @@ def set_positioned_arrangement(layout, arrangement):
 def editable_positioned_slots(layout, *, occupied):
     if not layout:
         return ()
+    slots = layout.get("panels" if occupied else "placeholders", ())
+    if not slots:
+        return ()
     arrangement = positioned_arrangement(layout)
     locked = {index for group in arrangement.objects(arrangement.locked) for index in group}
     offset = 0 if occupied else len(layout["panels"])
-    slots = layout["panels"] if occupied else layout.get("placeholders", ())
     return tuple(i for i in range(len(slots)) if offset + i not in locked)
 
 
