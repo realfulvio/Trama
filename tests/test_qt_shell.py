@@ -1041,7 +1041,8 @@ class QtShellTests(unittest.TestCase):
         from trama_qt.project import Project
 
         source = self.folder / "mixed-emphasis.pzt"
-        _write(source, layout_link=9, layout_text=_layout_text("Dose was doubled", style_changes=((9, 3),)))
+        note = _layout_text("Dose was doubled", style_changes=((9, 3),), size=28, font_id=1)
+        _write(source, layout_link=9, layout_text=note, layout_fonts=("Arial", "Calibri"))
         window = self.window
         window.open_path(source)
         self.wait()
@@ -1052,10 +1053,17 @@ class QtShellTests(unittest.TestCase):
         selection.select((3,))
         run = window.project.runs[index]
         before = run.options[ZIP_LAYOUT]["texts"][0]
+        chosen = []
 
         def edit_note():
             dialog = self.app.activeModalWidget()
             try:
+                self.assertEqual(dialog.font_settings(), ("Calibri", 28))
+                family = next(dialog.family.itemText(i) for i in range(dialog.family.count())
+                              if dialog.family.itemText(i) != "Calibri")
+                dialog.family.setCurrentText(family)
+                dialog.size.setValue(31.5)
+                chosen.append(family)
                 QTest.keyClick(dialog.editor, Qt.Key.Key_End)
                 for _ in range(7):
                     QTest.keyClick(dialog.editor, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
@@ -1073,6 +1081,7 @@ class QtShellTests(unittest.TestCase):
         after = run.options[ZIP_LAYOUT]["texts"][0]
         self.assertEqual(after["text"], "Dose was halved")
         self.assertEqual(after["note_styles"], [[0, 9, 1], [9, 15, 7]])
+        self.assertEqual((after["font"], after["size"]), (chosen[0], 31.5))
         self.assertEqual(after["bounds"][:2], before["bounds"][:2])
         window.undo()
         self.assertEqual(run.options[ZIP_LAYOUT]["texts"][0], before)
@@ -1083,6 +1092,15 @@ class QtShellTests(unittest.TestCase):
         reopened.load(saved)
         restored, = (item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT)
         self.assertEqual(restored.options[ZIP_LAYOUT]["texts"][0], after)
+
+    def test_layout_note_keeps_unedited_point_size_after_rounding_the_control(self):
+        from trama_qt.layout_note_dialog import LayoutNoteDialog
+
+        size = 28.12345
+        dialog = LayoutNoteDialog(self.window, {"text": "Resized note", "size": size})
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.size.value(), 28.123)
+        self.assertEqual(dialog.font_settings(), ("Arial", size))
 
     def test_imported_layout_duplicate_mixed_group_preserves_slots_and_overlap(self):
         from analisi.legacy_restore import SAVED_BINARY_LAYOUT

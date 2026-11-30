@@ -1,14 +1,16 @@
-"""Edit the text and emphasis of an imported layout note."""
+"""Edit the text and typography of an imported layout note."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QTextEdit, QVBoxLayout
+from PySide6.QtGui import QFont, QFontDatabase, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout, QLabel,
+                               QPushButton, QTextEdit, QVBoxLayout)
 
 from analisi.i18n import tr
 from analisi.info import NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE
 from analisi.legacy_zip_layout import layout_note_styles
 from .info_editor import _python_index, note_style_mask, read_formatted_note, t, write_formatted_note
 from .strings import qt
+from .theme import fit_dialog
 
 
 class LayoutNoteEditor(QTextEdit):
@@ -42,16 +44,41 @@ class LayoutNoteDialog(QDialog):
     def __init__(self, parent, record):
         super().__init__(parent)
         self.setWindowTitle(qt("qt.edit_layout_text"))
-        self.resize(420, 260)
         layout = QVBoxLayout(self)
-        toolbar = QHBoxLayout()
         self.editor = LayoutNoteEditor()
+        self.editor.setObjectName("layoutNoteText")
         self.editor.setAcceptRichText(False)
         self.editor.setTabChangesFocus(True)
         caption = QLabel(tr("annotation.text"))
         caption.setBuddy(self.editor)
         self.editor.setAccessibleName(caption.text())
         layout.addWidget(caption)
+        typography = QHBoxLayout()
+        family = record.get("font", "Arial")
+        self.family = QComboBox()
+        self.family.setObjectName("layoutNoteFont")
+        self.family.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.family.setMinimumContentsLength(12)
+        self.family.addItems(sorted(set(QFontDatabase.families()) | {family}, key=str.casefold))
+        self.family.setCurrentText(family)
+        self.size = QDoubleSpinBox()
+        self.size.setObjectName("layoutNotePointSize")
+        self.size.setDecimals(3)
+        self.size.setRange(4, 72)
+        self._original_size = record["size"]
+        self.size.setValue(self._original_size)
+        self._shown_size = self.size.value()
+        for key, widget in (("worksheet.font_family", self.family), ("worksheet.font_size", self.size)):
+            label = QLabel(tr(key))
+            label.setBuddy(widget)
+            widget.setAccessibleName(label.text())
+            typography.addWidget(label)
+            typography.addWidget(widget, int(widget is self.family))
+        layout.addLayout(typography)
+        self.family.currentTextChanged.connect(self._preview_font)
+        self.size.valueChanged.connect(self._preview_font)
+        self._preview_font()
+        toolbar = QHBoxLayout()
         for name, key, mask in (("Bold", "Ctrl+B", NOTE_BOLD), ("Italic", "Ctrl+I", NOTE_ITALIC),
                                 ("Underline", "Ctrl+U", NOTE_UNDERLINE)):
             button = QPushButton(t(name))
@@ -76,6 +103,13 @@ class LayoutNoteDialog(QDialog):
         write_formatted_note(self.editor, record["text"], layout_note_styles(record))
         self.editor.selectAll()
         self.editor.setFocus()
+        fit_dialog(self, 480, 328)
+
+    def _preview_font(self):
+        family, size = self.font_settings()
+        font = QFont(family)
+        font.setPointSizeF(size)
+        self.editor.document().setDefaultFont(font)
 
     def _toggle(self, bit):
         cursor = self.editor.textCursor()
@@ -98,3 +132,7 @@ class LayoutNoteDialog(QDialog):
 
     def text_and_styles(self):
         return read_formatted_note(self.editor)
+
+    def font_settings(self):
+        size = self.size.value()
+        return self.family.currentText(), self._original_size if size == self._shown_size else size

@@ -12,7 +12,7 @@ from matplotlib.lines import Line2D
 from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, TextArea, VPacker
 from matplotlib.patches import Polygon
 
-from .graph_annotations import STYLE_FLAGS, TextUnderline, validate_annotation
+from .graph_annotations import MAX_FONT_NAME, STYLE_FLAGS, TextUnderline, validate_annotation
 from .info import NOTE_BOLD, NOTE_ITALIC, NOTE_STYLE_MASK, NOTE_UNDERLINE, _note_styles
 from .layout_arrangement import validated_arrangement
 from .layout_panels import bounded_translation
@@ -300,8 +300,29 @@ def _connector(records):
     return connector
 
 
-def _layout_text(header, records):
-    """Restore a horizontal note and its saved emphasis runs."""
+def _layout_font_names(archive):
+    """Read the font identifiers and names in the ZIP project's font table."""
+    try:
+        member = archive.getinfo("misc/used_fonts.bin")
+        _require(32 <= member.file_size <= _MAX_BYTES)
+        data = archive.read(member)
+        magic, header_size, count, stride, names, name_bytes, rows, row_bytes = unpack_from("<4s7I", data)
+        _require((magic, header_size, stride, names) == (b"PCFF", 32, 44, 32)
+                 and rows == names + name_bytes and row_bytes == count * stride and rows + row_bytes == len(data))
+        fonts = {}
+        for offset in range(rows, len(data), stride):
+            identifier, _, start, length = unpack_from("<4I", data, offset)
+            _require(identifier not in fonts and 0 < length <= MAX_FONT_NAME and start + length <= name_bytes)
+            name = data[names + start:names + start + length].decode("ascii")
+            _require(name.isprintable() and bool(name.strip()))
+            fonts[identifier] = name
+        return fonts
+    except (KeyError, ValueError, StructError):
+        return {}
+
+
+def _layout_text(header, records, fonts):
+    """Restore a horizontal note and its saved typography."""
     _require(bytes(_one(records, 0x22)) == _TEXT_TRANSFORM)
     base = 0x1000 if any(tag == 0x902B and not path for tag, path, _ in records) else 0
     group = base + 0x2B
@@ -313,6 +334,9 @@ def _layout_text(header, records):
              and len(paragraph) == 8 and unpack_from("<2H", paragraph) == (0, 1))
     count, = unpack_from("<H", text_header, 2)
     properties, runs = _layout_note_runs(style, count)
+    font = fonts[properties[0]]
+    size = properties[9] / 1000
+    _require(abs(properties[1] - size) < 1)
     encoding = properties[10]
     _require(encoding in _TEXT_ENCODINGS and (not base or encoding == 65001))
     rgba = properties.get(8, 0xFF000000).to_bytes(4, "little")
@@ -321,7 +345,7 @@ def _layout_text(header, records):
     _require(runs[-1][0] < len(source))
     spans = [(start, stop, mask) for (start, mask), (stop, _) in pairwise([*runs, (len(source), 0)]) if mask]
     text, spans = normalize_note_lines(source, spans)
-    result = {"bounds": list(unpack_from("<4h", header, 18)), "font": "Arial", "size": properties[1],
+    result = {"bounds": list(unpack_from("<4h", header, 18)), "font": font, "size": size,
               "color": "#" + rgba[:3].hex()}
     set_layout_note_text(result, text, spans)
     return result
@@ -337,14 +361,13 @@ def _layout_note_runs(style, count):
         end = offset + fields * _TEXT_PROPERTY.size
         _require(end <= len(style) and (start > runs[-1][0] if index else start == 0))
         props = dict(_TEXT_PROPERTY.iter_unpack(style[offset:end]))
-        _require(len(props) == fields and props.keys() <= {1, 2, 8, 9, 10})
+        _require(len(props) == fields and props.keys() <= {0, 1, 2, 8, 9, 10})
         mask = props.pop(2, mask)
         _require(0 <= mask <= NOTE_STYLE_MASK)
         if index:
             _require(all(value == common.get(key) for key, value in props.items()))
         else:
-            common = {8: 0xFF000000, **props}
-            _require(common.get(9) == 20000)
+            common = {0: 0, 8: 0xFF000000, **props}
         runs.append((start, mask))
         offset = end
     _require(offset == len(style))
@@ -406,7 +429,7 @@ def _scene_objects(scene, count, group_count):
     return objects
 
 
-def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
+def _linked_objects(records, graphs, empty_media=(), *, retained_links=False, fonts=None):
     _require(_placement_references(_one(records, 0x37)) == graphs.keys())
     (header, scene), = list(_subgroups(records, 0x8018))
     _require(len(header) == 12)
@@ -416,6 +439,7 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
     membership = []
     seen_graphs = set()
     unplaced = set(empty_media)
+    note_fonts = {0: "Arial", **(fonts or {})}
     for header, details, group in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
@@ -454,7 +478,7 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
             connectors.append(_connector(details))
         elif kind == 2:
             membership.append((group, "text", len(texts), locked))
-            texts.append(_layout_text(header, details))
+            texts.append(_layout_text(header, details, note_fonts))
         else:
             raise ValueError("Unrecognized object on the saved layout.")
     _require(seen_graphs == graphs.keys() and not unplaced)
@@ -501,7 +525,7 @@ def saved_positioned_layout(archive, uid, sheet, restored_graphs):
             _require(len(page) == 300)
         paper = [value / 100 for value in unpack_from("<2i", page)]
         panels, connectors, references, placeholders, texts, arrangement = _linked_objects(
-            records, graphs, empty_media, retained_links=True)
+            records, graphs, empty_media, retained_links=True, fonts=_layout_font_names(archive))
         layout = {"paper": paper, "units_per_inch": units, "panels": panels, "connectors": connectors}
         if placeholders:
             layout["placeholders"] = placeholders

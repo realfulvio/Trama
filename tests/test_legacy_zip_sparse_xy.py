@@ -79,17 +79,31 @@ def _graph(markers, fen_id=8, saved_presentation=False, *, source_id=14, dataset
 _PANEL_BOUNDS = ((300, 400, 4000, 1800), (500, 2200, 4200, 3600))
 
 
-def _layout_text(text, *, bounds=(1100, 1850, 2500, 2110), emphasis=1, color=0xFF000000, style_changes=()):
+def _layout_text(text, *, bounds=(1100, 1850, 2500, 2110), emphasis=1, color=0xFF000000, style_changes=(),
+                 size=20, font_id=None):
     raw = text.encode("cp1252")
     header = pack("<H", 2) + bytes(16) + pack("<4h2H", *bounds, 0, 0)
     runs = 1 + len(style_changes)
-    style = pack("<HHIHIHIHIHIHI", runs, 5, 0, 1, 20, 9, 20000, 2, emphasis, 8, color, 10, 1252)
+    attributes = [(1, int(size)), (9, round(size * 1000)), (2, emphasis), (8, color), (10, 1252)]
+    if font_id is not None:
+        attributes.insert(0, (0, font_id))
+    style = pack("<HHI", runs, len(attributes), 0)
+    style += b"".join(pack("<HI", attribute, value) for attribute, value in attributes)
     style += b"".join(pack("<HIHI", 1, start, 2, mask) for start, mask in style_changes)
     children = (_record(0x2C, raw) + _record(0x2D, style)
                 + _record(0x2E, pack("<4H", 0, 1, 107, 100)))
     text_header = pack("<4H", 9, runs, 1, len(raw)) + bytes(10)
     properties = _record(0x22, pack("<5I", 0, 0, 0, 1, 0))
     return _group(0x8020, header, properties + _group(0x802B, text_header, children))
+
+
+def _layout_fonts(families):
+    names, records = bytearray(), bytearray()
+    for index, name in enumerate(families):
+        raw = name.encode("ascii")
+        records.extend(pack("<4I", index, 0, len(names), len(raw)) + bytes(28))
+        names.extend(raw)
+    return pack("<4s7I", b"PCFF", 32, len(families), 44, 32, len(names), 32 + len(names), len(records)) + names + records
 
 
 def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended_page=False, empty_slot=None,
@@ -144,7 +158,7 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
            second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
            detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False,
            retained_empty=(), panel_bounds=_PANEL_BOUNDS, grouped=False, locked_panels=(),
-           grouped_connector=None, layout_text=None):
+           grouped_connector=None, layout_text=None, layout_fonts=()):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -190,6 +204,8 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
     with ZipFile(project, "w") as archive:
         for name, data in members.items():
             archive.writestr(name, json.dumps(data))
+        if layout_fonts:
+            archive.writestr("misc/used_fonts.bin", _layout_fonts(layout_fonts))
         csv = "1,3,4,2,\n2,,,1,2\n3,5,,3,2\n" if replicates else "1,3,\n2,,\n3,5,\n"
         if intervals is not None:
             csv = "1,2,4,9,12,14,19\n2,6,8,13,16,18,23\n3,10,12,17,20,22,27\n"
@@ -790,6 +806,29 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             self.assertNotIn("italic", plain.attrib["style"])
             self.assertEqual(bold.attrib["y"], italic.attrib["y"])
             self.assertLess(float(bold.attrib["x"]), float(italic.attrib["x"]))
+
+    def test_imported_layout_note_keeps_its_font_and_point_size(self):
+        from matplotlib import rc_context
+        from xml.etree.ElementTree import parse
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "label.pzt"
+            note = _layout_text("Dose was doubled", size=28, font_id=2, style_changes=((9, 3),))
+            _write(path, layout_link=9, layout_text=note, layout_fonts=("Arial", "Verdana", "Calibri"))
+            dataset = Dataset(load_tables(path, restore_legacy=True)["Signals"])
+            options, = (options for method, options in dataset.analyses if method == SAVED_BINARY_LAYOUT)
+            saved, = options[ZIP_LAYOUT]["texts"]
+            self.assertEqual((saved["font"], saved["size"], saved["note_styles"]),
+                             ("Calibri", 28, [[0, 9, 1], [9, 16, 3]]))
+            figure = analyse(SAVED_BINARY_LAYOUT, dataset.frame(), options).figure
+            svg = Path(scratch) / "layout.svg"
+            with rc_context({"svg.fonttype": "none"}):
+                figure.savefig(svg)
+            labels = {node.text: node.attrib for node in parse(svg).iter("{http://www.w3.org/2000/svg}text")}
+            for name in ("Dose was ", "doubled"):
+                self.assertIn("Calibri", labels[name]["style"])
+                self.assertIn("28px", labels[name]["style"])
 
     def test_layout_arrows_keep_the_saved_direction_at_each_endpoint(self):
         from matplotlib.patches import Polygon
