@@ -80,7 +80,7 @@ _PANEL_BOUNDS = ((300, 400, 4000, 1800), (500, 2200, 4200, 3600))
 
 
 def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended_page=False, empty_slot=None,
-            resaved_page=False, retained_empty=(), panel_bounds=_PANEL_BOUNDS):
+            resaved_page=False, retained_empty=(), panel_bounds=_PANEL_BOUNDS, grouped=False, locked_panels=()):
     if extended_page or resaved_page:
         dimensions = pack("<2i", 826, 1169) + bytes(293 if extended_page else 292)
     else:
@@ -91,7 +91,7 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
     objects = b""
     panel_ids = (8, graph_id if empty_slot is None else 65535)
     for index, (uid, bounds) in enumerate(zip(panel_ids, panel_bounds, strict=True)):
-        panel = pack("<H", 11) + bytes(16) + pack("<4h", *bounds) + bytes(4)
+        panel = pack("<H", 11) + bytes(16) + pack("<4h2H", *bounds, 0, 8 if index in locked_panels else 0)
         link = _record(0x2F, pack("<H", uid))
         if index in retained_empty:
             link += _record(0x84, bytes(2))
@@ -100,6 +100,8 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
         if empty_slot is not None and uid == 65535:
             link += _record(0xAC, bytes(48)) + _record(0x20C7, pack("<I", empty_slot))
         objects += _group(0x8020, panel, link)
+    if grouped:
+        objects = _group(0x8019, pack("<H", 1), objects)
     line = pack("<H", 3) + bytes(28)
     points = b"".join(_record(0xD9, pack("<iii8s", 2, x, y, bytes(8)))
                       for x, y in ((3900, 1750), (600, 2300)))
@@ -109,7 +111,7 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
     pack_into("<f", stroke, 22, 6)
     endpoint_group = _group(0x80D8, pack("<I", 2) + bytes(28), points)
     objects += _group(0x8020, line, _record(0x23, stroke) + endpoint_group)
-    scene = _group(0x8018, pack("<3I", 11, 3, 0), objects)
+    scene = _group(0x8018, pack("<3I", 11, 3, int(grouped)), objects)
     layout = _record(0xA, dimensions) + _record(0x37, references) + scene
     header = bytearray(pack("<i", 500 if extended_page or resaved_page else 600) + bytes(100))
     if resaved_page:
@@ -121,7 +123,7 @@ def _layout(graph_id=9, arrow_direction=0, saved_presentation=False, *, extended
 def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, saved_presentation=False,
            second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
            detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False,
-           retained_empty=(), panel_bounds=_PANEL_BOUNDS):
+           retained_empty=(), panel_bounds=_PANEL_BOUNDS, grouped=False, locked_panels=()):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -190,7 +192,8 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
             archive.writestr("layouts/page/data.bin", _layout(layout_link, arrow_direction, saved_presentation,
                                                             extended_page=extended_page, empty_slot=empty_slot,
                                                             resaved_page=resaved_page, retained_empty=retained_empty,
-                                                            panel_bounds=panel_bounds))
+                                                            panel_bounds=panel_bounds, grouped=grouped,
+                                                            locked_panels=locked_panels))
 
 
 class LegacyZipSparseXYTests(unittest.TestCase):

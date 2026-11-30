@@ -176,6 +176,7 @@ class QtShellTests(unittest.TestCase):
             self.app.processEvents()
         self.assertEqual(calls, [0])
         self.assertEqual(window.selected, ("saved-layout", index))
+        self.assertTrue(window.plot_tools.fit_action.isChecked())
         self.assertFalse(window.actions["place_layout_graph"].isEnabled())
         self.assertIsNone(window.page.findChild(QLabel, "contextHint"))
         self.assertEqual(len(window.page.canvases[0].figure.axes), 2)
@@ -599,6 +600,119 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(window.page.positioned_scales, {0: 1.25, 1: 1.25})
         self.assertEqual([item["bounds"] for item in run.options[ZIP_LAYOUT]["panels"]],
                          [[300, 400, 2047.5, 2185.], [700, 3600, 2447.5, 5385.]])
+
+    def test_positioned_layout_imports_group_and_lock_and_moves_as_one_object(self):
+        from copy import deepcopy
+
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt.project import Project
+        from trama_qt.strings import qt
+
+        source = self.folder / "grouped-and-locked.pzt"
+        _write(source, layout_link=9, second_source=True, grouped=True, locked_panels=(0, 1))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        before = deepcopy(run.options[ZIP_LAYOUT])
+        self.assertEqual(before["arrangement"], {"groups": [[0, 1]], "locked": [0, 1]})
+        connections = project.layout_panel_graphs(run)
+        self.assertTrue(connections)
+
+        def click_panel(index, modifier=Qt.KeyboardModifier.NoModifier):
+            window.plot_tools.fit_action.setChecked(True)
+            self.app.processEvents()
+            controller = window.page.positioned_selection
+            canvas = controller.canvas
+            left, top, right, bottom = controller._boundary((index,))
+            point = QPoint(round((left + right) * canvas.width() / (2 * canvas.paper[0])),
+                           round((top + bottom) * canvas.height() / (2 * canvas.paper[1])))
+            QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, modifier, point)
+            return canvas, point
+
+        canvas, point = click_panel(0)
+        self.assertEqual(window.page.positioned_selection.selected, {0, 1})
+        self.assertEqual(len(canvas.selection_rectangles), 1)
+        self.assertFalse(canvas.selection_handles)
+        self.assertEqual(window.actions["layout_lock"].text(), qt("qt.layout_unlock"))
+        self.assertFalse(window.actions["replace_layout_graph"].isEnabled())
+        self.assertFalse(window.actions["layout_ungroup"].isEnabled())
+        QTest.keyClick(canvas, Qt.Key.Key_Right)
+        QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=point)
+        QTest.mouseMove(canvas, point + QPoint(20, 10))
+        QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=point + QPoint(20, 10))
+        self.assertEqual(run.options[ZIP_LAYOUT], before)
+        self.assertFalse(project.put_imported_layout_panel(run, 0, None, None, occupied=True))
+        self.assertFalse(project.position_imported_layout_panels(run, {(True, 0): (1, 1, 4, 2)}))
+
+        window.actions["layout_lock"].trigger()
+        self.assertEqual(run.options[ZIP_LAYOUT]["arrangement"], {"groups": [[0, 1]]})
+        self.assertFalse(project.position_imported_layout_panels(run, {(True, 0): (1, 1, 4, 2)}))
+        self.assertTrue(window.page.positioned_selection.canvas.selection_handles)
+        QTest.keyClick(window.page.positioned_selection.canvas, Qt.Key.Key_Right)
+        moved = deepcopy(run.options[ZIP_LAYOUT])
+        for original, current in zip(before["panels"], moved["panels"], strict=True):
+            for coordinate, (old, new) in enumerate(zip(original["bounds"], current["bounds"], strict=True)):
+                self.assertAlmostEqual(new - old, 0 if coordinate % 2 else before["units_per_inch"] / 72)
+        window.undo()
+        self.assertEqual(run.options[ZIP_LAYOUT]["panels"], before["panels"])
+        window.undo(redo=True)
+        self.assertEqual(run.options[ZIP_LAYOUT], moved)
+        click_panel(1)
+        window.actions["layout_ungroup"].trigger()
+        self.assertNotIn("arrangement", run.options[ZIP_LAYOUT])
+        click_panel(0)
+        self.assertEqual(window.page.positioned_selection.selected, {0})
+        canvas, _ = click_panel(1, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(canvas, Qt.Key.Key_G, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(run.options[ZIP_LAYOUT], moved)
+        self.assertEqual(project.layout_panel_graphs(run), connections)
+
+        saved = self.folder / "arranged.alab"
+        project.save(saved)
+        reopened = Project()
+        reopened.load(saved)
+        layout, = [item for item in reopened.runs if item.method == SAVED_BINARY_LAYOUT]
+        self.assertEqual(layout.options[ZIP_LAYOUT], moved)
+
+    def test_positioned_groups_follow_slots_when_a_graph_is_cleared_and_refilled(self):
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from test_legacy_zip_sparse_xy import _write
+
+        source = self.folder / "arrange-and-refill.pzt"
+        _write(source, layout_link=9, second_source=True, grouped=True)
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        index, = [i for i, run in enumerate(project.runs) if run.method == SAVED_BINARY_LAYOUT]
+        run = project.runs[index]
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        original = run.options[ZIP_LAYOUT]["panels"][0]["bounds"].copy()
+        run.options[ZIP_LAYOUT]["placeholders"] = [{"bounds": [400, 4600, 4000, 5600]}]
+        graph_index, = [i for i, item in enumerate(project.runs) if item.title == "Signals" and item is not run]
+        graph = project.runs[graph_index]
+        window.open_sheet(("graph", graph_index))
+        self.wait()
+        self.assertTrue(project.put_imported_layout_panel(run, 0, None, None, occupied=True))
+        cleared = run.options[ZIP_LAYOUT]
+        self.assertEqual(cleared["placeholders"][1]["bounds"], original)
+        self.assertEqual(cleared["arrangement"], {"groups": [[0, 2]]})
+        self.assertTrue(project.put_imported_layout_panel(run, 1, graph, graph.result.figure))
+        refilled = run.options[ZIP_LAYOUT]
+        self.assertEqual(refilled["arrangement"], {"groups": [[0, 1]]})
+        self.assertEqual(refilled["panels"][1]["slot_bounds"], original)
+        self.assertEqual(project.layout_panel_graphs(run)["2"], graph)
 
     def test_grouped_zip_import_keeps_the_graph_link_and_editable_interval(self):
         from analisi.category_graphs import BOTH_INTERVALS, INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL

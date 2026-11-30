@@ -9,6 +9,7 @@ from matplotlib.gridspec import GridSpec
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
+from .layout_arrangement import validated_arrangement
 from .legacy_binary import _records
 from .legacy_binary_editable import _one, _require, _subgroups
 from .legacy_binary_layouts import _placement_references
@@ -50,6 +51,35 @@ def imported_graph_panels(run):
     panels = [panel.get("slot_bounds", panel["bounds"]) for panel in layout["panels"]]
     return tuple((left / width, top / height, right / width, bottom / height)
                  for left, top, right, bottom in panels)
+
+
+def positioned_arrangement(layout):
+    """Read the arrangement of occupied panels followed by placeholders."""
+    record = layout.get("arrangement", {})
+    _require(isinstance(record, dict) and record.keys() <= {"groups", "locked"})
+    return validated_arrangement(record, len(layout["panels"]) + len(layout.get("placeholders", ())))
+
+
+def set_positioned_arrangement(layout, arrangement):
+    record = {}
+    if arrangement.groups:
+        record["groups"] = [list(group) for group in arrangement.groups]
+    if arrangement.locked:
+        record["locked"] = list(arrangement.locked)
+    if record:
+        layout["arrangement"] = record
+    else:
+        layout.pop("arrangement", None)
+
+
+def editable_positioned_slots(layout, *, occupied):
+    if not layout:
+        return ()
+    arrangement = positioned_arrangement(layout)
+    locked = {index for group in arrangement.objects(arrangement.locked) for index in group}
+    offset = 0 if occupied else len(layout["panels"])
+    slots = layout["panels"] if occupied else layout.get("placeholders", ())
+    return tuple(i for i in range(len(slots)) if offset + i not in locked)
 
 
 def positioned_graph_geometry(panel, figure, units):
@@ -187,17 +217,37 @@ def _empty_media(collection):
     return ids
 
 
+def _scene_objects(scene, count, group_count):
+    ungrouped = iter(_subgroups(scene, 0x8020))
+    groups = list(_subgroups(scene, 0x8019))
+    _require(len(groups) == group_count and 0 < count <= _MAX_OBJECTS)
+    grouped = iter(enumerate(groups))
+    objects = []
+    for tag, parents, _ in scene:
+        if not parents and tag == 0x8020:
+            header, details = next(ungrouped)
+            objects.append((header, details, None))
+        elif not parents and tag == 0x8019:
+            index, (header, children) = next(grouped)
+            _require(len(header) == 2 and not any(child == 0x8019 and not path for child, path, _ in children))
+            members = list(_subgroups(children, 0x8020))
+            _require(len(members) >= 2)
+            objects.extend((member, details, index) for member, details in members)
+    _require(len(objects) == count)
+    return objects
+
+
 def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
     _require(_placement_references(_one(records, 0x37)) == graphs.keys())
     (header, scene), = list(_subgroups(records, 0x8018))
     _require(len(header) == 12)
     count, groups = unpack_from("<II", header, 4)
-    objects = list(_subgroups(scene, 0x8020))
-    _require(not groups and 0 < count == len(objects) <= _MAX_OBJECTS)
+    objects = _scene_objects(scene, count, groups)
     panels, connectors, references, placeholders = [], [], [], []
+    membership = []
     seen_graphs = set()
     unplaced = set(empty_media)
-    for header, details in objects:
+    for header, details, group in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
         if kind == 11:
@@ -205,18 +255,22 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
             _require(len(link) == 2)
             graph, = unpack_from("<H", link)
             bounds = list(unpack_from("<4h", header, 18))
+            # The position lock is independent of the object's visibility and group membership.
+            locked = bool(unpack_from("<H", header, 28)[0] & 0x08)
             if graph == 0xFFFF:
                 media = _one(details, 0x20C7)
                 _require(len(media) == 4 and _one(details, 0xAC) == bytes(48))
                 number, = unpack_from("<I", media)
                 _require(number in unplaced)
                 unplaced.remove(number)
+                membership.append((group, False, len(placeholders), locked))
                 placeholders.append({"bounds": bounds})
                 continue
             title, style = graphs[graph]
             seen_graphs.add(graph)
             visibility = [data for tag, path, data in details if tag == 0x84 and not path]
             if retained_links and visibility == [bytes(2)]:
+                membership.append((group, False, len(placeholders), locked))
                 placeholders.append({"bounds": bounds})
                 continue
             panel = {"title": title, "style": style, "bounds": bounds}
@@ -224,14 +278,24 @@ def _linked_objects(records, graphs, empty_media=(), *, retained_links=False):
             if style.get("plot") and len(original) == 1 and len(original[0]) == 4:
                 if list(unpack_from("<2H", original[0])) == style["plot"]["size"]:
                     panel["axes_box"] = style["plot"]["axes_box"]
+            membership.append((group, True, len(panels), locked))
             panels.append(panel)
             references.append(graph)
         elif kind == 3:
+            _require(group is None)
             connectors.append(_connector(details))
         else:
             raise ValueError("Unrecognized object on the saved layout.")
     _require(seen_graphs == graphs.keys() and not unplaced)
-    return panels, connectors, references, placeholders
+    grouped, locked_indices = {}, []
+    for group, occupied, i, locked in membership:
+        index = i if occupied else len(panels) + i
+        if group is not None:
+            grouped.setdefault(group, []).append(index)
+        if locked:
+            locked_indices.append(index)
+    arrangement = validated_arrangement({"groups": list(grouped.values()), "locked": locked_indices}, len(membership))
+    return panels, connectors, references, placeholders, arrangement
 
 
 def saved_positioned_layout(archive, uid, sheet, restored_graphs):
@@ -261,11 +325,12 @@ def saved_positioned_layout(archive, uid, sheet, restored_graphs):
         else:
             _require(len(page) == 300)
         paper = [value / 100 for value in unpack_from("<2i", page)]
-        panels, connectors, references, placeholders = _linked_objects(records, graphs, empty_media,
-                                                                        retained_links=True)
+        panels, connectors, references, placeholders, arrangement = _linked_objects(records, graphs, empty_media,
+                                                                                      retained_links=True)
         layout = {"paper": paper, "units_per_inch": units, "panels": panels, "connectors": connectors}
         if placeholders:
             layout["placeholders"] = placeholders
+        set_positioned_arrangement(layout, arrangement)
         _page_size(layout)
         sources = [] if all(item[0] is frame for item in graph_data) else [options[key] for key in references]
         return frame, layout, sources
@@ -280,6 +345,7 @@ def _page_size(layout):
     panels, connectors, placeholders = layout["panels"], layout["connectors"], layout.get("placeholders", [])
     _require(isinstance(placeholders, list)
              and bool(panels or placeholders) and len(panels) + len(connectors) + len(placeholders) <= _MAX_OBJECTS)
+    positioned_arrangement(layout)
     w, h = width * units, height * units
     boxes = [panel["bounds"] for panel in (*panels, *placeholders)]
     boxes.extend(panel["slot_bounds"] for panel in panels if "slot_bounds" in panel)

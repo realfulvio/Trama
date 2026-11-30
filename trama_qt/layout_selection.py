@@ -30,9 +30,10 @@ class LayoutSelection:
     """A temporary selection. Translations are committed once, after releasing the pointer."""
 
     def __init__(self, canvas, layout, axes, enabled, changed, moved, resized,
-                 *, snap_options=None, guide_changed=None, panels=None, panel_at=None, outline_changed=None):
+                 *, snap_options=None, guide_changed=None, panels=None, panel_at=None, outline_changed=None,
+                 arrangement=None):
         self.canvas, self.layout, self.axes = canvas, layout, axes
-        self.arrangement = layout.arrangement if layout is not None else PanelArrangement()
+        self.arrangement = layout.arrangement if layout is not None else (arrangement or PanelArrangement())
         self.enabled, self.changed, self.moved, self.resized = enabled, changed, moved, resized
         self.snap_options = snap_options or (lambda: (False, False))
         self.guide_changed = guide_changed or (lambda _guides: None)
@@ -130,7 +131,7 @@ class LayoutSelection:
     def indicate(self, shift=(0., 0.), *, scaled=None):
         self._drag_bg = None
         if self.outline_changed is not None:
-            self.outline_changed(tuple(bounds for bounds, _ in self._outlined_rectangles(shift, scaled)))
+            self.outline_changed(tuple(self._outlined_rectangles(shift, scaled)), not self.locked)
             return
         self._build_indicators(shift, scaled=scaled, animated=False)
         self.canvas.draw_idle()

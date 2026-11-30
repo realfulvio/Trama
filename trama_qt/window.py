@@ -57,8 +57,8 @@ from analisi.legacy_mv_scatter import CLUSTERED_SCATTER
 from analisi.legacy_restore import (LEGACY_PREVIEW, SAVED_AXES, SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, initial_sheet_reference, layout_panel_sources,
                                    linked_curve_view, paired_graph_index)
-from analisi.legacy_zip_layout import (ZIP_LAYOUT, imported_graph_panels, imported_paper, imported_placeholders,
-                                       positioned_graph_geometry)
+from analisi.legacy_zip_layout import (ZIP_LAYOUT, editable_positioned_slots, imported_graph_panels, imported_paper,
+                                       imported_placeholders, positioned_arrangement, positioned_graph_geometry)
 from analisi.legacy_zip_column import ZIP_COLUMN
 from analisi.legacy_xml_xy import XML_ERROR_BARS
 from analisi.legacy_xml_generated import XML_GENERATED_XY
@@ -251,6 +251,7 @@ class PaperCanvas(SheetCanvas):
         self.placeholders = placeholders
         self.drop_target = None
         self.selection_rectangles = ()
+        self.selection_handles = False
         super().__init__(figure)
 
     def show_drop_target(self, target):
@@ -263,10 +264,11 @@ class PaperCanvas(SheetCanvas):
         return QRectF(left * self.width(), top * self.height(),
                       (right - left) * self.width(), (bottom - top) * self.height())
 
-    def show_panel_selection(self, rectangles):
+    def show_panel_selection(self, rectangles, handles):
         width, height = self.paper
-        self.selection_rectangles = tuple((left / width, top / height, right / width, bottom / height)
-                                          for left, top, right, bottom in rectangles)
+        self.selection_rectangles = tuple(((left / width, top / height, right / width, bottom / height), locked)
+                                          for (left, top, right, bottom), locked in rectangles)
+        self.selection_handles = handles
         self.update()
 
     def paintEvent(self, event):
@@ -293,13 +295,16 @@ class PaperCanvas(SheetCanvas):
             if self.drop_target is not None:
                 painter.drawRect(self._page_rect(self.drop_target).adjusted(1, 1, -1, -1))
             else:
-                for bounds in self.selection_rectangles:
+                for bounds, locked in self.selection_rectangles:
                     rect = self._page_rect(bounds)
+                    pen.setStyle(Qt.PenStyle.DashLine if locked else Qt.PenStyle.SolidLine)
+                    painter.setPen(pen)
                     painter.setBrush(Qt.BrushStyle.NoBrush)
                     painter.drawRect(rect)
-                    painter.setBrush(theme.color("panel"))
-                    for corner in (rect.topLeft(), rect.topRight(), rect.bottomLeft(), rect.bottomRight()):
-                        painter.drawRect(QRectF(corner.x() - 2.5, corner.y() - 2.5, 5, 5))
+                    if self.selection_handles:
+                        painter.setBrush(theme.color("panel"))
+                        for corner in (rect.topLeft(), rect.topRight(), rect.bottomLeft(), rect.bottomRight()):
+                            painter.drawRect(QRectF(corner.x() - 2.5, corner.y() - 2.5, 5, 5))
         painter.end()
 
     def resizeEvent(self, event):
@@ -1460,8 +1465,8 @@ class MainWindow(QMainWindow):
             recovered = self.project.runs[self.selected[1]]
             positioned = recovered.options.get(ZIP_LAYOUT, {})
             candidates = recovered.result is not None and positioned and self.project.imported_layout_candidates()
-            can_place = bool(candidates and positioned.get("placeholders"))
-            can_drag = bool(candidates and (positioned.get("panels") or positioned.get("placeholders")))
+            can_place = bool(candidates and editable_positioned_slots(positioned, occupied=False))
+            can_drag = can_place or bool(candidates and editable_positioned_slots(positioned, occupied=True))
         self.actions["place_layout_graph"].setEnabled(can_place)
         self.navigator.setDragEnabled(can_drag)
         self.update_layout_arrangement_actions()
@@ -2926,7 +2931,8 @@ class MainWindow(QMainWindow):
             if run.source is None:
                 page.command(self.actions["change_input"])
         page.finish_actions(graph_inspector=self.actions["inspector"] if kind == "graph" else None)
-        if (kind == "saved-layout" and result is not None and run.options.get(ZIP_LAYOUT, {}).get("placeholders")
+        if (kind == "saved-layout" and result is not None
+                and editable_positioned_slots(run.options.get(ZIP_LAYOUT), occupied=False)
                 and not self.project.sheet_locked((kind, index)) and self.project.imported_layout_candidates()):
             page.notice(qt("qt.imported_layout_click_hint")).setObjectName("contextHint")
         if run.source is not None:
@@ -3022,6 +3028,9 @@ class MainWindow(QMainWindow):
         indices = {target: i for i, target in enumerate(keys)}
         width, height = canvas.paper
         layout = original[ZIP_LAYOUT]
+        arrangement = positioned_arrangement(layout)
+        assignable = {(filled, i) for filled in (True, False)
+                      for i in editable_positioned_slots(layout, occupied=filled)}
         drawings = tuple(positioned_graph_geometry(record, drawing, layout["units_per_inch"])
                          for record, drawing in zip(layout["panels"], canvas.figure.subfigs, strict=True))
         panels = tuple(LayoutPanel(None, ((right - left) * width, (bottom - top) * height),
@@ -3042,6 +3051,10 @@ class MainWindow(QMainWindow):
                     return target
             return None
 
+        def assignable_at(point):
+            target = target_at(point)
+            return target if target in assignable else None
+
         def apply_geometry(changes):
             if not active():
                 return
@@ -3060,15 +3073,7 @@ class MainWindow(QMainWindow):
             if not committed:
                 selection.indicate()
                 return
-            previous_view = page.figure_view
-            scroll = previous_view.verticalScrollBar().value()
-            fit = previous_view.fit_page
-            self.show_sheet(*sheet_ref)
-            updated = self.page.positioned_selection
-            self.plot_tools.fit_action.setChecked(fit)
-            self.page.figure_view.verticalScrollBar().setValue(scroll)
-            updated.select(selection.selected)
-            updated.canvas.setFocus()
+            self._refresh_imported_layout(selection.selected)
 
         def apply_shifts(shifts):
             apply_geometry({i: (panels[i].box[0] + dx, panels[i].box[1] + dy, panels[i].box[2])
@@ -3080,7 +3085,7 @@ class MainWindow(QMainWindow):
         def open_slot(event):
             if event.button != 1 or not event.dblclick or not active():
                 return
-            if (target := target_at((event.x, event.y))) is not None:
+            if (target := assignable_at((event.x, event.y))) is not None:
                 filled, slot = target
                 QTimer.singleShot(0, page, lambda: self.place_imported_layout_graph(index, slot, occupied=filled)
                                   if active() else None)
@@ -3095,7 +3100,7 @@ class MainWindow(QMainWindow):
         selection = LayoutSelection(canvas, None, {}, active, self.update_layout_arrangement_actions,
                                     move_panels, apply_geometry, panels=panels,
                                     panel_at=lambda event: indices.get(target_at((event.x, event.y))),
-                                    outline_changed=canvas.show_panel_selection)
+                                    outline_changed=canvas.show_panel_selection, arrangement=arrangement)
         page.positioned_selection = selection
         page.apply_positioned_geometry = apply_geometry
         page.apply_positioned_shifts = apply_shifts
@@ -3104,7 +3109,7 @@ class MainWindow(QMainWindow):
         slot_press = canvas.mpl_connect("button_press_event", open_slot)
         callbacks = canvas.figure._canvas_callbacks
         canvas.destroyed.connect(lambda: callbacks.disconnect(slot_press))
-        canvas.layout_drop = LayoutDrop(canvas, self.navigator, target_at, resolve_graph, assign,
+        canvas.layout_drop = LayoutDrop(canvas, self.navigator, assignable_at, resolve_graph, assign,
                                         hover=lambda target: canvas.show_drop_target(targets.get(target)))
 
     # == worksheet editing =======================================================================
@@ -4515,8 +4520,7 @@ class MainWindow(QMainWindow):
         if self.busy() or reference != ("saved-layout", index) or project.sheet_locked(reference):
             return
         run = project.runs[index]
-        kind = "panels" if occupied else "placeholders"
-        slots = range(len(run.options.get(ZIP_LAYOUT, {}).get(kind, ())))
+        slots = editable_positioned_slots(run.options.get(ZIP_LAYOUT), occupied=occupied)
         candidates = project.imported_layout_candidates()
         if not slots or (panel is not None and panel not in slots) or (not occupied and not candidates):
             return
@@ -4544,11 +4548,22 @@ class MainWindow(QMainWindow):
     def _assign_imported_layout_graph(self, run, slot, graph, figure, *, picture, occupied):
         try:
             if self.project.put_imported_layout_panel(run, slot, graph, figure, picture=picture, occupied=occupied):
-                self.show_sheet(*self.selected)
+                self._refresh_imported_layout()
                 return True
         except (ValueError, RuntimeError, TypeError, OverflowError, OSError) as error:
             self.error(ui(str(error)))
         return False
+
+    def _refresh_imported_layout(self, selection=()):
+        view = getattr(self.page, "figure_view", None)
+        fit, scroll = (view.fit_page, view.verticalScrollBar().value()) if isinstance(view, ImportedPaperPreview) else (False, 0)
+        self.show_sheet(*self.selected)
+        if isinstance(getattr(self.page, "figure_view", None), ImportedPaperPreview):
+            self.plot_tools.fit_action.setChecked(fit)
+            self.page.figure_view.verticalScrollBar().setValue(scroll)
+        if selection and (updated := self._active_positioned_selection()) is not None:
+            updated.select(selection)
+            updated.canvas.setFocus()
 
     def _drop_imported_layout_graph(self, run, target, graph, active):
         if not active():
@@ -4686,8 +4701,11 @@ class MainWindow(QMainWindow):
         controller = getattr(self.page, "positioned_selection", None)
         return controller if controller is not None and controller.enabled() else None
 
-    @staticmethod
-    def _layout_scalable(controller):
+    def _layout_scalable(self, controller):
+        if controller.layout is None:
+            grouped = {index for members in controller.arrangement.groups for index in members}
+            unavailable = grouped.union(controller.arrangement.locked)
+            return tuple(index for index in self.page.positioned_sizes if index not in unavailable)
         return tuple(index for index, panel in enumerate(controller.panels)
                      if panel.figure is not None and index not in controller.layout.arrangement.locked)
 
@@ -4721,7 +4739,7 @@ class MainWindow(QMainWindow):
                                  for obj in selected_objects)
         for mode in LAYOUT_AXIS_ALIGNMENT:
             self.actions[f"layout_{mode}"].setEnabled(axes)
-        self.actions["layout_group"].setEnabled(len(objects) >= 2 and movable)
+        self.actions["layout_group"].setEnabled(can_align)
         self.actions["layout_front"].setEnabled(bool(objects))
         self.actions["layout_back"].setEnabled(bool(objects))
         self.actions["layout_center_page"].setEnabled(bool(self._layout_centerable(controller)))
@@ -4729,12 +4747,14 @@ class MainWindow(QMainWindow):
             bool(objects) and len(controller.selected) + len(controller.panels) <= PANEL_LIMIT)
         single = movable and len(controller.selected) == 1
         self.actions["layout_position"].setEnabled(single or (
-            positioned_selection is not None and len(positioned_selection.selected) == 1))
+            positioned_selection is not None and not positioned_selection.locked
+            and len(positioned_selection.selected) == 1))
         reference = self.selected
         imported = False
         if reference and reference[0] == "saved-layout" and not self.busy() and not self.project.sheet_locked(reference):
             run = self.project.runs[reference[1]]
-            imported = run.result is not None and bool(run.options.get(ZIP_LAYOUT, {}).get("panels"))
+            imported = run.result is not None and bool(editable_positioned_slots(run.options.get(ZIP_LAYOUT),
+                                                                                occupied=True))
         self.actions["replace_layout_graph"].setEnabled(
             imported or (single and next(iter(controller.selected)) not in controller.layout.empty_panels))
         background = self.actions["layout_clear_background"]
@@ -4747,16 +4767,16 @@ class MainWindow(QMainWindow):
         equalize = self.actions["layout_equalize"]
         sizes = getattr(self.page, "positioned_sizes", None)
         equalize.setText(qt("qt.layout_equalize_size" if sizes is not None else "qt.layout_equalize"))
-        equalize.setEnabled((controller is not None and len(self._layout_scalable(controller)) >= 2)
-                            or (positioned_selection is not None and len(sizes) >= 2))
-        self.actions["layout_ungroup"].setEnabled(movable and any(len(obj) > 1 for obj in objects))
+        equalize.setEnabled(arrangable is not None and len(self._layout_scalable(arrangable)) >= 2)
+        self.actions["layout_ungroup"].setEnabled(bool(arrangable and not arrangable.locked)
+                                                 and any(len(obj) > 1 for obj in selected_objects))
         lock = self.actions["layout_lock"]
-        lock.setEnabled(bool(objects))
-        locked = bool(objects) and controller.selected.issubset(controller.layout.arrangement.locked)
+        lock.setEnabled(bool(selected_objects))
+        locked = bool(selected_objects) and arrangable.selected.issubset(arrangable.arrangement.locked)
         lock.setText(qt("qt.layout_unlock" if locked else "qt.layout_lock"))
         # Group shortcuts belong to the selected layout objects while its canvas is active.
         for key, shortcut in (("new_graph", "Ctrl+G"), ("gallery", "Ctrl+Shift+G")):
-            shortcuts = [] if objects else [QKeySequence(shortcut)]
+            shortcuts = [] if selected_objects else [QKeySequence(shortcut)]
             if self.actions[key].shortcuts() != shortcuts:
                 self.actions[key].setShortcuts(shortcuts)
 
@@ -4866,7 +4886,7 @@ class MainWindow(QMainWindow):
         if equalize:
             sizes = page.positioned_sizes if positioned_selection is not None else None
             scales = page.positioned_scales if positioned_selection is not None else None
-            eligible = tuple(sizes) if sizes is not None else self._layout_scalable(controller)
+            eligible = self._layout_scalable(controller)
             selected = tuple(index for index in eligible if index in controller.selected)
             dialog = PanelScaleDialog(self, controller.panels, eligible, selected, controller.page,
                                       drawing_sizes=sizes, drawing_scales=scales)
@@ -4888,8 +4908,9 @@ class MainWindow(QMainWindow):
 
     def arrange_layout_selection(self, command):
         controller = self._active_layout_selection()
-        movable_command = command in (*LAYOUT_EDGES, *LAYOUT_DISTRIBUTIONS, *LAYOUT_AXIS_ALIGNMENT)
-        positioned_selection = self._active_positioned_selection() if movable_command else None
+        imported_command = command in (*LAYOUT_EDGES, *LAYOUT_DISTRIBUTIONS, *LAYOUT_AXIS_ALIGNMENT,
+                                       "group", "ungroup", "lock")
+        positioned_selection = self._active_positioned_selection() if imported_command else None
         controller = controller or positioned_selection
         if controller is None or not self.actions[f"layout_{command}"].isEnabled():
             return
@@ -4900,6 +4921,11 @@ class MainWindow(QMainWindow):
         elif command in {"group", "ungroup", "lock"}:
             if command == "lock" and controller.selected.issubset(arrangement.locked):
                 command = "unlock"
+            if positioned_selection is not None:
+                run = self.project.runs[self.selected[1]]
+                if self.project.arrange_imported_layout_panels(run, controller.selected, command):
+                    self._refresh_imported_layout(controller.selected)
+                return
             arrangement = change_objects(arrangement, objects, command)
         else:
             try:

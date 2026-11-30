@@ -75,7 +75,9 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, linked_curve_view, linked_panel_readers, panel_source_style,
                                    resolve_layout_panel_graphs)
 from analisi.legacy_xml_binding import SCATCHARD
-from analisi.legacy_zip_layout import ZIP_LAYOUT, fitted_panel, position_panels
+from analisi.layout_arrangement import change_objects
+from analisi.legacy_zip_layout import (ZIP_LAYOUT, fitted_panel, position_panels, positioned_arrangement,
+                                       set_positioned_arrangement)
 from analisi.legacy_zip_xy import ZIP_SPARSE_XY
 from analisi.shape_interaction import ShapeHistory
 from analisi.select_transform import SELECT_TRANSFORM, seeded_transform_options
@@ -1474,6 +1476,13 @@ class Project(WorksheetJoinSources, SheetCommands):
         slots = panels if occupied else empty
         if type(slot) is not int or not 0 <= slot < len(slots):
             return False
+        arrangement = positioned_arrangement(layout)
+        panel_count = len(panels)
+        panel_index = slot if occupied else panel_count + slot
+        members, = arrangement.objects((panel_index,))
+        if not set(members).isdisjoint(arrangement.locked):
+            return False
+        order = list(range(panel_count + len(empty)))
         if graph is None:
             if not occupied:
                 return False
@@ -1499,6 +1508,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         if graph is None:
             panels.pop(slot)
             empty.append({"bounds": bounds})
+            order.append(order.pop(panel_index))
             moved = {str(i + 1): str(i) for i in range(slot + 1, len(panels) + 1)}
             links = {moved.get(k, k): value for k, value in links.items()}
             data = {moved.get(k, k): value for k, value in data.items()}
@@ -1527,6 +1537,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             else:
                 empty.pop(slot)
                 panels.append(panel)
+                order.insert(panel_count, order.pop(panel_index))
+        set_positioned_arrangement(layout, arrangement.remap(order))
         needed = {panel.get("binding_panel") for panel in panels}
         for key in tuple(links):
             if key.startswith("binding:") and key not in needed:
@@ -1564,12 +1576,45 @@ class Project(WorksheetJoinSources, SheetCommands):
         bounds = {target: [round(float(coordinate * units), 9) for coordinate in rect]
                   for target, rect in rectangles.items()}
         position_panels(layout, bounds)
+        arrangement = positioned_arrangement(layout)
+        touched = {i if occupied else len(layout["panels"]) + i for occupied, i in rectangles}
+        if not touched.isdisjoint(arrangement.locked) or any(
+            not touched.issuperset(group) for group in arrangement.objects(touched)
+        ):
+            return False
         if options == run.options:
             return False
         candidate = replace(run, options=options)
         result = compute(candidate, self.input_frame(candidate), layout_data=self.layout_panel_data(run))
         self.history.record_format(run.uid, "Change panel size and position", run.options, options, run.style, run.style)
         self._set_positioned_layout(run, options, result)
+        return True
+
+    def arrange_imported_layout_panels(self, run, selected, command):
+        index = next((i for i, item in enumerate(self.runs) if item is run), None)
+        if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
+                or self.sheet_locked(("saved-layout", index)) or not selected
+                or command not in {"group", "ungroup", "lock", "unlock"}):
+            return False
+        options = deepcopy(run.options)
+        layout = options[ZIP_LAYOUT]
+        count = len(layout["panels"]) + len(layout.get("placeholders", ()))
+        if any(type(i) is not int or not 0 <= i < count for i in selected):
+            return False
+        arrangement = positioned_arrangement(layout)
+        objects = arrangement.objects(selected)
+        if command in {"group", "ungroup"} and any(
+            not set(member).isdisjoint(arrangement.locked) for member in objects
+        ):
+            return False
+        if command == "group" and len(objects) < 2:
+            return False
+        updated = change_objects(arrangement, objects, command)
+        if updated == arrangement:
+            return False
+        set_positioned_arrangement(layout, updated)
+        self.history.record_format(run.uid, "Arrange layout panels", run.options, options, run.style, run.style)
+        self._set_positioned_layout(run, options, run.result)
         return True
 
     def put_layout(self, layout, key=None, *, family=None):
