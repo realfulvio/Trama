@@ -185,6 +185,8 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             self.assertEqual(list(reopened.raw.columns[1::2]), ["A [1]", "B [1]", "C [1]", "D [1]"])
             result = analyse(method, reopened.frame(), options)
             left, right = result.figure.axes
+            apply_style(result.figure, reopened.graph_styles[0])
+            self.assertEqual([item.get_text() for item in left.get_legend().get_texts()], list("ABCD"))
             groups = left._tramastat_grouped
             self.assertEqual(groups["worksheet_order"], list("ABCD"))
             self.assertEqual(groups["series_order"], list("DCBA"))

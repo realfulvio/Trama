@@ -331,7 +331,10 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         options[SERIES_INTERVAL_DIRECTION] = {name: directions[key] for key, name in zip(keys, graph_names, strict=True)
                                               if directions[key] != UPPER_INTERVAL}
     if recent_binary:
-        if legend := _saved_legend(objects, keys, linked_datasets, graph_names):
+        # The editable legend starts in worksheet order independently of bar paint order.
+        key_by_dataset = dict(zip(linked_datasets, keys, strict=True))
+        legend_keys = [key_by_dataset[dataset] for dataset in datasets]
+        if legend := _saved_legend(objects, legend_keys, datasets, names):
             style[LEGEND_OPTIONS_KEY] = legend
         spacing = _saved_spacing(records, chart, [series_centers[key] for key in keys],
                                  graph_names, placements, rows, right - left)
