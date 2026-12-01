@@ -2548,11 +2548,11 @@ class Project(WorksheetJoinSources, SheetCommands):
         if dataset.formulas or dataset.column_order is not None:
             dataset.column_order = (*columns, *names)
 
-    def paste(self, title, top, left, rows, label="Paste"):
+    def paste(self, title, top, left, rows, label="Paste", *, target_rows=None):
         def change(dataset):
             if rows and rows[0]:
                 self._append_variables(dataset, top, left, len(rows), len(rows[0]))
-            paste_block(dataset, top, left, rows)
+            paste_block(dataset, top, left, rows, target_rows=target_rows)
         return self.edit(title, label, change)
 
     def edit_cell(self, title, row, column, text):
@@ -2561,8 +2561,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             edit_cell_value(dataset, row, column, text)
         return self.edit(title, "Edit cell", change)
 
-    def clear(self, title, selection):
-        return self.edit(title, "Clear cells", lambda dataset: clear_block(dataset, selection))
+    def clear(self, title, selection, *, target_rows=None):
+        return self.edit(title, "Clear cells", lambda dataset: clear_block(dataset, selection, target_rows=target_rows))
 
     def replace_cells(self, title, plan):
         """Apply a «Replace all» preview as one undoable step, only if the sheet is still as it was shown."""

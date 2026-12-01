@@ -56,19 +56,32 @@ def clipboard_decimal_mark():
     return "."
 
 
-def copy_block(frame, selection, excluded, *, decimal_mark="."):
+def copy_block(frame, selection, excluded, *, decimal_mark=".", visible_rows=None):
     top, left, bottom, right = selection
     stream = StringIO(newline="")
     writer = csv.writer(stream, dialect="excel-tab")
-    block = frame.iloc[top:bottom + 1, left:right + 1]
-    blank = (None,) * (right - left + 1)
-    rows = chain(block.itertuples(index=False, name=None), repeat(blank, bottom - top + 1 - len(block)))
     def cell_text(value, position):
         if position in excluded or pd.isna(value):
             return ""
         text = str(value)
         return text.replace(".", decimal_mark, 1) if isinstance(value, (float, np.floating)) else text
 
+    if visible_rows is not None:
+        n_rows = len(frame)
+        width = right - left + 1
+        blank = (None,) * width
+        data_indices = [r for r in visible_rows if 0 <= r < n_rows]
+        by_row = dict(zip(data_indices, frame.iloc[data_indices, left:right + 1].itertuples(index=False, name=None), strict=True)) if data_indices else {}
+        for row_index in visible_rows:
+            row = by_row.get(row_index, blank)
+            writer.writerow(cell_text(value, (row_index, col)) for col, value in enumerate(row, left))
+            if stream.tell() > MAX_ENTRY:
+                raise ValueError("Select a smaller range to copy.")
+        return stream.getvalue()
+
+    block = frame.iloc[top:bottom + 1, left:right + 1]
+    blank = (None,) * (right - left + 1)
+    rows = chain(block.itertuples(index=False, name=None), repeat(blank, bottom - top + 1 - len(block)))
     for row_index, row in enumerate(rows, top):
         writer.writerow(cell_text(value, (row_index, col)) for col, value in enumerate(row, left))
         if stream.tell() > MAX_ENTRY:
@@ -120,13 +133,23 @@ def grow_rows(raw, height):
     return candidate
 
 
-def paste_block(dataset, top, left, rows):
+def paste_block(dataset, top, left, rows, *, target_rows=None):
     """Apply a whole rectangular block, including any growth, after validation."""
     raw = dataset.raw
-    if (top < 0 or not 0 <= left < len(raw.columns) + len(dataset.formulas)
+    if target_rows is not None:
+        target_list = list(target_rows)
+        if (not rows or not rows[0] or len(target_list) != len(rows)
+                or any(type(r) is not int or r < 0 for r in target_list)
+                or any(a >= b for a, b in zip(target_list, target_list[1:]))):
+            raise ValueError("Select a valid cell and a rectangular block.")
+        stop_row = target_list[-1] + 1
+    else:
+        target_list = None
+        stop_row = top + len(rows)
+    if ((target_list is None and top < 0) or not 0 <= left < len(raw.columns) + len(dataset.formulas)
             or not rows or not rows[0] or any(len(row) != len(rows[0]) for row in rows)):
         raise ValueError("Select a valid cell and a rectangular block.")
-    stop_row, stop_column = top + len(rows), left + len(rows[0])
+    stop_column = left + len(rows[0])
     if dataset.formulas:
         span = dataset.source_span(left, stop_column)
         if span is None:
@@ -178,7 +201,10 @@ def paste_block(dataset, top, left, rows):
                 if series.dtype != "object":
                     series = series.astype("string")
                 parsed = [value or pd.NA for value in values]
-            series.iloc[top:stop_row] = parsed
+            if target_list is None:
+                series.iloc[top:stop_row] = parsed
+            else:
+                series.iloc[target_list] = list(parsed)
         except (ValueError, TypeError, OverflowError) as error:
             raise ValueError(f"{name}: {error}") from error
         candidate[name] = series
@@ -214,7 +240,7 @@ def edit_cell_value(dataset, row, column, text):
         paste_block(dataset, row, column, [[text]])
 
 
-def clear_block(dataset, selection):
+def clear_block(dataset, selection, *, target_rows=None):
     """Clear the existing cells in a range and their exclusion flags atomically."""
     top, left, bottom, right = selection
     raw = dataset.raw
@@ -228,18 +254,27 @@ def clear_block(dataset, selection):
     if dataset.table_format in EDITABLE_LEGACY_FIXED_VALUES or any(
             left <= column <= right for column in dataset.locked_columns):
         raise ValueError("Edit the supported values of the recovered graph individually.")
-    stop = min(bottom + 1, len(raw))
-    if top >= stop:
-        return
-    excluded = {(row, col) for row, col in dataset.excluded if not (top <= row < stop and left <= col <= right)}
-    if excluded == dataset.excluded and raw.iloc[top:stop, left:right + 1].isna().all().all():
+    if target_rows is not None:
+        valid_rows = sorted({row for row in target_rows if 0 <= row < len(raw)})
+        if not valid_rows:
+            return
+        row_set = set(valid_rows)
+        row_selector = valid_rows
+        excluded = {(row, col) for row, col in dataset.excluded if not (row in row_set and left <= col <= right)}
+    else:
+        stop = min(bottom + 1, len(raw))
+        if top >= stop:
+            return
+        row_selector = slice(top, stop)
+        excluded = {(row, col) for row, col in dataset.excluded if not (top <= row < stop and left <= col <= right)}
+    if excluded == dataset.excluded and raw.iloc[row_selector, left:right + 1].isna().all().all():
         return
     candidate = raw.copy()
     for column in range(left, right + 1):
         series = candidate.iloc[:, column].copy()
         if pd.api.types.is_integer_dtype(series) or pd.api.types.is_bool_dtype(series):
             series = series.convert_dtypes()
-        series.iloc[top:stop] = pd.NA
+        series.iloc[row_selector] = pd.NA
         candidate.isetitem(column, series)
     preview = copy.copy(dataset)
     preview.raw, preview.excluded = candidate, excluded
