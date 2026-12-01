@@ -4409,7 +4409,11 @@ class MainWindow(QMainWindow):
         current = self.project.layouts[key] if key is not None else None
         candidates = self.project.layout_candidates(current)
         from .layout_dialog import LayoutDialog
-        dialog = LayoutDialog(self, candidates, current)
+        dialog = LayoutDialog(
+            self, candidates, current,
+            table_specs=self.project.layout_table_specs(current) if current is not None else (),
+            linked_figures=self.project.linked_graph_views if current is not None and current.graph_links else None,
+        )
         try:
             if dialog.exec() != LayoutDialog.DialogCode.Accepted or dialog.result is None or dialog.result == current:
                 return
@@ -4779,8 +4783,10 @@ class MainWindow(QMainWindow):
                     figures = tuple(external_figure if index == slot else value for index, value in enumerate(figures))
             if figures is None:
                 return
+            resolved_leg, _, reserve = self.project.layout_legend_info(candidate, figures)
             planned = plan_panels(candidate.columns, figures, candidate.paper, panel_size=candidate.panel_size,
-                                  axis_alignment=candidate.axis_alignment, arrangement=candidate.arrangement)
+                                  axis_alignment=candidate.axis_alignment, arrangement=candidate.arrangement,
+                                  legend_reserve=reserve, hidden_legend_slots=resolved_leg.hidden_slots)
             old = controller.panels[slot]
             arrangement = candidate.arrangement
             if replacing:
@@ -6289,7 +6295,9 @@ class MainWindow(QMainWindow):
             self.error(ui("Export with options is available for calculated native graphs and layouts. "
                           "Imported graphs and layouts keep their original export."))
             return
-        layout_size = page_size(layout.columns, len(layout.panels), layout.paper) if layout is not None else None
+        layout_size = (page_size(layout.columns, len(layout.panels), layout.paper,
+                                 legend_reserve=self.project.layout_legend_info(layout)[2])
+                       if layout is not None else None)
         raster_panels = kind == "saved-layout" and ZIP_LAYOUT not in run.options
         recorded_paper = imported_paper(None if layout is not None else run)
         size = tuple(recorded_paper or figure.get_size_inches())

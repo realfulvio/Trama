@@ -25,22 +25,25 @@ TITLE_SIZE, LABEL_SIZE = 14, 12
 LABEL_PAD = .04
 
 
-def page_size(columns, count, paper=AUTO_PAPER):
+def page_size(columns, count, paper=AUTO_PAPER, *, legend_reserve=(0.0, 0.0)):
     """Physical size in inches for the chosen paper or the automatic grid."""
-    return PAPER_SIZES[paper] or (CELL_W * columns, CELL_H * ceil(count / columns) + TITLE_H)
+    top, bottom = legend_reserve
+    return PAPER_SIZES[paper] or (CELL_W * columns, CELL_H * ceil(count / columns) + TITLE_H + top + bottom)
 
 
-def panel_cells(columns, count, paper=AUTO_PAPER):
+def panel_cells(columns, count, paper=AUTO_PAPER, *, legend_reserve=(0.0, 0.0)):
     """Grid cell and inner graph sizes in page inches."""
-    page_width, page_height = page_size(columns, count, paper)
+    top, bottom = legend_reserve
+    page_width, page_height = page_size(columns, count, paper, legend_reserve=legend_reserve)
     cell_width = page_width / columns
-    cell_height = (page_height - TITLE_H) / ceil(count / columns)
+    cell_height = (page_height - TITLE_H - top - bottom) / ceil(count / columns)
     return cell_width, cell_height, cell_width - 2 * PAD, cell_height - LABEL_H - PAD
 
 
-def panel_boxes(columns, sizes, paper=AUTO_PAPER, *, panel_size="original"):
+def panel_boxes(columns, sizes, paper=AUTO_PAPER, *, panel_size="original", legend_reserve=(0.0, 0.0)):
     """Place figures in their cells. An empty cell takes the full available rectangle."""
-    cell_width, cell_height, width, height = panel_cells(columns, len(sizes), paper)
+    top, _ = legend_reserve
+    cell_width, cell_height, width, height = panel_cells(columns, len(sizes), paper, legend_reserve=legend_reserve)
     populated = [size for size in sizes if size is not None]
     common_width, common_height = width, height
     if populated and panel_size == "width":
@@ -53,7 +56,7 @@ def panel_boxes(columns, sizes, paper=AUTO_PAPER, *, panel_size="original"):
         scale = min(common_width / w, common_height / h) if size is not None else 1
         row, column = divmod(index, columns)
         x = column * cell_width + PAD + (width - w * scale) / 2
-        y = TITLE_H + row * cell_height + LABEL_H + (height - h * scale) / 2
+        y = TITLE_H + top + row * cell_height + LABEL_H + (height - h * scale) / 2
         boxes.append((x, y, scale))
     return boxes
 

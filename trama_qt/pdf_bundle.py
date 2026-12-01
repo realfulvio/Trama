@@ -50,8 +50,9 @@ def bundle_sheets(project, graph_refs, imported_methods):
     for index, layout in enumerate(project.layouts):
         runs = project.layout_runs(layout)
         if runs and all(run.result and run.result.figure and not run.calculation_error for run in runs):
+            _, _, reserve = project.layout_legend_info(layout)
             entries.append(BundleEntry(("layout", index), "Layout", layout.name,
-                                       page_size(layout.columns, len(runs), layout.paper),
+                                       page_size(layout.columns, len(runs), layout.paper, legend_reserve=reserve),
                                        any(_raster(run.result.figure) for run in runs)))
         else:
             stale.append(layout.name)

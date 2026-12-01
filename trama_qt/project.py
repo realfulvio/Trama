@@ -1002,7 +1002,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         return compose_layout(layout.name, layout.columns, figures, paper=layout.paper, background=layout.background,
                               panel_size=layout.panel_size, axis_alignment=layout.axis_alignment,
                               tables=self.layout_table_specs(layout), empty_label=label if show_empty else None,
-                              arrangement=layout.arrangement)
+                              arrangement=layout.arrangement, legend=layout.legend,
+                              panel_refs=self.layout_panel_refs(layout))
 
     # -- linked tables ----------------------------------------------------------------------------
     def table_analyses(self):
@@ -1945,6 +1946,24 @@ class Project(WorksheetJoinSources, SheetCommands):
                                    file=Path(link.path).name, error=message))
         return problems
 
+    @staticmethod
+    def layout_panel_refs(layout):
+        return tuple(layout.graph_link(i) if ref is None else ref for i, ref in enumerate(layout.panels))
+
+    def layout_legend_info(self, layout, figures=None):
+        from analisi.layout_legend import legend_reserve_inches, measure_common_legend, resolve_common_legend
+
+        if layout.legend is None:
+            resolved = resolve_common_legend(None, (), ())
+            return resolved, measure_common_legend(resolved), (0.0, 0.0)
+        figs = self.layout_figures(layout) if figures is None else figures
+        if figs is None:
+            resolved = resolve_common_legend(layout.legend, self.layout_panel_refs(layout), ())
+            return resolved, measure_common_legend(resolved), (0.0, 0.0)
+        resolved = resolve_common_legend(layout.legend, self.layout_panel_refs(layout), figs)
+        plan = measure_common_legend(resolved)
+        return resolved, plan, legend_reserve_inches(resolved, plan)
+
     def layout_figures(self, layout):
         """One figure per panel, including empty slots. None for the page means a graph is still missing."""
         by_reference = {run.reference: run for run in self.runs}
@@ -1981,7 +2000,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         from analisi.layout_pdf import PdfLayoutPage
         return PdfLayoutPage(layout.name, layout.columns, self.layout_panel_figures(layout), layout.paper,
                              layout.background, layout.panel_size, layout.axis_alignment,
-                             self.layout_table_specs(layout), layout.arrangement)
+                             self.layout_table_specs(layout), layout.arrangement,
+                             legend=layout.legend, panel_refs=self.layout_panel_refs(layout))
 
     def export_layout(self, layout, path, settings=None):
         """PDF and SVG keep the panels vector; PNG and TIFF render the page (300 dpi unless ``settings`` say).
@@ -2002,13 +2022,15 @@ class Project(WorksheetJoinSources, SheetCommands):
             export_layout_svg(layout.name, layout.columns, self.layout_panel_figures(layout), path, settings,
                               paper=layout.paper, background=layout.background, panel_size=layout.panel_size,
                               axis_alignment=layout.axis_alignment, tables=self.layout_table_specs(layout),
-                              arrangement=layout.arrangement)
+                              arrangement=layout.arrangement, legend=layout.legend,
+                              panel_refs=self.layout_panel_refs(layout))
         else:
             background = WHITE if settings.get("transparent") else layout.background
             figure = compose_layout(layout.name, layout.columns, self.layout_panel_figures(layout),
                                     paper=layout.paper, background=background, panel_size=layout.panel_size,
                                     axis_alignment=layout.axis_alignment, tables=self.layout_table_specs(layout),
-                                    arrangement=layout.arrangement)
+                                    arrangement=layout.arrangement, legend=layout.legend,
+                                    panel_refs=self.layout_panel_refs(layout))
             export_figure(figure, path, settings)
 
     def export_pdf_pages(self, refs, path, settings, names):

@@ -4,6 +4,7 @@ from dataclasses import replace
 from uuid import uuid4
 
 from analisi import linked_tables
+from analisi.layout_legend import remap_common_legend_sheet, remap_common_legend_slots
 from analisi.worksheet_join_app import side_field, side_title
 from analisi.data import info_references
 from analisi.info import InfoSheet, info_contexts
@@ -198,9 +199,10 @@ class SheetCommands:
             panels = [(name, ref[1]) if name is not None and ref is not None and ref[0] == title else ref
                       for ref in layout.panels]
             tables = linked_tables.rename_sheet(layout.tables, title, name) if layout.tables else layout.tables
-            if panels == layout.panels and tables is layout.tables:
+            legend = remap_common_legend_sheet(layout.legend, title, name)
+            if panels == layout.panels and tables is layout.tables and legend is layout.legend:
                 return layout
-            return replace(layout, panels=panels, tables=tables)
+            return replace(layout, panels=panels, tables=tables, legend=legend)
 
         def remap_style(style):
             if style and style.get(TABLES):
@@ -264,7 +266,9 @@ class SheetCommands:
             self.update_info_sheets(self.info_sheets | {twin.uid: twin})
             return kind, twin.uid
         if kind == "layout":
-            return kind, self.put_layout(replace(self.layouts[key], name=name, panels=list(self.layouts[key].panels)))
+            src = self.layouts[key]
+            return kind, self.put_layout(replace(src, name=name, panels=list(src.panels),
+                                                 legend=deepcopy(src.legend)))
         return self._duplicate_run_sheet(ref, name)
 
     def _sheet_names(self, kind):
@@ -405,7 +409,10 @@ class SheetCommands:
         def shift_panels(layout):
             panels = [(ref[0], ref[1] - 1) if ref is not None and ref[0] == removed.title and ref[1] > slot else ref
                       for ref in layout.panels]
-            return replace(layout, panels=panels) if panels != layout.panels else layout
+            legend = remap_common_legend_slots(layout.legend, removed.title, slot)
+            if panels == layout.panels and legend is layout.legend:
+                return layout
+            return replace(layout, panels=panels, legend=legend)
 
         def refers_to_deleted_sheet(edit):
             if isinstance(edit, WorksheetChange):

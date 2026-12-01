@@ -118,10 +118,13 @@ def render(entry, project, box):
         return figure_image(project.runs[key].result.figure, box_w, box_h)
     layout = project.layouts[key]
     figures = project.layout_figures(layout)
-    page_w, page_h = page_size(layout.columns, len(figures), layout.paper)
+    resolved_legend, _, legend_reserve = project.layout_legend_info(layout, figures)
+    page_w, page_h = page_size(layout.columns, len(figures), layout.paper, legend_reserve=legend_reserve)
     scale = min(box_w / page_w, box_h / page_h)  # Pixels per inch of the page: the page keeps its shape.
     placements = yield from panel_plan_steps(layout.columns, figures, layout.paper, panel_size=layout.panel_size,
-                                             axis_alignment=layout.axis_alignment, arrangement=layout.arrangement)
+                                             axis_alignment=layout.axis_alignment, arrangement=layout.arrangement,
+                                             legend_reserve=legend_reserve,
+                                             hidden_legend_slots=resolved_legend.hidden_slots)
     page = QImage(max(1, round(page_w * scale)), max(1, round(page_h * scale)),
                   QImage.Format.Format_ARGB32_Premultiplied)
     page.fill(QColor(layout.background))

@@ -1169,6 +1169,7 @@ GROUPED_SINGLE_BAR_VERSION = 27
 BAR_APPEARANCE_VERSION = 28
 BUBBLE_ENCODING_VERSION = 29
 XY_MULTI_SHEET_VERSION = 30
+LAYOUT_COMMON_LEGEND_VERSION = 31
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1214,6 +1215,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             record.pop("tables", None)
         if not record["graph_links"]:
             del record["graph_links"]
+        if record.get("legend") is None:
+            record.pop("legend", None)
         if arrangement := layout.arrangement.record():
             record["arrangement"] = arrangement
         else:
@@ -1294,6 +1297,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         version = BUBBLE_ENCODING_VERSION
     if has_multi_sheet_xy(tables):
         version = XY_MULTI_SHEET_VERSION
+    if any("legend" in record for record in layout_records):
+        version = LAYOUT_COMMON_LEGEND_VERSION
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
@@ -1446,7 +1451,7 @@ def load_workspace(path, *, include_info=False):
                 GROUPED_SERIES_ORDER_VERSION, GROUPED_BAR_SPACING_VERSION, GROUPED_SERIES_INTERVAL_VERSION,
                 GROUPED_BAR_DIRECTION_VERSION, GROUPED_INTERVAL_APPEARANCE_VERSION, GROUPED_BAR_BASELINE_VERSION,
                 GROUPED_RIGHT_AXIS_VERSION, GROUPED_RIGHT_LOG_AXIS_VERSION, GROUPED_SINGLE_BAR_VERSION,
-                BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION)
+                BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION, LAYOUT_COMMON_LEGEND_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])
@@ -1611,10 +1616,13 @@ def load_workspace(path, *, include_info=False):
         if (version < LAYOUT_PANEL_BACKGROUND_VERSION and isinstance(arrangement, dict)
                 and "clear_backgrounds" in arrangement):
             raise ValueError("Transparent layout panels require project format version 14.")
+        if "legend" in record and version < LAYOUT_COMMON_LEGEND_VERSION:
+            raise ValueError(tr("layout.legend.version_error"))
         layout = Layout(record["name"], record["columns"], panels,
                         record.get("paper", AUTO_PAPER), record.get("background", WHITE),
                         record.get("panel_size", "original"), record.get("axis_alignment", "none"),
-                        record.get("tables", []), arrangement, record.get("graph_links", ()))
+                        record.get("tables", []), arrangement, record.get("graph_links", ()),
+                        record.get("legend"))
         if version < LAYOUT_PICTURE_VERSION and any(angle not in (-90, 90) for _, angle in layout.arrangement.rotations):
             raise ValueError("This panel rotation requires project format version 12.")
         if version < LAYOUT_PICTURE_VERSION and any(len(entry) == 5 for entry in layout.arrangement.empty_sizes):

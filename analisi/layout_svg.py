@@ -23,6 +23,8 @@ from matplotlib.figure import Figure
 from .figure_export import DEFAULT_DPI, MM, check_destination, plan_export
 from .layout_arrangement import BORDER_DASHES, PanelArrangement
 from .layout_geometry import AUTO_PAPER, PT, WHITE, layout_frame, page_size
+from .layout_legend import (legend_overlay_figure, legend_reserve_inches, measure_common_legend,
+                            resolve_common_legend)
 from .layout_panels import EMPTY_PANEL, layout_labels, plan_panels, rotation_bounds
 from .linked_tables import overlay_figure
 from .presentation import Layout
@@ -106,7 +108,8 @@ def _verify(path, plan, images):
 
 
 def export_layout_svg(title, columns, figures, path, settings, *, paper=AUTO_PAPER, background=WHITE,
-                      panel_size="original", axis_alignment="none", tables=(), arrangement=PanelArrangement()):
+                      panel_size="original", axis_alignment="none", tables=(), arrangement=PanelArrangement(),
+                      legend=None, panel_refs=None):
     """Write the layout ``title`` with ``figures`` (panel order) to ``path`` as a vector SVG.
 
     ``settings`` are those of File → Export with options… with format ``svg``: ``width_mm``
@@ -120,13 +123,16 @@ def export_layout_svg(title, columns, figures, path, settings, *, paper=AUTO_PAP
     except TypeError:
         raise ValueError("Pass the layout panels as a sequence of figures.") from None
     Layout(title, columns, [("panel", index) for index in range(len(figures))], paper, background,
-           panel_size, axis_alignment)
+           panel_size, axis_alignment, legend=legend)
     for index, figure in enumerate(figures):
         if figure is not EMPTY_PANEL and not isinstance(figure, Figure):
             raise ValueError(f"Panel {chr(ord('A') + index)} has no figure to export.")
     if settings.get("format", "svg") != "svg":
         raise ValueError("The vector layout export writes SVG only.")
-    width_in, height_in = page_size(columns, len(figures), paper)
+    resolved_legend = resolve_common_legend(legend, panel_refs, figures)
+    legend_plan = measure_common_legend(resolved_legend)
+    reserve = legend_reserve_inches(resolved_legend, legend_plan)
+    width_in, height_in = page_size(columns, len(figures), paper, legend_reserve=reserve)
     plan = plan_export((width_in, height_in), {**settings, "format": "svg"})
     path = Path(path)
     check_destination(path, "svg")
@@ -134,7 +140,8 @@ def export_layout_svg(title, columns, figures, path, settings, *, paper=AUTO_PAP
 
     # Every panel is rendered first: a failure leaves the destination untouched.
     placements = plan_panels(columns, figures, paper, panel_size=panel_size, axis_alignment=axis_alignment,
-                             arrangement=arrangement)
+                             arrangement=arrangement, legend_reserve=reserve,
+                             hidden_legend_slots=resolved_legend.hidden_slots)
     panels = []
     for placement in placements:
         if placement.figure is None:
@@ -156,6 +163,12 @@ def export_layout_svg(title, columns, figures, path, settings, *, paper=AUTO_PAP
     if tables:
         overlay, table_children = _children(_render_svg(overlay_figure((width_in, height_in), tables), plan, rc))
         _prefix_ids(overlay, "tables-")
+    legend_children = []
+    if resolved_legend.enabled and resolved_legend.items:
+        legend_bg = WHITE if plan["transparent"] else background
+        leg_fig = legend_overlay_figure((width_in, height_in), resolved_legend, legend_plan, background=legend_bg)
+        leg_overlay, legend_children = _children(_render_svg(leg_fig, plan, rc))
+        _prefix_ids(leg_overlay, "common-legend-")
 
     ET.register_namespace("", SVG_NS)
     ET.register_namespace("xlink", XLINK_NS)
@@ -210,6 +223,8 @@ def export_layout_svg(title, columns, figures, path, settings, *, paper=AUTO_PAP
                 border.set("stroke-dasharray", " ".join(f"{length * width:.6g}" for length in dashes))
     if table_children:
         ET.SubElement(page, SVG + "g", {"id": "layout-tables"}).extend(table_children)
+    if legend_children:
+        ET.SubElement(page, SVG + "g", {"id": "layout-common-legend"}).extend(legend_children)
     data = ET.tostring(page, encoding="utf-8", xml_declaration=True)
 
     handle, name = tempfile.mkstemp(prefix=f".{path.stem}-", suffix=path.suffix, dir=path.parent)

@@ -10,6 +10,8 @@ from matplotlib.figure import Figure
 from .figure_export import MM, _render
 from .layout_arrangement import BORDER_DASHES, PanelArrangement
 from .layout_geometry import AUTO_PAPER, PT, WHITE, layout_frame, page_size
+from .layout_legend import (legend_overlay_figure, legend_reserve_inches, measure_common_legend,
+                            resolve_common_legend)
 from .layout_panels import EMPTY_PANEL, layout_labels, plan_panels, rotation_bounds
 from .linked_tables import overlay_figure
 from .presentation import Layout
@@ -28,10 +30,12 @@ class PdfLayoutPage:
     axis_alignment: str = "none"
     tables: tuple = ()      # ``linked_tables.TableSpec`` objects drawn on the page itself, above the panels
     arrangement: PanelArrangement = PanelArrangement()
+    legend: dict | None = None
+    panel_refs: tuple | None = None
 
     def __post_init__(self):
         Layout(self.title, self.columns, [("panel", index) for index in range(len(self.panels))],
-               self.paper, self.background, self.panel_size, self.axis_alignment)
+               self.paper, self.background, self.panel_size, self.axis_alignment, legend=self.legend)
         for index, figure in enumerate(self.panels):
             if figure is EMPTY_PANEL:
                 continue
@@ -40,14 +44,23 @@ class PdfLayoutPage:
             if not all(isfinite(value) and value > 0 for value in figure.get_size_inches()):
                 raise ValueError(f"Panel {chr(ord('A') + index)} has no usable size.")
 
+    def resolved_legend(self):
+        resolved = resolve_common_legend(self.legend, self.panel_refs, self.panels)
+        plan = measure_common_legend(resolved)
+        reserve = legend_reserve_inches(resolved, plan)
+        return resolved, plan, reserve
+
     @property
     def size(self):
-        return page_size(self.columns, len(self.panels), self.paper)
+        _, _, reserve = self.resolved_legend()
+        return page_size(self.columns, len(self.panels), self.paper, legend_reserve=reserve)
 
     @property
     def placements(self):
+        resolved, _, reserve = self.resolved_legend()
         return plan_panels(self.columns, self.panels, self.paper, panel_size=self.panel_size,
-                           axis_alignment=self.axis_alignment, arrangement=self.arrangement)
+                           axis_alignment=self.axis_alignment, arrangement=self.arrangement,
+                           legend_reserve=reserve, hidden_legend_slots=resolved.hidden_slots)
 
     def frame(self, plan):
         scale = plan["width_mm"] / MM / self.size[0]
@@ -92,6 +105,26 @@ def _add_tables(document, page, layout, plan):
             _place_form(document, page, source, raw.FS_MATRIX(page_scale, 0, 0, page_scale, 0, 0))
     if not raw.FPDFPage_GenerateContent(page):
         raise ValueError("Could not write the PDF layout tables.")
+
+
+def _add_legend(document, page, layout, plan):
+    import pypdfium2 as pdfium
+    from pypdfium2 import raw
+
+    resolved, legend_plan, _ = layout.resolved_legend()
+    if not resolved.enabled or not resolved.items:
+        return
+    width, height = layout.size
+    page_scale = plan["width_mm"] / MM / width
+    bg = WHITE if plan["transparent"] else layout.background
+    overlay = legend_overlay_figure((width, height), resolved, legend_plan, background=bg)
+    with BytesIO() as buffer:
+        _render(overlay, {**plan, "width_mm": width * MM, "height_mm": height * MM, "transparent": True}, buffer)
+        buffer.seek(0)
+        with pdfium.PdfDocument(buffer) as source:
+            _place_form(document, page, source, raw.FS_MATRIX(page_scale, 0, 0, page_scale, 0, 0))
+    if not raw.FPDFPage_GenerateContent(page):
+        raise ValueError("Could not write the PDF layout legend.")
 
 
 def _add_border(page, panel, height, page_scale):
@@ -199,6 +232,7 @@ def _add_panels(document, page, layout, plan):
         raise ValueError("Could not write the PDF layout page.")
     if layout.tables:
         _add_tables(document, page, layout, plan)
+    _add_legend(document, page, layout, plan)
 
 
 def _fill_snapshot(document, page, pdf, plan):
