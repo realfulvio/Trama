@@ -8,7 +8,7 @@ from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
 from analisi import kmeans_options, kmeans_reports, multinomial_logit, multinomial_logit_labels
-from analisi import ols_compare
+from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
 
@@ -54,6 +54,8 @@ def result_labels(method, title, frame=None):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.labels(title, frame)
+    if method == pca_supplementary.METHOD and title in pca_supplementary.SHEETS:
+        return pca_supplementary_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         return str(title), {RANGE_TESTED: ui(RANGE_TESTED), "Discovery": tr("fdr.legend.discovery")}
     if method == "Kaplan–Meier survival":
@@ -95,6 +97,8 @@ def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.cells(title, frame)
+    if method == pca_supplementary.METHOD and title in pca_supplementary.SHEETS:
+        return pca_supplementary_labels.cells(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         if RANGE_TESTED in frame:
             states = {True: ui("Range test performed"), False: ui("Range test skipped")}
