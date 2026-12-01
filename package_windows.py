@@ -34,7 +34,7 @@ def main():
                  "rank-graphs.md", "release-111.md", "release-110.md", "release-109-1.md", "release-109.md", "release-108.md",
                  "release-107.md", "worksheet-sort-rows.md", "deming-paired.md",
                  "validation-deming-paired.md",
-                 "cluster-silhouette-092.md", "paired-proportions.md", "power-from-summary.md", "mcnemar-power.md",
+                 "cluster-silhouette-092.md", "paired-proportions.md", "cochran-q.md", "cochran-q.it.md", "power-from-summary.md", "mcnemar-power.md",
                  "qt-batch-figure-styles.md", "ecdf-graph.md", "interaction-plot.md", "raincloud-plot.md",
                  "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md", "pareto-plot.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md",
