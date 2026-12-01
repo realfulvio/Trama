@@ -52,7 +52,7 @@ class HelpMenuTests(unittest.TestCase):
     def menus(self, window):
         return {_plain(action.text()): action.menu() for action in window.menuBar().actions() if action.menu()}
 
-    def test_help_menu_is_last_and_holds_shortcuts_search_and_about(self):
+    def test_help_menu_is_last_and_holds_shortcuts_search_updates_and_about(self):
         from trama_qt.strings import qt
         window = self.make_window()
         menus = self.menus(window)
@@ -60,7 +60,8 @@ class HelpMenuTests(unittest.TestCase):
         self.assertEqual(titles[-1], qt("qt.toolbar_help"))
         help_menu = menus[titles[-1]]
         actions = [action for action in help_menu.actions() if not action.isSeparator()]
-        self.assertEqual(actions, [window.actions["help_shortcuts"], window.actions["search"], window.actions["about"]])
+        expected = ("help_shortcuts", "search", "check_updates", "about")
+        self.assertEqual(actions, [window.actions[name] for name in expected])
         file_menu = menus[titles[0]]
         self.assertNotIn(window.actions["about"], file_menu.actions())
 
