@@ -6,7 +6,7 @@ In a multiple-variables table, select a cell and press `=` to open the formula e
 
 In the Qt interface, the editor opens beside the worksheet, or below it in a narrow window. The worksheet marks the columns referenced by the formula as you type. Press Enter in the expression or click **Apply** to calculate. Shift+Enter starts another line for a longer expression. If the destination already contains manual data, the first Enter focuses **Replace values**. Confirm that button to replace the data in one undoable step. **Cancel** or **Esc** discards the draft, as does leaving the worksheet.
 
-In the editor, search **Columns** by name or worksheet letter, or switch to **Functions**. Select a function to see its syntax, explanation and an example with the expected result. The examples that use data show the inputs and the result of the first row. You can select and copy the formula from the guide and adapt it to the names in your worksheet.
+The editor shows **Columns** and **Functions** together. Search for a column by name or worksheet letter. The function list has its own search field, so you can insert a function and its input column without losing either search. Select a function to see its syntax, explanation and an example with the expected result. The examples that use data show the inputs and the result of the first row. You can select and copy the formula from the guide and adapt it to the names in your worksheet.
 
 Press Enter in the search or results, double-click a match, or use **Insert** to put it at the cursor. A column is inserted as a `COL()` reference, including any spaces or punctuation in its name. For a function, the cursor moves inside the parentheses so you can enter its arguments.
 

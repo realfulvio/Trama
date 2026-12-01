@@ -1,9 +1,9 @@
 """Edit calculated columns beside the Qt worksheet."""
 from copy import copy
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
-from PySide6.QtWidgets import (QComboBox, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from analisi.data import bind_worksheet_letters, formula_column_references
@@ -24,6 +24,111 @@ _ITALIAN = {"Edit formula": "Modifica formula", "Choose a new column name.": "Sc
 
 def t(text):
     return _ITALIAN.get(text, ui(text)) if active_language() == "it" else text
+
+
+class FormulaReferenceList(QWidget):
+    """Filter and insert entries while keeping the other reference list independent."""
+
+    insert_requested = Signal(object)
+
+    def __init__(self, entries, *, functions=False, exclude=None):
+        super().__init__()
+        self.entries = entries
+        self.functions = functions
+        self.exclude = exclude
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        title = tr("worksheet.formula.functions" if functions else "worksheet.formula.columns")
+        label = QLabel(title)
+        layout.addWidget(label)
+        bar = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText(tr("worksheet.formula.search_functions" if functions else "worksheet.formula.find"))
+        self.search.setAccessibleName(self.search.placeholderText())
+        label.setBuddy(self.search)
+        self.insert_button = QPushButton(tr("worksheet.formula.insert"))
+        self.insert_button.setAutoDefault(False)
+        action = qt("qt.formula_insert_function" if functions else "qt.formula_insert_column")
+        self.insert_button.setAccessibleName(action)
+        self.insert_button.setToolTip(action)
+        bar.addWidget(self.search, 1)
+        bar.addWidget(self.insert_button)
+        layout.addLayout(bar)
+        self.results = QListWidget()
+        self.results.setAccessibleName(title)
+        layout.addWidget(self.results)
+        self.detail = QLabel()
+        self.detail.setTextFormat(Qt.TextFormat.PlainText)
+        self.detail.setWordWrap(True)
+        self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.detail.setObjectName("muted")
+        layout.addWidget(self.detail)
+        self.search.textChanged.connect(self.filter_references)
+        self.results.currentRowChanged.connect(self.show_reference)
+        self.results.itemDoubleClicked.connect(self.insert_selected)
+        self.insert_button.clicked.connect(self.insert_selected)
+        self.search.installEventFilter(self)
+        self.results.installEventFilter(self)
+        self.filter_references()
+
+    def exclude_column(self, name):
+        self.exclude = name.strip()
+        self.filter_references()
+
+    def filter_references(self):
+        query = self.search.text()
+        self.matches = matching_references(self.entries, query, exclude=self.exclude)
+        if self.functions and (needle := query.strip().casefold()):
+            self.matches.sort(key=lambda reference: (reference.name.casefold() != needle,
+                                                     not reference.name.casefold().startswith(needle)))
+        with QSignalBlocker(self.results):
+            self.results.clear()
+            self.results.addItems([reference.label for reference in self.matches])
+            self.results.setCurrentRow(0)
+        row_height = max(self.results.sizeHintForRow(0), self.results.fontMetrics().lineSpacing())
+        visible_rows = max(1, min(4, len(self.matches)))
+        self.results.setFixedHeight(visible_rows * row_height + 2 * self.results.frameWidth())
+        self.show_reference(self.results.currentRow())
+
+    def insert_selected(self):
+        row = self.results.currentRow()
+        if row >= 0:
+            self.insert_requested.emit(self.matches[row])
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.KeyPress:
+            key = event.key()
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.insert_selected()
+                return True
+            if (watched is self.search and self.matches and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                    and key in (Qt.Key.Key_Up, Qt.Key.Key_Down)):
+                direction = -1 if key == Qt.Key.Key_Up else 1
+                row = self.results.currentRow() + direction
+                self.results.setCurrentRow(max(0, min(len(self.matches) - 1, row)))
+                return True
+        return super().eventFilter(watched, event)
+
+    def show_reference(self, row):
+        self.insert_button.setEnabled(row >= 0)
+        if row < 0:
+            self.detail.setText(tr("worksheet.formula.no_matches"))
+            return
+        reference = self.matches[row]
+        detail = reference.detail
+        if reference.open_arguments and reference.name in FUNCTION_EXAMPLES:
+            english, italian, expression, result = FUNCTION_EXAMPLES[reference.name]
+            description = italian if active_language() == "it" else english
+            detail += f"\n{description}"
+            columns = formula_column_references(expression)
+            if columns:
+                inputs = [qt(f"qt.formula_example_{name.lower()}") for name in sorted(columns)]
+                detail += "\n" + qt("qt.formula_example_first", inputs=" · ".join(inputs))
+            elif reference.name == "INFO":
+                detail += "\n" + qt("qt.formula_example_info")
+            detail += f"\n{t('Example')} · {expression} → {result}"
+        self.detail.setText(detail)
 
 
 class FormulaEditor(QWidget):
@@ -97,7 +202,12 @@ class FormulaEditor(QWidget):
             warning.setWordWrap(True)
             warning.setObjectName("infoBanner")
             form.addWidget(warning)
-        self.add_references(form)
+        self.column_list = FormulaReferenceList(variable_references(dataset), exclude=name.strip())
+        self.function_list = FormulaReferenceList(function_references(), functions=True)
+        for picker in (self.column_list, self.function_list):
+            picker.insert_requested.connect(self.insert_reference)
+            form.addWidget(picker)
+        self.name.textChanged.connect(self.column_list.exclude_column)
         form.addWidget(examples)
         form.addStretch(1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
@@ -121,38 +231,6 @@ class FormulaEditor(QWidget):
     def focus_input(self):
         (self.expression if self.column is not None or self.name.text() else self.name).setFocus()
 
-    def add_references(self, form):
-        self.references = (variable_references(self.dataset), function_references())
-        self.reference_group = QComboBox()
-        self.reference_group.addItems([tr("worksheet.formula.columns"), tr("worksheet.formula.functions")])
-        form.addWidget(self.reference_group)
-        bar = QHBoxLayout()
-        self.reference_search = QLineEdit()
-        self.reference_search.setClearButtonEnabled(True)
-        self.reference_insert = QPushButton(tr("worksheet.formula.insert"))
-        self.reference_insert.setAutoDefault(False)
-        bar.addWidget(self.reference_search, 1)
-        bar.addWidget(self.reference_insert)
-        form.addLayout(bar)
-        self.reference_results = QListWidget()
-        form.addWidget(self.reference_results)
-        self.reference_detail = QLabel()
-        self.reference_detail.setTextFormat(Qt.TextFormat.PlainText)
-        self.reference_detail.setWordWrap(True)
-        self.reference_detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.reference_detail.setObjectName("muted")
-        self.reference_detail.setMinimumHeight(self.fontMetrics().lineSpacing() * 2)
-        form.addWidget(self.reference_detail)
-        self.reference_group.currentIndexChanged.connect(self.filter_references)
-        self.reference_search.textChanged.connect(self.filter_references)
-        self.name.textChanged.connect(self.filter_references)
-        self.reference_results.currentRowChanged.connect(self.show_reference)
-        self.reference_results.itemDoubleClicked.connect(self.insert_reference)
-        self.reference_insert.clicked.connect(self.insert_reference)
-        self.reference_search.installEventFilter(self)
-        self.reference_results.installEventFilter(self)
-        self.filter_references()
-
     def eventFilter(self, watched, event):
         if (event.type() == QEvent.Type.KeyPress and watched in (self.expression, self.apply_button)
                 and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
@@ -163,67 +241,15 @@ class FormulaEditor(QWidget):
                 else:
                     self.apply_button.click()
             return True
-        if watched in (self.reference_search, self.reference_results) and event.type() == QEvent.Type.KeyPress:
-            key = event.key()
-            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                self.insert_reference()
-                return True
-            if (watched is self.reference_search and self.matches and event.modifiers() == Qt.KeyboardModifier.NoModifier
-                    and key in (Qt.Key.Key_Up, Qt.Key.Key_Down)):
-                direction = -1 if key == Qt.Key.Key_Up else 1
-                row = self.reference_results.currentRow() + direction
-                self.reference_results.setCurrentRow(max(0, min(len(self.matches) - 1, row)))
-                return True
         return super().eventFilter(watched, event)
 
-    def filter_references(self):
-        mode = self.reference_group.currentIndex()
-        self.reference_search.setPlaceholderText(tr("worksheet.formula.search_functions" if mode
-                                                    else "worksheet.formula.find"))
-        exclude = self.name.text().strip() if mode == 0 else None
-        query = self.reference_search.text()
-        self.matches = matching_references(self.references[mode], query, exclude=exclude)
-        if mode and (needle := query.strip().casefold()):
-            self.matches.sort(key=lambda reference: (reference.name.casefold() != needle,
-                                                    not reference.name.casefold().startswith(needle)))
-        self.reference_results.clear()
-        self.reference_results.addItems([reference.label for reference in self.matches])
-        row_height = max(self.reference_results.sizeHintForRow(0), self.reference_results.fontMetrics().lineSpacing())
-        visible_rows = max(1, min(4, len(self.matches)))
-        self.reference_results.setFixedHeight(visible_rows * row_height + 2 * self.reference_results.frameWidth())
-        self.reference_results.setCurrentRow(0)
-        self.show_reference(self.reference_results.currentRow())
-
-    def show_reference(self, row):
-        self.reference_insert.setEnabled(row >= 0)
-        if row < 0:
-            self.reference_detail.setText(tr("worksheet.formula.no_matches"))
-            return
-        reference = self.matches[row]
-        detail = reference.detail
-        if reference.open_arguments and reference.name in FUNCTION_EXAMPLES:
-            english, italian, expression, result = FUNCTION_EXAMPLES[reference.name]
-            description = italian if active_language() == "it" else english
-            detail += f"\n{description}"
-            columns = formula_column_references(expression)
-            if columns:
-                inputs = [qt(f"qt.formula_example_{name.lower()}") for name in sorted(columns)]
-                detail += "\n" + qt("qt.formula_example_first", inputs=" · ".join(inputs))
-            elif reference.name == "INFO":
-                detail += "\n" + qt("qt.formula_example_info")
-            detail += f"\n{t('Example')} · {expression} → {result}"
-        self.reference_detail.setText(detail)
-
-    def insert_reference(self):
-        row = self.reference_results.currentRow()
-        if row >= 0:
-            reference = self.matches[row]
-            cursor = self.expression.textCursor()
-            cursor.insertText(reference.text)
-            if reference.open_arguments:
-                cursor.movePosition(QTextCursor.MoveOperation.Left)
-            self.expression.setTextCursor(cursor)
-            self.expression.setFocus()
+    def insert_reference(self, reference):
+        cursor = self.expression.textCursor()
+        cursor.insertText(reference.text)
+        if reference.open_arguments:
+            cursor.movePosition(QTextCursor.MoveOperation.Left)
+        self.expression.setTextCursor(cursor)
+        self.expression.setFocus()
 
     def load_existing(self, text):
         """Typing the name of a calculated column shows its expression to change."""
