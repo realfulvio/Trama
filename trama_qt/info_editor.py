@@ -6,7 +6,7 @@ are converted at the boundary.
 """
 from dataclasses import replace
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QSignalBlocker, QTimer
 from PySide6.QtGui import QFont, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
@@ -157,23 +157,26 @@ class InfoEditor(QWidget):
         left = QWidget()
         column = QVBoxLayout(left)
         column.setContentsMargins(0, 0, 6, 0)
-        caption = QLabel(t("Constants"))
-        caption.setObjectName("sectionTitle")
-        column.addWidget(caption)
         row = QHBoxLayout()
         for text, handler in ((ui("Add row"), self.add_row), (t("Delete row"), self.remove_row),
                               ("↑", lambda: self.move_row(-1)), ("↓", lambda: self.move_row(1))):
             button = QPushButton(text)
+            if text in ("↑", "↓"):
+                label = tr("pdf.up" if text == "↑" else "pdf.down")
+                button.setAccessibleName(label)
+                button.setToolTip(label)
             button.clicked.connect(handler)
             row.addWidget(button)
         row.addStretch(1)
-        column.addLayout(row)
         self.table = QTableWidget(0, 2)
+        self.table.setAccessibleName(t("Constants"))
+        self.table.verticalHeader().hide()
         self.table.setHorizontalHeaderLabels([ui("Constant"), ui("Value")])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.itemChanged.connect(self._cell_changed)
         column.addWidget(self.table, 1)
+        column.addLayout(row)
         split.addWidget(left)
         left.setVisible(not notes_only)
 
@@ -181,7 +184,7 @@ class InfoEditor(QWidget):
         column = QVBoxLayout(right)
         column.setContentsMargins(6, 0, 0, 0)
         caption = QLabel(t("Notes"))
-        caption.setObjectName("sectionTitle")
+        caption.setObjectName("sectionTitle" if notes_only else "infoNotesHeading")
         column.addWidget(caption)
         row = QHBoxLayout()
         self.notes = QTextEdit()
@@ -196,14 +199,19 @@ class InfoEditor(QWidget):
         importer.clicked.connect(self.import_notes)
         row.addWidget(importer)
         row.addStretch(1)
-        column.addLayout(row)
+        if notes_only:
+            column.addLayout(row)
+        else:
+            caption.setMinimumHeight(self.table.horizontalHeader().sizeHint().height())
         column.addWidget(self.notes, 1)
+        if not notes_only:
+            column.addLayout(row)
         split.addWidget(right)
         split.setSizes([320, 480])
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(400)
-        self.timer.timeout.connect(self.flush)
+        self.timer.timeout.connect(self._flush_notes)
         self.notes.textChanged.connect(lambda: None if self._loading else self.timer.start())
         self._fill_table()
         self._render_notes()
@@ -215,9 +223,20 @@ class InfoEditor(QWidget):
         for index, pair in enumerate(self.sheet.fields):
             for column, text in enumerate(pair):
                 self.table.setItem(index, column, QTableWidgetItem(text))
+        self._sync_entry_row()
         self._loading = False
-        if current is not None and self.sheet.fields:
-            self.table.setCurrentCell(min(current, len(self.sheet.fields) - 1), 0)
+        if current is not None:
+            self.table.setCurrentCell(min(current, self.table.rowCount() - 1), 0)
+
+    def _sync_entry_row(self):
+        fields = self.sheet.fields
+        spare = len(fields) < MAX_INFO_FIELDS and (not fields or fields[-1] != ("", ""))
+        with QSignalBlocker(self.table):
+            self.table.setRowCount(len(fields) + int(spare))
+            if spare:
+                for column in range(2):
+                    if self.table.item(len(fields), column) is None:
+                        self.table.setItem(len(fields), column, QTableWidgetItem(""))
 
     def commit(self, **changes):
         try:
@@ -235,8 +254,14 @@ class InfoEditor(QWidget):
         if self._loading:
             return
         fields = [list(pair) for pair in self.sheet.fields]
+        if item.row() == len(fields):
+            if not item.text():
+                return
+            fields.append(["", ""])
         fields[item.row()][item.column()] = item.text()
-        if not self.commit(fields=tuple(tuple(pair) for pair in fields)):
+        if self.commit(fields=tuple(tuple(pair) for pair in fields)):
+            self._sync_entry_row()
+        else:
             self._fill_table(item.row())
 
     def add_row(self):
@@ -273,7 +298,13 @@ class InfoEditor(QWidget):
         return read_formatted_note(self.notes)
 
     def flush(self):
-        """Store the notes as typed (called on a pause, before leaving the sheet and before saving)."""
+        """Include unfinished cell edits when saving or leaving the sheet by keyboard."""
+        line = self.table.indexWidget(self.table.currentIndex())
+        if isinstance(line, QLineEdit) and line.isVisible():
+            self.table.commitData(line)
+        self._flush_notes()
+
+    def _flush_notes(self):
         self.timer.stop()
         text, styles = self.read_notes()
         if (text, styles) != (self.sheet.notes, self.sheet.note_styles) and not self.commit(notes=text,

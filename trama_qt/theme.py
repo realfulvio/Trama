@@ -520,9 +520,9 @@ def stylesheet():
         selection-background-color: {t['tint']}; selection-color: {t['text']}; outline: 0; }}
     QLineEdit#worksheetEditor {{ padding: 0 3px; border: 1px solid {t['accent']}; }}
     QHeaderView {{ background: {t['header']}; border: none; }}
-    QHeaderView::section {{ background: {t['header']}; color: {t['text2']}; border: none;
+    QHeaderView::section, QLabel#infoNotesHeading {{ background: {t['header']}; color: {t['text2']}; border: none;
         border-right: 1px solid {t['grid']}; border-bottom: 1px solid {t['border']}; padding: 3px 6px; }}
-    QHeaderView::section:horizontal {{ font-weight: 600; }}
+    QHeaderView::section:horizontal, QLabel#infoNotesHeading {{ font-weight: 600; }}
     QTableView QTableCornerButton::section {{ background: {t['header']}; border: none;
         border-bottom: 1px solid {t['border']}; border-right: 1px solid {t['grid']}; }}
 

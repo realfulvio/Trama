@@ -2508,7 +2508,10 @@ class MainWindow(QMainWindow):
     def _info_page(self, uid):
         from .info_editor import InfoEditor
         sheet = self.project.info_sheets[uid]
-        page = Page(sheet.title, tr("interface.linked_to", table=sheet.table) if sheet.table else tr("nav.info"))
+        page = Page("", tr("interface.linked_to", table=sheet.table) if sheet.table else "")
+        page.layout_.setContentsMargins(0, 0, 0, 0)
+        page.layout_.setSpacing(0)
+        page.setAccessibleName(sheet.title)
         page.finish_actions()
         project = self.project
         self.info_editor = page.add(InfoEditor(
