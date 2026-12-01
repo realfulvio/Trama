@@ -41,6 +41,7 @@ def write_fixture(path, **variations):
 def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_position=False,
                 wrong_relation=False, wrong_detail=False, reversed_links=False,
                 directions=(0, 0, 0, 0), intervals=(2, 2, 2, 2), sides=(1, 1, 1, 1),
+                center_codes=(0, 0, 0, 0), geometric=(False, False, False, False),
                 right_caption=None, left_visible=True):
     chart = bytearray(48)
     width = 1250 if recent_binary else 1400
@@ -88,6 +89,9 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
         saved, rect = bytearray(144), bytearray(30)
         pack_into("<8H", saved, 0, key, 1, dataset, sides[index], directions[index], 1, intervals[index], 2)
         pack_into("<H", saved, 58, 14)
+        saved[59] = center_codes[index]
+        if geometric[index]:
+            saved[112] |= 0x20
         relation = (0, 2, 1, 3 if wrong_relation else 2)[index]
         pack_into("<H", saved, 104, relation)
         if legacy:
@@ -120,7 +124,10 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
         attributes = _record(0x9C, detail)
         if recent_binary:
             first, second = (200, 800) if index < 2 else (450, 1050)
-            coordinates = pack("<11i", 10, first, 0, 3, 4, 2, second, 0, 3, 4, 2)
+            if intervals[index]:
+                coordinates = pack("<11i", 10, first, 0, 3, 4, 2, second, 0, 3, 4, 2)
+            else:
+                coordinates = pack("<7i", 6, first, 0, 3, second, 0, 3)
             attributes += _record(0x29, coordinates)
         objects.append(_group(0x8020, rect, _group(0x8028, saved, attributes)))
         if recent_binary:

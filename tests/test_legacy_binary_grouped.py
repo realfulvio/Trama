@@ -12,6 +12,7 @@ from analisi.category_graphs import (
     SERIES_INTERVAL_DIRECTION, SERIES_SIDE, SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS, UPPER_INTERVAL,
 )
 from analisi.data import Dataset, load_project, load_tables, save_project
+from analisi.grouped_summaries import SERIES_SUMMARY
 from analisi.presentation import apply_style
 from analisi.workbench import analyse
 from test_legacy_binary import dataset, group, record, worksheet_note
@@ -166,6 +167,37 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             (_, options), = worksheet.analyses
             self.assertEqual(options[INTERVAL_DIRECTION], LOWER_INTERVAL)
             self.assertNotIn(SERIES_INTERVAL_DIRECTION, options)
+
+    def test_recent_binary_keeps_mixed_summaries_when_recalculated_and_saved(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "mixed-summary.pzf"
+            write_binary_fixture(path, recent_binary=True, asymmetric_replicates=True, intervals=(7, 0, 1, 3),
+                                 center_codes=(4, 0, 0, 4), geometric=(False, True, True, False),
+                                 directions=(2, 0, 0, 2), sides=(1, 1, 2, 2))
+            sheet = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+            (method, options), = sheet.analyses
+            self.assertEqual(options[SERIES_SUMMARY], {
+                "A": "Median and 95% CI", "B": "Geometric mean", "C": "Geometric mean and geometric SD",
+                "D": "Median and interquartile range (n + 1)",
+            })
+            self.assertEqual(options[SERIES_SIDE], {"C": RIGHT_SIDE, "D": RIGHT_SIDE})
+            self.assertIn(GROUPED_BAR_SPACING, options)
+            first = analyse(method, sheet.frame(), options).tables["Graph data"]
+            values = first.loc[first["Row"] == "Before"].set_index("Group")
+            self.assertEqual(values.loc["A", ["Estimate", "Lower", "Upper", "Actual confidence (%)"]].tolist(),
+                             [3., 1., 7., 75.])
+            self.assertAlmostEqual(values.loc["B", "Estimate"], 6.)
+            self.assertTrue(values.loc["B", ["Lower", "Upper"]].isna().all())
+            self.assertEqual(values.loc["D", ["Estimate", "Lower", "Upper"]].tolist(), [9., 7., 12.])
+            sheet.raw.loc[0, "A [3]"] = 11.
+            saved = Path(scratch) / "mixed-summary.alab"
+            save_project(saved, {"Visits": sheet})
+            reopened = load_project(saved)["Visits"]
+            self.assertEqual(reopened.analyses, sheet.analyses)
+            result = analyse(method, reopened.frame(), options)
+            self.assertEqual(result.tables["Graph data"].loc[0, "Upper"], 11.)
+            error = result.figure.axes[0]._tramastat_grouped["handles"]["A"]._tramastat_grouped_series["errorbar"]
+            assert_allclose(error.lines[2][0].get_segments()[0][:, 1], [1., 11.], rtol=0., atol=1e-12)
 
     def test_recent_grouped_right_axis_keeps_ticks_title_and_intervals_after_edit(self):
         with TemporaryDirectory() as scratch:

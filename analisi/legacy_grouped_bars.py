@@ -13,6 +13,7 @@ from .category_graphs import (
 )
 from .graph_legend import LEGEND_OPTIONS_KEY
 from .grouped_bar_style import BAR_APPEARANCE
+from .grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
 from .legacy_binary_editable import _id_array, _one, _project_records, _require, _subgroups
 from .legacy_import import _identifier, _json_object
 from .legacy_zip_xy import _MAX_GRAPH_BYTES, _MAX_TICKS, _graph_records, _plain_zip_text, _saved_captions
@@ -23,9 +24,23 @@ _LINK = Struct("<3i")
 _LEGEND_LINK = Struct("<3H")
 _BAR_PATTERNS = {(16, 20): "none", (4, 4): "horizontal"}
 _BAR_DIRECTIONS = {0: UPPER_INTERVAL, 1: LOWER_INTERVAL, 2: BOTH_INTERVALS}
-_BAR_INTERVALS = {2: "SEM", 4: "Range"}
+_BAR_SUMMARIES = {
+    (0, False, 0): "Mean",
+    (0, False, 1): "Mean and SD",
+    (0, False, 2): "Mean and SEM",
+    (0, False, 3): "Mean and 95% CI",
+    (0, False, 4): "Mean and range",
+    (4, False, 0): "Median",
+    (4, False, 3): "Median and interquartile range (n + 1)",
+    (4, False, 4): "Median and range",
+    (4, False, 7): "Median and 95% CI",
+    (0, True, 0): "Geometric mean",
+    (0, True, 1): "Geometric mean and geometric SD",
+    (0, True, 3): "Geometric mean and 95% CI",
+}
 _GRAPH_UNIT_IN_POINTS = 0.12
 _BAR_COORDINATES = Struct("<5i")
+_BAR_WITHOUT_INTERVAL_COORDINATES = Struct("<3i")
 
 
 def _series_style(series, detail):
@@ -54,13 +69,15 @@ def _series_style(series, detail):
     return style
 
 
-def _saved_centers(body, rows):
+def _saved_centers(body, rows, *, with_intervals=True):
     try:
         coordinates, = [payload for tag, parents, payload in body if tag == 0x29 and parents == (40,)]
         count, = unpack_from("<I", coordinates)
-        if count not in (rows * 5, (rows + 1) * 5) or len(coordinates) != 4 + 4 * count:
+        point = _BAR_COORDINATES if with_intervals else _BAR_WITHOUT_INTERVAL_COORDINATES
+        stride = point.size // 4
+        if count not in (rows * stride, (rows + 1) * stride) or len(coordinates) != 4 + 4 * count:
             return ()
-        return tuple(point[0] for point in _BAR_COORDINATES.iter_unpack(coordinates[4:4 + 20 * rows]))
+        return tuple(fields[0] for fields in point.iter_unpack(coordinates[4:4 + point.size * rows]))
     except (ValueError, StructError):
         return ()
 
@@ -159,7 +176,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     scene, = _subgroups(records, 0x8018)
     objects = list(_subgroups(scene[1], 0x8020))
     series, appearances, series_centers = {}, {}, {}
-    directions, intervals, right_keys, visible_axes = {}, set(), set(), set()
+    directions, saved_summaries, right_keys, visible_axes = {}, {}, set(), set()
     for header, body in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
@@ -173,13 +190,18 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         key, family, dataset, side, direction, mode, interval, profile = unpack_from("<8H", style)
         _require(len(style) == 144 and key not in series and not flags & 0x200
                  and (family, mode, profile) == (1, 1, 2) and side in (1, 2)
-                 and direction in _BAR_DIRECTIONS and interval in _BAR_INTERVALS
-                 and unpack_from("<H", style, 58)[0] == 14)
+                 and direction in _BAR_DIRECTIONS and style[58] == 14)
+        if recent_binary:
+            statistic = _BAR_SUMMARIES.get((style[59], bool(style[112] & 0x20), interval))
+        else:
+            _require(style[59] == 0 and interval in (2, 4))
+            statistic = _BAR_SUMMARIES[(0, False, interval)]
+        _require(statistic is not None)
         if side == 2:
             right_keys.add(key)
         # The coordinate cache stores both bounds even when only one is drawn.
         directions[key] = _BAR_DIRECTIONS[direction]
-        intervals.add(interval)
+        saved_summaries[key] = statistic
         detail, = [payload for tag, parent, payload in body if tag == 0x9C and parent == (40,)]
         if legacy_encoding is None or recent_binary:
             detail_profile = 0x2FFFF if recent_binary else 0x20000
@@ -189,7 +211,8 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
             if recent_binary:
                 if appearance := _series_style(style, detail):
                     appearances[key] = appearance
-                series_centers[key] = unpack_from("<H", style, 98)[0], _saved_centers(body, rows)
+                series_centers[key] = (unpack_from("<H", style, 98)[0],
+                                       _saved_centers(body, rows, with_intervals=interval != 0))
         else:
             _require(len(detail) == 173 and unpack_from("<2I", detail) == (15, 0xFFFFFFFF)
                      and unpack_from("<I", detail, 109)[0] == unpack_from("<H", style, 60)[0]
@@ -199,8 +222,8 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         _require(left < right)
         series[key] = dataset, relation, left, right
 
-    _require(set(series) == set(keys) and [series[key][0] for key in keys] == datasets
-             and len(intervals) == 1)
+    _require(set(series) == set(keys) and [series[key][0] for key in keys] == datasets)
+    _require(recent_binary or len(set(saved_summaries.values())) == 1)
     relations = [series[key][1] for key in keys]
     _require(relations[0] == 0 and all(relation in (1, 2) for relation in relations[1:]) and 2 in relations)
     for previous, key in zip(keys, keys[1:]):
@@ -240,12 +263,15 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
                      if key in appearances and len(GROUPED_PREFIX + name) <= 1024}
     if series_styles:
         style["series"] = series_styles
-    measure, = intervals
-    options = {
-        "Interval": _BAR_INTERVALS[measure],
-        SERIES_PLACEMENT: {name: STACK_PREVIOUS for name, relation in zip(names, relations, strict=True)
-                           if relation == 2},
-    }
+    options = {SERIES_PLACEMENT: {name: STACK_PREVIOUS for name, relation in zip(names, relations, strict=True)
+                                  if relation == 2}}
+    distinct_summaries = set(saved_summaries.values())
+    if len(distinct_summaries) == 1:
+        point, spread = GROUPED_SUMMARIES[next(iter(distinct_summaries))]
+        if point in ("Mean", "Median") and spread in ("None", "SD", "SEM", "Confidence interval", "Range"):
+            options.update(Center=point, Interval=spread)
+    if "Center" not in options:
+        options[SERIES_SUMMARY] = {name: saved_summaries[key] for key, name in zip(keys, names, strict=True)}
     if right_keys:
         options[SERIES_SIDE] = {name: RIGHT_SIDE for key, name in zip(keys, names, strict=True) if key in right_keys}
         options["Right minimum"], options["Right maximum"] = right_limits["min"], right_limits["max"]

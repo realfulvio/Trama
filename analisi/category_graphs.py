@@ -14,6 +14,8 @@ from scipy.stats import t
 from .axis_breaks import mark_supported
 from .data import _worksheet_roles
 from .grouped_bar_style import register_bars
+from .grouped_summaries import (GEOMETRIC_SD, GROUPED_SUMMARIES, MEDIAN_CI, SERIES_SUMMARY, WEIBULL_IQR,
+                                median_interval_rank)
 from .pairwise_graph import register_anchors
 from .processing import FieldError
 from .reporting import Result, _plot
@@ -430,6 +432,14 @@ def _summary(values, center, interval, level, floating):
             if len(values) > 1 and not np.isfinite([low, high]).all():
                 raise FieldError("Variables", values_summary["Geometric note"])
             return midpoint, low, high
+        if interval == GEOMETRIC_SD and len(values) > 1:
+            log_values = np.log(values)
+            log_sd = np.std(log_values, ddof=1)
+            with np.errstate(over="ignore", under="ignore"):
+                low, high = np.exp(np.log(midpoint) + np.array([-log_sd, log_sd]))
+            if not (0 < low <= high < np.inf):
+                raise FieldError(SERIES_SUMMARY, "The geometric SD limits cannot be represented as positive finite numbers.")
+            return midpoint, low, high
         if floating:
             return midpoint, float(values.min()), float(values.max())
         return midpoint, np.nan, np.nan
@@ -437,8 +447,12 @@ def _summary(values, center, interval, level, floating):
         midpoint = float(np.mean(values) if center == "Mean" else np.median(values))
         if floating or interval == "Range":
             low, high = np.min(values), np.max(values)
-        elif interval == "Interquartile range":
-            low, high = np.quantile(values, [.25, .75])
+        elif interval in {"Interquartile range", WEIBULL_IQR}:
+            low, high = np.quantile(values, [.25, .75], method="weibull" if interval == WEIBULL_IQR else "linear")
+        elif interval == MEDIAN_CI and len(values) > 1:
+            rank, _ = median_interval_rank(len(values))
+            ordered = np.sort(values)
+            low, high = ordered[rank], ordered[-1 - rank]
         elif interval in {"SD", "SEM", "Confidence interval"} and len(values) > 1:
             margin = np.std(values, ddof=1)
             if interval != "SD":
@@ -530,6 +544,17 @@ def series_interval_directions(options):
     ):
         raise FieldError(SERIES_INTERVAL_DIRECTION, "Choose a valid interval direction for each series.")
     return directions
+
+
+def grouped_series_summaries(options):
+    summaries = options.get(SERIES_SUMMARY, {})
+    if not isinstance(summaries, dict) or len(summaries) > MAX_CATEGORIES or any(
+        not isinstance(name, str) or not name or len(name) > 1024
+        or not isinstance(summary, str) or summary not in GROUPED_SUMMARIES
+        for name, summary in summaries.items()
+    ):
+        raise FieldError(SERIES_SUMMARY, "Choose a valid summary for each grouped series.")
+    return summaries
 
 
 def grouped_right_series(options):
@@ -1021,6 +1046,9 @@ def category_graph(frame, options, *, grouped=False):
     if directions and (not grouped or stacked or style not in GROUPED_SERIES_COMPATIBLE_STYLES):
         raise FieldError(SERIES_INTERVAL_DIRECTION,
                          "Per-series interval direction requires a grouped bar or center graph that shows intervals.")
+    series_summaries = grouped_series_summaries(options)
+    if series_summaries and (not grouped or source != RAW or stacked or style not in GROUPED_SERIES_COMPATIBLE_STYLES):
+        raise FieldError(SERIES_SUMMARY, "Per-series summaries require raw replicates in a grouped bar or center graph.")
     right_names = grouped_right_series(options)
     if right_names and (not grouped or horizontal or stacked or style not in GROUPED_SERIES_COMPATIBLE_STYLES):
         raise FieldError(SERIES_SIDE, "An independent right axis requires a vertical grouped bar or center graph without global stacking.")
@@ -1097,9 +1125,15 @@ def category_graph(frame, options, *, grouped=False):
     if show_points and sum(len(values) for plot in plots for values in plot.values) > MAX_POINTS:
         raise FieldError("Variables", "Select fewer observations or turn off the point overlay.")
 
+    effective_summaries = {plot.name: GROUPED_SUMMARIES.get(series_summaries.get(plot.name), (center, interval))
+                           for plot in plots}
+    mixed_summaries = not series_summaries.keys().isdisjoint(effective_summaries)
     if counts is None:
-        summaries = [[_summary(values, center, interval, level, style == RANGE) for values in plot.values]
-                     for plot in plots]
+        summaries = []
+        for plot in plots:
+            point, spread = effective_summaries[plot.name]
+            confidence = 95. if plot.name in series_summaries else level
+            summaries.append([_summary(values, point, spread, confidence, style == RANGE) for values in plot.values])
         counts = [[len(values) for values in plot.values] for plot in plots]
     worksheet_order = [plot.name for plot in plots]
     drawing_order = grouped_series_order(options, worksheet_order) if grouped else worksheet_order
@@ -1186,8 +1220,14 @@ def category_graph(frame, options, *, grouped=False):
                     _register_series_bars(primary, plot, row_refs, row_names, np.isfinite(np.asarray(summary)[:, 0]))
             if not grouped and style != PAIRED:
                 anchors.update(_column_anchor(plot, summary[0], style, show_points))
+            point, spread = effective_summaries[plot.name]
             for category, number, (midpoint, lower, upper) in zip(row_names, count, summary, strict=True):
-                row = {"Group": plot.name, "N": number, center: midpoint, "Lower": lower, "Upper": upper}
+                row = {"Group": plot.name, "N": number, "Estimate" if mixed_summaries else center: midpoint,
+                       "Lower": lower, "Upper": upper}
+                if mixed_summaries:
+                    row.update(Center=point, Interval=spread)
+                    if spread == MEDIAN_CI and number > 1:
+                        row["Actual confidence (%)"] = median_interval_rank(number)[1]
                 rows_by_series[plot.name].append({"Row": category, **row} if grouped else row)
         if series_supports_per_series:
             axes._tramastat_grouped = {

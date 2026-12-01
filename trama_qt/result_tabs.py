@@ -2,7 +2,9 @@
 
 from PySide6.QtWidgets import QComboBox, QTabWidget, QVBoxLayout, QWidget
 
+from analisi.category_graphs import GROUPED_GRAPH
 from analisi.distribution_graphs import BOX_VIOLIN
+from analisi.grouped_summaries import GEOMETRIC_SD, MEDIAN_CI, WEIBULL_IQR
 from analisi.anova_terms import RANGE_TESTED
 from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
@@ -51,10 +53,23 @@ _DISTRIBUTION_HEADERS = {
     "Outside whiskers": "qt.result_outside_whiskers", "Role": "qt.result_role", "Density": "qt.result_density",
     "Half-width": "qt.result_half_width",
 }
+_GROUPED_INTERVAL_LABELS = {
+    "Range": "grouped.summary.extremes",
+    GEOMETRIC_SD: "grouped.summary.geometric_spread",
+    MEDIAN_CI: "grouped.summary.median_interval",
+    WEIBULL_IQR: "grouped.summary.quartile_interval",
+}
 
 
 def result_labels(method, title, frame=None):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
+    if method == GROUPED_GRAPH and title == "Graph data" and frame is not None and "Center" in frame:
+        return tr("grouped.summary.data"), {
+            "Row": qt("qt.result_row"), "Group": qt("qt.result_group"),
+            "Estimate": ui("Estimate"), "Center": ui("Center"), "Interval": ui("Interval"),
+            "Lower": tr("grouped.summary.lower"), "Upper": tr("grouped.summary.upper"),
+            "Actual confidence (%)": tr("grouped.summary.coverage"),
+        }
     if method == XY_METHOD and title == XY_VALUES:
         return qt("qt.xy_series_values"), {name: ui(name) for name in (SOURCE_ROW, Y_COLUMN, X_DISTANCE)}
     if method == multinomial_logit.METHOD:
@@ -104,6 +119,10 @@ def result_labels(method, title, frame=None):
 
 def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
+    if method == GROUPED_GRAPH and title == "Graph data" and "Center" in frame:
+        intervals = {value: tr(_GROUPED_INTERVAL_LABELS[value]) if value in _GROUPED_INTERVAL_LABELS else ui(value)
+                     for value in frame["Interval"].unique()}
+        return frame.assign(Center=frame["Center"].map(ui), Interval=frame["Interval"].map(intervals))
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.cells(title, frame)
     if method == meta_regression.METHOD:

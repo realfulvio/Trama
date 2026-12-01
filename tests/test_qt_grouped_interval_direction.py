@@ -4,9 +4,11 @@ import unittest
 import pandas as pd
 from PySide6.QtWidgets import QApplication, QDialog
 
-from analisi.category_graphs import AS_GRAPH, BARS, LOWER_INTERVAL, SERIES_INTERVAL_DIRECTION, category_graph
+from analisi.category_graphs import AS_GRAPH, BARS, GROUPED_GRAPH, LOWER_INTERVAL, SERIES_INTERVAL_DIRECTION, category_graph
+from analisi.grouped_summaries import SERIES_SUMMARY
 from analisi.i18n import active_language, set_language
 from trama_qt.graph_format import GraphFormatDialog
+from trama_qt.result_tabs import result_cells, result_labels
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -49,3 +51,29 @@ class GroupedIntervalDirectionDialogTests(unittest.TestCase):
         dialog, _ = self.dialog("None")
         self.assertFalse(dialog.grouped_interval.isEnabled())
         self.assertIn("Set the interval type", dialog.grouped_interval.toolTip())
+
+    def test_summary_enables_intervals_for_one_series_and_saves_only_on_accept(self):
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        dialog, options = self.dialog("None")
+        self.assertEqual(dialog.grouped_summary.accessibleName(), "Statistica della serie")
+        dialog.grouped_summary.set("Median and 95% CI")
+        self.assertTrue(dialog.grouped_interval.isEnabled())
+        dialog.grouped_interval.set(LOWER_INTERVAL)
+        dialog.selector.setCurrentIndex(1)
+        self.assertEqual(dialog.grouped_summary.value(), AS_GRAPH)
+        self.assertFalse(dialog.grouped_interval.isEnabled())
+        self.assertTrue(dialog.preview())
+        self.assertNotIn(SERIES_SUMMARY, options)
+        dialog.accept()
+        self.assertEqual(QDialog.result(dialog), QDialog.DialogCode.Accepted)
+        self.assertEqual(dialog.grouped_update[SERIES_SUMMARY], {"A": "Median and 95% CI"})
+        self.assertEqual(dialog.grouped_update[SERIES_INTERVAL_DIRECTION], {"A": LOWER_INTERVAL})
+        frame = dialog.grouped_result.tables["Graph data"]
+        title, headers = result_labels(GROUPED_GRAPH, "Graph data", frame)
+        self.assertEqual(title, "Dati del grafico")
+        self.assertEqual(headers["Actual confidence (%)"], "Confidenza effettiva (%)")
+        view = result_cells(GROUPED_GRAPH, "Graph data", frame)
+        self.assertEqual(view.loc[0, "Center"], "Mediana")
+        self.assertEqual(frame.loc[0, "Center"], "Median")
+        self.assertEqual(view.loc[0, "Estimate"], frame.loc[0, "Estimate"])

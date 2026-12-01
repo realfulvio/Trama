@@ -27,13 +27,15 @@ from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_DIRECTION, BAR_
                                      SERIES_SIDE, SERIES_SIDES, VERTICAL_BARS,
                                      LOWER_INTERVAL, RELATIVE_PLACEMENTS, SERIES_DRAW_STYLES, SERIES_INTERVAL_DIRECTION,
                                      SERIES_PLACEMENT, SERIES_STYLE, STACK_PREVIOUS, UPPER_INTERVAL,
-                                     STACKED_PLACEMENTS, BARS as GROUPED_BARS,
+                                     STACKED_PLACEMENTS, BARS as GROUPED_BARS, RAW as GROUPED_RAW,
                                      LINE_SYMBOLS as GROUPED_LINE_SYMBOLS, SYMBOLS as GROUPED_SYMBOLS,
-                                     category_graph, grouped_right_series, grouped_series_names, prune_series_styles, series_interval_directions,
+                                     category_graph, grouped_right_series, grouped_series_names, grouped_series_summaries,
+                                     prune_series_styles, series_interval_directions,
                                      series_placements, transpose_grouped_bar_style)
 from analisi.field_error import FieldError
 from analisi.graph_annotations import ANNOTATIONS
 from analisi.grouped_series_catalog import translate_grouped_error
+from analisi.grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
 from analisi.linked_tables import TABLES
 from analisi.graph_legend import LEGEND_OPTIONS_KEY
 from analisi.graph_shapes import SHAPES
@@ -102,6 +104,22 @@ GROUPED_INTERVAL_LABELS = {
     BOTH_INTERVALS: "grouped.interval.both",
     UPPER_INTERVAL: "grouped.interval.upper",
     LOWER_INTERVAL: "grouped.interval.lower",
+}
+GROUPED_SUMMARY_LABELS = {
+    AS_GRAPH: "grouped.draw.as_graph",
+    "Mean": "grouped.summary.mean",
+    "Mean and SD": "grouped.summary.sd",
+    "Mean and SEM": "grouped.summary.sem",
+    "Mean and 95% CI": "grouped.summary.mean_ci",
+    "Mean and range": "grouped.summary.mean_range",
+    "Median": "grouped.summary.median",
+    "Median and range": "grouped.summary.median_range",
+    "Median and interquartile range": "grouped.summary.quartiles",
+    "Median and interquartile range (n + 1)": "grouped.summary.weibull_quartiles",
+    "Median and 95% CI": "grouped.summary.median_ci",
+    "Geometric mean": "grouped.summary.geometric",
+    "Geometric mean and geometric SD": "grouped.summary.geometric_sd",
+    "Geometric mean and 95% CI": "grouped.summary.geometric_ci",
 }
 SIDE_LABELS = {"Left": "graph.side.left", "Right": "graph.side.right"}
 DEFAULT_LABELS = {DEFAULT: "graph.choice.analysis_default"}
@@ -312,6 +330,8 @@ class GraphFormatDialog(QDialog):
         self.grouped_style_map = dict(grouped_options.get(SERIES_STYLE) or {})
         self.grouped_placement_map = dict(grouped_options.get(SERIES_PLACEMENT) or {})
         self.grouped_interval_map = dict(grouped_options.get(SERIES_INTERVAL_DIRECTION) or {})
+        self.grouped_summary_map = dict(grouped_series_summaries(grouped_options))
+        self._grouped_raw = grouped_options.get("Input", GROUPED_RAW) == GROUPED_RAW
         self.grouped_right_names = grouped_right_series(grouped_options)
         self._grouped_right_supported = self._grouped_editable and grouped_options.get(BAR_DIRECTION) != HORIZONTAL_BARS
         self._grouped_has_intervals = any(
@@ -1198,7 +1218,7 @@ class GraphFormatDialog(QDialog):
                 self.series_rows[key] = field
         self.draw = self.side = self.bar_width = None
         self.grouped_draw = self.grouped_place = self.grouped_note = self.preview_canvas = None
-        self.grouped_interval = None
+        self.grouped_interval = self.grouped_summary = None
         self.grouped_side = None
         if self.xy is not None or self._grouped_present:
             visible_box = QCheckBox(tr("graph.series.visible"))
@@ -1225,20 +1245,36 @@ class GraphFormatDialog(QDialog):
             self.grouped_draw.setObjectName("groupedSeriesDrawing")
             self.grouped_draw.currentIndexChanged.connect(self._on_grouped_draw_changed)
             form.insertRow(1, tr("grouped.series.drawing"), self.grouped_draw)
+            row = 2
             if self.grouped is not None:
                 self.grouped_place = Choice((AS_GRAPH, *RELATIVE_PLACEMENTS), GROUPED_PLACEMENT_LABELS)
                 self.grouped_place.setObjectName("groupedSeriesPlacement")
                 self.grouped_place.currentIndexChanged.connect(self._change_grouped_placement)
-                form.insertRow(2, tr("grouped.series.placement"), self.grouped_place)
+                form.insertRow(row, tr("grouped.series.placement"), self.grouped_place)
+                row += 1
+                if self._grouped_editable and self._grouped_raw:
+                    self.grouped_summary = Choice((AS_GRAPH, *GROUPED_SUMMARIES), GROUPED_SUMMARY_LABELS)
+                    self.grouped_summary.setObjectName("groupedSeriesSummary")
+                    caption = tr("grouped.summary.label")
+                    self.grouped_summary.setAccessibleName(caption)
+                    self.grouped_summary.setToolTip(tr("grouped.summary.hint"))
+                    self.grouped_summary.currentIndexChanged.connect(self._change_grouped_summary)
+                    form.insertRow(row, caption, self.grouped_summary)
+                    row += 1
                 self.grouped_interval = Choice((AS_GRAPH, *INTERVAL_DIRECTIONS), GROUPED_INTERVAL_LABELS)
                 self.grouped_interval.setObjectName("groupedSeriesIntervalDirection")
                 caption = tr("grouped.series.interval_direction")
                 self.grouped_interval.setAccessibleName(caption)
                 self.grouped_interval.currentIndexChanged.connect(self._change_grouped_interval)
-                form.insertRow(3, caption, self.grouped_interval)
+                form.insertRow(row, caption, self.grouped_interval)
+                row += 1
                 QWidget.setTabOrder(self.selector, self.grouped_draw)
                 QWidget.setTabOrder(self.grouped_draw, self.grouped_place)
-                QWidget.setTabOrder(self.grouped_place, self.grouped_interval)
+                if self.grouped_summary is not None:
+                    QWidget.setTabOrder(self.grouped_place, self.grouped_summary)
+                    QWidget.setTabOrder(self.grouped_summary, self.grouped_interval)
+                else:
+                    QWidget.setTabOrder(self.grouped_place, self.grouped_interval)
                 QWidget.setTabOrder(self.grouped_interval, self.series_fields["label"])
             if self._grouped_right_supported:
                 self.grouped_side = Choice(SERIES_SIDES, SIDE_LABELS)
@@ -1247,15 +1283,15 @@ class GraphFormatDialog(QDialog):
                 self.grouped_side.setAccessibleName(caption)
                 self.grouped_side.setToolTip(tr("grouped.series.axis_hint"))
                 self.grouped_side.currentIndexChanged.connect(self._change_grouped_side)
-                form.insertRow(4, caption, self.grouped_side)
+                form.insertRow(row, caption, self.grouped_side)
+                row += 1
                 QWidget.setTabOrder(self.grouped_interval, self.grouped_side)
                 QWidget.setTabOrder(self.grouped_side, self.series_fields["label"])
             self.grouped_note = QLabel()
             self.grouped_note.setObjectName("infoBanner")
             self.grouped_note.setWordWrap(True)
             self.grouped_note.setVisible(False)
-            note_row = 5 if self.grouped_side is not None else 4 if self.grouped_interval is not None else 2
-            form.insertRow(note_row, self.grouped_note)
+            form.insertRow(row, self.grouped_note)
         self.series_hint = QLabel(tr("graph.series.hint" if self.series else "graph.series.none"))
         self.series_hint.setObjectName("muted")
         self.series_hint.setWordWrap(True)
@@ -1416,6 +1452,31 @@ class GraphFormatDialog(QDialog):
             self.grouped_interval_map[name] = direction
         self._update_grouped_preview()
 
+    def _set_grouped_interval_state(self, series_name):
+        chosen = self.grouped_summary_map.get(series_name)
+        has_interval = (GROUPED_SUMMARIES[chosen][1] != "None" if chosen
+                        else self._grouped_has_intervals)
+        can_edit = self._grouped_editable and series_name is not None
+        self.grouped_interval.setEnabled(can_edit and has_interval)
+        hint = "grouped.series.interval_inactive"
+        if has_interval:
+            hint = "grouped.series.interval_hint"
+        elif chosen:
+            hint = "grouped.summary.choose_interval"
+        self.grouped_interval.setToolTip(tr(hint))
+
+    def _change_grouped_summary(self):
+        if not self.grouped_summary.isEnabled() or self.series_index < 0:
+            return
+        name = self.series[self.series_index].name
+        choice = self.grouped_summary.value()
+        if choice == AS_GRAPH:
+            self.grouped_summary_map.pop(name, None)
+        else:
+            self.grouped_summary_map[name] = choice
+        self._set_grouped_interval_state(name)
+        self._update_grouped_preview()
+
     def _change_grouped_side(self):
         if not self.grouped_side.isEnabled() or self.series_index < 0:
             return
@@ -1557,13 +1618,15 @@ class GraphFormatDialog(QDialog):
                 self.grouped_place.blockSignals(False)
             if self.grouped_interval is not None:
                 self.grouped_interval.blockSignals(True)
-                self.grouped_interval.setEnabled(can_edit and self._grouped_has_intervals)
+                self._set_grouped_interval_state(series.name if is_grouped else None)
                 chosen = self.grouped_interval_map.get(series.name, AS_GRAPH) if is_grouped else AS_GRAPH
                 self.grouped_interval.set(chosen)
-                self.grouped_interval.setToolTip(tr(
-                    "grouped.series.interval_hint" if self._grouped_has_intervals else "grouped.series.interval_inactive"
-                ))
                 self.grouped_interval.blockSignals(False)
+            if self.grouped_summary is not None:
+                self.grouped_summary.blockSignals(True)
+                self.grouped_summary.setEnabled(can_edit)
+                self.grouped_summary.set(self.grouped_summary_map.get(series.name, AS_GRAPH) if is_grouped else AS_GRAPH)
+                self.grouped_summary.blockSignals(False)
             if self.grouped_side is not None:
                 self.grouped_side.blockSignals(True)
                 self.grouped_side.setEnabled(can_edit)
@@ -1864,6 +1927,9 @@ class GraphFormatDialog(QDialog):
         else:
             options.pop(SERIES_STYLE, None)
         names = grouped_series_names(self.grouped["frame"], options)
+        options.pop(SERIES_SUMMARY, None)
+        if summaries := {name: self.grouped_summary_map[name] for name in names if name in self.grouped_summary_map}:
+            options[SERIES_SUMMARY] = summaries
         options.pop(SERIES_PLACEMENT, None)
         placements = series_placements({SERIES_PLACEMENT: self.grouped_placement_map})
         if placements := {name: placements[name] for name in names if name in placements}:
@@ -1910,7 +1976,7 @@ class GraphFormatDialog(QDialog):
         new = {k: v for k, v in (options.get(SERIES_STYLE) or {}).items() if v and v != AS_GRAPH}
         previous = self.grouped["options"]
         return old != new or any(previous.get(key, {}) != options.get(key, {})
-                                 for key in (SERIES_PLACEMENT, GROUPED_BAR_SPACING, SERIES_INTERVAL_DIRECTION,
+                                 for key in (SERIES_PLACEMENT, GROUPED_BAR_SPACING, SERIES_INTERVAL_DIRECTION, SERIES_SUMMARY,
                                              BAR_DIRECTION, BAR_BASELINE, SERIES_SIDE, *RIGHT_AXIS_FIELDS))
 
     def _prepare_grouped(self, style, options):
@@ -2011,6 +2077,8 @@ class GraphFormatDialog(QDialog):
                 self._focus(2, self.grouped_place if self.grouped_place.isEnabled() else self.selector)
             elif error.field == SERIES_INTERVAL_DIRECTION and self.grouped_interval is not None:
                 self._focus(2, self.grouped_interval if self.grouped_interval.isEnabled() else self.selector)
+            elif error.field == SERIES_SUMMARY and self.grouped_summary is not None:
+                self._focus(2, self.grouped_summary if self.grouped_summary.isEnabled() else self.selector)
             elif error.field == SERIES_SIDE and self.grouped_side is not None:
                 self._focus(2, self.grouped_side)
             elif error.field in RIGHT_AXIS_FIELDS and self.right is not None:
