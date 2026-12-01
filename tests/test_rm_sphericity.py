@@ -120,6 +120,29 @@ class RepeatedMethodTests(unittest.TestCase):
         report = analyse(METHOD, centered, opts).tables[rm_sphericity.MATCHING_SHEET].iloc[0]
         self.assertEqual((report["χ²"], report["p"]), (0, 1))
 
+    def test_zero_subject_variance_keeps_the_visit_test_in_automatic_mode(self):
+        # Four ordered visits per subject, with subject 3 missing the second visit.
+        frame = self.frame.copy()
+        frame["Response"] = [
+            1.9368, -0.319, 0.0483, 1.9339, 0.0565, 0.4971, 0.8872, 2.1592,
+            1.1832, np.nan, 0.2805, 0.8225, 2.2226, 0.859, 0.0323, 0.4861,
+            2.3301, -0.4834, 0.9779, 0.7754, -0.7179, 0.2137, 2.5965, 1.5077,
+            0.3194, 1.8039, -0.185, 1.6617, -0.9913, 1.2441, 0.5355, 2.8116,
+            -0.4528, 0.373, 2.69, 0.9899, -1.4748, 2.0409, 1.2593, 1.7746,
+            0.1494, 1.9749, -0.0364, 1.5121, -1.4038, 0.6732, 1.4106, 2.92,
+            0.0203, -0.0653, 1.6981, 1.9468,
+        ]
+        for report_matching in (False, True):
+            with self.subTest(report_matching=report_matching):
+                tables = analyse(METHOD, frame, {**self.recipe, rm_sphericity.MATCHING: report_matching}).tables
+                self.assertEqual(tables["Variance components"].loc["Subject random intercept", "Variance"], 0)
+                self.assertEqual(tables["Model"].iloc[0]["Denominator df"], "Kenward–Roger")
+                visit = tables["Fixed effects"].loc["Visit"]
+                self.assertAlmostEqual(visit["F"], 4.349, delta=.0005)
+                self.assertAlmostEqual(visit["F df2"], 35.41, delta=.005)
+                self.assertAlmostEqual(visit["p"], .0104, delta=.00005)
+                self.assertEqual(rm_sphericity.MATCHING_SHEET in tables, report_matching)
+
     def test_auto_rejects_bad_data_even_if_another_visit_is_missing(self):
         missing = self.frame.drop(index=1)
         for data in (pd.concat([missing, missing.iloc[:1]]),

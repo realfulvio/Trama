@@ -500,7 +500,7 @@ def extra_analysis(method, frame, o, cancel=None):
 
             return Result(mixed_effects_anova(frame, o["Response"], o["Factors"], o["Subject"],
                                               inference=rm_sphericity.denominator_method(o),
-                                              matching=matching, cancel=cancel))
+                                              matching=matching, retain_zero_intercept=True, cancel=cancel))
         correction = (rm_sphericity.GG if o.get(rm_sphericity.ROUTE_FIELD) == rm_sphericity.AUTO
                       else rm_sphericity.correction(o, len(o["Factors"])))
         return Result(inference.repeated_measures_anova(frame, o["Response"], o["Factors"], o["Subject"],

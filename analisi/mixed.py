@@ -314,7 +314,8 @@ def _fit_factorial(y, model, *, satterthwaite):
     return beta, covariance, gradient, hessian, variances
 
 
-def _fit_reml(y, cell, subject, shape, factors, within, *, inference="satterthwaite", nested=False):
+def _fit_reml(y, cell, subject, shape, factors, within, *, inference="satterthwaite", nested=False,
+              retain_zero_intercept=False):
     n_cells = prod(shape)
     if len(y) - n_cells < 2 or len(np.unique(subject)) < 2 or np.bincount(subject).max() < 2:
         raise ValueError("Too few independent subjects, repeated observations or residual degrees of freedom.")
@@ -351,7 +352,7 @@ def _fit_reml(y, cell, subject, shape, factors, within, *, inference="satterthwa
     if nested and inference == "legacy":
         legacy_df = len(np.unique(subject)) - n_cells
         status = boundary or "Converged"
-    elif zero and not (nested and inference == "kenward-roger"):
+    elif zero and not (inference == "kenward-roger" and (nested or (retain_zero_intercept and not terms))):
         status = f"Singular fit. {boundary} {_INFERENCE_METHODS[inference]} inference unavailable."
     elif inference == "kenward-roger":
         if model is None:
@@ -607,7 +608,7 @@ def _ar1_analysis(y, cell, subjects, levels, counts, factors, within, visit_orde
 
 def mixed_effects_anova(frame, response, factors, subject, *, within=None, posthoc=None,
                         compare=None, condition=(), family="separate", inference="satterthwaite",
-                        covariance=None, visit_order=None, matching=False, cancel=None):
+                        covariance=None, visit_order=None, matching=False, retain_zero_intercept=False, cancel=None):
     """Fit all fixed interactions and random subject effects by REML.
 
     Factors outside within are between subjects. Omitted or absent responses
@@ -669,7 +670,8 @@ def mixed_effects_anova(frame, response, factors, subject, *, within=None, posth
         return _ar1_analysis(y, cell, subjects, levels, counts, factors, within, visit_order,
                              posthoc, compare, condition, family, cancel)
     n_cells = prod(shape)
-    fit = _fit_reml(y, cell, subjects, shape, factors, within, inference=inference)
+    fit = _fit_reml(y, cell, subjects, shape, factors, within, inference=inference,
+                    retain_zero_intercept=retain_zero_intercept)
 
     used = counts["Observations used"] > 0
     incomplete = counts["Cells missing"] > 0
