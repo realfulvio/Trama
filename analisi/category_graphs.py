@@ -70,8 +70,9 @@ BAR_SPACING_MAXIMUMS = {**dict.fromkeys(BAR_SPACING_DEFAULTS, 400.), "empty": 10
 SIDE_BY_SIDE, OVERLAY_PREVIOUS, STACK_PREVIOUS, GAP_BEFORE = RELATIVE_PLACEMENTS = (
     "Beside previous", "Overlay previous", "Stack on previous", "Separate from previous")
 NEW_BLOCK, OVERLAY_SHORTER = "Start a separate block", "Overlay shorter bars in front"
-RELATIVE_PLACEMENTS += (NEW_BLOCK, OVERLAY_SHORTER)
-BAR_BLOCK_PLACEMENTS = frozenset({NEW_BLOCK, OVERLAY_SHORTER})
+STACK_BY_AXIS = "Stack until the value axis changes"
+RELATIVE_PLACEMENTS += (NEW_BLOCK, OVERLAY_SHORTER, STACK_BY_AXIS)
+BAR_BLOCK_PLACEMENTS = frozenset({NEW_BLOCK, OVERLAY_SHORTER, STACK_BY_AXIS})
 DISTANCES, LIMITS = "Distances from estimate (minus/plus)", "Limits on axis (lower/upper)"
 SUMMARY_ERRORS = ("None", "SD", "SEM", DISTANCES, LIMITS)
 ENTERED_SEM, DERIVED_SEM = SEM_SOURCES = ("Entered SEM, else SD / √N", "SD / √N")
@@ -704,7 +705,7 @@ def grouped_bar_geometry(previous_positions, observed, names, row_names, by_row,
     return positions, (ticks, labels), (0., cursor + spacing["trailing"])
 
 
-def _series_positions(names, placements, layout):
+def _series_positions(names, placements, layout, right_names=()):
     default = OVERLAY_PREVIOUS if layout == SUPERIMPOSED else SIDE_BY_SIDE
     slots = [0.]
     stacks = [[0]]
@@ -716,7 +717,8 @@ def _series_positions(names, placements, layout):
             slots.append(slots[-1] + 1.)
         else:
             slots.append(slots[-1])
-        if placement == STACK_PREVIOUS:
+        if placement == STACK_PREVIOUS or (placement == STACK_BY_AXIS
+                                            and (name in right_names) == (names[index - 1] in right_names)):
             stacks[-1].append(index)
         else:
             stacks.append([index])
@@ -1173,7 +1175,7 @@ def category_graph(frame, options, *, grouped=False):
     placement = "Centered" if style == PAIRED else _choice(options, "Point placement", PLACEMENTS) if show_points else "Centered"
     graph = GROUPED_GRAPH if grouped else COLUMN_GRAPH
     label = PERCENT_LABEL if layout == PERCENT_STACKED else "Value"
-    dual_overlay = bool(right_names) and OVERLAY_SHORTER in relative_placements.values()
+    dual_overlay = bool(right_names) and not {OVERLAY_SHORTER, STACK_BY_AXIS}.isdisjoint(relative_placements.values())
     figure, axes = _plot(graph, label if horizontal else "", "" if horizontal else label,
                          axes_class=GroupedOverlayAxes if dual_overlay else None)
     numeric_axis, category_axis = ("x", "y") if horizontal else ("y", "x")
@@ -1230,8 +1232,8 @@ def category_graph(frame, options, *, grouped=False):
     custom = series_placements(options, drawing_order) if relative_placements else {}
     piles = []
     if custom:
-        offsets, width, piles = _series_positions(drawing_order, custom, layout)
-        if piles and baseline:
+        offsets, width, piles = _series_positions(drawing_order, custom, layout, right_names)
+        if baseline and (piles or STACK_BY_AXIS in custom.values()):
             raise FieldError(BAR_BASELINE, "A custom baseline requires a grouped bar graph without stacks.")
         category_centers = np.arange(len(row_names), dtype=float)
         ticks, legend = (category_centers, row_names), True
@@ -1275,6 +1277,12 @@ def category_graph(frame, options, *, grouped=False):
             plot.name: series_overrides.get(plot.name, style) if series_supports_per_series else style
             for plot in plots
         }
+        for previous, name in zip(drawing_order, drawing_order[1:]):
+            if custom.get(name) == STACK_BY_AXIS:
+                if effective_styles[previous] != BARS or effective_styles[name] != BARS:
+                    raise FieldError(SERIES_PLACEMENT, "All series in the same stack must use bars.")
+                if right_log and (previous in right_names or name in right_names):
+                    raise FieldError("Right scale", "A stack on the right needs a linear axis.")
         bottoms_by_index = {}
         for members in piles:
             if any(effective_styles[plots[index].name] != BARS for index in members):
@@ -1319,7 +1327,11 @@ def category_graph(frame, options, *, grouped=False):
                     if spread == MEDIAN_CI and number > 1:
                         row["Actual confidence (%)"] = median_interval_rank(number)[1]
                 rows_by_series[plot.name].append({"Row": category, **row} if grouped else row)
-        if layers := {name for name, mode in custom.items() if mode == OVERLAY_SHORTER}:
+        layers = {name for name, mode in custom.items() if mode == OVERLAY_SHORTER}
+        if dual_overlay:
+            layers.update(name for previous, name in zip(drawing_order, drawing_order[1:])
+                          if custom.get(name) == STACK_BY_AXIS and (name in right_names) != (previous in right_names))
+        if layers:
             _layer_grouped_bars(grouped_handles, layers, horizontal, baseline)
             if dual_overlay and right is not None:
                 compose_dual_bars(grouped_handles, layers, axes, right, baseline)

@@ -6,7 +6,7 @@ from matplotlib.colors import to_rgba
 
 from analisi.category_graphs import (
     BAR_BASELINE, BAR_DIRECTION, BARS, HORIZONTAL_BARS, LIMITS, RIGHT_SIDE, SERIES_INTERVAL_DIRECTION,
-    SERIES_PLACEMENT, SERIES_SIDE, STACK_PREVIOUS, SUMMARIES, UPPER_INTERVAL, category_graph, grouped_graph_metadata,
+    SERIES_PLACEMENT, SERIES_SIDE, STACK_BY_AXIS, STACK_PREVIOUS, SUMMARIES, UPPER_INTERVAL, category_graph, grouped_graph_metadata,
 )
 from analisi.presentation import apply_style
 
@@ -39,6 +39,18 @@ class GroupedRightAxisTests(unittest.TestCase):
 
         apply_style(result.figure, {"series": {"grouped:1:B": {"color": "#9154af"}}})
         self.assertEqual(handles["B"].patches[0].get_edgecolor(), to_rgba("#9154af"))
+
+    def test_changing_axis_restarts_the_stack_even_when_returning_to_the_left(self):
+        for sides, expected in (({"B": RIGHT_SIDE, "C": RIGHT_SIDE}, [1000., 2000.]),
+                                ({"B": RIGHT_SIDE}, [0., 0.]),
+                                ({}, [1002., 2004.])):
+            with self.subTest(sides=sides):
+                result = self.chart(**{SERIES_SIDE: sides, SERIES_PLACEMENT: dict.fromkeys("BC", STACK_BY_AXIS)})
+                bars = grouped_graph_metadata(result.figure.axes[0])["handles"]
+                self.assertEqual([patch.get_y() for patch in bars["C"].patches], expected)
+                for a, b, c in zip(*(bars[n].patches for n in "ABC"), strict=True):
+                    self.assertEqual(a.get_x(), b.get_x())
+                    self.assertEqual(b.get_x(), c.get_x())
 
     def test_bars_on_the_same_axis_stack_in_that_axis_units(self):
         result = self.chart(**{SERIES_SIDE: {"B": RIGHT_SIDE, "C": RIGHT_SIDE},

@@ -30,6 +30,11 @@ MESSAGES = {
     ),
     "grouped.placement.first": ("The first series starts the group.", "La prima serie apre il gruppo."),
     "grouped.placement.previous": ("Position relative to {name}.", "Posizione rispetto a {name}."),
+    "grouped.placement.stack_by_axis": ("Stack until the value axis changes", "Impila fino al cambio di asse"),
+    "grouped.placement.axis_stack_note": (
+        "Bars share the same position. When the value axis changes, a new stack starts at zero.",
+        "Le barre occupano la stessa posizione. Al cambio di asse inizia una nuova pila da zero.",
+    ),
     "grouped.placement.stacks_note": (
         "In a stack, intervals refer to individual series. Individual observations stay visible outside the stacks.",
         "Nelle pile gli intervalli si riferiscono alle singole serie. Le osservazioni individuali restano visibili fuori dalle pile.",

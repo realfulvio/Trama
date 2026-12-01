@@ -11,9 +11,9 @@ from analisi.category_graphs import (
     BOTH_INTERVALS, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, INTERVAL_DIRECTION, LOWER_INTERVAL, NEW_BLOCK,
     OVERLAY_SHORTER, RIGHT_SIDE,
     RIGHT_TICK_FIELDS, SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, SERIES_SIDE, SHOW_RIGHT_TITLE,
-    SHOW_UNUSED_LEFT_AXIS, UPPER_INTERVAL,
+    SHOW_UNUSED_LEFT_AXIS, STACK_BY_AXIS, UPPER_INTERVAL,
 )
-from analisi.data import Dataset, GROUPED_BAR_BLOCK_VERSION, load_project, load_tables, project_document, save_project
+from analisi.data import Dataset, GROUPED_AXIS_STACK_VERSION, GROUPED_BAR_BLOCK_VERSION, load_project, load_tables, project_document, save_project
 from analisi.grouped_summaries import SERIES_SUMMARY
 from analisi.presentation import apply_style
 from analisi.workbench import analyse
@@ -362,13 +362,23 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
                     self.assertEqual(left.get_ylim(), (0., 1.))
                     self.assertEqual(right.get_ylabel(), "")
 
-    def test_graph_with_a_stack_split_across_axes_keeps_the_data(self):
+    def test_recent_split_stack_remains_an_editable_graph_after_reopening(self):
         with TemporaryDirectory() as scratch:
             file = Path(scratch) / "split-stack.pzf"
             write_binary_fixture(file, recent_binary=True, sides=(1, 2, 2, 2))
             frame = load_tables(file, restore_legacy=True)["Visits"]
             self.assertEqual(frame.shape, (2, 9))
-            self.assertEqual(Dataset(frame).analyses, [])
+            sheet = Dataset(frame)
+            (method, options), = sheet.analyses
+            self.assertEqual(options[SERIES_PLACEMENT], dict.fromkeys("BD", STACK_BY_AXIS))
+            self.assertEqual(project_document({"Visits": sheet})["version"], GROUPED_AXIS_STACK_VERSION)
+            saved = Path(scratch) / "split-stack.alab"
+            save_project(saved, {"Visits": sheet})
+            reopened = load_project(saved)["Visits"]
+            self.assertEqual(reopened.analyses, sheet.analyses)
+            bars = analyse(method, reopened.frame(), options).figure.axes[0]._tramastat_grouped["handles"]
+            self.assertEqual([p.get_y() for p in bars["B"].patches], [0., 0.])
+            self.assertEqual([p.get_y() for p in bars["D"].patches], [3., 7.])
 
     def test_recent_scene_with_a_conflicting_dataset_keeps_the_worksheet(self):
         with TemporaryDirectory() as scratch:

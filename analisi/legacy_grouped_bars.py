@@ -11,7 +11,7 @@ from .category_graphs import (
     GROUPED_SERIES_ORDER, INTERLEAVED, INTERVAL_DIRECTION, LOWER_INTERVAL, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS,
     NEW_BLOCK, OVERLAY_SHORTER, RAW, RIGHT_SIDE,
     RIGHT_TICK_FIELDS, SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, SERIES_SIDE, SHOW_RIGHT_TITLE,
-    SHOW_UNUSED_LEFT_AXIS, STACK_PREVIOUS, UPPER_INTERVAL, _series_positions, grouped_bar_geometry, grouped_series_names,
+    SHOW_UNUSED_LEFT_AXIS, STACK_BY_AXIS, STACK_PREVIOUS, UPPER_INTERVAL, _series_positions, grouped_bar_geometry, grouped_series_names,
 )
 from .graph_legend import LEGEND_OPTIONS_KEY
 from .grouped_bar_style import BAR_APPEARANCE
@@ -259,12 +259,15 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     relations = [series[key][1] for key in keys]
     _require(relations[0] == 0 and (recent_binary or (
         all(relation in (1, 2) for relation in relations[1:]) and 2 in relations)))
+    split_stack = False
     for previous, key in zip(keys, keys[1:]):
         _, relation, left, right = series[key]
         _, _, previous_left, previous_right = series[previous]
         if relation in (2, 3):
             if relation == 2:
-                _require((key in right_keys) == (previous in right_keys))
+                if (key in right_keys) != (previous in right_keys):
+                    _require(recent_binary)
+                    split_stack = True
                 _require((left, right) == (previous_left, previous_right))
         else:
             _require(left > previous_left and right > previous_right)
@@ -299,7 +302,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     if series_styles:
         style["series"] = series_styles
     options = {}
-    placements = {name: _BAR_RELATIONS[relation]
+    placements = {name: STACK_BY_AXIS if split_stack and relation == 2 else _BAR_RELATIONS[relation]
                   for name, relation in zip(graph_names[1:], relations[1:], strict=True) if relation in _BAR_RELATIONS}
     if placements:
         options[SERIES_PLACEMENT] = placements

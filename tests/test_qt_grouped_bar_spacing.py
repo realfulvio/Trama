@@ -6,7 +6,7 @@ import pandas as pd
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from analisi.category_graphs import (BARS, GAP_BEFORE, GROUPED_BAR_SPACING, GROUPED_GRAPH, NEW_BLOCK,
-                                     OVERLAY_SHORTER, SERIES_PLACEMENT, SYMBOLS, category_graph)
+                                     OVERLAY_SHORTER, RIGHT_SIDE, SERIES_PLACEMENT, SERIES_SIDE, STACK_BY_AXIS, SYMBOLS, category_graph)
 from analisi.i18n import active_language, set_language, tr
 from trama_qt.analysis_dialog import AnalysisDialog
 from trama_qt.graph_format import GraphFormatDialog
@@ -85,6 +85,29 @@ class GroupedBarSpacingDialogTests(unittest.TestCase):
                 dialog.accept()
                 self.assertEqual(QDialog.result(dialog), QDialog.DialogCode.Accepted)
                 self.assertEqual(dialog.grouped_update[SERIES_PLACEMENT], {"B": NEW_BLOCK})
+
+    def test_stack_placement_tracks_the_axis_selected_in_the_dialog(self):
+        current = active_language()
+        self.addCleanup(set_language, current)
+        for language in ("it", "en"):
+            with self.subTest(language=language):
+                set_language(language)
+                dialog, _ = self.dialog()
+                dialog.selector.setCurrentIndex(1)
+                dialog.grouped_place.set(STACK_BY_AXIS)
+                self.assertEqual(dialog.grouped_place.currentText(), tr("grouped.placement.stack_by_axis"))
+                self.assertTrue(dialog.preview())
+                bars = dialog.preview_canvas.figure.axes[0]._tramastat_grouped["handles"]
+                self.assertEqual([p.get_y() for p in bars["B"].patches], [1., 2.])
+                dialog.grouped_side.set(RIGHT_SIDE)
+                self.assertTrue(dialog.preview())
+                left, right = dialog.preview_canvas.figure.axes
+                bars = left._tramastat_grouped["handles"]["B"].patches
+                self.assertEqual([p.get_y() for p in bars], [0., 0.])
+                self.assertIs(bars[0].axes, right)
+                dialog.accept()
+                self.assertEqual(dialog.grouped_update[SERIES_SIDE], {"B": RIGHT_SIDE})
+                self.assertEqual(dialog.grouped_update[SERIES_PLACEMENT], {"B": STACK_BY_AXIS})
 
     def test_format_preview_paints_the_first_series_in_front_on_either_axis(self):
         frame = pd.DataFrame({"A": [8.], "B": [70.]})

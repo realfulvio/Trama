@@ -26,7 +26,7 @@ from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENT
                                      RIGHT_TICK_FIELDS, SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS,
                                      SERIES_SIDE, SERIES_SIDES, VERTICAL_BARS,
                                      LOWER_INTERVAL, RELATIVE_PLACEMENTS, SERIES_DRAW_STYLES, SERIES_INTERVAL_DIRECTION,
-                                     SERIES_PLACEMENT, SERIES_STYLE, STACK_PREVIOUS, UPPER_INTERVAL,
+                                     SERIES_PLACEMENT, SERIES_STYLE, STACK_BY_AXIS, STACK_PREVIOUS, UPPER_INTERVAL,
                                      STACKED_PLACEMENTS, BARS as GROUPED_BARS, RAW as GROUPED_RAW,
                                      LINE_SYMBOLS as GROUPED_LINE_SYMBOLS, SYMBOLS as GROUPED_SYMBOLS,
                                      category_graph, grouped_right_series, grouped_series_names, grouped_series_summaries,
@@ -98,7 +98,7 @@ GROUPED_PLACEMENT_LABELS = {
     AS_GRAPH: "grouped.draw.as_graph",
     **{mode: f"grouped.placement.{key}"
        for mode, key in zip(RELATIVE_PLACEMENTS,
-                            ("beside", "overlay", "stack", "gap", "block", "overlay_shorter"), strict=True)},
+                            ("beside", "overlay", "stack", "gap", "block", "overlay_shorter", "stack_by_axis"), strict=True)},
 }
 GROUPED_INTERVAL_LABELS = {
     AS_GRAPH: "grouped.draw.as_graph",
@@ -702,7 +702,7 @@ class GraphFormatDialog(QDialog):
                      else self.grouped["options"].get(BAR_DIRECTION, VERTICAL_BARS))
         if direction == HORIZONTAL_BARS:
             return P_HORIZONTAL
-        if self._grouped_stacked or STACK_PREVIOUS in self.grouped_placement_map.values():
+        if self._grouped_stacked or not {STACK_PREVIOUS, STACK_BY_AXIS}.isdisjoint(self.grouped_placement_map.values()):
             return P_STACKED
         if self.grouped_right_names and self._grouped_right_supported:
             return P_BREAKS_RIGHT
@@ -1664,6 +1664,9 @@ class GraphFormatDialog(QDialog):
                 self.grouped_note.setVisible(True)
             elif self._grouped_incompatible_style:
                 self.grouped_note.setText(tr("grouped.series.unavailable_style"))
+                self.grouped_note.setVisible(True)
+            elif STACK_BY_AXIS in self.grouped_placement_map.values():
+                self.grouped_note.setText(tr("grouped.placement.axis_stack_note"))
                 self.grouped_note.setVisible(True)
             elif STACK_PREVIOUS in self.grouped_placement_map.values():
                 self.grouped_note.setText(tr("grouped.placement.stacks_note"))
