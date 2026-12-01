@@ -791,6 +791,8 @@ class MainWindow(QMainWindow):
                               "applying them"))
         a("source_link", linked_source.t("Source link…"), lambda: linked_source.manage(self), icon="sliders-horizontal",
           tip=linked_source.t("Show, change or remove the file this worksheet is linked to"))
+        a("source_links", linked_source.t("File links…"), lambda: linked_source.manage_links(self), icon="git-compare",
+          shortcut="Ctrl+Alt+U", tip=linked_source.t("Check and update linked worksheets in this project together"))
         a("export_excel", excel_text("Export Excel workbook…"), self.export_excel_workbook, icon="sheet")
         a("language", tr("command.language"), self.choose_language, icon="type")
         a("processes", tr("processes.command"), self.choose_processes, icon="sliders-horizontal")
@@ -1539,6 +1541,8 @@ class MainWindow(QMainWindow):
         self.actions["refresh_source"].setEnabled(linked and idle)
         self.actions["source_link"].setEnabled(idle and editable and (
             linked or self.project.tables[self.selected[1]].table_format == "multivariable"))
+        has_links = any(dataset.source_link is not None for dataset in self.project.tables.values())
+        self.actions["source_links"].setEnabled(idle and has_links)
         self.actions["export_excel"].setEnabled(idle and bool(self.project.tables or self.project.runs))
         for key in ("next_project", "previous_project"):  # Switching waits for the calculation (Cancel stays on).
             self.actions[key].setEnabled(idle and len(self.sessions) > 1)
@@ -3921,6 +3925,19 @@ class MainWindow(QMainWindow):
                 self.table_move.start(True, selected=selected_table)
             return
         if title is None:
+            return
+        if self.project.undo_changed_titles:
+            if self.selected and self.selected[0] == "data" and self.selected[1] in self.project.undo_changed_titles:
+                self.show_sheet("data", self.selected[1])
+            elif self.selected is not None:
+                self.reshow()
+            else:
+                self.show_sheet("data", title)
+            if affected:
+                self.refresh_runs(affected)
+            else:
+                self.update_title()
+                self.update_actions()
             return
         if not affected and self.selected and self.selected[0] == "result":
             run = self.project.runs[self.selected[1]]

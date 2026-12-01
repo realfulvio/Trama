@@ -360,6 +360,36 @@ def _file_stamp(path):
 
 
 @dataclass(frozen=True, eq=False)
+class WorksheetBatchChange:
+    """One undoable edit across several worksheets (e.g. File → File links…)."""
+    label: str
+    changes: tuple
+    seq: int = 0
+
+
+@dataclass(frozen=True, eq=False)
+class SourceUpdateSpec:
+    """One worksheet update to prepare and commit inside ``Project.update_from_sources``."""
+    title: str
+    plan: object
+    choice: object = None
+    decisions: object = None
+    replace_rows: bool = False
+    expected_state: object = None
+
+
+@dataclass(frozen=True, eq=False)
+class PreparedSourceUpdate:
+    """Validated data and metadata ready to apply atomically to one worksheet."""
+    title: str
+    dataset: object
+    before: WorksheetState
+    after: WorksheetState
+    data_changed: bool
+    changed: bool
+
+
+@dataclass(frozen=True, eq=False)
 class StyleBatchChange:
     """One undoable multi-graph figure style step capturing only the affected runs' styles."""
     label: str
@@ -463,10 +493,25 @@ class ProjectHistory(WorksheetHistory):
         self._trim()
         self.position = len(self.changes)
 
+    def record_batch(self, label, changes):
+        changes = tuple(change for change in changes if change.before.changed(change.after))
+        if not changes:
+            return False
+        del self.changes[self.position:]
+        self.changes.append(WorksheetBatchChange(label, changes, self.next_seq()))
+        self._trim()
+        self.position = len(self.changes)
+        return True
+
     def _trim(self):
         while True:
-            worksheet_changes = [change for change in self.changes if isinstance(change, WorksheetChange)]
-            states = [state for change in worksheet_changes for state in (change.before, change.after)]
+            states = []
+            for change in self.changes:
+                if isinstance(change, WorksheetChange):
+                    states.extend((change.before, change.after))
+                elif isinstance(change, WorksheetBatchChange):
+                    for item in change.changes:
+                        states.extend((item.before, item.after))
             sizes = {}
             exclusions = {}
             backgrounds = {}
@@ -589,8 +634,10 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.dirty = False
         self.history = ProjectHistory()
         self.undo_changed_data = True  # Set by ``undo``: False after undoing colours or number formats only.
+        self.undo_changed_titles = ()  # Set by ``undo``: titles touched by a multi-worksheet batch undo/redo.
         self.undo_style_uids = ()  # Set by ``undo``: affected run UIDs after undoing/redoing a style batch.
         self.undo_layout_index = None
+        self.source_link_checks = {}  # Session-only last check status per linked worksheet title.
         # Recovery copies (trama_qt/recovery.py): one key for the life of this project, a sequence of generations,
         # the original the copy refers to and the state that original had when it was opened or saved.
         self.recovery_key = uuid4().hex
@@ -667,6 +714,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.info_sheets = {sheet.uid: sheet for sheet in info_sheets}
             self.path = path
             self.history.clear()
+            self.source_link_checks.clear()
             self.dirty = False
             self.source_stamp = _file_stamp(path)
             return list(loaded)
@@ -2348,6 +2396,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         after = WorksheetState.capture(dataset)
         if not self.history.record(title, label, before, after):
             return None
+        self.source_link_checks.pop(title, None)
         self.dirty = True
         self.update_linked_tables()
         return self.table_runs(title)
@@ -2403,6 +2452,7 @@ class Project(WorksheetJoinSources, SheetCommands):
 
     def _record_background(self, title, dataset, before, label="Cell background"):
         if self.history.record(title, label, before, WorksheetState.capture(dataset)):
+            self.source_link_checks.pop(title, None)
             self.dirty = True
             return True
         return False
@@ -2548,6 +2598,21 @@ class Project(WorksheetJoinSources, SheetCommands):
         affected = self.readers([title])
         if any(isinstance(run.options.get(LEGACY_GRAPH_LINK), str) for run in affected):
             affected.extend(linked_panel_readers(title, self.runs, self.tables))
+        return affected
+
+    def table_runs_many(self, titles):
+        """Deduplicated downstream runs reading any worksheet in ``titles``."""
+        titles = [title for title in dict.fromkeys(titles) if title in self.tables]
+        if not titles:
+            return []
+        affected = self.readers(titles)
+        seen = {id(run) for run in affected}
+        if any(isinstance(run.options.get(LEGACY_GRAPH_LINK), str) for run in affected):
+            for title in titles:
+                for run in linked_panel_readers(title, self.runs, self.tables):
+                    if id(run) not in seen:
+                        affected.append(run)
+                        seen.add(id(run))
         return affected
 
     @staticmethod
@@ -3009,40 +3074,114 @@ class Project(WorksheetJoinSources, SheetCommands):
         dataset = self.editable(title)
         return dataset.raw, frozenset(dataset.excluded)
 
-    def update_from_source(self, title, plan, *, choice=None, decisions=None, replace_rows=False):
-        """Apply a plan of ``analisi.source_link.plan_update``: one Undo step and one recalculation of the analyses
-        that read the worksheet. Conflicts are decided all at once (``choice``) or row by row (``decisions``, by
-        conflict identity); the engine checks them before anything changes. Raises ValueError, changing nothing,
-        when the worksheet changed after the plan or a decision is missing or foreign to the plan."""
+    def _prepare_source_update(self, title, plan, *, choice=None, decisions=None, replace_rows=False,
+                               expected_state=None):
+        """Validate and materialize all data and metadata for one linked worksheet update without mutating."""
         dataset = self.editable(title)
         if dataset.raw is not plan.raw or (plan.relink is None and dataset.source_link is not plan.link):
+            raise ValueError("The worksheet changed after the file was read. Update again.")
+        before = WorksheetState.capture(dataset)
+        if expected_state is not None and before.changed(expected_state):
             raise ValueError("The worksheet changed after the file was read. Update again.")
         arrangement = source_link.arrange(plan, choice=choice, decisions=decisions, replace_rows=replace_rows)
         length = len(dataset.raw)
         if not arrangement.changes_data(length) and not plan.new_columns:
             link = source_link.confirmed_link(plan, arrangement, _with_spans(dataset.raw))
             if source_link.same_link(link, dataset.source_link):
-                return None
-            before = WorksheetState.capture(dataset)
-            dataset.source_link = link
-            return [] if self._record_background(title, dataset, before, "Update from file") else None
+                return PreparedSourceUpdate(title, dataset, before, before, False, False)
+            candidate = copy(dataset)
+            candidate.source_link = link
+            return PreparedSourceUpdate(title, dataset, before, WorksheetState.capture(candidate), False, True)
         new_raw = source_link.build_frame(plan, arrangement)
         mapping = arrangement.mapping()
         link = source_link.confirmed_link(plan, arrangement, new_raw)
+        candidate = copy(dataset)
+        _remap_row_metadata(candidate, mapping.get)
+        if plan.options.mark_excluded:  # The exclusion mark of the file decides for the cells it sends.
+            imported = {position for position, name in enumerate(new_raw.columns) if name in plan.names}
+            taken = set(np.flatnonzero(arrangement.take >= 0).tolist())
+            candidate.excluded = ({(row, column) for row, column in candidate.excluded
+                                   if not (row in taken and column in imported)}
+                                  | source_link.file_exclusions(plan, arrangement, new_raw.columns))
+        candidate.text_styles = source_link.reindex_styles(candidate.text_styles, arrangement, length)
+        candidate.raw = new_raw
+        candidate.source_link = link
+        if plan.new_columns and candidate.column_order is not None:
+            candidate.column_order = (*candidate.column_order, *plan.new_columns)
+        if candidate.formulas:
+            candidate.frame()  # A formula that no longer evaluates rejects the whole update before commit.
+        return PreparedSourceUpdate(title, dataset, before, WorksheetState.capture(candidate), True, True)
 
-        def change(candidate):
-            _remap_row_metadata(candidate, mapping.get)
-            if plan.options.mark_excluded:  # The exclusion mark of the file decides for the cells it sends.
-                imported = {position for position, name in enumerate(new_raw.columns) if name in plan.names}
-                taken = set(np.flatnonzero(arrangement.take >= 0).tolist())
-                candidate.excluded = ({(row, column) for row, column in candidate.excluded
-                                       if not (row in taken and column in imported)}
-                                      | source_link.file_exclusions(plan, arrangement, new_raw.columns))
-            candidate.text_styles = source_link.reindex_styles(candidate.text_styles, arrangement, length)
-            candidate.raw = new_raw
-            candidate.source_link = link
+    @staticmethod
+    def _apply_worksheet_state(dataset, state):
+        dataset.raw, dataset.formulas, dataset.excluded = state.raw, state.formulas, state.excluded
+        dataset.column_order = state.column_order
+        dataset.cell_backgrounds = state.cell_backgrounds if state.cell_backgrounds is not None else {}
+        dataset.number_formats = state.number_formats if state.number_formats is not None else {}
+        dataset.row_heights = state.row_heights if state.row_heights is not None else {}
+        dataset.text_styles = state.text_styles if state.text_styles is not None else TextStyles()
+        dataset.source_link = state.source_link
+        if state.worksheet_titles is not None:
+            dataset.worksheet_titles = state.worksheet_titles
+        dataset.conditional_formats = state.conditional_formats if state.conditional_formats is not None else ()
 
-        return self.edit(title, "Update from file", change)
+    def update_from_source(self, title, plan, *, choice=None, decisions=None, replace_rows=False):
+        """Apply a plan of ``analisi.source_link.plan_update``: one Undo step and one recalculation of the analyses
+        that read the worksheet. Conflicts are decided all at once (``choice``) or row by row (``decisions``, by
+        conflict identity); the engine checks them before anything changes. Raises ValueError, changing nothing,
+        when the worksheet changed after the plan or a decision is missing or foreign to the plan."""
+        prepared = self._prepare_source_update(title, plan, choice=choice, decisions=decisions,
+                                               replace_rows=replace_rows)
+        if not prepared.changed:
+            return None
+        self._apply_worksheet_state(prepared.dataset, prepared.after)
+        self.history.record(title, "Update from file", prepared.before, prepared.after)
+        self.dirty = True
+        if prepared.data_changed:
+            self.update_linked_tables()
+            return self.table_runs(title)
+        return []
+
+    def update_from_sources(self, updates, *, label="Update linked files"):
+        """Prepare and apply several linked worksheet updates atomically in one Undo/Redo step.
+
+        All data, links, identities, exclusions and formulas are prepared and validated before any worksheet
+        is touched. Returns ``None`` when every update is idempotent on already-confirmed sources, ``[]`` when
+        only link metadata changed, or the deduplicated downstream runs to recalculate once."""
+        specs = [item if isinstance(item, SourceUpdateSpec) else SourceUpdateSpec(*item) for item in updates]
+        if not specs:
+            return None
+        seen = set()
+        for spec in specs:
+            if spec.title in seen:
+                raise ValueError("A worksheet appears more than once in the update.")
+            seen.add(spec.title)
+        prepared = [
+            self._prepare_source_update(
+                spec.title, spec.plan, choice=spec.choice, decisions=spec.decisions,
+                replace_rows=spec.replace_rows, expected_state=spec.expected_state,
+            )
+            for spec in specs
+        ]
+        active = [item for item in prepared if item.changed]
+        if not active:
+            return None
+        for item in active:
+            self._apply_worksheet_state(item.dataset, item.after)
+            self.source_link_checks.pop(item.title, None)
+        if len(active) == 1:
+            only = active[0]
+            self.history.record(only.title, label, only.before, only.after)
+        else:
+            self.history.record_batch(
+                label, [WorksheetChange(item.title, label, item.before, item.after) for item in active]
+            )
+        self.dirty = True
+        data_titles = [item.title for item in active if item.data_changed]
+        if data_titles:
+            self.update_linked_tables()
+            return self.table_runs_many(data_titles)
+        return []
 
     def unlink_source(self, title):
         """Remove the link and keep the cells and the results. One Undo step, no recalculation."""
@@ -3120,7 +3259,10 @@ class Project(WorksheetJoinSources, SheetCommands):
 
     def can_apply_history(self, change):
         if isinstance(change, WorksheetChange):
-            return not self.sheet_locked(("data", change.title))
+            return change.title in self.tables and not self.sheet_locked(("data", change.title))
+        if isinstance(change, WorksheetBatchChange):
+            return all(item.title in self.tables and not self.sheet_locked(("data", item.title))
+                       for item in change.changes)
         if isinstance(change, StyleBatchChange):
             return self.sheet_metadata.get("frozen_runs", {}).keys().isdisjoint(change.before)
         if isinstance(change, LayoutFamilyChange):
@@ -3133,11 +3275,39 @@ class Project(WorksheetJoinSources, SheetCommands):
         return isinstance(change, LayoutChange)
 
     def undo(self, *, redo=False):
+        self.undo_changed_titles = ()
         self.undo_style_uids = ()
         self.undo_layout_index = None
         change = self.history.next_change(redo=redo)
         if change is None or not self.can_apply_history(change):
             return None, None
+        if isinstance(change, WorksheetBatchChange):
+            if any(item.title not in self.tables for item in change.changes):
+                raise ValueError("The edited worksheet is no longer in this project.")
+            for item in change.changes:
+                dataset = self.tables[item.title]
+                state = item.after if redo else item.before
+                state.restore(dataset)
+                if dataset.source_link is not None and self.path is not None:
+                    dataset.source_link = dataset.source_link.with_relative(self.path.absolute().parent)
+                self.source_link_checks.pop(item.title, None)
+            self.history.position += 1 if redo else -1
+            self.dirty = True
+            self.undo_changed_titles = tuple(item.title for item in change.changes)
+            data_titles = [item.title for item in change.changes if item.before.data_changed(item.after)]
+            self.undo_changed_data = bool(data_titles)
+            self.update_linked_tables()
+            if data_titles:
+                return data_titles[0], self.table_runs_many(data_titles)
+            title_graphs = []
+            seen = set()
+            for item in change.changes:
+                if item.before.worksheet_titles.columns != item.after.worksheet_titles.columns:
+                    for run in self.worksheet_title_graphs(item.title):
+                        if id(run) not in seen:
+                            title_graphs.append(run)
+                            seen.add(id(run))
+            return change.changes[0].title, title_graphs
         if isinstance(change, LayoutChange):
             expected, target = (change.before, change.after) if redo else (change.after, change.before)
             if change.index >= len(self.layouts) or self.layouts[change.index] != expected:
@@ -3214,6 +3384,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         dataset = self.tables[change.title]
         if dataset.source_link is not None and self.path is not None:
             dataset.source_link = dataset.source_link.with_relative(self.path.absolute().parent)
+        self.source_link_checks.pop(change.title, None)
         self.dirty = True
         # False for colours and number formats: the window can refresh the open grid in place.
         self.undo_changed_data = change.before.data_changed(change.after)

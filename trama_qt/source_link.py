@@ -11,11 +11,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QFormLayout,
-                               QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+                               QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
+                               QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from analisi import source_link as engine
 from analisi.i18n import active_language
@@ -207,6 +206,86 @@ _ITALIAN = {
     "The worksheet changed after the file was read. Update again.":
         "Il foglio è cambiato dopo la lettura del file. Aggiorna di nuovo.",
     "The imported columns do not match the file.": "Le colonne importate non corrispondono al file.",
+    "File links…": "Collegamenti ai file…",
+    "File links": "Collegamenti ai file",
+    "Update linked files": "Aggiorna collegamenti ai file",
+    "Check and update linked worksheets in this project together":
+        "Verifica e aggiorna insieme i fogli collegati di questo progetto",
+    "This project has no linked worksheets.": "Questo progetto non ha fogli collegati.",
+    "All linked worksheets in this project. Each worksheet keeps its last confirmed copy so the project works "
+    "offline.":
+        "Tutti i fogli collegati del progetto. Ogni foglio conserva l'ultima copia confermata, così il progetto "
+        "funziona anche offline.",
+    "Path used": "Percorso usato",
+    "Type": "Tipo",
+    "Last check": "Ultimo controllo",
+    "Select all": "Seleziona tutti",
+    "Select none": "Deseleziona tutti",
+    "&Go to sheet": "&Vai al foglio",
+    "&Check": "&Verifica",
+    "&Update…": "&Aggiorna…",
+    "Stop check": "Interrompi verifica",
+    "Checking linked files…": "Verifica dei file collegati…",
+    "Check cancelled: nothing changed.": "Verifica annullata: nessuna modifica.",
+    "Not checked yet": "Non verificato",
+    "Not checked · found": "Non verificato · trovato",
+    "Not checked · next to project": "Non verificato · accanto al progetto",
+    "Not checked · not found": "Non verificato · non trovato",
+    "Sheet frozen": "Foglio congelato",
+    "Frozen worksheets cannot be updated until unfrozen in the navigator.":
+        "I fogli congelati non possono essere aggiornati finché non vengono scongelati dal navigatore.",
+    "{selected} of {total} worksheets selected": "{selected} di {total} fogli selezionati",
+    "Checked {total} worksheet(s): {summary}.": "Verificati {total} fogli: {summary}.",
+    "{ready} ready, {conflicts} with conflicts, {blocked} to fix or missing":
+        "{ready} pronti, {conflicts} con conflitti, {blocked} da correggere o assenti",
+    "Source": "Sorgente",
+    "Summary": "Riepilogo",
+    "Status": "Stato",
+    "&Details…": "&Dettaglio…",
+    "&Locate…": "&Individua…",
+    "&Re-read": "&Rileggi",
+    "Confirm choices": "Conferma scelte",
+    "Details · {title}": "Dettaglio · {title}",
+    "Use files found next to the project: {names}": "Usa i file trovati accanto al progetto: {names}",
+    "Tick to confirm the files found next to the project: {names}.":
+        "Spunta per confermare i file trovati accanto al progetto: {names}.",
+    "Withdrawn": "Escluso",
+    "Ready": "Pronto",
+    "Unchanged": "Invariato",
+    "Confirm relative path": "Conferma percorso",
+    "Expired": "Scaduto",
+    "Blocked": "Bloccato",
+    "Missing file": "File assente",
+    "Missing sheet: {sheet}": "Scheda assente: {sheet}",
+    "Available sheets: {sheets}": "Schede disponibili: {sheets}",
+    "File changed after preview (expired). Click Re-read.":
+        "Il file è cambiato dopo l'anteprima (scaduto). Usa Rileggi.",
+    "Worksheet changed after preview. Click Re-read.":
+        "Il foglio è cambiato dopo l'anteprima. Usa Rileggi.",
+    "The visible project changed while this preview was open. Nothing was changed.":
+        "Il progetto visibile è cambiato mentre l'anteprima era aperta. Non è stato modificato nulla.",
+    "Select at least one worksheet to update.": "Seleziona almeno un foglio da aggiornare.",
+    "{sheets} worksheet(s) selected · {added} added · {modified} modified · {removed} removed · {moved} moved · "
+    "{conflicts} conflicts ({open} to decide) · {unchanged} unchanged":
+        "{sheets} fogli selezionati · {added} aggiunte · {modified} modificate · {removed} rimosse · "
+        "{moved} spostate · {conflicts} conflitti ({open} da decidere) · {unchanged} invariate",
+    "Updated {count} linked worksheet(s): {names}.": "Aggiornati {count} fogli collegati: {names}.",
+    "Updated link metadata for {count} worksheet(s): {names}.":
+        "Aggiornati i collegamenti di {count} fogli: {names}.",
+    "Nothing to change: the selected worksheets already match their linked files.":
+        "Nessuna modifica: i fogli selezionati corrispondono già ai file collegati.",
+    "Reading linked files…": "Lettura dei file collegati…",
+    "Re-reading {name}…": "Rilettura di {name}…",
+    "A worksheet appears more than once in the update.":
+        "Un foglio compare più volte nell'aggiornamento.",
+    "The edited worksheet is no longer in this project.":
+        "Il foglio modificato non è più in questo progetto.",
+    "Relative to project ({path})": "Rispetto al progetto ({path})",
+    "Found next to the project (to confirm)": "Trovato accanto al progetto (da confermare)",
+    "Stop": "Ferma",
+    "Re-read cancelled: nothing changed.": "Rilettura annullata: nessuna modifica.",
+    "by position": "per posizione",
+    "header row {row}": "intestazione riga {row}",
 }
 _PRIORITY = {CONFLICT: 0, DELETED_CONFLICT: 0, MODIFIED: 1, ADDED: 1, LOCAL: 2}
 _STATES = {ADDED: "Added", MODIFIED: "Modified", CONFLICT: "Conflict", LOCAL: "Project edit kept",
@@ -270,11 +349,13 @@ def summary(plan, *, replace_rows=False):
 class UpdatePreviewDialog(QDialog):
     """The changes reading the file would make, the decisions they need, and Apply."""
 
-    def __init__(self, parent, project, title, plan):
+    def __init__(self, parent, project, title, plan, *, batch_mode=False, initial_decisions=None,
+                 initial_use_file=False, initial_replace=False):
         super().__init__(parent)
         self.project, self.title, self.plan = project, title, plan
+        self.batch_mode = batch_mode
         self.stale = False
-        self.setWindowTitle(t("Update from file"))
+        self.setWindowTitle(t("Details · {title}", title=title) if batch_mode else t("Update from file"))
         outer = theme.scroll_body(self)
         self.retry_sheet = None
         sheet = f" · {plan.options.sheet}" if plan.kind == WORKBOOK else ""
@@ -309,6 +390,7 @@ class UpdatePreviewDialog(QDialog):
             self.use_file = QCheckBox(t("Use this file: {path}", path=plan.path))
             self.use_file.setToolTip(t("The saved path no longer exists. This file has the same place relative to "
                                        "the project; tick to use it."))
+            self.use_file.setChecked(bool(initial_use_file))
             outer.addWidget(self.use_file)
             self.use_file.toggled.connect(self._sync)
 
@@ -336,13 +418,14 @@ class UpdatePreviewDialog(QDialog):
 
         self.conflicts = None
         if plan.conflict_items and not plan.problems:
-            self.conflicts = ConflictPanel(self, plan)
+            self.conflicts = ConflictPanel(self, plan, initial_decisions=initial_decisions)
             self.conflicts.changed.connect(self._decided)
             outer.addWidget(self.conflicts, 1)
 
         self.replace = None
         if plan.identity_problem is not None and not plan.problems:
             self.replace = QCheckBox(t("Replace all rows of the worksheet"))
+            self.replace.setChecked(bool(initial_replace))
             outer.addWidget(self.replace)
             lost = references_text(project.source_references(title, range(len(plan.raw))))
             detail = t("Every row gets a new identity: what refers to the current rows is lost.")
@@ -370,9 +453,10 @@ class UpdatePreviewDialog(QDialog):
             outer.addStretch(1)
 
         buttons = QDialogButtonBox()
-        self.apply_button = buttons.addButton(t("Apply"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.apply_button = buttons.addButton(t("Confirm choices" if batch_mode else "Apply"),
+                                              QDialogButtonBox.ButtonRole.AcceptRole)
         self.apply_button.setDefault(True)
-        buttons.addButton(t("Cancel"), QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.addButton(t("Cancel"), QDialogButtonBox.ButtonRole.RejectRole).setAutoDefault(False)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         self.layout().addWidget(buttons)
@@ -421,11 +505,20 @@ class UpdatePreviewDialog(QDialog):
         problem = self.problem()
         self.blocked.setText(f"{t('Apply is not available:')}\n{problem}" if problem else "")
         self.blocked.setVisible(bool(problem))
-        self.apply_button.setEnabled(problem is None)
+        self.apply_button.setEnabled((not self.stale) if self.batch_mode else (problem is None))
         self.summary.setText(summary(self.plan, replace_rows=self.replace_rows()))
         self.summary.setVisible(self.plan.frame is not None)  # Without a reading there is nothing to count.
 
     def accept(self):
+        if self.batch_mode:
+            if self.stale:
+                return
+            if self.plan.frame is not None and not engine.same_file(self.plan.path, self.plan.stamp, self.plan.sha256):
+                self.stale = True
+                self._sync()
+                return
+            super().accept()
+            return
         if self.problem() is not None:
             return
         if not engine.same_file(self.plan.path, self.plan.stamp, self.plan.sha256):  # Nothing is applied from a file that is no longer the one shown.
@@ -554,6 +647,151 @@ _EFFECTS = {(CONFLICT, PROJECT): "Keeps the worksheet values", (CONFLICT, FILE):
             (REMOVED_CONFLICT, FILE): "Removes the row"}
 
 
+class _VirtualCell:
+    """Lightweight cell proxy for ``ConflictTableView.item(row, column)`` compatibility."""
+
+    def __init__(self, model, row, column):
+        self._model = model
+        self.row = row
+        self.column = column
+
+    def text(self):
+        return self._model.index(self.row, self.column).data(Qt.ItemDataRole.DisplayRole) or ""
+
+
+class _VirtualHeaderCell:
+    def __init__(self, text):
+        self._text = text or ""
+
+    def text(self):
+        return self._text
+
+
+class ConflictTableModel(QAbstractTableModel):
+    """Virtual model for conflicts: formats rows lazily so tens of thousands of conflicts open immediately."""
+
+    def __init__(self, plan, items, decisions, parent=None):
+        super().__init__(parent)
+        self.plan = plan
+        self.items = items
+        self.decisions = decisions
+        self._names = [name for name in plan.names if name is not None]
+        self._others = [name for name in self._names if name != plan.key_name] or self._names
+        self._headers = [
+            t("Key") if plan.key_name is not None else t("Row"),
+            t("Conflict"),
+            t("Differences (worksheet → file)"),
+            t("Decision"),
+        ]
+        self._cache = {}
+        self._bold = None
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.items)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else 4
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            if 0 <= section < len(self._headers):
+                return self._headers[section]
+        return None
+
+    def _key_text(self, item):
+        plan = self.plan
+        if plan.key_name is None:
+            return str((item.row if item.row >= 0 else item.position) + 1)
+        frame, row = (plan.frame, item.row) if item.row >= 0 else (plan.raw, item.position)
+        return engine.values_text(frame, row, [plan.key_name])[0]
+
+    def _differences_text(self, item):
+        plan, others = self.plan, self._others
+        if item.kind == CONFLICT:
+            before = engine.values_text(plan.raw, item.position, others)
+            after = engine.values_text(plan.frame, item.row, others)
+            return " · ".join(f"{name}: {old} → {new}" for name, old, new in zip(others, before, after)
+                              if old != new) or t("same values, other exclusions")
+        if item.kind == DELETED_CONFLICT:
+            values = engine.values_text(plan.frame, item.row, others)
+            return t("deleted here · file: {values}", values=" · ".join(
+                f"{name} {value}" for name, value in zip(others, values)))
+        values = engine.values_text(plan.raw, item.position, others)
+        return t("worksheet: {values} · not in the file", values=" · ".join(
+            f"{name} {value}" for name, value in zip(others, values)))
+
+    def _row_texts(self, row):
+        cached = self._cache.get(row)
+        if cached is None:
+            item = self.items[row]
+            cached = (self._key_text(item), t(_KINDS[item.kind]), self._differences_text(item))
+            self._cache[row] = cached
+        return cached
+
+    def _decision_text(self, row):
+        item = self.items[row]
+        decided = self.decisions.get(item.identity)
+        if decided is None:
+            return t("To decide")
+        side = t("Project") if decided == PROJECT else t("File")
+        return f"{side}: {t(_EFFECTS[item.kind, decided])}"
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        row, column = index.row(), index.column()
+        if not (0 <= row < len(self.items) and 0 <= column < 4):
+            return None
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            return self._decision_text(row) if column == 3 else self._row_texts(row)[column]
+        if role == Qt.ItemDataRole.FontRole and column == 3:
+            if self.items[row].identity not in self.decisions:
+                if self._bold is None:
+                    parent = self.parent()
+                    font = parent.font() if parent is not None else theme.table_font()
+                    font.setBold(True)
+                    self._bold = font
+                return self._bold
+        return None
+
+    def notify_lines(self, lines):
+        if not self.items:
+            return
+        if len(lines) == len(self.items):
+            self.dataChanged.emit(
+                self.index(0, 3), self.index(len(self.items) - 1, 3),
+                [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.FontRole],
+            )
+            return
+        for line in lines:
+            idx = self.index(line, 3)
+            self.dataChanged.emit(
+                idx, idx, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.FontRole]
+            )
+
+
+class _ConflictTableView(QTableView):
+    """Virtual table view preserving the ``QTableWidget`` lookup helpers used by tests."""
+
+    def rowCount(self):
+        return self.model().rowCount()
+
+    def columnCount(self):
+        return self.model().columnCount()
+
+    def item(self, row, column):
+        return _VirtualCell(self.model(), row, column)
+
+    def horizontalHeaderItem(self, column):
+        return _VirtualHeaderCell(self.model().headerData(column, Qt.Orientation.Horizontal))
+
+    def setCurrentCell(self, row, column):
+        self.setCurrentIndex(self.model().index(row, column))
+
+    def scrollToItem(self, cell):
+        self.scrollTo(self.model().index(cell.row, cell.column))
+
+
 class ConflictPanel(QGroupBox):
     """Every conflict of a preview, one line each, with its key, what happened on each side and its decision.
 
@@ -563,9 +801,15 @@ class ConflictPanel(QGroupBox):
 
     changed = Signal(list)  # The identities just decided.
 
-    def __init__(self, parent, plan):
+    def __init__(self, parent, plan, *, initial_decisions=None):
         super().__init__(parent)
-        self.plan, self.items, self.decisions = plan, list(plan.conflict_items), {}
+        self.plan, self.items = plan, list(plan.conflict_items)
+        known = {item.identity for item in self.items}
+        self.decisions = {
+            identity: choice
+            for identity, choice in (initial_decisions or {}).items()
+            if identity in known and choice in (PROJECT, FILE)
+        }
         self.setTitle(t("Changed in the project and in the file ({count})", count=f"{len(self.items):,}"))
         box = QVBoxLayout(self)
         note = QLabel(t("Decide for each row, or for all at once and then change single rows. Apply waits until "
@@ -582,31 +826,26 @@ class ConflictPanel(QGroupBox):
         box.addLayout(bar)
         self.state = QLabel()
         box.addWidget(self.state)
-        self.table = QTableWidget(len(self.items), 4)
+        self._model = ConflictTableModel(plan, self.items, self.decisions, self)
+        self.table = _ConflictTableView()
+        self.table.setModel(self._model)
         self.table.setObjectName("sourceConflicts")
-        self.table.setHorizontalHeaderLabels([t("Key") if plan.key_name is not None else t("Row"), t("Conflict"),
-                                              t("Differences (worksheet → file)"), t("Decision")])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.setTabKeyNavigation(False)  # Tab leaves the list; the arrows move inside it.
+        self.table.setShowGrid(True)
+        self.table.setWordWrap(False)
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(max(22, self.table.fontMetrics().height() + 8))
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
         for column, width in enumerate((80, 300, 220)):  # The kinds of conflict read whole at 1024×768.
             self.table.setColumnWidth(column, width)
         self.table.setMinimumHeight(120)
-        self.table.itemSelectionChanged.connect(self._selection)
+        self.table.selectionModel().selectionChanged.connect(self._selection)
         box.addWidget(self.table, 1)
-        names = [name for name in plan.names if name is not None]
-        for line, item in enumerate(self.items):
-            cells = [self._key(item, names), t(_KINDS[item.kind]), self._differences(item, names), ""]
-            for column, text in enumerate(cells):
-                cell = QTableWidgetItem(text)
-                cell.setToolTip(text)
-                self.table.setItem(line, column, cell)
-            self._show(line)
         self._selection()
         self._count()
 
@@ -617,50 +856,13 @@ class ConflictPanel(QGroupBox):
         bar.addWidget(button)
         return button
 
-    def _key(self, item, names):
-        plan = self.plan
-        if plan.key_name is None:
-            return str((item.row if item.row >= 0 else item.position) + 1)
-        frame, row = (plan.frame, item.row) if item.row >= 0 else (plan.raw, item.position)
-        return engine.values_text(frame, row, [plan.key_name])[0]
-
-    def _differences(self, item, names):
-        plan = self.plan
-        others = [name for name in names if name != plan.key_name] or names
-        if item.kind == CONFLICT:
-            before = engine.values_text(plan.raw, item.position, others)
-            after = engine.values_text(plan.frame, item.row, others)
-            return " · ".join(f"{name}: {old} → {new}" for name, old, new in zip(others, before, after)
-                              if old != new) or t("same values, other exclusions")
-        if item.kind == DELETED_CONFLICT:
-            values = engine.values_text(plan.frame, item.row, others)
-            return t("deleted here · file: {values}", values=" · ".join(
-                f"{name} {value}" for name, value in zip(others, values)))
-        values = engine.values_text(plan.raw, item.position, others)
-        return t("worksheet: {values} · not in the file", values=" · ".join(
-            f"{name} {value}" for name, value in zip(others, values)))
-
-    def _show(self, line):
-        item = self.items[line]
-        decided = self.decisions.get(item.identity)
-        cell = self.table.item(line, 3)
-        if decided is None:
-            cell.setText(t("To decide"))
-        else:
-            side = t("Project") if decided == PROJECT else t("File")
-            cell.setText(f"{side}: {t(_EFFECTS[item.kind, decided])}")
-        font = cell.font()
-        font.setBold(decided is None)  # The lines still open stand out without a colour of their own.
-        cell.setFont(font)
-        cell.setToolTip(cell.text())
-
     def _count(self):
         open_ = sum(1 for item in self.items if item.identity not in self.decisions)
         self.state.setText(t("{open} of {count} still to decide", open=f"{open_:,}", count=f"{len(self.items):,}")
                            if open_ else t("All {count} decided.", count=f"{len(self.items):,}"))
         self.next_open.setEnabled(bool(open_))
 
-    def _selection(self):
+    def _selection(self, *_):
         chosen = bool(self.table.selectionModel().selectedRows())
         self.keep.setEnabled(chosen)
         self.take.setEnabled(chosen)
@@ -672,7 +874,7 @@ class ConflictPanel(QGroupBox):
         lines = list(lines)
         for line in lines:
             self.decisions[self.items[line].identity] = value
-            self._show(line)
+        self._model.notify_lines(lines)
         self._count()
         self.changed.emit([self.items[line].identity for line in lines])
 
@@ -684,15 +886,21 @@ class ConflictPanel(QGroupBox):
 
     def select_next_open(self):
         """Select the next line still to decide after the current one (wrapping), and show it."""
-        lines = [line for line, item in enumerate(self.items) if item.identity not in self.decisions]
-        if not lines:
+        total = len(self.items)
+        if not total:
             return
-        current = self.table.currentRow()
-        line = next((line for line in lines if line > current), lines[0])
+        current = self.table.currentIndex().row()
+        line = next((row for row in range(max(0, current + 1), total)
+                     if self.items[row].identity not in self.decisions), None)
+        if line is None:
+            line = next((row for row in range(0, min(total, max(0, current + 1)))
+                         if self.items[row].identity not in self.decisions), None)
+        if line is None:
+            return
         self.table.clearSelection()
         self.table.selectRow(line)
         self.table.setCurrentCell(line, 0)
-        self.table.scrollToItem(self.table.item(line, 0))
+        self.table.scrollTo(self._model.index(line, 0))
         self.table.setFocus()
 
 
@@ -997,3 +1205,16 @@ def unlink(window, title, *, confirm=True):
     window.update_title()
     window.update_actions()
     window.status(t("Unlinked from {name}: the cells and the results stay.", name=link.name))
+
+
+def __getattr__(name):
+    if name in {
+        "BatchUpdatePreviewDialog",
+        "FileLinksDialog",
+        "manage_links",
+        "preview_batch",
+        "start_batch_plan",
+    }:
+        from . import source_link_batch
+        return getattr(source_link_batch, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

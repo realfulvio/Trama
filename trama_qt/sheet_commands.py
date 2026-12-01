@@ -188,12 +188,14 @@ class SheetCommands:
         records = self.sheet_metadata.get("sheets", {})
         if (state := records.pop(f"data:{title}", None)) is not None:
             records[f"data:{name}"] = state
+        if (check := self.source_link_checks.pop(title, None)) is not None:
+            self.source_link_checks[name] = check
         self.dirty = True
         self.update_linked_tables()
         return name
 
     def _remap_worksheet_references(self, title, name):
-        from .project import LayoutChange, StyleBatchChange
+        from .project import LayoutChange, StyleBatchChange, WorksheetBatchChange
 
         def remap_layout(layout):
             panels = [(name, ref[1]) if name is not None and ref is not None and ref[0] == title else ref
@@ -215,6 +217,10 @@ class SheetCommands:
         for index, change in enumerate(self.history.changes):
             if name is not None and isinstance(change, WorksheetChange) and change.title == title:
                 self.history.changes[index] = replace(change, title=name)
+            elif name is not None and isinstance(change, WorksheetBatchChange):
+                if any(item.title == title for item in change.changes):
+                    remapped = tuple(replace(item, title=name) if item.title == title else item for item in change.changes)
+                    self.history.changes[index] = replace(change, changes=remapped)
             elif isinstance(change, StyleBatchChange):
                 for styles in (change.before, change.after):
                     for style in styles.values():
@@ -347,10 +353,15 @@ class SheetCommands:
                 if position > key:
                     self.info_sheets[uid] = replace(note, worksheet=f"layout:{position - 1}")
         if kind == "data":
+            from .project import WorksheetBatchChange
+
             stale = [run for run in self.xy_source_readers([key]) if run.title != key]
             self._remap_worksheet_references(key, None)
             del self.tables[key]
-            self._remove_history(lambda edit: isinstance(edit, WorksheetChange) and edit.title == key)
+            self.source_link_checks.pop(key, None)
+            self._remove_history(lambda edit: (isinstance(edit, WorksheetChange) and edit.title == key)
+                                 or (isinstance(edit, WorksheetBatchChange)
+                                     and any(item.title == key for item in edit.changes)))
         elif kind == "info":
             stale = self.update_info_sheets({uid: sheet for uid, sheet in self.info_sheets.items() if uid != key})
         elif kind == "layout":
@@ -404,7 +415,7 @@ class SheetCommands:
             if section and section["slot"] > slot:
                 run.options = {**run.options, PAIRWISE_SECTION: {**section, "slot": section["slot"] - 1}}
                 dataset.analyses[run.slot] = run.method, run.options
-        from .project import LayoutChange, StyleBatchChange
+        from .project import LayoutChange, StyleBatchChange, WorksheetBatchChange
 
         def shift_panels(layout):
             panels = [(ref[0], ref[1] - 1) if ref is not None and ref[0] == removed.title and ref[1] > slot else ref
@@ -417,6 +428,8 @@ class SheetCommands:
         def refers_to_deleted_sheet(edit):
             if isinstance(edit, WorksheetChange):
                 return edit.title == removed.title
+            if isinstance(edit, WorksheetBatchChange):
+                return any(item.title == removed.title for item in edit.changes)
             if isinstance(edit, StyleBatchChange):
                 return removed.uid in edit.before
             return isinstance(edit, LayoutChange) and any(

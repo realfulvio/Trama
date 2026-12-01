@@ -184,6 +184,9 @@ def main(argv=None):
         elif only == "qt-source-link":
             from .source_link_smoke import run_dedicated as source_link  # EN/IT, light/dark, 1024×768 and 1600×1000.
             status = source_link(folder)
+        elif only == "qt-source-links":
+            from .source_links_smoke import run_dedicated as source_links
+            status = source_links(folder)
         elif only == "qt-pareto-plot":
             from .pareto_plot_smoke import run
             status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")
