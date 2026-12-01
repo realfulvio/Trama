@@ -1,0 +1,1281 @@
+"case","ties","kind","term","v1","v2","v3"
+"A","breslow","coef","X",0.414481296507437,0.174489837030325,NA
+"A","breslow","coef","GruppoB",0.0137420602555943,0.345709204304695,NA
+"A","breslow","coef","GruppoC",0.0105880162931456,0.337626056660168,NA
+"A","breslow","loglik","",-165.959991456564,88,54
+"A","breslow","zph","X",0.37591063380834,1,0.539799962645589
+"A","breslow","zph","Gruppo",1.32628163616453,2,0.515230545109172
+"A","breslow","zph","GLOBAL",1.99386192693445,3,0.573681661515859
+"A","breslow","martingale","1",-0.80148527696782,NA,NA
+"A","breslow","martingale","2",0.892422053069219,NA,NA
+"A","breslow","martingale","3",0.696742972888023,NA,NA
+"A","breslow","martingale","4",-0.00512893426868533,NA,NA
+"A","breslow","martingale","5",-2.14786611417706,NA,NA
+"A","breslow","martingale","6",-0.861864912257918,NA,NA
+"A","breslow","martingale","7",-0.247940480715825,NA,NA
+"A","breslow","martingale","8",0.669712374487815,NA,NA
+"A","breslow","martingale","9",0.631948727306626,NA,NA
+"A","breslow","martingale","10",0.765017059835735,NA,NA
+"A","breslow","martingale","11",-0.0880749380624659,NA,NA
+"A","breslow","martingale","12",0.396742624425731,NA,NA
+"A","breslow","martingale","13",-0.915413881565569,NA,NA
+"A","breslow","martingale","14",0.560177848883727,NA,NA
+"A","breslow","martingale","15",0.617325982199662,NA,NA
+"A","breslow","martingale","16",-0.34314813479912,NA,NA
+"A","breslow","martingale","17",-0.786656112272313,NA,NA
+"A","breslow","martingale","18",0.518548193169962,NA,NA
+"A","breslow","martingale","19",-1.72899327949766,NA,NA
+"A","breslow","martingale","20",-0.507561269145216,NA,NA
+"A","breslow","martingale","21",-0.638641283845622,NA,NA
+"A","breslow","martingale","22",0.217661210634666,NA,NA
+"A","breslow","martingale","23",-1.16754118960409,NA,NA
+"A","breslow","martingale","24",-0.379673073524565,NA,NA
+"A","breslow","martingale","25",0.629895862983026,NA,NA
+"A","breslow","martingale","26",-0.345546566610448,NA,NA
+"A","breslow","martingale","27",0.149843320535202,NA,NA
+"A","breslow","martingale","28",0.789982998889459,NA,NA
+"A","breslow","martingale","29",0.889007395141728,NA,NA
+"A","breslow","martingale","30",-0.145675249965752,NA,NA
+"A","breslow","martingale","31",0.411004849117656,NA,NA
+"A","breslow","martingale","32",0.114351959392691,NA,NA
+"A","breslow","martingale","33",-0.416776864456632,NA,NA
+"A","breslow","martingale","34",0.676172258204686,NA,NA
+"A","breslow","martingale","35",-0.317786497666793,NA,NA
+"A","breslow","martingale","36",0.580095498213677,NA,NA
+"A","breslow","martingale","37",0.671131739049861,NA,NA
+"A","breslow","martingale","38",-0.490581143172814,NA,NA
+"A","breslow","martingale","39",0.767839537476948,NA,NA
+"A","breslow","martingale","40",0.172344199087149,NA,NA
+"A","breslow","martingale","41",0.518386537583132,NA,NA
+"A","breslow","martingale","42",-0.998920919858016,NA,NA
+"A","breslow","martingale","43",-0.586269347726289,NA,NA
+"A","breslow","martingale","44",0.894952461123404,NA,NA
+"A","breslow","martingale","45",0.755247000279718,NA,NA
+"A","breslow","martingale","46",-0.881448381137341,NA,NA
+"A","breslow","martingale","47",0.523275791988794,NA,NA
+"A","breslow","martingale","48",0.897413397876511,NA,NA
+"A","breslow","martingale","49",0.808589543376079,NA,NA
+"A","breslow","martingale","50",0.700730451068557,NA,NA
+"A","breslow","martingale","51",-0.562896614017824,NA,NA
+"A","breslow","martingale","52",0.475677456913762,NA,NA
+"A","breslow","martingale","53",-0.43669933003084,NA,NA
+"A","breslow","martingale","54",-1.14961775107065,NA,NA
+"A","breslow","martingale","55",-0.417440626464056,NA,NA
+"A","breslow","martingale","56",-0.531943895111971,NA,NA
+"A","breslow","martingale","57",0.0151842705340904,NA,NA
+"A","breslow","martingale","58",0.618298967433766,NA,NA
+"A","breslow","martingale","59",-0.269853339979273,NA,NA
+"A","breslow","martingale","60",0.634563505508094,NA,NA
+"A","breslow","martingale","61",-0.339587157256083,NA,NA
+"A","breslow","martingale","62",-0.0852527711562677,NA,NA
+"A","breslow","martingale","63",-0.361538116971198,NA,NA
+"A","breslow","martingale","64",-0.120058988852955,NA,NA
+"A","breslow","martingale","65",-0.173215616015937,NA,NA
+"A","breslow","martingale","66",0.834310353151487,NA,NA
+"A","breslow","martingale","67",0.847583454571125,NA,NA
+"A","breslow","martingale","68",-0.790364067062093,NA,NA
+"A","breslow","martingale","69",0.318541037856309,NA,NA
+"A","breslow","martingale","70",0.687111014406744,NA,NA
+"A","breslow","martingale","71",-0.719392013350848,NA,NA
+"A","breslow","martingale","72",0.623212055287122,NA,NA
+"A","breslow","martingale","73",0.199005273092524,NA,NA
+"A","breslow","martingale","74",0.698339677036076,NA,NA
+"A","breslow","martingale","75",-1.25684819293074,NA,NA
+"A","breslow","martingale","76",0.704671983911007,NA,NA
+"A","breslow","martingale","77",0.839048552621698,NA,NA
+"A","breslow","martingale","78",-0.902146924927474,NA,NA
+"A","breslow","martingale","79",-0.234674261012358,NA,NA
+"A","breslow","martingale","80",-0.504475562717804,NA,NA
+"A","breslow","martingale","81",-0.330655895865374,NA,NA
+"A","breslow","martingale","82",-0.422456474521475,NA,NA
+"A","breslow","martingale","83",0,NA,NA
+"A","breslow","martingale","84",0,NA,NA
+"A","breslow","martingale","85",0,NA,NA
+"A","breslow","martingale","86",0,NA,NA
+"A","breslow","martingale","87",0,NA,NA
+"A","breslow","martingale","88",0,NA,NA
+"A","breslow","schoenfeld","1 X",-2.60432453668189,NA,NA
+"A","breslow","schoenfeld","1 X",-0.0963245366818907,NA,NA
+"A","breslow","schoenfeld","1 X",0.109675463318109,NA,NA
+"A","breslow","schoenfeld","1 X",-0.719324536681891,NA,NA
+"A","breslow","schoenfeld","1 X",0.800675463318109,NA,NA
+"A","breslow","schoenfeld","1 X",0.376675463318109,NA,NA
+"A","breslow","schoenfeld","1 X",-0.990324536681891,NA,NA
+"A","breslow","schoenfeld","1 X",-2.52132453668189,NA,NA
+"A","breslow","schoenfeld","1 X",1.49767546331811,NA,NA
+"A","breslow","schoenfeld","1 X",0.0916754633181093,NA,NA
+"A","breslow","schoenfeld","1 X",-0.715324536681891,NA,NA
+"A","breslow","schoenfeld","1 X",1.01967546331811,NA,NA
+"A","breslow","schoenfeld","2 X",-0.987628242278743,NA,NA
+"A","breslow","schoenfeld","2 X",-0.893628242278743,NA,NA
+"A","breslow","schoenfeld","2 X",-0.339628242278743,NA,NA
+"A","breslow","schoenfeld","2 X",1.10537175772126,NA,NA
+"A","breslow","schoenfeld","2 X",-1.32962824227874,NA,NA
+"A","breslow","schoenfeld","2 X",-0.669628242278743,NA,NA
+"A","breslow","schoenfeld","2 X",0.934371757721257,NA,NA
+"A","breslow","schoenfeld","3 X",-0.336801441554825,NA,NA
+"A","breslow","schoenfeld","3 X",1.56119855844518,NA,NA
+"A","breslow","schoenfeld","3 X",0.257198558445175,NA,NA
+"A","breslow","schoenfeld","4 X",0.90019825296127,NA,NA
+"A","breslow","schoenfeld","4 X",1.05019825296127,NA,NA
+"A","breslow","schoenfeld","5 X",0.526079664138852,NA,NA
+"A","breslow","schoenfeld","5 X",0.122079664138852,NA,NA
+"A","breslow","schoenfeld","6 X",0.53525900163837,NA,NA
+"A","breslow","schoenfeld","6 X",0.67425900163837,NA,NA
+"A","breslow","schoenfeld","7 X",0.470365621522239,NA,NA
+"A","breslow","schoenfeld","7 X",0.631365621522239,NA,NA
+"A","breslow","schoenfeld","8 X",0.0989198271131659,NA,NA
+"A","breslow","schoenfeld","8 X",-0.402080172886834,NA,NA
+"A","breslow","schoenfeld","8 X",-0.252080172886834,NA,NA
+"A","breslow","schoenfeld","11 X",0.166002620814025,NA,NA
+"A","breslow","schoenfeld","1 X",-1.02181623804792,NA,NA
+"A","breslow","schoenfeld","1 X",0.418183761952076,NA,NA
+"A","breslow","schoenfeld","1 X",0.103183761952076,NA,NA
+"A","breslow","schoenfeld","1 X",-0.123816238047924,NA,NA
+"A","breslow","schoenfeld","1 X",2.05218376195208,NA,NA
+"A","breslow","schoenfeld","1 X",0.0331837619520765,NA,NA
+"A","breslow","schoenfeld","2 X",-1.73220478695,NA,NA
+"A","breslow","schoenfeld","2 X",1.33279521305,NA,NA
+"A","breslow","schoenfeld","3 X",-0.515714685408735,NA,NA
+"A","breslow","schoenfeld","3 X",0.523285314591265,NA,NA
+"A","breslow","schoenfeld","3 X",0.0512853145912646,NA,NA
+"A","breslow","schoenfeld","4 X",0.515323189523737,NA,NA
+"A","breslow","schoenfeld","4 X",0.737323189523738,NA,NA
+"A","breslow","schoenfeld","5 X",0.885048634564965,NA,NA
+"A","breslow","schoenfeld","5 X",-1.04795136543504,NA,NA
+"A","breslow","schoenfeld","9 X",-1.40301657714832,NA,NA
+"A","breslow","schoenfeld","10 X",0.793289266981738,NA,NA
+"A","breslow","schoenfeld","10 X",0.269289266981737,NA,NA
+"A","breslow","schoenfeld","13 X",-2.32223758185778,NA,NA
+"A","breslow","schoenfeld","14 X",0.381512313402721,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",0.644038413864633,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.355961586135367,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.355961586135367,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",0.644038413864633,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.355961586135367,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",0.644038413864633,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",0.644038413864633,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.355961586135367,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",0.644038413864633,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",0.644038413864633,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.355961586135367,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.355961586135367,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",-0.294262083396079,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",-0.294262083396079,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",-0.294262083396079,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",-0.294262083396079,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",0.705737916603921,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",-0.294262083396079,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",0.705737916603921,NA,NA
+"A","breslow","schoenfeld","3 GruppoB",-0.288568394287072,NA,NA
+"A","breslow","schoenfeld","3 GruppoB",0.711431605712928,NA,NA
+"A","breslow","schoenfeld","3 GruppoB",0.711431605712928,NA,NA
+"A","breslow","schoenfeld","4 GruppoB",-0.106529498128594,NA,NA
+"A","breslow","schoenfeld","4 GruppoB",-0.106529498128594,NA,NA
+"A","breslow","schoenfeld","5 GruppoB",-0.139214370822977,NA,NA
+"A","breslow","schoenfeld","5 GruppoB",-0.139214370822977,NA,NA
+"A","breslow","schoenfeld","6 GruppoB",0.808994432972461,NA,NA
+"A","breslow","schoenfeld","6 GruppoB",-0.191005567027539,NA,NA
+"A","breslow","schoenfeld","7 GruppoB",-0.0974673588442253,NA,NA
+"A","breslow","schoenfeld","7 GruppoB",-0.0974673588442253,NA,NA
+"A","breslow","schoenfeld","8 GruppoB",-0.152767465945192,NA,NA
+"A","breslow","schoenfeld","8 GruppoB",-0.152767465945192,NA,NA
+"A","breslow","schoenfeld","8 GruppoB",-0.152767465945192,NA,NA
+"A","breslow","schoenfeld","11 GruppoB",-0.286048757966296,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.383136212661457,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",0.616863787338543,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.383136212661457,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.383136212661457,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",0.616863787338543,NA,NA
+"A","breslow","schoenfeld","1 GruppoB",-0.383136212661457,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",-0.356998195564649,NA,NA
+"A","breslow","schoenfeld","2 GruppoB",-0.356998195564649,NA,NA
+"A","breslow","schoenfeld","3 GruppoB",-0.383188157417147,NA,NA
+"A","breslow","schoenfeld","3 GruppoB",0.616811842582853,NA,NA
+"A","breslow","schoenfeld","3 GruppoB",-0.383188157417147,NA,NA
+"A","breslow","schoenfeld","4 GruppoB",-0.437305497236574,NA,NA
+"A","breslow","schoenfeld","4 GruppoB",0.562694502763426,NA,NA
+"A","breslow","schoenfeld","5 GruppoB",0.630239927020104,NA,NA
+"A","breslow","schoenfeld","5 GruppoB",-0.369760072979896,NA,NA
+"A","breslow","schoenfeld","9 GruppoB",-0.386585784378642,NA,NA
+"A","breslow","schoenfeld","10 GruppoB",-0.404136008380533,NA,NA
+"A","breslow","schoenfeld","10 GruppoB",-0.404136008380533,NA,NA
+"A","breslow","schoenfeld","13 GruppoB",-0.510171338363336,NA,NA
+"A","breslow","schoenfeld","14 GruppoB",0.491401964992196,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.344279153932182,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",0.655720846067818,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",0.655720846067818,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.344279153932182,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",0.655720846067818,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.344279153932182,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.344279153932182,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",0.655720846067818,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.344279153932182,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.344279153932182,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.344279153932182,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",0.655720846067818,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",-0.298424054423045,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",-0.298424054423045,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",-0.298424054423045,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",0.701575945576955,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",-0.298424054423045,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",-0.298424054423045,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",-0.298424054423045,NA,NA
+"A","breslow","schoenfeld","3 GruppoC",-0.317029300247658,NA,NA
+"A","breslow","schoenfeld","3 GruppoC",-0.317029300247658,NA,NA
+"A","breslow","schoenfeld","3 GruppoC",-0.317029300247658,NA,NA
+"A","breslow","schoenfeld","4 GruppoC",0.577250511390263,NA,NA
+"A","breslow","schoenfeld","4 GruppoC",-0.422749488609737,NA,NA
+"A","breslow","schoenfeld","5 GruppoC",-0.442467969774152,NA,NA
+"A","breslow","schoenfeld","5 GruppoC",-0.442467969774152,NA,NA
+"A","breslow","schoenfeld","6 GruppoC",-0.54852128491364,NA,NA
+"A","breslow","schoenfeld","6 GruppoC",0.45147871508636,NA,NA
+"A","breslow","schoenfeld","7 GruppoC",-0.559576124982641,NA,NA
+"A","breslow","schoenfeld","7 GruppoC",0.440423875017359,NA,NA
+"A","breslow","schoenfeld","8 GruppoC",-0.523749211616526,NA,NA
+"A","breslow","schoenfeld","8 GruppoC",0.476250788383474,NA,NA
+"A","breslow","schoenfeld","8 GruppoC",-0.523749211616526,NA,NA
+"A","breslow","schoenfeld","11 GruppoC",0.286048757966296,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",0.729058316487544,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.270941683512456,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.270941683512456,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",0.729058316487544,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.270941683512456,NA,NA
+"A","breslow","schoenfeld","1 GruppoC",-0.270941683512456,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",-0.282234261016765,NA,NA
+"A","breslow","schoenfeld","2 GruppoC",-0.282234261016765,NA,NA
+"A","breslow","schoenfeld","3 GruppoC",-0.302939420374241,NA,NA
+"A","breslow","schoenfeld","3 GruppoC",-0.302939420374241,NA,NA
+"A","breslow","schoenfeld","3 GruppoC",0.697060579625759,NA,NA
+"A","breslow","schoenfeld","4 GruppoC",0.736076257286634,NA,NA
+"A","breslow","schoenfeld","4 GruppoC",-0.263923742713366,NA,NA
+"A","breslow","schoenfeld","5 GruppoC",-0.262246542253662,NA,NA
+"A","breslow","schoenfeld","5 GruppoC",-0.262246542253662,NA,NA
+"A","breslow","schoenfeld","9 GruppoC",0.83873024992323,NA,NA
+"A","breslow","schoenfeld","10 GruppoC",-0.12319306863083,NA,NA
+"A","breslow","schoenfeld","10 GruppoC",0.87680693136917,NA,NA
+"A","breslow","schoenfeld","13 GruppoC",0.962168083837509,NA,NA
+"A","breslow","schoenfeld","14 GruppoC",0,NA,NA
+"A","efron","coef","X",0.453412631011355,0.179835287174906,NA
+"A","efron","coef","GruppoB",0.0337464555141148,0.344941729982247,NA
+"A","efron","coef","GruppoC",0.022222370767417,0.33901471635369,NA
+"A","efron","loglik","",-161.171286373902,88,54
+"A","efron","zph","X",0.326647613870796,1,0.567639794361399
+"A","efron","zph","Gruppo",1.64475676441687,2,0.439385384403192
+"A","efron","zph","GLOBAL",2.28947963561728,3,0.514539325034853
+"A","efron","martingale","1",-0.889433623679378,NA,NA
+"A","efron","martingale","2",0.940801435385195,NA,NA
+"A","efron","martingale","3",0.817539795984624,NA,NA
+"A","efron","martingale","4",-0.0635195475376109,NA,NA
+"A","efron","martingale","5",-2.38608046220223,NA,NA
+"A","efron","martingale","6",-0.938090175798451,NA,NA
+"A","efron","martingale","7",-0.331207210309392,NA,NA
+"A","efron","martingale","8",0.799676193256658,NA,NA
+"A","efron","martingale","9",0.677663017834646,NA,NA
+"A","efron","martingale","10",0.860846157081883,NA,NA
+"A","efron","martingale","11",-0.207860134911054,NA,NA
+"A","efron","martingale","12",0.376581304592896,NA,NA
+"A","efron","martingale","13",-1.07536839289107,NA,NA
+"A","efron","martingale","14",0.725968457309312,NA,NA
+"A","efron","martingale","15",0.663627790203214,NA,NA
+"A","efron","martingale","16",-0.524683284963573,NA,NA
+"A","efron","martingale","17",-0.822070938743861,NA,NA
+"A","efron","martingale","18",0.567574995353827,NA,NA
+"A","efron","martingale","19",-1.89726622936954,NA,NA
+"A","efron","martingale","20",-0.531270757911343,NA,NA
+"A","efron","martingale","21",-0.586408851884235,NA,NA
+"A","efron","martingale","22",0.155882321277341,NA,NA
+"A","efron","martingale","23",-1.41000090644882,NA,NA
+"A","efron","martingale","24",-0.423201499387309,NA,NA
+"A","efron","martingale","25",0.771275013791267,NA,NA
+"A","efron","martingale","26",-0.292444673517438,NA,NA
+"A","efron","martingale","27",0.114493044633025,NA,NA
+"A","efron","martingale","28",0.876935909372764,NA,NA
+"A","efron","martingale","29",0.939235456129002,NA,NA
+"A","efron","martingale","30",-0.264453274057004,NA,NA
+"A","efron","martingale","31",0.619762556980954,NA,NA
+"A","efron","martingale","32",0.148659186539139,NA,NA
+"A","efron","martingale","33",-0.353000940863906,NA,NA
+"A","efron","martingale","34",0.714490054893587,NA,NA
+"A","efron","martingale","35",-0.401560807932768,NA,NA
+"A","efron","martingale","36",0.627669186223061,NA,NA
+"A","efron","martingale","37",0.799001439080076,NA,NA
+"A","efron","martingale","38",-0.565383301768418,NA,NA
+"A","efron","martingale","39",0.865219530941503,NA,NA
+"A","efron","martingale","40",0.203041139833649,NA,NA
+"A","efron","martingale","41",0.697361027479776,NA,NA
+"A","efron","martingale","42",-1.02691778513815,NA,NA
+"A","efron","martingale","43",-0.628637392963792,NA,NA
+"A","efron","martingale","44",0.93752159118898,NA,NA
+"A","efron","martingale","45",0.776480503525466,NA,NA
+"A","efron","martingale","46",-0.912483841568659,NA,NA
+"A","efron","martingale","47",0.517373830725903,NA,NA
+"A","efron","martingale","48",0.906023583551978,NA,NA
+"A","efron","martingale","49",0.878579550534538,NA,NA
+"A","efron","martingale","50",0.707088699282204,NA,NA
+"A","efron","martingale","51",-0.590126152692321,NA,NA
+"A","efron","martingale","52",0.460078333957709,NA,NA
+"A","efron","martingale","53",-0.451818903849684,NA,NA
+"A","efron","martingale","54",-1.19753916599448,NA,NA
+"A","efron","martingale","55",-0.444743290349887,NA,NA
+"A","efron","martingale","56",-0.560655063703328,NA,NA
+"A","efron","martingale","57",0.0193470596465765,NA,NA
+"A","efron","martingale","58",0.629689878076767,NA,NA
+"A","efron","martingale","59",-0.281489525844946,NA,NA
+"A","efron","martingale","60",0.622808288791491,NA,NA
+"A","efron","martingale","61",-0.354850917244648,NA,NA
+"A","efron","martingale","62",-0.0798067529500684,NA,NA
+"A","efron","martingale","63",-0.337832220120551,NA,NA
+"A","efron","martingale","64",-0.185882945912589,NA,NA
+"A","efron","martingale","65",-0.16430391687968,NA,NA
+"A","efron","martingale","66",0.898232797420352,NA,NA
+"A","efron","martingale","67",0.906122984425988,NA,NA
+"A","efron","martingale","68",-0.794838553587694,NA,NA
+"A","efron","martingale","69",0.298045531297561,NA,NA
+"A","efron","martingale","70",0.70445947279379,NA,NA
+"A","efron","martingale","71",-0.717099317790871,NA,NA
+"A","efron","martingale","72",0.745287476469019,NA,NA
+"A","efron","martingale","73",0.209352074960884,NA,NA
+"A","efron","martingale","74",0.717500869906969,NA,NA
+"A","efron","martingale","75",-1.34519140380869,NA,NA
+"A","efron","martingale","76",0.721713953764895,NA,NA
+"A","efron","martingale","77",0.901412054949445,NA,NA
+"A","efron","martingale","78",-0.935949465122694,NA,NA
+"A","efron","martingale","79",-0.241602830556259,NA,NA
+"A","efron","martingale","80",-0.552172919042368,NA,NA
+"A","efron","martingale","81",-0.31745242352773,NA,NA
+"A","efron","martingale","82",-0.435723746621422,NA,NA
+"A","efron","martingale","83",0,NA,NA
+"A","efron","martingale","84",0,NA,NA
+"A","efron","martingale","85",0,NA,NA
+"A","efron","martingale","86",0,NA,NA
+"A","efron","martingale","87",0,NA,NA
+"A","efron","martingale","88",0,NA,NA
+"A","efron","schoenfeld","1 X",-2.59844217835113,NA,NA
+"A","efron","schoenfeld","1 X",-0.0904421783511335,NA,NA
+"A","efron","schoenfeld","1 X",0.115557821648867,NA,NA
+"A","efron","schoenfeld","1 X",-0.713442178351134,NA,NA
+"A","efron","schoenfeld","1 X",0.806557821648866,NA,NA
+"A","efron","schoenfeld","1 X",0.382557821648867,NA,NA
+"A","efron","schoenfeld","1 X",-0.984442178351133,NA,NA
+"A","efron","schoenfeld","1 X",-2.51544217835113,NA,NA
+"A","efron","schoenfeld","1 X",1.50355782164887,NA,NA
+"A","efron","schoenfeld","1 X",0.0975578216488665,NA,NA
+"A","efron","schoenfeld","1 X",-0.709442178351134,NA,NA
+"A","efron","schoenfeld","1 X",1.02555782164887,NA,NA
+"A","efron","schoenfeld","2 X",-1.01041613829048,NA,NA
+"A","efron","schoenfeld","2 X",-0.916416138290475,NA,NA
+"A","efron","schoenfeld","2 X",-0.362416138290475,NA,NA
+"A","efron","schoenfeld","2 X",1.08258386170952,NA,NA
+"A","efron","schoenfeld","2 X",-1.35241613829048,NA,NA
+"A","efron","schoenfeld","2 X",-0.692416138290475,NA,NA
+"A","efron","schoenfeld","2 X",0.911583861709525,NA,NA
+"A","efron","schoenfeld","3 X",-0.307369676714455,NA,NA
+"A","efron","schoenfeld","3 X",1.59063032328555,NA,NA
+"A","efron","schoenfeld","3 X",0.286630323285545,NA,NA
+"A","efron","schoenfeld","4 X",0.931560396094611,NA,NA
+"A","efron","schoenfeld","4 X",1.08156039609461,NA,NA
+"A","efron","schoenfeld","5 X",0.529377811978185,NA,NA
+"A","efron","schoenfeld","5 X",0.125377811978185,NA,NA
+"A","efron","schoenfeld","6 X",0.565838785472251,NA,NA
+"A","efron","schoenfeld","6 X",0.704838785472251,NA,NA
+"A","efron","schoenfeld","7 X",0.508886435710407,NA,NA
+"A","efron","schoenfeld","7 X",0.669886435710407,NA,NA
+"A","efron","schoenfeld","8 X",0.0607556555915852,NA,NA
+"A","efron","schoenfeld","8 X",-0.440244344408415,NA,NA
+"A","efron","schoenfeld","8 X",-0.290244344408415,NA,NA
+"A","efron","schoenfeld","11 X",0.164593572778979,NA,NA
+"A","efron","schoenfeld","1 X",-0.997804404841297,NA,NA
+"A","efron","schoenfeld","1 X",0.442195595158703,NA,NA
+"A","efron","schoenfeld","1 X",0.127195595158703,NA,NA
+"A","efron","schoenfeld","1 X",-0.0998044048412972,NA,NA
+"A","efron","schoenfeld","1 X",2.0761955951587,NA,NA
+"A","efron","schoenfeld","1 X",0.0571955951587029,NA,NA
+"A","efron","schoenfeld","2 X",-1.74986105556913,NA,NA
+"A","efron","schoenfeld","2 X",1.31513894443087,NA,NA
+"A","efron","schoenfeld","3 X",-0.539920593955718,NA,NA
+"A","efron","schoenfeld","3 X",0.499079406044282,NA,NA
+"A","efron","schoenfeld","3 X",0.0270794060442819,NA,NA
+"A","efron","schoenfeld","4 X",0.50770380467426,NA,NA
+"A","efron","schoenfeld","4 X",0.72970380467426,NA,NA
+"A","efron","schoenfeld","5 X",0.865117263782372,NA,NA
+"A","efron","schoenfeld","5 X",-1.06788273621763,NA,NA
+"A","efron","schoenfeld","9 X",-1.43282314570145,NA,NA
+"A","efron","schoenfeld","10 X",0.797066259832226,NA,NA
+"A","efron","schoenfeld","10 X",0.273066259832226,NA,NA
+"A","efron","schoenfeld","13 X",-2.35382868395656,NA,NA
+"A","efron","schoenfeld","14 X",0.363328235460182,NA,NA
+"A","efron","schoenfeld","1 GruppoB",0.66032337730221,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.33967662269779,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.33967662269779,NA,NA
+"A","efron","schoenfeld","1 GruppoB",0.66032337730221,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.33967662269779,NA,NA
+"A","efron","schoenfeld","1 GruppoB",0.66032337730221,NA,NA
+"A","efron","schoenfeld","1 GruppoB",0.66032337730221,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.33967662269779,NA,NA
+"A","efron","schoenfeld","1 GruppoB",0.66032337730221,NA,NA
+"A","efron","schoenfeld","1 GruppoB",0.66032337730221,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.33967662269779,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.33967662269779,NA,NA
+"A","efron","schoenfeld","2 GruppoB",-0.30126023813681,NA,NA
+"A","efron","schoenfeld","2 GruppoB",-0.30126023813681,NA,NA
+"A","efron","schoenfeld","2 GruppoB",-0.30126023813681,NA,NA
+"A","efron","schoenfeld","2 GruppoB",-0.30126023813681,NA,NA
+"A","efron","schoenfeld","2 GruppoB",0.69873976186319,NA,NA
+"A","efron","schoenfeld","2 GruppoB",-0.30126023813681,NA,NA
+"A","efron","schoenfeld","2 GruppoB",0.69873976186319,NA,NA
+"A","efron","schoenfeld","3 GruppoB",-0.262376701667314,NA,NA
+"A","efron","schoenfeld","3 GruppoB",0.737623298332686,NA,NA
+"A","efron","schoenfeld","3 GruppoB",0.737623298332686,NA,NA
+"A","efron","schoenfeld","4 GruppoB",-0.112559231800104,NA,NA
+"A","efron","schoenfeld","4 GruppoB",-0.112559231800104,NA,NA
+"A","efron","schoenfeld","5 GruppoB",-0.14739075128562,NA,NA
+"A","efron","schoenfeld","5 GruppoB",-0.14739075128562,NA,NA
+"A","efron","schoenfeld","6 GruppoB",0.827037974520735,NA,NA
+"A","efron","schoenfeld","6 GruppoB",-0.172962025479265,NA,NA
+"A","efron","schoenfeld","7 GruppoB",-0.105371815038197,NA,NA
+"A","efron","schoenfeld","7 GruppoB",-0.105371815038197,NA,NA
+"A","efron","schoenfeld","8 GruppoB",-0.18479823080869,NA,NA
+"A","efron","schoenfeld","8 GruppoB",-0.18479823080869,NA,NA
+"A","efron","schoenfeld","8 GruppoB",-0.18479823080869,NA,NA
+"A","efron","schoenfeld","11 GruppoB",-0.283455505871324,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.381375248247782,NA,NA
+"A","efron","schoenfeld","1 GruppoB",0.618624751752218,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.381375248247782,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.381375248247782,NA,NA
+"A","efron","schoenfeld","1 GruppoB",0.618624751752218,NA,NA
+"A","efron","schoenfeld","1 GruppoB",-0.381375248247782,NA,NA
+"A","efron","schoenfeld","2 GruppoB",-0.369555655480491,NA,NA
+"A","efron","schoenfeld","2 GruppoB",-0.369555655480491,NA,NA
+"A","efron","schoenfeld","3 GruppoB",-0.389184308868847,NA,NA
+"A","efron","schoenfeld","3 GruppoB",0.610815691131153,NA,NA
+"A","efron","schoenfeld","3 GruppoB",-0.389184308868847,NA,NA
+"A","efron","schoenfeld","4 GruppoB",-0.442451829659126,NA,NA
+"A","efron","schoenfeld","4 GruppoB",0.557548170340874,NA,NA
+"A","efron","schoenfeld","5 GruppoB",0.631645716043728,NA,NA
+"A","efron","schoenfeld","5 GruppoB",-0.368354283956272,NA,NA
+"A","efron","schoenfeld","9 GruppoB",-0.392558169514402,NA,NA
+"A","efron","schoenfeld","10 GruppoB",-0.433608162554116,NA,NA
+"A","efron","schoenfeld","10 GruppoB",-0.433608162554116,NA,NA
+"A","efron","schoenfeld","13 GruppoB",-0.519152499917118,NA,NA
+"A","efron","schoenfeld","14 GruppoB",0.48194403866167,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.326431361188294,NA,NA
+"A","efron","schoenfeld","1 GruppoC",0.673568638811706,NA,NA
+"A","efron","schoenfeld","1 GruppoC",0.673568638811706,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.326431361188294,NA,NA
+"A","efron","schoenfeld","1 GruppoC",0.673568638811706,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.326431361188294,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.326431361188294,NA,NA
+"A","efron","schoenfeld","1 GruppoC",0.673568638811706,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.326431361188294,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.326431361188294,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.326431361188294,NA,NA
+"A","efron","schoenfeld","1 GruppoC",0.673568638811706,NA,NA
+"A","efron","schoenfeld","2 GruppoC",-0.30407334387034,NA,NA
+"A","efron","schoenfeld","2 GruppoC",-0.30407334387034,NA,NA
+"A","efron","schoenfeld","2 GruppoC",-0.30407334387034,NA,NA
+"A","efron","schoenfeld","2 GruppoC",0.69592665612966,NA,NA
+"A","efron","schoenfeld","2 GruppoC",-0.30407334387034,NA,NA
+"A","efron","schoenfeld","2 GruppoC",-0.30407334387034,NA,NA
+"A","efron","schoenfeld","2 GruppoC",-0.30407334387034,NA,NA
+"A","efron","schoenfeld","3 GruppoC",-0.336223446027961,NA,NA
+"A","efron","schoenfeld","3 GruppoC",-0.336223446027961,NA,NA
+"A","efron","schoenfeld","3 GruppoC",-0.336223446027961,NA,NA
+"A","efron","schoenfeld","4 GruppoC",0.580090606480955,NA,NA
+"A","efron","schoenfeld","4 GruppoC",-0.419909393519045,NA,NA
+"A","efron","schoenfeld","5 GruppoC",-0.461059566537918,NA,NA
+"A","efron","schoenfeld","5 GruppoC",-0.461059566537918,NA,NA
+"A","efron","schoenfeld","6 GruppoC",-0.552380692778534,NA,NA
+"A","efron","schoenfeld","6 GruppoC",0.447619307221466,NA,NA
+"A","efron","schoenfeld","7 GruppoC",-0.565142309137358,NA,NA
+"A","efron","schoenfeld","7 GruppoC",0.434857690862642,NA,NA
+"A","efron","schoenfeld","8 GruppoC",-0.573447789742415,NA,NA
+"A","efron","schoenfeld","8 GruppoC",0.426552210257585,NA,NA
+"A","efron","schoenfeld","8 GruppoC",-0.573447789742415,NA,NA
+"A","efron","schoenfeld","11 GruppoC",0.283455505871324,NA,NA
+"A","efron","schoenfeld","1 GruppoC",0.730234029657016,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.269765970342984,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.269765970342984,NA,NA
+"A","efron","schoenfeld","1 GruppoC",0.730234029657016,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.269765970342984,NA,NA
+"A","efron","schoenfeld","1 GruppoC",-0.269765970342984,NA,NA
+"A","efron","schoenfeld","2 GruppoC",-0.282607591512651,NA,NA
+"A","efron","schoenfeld","2 GruppoC",-0.282607591512651,NA,NA
+"A","efron","schoenfeld","3 GruppoC",-0.297124618084588,NA,NA
+"A","efron","schoenfeld","3 GruppoC",-0.297124618084588,NA,NA
+"A","efron","schoenfeld","3 GruppoC",0.702875381915412,NA,NA
+"A","efron","schoenfeld","4 GruppoC",0.745517316255037,NA,NA
+"A","efron","schoenfeld","4 GruppoC",-0.254482683744963,NA,NA
+"A","efron","schoenfeld","5 GruppoC",-0.265205241614009,NA,NA
+"A","efron","schoenfeld","5 GruppoC",-0.265205241614009,NA,NA
+"A","efron","schoenfeld","9 GruppoC",0.842216634331051,NA,NA
+"A","efron","schoenfeld","10 GruppoC",-0.10242604989858,NA,NA
+"A","efron","schoenfeld","10 GruppoC",0.89757395010142,NA,NA
+"A","efron","schoenfeld","13 GruppoC",0.965428042258281,NA,NA
+"A","efron","schoenfeld","14 GruppoC",0,NA,NA
+"B","breslow","coef","X",0.384647676767613,0.176238713010091,NA
+"B","breslow","coef","GruppoB",-0.0184339694273728,0.346846248520789,NA
+"B","breslow","coef","GruppoC",0.0924242771975094,0.340339943232607,NA
+"B","breslow","loglik","",-146.973421578599,82,54
+"B","breslow","zph","X",0.162008364047462,1,0.687314156047414
+"B","breslow","zph","Gruppo",1.88695144389684,2,0.389272478403925
+"B","breslow","zph","GLOBAL",2.5108091497398,3,0.473340794826568
+"B","breslow","martingale","1",-0.632343012612777,NA,NA
+"B","breslow","martingale","2",0.911835465202771,NA,NA
+"B","breslow","martingale","3",0.741535228989765,NA,NA
+"B","breslow","martingale","4",0.133385674572041,NA,NA
+"B","breslow","martingale","5",-1.88886768715567,NA,NA
+"B","breslow","martingale","6",-0.751363647065444,NA,NA
+"B","breslow","martingale","7",-0.00268271292777156,NA,NA
+"B","breslow","martingale","8",0.720221890280129,NA,NA
+"B","breslow","martingale","9",0.732584427103638,NA,NA
+"B","breslow","martingale","10",0.817952862089358,NA,NA
+"B","breslow","martingale","11",0.0879220923798328,NA,NA
+"B","breslow","martingale","12",0.504655355448021,NA,NA
+"B","breslow","martingale","13",-0.707036288476245,NA,NA
+"B","breslow","martingale","14",0.635039777437539,NA,NA
+"B","breslow","martingale","15",0.722738589107806,NA,NA
+"B","breslow","martingale","16",-0.0091675812108083,NA,NA
+"B","breslow","martingale","17",-0.706417619684823,NA,NA
+"B","breslow","martingale","18",0.656888455911448,NA,NA
+"B","breslow","martingale","19",-1.37832828783483,NA,NA
+"B","breslow","martingale","20",-0.499255558567273,NA,NA
+"B","breslow","martingale","21",-0.290754576068399,NA,NA
+"B","breslow","martingale","22",0.388875610151834,NA,NA
+"B","breslow","martingale","23",-0.904919577398663,NA,NA
+"B","breslow","martingale","24",-0.0955159914483592,NA,NA
+"B","breslow","martingale","25",0.722494845777565,NA,NA
+"B","breslow","martingale","26",-0.167591151013908,NA,NA
+"B","breslow","martingale","27",0.258113417013222,NA,NA
+"B","breslow","martingale","28",0.806706273246621,NA,NA
+"B","breslow","martingale","29",0.880158074636334,NA,NA
+"B","breslow","martingale","30",-0.076078509128811,NA,NA
+"B","breslow","martingale","31",0.496685938467048,NA,NA
+"B","breslow","martingale","32",0.121742376790595,NA,NA
+"B","breslow","martingale","33",0.187033504104861,NA,NA
+"B","breslow","martingale","34",0.691887606135238,NA,NA
+"B","breslow","martingale","35",-0.0457099675123149,NA,NA
+"B","breslow","martingale","36",0.595453750406388,NA,NA
+"B","breslow","martingale","37",0.706933449356602,NA,NA
+"B","breslow","martingale","38",-0.121007571305247,NA,NA
+"B","breslow","martingale","39",0.781142022954544,NA,NA
+"B","breslow","martingale","40",0.26394343399884,NA,NA
+"B","breslow","martingale","41",0.532120394698643,NA,NA
+"B","breslow","martingale","42",-1.5206571389637,NA,NA
+"B","breslow","martingale","43",-1.00733225945267,NA,NA
+"B","breslow","martingale","44",0.783212923910037,NA,NA
+"B","breslow","martingale","45",0.529394263580395,NA,NA
+"B","breslow","martingale","46",-1.3123922653245,NA,NA
+"B","breslow","martingale","47",-0.0240984938810207,NA,NA
+"B","breslow","martingale","48",0.732871123780838,NA,NA
+"B","breslow","martingale","49",0.662370188314791,NA,NA
+"B","breslow","martingale","50",0.115486207630245,NA,NA
+"B","breslow","martingale","51",-1.38229949505495,NA,NA
+"B","breslow","martingale","52",0.00165238826075875,NA,NA
+"B","breslow","martingale","53",-0.858779090152447,NA,NA
+"B","breslow","martingale","54",-1.73245266881436,NA,NA
+"B","breslow","martingale","55",-0.807986460682757,NA,NA
+"B","breslow","martingale","56",-0.525877553381088,NA,NA
+"B","breslow","martingale","57",0.114585940790591,NA,NA
+"B","breslow","martingale","58",0.648714271630557,NA,NA
+"B","breslow","martingale","59",-0.285312552796532,NA,NA
+"B","breslow","martingale","60",0.672699957447534,NA,NA
+"B","breslow","martingale","61",-0.252055421067462,NA,NA
+"B","breslow","martingale","62",-0.0979311532981102,NA,NA
+"B","breslow","martingale","63",-0.415296759665464,NA,NA
+"B","breslow","martingale","64",-0.149617856769786,NA,NA
+"B","breslow","martingale","65",-0.185643308506775,NA,NA
+"B","breslow","martingale","66",0.835476209758276,NA,NA
+"B","breslow","martingale","67",0.834633464764832,NA,NA
+"B","breslow","martingale","68",-0.858188278539508,NA,NA
+"B","breslow","martingale","69",0.409392138620132,NA,NA
+"B","breslow","martingale","70",0.672691066245439,NA,NA
+"B","breslow","martingale","71",-0.786433755224422,NA,NA
+"B","breslow","martingale","72",0.658174786811701,NA,NA
+"B","breslow","martingale","73",0.206126368992181,NA,NA
+"B","breslow","martingale","74",0.713979842160324,NA,NA
+"B","breslow","martingale","75",-1.27936216204639,NA,NA
+"B","breslow","martingale","76",0.655770808737613,NA,NA
+"B","breslow","martingale","77",0.83984696227,NA,NA
+"B","breslow","martingale","78",-0.940487897403248,NA,NA
+"B","breslow","martingale","79",-0.250625298420828,NA,NA
+"B","breslow","martingale","80",-0.469465663823723,NA,NA
+"B","breslow","martingale","81",-0.341170064867346,NA,NA
+"B","breslow","martingale","82",-0.424624092418492,NA,NA
+"B","breslow","schoenfeld","1 X",-2.41724234209083,NA,NA
+"B","breslow","schoenfeld","1 X",0.0907576579091682,NA,NA
+"B","breslow","schoenfeld","1 X",0.296757657909168,NA,NA
+"B","breslow","schoenfeld","1 X",-0.532242342090832,NA,NA
+"B","breslow","schoenfeld","1 X",0.987757657909168,NA,NA
+"B","breslow","schoenfeld","1 X",0.563757657909168,NA,NA
+"B","breslow","schoenfeld","2 X",-0.82834629764412,NA,NA
+"B","breslow","schoenfeld","2 X",-0.73434629764412,NA,NA
+"B","breslow","schoenfeld","2 X",-0.18034629764412,NA,NA
+"B","breslow","schoenfeld","3 X",-0.265454865840157,NA,NA
+"B","breslow","schoenfeld","3 X",1.63254513415984,NA,NA
+"B","breslow","schoenfeld","3 X",0.328545134159843,NA,NA
+"B","breslow","schoenfeld","4 X",1.05074247952304,NA,NA
+"B","breslow","schoenfeld","5 X",0.627034759299623,NA,NA
+"B","breslow","schoenfeld","5 X",0.223034759299623,NA,NA
+"B","breslow","schoenfeld","6 X",0.684681565197093,NA,NA
+"B","breslow","schoenfeld","7 X",0.554056466710749,NA,NA
+"B","breslow","schoenfeld","8 X",0.0519825930014879,NA,NA
+"B","breslow","schoenfeld","8 X",-0.449017406998512,NA,NA
+"B","breslow","schoenfeld","11 X",0.155404616186272,NA,NA
+"B","breslow","schoenfeld","1 X",-1.05787055663557,NA,NA
+"B","breslow","schoenfeld","1 X",-2.58887055663557,NA,NA
+"B","breslow","schoenfeld","1 X",1.43012944336443,NA,NA
+"B","breslow","schoenfeld","1 X",0.0241294433644295,NA,NA
+"B","breslow","schoenfeld","1 X",-0.78287055663557,NA,NA
+"B","breslow","schoenfeld","1 X",0.95212944336443,NA,NA
+"B","breslow","schoenfeld","1 X",-1.04787055663557,NA,NA
+"B","breslow","schoenfeld","1 X",0.39212944336443,NA,NA
+"B","breslow","schoenfeld","2 X",1.01043237766288,NA,NA
+"B","breslow","schoenfeld","2 X",-1.42456762233712,NA,NA
+"B","breslow","schoenfeld","2 X",-0.764567622337123,NA,NA
+"B","breslow","schoenfeld","2 X",0.839432377662877,NA,NA
+"B","breslow","schoenfeld","2 X",-1.84356762233712,NA,NA
+"B","breslow","schoenfeld","3 X",-0.642720679386873,NA,NA
+"B","breslow","schoenfeld","4 X",0.693045614927859,NA,NA
+"B","breslow","schoenfeld","4 X",0.324045614927859,NA,NA
+"B","breslow","schoenfeld","4 X",0.546045614927859,NA,NA
+"B","breslow","schoenfeld","6 X",0.270979582677522,NA,NA
+"B","breslow","schoenfeld","7 X",0.129930762119947,NA,NA
+"B","breslow","schoenfeld","8 X",-0.863268335146345,NA,NA
+"B","breslow","schoenfeld","9 X",-1.4084661685155,NA,NA
+"B","breslow","schoenfeld","1 X",0.088369188644205,NA,NA
+"B","breslow","schoenfeld","1 X",-0.138630811355795,NA,NA
+"B","breslow","schoenfeld","1 X",2.03736918864421,NA,NA
+"B","breslow","schoenfeld","1 X",0.018369188644205,NA,NA
+"B","breslow","schoenfeld","2 X",1.38147250669815,NA,NA
+"B","breslow","schoenfeld","3 X",0.641195979917499,NA,NA
+"B","breslow","schoenfeld","3 X",0.169195979917499,NA,NA
+"B","breslow","schoenfeld","5 X",0.994390513630343,NA,NA
+"B","breslow","schoenfeld","5 X",-0.938609486369657,NA,NA
+"B","breslow","schoenfeld","10 X",0.9088416632135,NA,NA
+"B","breslow","schoenfeld","10 X",0.384841663213499,NA,NA
+"B","breslow","schoenfeld","13 X",-2.08334677332336,NA,NA
+"B","breslow","schoenfeld","14 X",0.508689467542065,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",0.68333660960994,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.31666339039006,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.31666339039006,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",0.68333660960994,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.31666339039006,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",0.68333660960994,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",-0.297260873554222,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",-0.297260873554222,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",-0.297260873554222,NA,NA
+"B","breslow","schoenfeld","3 GruppoB",-0.33687853503446,NA,NA
+"B","breslow","schoenfeld","3 GruppoB",0.66312146496554,NA,NA
+"B","breslow","schoenfeld","3 GruppoB",0.66312146496554,NA,NA
+"B","breslow","schoenfeld","4 GruppoB",-0.135605380378028,NA,NA
+"B","breslow","schoenfeld","5 GruppoB",-0.168879166132648,NA,NA
+"B","breslow","schoenfeld","5 GruppoB",-0.168879166132648,NA,NA
+"B","breslow","schoenfeld","6 GruppoB",0.742282024938552,NA,NA
+"B","breslow","schoenfeld","7 GruppoB",-0.120711485380418,NA,NA
+"B","breslow","schoenfeld","8 GruppoB",-0.16768608890882,NA,NA
+"B","breslow","schoenfeld","8 GruppoB",-0.16768608890882,NA,NA
+"B","breslow","schoenfeld","11 GruppoB",-0.26649216821889,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",0.616925906209619,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.383074093790381,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",0.616925906209619,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",0.616925906209619,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.383074093790381,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.383074093790381,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.383074093790381,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",0.616925906209619,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",-0.307521215003623,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",0.692478784996377,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",-0.307521215003623,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",0.692478784996377,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",-0.307521215003623,NA,NA
+"B","breslow","schoenfeld","3 GruppoB",-0.276928950691882,NA,NA
+"B","breslow","schoenfeld","4 GruppoB",-0.292110091516098,NA,NA
+"B","breslow","schoenfeld","4 GruppoB",-0.292110091516098,NA,NA
+"B","breslow","schoenfeld","4 GruppoB",0.707889908483902,NA,NA
+"B","breslow","schoenfeld","6 GruppoB",-0.205473835961233,NA,NA
+"B","breslow","schoenfeld","7 GruppoB",-0.134539282828328,NA,NA
+"B","breslow","schoenfeld","8 GruppoB",-0.16125531907317,NA,NA
+"B","breslow","schoenfeld","9 GruppoB",-0.240805219235956,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.342574692066747,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.342574692066747,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",0.657425307933253,NA,NA
+"B","breslow","schoenfeld","1 GruppoB",-0.342574692066747,NA,NA
+"B","breslow","schoenfeld","2 GruppoB",-0.324630963038918,NA,NA
+"B","breslow","schoenfeld","3 GruppoB",0.647705305472985,NA,NA
+"B","breslow","schoenfeld","3 GruppoB",-0.352294694527015,NA,NA
+"B","breslow","schoenfeld","5 GruppoB",0.617963921515413,NA,NA
+"B","breslow","schoenfeld","5 GruppoB",-0.382036078484587,NA,NA
+"B","breslow","schoenfeld","10 GruppoB",-0.429042027360642,NA,NA
+"B","breslow","schoenfeld","10 GruppoB",-0.429042027360642,NA,NA
+"B","breslow","schoenfeld","13 GruppoB",-0.604138618319353,NA,NA
+"B","breslow","schoenfeld","14 GruppoB",0.379401745277899,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.348178457544894,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",0.651821542455106,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",0.651821542455106,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.348178457544894,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",0.651821542455106,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.348178457544894,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",-0.260682956507049,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",-0.260682956507049,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",-0.260682956507049,NA,NA
+"B","breslow","schoenfeld","3 GruppoC",-0.295425669199374,NA,NA
+"B","breslow","schoenfeld","3 GruppoC",-0.295425669199374,NA,NA
+"B","breslow","schoenfeld","3 GruppoC",-0.295425669199374,NA,NA
+"B","breslow","schoenfeld","4 GruppoC",0.582635957601971,NA,NA
+"B","breslow","schoenfeld","5 GruppoC",-0.374865830363706,NA,NA
+"B","breslow","schoenfeld","5 GruppoC",-0.374865830363706,NA,NA
+"B","breslow","schoenfeld","6 GruppoC",-0.480205793995982,NA,NA
+"B","breslow","schoenfeld","7 GruppoC",-0.568839639285888,NA,NA
+"B","breslow","schoenfeld","8 GruppoC",-0.637643507078009,NA,NA
+"B","breslow","schoenfeld","8 GruppoC",0.362356492921991,NA,NA
+"B","breslow","schoenfeld","11 GruppoC",0.26649216821889,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.334392789501527,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",0.665607210498473,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.334392789501527,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.334392789501527,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.334392789501527,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",0.665607210498473,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",0.665607210498473,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.334392789501527,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",0.668875078559677,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",-0.331124921440323,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",-0.331124921440323,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",-0.331124921440323,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",-0.331124921440323,NA,NA
+"B","breslow","schoenfeld","3 GruppoC",-0.328730712399066,NA,NA
+"B","breslow","schoenfeld","4 GruppoC",-0.346751606298771,NA,NA
+"B","breslow","schoenfeld","4 GruppoC",0.653248393701229,NA,NA
+"B","breslow","schoenfeld","4 GruppoC",-0.346751606298771,NA,NA
+"B","breslow","schoenfeld","6 GruppoC",0.61020518847385,NA,NA
+"B","breslow","schoenfeld","7 GruppoC",0.74364909998843,NA,NA
+"B","breslow","schoenfeld","8 GruppoC",-0.108681342904697,NA,NA
+"B","breslow","schoenfeld","9 GruppoC",0.837704363766453,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.311954767363719,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",0.688045232636281,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.311954767363719,NA,NA
+"B","breslow","schoenfeld","1 GruppoC",-0.311954767363719,NA,NA
+"B","breslow","schoenfeld","2 GruppoC",-0.341669075390836,NA,NA
+"B","breslow","schoenfeld","3 GruppoC",-0.370784725576876,NA,NA
+"B","breslow","schoenfeld","3 GruppoC",0.629215274423124,NA,NA
+"B","breslow","schoenfeld","5 GruppoC",-0.316407052796242,NA,NA
+"B","breslow","schoenfeld","5 GruppoC",-0.316407052796242,NA,NA
+"B","breslow","schoenfeld","10 GruppoC",-0.184809873860069,NA,NA
+"B","breslow","schoenfeld","10 GruppoC",0.815190126139931,NA,NA
+"B","breslow","schoenfeld","13 GruppoC",0.932699199230326,NA,NA
+"B","breslow","schoenfeld","14 GruppoC",0,NA,NA
+"B","efron","coef","X",0.419694243539331,0.181692135402776,NA
+"B","efron","coef","GruppoB",0.00861095806185348,0.346257009324548,NA
+"B","efron","coef","GruppoC",0.118316958357923,0.34134782336625,NA
+"B","efron","loglik","",-143.047740721162,82,54
+"B","efron","zph","X",0.137615655935635,1,0.710662973449686
+"B","efron","zph","Gruppo",2.22037906316596,2,0.329496505162482
+"B","efron","zph","GLOBAL",2.85127319647675,3,0.415128838710505
+"B","efron","martingale","1",-0.671249368946296,NA,NA
+"B","efron","martingale","2",0.948603340644034,NA,NA
+"B","efron","martingale","3",0.83567070018006,NA,NA
+"B","efron","martingale","4",0.135816259276243,NA,NA
+"B","efron","martingale","5",-2.00602725968544,NA,NA
+"B","efron","martingale","6",-0.789468982473721,NA,NA
+"B","efron","martingale","7",-0.0865806306423298,NA,NA
+"B","efron","martingale","8",0.820831025078016,NA,NA
+"B","efron","martingale","9",0.758528383086517,NA,NA
+"B","efron","martingale","10",0.886625462805926,NA,NA
+"B","efron","martingale","11",-0.0186973329116984,NA,NA
+"B","efron","martingale","12",0.531885532098043,NA,NA
+"B","efron","martingale","13",-0.797079281448834,NA,NA
+"B","efron","martingale","14",0.760551568384398,NA,NA
+"B","efron","martingale","15",0.748811614672936,NA,NA
+"B","efron","martingale","16",-0.047229608164296,NA,NA
+"B","efron","martingale","17",-0.717263938589658,NA,NA
+"B","efron","martingale","18",0.683059579681531,NA,NA
+"B","efron","martingale","19",-1.43848810494593,NA,NA
+"B","efron","martingale","20",-0.514304706695686,NA,NA
+"B","efron","martingale","21",-0.227342533282346,NA,NA
+"B","efron","martingale","22",0.394156201696479,NA,NA
+"B","efron","martingale","23",-1.02463523178484,NA,NA
+"B","efron","martingale","24",-0.137655312560787,NA,NA
+"B","efron","martingale","25",0.820409058544639,NA,NA
+"B","efron","martingale","26",-0.119521578892115,NA,NA
+"B","efron","martingale","27",0.270595144875149,NA,NA
+"B","efron","martingale","28",0.88364394629096,NA,NA
+"B","efron","martingale","29",0.931706879825649,NA,NA
+"B","efron","martingale","30",-0.101003868769184,NA,NA
+"B","efron","martingale","31",0.669418178832813,NA,NA
+"B","efron","martingale","32",0.159759101285569,NA,NA
+"B","efron","martingale","33",0.171014997078863,NA,NA
+"B","efron","martingale","34",0.729024841238322,NA,NA
+"B","efron","martingale","35",-0.168408649934157,NA,NA
+"B","efron","martingale","36",0.645604190565506,NA,NA
+"B","efron","martingale","37",0.816765987993847,NA,NA
+"B","efron","martingale","38",-0.227688908112766,NA,NA
+"B","efron","martingale","39",0.870528616813456,NA,NA
+"B","efron","martingale","40",0.299205340536072,NA,NA
+"B","efron","martingale","41",0.698145127159348,NA,NA
+"B","efron","martingale","42",-1.59425818595326,NA,NA
+"B","efron","martingale","43",-1.13439366797662,NA,NA
+"B","efron","martingale","44",0.869606361826995,NA,NA
+"B","efron","martingale","45",0.493355007142405,NA,NA
+"B","efron","martingale","46",-1.39713250764756,NA,NA
+"B","efron","martingale","47",-0.0614884848399471,NA,NA
+"B","efron","martingale","48",0.774670380554721,NA,NA
+"B","efron","martingale","49",0.786163528361791,NA,NA
+"B","efron","martingale","50",0.101789032943701,NA,NA
+"B","efron","martingale","51",-1.47938260433563,NA,NA
+"B","efron","martingale","52",-0.0440822562460315,NA,NA
+"B","efron","martingale","53",-0.942479832319981,NA,NA
+"B","efron","martingale","54",-1.83801261883217,NA,NA
+"B","efron","martingale","55",-0.912069933482713,NA,NA
+"B","efron","martingale","56",-0.560979692555581,NA,NA
+"B","efron","martingale","57",0.140746011645584,NA,NA
+"B","efron","martingale","58",0.652661490121497,NA,NA
+"B","efron","martingale","59",-0.299665862882828,NA,NA
+"B","efron","martingale","60",0.641231153857206,NA,NA
+"B","efron","martingale","61",-0.264725240277024,NA,NA
+"B","efron","martingale","62",-0.0933091399894773,NA,NA
+"B","efron","martingale","63",-0.393200445674158,NA,NA
+"B","efron","martingale","64",-0.229061889771486,NA,NA
+"B","efron","martingale","65",-0.180110830958209,NA,NA
+"B","efron","martingale","66",0.89262977746561,NA,NA
+"B","efron","martingale","67",0.890126549764212,NA,NA
+"B","efron","martingale","68",-0.86807885671617,NA,NA
+"B","efron","martingale","69",0.4135266749278,NA,NA
+"B","efron","martingale","70",0.682044907402667,NA,NA
+"B","efron","martingale","71",-0.789193837834692,NA,NA
+"B","efron","martingale","72",0.754602848468671,NA,NA
+"B","efron","martingale","73",0.223760014426559,NA,NA
+"B","efron","martingale","74",0.741667567214381,NA,NA
+"B","efron","martingale","75",-1.38116339911994,NA,NA
+"B","efron","martingale","76",0.664959645856354,NA,NA
+"B","efron","martingale","77",0.89573827868969,NA,NA
+"B","efron","martingale","78",-0.987252735508219,NA,NA
+"B","efron","martingale","79",-0.260142902094276,NA,NA
+"B","efron","martingale","80",-0.507035879339426,NA,NA
+"B","efron","martingale","81",-0.335547645231852,NA,NA
+"B","efron","martingale","82",-0.444226561886896,NA,NA
+"B","efron","schoenfeld","1 X",-2.41778095920113,NA,NA
+"B","efron","schoenfeld","1 X",0.0902190407988686,NA,NA
+"B","efron","schoenfeld","1 X",0.296219040798869,NA,NA
+"B","efron","schoenfeld","1 X",-0.532780959201131,NA,NA
+"B","efron","schoenfeld","1 X",0.987219040798869,NA,NA
+"B","efron","schoenfeld","1 X",0.563219040798869,NA,NA
+"B","efron","schoenfeld","2 X",-0.877365749991804,NA,NA
+"B","efron","schoenfeld","2 X",-0.783365749991804,NA,NA
+"B","efron","schoenfeld","2 X",-0.229365749991804,NA,NA
+"B","efron","schoenfeld","3 X",-0.221078080771308,NA,NA
+"B","efron","schoenfeld","3 X",1.67692191922869,NA,NA
+"B","efron","schoenfeld","3 X",0.372921919228692,NA,NA
+"B","efron","schoenfeld","4 X",1.0386526195296,NA,NA
+"B","efron","schoenfeld","5 X",0.644011054682462,NA,NA
+"B","efron","schoenfeld","5 X",0.240011054682462,NA,NA
+"B","efron","schoenfeld","6 X",0.677441917588262,NA,NA
+"B","efron","schoenfeld","7 X",0.550243335002442,NA,NA
+"B","efron","schoenfeld","8 X",0.0283365649333749,NA,NA
+"B","efron","schoenfeld","8 X",-0.472663435066625,NA,NA
+"B","efron","schoenfeld","11 X",0.153518632728519,NA,NA
+"B","efron","schoenfeld","1 X",-1.05689315657441,NA,NA
+"B","efron","schoenfeld","1 X",-2.58789315657441,NA,NA
+"B","efron","schoenfeld","1 X",1.43110684342559,NA,NA
+"B","efron","schoenfeld","1 X",0.0251068434255886,NA,NA
+"B","efron","schoenfeld","1 X",-0.781893156574411,NA,NA
+"B","efron","schoenfeld","1 X",0.953106843425589,NA,NA
+"B","efron","schoenfeld","1 X",-1.04689315657441,NA,NA
+"B","efron","schoenfeld","1 X",0.393106843425589,NA,NA
+"B","efron","schoenfeld","2 X",1.00515762567241,NA,NA
+"B","efron","schoenfeld","2 X",-1.42984237432759,NA,NA
+"B","efron","schoenfeld","2 X",-0.769842374327594,NA,NA
+"B","efron","schoenfeld","2 X",0.834157625672406,NA,NA
+"B","efron","schoenfeld","2 X",-1.84884237432759,NA,NA
+"B","efron","schoenfeld","3 X",-0.653165561151507,NA,NA
+"B","efron","schoenfeld","4 X",0.738550359464458,NA,NA
+"B","efron","schoenfeld","4 X",0.369550359464458,NA,NA
+"B","efron","schoenfeld","4 X",0.591550359464458,NA,NA
+"B","efron","schoenfeld","6 X",0.261924090052269,NA,NA
+"B","efron","schoenfeld","7 X",0.120182038901884,NA,NA
+"B","efron","schoenfeld","8 X",-0.874373527883662,NA,NA
+"B","efron","schoenfeld","9 X",-1.41747201430752,NA,NA
+"B","efron","schoenfeld","1 X",0.122666018135637,NA,NA
+"B","efron","schoenfeld","1 X",-0.104333981864363,NA,NA
+"B","efron","schoenfeld","1 X",2.07166601813564,NA,NA
+"B","efron","schoenfeld","1 X",0.0526660181356367,NA,NA
+"B","efron","schoenfeld","2 X",1.34784501521638,NA,NA
+"B","efron","schoenfeld","3 X",0.620609578982863,NA,NA
+"B","efron","schoenfeld","3 X",0.148609578982863,NA,NA
+"B","efron","schoenfeld","5 X",0.973884556607921,NA,NA
+"B","efron","schoenfeld","5 X",-0.959115443392079,NA,NA
+"B","efron","schoenfeld","10 X",0.92775235066604,NA,NA
+"B","efron","schoenfeld","10 X",0.40375235066604,NA,NA
+"B","efron","schoenfeld","13 X",-2.12661825412685,NA,NA
+"B","efron","schoenfeld","14 X",0.479692717498456,NA,NA
+"B","efron","schoenfeld","1 GruppoB",0.681914876771905,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.318085123228095,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.318085123228095,NA,NA
+"B","efron","schoenfeld","1 GruppoB",0.681914876771905,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.318085123228095,NA,NA
+"B","efron","schoenfeld","1 GruppoB",0.681914876771905,NA,NA
+"B","efron","schoenfeld","2 GruppoB",-0.320814933135684,NA,NA
+"B","efron","schoenfeld","2 GruppoB",-0.320814933135684,NA,NA
+"B","efron","schoenfeld","2 GruppoB",-0.320814933135684,NA,NA
+"B","efron","schoenfeld","3 GruppoB",-0.310597096541482,NA,NA
+"B","efron","schoenfeld","3 GruppoB",0.689402903458518,NA,NA
+"B","efron","schoenfeld","3 GruppoB",0.689402903458518,NA,NA
+"B","efron","schoenfeld","4 GruppoB",-0.137271098736753,NA,NA
+"B","efron","schoenfeld","5 GruppoB",-0.181382109093558,NA,NA
+"B","efron","schoenfeld","5 GruppoB",-0.181382109093558,NA,NA
+"B","efron","schoenfeld","6 GruppoB",0.738034998309672,NA,NA
+"B","efron","schoenfeld","7 GruppoB",-0.120553632841299,NA,NA
+"B","efron","schoenfeld","8 GruppoB",-0.18563211168186,NA,NA
+"B","efron","schoenfeld","8 GruppoB",-0.18563211168186,NA,NA
+"B","efron","schoenfeld","11 GruppoB",-0.263018558291033,NA,NA
+"B","efron","schoenfeld","1 GruppoB",0.63978754177936,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.36021245822064,NA,NA
+"B","efron","schoenfeld","1 GruppoB",0.63978754177936,NA,NA
+"B","efron","schoenfeld","1 GruppoB",0.63978754177936,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.36021245822064,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.36021245822064,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.36021245822064,NA,NA
+"B","efron","schoenfeld","1 GruppoB",0.63978754177936,NA,NA
+"B","efron","schoenfeld","2 GruppoB",-0.301386437041044,NA,NA
+"B","efron","schoenfeld","2 GruppoB",0.698613562958956,NA,NA
+"B","efron","schoenfeld","2 GruppoB",-0.301386437041044,NA,NA
+"B","efron","schoenfeld","2 GruppoB",0.698613562958956,NA,NA
+"B","efron","schoenfeld","2 GruppoB",-0.301386437041044,NA,NA
+"B","efron","schoenfeld","3 GruppoB",-0.281671269346704,NA,NA
+"B","efron","schoenfeld","4 GruppoB",-0.293370465596548,NA,NA
+"B","efron","schoenfeld","4 GruppoB",-0.293370465596548,NA,NA
+"B","efron","schoenfeld","4 GruppoB",0.706629534403452,NA,NA
+"B","efron","schoenfeld","6 GruppoB",-0.209013278379697,NA,NA
+"B","efron","schoenfeld","7 GruppoB",-0.136198690667946,NA,NA
+"B","efron","schoenfeld","8 GruppoB",-0.163900831756156,NA,NA
+"B","efron","schoenfeld","9 GruppoB",-0.243929224188634,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.344371375341323,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.344371375341323,NA,NA
+"B","efron","schoenfeld","1 GruppoB",0.655628624658677,NA,NA
+"B","efron","schoenfeld","1 GruppoB",-0.344371375341323,NA,NA
+"B","efron","schoenfeld","2 GruppoB",-0.329757125999126,NA,NA
+"B","efron","schoenfeld","3 GruppoB",0.646356113814821,NA,NA
+"B","efron","schoenfeld","3 GruppoB",-0.353643886185179,NA,NA
+"B","efron","schoenfeld","5 GruppoB",0.621741100684207,NA,NA
+"B","efron","schoenfeld","5 GruppoB",-0.378258899315793,NA,NA
+"B","efron","schoenfeld","10 GruppoB",-0.474613097490368,NA,NA
+"B","efron","schoenfeld","10 GruppoB",-0.474613097490368,NA,NA
+"B","efron","schoenfeld","13 GruppoB",-0.619732753357506,NA,NA
+"B","efron","schoenfeld","14 GruppoB",0.36304725031405,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.316862278989049,NA,NA
+"B","efron","schoenfeld","1 GruppoC",0.683137721010951,NA,NA
+"B","efron","schoenfeld","1 GruppoC",0.683137721010951,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.316862278989049,NA,NA
+"B","efron","schoenfeld","1 GruppoC",0.683137721010951,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.316862278989049,NA,NA
+"B","efron","schoenfeld","2 GruppoC",-0.270375139607727,NA,NA
+"B","efron","schoenfeld","2 GruppoC",-0.270375139607727,NA,NA
+"B","efron","schoenfeld","2 GruppoC",-0.270375139607727,NA,NA
+"B","efron","schoenfeld","3 GruppoC",-0.318500182163003,NA,NA
+"B","efron","schoenfeld","3 GruppoC",-0.318500182163003,NA,NA
+"B","efron","schoenfeld","3 GruppoC",-0.318500182163003,NA,NA
+"B","efron","schoenfeld","4 GruppoC",0.579996319797241,NA,NA
+"B","efron","schoenfeld","5 GruppoC",-0.393665292833656,NA,NA
+"B","efron","schoenfeld","5 GruppoC",-0.393665292833656,NA,NA
+"B","efron","schoenfeld","6 GruppoC",-0.47923198731623,NA,NA
+"B","efron","schoenfeld","7 GruppoC",-0.571055344579558,NA,NA
+"B","efron","schoenfeld","8 GruppoC",-0.660497038097821,NA,NA
+"B","efron","schoenfeld","8 GruppoC",0.339502961902179,NA,NA
+"B","efron","schoenfeld","11 GruppoC",0.263018558291033,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.335886142135173,NA,NA
+"B","efron","schoenfeld","1 GruppoC",0.664113857864827,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.335886142135173,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.335886142135173,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.335886142135173,NA,NA
+"B","efron","schoenfeld","1 GruppoC",0.664113857864827,NA,NA
+"B","efron","schoenfeld","1 GruppoC",0.664113857864827,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.335886142135173,NA,NA
+"B","efron","schoenfeld","2 GruppoC",0.666823623487601,NA,NA
+"B","efron","schoenfeld","2 GruppoC",-0.333176376512399,NA,NA
+"B","efron","schoenfeld","2 GruppoC",-0.333176376512399,NA,NA
+"B","efron","schoenfeld","2 GruppoC",-0.333176376512399,NA,NA
+"B","efron","schoenfeld","2 GruppoC",-0.333176376512399,NA,NA
+"B","efron","schoenfeld","3 GruppoC",-0.329768833695027,NA,NA
+"B","efron","schoenfeld","4 GruppoC",-0.348848731657977,NA,NA
+"B","efron","schoenfeld","4 GruppoC",0.651151268342023,NA,NA
+"B","efron","schoenfeld","4 GruppoC",-0.348848731657977,NA,NA
+"B","efron","schoenfeld","6 GruppoC",0.608998303899431,NA,NA
+"B","efron","schoenfeld","7 GruppoC",0.74342070328225,NA,NA
+"B","efron","schoenfeld","8 GruppoC",-0.105371196924555,NA,NA
+"B","efron","schoenfeld","9 GruppoC",0.843178865889623,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.317768558851082,NA,NA
+"B","efron","schoenfeld","1 GruppoC",0.682231441148918,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.317768558851082,NA,NA
+"B","efron","schoenfeld","1 GruppoC",-0.317768558851082,NA,NA
+"B","efron","schoenfeld","2 GruppoC",-0.338237058690044,NA,NA
+"B","efron","schoenfeld","3 GruppoC",-0.364554594328338,NA,NA
+"B","efron","schoenfeld","3 GruppoC",0.635445405671662,NA,NA
+"B","efron","schoenfeld","5 GruppoC",-0.328681049737718,NA,NA
+"B","efron","schoenfeld","5 GruppoC",-0.328681049737718,NA,NA
+"B","efron","schoenfeld","10 GruppoC",-0.159383241282794,NA,NA
+"B","efron","schoenfeld","10 GruppoC",0.840616758717206,NA,NA
+"B","efron","schoenfeld","13 GruppoC",0.937005191874594,NA,NA
+"B","efron","schoenfeld","14 GruppoC",0,NA,NA
+"C","breslow","coef","X",0.353083227462006,0.225503867789965,NA
+"C","breslow","coef","GruppoB",0.119193634123895,0.353407165775526,NA
+"C","breslow","loglik","",-97.5043726518375,54,36
+"C","breslow","zph","X",3.18076332666534,1,0.0745099145454174
+"C","breslow","zph","Gruppo",0.821803866015442,1,0.364653285205824
+"C","breslow","zph","GLOBAL",4.72600212222443,2,0.0941372871028672
+"C","breslow","martingale","1",-0.838463078585132,NA,NA
+"C","breslow","martingale","2",0.882500543703824,NA,NA
+"C","breslow","martingale","3",-0.156267990997871,NA,NA
+"C","breslow","martingale","4",-1.01430504383957,NA,NA
+"C","breslow","martingale","5",-0.562779343265829,NA,NA
+"C","breslow","martingale","6",0.611832457046456,NA,NA
+"C","breslow","martingale","7",0.771395007615903,NA,NA
+"C","breslow","martingale","8",0.335037381155414,NA,NA
+"C","breslow","martingale","9",-1.05624393987295,NA,NA
+"C","breslow","martingale","10",0.598733064046705,NA,NA
+"C","breslow","martingale","11",-0.464217760043049,NA,NA
+"C","breslow","martingale","12",0.512039241577725,NA,NA
+"C","breslow","martingale","13",-1.9964982786661,NA,NA
+"C","breslow","martingale","14",-0.99820534167814,NA,NA
+"C","breslow","martingale","15",0.076051902942364,NA,NA
+"C","breslow","martingale","16",-0.560090614353083,NA,NA
+"C","breslow","martingale","17",0.663373230613764,NA,NA
+"C","breslow","martingale","18",-0.00255520459559899,NA,NA
+"C","breslow","martingale","19",0.79225527643085,NA,NA
+"C","breslow","martingale","20",-0.136749655525918,NA,NA
+"C","breslow","martingale","21",0.499913489049782,NA,NA
+"C","breslow","martingale","22",-0.765293976993681,NA,NA
+"C","breslow","martingale","23",0.612437847884801,NA,NA
+"C","breslow","martingale","24",0.565707823866828,NA,NA
+"C","breslow","martingale","25",0.69559894630024,NA,NA
+"C","breslow","martingale","26",0.796795209878562,NA,NA
+"C","breslow","martingale","27",0.1379988063037,NA,NA
+"C","breslow","martingale","28",-0.703830603695125,NA,NA
+"C","breslow","martingale","29",-0.627856436720393,NA,NA
+"C","breslow","martingale","30",0.751587165414009,NA,NA
+"C","breslow","martingale","31",-0.704471911467663,NA,NA
+"C","breslow","martingale","32",0.884238633150165,NA,NA
+"C","breslow","martingale","33",0.818652136891314,NA,NA
+"C","breslow","martingale","34",-0.544663129463118,NA,NA
+"C","breslow","martingale","35",0.492423776100441,NA,NA
+"C","breslow","martingale","36",-0.793324958606113,NA,NA
+"C","breslow","martingale","37",-0.41798732930995,NA,NA
+"C","breslow","martingale","38",0.268890525358606,NA,NA
+"C","breslow","martingale","39",0.596111388754022,NA,NA
+"C","breslow","martingale","40",0.658369076924737,NA,NA
+"C","breslow","martingale","41",-0.350589376857,NA,NA
+"C","breslow","martingale","42",-0.296123806985088,NA,NA
+"C","breslow","martingale","43",0.136036462582552,NA,NA
+"C","breslow","martingale","44",0.855972791212418,NA,NA
+"C","breslow","martingale","45",-0.576540554873869,NA,NA
+"C","breslow","martingale","46",0.286287123324426,NA,NA
+"C","breslow","martingale","47",-0.532134241577603,NA,NA
+"C","breslow","martingale","48",0.677095996556332,NA,NA
+"C","breslow","martingale","49",0.679853970097312,NA,NA
+"C","breslow","martingale","50",-0.953069380382777,NA,NA
+"C","breslow","martingale","51",0.85948891173173,NA,NA
+"C","breslow","martingale","52",-0.718539817209062,NA,NA
+"C","breslow","martingale","53",-0.45999804969076,NA,NA
+"C","breslow","martingale","54",-0.285878361259542,NA,NA
+"C","breslow","schoenfeld","1 X",-2.55429860525003,NA,NA
+"C","breslow","schoenfeld","1 X",-0.669298605250031,NA,NA
+"C","breslow","schoenfeld","1 X",0.426701394749969,NA,NA
+"C","breslow","schoenfeld","1 X",-0.940298605250031,NA,NA
+"C","breslow","schoenfeld","1 X",1.54770139474997,NA,NA
+"C","breslow","schoenfeld","1 X",0.141701394749969,NA,NA
+"C","breslow","schoenfeld","1 X",-0.665298605250031,NA,NA
+"C","breslow","schoenfeld","2 X",-0.999587519212125,NA,NA
+"C","breslow","schoenfeld","2 X",-0.905587519212125,NA,NA
+"C","breslow","schoenfeld","2 X",-0.351587519212125,NA,NA
+"C","breslow","schoenfeld","2 X",-1.34158751921213,NA,NA
+"C","breslow","schoenfeld","2 X",-0.681587519212125,NA,NA
+"C","breslow","schoenfeld","2 X",0.922412480787875,NA,NA
+"C","breslow","schoenfeld","3 X",-0.479523555346947,NA,NA
+"C","breslow","schoenfeld","3 X",1.41847644465305,NA,NA
+"C","breslow","schoenfeld","3 X",0.114476444653053,NA,NA
+"C","breslow","schoenfeld","4 X",1.00169195091553,NA,NA
+"C","breslow","schoenfeld","5 X",0.449056613309758,NA,NA
+"C","breslow","schoenfeld","5 X",0.0450566133097583,NA,NA
+"C","breslow","schoenfeld","6 X",0.568859235361821,NA,NA
+"C","breslow","schoenfeld","7 X",0.517642408919165,NA,NA
+"C","breslow","schoenfeld","8 X",0.2254215524797,NA,NA
+"C","breslow","schoenfeld","8 X",-0.1255784475203,NA,NA
+"C","breslow","schoenfeld","1 X",0.241223962846901,NA,NA
+"C","breslow","schoenfeld","1 X",-0.0737760371530987,NA,NA
+"C","breslow","schoenfeld","1 X",1.8752239628469,NA,NA
+"C","breslow","schoenfeld","1 X",-0.143776037153099,NA,NA
+"C","breslow","schoenfeld","2 X",-1.8711897776109,NA,NA
+"C","breslow","schoenfeld","2 X",1.1938102223891,NA,NA
+"C","breslow","schoenfeld","3 X",-0.662962949363795,NA,NA
+"C","breslow","schoenfeld","3 X",0.376037050636205,NA,NA
+"C","breslow","schoenfeld","4 X",0.646993260523046,NA,NA
+"C","breslow","schoenfeld","5 X",0.757553578775126,NA,NA
+"C","breslow","schoenfeld","5 X",-1.17544642122487,NA,NA
+"C","breslow","schoenfeld","10 X",0.776223370883919,NA,NA
+"C","breslow","schoenfeld","14 X",0.395121904892941,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",0.441911094472947,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",0.441911094472947,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",0.441911094472947,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",0.441911094472947,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",0.441911094472947,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",0.441911094472947,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",-0.558088905527053,NA,NA
+"C","breslow","schoenfeld","2 GruppoB",-0.433502898742463,NA,NA
+"C","breslow","schoenfeld","2 GruppoB",-0.433502898742463,NA,NA
+"C","breslow","schoenfeld","2 GruppoB",-0.433502898742463,NA,NA
+"C","breslow","schoenfeld","2 GruppoB",0.566497101257537,NA,NA
+"C","breslow","schoenfeld","2 GruppoB",-0.433502898742463,NA,NA
+"C","breslow","schoenfeld","2 GruppoB",0.566497101257537,NA,NA
+"C","breslow","schoenfeld","3 GruppoB",-0.437697616843121,NA,NA
+"C","breslow","schoenfeld","3 GruppoB",0.562302383156879,NA,NA
+"C","breslow","schoenfeld","3 GruppoB",0.562302383156879,NA,NA
+"C","breslow","schoenfeld","4 GruppoB",-0.203634400373559,NA,NA
+"C","breslow","schoenfeld","5 GruppoB",-0.270051431424593,NA,NA
+"C","breslow","schoenfeld","5 GruppoB",-0.270051431424593,NA,NA
+"C","breslow","schoenfeld","6 GruppoB",0.554455825119198,NA,NA
+"C","breslow","schoenfeld","7 GruppoB",-0.244971393078617,NA,NA
+"C","breslow","schoenfeld","8 GruppoB",-0.346614429073515,NA,NA
+"C","breslow","schoenfeld","8 GruppoB",-0.346614429073515,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",0.454069355329537,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",-0.545930644670463,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",0.454069355329537,NA,NA
+"C","breslow","schoenfeld","1 GruppoB",-0.545930644670463,NA,NA
+"C","breslow","schoenfeld","2 GruppoB",-0.523002481213311,NA,NA
+"C","breslow","schoenfeld","2 GruppoB",-0.523002481213311,NA,NA
+"C","breslow","schoenfeld","3 GruppoB",-0.573323575824201,NA,NA
+"C","breslow","schoenfeld","3 GruppoB",0.426676424175799,NA,NA
+"C","breslow","schoenfeld","4 GruppoB",0.385230325660622,NA,NA
+"C","breslow","schoenfeld","5 GruppoB",0.476857418648076,NA,NA
+"C","breslow","schoenfeld","5 GruppoB",-0.523142581351924,NA,NA
+"C","breslow","schoenfeld","10 GruppoB",-0.486833360861021,NA,NA
+"C","breslow","schoenfeld","14 GruppoB",0.472477161663823,NA,NA
+"C","efron","coef","X",0.369267842431149,0.231226231003247,NA
+"C","efron","coef","GruppoB",0.141161998389654,0.351703589665083,NA
+"C","efron","loglik","",-94.5591863094849,54,36
+"C","efron","zph","X",3.28783667409655,1,0.0697949244282437
+"C","efron","zph","Gruppo",1.25051331370024,1,0.263454459797824
+"C","efron","zph","GLOBAL",5.41444613274045,2,0.0667218317934835
+"C","efron","martingale","1",-0.92290656193305,NA,NA
+"C","efron","martingale","2",0.929046191936711,NA,NA
+"C","efron","martingale","3",-0.184991910941387,NA,NA
+"C","efron","martingale","4",-1.10560950435346,NA,NA
+"C","efron","martingale","5",-0.725083063647143,NA,NA
+"C","efron","martingale","6",0.672766702043083,NA,NA
+"C","efron","martingale","7",0.857677023448172,NA,NA
+"C","efron","martingale","8",0.331263105228598,NA,NA
+"C","efron","martingale","9",-1.21784139816151,NA,NA
+"C","efron","martingale","10",0.661208612073596,NA,NA
+"C","efron","martingale","11",-0.552191472731193,NA,NA
+"C","efron","martingale","12",0.584302044590674,NA,NA
+"C","efron","martingale","13",-2.26578506025879,NA,NA
+"C","efron","martingale","14",-0.974927823552083,NA,NA
+"C","efron","martingale","15",0.0409935523096435,NA,NA
+"C","efron","martingale","16",-0.656465786505461,NA,NA
+"C","efron","martingale","17",0.786675066446015,NA,NA
+"C","efron","martingale","18",-0.0207643812380509,NA,NA
+"C","efron","martingale","19",0.871230063733966,NA,NA
+"C","efron","martingale","20",-0.26881272062739,NA,NA
+"C","efron","martingale","21",0.677286231629421,NA,NA
+"C","efron","martingale","22",-0.734846331880605,NA,NA
+"C","efron","martingale","23",0.667863588613039,NA,NA
+"C","efron","martingale","24",0.631993522536928,NA,NA
+"C","efron","martingale","25",0.80798467667034,NA,NA
+"C","efron","martingale","26",0.876231358236069,NA,NA
+"C","efron","martingale","27",0.233704276333874,NA,NA
+"C","efron","martingale","28",-0.715433317971503,NA,NA
+"C","efron","martingale","29",-0.662960037614563,NA,NA
+"C","efron","martingale","30",0.764283777111545,NA,NA
+"C","efron","martingale","31",-0.728032484977266,NA,NA
+"C","efron","martingale","32",0.893605810270394,NA,NA
+"C","efron","martingale","33",0.878696880833997,NA,NA
+"C","efron","martingale","34",-0.56202723250281,NA,NA
+"C","efron","martingale","35",0.461397606133651,NA,NA
+"C","efron","martingale","36",-0.810839553616097,NA,NA
+"C","efron","martingale","37",-0.439606633222763,NA,NA
+"C","efron","martingale","38",0.245757965643478,NA,NA
+"C","efron","martingale","39",0.601598646598888,NA,NA
+"C","efron","martingale","40",0.670044794392535,NA,NA
+"C","efron","martingale","41",-0.365762759853305,NA,NA
+"C","efron","martingale","42",-0.28929405107654,NA,NA
+"C","efron","martingale","43",0.0987501858839572,NA,NA
+"C","efron","martingale","44",0.906233170693713,NA,NA
+"C","efron","martingale","45",-0.580710333587957,NA,NA
+"C","efron","martingale","46",0.295265719225266,NA,NA
+"C","efron","martingale","47",-0.534017316876445,NA,NA
+"C","efron","martingale","48",0.778222154559313,NA,NA
+"C","efron","martingale","49",0.700275389744214,NA,NA
+"C","efron","martingale","50",-0.998684529552379,NA,NA
+"C","efron","martingale","51",0.908625868579179,NA,NA
+"C","efron","martingale","52",-0.743244207667657,NA,NA
+"C","efron","martingale","53",-0.484945294481167,NA,NA
+"C","efron","martingale","54",-0.287200216669678,NA,NA
+"C","efron","schoenfeld","1 X",-2.55730535595508,NA,NA
+"C","efron","schoenfeld","1 X",-0.672305355955076,NA,NA
+"C","efron","schoenfeld","1 X",0.423694644044924,NA,NA
+"C","efron","schoenfeld","1 X",-0.943305355955076,NA,NA
+"C","efron","schoenfeld","1 X",1.54469464404492,NA,NA
+"C","efron","schoenfeld","1 X",0.138694644044923,NA,NA
+"C","efron","schoenfeld","1 X",-0.668305355955076,NA,NA
+"C","efron","schoenfeld","2 X",-1.05614443519985,NA,NA
+"C","efron","schoenfeld","2 X",-0.962144435199852,NA,NA
+"C","efron","schoenfeld","2 X",-0.408144435199852,NA,NA
+"C","efron","schoenfeld","2 X",-1.39814443519985,NA,NA
+"C","efron","schoenfeld","2 X",-0.738144435199852,NA,NA
+"C","efron","schoenfeld","2 X",0.865855564800148,NA,NA
+"C","efron","schoenfeld","3 X",-0.424919493652271,NA,NA
+"C","efron","schoenfeld","3 X",1.47308050634773,NA,NA
+"C","efron","schoenfeld","3 X",0.169080506347729,NA,NA
+"C","efron","schoenfeld","4 X",0.997734729060239,NA,NA
+"C","efron","schoenfeld","5 X",0.466385692817684,NA,NA
+"C","efron","schoenfeld","5 X",0.0623856928176839,NA,NA
+"C","efron","schoenfeld","6 X",0.564194884750086,NA,NA
+"C","efron","schoenfeld","7 X",0.517315305045119,NA,NA
+"C","efron","schoenfeld","8 X",0.240686886650206,NA,NA
+"C","efron","schoenfeld","8 X",-0.110313113349794,NA,NA
+"C","efron","schoenfeld","1 X",0.292318310263016,NA,NA
+"C","efron","schoenfeld","1 X",-0.0226816897369836,NA,NA
+"C","efron","schoenfeld","1 X",1.92631831026302,NA,NA
+"C","efron","schoenfeld","1 X",-0.0926816897369836,NA,NA
+"C","efron","schoenfeld","2 X",-1.87252708318644,NA,NA
+"C","efron","schoenfeld","2 X",1.19247291681356,NA,NA
+"C","efron","schoenfeld","3 X",-0.673314461459268,NA,NA
+"C","efron","schoenfeld","3 X",0.365685538540732,NA,NA
+"C","efron","schoenfeld","4 X",0.636759949697358,NA,NA
+"C","efron","schoenfeld","5 X",0.752593530713621,NA,NA
+"C","efron","schoenfeld","5 X",-1.18040646928638,NA,NA
+"C","efron","schoenfeld","10 X",0.765416184108444,NA,NA
+"C","efron","schoenfeld","14 X",0.385419159056548,NA,NA
+"C","efron","schoenfeld","1 GruppoB",0.480537196278927,NA,NA
+"C","efron","schoenfeld","1 GruppoB",0.480537196278927,NA,NA
+"C","efron","schoenfeld","1 GruppoB",0.480537196278927,NA,NA
+"C","efron","schoenfeld","1 GruppoB",0.480537196278927,NA,NA
+"C","efron","schoenfeld","1 GruppoB",0.480537196278927,NA,NA
+"C","efron","schoenfeld","1 GruppoB",0.480537196278927,NA,NA
+"C","efron","schoenfeld","1 GruppoB",-0.519462803721073,NA,NA
+"C","efron","schoenfeld","2 GruppoB",-0.443414955187413,NA,NA
+"C","efron","schoenfeld","2 GruppoB",-0.443414955187413,NA,NA
+"C","efron","schoenfeld","2 GruppoB",-0.443414955187413,NA,NA
+"C","efron","schoenfeld","2 GruppoB",0.556585044812587,NA,NA
+"C","efron","schoenfeld","2 GruppoB",-0.443414955187413,NA,NA
+"C","efron","schoenfeld","2 GruppoB",0.556585044812587,NA,NA
+"C","efron","schoenfeld","3 GruppoB",-0.407990203562093,NA,NA
+"C","efron","schoenfeld","3 GruppoB",0.592009796437907,NA,NA
+"C","efron","schoenfeld","3 GruppoB",0.592009796437907,NA,NA
+"C","efron","schoenfeld","4 GruppoB",-0.206499730751802,NA,NA
+"C","efron","schoenfeld","5 GruppoB",-0.295551672745251,NA,NA
+"C","efron","schoenfeld","5 GruppoB",-0.295551672745251,NA,NA
+"C","efron","schoenfeld","6 GruppoB",0.548127307760847,NA,NA
+"C","efron","schoenfeld","7 GruppoB",-0.247736243301103,NA,NA
+"C","efron","schoenfeld","8 GruppoB",-0.435264172018317,NA,NA
+"C","efron","schoenfeld","8 GruppoB",-0.435264172018317,NA,NA
+"C","efron","schoenfeld","1 GruppoB",0.45532711424575,NA,NA
+"C","efron","schoenfeld","1 GruppoB",-0.54467288575425,NA,NA
+"C","efron","schoenfeld","1 GruppoB",0.45532711424575,NA,NA
+"C","efron","schoenfeld","1 GruppoB",-0.54467288575425,NA,NA
+"C","efron","schoenfeld","2 GruppoB",-0.540798793141363,NA,NA
+"C","efron","schoenfeld","2 GruppoB",-0.540798793141363,NA,NA
+"C","efron","schoenfeld","3 GruppoB",-0.57809401301038,NA,NA
+"C","efron","schoenfeld","3 GruppoB",0.42190598698962,NA,NA
+"C","efron","schoenfeld","4 GruppoB",0.378842526607031,NA,NA
+"C","efron","schoenfeld","5 GruppoB",0.476742492105947,NA,NA
+"C","efron","schoenfeld","5 GruppoB",-0.523257507894053,NA,NA
+"C","efron","schoenfeld","10 GruppoB",-0.492425022641255,NA,NA
+"C","efron","schoenfeld","14 GruppoB",0.465014990820277,NA,NA
