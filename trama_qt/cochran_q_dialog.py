@@ -5,12 +5,30 @@ order of the conditions in every table and in the graph; Up and Down (or Alt+Up 
 With exactly two ticked conditions an information banner points to Paired proportions (McNemar).
 """
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
                                QVBoxLayout, QWidget)
 
 from analisi import cochran_q as engine
 from analisi.i18n import tr, translate_message, ui
+
+
+class _OrderList(QListWidget):
+    """Alt+Up and Alt+Down move the current row; Return and Enter are left to the dialog's default button."""
+
+    def __init__(self, owner):
+        super().__init__()
+        self.owner = owner
+
+    def keyPressEvent(self, event):
+        alt = event.modifiers() & Qt.KeyboardModifier.AltModifier
+        if alt and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self.owner.move(-1 if event.key() == Qt.Key.Key_Up else 1)
+            event.accept()
+            return
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            event.ignore()
+            return
+        super().keyPressEvent(event)
 
 
 class ConditionOrder(QWidget):
@@ -21,7 +39,7 @@ class ConditionOrder(QWidget):
     def __init__(self, columns, saved):
         super().__init__()
         chosen = [str(name) for name in (saved or ()) if str(name) in columns]
-        self.list = QListWidget()
+        self.list = _OrderList(self)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.setMaximumHeight(max(90, min(190, 24 * len(columns) + 8)))
         self.setFocusProxy(self.list)
@@ -40,13 +58,9 @@ class ConditionOrder(QWidget):
             button.clicked.connect(lambda _=False, step=step: self.move(step))
             buttons.addWidget(button)
         buttons.addStretch()
-        for key, step in (("Alt+Up", -1), ("Alt+Down", 1)):
-            shortcut = QShortcut(QKeySequence(key), self.list)
-            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
-            shortcut.activated.connect(lambda step=step: self.move(step))
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.list, 1)
+        layout.addWidget(self.list, 1, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(buttons)
         self.list.currentRowChanged.connect(self._sync_buttons)
         self.list.itemChanged.connect(lambda *_: self.changed.emit())
