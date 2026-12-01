@@ -86,6 +86,28 @@ class GroupedBarSpacingDialogTests(unittest.TestCase):
                 self.assertEqual(QDialog.result(dialog), QDialog.DialogCode.Accepted)
                 self.assertEqual(dialog.grouped_update[SERIES_PLACEMENT], {"B": NEW_BLOCK})
 
+    def test_format_preview_paints_the_first_series_in_front_on_either_axis(self):
+        frame = pd.DataFrame({"A": [8.], "B": [70.]})
+        options = {"Variables": ["A", "B"], "Graph style": BARS, "Grouped series order": ["B", "A"],
+                   "Series side": {"B": "Right"}, "Right minimum": 0., "Right maximum": 100.,
+                   SERIES_PLACEMENT: {"A": OVERLAY_SHORTER}}
+        figure = category_graph(frame, options, grouped=True).figure
+        dialog = GraphFormatDialog(None, figure.axes[0], {}, grouped={"frame": frame, "options": options})
+        self.addCleanup(dialog.deleteLater)
+        self.addCleanup(dialog.close)
+        self.assertTrue(dialog.preview())
+        canvas = dialog.preview_canvas
+        axes, right = canvas.figure.axes
+        axes.set_ylim(0., 10.)
+        handles = axes._tramastat_grouped["handles"]
+        handles["A"].patches[0].set_facecolor("red")
+        handles["B"].patches[0].set_facecolor("blue")
+        canvas.draw()
+        x, y = axes.transAxes.transform((.53, .4))
+        image = canvas.buffer_rgba()
+        self.assertEqual(list(image[image.shape[0] - 1 - int(y), int(x), k] for k in range(3)), [0, 0, 255])
+        self.assertIs(handles["B"].patches[0].axes, right)
+
     def test_change_drawing_confirms_removing_bar_only_placements(self):
         frame = pd.DataFrame({"A": [1., 2.], "B": [2., 3.], "C": [3., 4.], "D": [4., 5.]})
         placement = {"B": OVERLAY_SHORTER, "C": NEW_BLOCK, "D": GAP_BEFORE}
