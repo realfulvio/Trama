@@ -55,7 +55,58 @@ def _with_plus(record):
     return _emf(pack("<III4s", 70, 16 + len(record), 4 + len(record), b"EMF+") + record)
 
 
+def _note(uid, text, *, color=3, flags=0, size_delta=0, xy=(180, 110)):
+    settings = bytearray(153)
+    pack_into("<8i", settings, 12, *xy, 540, 300, 1030, 725, color, flags)
+    emphasis = pack("<H", 2) + pack("<HIHI", 1, 0, 2, 1) + pack("<HIHI", 1, 4, 2, 0)
+    body = _record(0x8098, pack("<4H", 0xFFFF, 2, 1, len(text) + size_delta) + bytes(10))
+    body += _record(0x2C, text) + _record(0x2D, emphasis) + pack("<H", 0x4098)
+    screen = _record(0xE9, pack("<4I", 2, 1600, 900, 96))
+    return (_record(0x8096, pack("<H", uid)) + _record(0x97, settings) + body + screen + pack("<H", 0x4096))
+
+
+def write_notes_project(path):
+    preview = BytesIO()
+    figure = Figure(figsize=(4, 3))
+    axes = figure.add_subplot()
+    axes.plot([0, 1, 2, 3], [3, 5, 6, 9], marker="o")
+    axes.set(xlabel="Time", ylabel="Response")
+    with PdfPages(preview) as pages:
+        pages.savefig(figure)
+    picture = _graph(7, b"Response over time", pdfs=(preview.getvalue(),))
+    notes = (_note(0, b"Read caf\xe9\rLimits", flags=1)
+             + _note(1, b"Another note.", color=6, xy=(640, 340))
+             + _note(2, b"Automatic status.", color=7, flags=0x5A)
+             + _note(3, b"Malformed note.", size_delta=2))
+    path.write_bytes(_project([7], picture[:-2] + notes + picture[-2:]))
+
+
 class BinaryGraphTests(unittest.TestCase):
+    def test_graph_notes_are_bound_by_id_and_check_the_record_length(self):
+        first = _graph(4, b"same", _emf())
+        second = _graph(8, b"same", _emf())
+        first_notes = (_note(0, b"Read caf\xe9\rLimits", flags=1)
+                       + _note(1, b"Bad size list.", size_delta=1)
+                       + _note(2, b"Automatic status.", flags=0x5A))
+        second_notes = (_note(0, b"Another note.", color=6, flags=0x40)
+                        + _note(1, b"Note with unknown flags.", flags=0x20))
+        graphs, skipped = read_binary_graphs(_project(
+            [8, 4], first[:-2] + first_notes + first[-2:], second[:-2] + second_notes + second[-2:]))
+        self.assertEqual(skipped, [])
+        self.assertEqual([graph["id"] for graph in graphs], [8, 4])
+        (text, styles, state), = graphs[1]["notes"]
+        self.assertEqual((text, styles), ("Read café\nLimits", ((0, 4, 1),)))
+        self.assertEqual(state.color, "blue")
+        self.assertEqual(state.size, (540, 300))
+        self.assertEqual(state.collapsed_position, (1030 / 1600, 725 / 900))
+        self.assertTrue(state.collapsed)
+        archived, unknown = graphs[0]["notes"]
+        self.assertEqual(archived[0], "Another note.")
+        self.assertEqual(archived[2].color, "orange")
+        self.assertFalse(archived[2].collapsed)
+        self.assertEqual(unknown[0], "Note with unknown flags.")
+        self.assertIsNone(unknown[2])
+
     def test_index_controls_order_and_preview_is_bound_to_own_graph(self):
         first, second = _emf(), _emf(pack("<II4i", 43, 24, 5, 6, 14, 22))
         graph_data = _project([27, 4, 8], _graph(4, b"same", first), _graph(8, b"missing"),

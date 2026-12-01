@@ -277,6 +277,38 @@ class NavigatorSheetActions(unittest.TestCase):
             self.assertEqual(note.worksheet, w.project.sheet_key(ref))
             self.assertEqual(note.notes, "Verify residuals after editing the table.")
 
+    def test_pzf_notes_open_on_their_graph_and_survive_a_round_trip(self):
+        from test_legacy_binary_graphs import write_notes_project
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "notes.pzf"
+            write_notes_project(path)
+            w = self.window
+            w.project.load(path)
+            w.project.load(path)
+            ref = ("graph", 0)
+            w.show_sheet(*ref)
+            notes = w.worksheet_notes
+            self.assertIsNotNone(notes)
+            self.assertEqual(notes.select.count(), 2)
+            self.assertTrue(notes.details.isHidden())
+            notes.collapse.click()
+            self.assertEqual(notes.editor.notes.toPlainText(), "Read café\nLimits")
+            notes.editor.notes.setPlainText("Confirm the plotted endpoints.")
+            w.show_sheet("graph", 1)
+            self.assertIsNot(w.worksheet_notes, notes)
+            self.assertEqual(w.worksheet_notes.editor.notes.toPlainText(), "Read café\nLimits")
+            w.close_worksheet_notes()
+            native = Path(scratch) / "notes.alab"
+            w.project.save(native)
+            reopened = Project()
+            reopened.load(native)
+            first, alternative = [n for n in reopened.info_sheets.values()
+                                  if n.floats_on(reopened.sheet_key(ref))]
+            self.assertEqual(first.notes, "Confirm the plotted endpoints.")
+            self.assertEqual(alternative.notes, "Another note.")
+            self.assertFalse(first.note_appearance.collapsed)
+
     def test_graph_note_restores_its_color_window_and_collapsed_state(self):
         from test_legacy_zip_sparse_xy import _write
         from trama_qt import theme

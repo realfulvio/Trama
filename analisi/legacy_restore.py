@@ -1736,6 +1736,7 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title):
     except ValueError as error:
         records, unavailable = [], [str(error)]
     graphs = [graph for graph in records if "preview" in graph]
+    annotated_graphs = {graph["id"] for graph in records if graph.get("notes")}
     without_preview = {graph["id"]: graph["title"] for graph in records if "preview" not in graph}
     import_id = uuid4().hex
     graph_links = {graph["id"]: f'{import_id}:{graph["id"]}' for graph in records}
@@ -1772,7 +1773,10 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title):
             if uid not in indexed or len(recipes) >= 256:
                 continue
             frame.attrs.setdefault("legacy_graph_styles", {})[len(recipes)] = style
-            recipes.append((GROUPED_GRAPH, {**options, LEGACY_TITLE: indexed[uid][:160]}))
+            options = {**options, LEGACY_TITLE: indexed[uid][:160]}
+            if uid in annotated_graphs:
+                options[LEGACY_GRAPH_LINK] = graph_links[uid]
+            recipes.append((GROUPED_GRAPH, options))
             restored_graphs.add(uid)
             without_preview.pop(uid, None)
         result_frames = {frame.attrs["legacy_binary_result"]["sheet_id"]: frame for frame in tables.values()
@@ -1907,6 +1911,27 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title):
     if graphs and dose_curves:
         restore_dose_graphs(data, [graph for graph in graphs if graph["id"] not in restored_graphs],
                             graph_links, dose_curves, result_frames)
+    _bind_binary_graph_notes(tables, graph_links, records)
+
+
+def _bind_binary_graph_notes(tables, graph_links, records):
+    """Keep one note owner for an indexed graph, preferring its unique editable recipe."""
+    imported = {graph_links[graph["id"]]: graph["notes"] for graph in records if graph.get("notes")}
+    if not imported:
+        return
+    owners = {link: [] for link in imported}
+    for frame in tables.values():
+        for slot, (method, options) in enumerate(frame.attrs.get("legacy_recipes", ())):
+            link = options.get(LEGACY_GRAPH_LINK)
+            if isinstance(link, str) and link in owners:
+                owners[link].append((method, frame, slot))
+    for link, choices in owners.items():
+        editable = [(frame, slot) for method, frame, slot in choices if method != SAVED_BINARY_GRAPH]
+        archived = [(frame, slot) for method, frame, slot in choices if method == SAVED_BINARY_GRAPH]
+        target = editable if len(editable) == 1 else archived
+        if len(target) == 1:
+            frame, slot = target[0]
+            frame.attrs.setdefault(VIEW_NOTES, {})["graph", slot] = imported[link]
 
 
 def _store_collection(tables, title, label, table_format, views):
