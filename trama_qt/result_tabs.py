@@ -12,6 +12,7 @@ from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regre
 from analisi import ols_compare
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
+from analisi.xy_series import SHEET as XY_VALUES, SOURCE_ROW, X_DISTANCE, XY_METHOD, Y_COLUMN
 
 from .strings import qt
 
@@ -53,6 +54,8 @@ _DISTRIBUTION_HEADERS = {
 
 def result_labels(method, title, frame=None):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
+    if method == XY_METHOD and title == XY_VALUES:
+        return qt("qt.xy_series_values"), {name: ui(name) for name in (SOURCE_ROW, Y_COLUMN, X_DISTANCE)}
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.labels(title, frame)
     if method == meta_regression.METHOD:

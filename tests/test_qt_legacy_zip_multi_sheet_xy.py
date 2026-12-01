@@ -4,10 +4,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QLabel
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from analisi.i18n import active_language, set_language
 from analisi.presentation import graph_series
 from analisi.xy_series import XY_METHOD
 from trama_qt.graph_format import GraphFormatDialog
@@ -53,6 +55,25 @@ class QtLegacyZipMultiSheetXYTests(unittest.TestCase):
         self._wait()
 
         run = next(r for r in self.window.project.runs if r.method == XY_METHOD)
+        self.window.open_sheet(("result", self.window.project.runs.index(run)))
+        self._wait()
+        self.addCleanup(set_language, active_language())
+        for lang, caption, heading, series_heading, note in (
+            ("it", "Valori delle serie", "Riga di origine", "Colonna Y", "se modifichi i dati di origine"),
+            ("en", "Series values", "Source row", "Y column", "Edits to the linked source sheets"),
+        ):
+            set_language(lang)
+            self.window.show_sheet("result", self.window.project.runs.index(run))
+            tabs = self.window.result_tabs
+            self.assertEqual(tabs.tabText(0), caption)
+            self.assertIn(note, self.window.page.findChild(QLabel, "pageSubtitle").text())
+            model = tabs.widget(0).model()
+            self.assertEqual(model.headerData(1, Qt.Orientation.Horizontal), heading)
+            self.assertEqual(model.headerData(3, Qt.Orientation.Horizontal), series_heading)
+            self.assertEqual(model.plain_header(1), "Source row")
+            self.assertEqual(model.plain_header(3), "Y column")
+            self.assertIn("Series values", run.result.tables)
+
         self.window.open_sheet(("graph", self.window.project.runs.index(run)))
         self._wait()
         self.assertIsNotNone(run.result)

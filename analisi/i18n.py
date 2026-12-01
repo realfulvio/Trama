@@ -244,6 +244,8 @@ _EN = {
     "status.welcome": "Open a project, import data, or start with the example.",
     "status.opened": "Opened {name}.", "status.saved": "Saved {name}.",
     "import.skipped_info_note": "notes in “{name}”",
+    "nav.imported_xy_linked": "Linked XY graph with saved axis limits and series formatting. "
+                              "Edits to the linked source sheets update this graph.",
     "nav.imported_hierarchy_link": "Recalculates the plot from the linked native hierarchy.",
     "nav.imported_hierarchy_gap": "Saved Gap values and error bars from the original reference samples.",
     "nav.imported_hierarchy_analysis": "Recalculates the saved clustering directions, scales, cuts and supported reports "
@@ -686,6 +688,8 @@ _IT = {
     "status.welcome": "Apri un progetto, importa dati o parti dall'esempio.",
     "status.opened": "Aperto {name}.", "status.saved": "Salvato {name}.",
     "import.skipped_info_note": "note in «{name}»",
+    "nav.imported_xy_linked": "Il grafico XY conserva i limiti degli assi e lo stile delle serie. "
+                              "Si aggiorna se modifichi i dati di origine nei fogli collegati.",
     "nav.imported_hierarchy_link": "Il grafico si aggiorna con il raggruppamento gerarchico collegato.",
     "nav.imported_hierarchy_gap": "Valori Gap e barre d’errore salvati dai campioni di riferimento originali.",
     "nav.imported_hierarchy_analysis": "Ricalcola direzioni, scale, tagli e risultati supportati, "
