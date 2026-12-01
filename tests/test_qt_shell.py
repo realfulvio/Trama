@@ -5738,6 +5738,36 @@ class QtShellTests(unittest.TestCase):
         window.undo(redo=True)
         self.assertEqual(dataset.frame()["Output"].tolist(), [5., 11.])
 
+    def test_formula_help_keeps_all_wrapped_lines_after_validation_and_resize(self):
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLabel
+        from analisi.data import Dataset
+        from analisi.i18n import active_language, set_language
+        from trama_qt.formula import FormulaEditor
+
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        dataset = Dataset(pd.DataFrame({"Dose": [2., 4.], "Signal": [8., 20.], "Ratio": [None, None]}),
+                          table_format="multivariable")
+        panel = FormulaEditor(dataset, column=2)
+        self.addCleanup(panel.deleteLater)
+        panel.resize(320, 390)
+        panel.show()
+        QTest.qWait(20)
+        for width in (320, 450, 300):
+            panel.resize(width, 510)
+            panel.expression.setPlainText("=1 +")
+            self.assertIsNone(panel.validated_formula())
+            self.app.processEvents()
+            panel.expression.setPlainText("=B/A")
+            QTest.qWait(20)
+            labels = [label for label in panel.scroll.widget().findChildren(QLabel)
+                      if label.wordWrap() and label.isVisible() and label.text()]
+            self.assertGreaterEqual(len(labels), 3)
+            for label in labels:
+                with self.subTest(width=width, label=label.text()[:35]):
+                    self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+
     def test_formula_reference_inserts_a_search_result_without_closing_the_editor(self):
         from PySide6.QtTest import QTest
         from analisi.data import Dataset
