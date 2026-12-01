@@ -217,7 +217,7 @@ def parse_filter_number(text: str) -> int | float:
     flt = float(normalized)
     if not math.isfinite(flt) or (flt == 0.0 and dec != 0):
         raise ValueError(filter_text("err.number"))
-    if dec == dec.to_integral_value() and abs(dec) <= _EXACT_INT_BOUND and "." not in normalized:
+    if dec == dec.to_integral_value() and dec.copy_abs() <= 10**308:
         return int(dec)
     return 0.0 if flt == 0.0 else flt
 
@@ -438,18 +438,10 @@ def _numeric_mask(series: pd.Series, op: str, values: tuple) -> np.ndarray:
     if pd.api.types.is_bool_dtype(dtype):
         return np.zeros(n, dtype=bool)
     if pd.api.types.is_integer_dtype(dtype) or pd.api.types.is_float_dtype(dtype):
-        needs_exact = False
-        if pd.api.types.is_integer_dtype(dtype):
-            for bound in values:
-                if isinstance(bound, int) and abs(bound) > _EXACT_INT_BOUND:
-                    needs_exact = True
-                    break
-            if not needs_exact and n > 0:
-                min_v, max_v = series.min(skipna=True), series.max(skipna=True)
-                if (min_v is not pd.NA and not pd.isna(min_v) and abs(int(min_v)) > _EXACT_INT_BOUND) or (
-                    max_v is not pd.NA and not pd.isna(max_v) and abs(int(max_v)) > _EXACT_INT_BOUND
-                ):
-                    needs_exact = True
+        needs_exact = any(isinstance(bound, int) and float(bound) != bound for bound in values)
+        if not needs_exact and pd.api.types.is_integer_dtype(dtype) and n:
+            extrema = (series.min(skipna=True), series.max(skipna=True))
+            needs_exact = any(pd.notna(v) and abs(int(v)) > _EXACT_INT_BOUND for v in extrema)
         if not needs_exact:
             arr = series.to_numpy(dtype=np.float64, na_value=np.nan)
             valid = np.isfinite(arr)
@@ -460,7 +452,8 @@ def _numeric_mask(series: pd.Series, op: str, values: tuple) -> np.ndarray:
             if op == NUM_LE:
                 return valid & (arr <= float(values[0]))
             return valid & (arr >= float(values[0])) & (arr <= float(values[1]))
-    arr_obj = series.to_numpy(copy=False)
+    # Nullable integer arrays with missing cells otherwise convert to float64.
+    arr_obj = series.to_numpy(dtype=object, copy=False)
     out = np.zeros(n, dtype=bool)
     a = values[0]
     b = values[1] if op == NUM_BETWEEN else None

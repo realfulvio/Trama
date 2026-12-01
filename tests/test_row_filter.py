@@ -111,6 +111,30 @@ class RowFilterCoreTests(unittest.TestCase):
         ))
         self.assertEqual(len(self._rows_for(spec_non_empty)), 8)
 
+    def test_integer_threshold_keeps_adjacent_large_values_distinct(self):
+        middle = 2**53 + 1
+        for spelling in (str(middle), f"{middle},0", f"{middle}.0", f"{middle}e0"):
+            with self.subTest(spelling=spelling):
+                self.assertEqual(parse_filter_number(spelling), middle)
+        for dtype in ("float64", "Float64", "Int64", "UInt64", "object"):
+            for sign in ((1,) if dtype == "UInt64" else (1, -1)):
+                bound = sign * middle
+                stored = [bound - 1, bound, bound + 1]
+                if dtype in ("float64", "Float64"):
+                    stored = [float(value) for value in stored]
+                dataset = Dataset(pd.DataFrame({"Reading": pd.Series([*stored, None], dtype=dtype)}))
+                frame, tokens, errors = filter_source_frame(dataset)
+                for op, values, expected in (
+                    (NUM_EQ, (bound,), [value == bound for value in stored]),
+                    (NUM_GE, (bound,), [value >= bound for value in stored]),
+                    (NUM_LE, (bound,), [value <= bound for value in stored]),
+                    (NUM_BETWEEN, (bound, bound), [value == bound for value in stored]),
+                ):
+                    with self.subTest(dtype=dtype, bound=bound, op=op):
+                        spec = RowFilter(MODE_ALL, (FilterCondition(tokens[0], "Reading", op, values),))
+                        actual = evaluate_row_filter(spec, frame, tokens, formula_errors=errors)
+                        self.assertEqual(actual.tolist(), [*expected, False])
+
     def test_excluded_cells_still_participate_unmasked(self):
         self.ds.excluded.add((0, 2))  # Exclude V01's Valore = 7.5
         ids = self._ids()
