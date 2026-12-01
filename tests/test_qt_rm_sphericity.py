@@ -302,6 +302,24 @@ class SphericityWindowTests(unittest.TestCase):
         self.assertIn(tr("rm.result.df_unavailable"), result_caption(explicit, {"Model": frame}))
         self.assertIsNone(result_caption({}, {"ANOVA": pd.DataFrame()}))
 
+    def test_boundary_and_missingness_hints_are_independent(self):
+        from trama_qt.rm_sphericity_dialog import result_hint
+        model = pd.DataFrame([{"Subject cells missing": 0, "Observations used": 51}])
+        variances = pd.DataFrame({"Variance": [0.0, 1.0]}, index=["Subject random intercept", "Residual"])
+        for lang, missing, zero in [("en", "Missing: 1.", "subject intercept is zero"),
+                                    ("it", "Misure mancanti: 1.", "intercetta dei soggetti è zero")]:
+            set_language(lang)
+            for count, variance in ((1, 0), (1, .2), (0, 0), (0, .2)):
+                with self.subTest(lang=lang, missing=count, variance=variance):
+                    model.loc[0, "Subject cells missing"] = count
+                    variances.iloc[0, 0] = variance
+                    hint = result_hint({"Model": model, "Variance components": variances})
+                    self.assertEqual(missing in hint, count == 1)
+                    self.assertEqual("51" in hint, count == 1)
+                    self.assertEqual(zero in hint, variance == 0)
+                    self.assertEqual(bool(hint), bool(count or variance == 0))
+        self.assertEqual(result_hint({"ANOVA": pd.DataFrame()}), "")
+
     def test_result_caption_follows_the_fit_on_edit_and_undo(self):
         from PySide6.QtWidgets import QLabel
         from analisi.i18n import tr
@@ -321,10 +339,15 @@ class SphericityWindowTests(unittest.TestCase):
         self.wait()
         set_language("it")
         self.assertIn(tr("rm.result.incomplete"), caption())
+        hint = self.window.page.findChild(QLabel, "contextHint")
+        self.assertIn("Misure mancanti: 1.", hint.text())
+        tabs = self.window.result_tabs
+        self.assertIn("Effetti fissi", [tabs.tabText(i) for i in range(tabs.count())])
         self.assertEqual(self.window.project.sheet_title(("result", index)), f'{tr("rm.title.mixed")} · {title}')
         self.window.undo()
         self.wait()
         self.assertEqual(caption(), tr("rm.result.complete"))
+        self.assertIsNone(self.window.page.findChild(QLabel, "contextHint"))
         self.assertEqual(self.window.project.sheet_title(("result", index)), f'{tr("rm.title.anova")} · {title}')
         self.window.project.rename_sheet(("result", index), "Rapporto visite")
         self.assertEqual(self.window.project.sheet_title(("result", index)), "Rapporto visite")

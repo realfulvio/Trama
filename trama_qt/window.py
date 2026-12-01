@@ -3020,6 +3020,10 @@ class MainWindow(QMainWindow):
         for notice in result.notices:
             page.notice(ui(notice))
         if kind == "result":
+            if run.method == "Repeated measures ANOVA":
+                hint = rm_sphericity_dialog.result_hint(result.tables)
+                if hint:
+                    page.notice(hint).setObjectName("contextHint")
             results = ResultTabs()
             self.result_tabs = results.tabs
             for title, frame in result.tables.items():

@@ -38,6 +38,23 @@ def result_caption(options, tables):
     return None
 
 
+def result_hint(tables):
+    """Explain missing measurements and a boundary estimate using the displayed fit."""
+    model = tables.get("Model")
+    if model is None or model.empty:
+        return ""
+    row = model.iloc[0]
+    parts = []
+    if row.get("Subject cells missing", 0) > 0:
+        parts.append(tr("rm.result.missing_hint", missing=int(row["Subject cells missing"]),
+                        used=int(row["Observations used"])))
+    variances = tables.get("Variance components")
+    if (variances is not None and "Variance" in variances and "Subject random intercept" in variances.index
+            and variances.at["Subject random intercept", "Variance"] == 0):
+        parts.append(tr("rm.result.zero_intercept_hint"))
+    return " ".join(parts)
+
+
 class SphericityBinding:
     def __init__(self, dialog):
         self.dialog = dialog

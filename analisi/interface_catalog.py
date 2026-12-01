@@ -676,6 +676,13 @@ Confidence interval|Intervallo di confidenza
 Comparison family|Famiglia di confronti
 Report effectiveness of matching|Mostra l’efficacia dell’appaiamento
 Effectiveness of matching|Efficacia dell’appaiamento
+Fixed effects|Effetti fissi
+Variance components|Componenti di varianza
+Fixed estimates|Stime degli effetti fissi
+Subjects|Soggetti
+Sphericity|Sfericità
+F df1|Gdl F al numeratore
+F df2|Gdl F al denominatore
 Subject R²|R² dei soggetti
 Repeated measures method|Metodo per misure ripetute
 Choose from completeness of repeated measurements|Automatico in base alla completezza delle misure

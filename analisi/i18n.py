@@ -5108,6 +5108,10 @@ _RM_SPHERICITY_EN = {
     "rm.title.mixed": "Mixed-effects model (REML)",
     "rm.title.anova": "Repeated measures ANOVA",
     "rm.title.pending": "Repeated measures",
+    "rm.result.missing_hint": "Measurements used: {used}. Missing: {missing}. If missingness depends on the "
+                              "unobserved response even after accounting for the observed data, estimates may be biased.",
+    "rm.result.zero_intercept_hint": "The estimated variance of the subject intercept is zero. "
+                                     "See Fixed effects for the test of differences between conditions.",
     "rm.result.complete": "All repeated measurements are present. Geisser–Greenhouse ANOVA was used.",
     "rm.result.incomplete": "Some repeated measurements are missing. A mixed-effects model was fitted by REML to the available observations.",
     "rm.result.mixed": "A mixed-effects model was fitted by REML.",
@@ -5183,6 +5187,11 @@ _RM_SPHERICITY_IT = {
     "rm.title.mixed": "Modello a effetti misti (REML)",
     "rm.title.anova": "ANOVA a misure ripetute",
     "rm.title.pending": "Misure ripetute",
+    "rm.result.missing_hint": "Misure utilizzate: {used}. Misure mancanti: {missing}. Se la probabilità che una "
+                              "misura manchi dipende dal suo valore anche tenendo conto dei dati osservati, "
+                              "le stime possono essere distorte.",
+    "rm.result.zero_intercept_hint": "La varianza stimata dell’intercetta dei soggetti è zero. "
+                                     "Il test delle differenze fra condizioni si trova nella tabella degli effetti fissi.",
     "rm.result.complete": "Tutte le misure sono presenti. È stata usata l’ANOVA con correzione Geisser–Greenhouse.",
     "rm.result.incomplete": "Mancano alcune misure. Il modello a effetti misti è stato stimato con REML sulle osservazioni disponibili.",
     "rm.result.mixed": "Il modello a effetti misti è stato stimato con REML.",
