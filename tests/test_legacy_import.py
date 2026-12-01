@@ -155,6 +155,22 @@ class LegacyImportTests(unittest.TestCase):
         self.assertEqual(reopened.frame()["Squared dose"].tolist(), [100, 49])
         self.assertEqual(list(reopened.frame()), list(frame))
 
+    def test_mixed_case_references_in_an_unnamed_variable_remain_live(self):
+        source = self.path / "measures.pzt"
+        sets = {f"x{i}": {"title": f"Measure {i}"} for i in range(1, 28)}
+        sets["total"] = {"valuesStorageData": {"@class": "TransformDataSource",
+                                               "transform": "round(b+Aa,1)"}}
+        table = {"uid": "table", "format": "multivariable", "dataFormat": "y_single", "dataSets": list(sets)}
+        write_archive(source, table, sets, ",".join(map(str, range(1, 28))) + ",29\n", (1, 28))
+        data = Dataset(load_tables(source)["Experiment"])
+        self.assertIn("Y28", data.formulas)
+        self.assertEqual(data.frame().at[0, "Y28"], 29)
+        data.raw.at[0, "Measure 2"] = 6
+        native = self.path / "measures.alab"
+        save_project(native, {"Experiment": data})
+        reopened = load_project(native)["Experiment"]
+        self.assertEqual(reopened.frame().at[0, "Y28"], 33)
+
     def test_unsupported_or_cyclic_formulas_preserve_cached_cells(self):
         source = self.path / "formulas.prism"
         table = {"uid": "table", "format": "multivariable", "dataFormat": "y_single",

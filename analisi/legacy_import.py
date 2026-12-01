@@ -89,6 +89,7 @@ def _formula_recipe(expression, columns, *, allow_sampling=False):
     for i, (kind, value) in enumerate(tokens):
         if kind == tokenize.NAME:
             called = i + 1 < len(tokens) and tokens[i + 1] == (tokenize.OP, "(")
+            column_key = value.upper() if value.isascii() else value
             if value in SHEET_LOGIC:
                 pass
             elif called and value.upper() in allowed_calls:
@@ -97,10 +98,10 @@ def _formula_recipe(expression, columns, *, allow_sampling=False):
                     value.upper() in WINDOW_KEYWORDS or (value.upper() == "BY" and i > 0
                                                          and tokens[i - 1][1].upper() == "ORDER")):
                 value = value.upper()
-            elif not called and value.upper() == "MOD" and value not in columns:
+            elif not called and column_key == "MOD" and column_key not in columns:
                 value = "MOD"
-            elif not called and value in columns:
-                name = columns[value]
+            elif not called and column_key in columns:
+                name = columns[column_key]
                 result.extend([(tokenize.NAME, "COL"), (tokenize.OP, "("),
                                (tokenize.STRING, repr(name)), (tokenize.OP, ")")])
                 dependencies.add(name)
