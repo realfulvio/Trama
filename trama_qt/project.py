@@ -723,9 +723,10 @@ class Project(WorksheetJoinSources, SheetCommands):
                     for sheet in info_sheets]
         for name, frame in tables.items():
             title = names[name]
-            for number, (text, styles) in enumerate(frame.attrs.get(WORKSHEET_NOTES, ()), 1):
+            for number, (text, styles, appearance) in enumerate(frame.attrs.get(WORKSHEET_NOTES, ()), 1):
                 note_title = tr("worksheet.imported_note", name=title[:122], number=number)
-                incoming.append(InfoSheet(note_title, notes=text, table=title, note_styles=styles, floating=True))
+                incoming.append(InfoSheet(note_title, notes=text, table=title, note_styles=styles, floating=True,
+                                          note_appearance=appearance))
         sheets = {**self.info_sheets, **{sheet.uid: sheet for sheet in incoming}}
         validate_info_sheets(tuple(sheets.values()), occupied)
         contexts = info_contexts(sheets.values())

@@ -72,16 +72,11 @@ class WorksheetNotes(QDialog):
         with QSignalBlocker(self.select):
             self.select.clear()
             for item in self.project.info_sheets.values():
-                if self.applies(item):
+                if item.floats_on(self.sheet_key):
                     self.select.addItem(item.title, item.uid)
             if uid:
                 self.select.setCurrentIndex(self.select.findData(uid))
         self._select()
-
-    def applies(self, note):
-        if not note.floating:
-            return False
-        return note.worksheet == self.sheet_key if self.table is None else note.table == self.table
 
     def _select(self, _index=None):
         if self.editor is not None:

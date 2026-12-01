@@ -317,6 +317,47 @@ class NavigatorSheetActions(unittest.TestCase):
         self.assertEqual(note.table, "Measurements")
         self.assertEqual(note.notes, "Stored when leaving the sheet")
 
+    def test_imported_data_notes_keep_individual_appearances_and_follow_their_sheet(self):
+        from test_legacy_import import write_notes_archive
+        from trama_qt import theme
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "notes.pzt"
+            write_notes_archive(path)
+            w = self.window
+            w.project.load(path)
+            w.project.load(path)
+            w.show_sheet("data", "Experiment")
+            notes = w.worksheet_notes
+            self.assertIsNotNone(notes)
+            self.app.processEvents()
+            self.assertEqual(notes.select.count(), 2)
+            self.assertTrue(notes.details.isHidden())
+            self.assertEqual(notes.editor.notes.toPlainText(), "Read α")
+            self.assertIn(theme.T["toolbar_blue"], notes.select.styleSheet())
+            notes.select.setCurrentIndex(1)
+            self.app.processEvents()
+            self.assertTrue(notes.details.isVisible())
+            self.assertIn(theme.T["warning_bg"], notes.editor.notes.styleSheet())
+            notes.editor.notes.setPlainText("Review before export.")
+
+            w.show_sheet("data", "Experiment (2)")
+            self.assertIsNot(w.worksheet_notes, notes)
+            self.assertEqual(w.worksheet_notes.select.count(), 2)
+            w.worksheet_notes.select.setCurrentIndex(1)
+            self.assertEqual(w.worksheet_notes.editor.notes.toPlainText(), "Unstyled warning")
+            w.show_sheet("data", "Other")
+            self.assertIsNone(w.worksheet_notes)
+
+            native = Path(scratch) / "edited.alab"
+            w.project.save(native)
+            reopened = Project()
+            reopened.load(native)
+            first, second = [n for n in reopened.info_sheets.values() if n.floats_on("data:Experiment")]
+            self.assertEqual((first.notes, second.notes), ("Read α", "Review before export."))
+            self.assertTrue(first.note_appearance.collapsed)
+            self.assertFalse(second.note_appearance.collapsed)
+
     def test_delete_uses_confirmation_and_keeps_other_tab_open(self):
         w = self.window
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):

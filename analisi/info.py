@@ -135,6 +135,13 @@ class InfoSheet:
         return cls(title, tuple((name, date.today().isoformat() if index == 0 else "")
                                 for index, name in enumerate(DEFAULT_INFO_FIELDS)), table=table)
 
+    def floats_on(self, sheet_key):
+        if not self.floating:
+            return False
+        if sheet_key.startswith("data:"):
+            return self.table == sheet_key[5:]
+        return self.worksheet == sheet_key
+
 
 def validate_info_sheets(sheets, tables):
     if len(sheets) > MAX_INFO_SHEETS or len({sheet.uid for sheet in sheets}) != len(sheets):

@@ -2169,7 +2169,7 @@ class MainWindow(QMainWindow):
             if runs:
                 self.refresh_runs(runs)
 
-    def show_sheet(self, kind, key):
+    def show_sheet(self, kind, key, *, restoring_session=False):
         sheet_changed = self.selected != (kind, key)
         if self.worksheet_notes is not None and self.project.sheet_key((kind, key)) != self.worksheet_notes.sheet_key:
             self.close_worksheet_notes()
@@ -2201,8 +2201,8 @@ class MainWindow(QMainWindow):
         self.nav_card.setVisible(self.navigator_open)
         self.statusBar().show()
         self.refresh()
-        if kind == "graph" and sheet_changed:
-            self._show_saved_graph_note()
+        if kind in {"data", "graph"} and (sheet_changed or restoring_session):
+            self._show_saved_sheet_note()
         if self.sheet is not None:
             self.sheet.setFocus()
             self.cell_changed(self.sheet.currentIndex())
@@ -2532,12 +2532,12 @@ class MainWindow(QMainWindow):
         dialog.raise_()
         dialog.activateWindow()
 
-    def _show_saved_graph_note(self):
+    def _show_saved_sheet_note(self):
         if self.worksheet_notes is not None:
             return
         sheet_key = self.project.sheet_key(self.selected)
         note = next((note for note in self.project.info_sheets.values()
-                     if note.worksheet == sheet_key and note.note_appearance is not None), None)
+                     if note.note_appearance is not None and note.floats_on(sheet_key)), None)
         if note is not None:
             self._worksheet_note_dialog(note.uid).show()
 
@@ -6000,10 +6000,8 @@ class MainWindow(QMainWindow):
         if ref is None:
             self.show_home()
         else:
-            same_graph_index = ref == self.selected and ref[0] == "graph"
-            self.show_sheet(*ref)  # Never starts a calculation: a tab shows what its project holds.
-            if same_graph_index:
-                self._show_saved_graph_note()
+            # A tab shows what its project holds without starting a calculation.
+            self.show_sheet(*ref, restoring_session=True)
         sheet = self.sheet
         if sheet is not None and "cell" in view:
             row, column = view["cell"]

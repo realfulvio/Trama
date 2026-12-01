@@ -29,6 +29,33 @@ def xml_document(contents):
     return '<GraphPadPrismFile xmlns="http://graphpad.com/prism/Prism.htm">' + contents + '</GraphPadPrismFile>'
 
 
+def write_notes_archive(path):
+    table = {"uid": "table", "format": "column", "dataFormat": "y_single", "dataSets": ["a"]}
+    with ZipFile(path, "w") as archive:
+        archive.writestr("document.json", json.dumps({"sheets": {"data": ["sheet"]}}))
+        archive.writestr("data/sheets/sheet/sheet.json", json.dumps({
+            "title": "Experiment", "floatingNotes": ["second", "excluded", "first", "missing"], "table": table,
+        }))
+        archive.writestr("data/tables/table/data.csv", "1")
+        archive.writestr("data/sets/a.json", '{"title":"Signal"}')
+        notes = [
+            ("first", "Unstyled warning", "100~200", False, False, "orange"),
+            ("second", "Read α", "0~3", False, True, "blue"),
+            ("excluded", "Old tool message", "0~2", True, False, "steel"),
+        ]
+        for uid, text, span, compatibility, collapsed, color in notes:
+            archive.writestr(f"data/sheets/sheet/floating_notes/{uid}.json", json.dumps({
+                "@class": "FloatingNote", "uid": uid, "isCompatibilityNote": compatibility,
+                "isAuto": False, "isCollapsed": collapsed, "color": color,
+                "position": "180;140" if collapsed else "640;340", "positionCollapsed": "1030;725",
+                "size": {"width": 540 if collapsed else 520, "height": 300},
+                "screenWidth": {"width": 1600, "height": 900}, "screenDPI": 96,
+                "text": {"string": text, "formatting": [
+                    {"range": span, "attributes": {"fontWeight": "bold", "underline": True}},
+                ]},
+            }))
+
+
 class LegacyImportTests(unittest.TestCase):
     def setUp(self):
         workspace = TemporaryDirectory()
@@ -103,27 +130,7 @@ class LegacyImportTests(unittest.TestCase):
         from trama_qt.project import Project
 
         path = self.path / "notes.pzt"
-        ids = ["second", "excluded", "first", "missing"]
-        table = {"uid": "table", "format": "column", "dataFormat": "y_single", "dataSets": ["a"]}
-        with ZipFile(path, "w") as archive:
-            archive.writestr("document.json", json.dumps({"sheets": {"data": ["sheet"]}}))
-            archive.writestr("data/sheets/sheet/sheet.json", json.dumps({
-                "title": "Experiment", "floatingNotes": ids, "table": table,
-            }))
-            archive.writestr("data/tables/table/data.csv", "1")
-            archive.writestr("data/sets/a.json", '{"title":"Signal"}')
-            notes = [
-                ("first", "Unstyled warning", "100~200", False),
-                ("second", "Read α", "0~3", False),
-                ("excluded", "Old tool message", "0~2", True),
-            ]
-            for uid, text, span, compatibility in notes:
-                archive.writestr(f"data/sheets/sheet/floating_notes/{uid}.json", json.dumps({
-                    "@class": "FloatingNote", "uid": uid, "isCompatibilityNote": compatibility,
-                    "text": {"string": text, "formatting": [
-                        {"range": span, "attributes": {"fontWeight": "bold", "underline": True}},
-                    ]},
-                }))
+        write_notes_archive(path)
         project = Project()
         project.load(path)
         second, first = project.info_sheets.values()
@@ -131,6 +138,10 @@ class LegacyImportTests(unittest.TestCase):
         self.assertEqual(second.note_styles, ((0, 4, NOTE_BOLD | NOTE_UNDERLINE),))
         self.assertEqual(first.note_styles, ())
         self.assertEqual((first.table, second.table), ("Experiment", "Experiment"))
+        self.assertEqual((second.note_appearance.color, first.note_appearance.color), ("blue", "orange"))
+        self.assertTrue(second.note_appearance.collapsed)
+        self.assertEqual(second.note_appearance.collapsed_position, (1030 / 1600, 725 / 900))
+        self.assertEqual(first.note_appearance.size, (520, 300))
 
     def test_native_recipe_recalculates_and_survives_saving_with_forward_references(self):
         source = self.path / "formulas.prism"

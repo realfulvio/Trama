@@ -322,7 +322,7 @@ def _zip_info_text(value):
     return value
 
 
-def _zip_sheet_notes(archive, sheet_path, ids, *, limit=MAX_INFO_SHEETS, include_appearance=False):
+def _zip_sheet_notes(archive, sheet_path, ids, *, limit=MAX_INFO_SHEETS):
     if not isinstance(ids, list) or len(ids) > MAX_INFO_SHEETS:
         return ()
     notes, seen = [], set()
@@ -341,7 +341,7 @@ def _zip_sheet_notes(archive, sheet_path, ids, *, limit=MAX_INFO_SHEETS, include
                 continue
             text, styles = archive_note(note.get("text"))
             if text.strip():
-                notes.append((text, styles, archive_note_appearance(note)) if include_appearance else (text, styles))
+                notes.append((text, styles, archive_note_appearance(note)))
         except (KeyError, ValueError):
             continue
     return tuple(notes)
@@ -545,7 +545,7 @@ def _xml_worksheet_notes(table, ns):
         except ValueError:
             continue
         if text.strip():
-            notes.append((text, styles))
+            notes.append((text, styles, None))
     return tuple(notes)
 
 
