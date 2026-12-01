@@ -18,9 +18,9 @@ def _report(values):
     return pd.DataFrame({"Value": pd.Series(values, dtype=object)})
 
 
-def _plot(title, x="", y=""):
+def _plot(title, x="", y="", *, axes_class=None):
     figure = Figure(figsize=(8, 5), dpi=100, layout="constrained")
-    axes = figure.add_subplot()
+    axes = figure.add_subplot(axes_class=axes_class)
     axes.set(title=title, xlabel=x, ylabel=y)
     axes.spines[["right", "top"]].set_visible(False)
     return figure, axes

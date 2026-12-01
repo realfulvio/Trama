@@ -1,4 +1,6 @@
+from io import BytesIO
 import unittest
+from xml.etree import ElementTree
 
 import numpy as np
 import pandas as pd
@@ -84,6 +86,61 @@ class GroupedBarSpacingTests(unittest.TestCase):
         updated = self.chart(**choices)
         handles = grouped_graph_metadata(updated.figure.axes[0])["handles"]
         self.assertGreater(handles["A"].patches[0].get_zorder(), handles["B"].patches[0].get_zorder())
+
+    def test_dual_overlay_fills_follow_series_order_in_raster_and_vector(self):
+        frame = pd.DataFrame({"A": [8.], "B": [2.], "C": [60.], "D": [10.]})
+        colors = {"A": "red", "B": "yellow", "C": "blue", "D": "black"}
+        for order, expected in (("ABCD", [255, 0, 0]), ("ACBD", [255, 0, 0]), ("DCBA", [0, 0, 255])):
+            with self.subTest(order=order):
+                result = category_graph(frame, {
+                    "Variables": list("ABCD"), "Graph style": BARS, GROUPED_SERIES_ORDER: list(order),
+                    SERIES_PLACEMENT: {name: OVERLAY_SHORTER for name in order[1:]},
+                    "Series side": {"C": "Right", "D": "Right"}, "Right minimum": 0., "Right maximum": 100.,
+                }, grouped=True)
+                figure = result.figure
+                left, right = figure.axes
+                left.set_ylim(0., 10.)
+                handles = grouped_graph_metadata(left)["handles"]
+                for name, bar in handles.items():
+                    patch, = bar.patches
+                    patch.set_facecolor(colors[name])
+                    patch.set_gid("bar-" + name)
+                    self.assertIs(patch.axes, right if name in "CD" else left)
+                canvas = FigureCanvasAgg(figure)
+                for size in ((6., 4.), (9., 5.)):
+                    figure.set_size_inches(*size)
+                    canvas.draw()
+                    image = np.asarray(canvas.buffer_rgba())
+                    x, y = left.transAxes.transform((.53, .4))
+                    np.testing.assert_array_equal(image[image.shape[0] - 1 - int(y), int(x), :3], expected)
+                output = BytesIO()
+                figure.savefig(output, format="svg")
+                groups = ElementTree.fromstring(output.getvalue()).iter()
+                ids = [g.get("id")[4:] for g in groups if (g.get("id") or "").startswith("bar-")]
+                self.assertEqual(ids, list(reversed(order)))
+
+    def test_intervals_remain_above_bar_fills_on_both_scales(self):
+        frame = pd.DataFrame({"A [1]": [4.], "A [2]": [8.], "B [1]": [35.], "B [2]": [55.]})
+        result = category_graph(frame, {
+            "Variables": list(frame.columns), "Graph style": BARS, "Interval": "SD",
+            "Input": "Raw replicates", SERIES_PLACEMENT: {"B": OVERLAY_SHORTER},
+            "Series side": {"B": "Right"}, "Right minimum": 0., "Right maximum": 100.,
+        }, grouped=True)
+        left, right = result.figure.axes
+        for name, bar in grouped_graph_metadata(left)["handles"].items():
+            for i, patch in enumerate(bar.patches):
+                patch.set_gid(f"fill-{name}-{i}")
+            errors = bar._tramastat_grouped_series["errorbar"]
+            for i, part in enumerate(errors.get_children()):
+                part.set_gid(f"interval-{name}-{i}")
+                self.assertIs(part.axes, right if name == "B" else left)
+        output = BytesIO()
+        result.figure.savefig(output, format="svg")
+        ids = [node.get("id", "") for node in ElementTree.fromstring(output.getvalue()).iter()]
+        fills = [i for i, label in enumerate(ids) if label.startswith("fill-")]
+        intervals = [i for i, label in enumerate(ids) if label.startswith("interval-")]
+        self.assertTrue(fills and intervals)
+        self.assertLess(max(fills), min(intervals))
 
     def test_block_labels_fit_the_preview_and_return_to_horizontal_at_full_width(self):
         labels = ["First measurement", "Second measurement"]

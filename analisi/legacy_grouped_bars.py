@@ -263,8 +263,8 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         _, relation, left, right = series[key]
         _, _, previous_left, previous_right = series[previous]
         if relation in (2, 3):
-            _require((key in right_keys) == (previous in right_keys))
             if relation == 2:
+                _require((key in right_keys) == (previous in right_keys))
                 _require((left, right) == (previous_left, previous_right))
         else:
             _require(left > previous_left and right > previous_right)

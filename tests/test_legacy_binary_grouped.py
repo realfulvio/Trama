@@ -256,6 +256,19 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             self.assertGreater(overlay.get_zorder(), first.get_zorder())
             self.assertEqual(after.get_xlim(), before.get_xlim())
 
+    def test_recent_overlay_can_share_a_position_across_independent_axes(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "two-scales.pzf"
+            write_binary_fixture(path, recent_binary=True, separate_overlay=True, empty_group=True,
+                                 sides=(1, 2, 1, 2))
+            sheet = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+            (method, options), = sheet.analyses
+            self.assertEqual(options[SERIES_PLACEMENT]["B"], OVERLAY_SHORTER)
+            left, right = analyse(method, sheet.frame(), options).figure.axes
+            bars = left._tramastat_grouped["handles"]
+            self.assertIs(bars["B"].patches[0].axes, right)
+            self.assertEqual(bars["B"].patches[0].get_x(), bars["A"].patches[1].get_x())
+
     def test_separated_graph_with_inconsistent_centers_keeps_only_the_data(self):
         with TemporaryDirectory() as scratch:
             path = Path(scratch) / "inconsistent-spacing.pzf"

@@ -17,6 +17,7 @@ from scipy.stats import t
 from .axis_breaks import mark_supported
 from .data import _worksheet_roles
 from .grouped_bar_style import register_bars
+from .grouped_overlay import GroupedOverlayAxes, compose_dual_bars
 from .grouped_summaries import (GEOMETRIC_SD, GROUPED_SUMMARIES, MEDIAN_CI, SERIES_SUMMARY, WEIBULL_IQR,
                                 median_interval_rank)
 from .pairwise_graph import register_anchors
@@ -588,7 +589,7 @@ def _grouped_right_axis(axes, options, names, right_names):
     if type(show_title) is not bool or type(show_left) is not bool:
         field = SHOW_RIGHT_TITLE if type(show_title) is not bool else SHOW_UNUSED_LEFT_AXIS
         raise FieldError(field, "Choose whether to display the axis or title.")
-    right = axes.twinx()
+    right = axes.twinx(axes_class=GroupedOverlayAxes) if isinstance(axes, GroupedOverlayAxes) else axes.twinx()
     title = title.strip() or ", ".join(name for name in names if name in right_names)
     right.set_ylabel(title if show_title else "", parse_math=False)
     right.grid(False)
@@ -1172,7 +1173,9 @@ def category_graph(frame, options, *, grouped=False):
     placement = "Centered" if style == PAIRED else _choice(options, "Point placement", PLACEMENTS) if show_points else "Centered"
     graph = GROUPED_GRAPH if grouped else COLUMN_GRAPH
     label = PERCENT_LABEL if layout == PERCENT_STACKED else "Value"
-    figure, axes = _plot(graph, label, "") if horizontal else _plot(graph, "", label)
+    dual_overlay = bool(right_names) and OVERLAY_SHORTER in relative_placements.values()
+    figure, axes = _plot(graph, label if horizontal else "", "" if horizontal else label,
+                         axes_class=GroupedOverlayAxes if dual_overlay else None)
     numeric_axis, category_axis = ("x", "y") if horizontal else ("y", "x")
     counts = None
     if grouped and source == SUMMARIES:
@@ -1318,6 +1321,8 @@ def category_graph(frame, options, *, grouped=False):
                 rows_by_series[plot.name].append({"Row": category, **row} if grouped else row)
         if layers := {name for name, mode in custom.items() if mode == OVERLAY_SHORTER}:
             _layer_grouped_bars(grouped_handles, layers, horizontal, baseline)
+            if dual_overlay and right is not None:
+                compose_dual_bars(grouped_handles, layers, axes, right, baseline)
         if series_supports_per_series:
             axes._tramastat_grouped = {
                 "series_order": drawing_order,

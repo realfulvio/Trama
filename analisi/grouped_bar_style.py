@@ -151,8 +151,9 @@ def bars_at(event):
         for target in (bar.patch, *getattr(bar.patch, "_tramastat_break_clones", ())):
             if (target.axes is not None and target.axes in axis_order and target.get_visible()
                     and target.axes.bbox.contains(*point) and target.get_height() and target.get_width()
-                    and target.contains_point(point)):
-                hits.append(((target.axes.get_zorder(), axis_order[target.axes], target.get_zorder(), -order), bar))
+                    and target.contains_point(point) and (target.get_clip_box() is None or target.get_clip_box().contains(*point))):
+                host = getattr(target, "_tramastat_overlay_host", target.axes)
+                hits.append(((host.get_zorder(), axis_order[host], target.get_zorder(), -order), bar))
     seen = set()
     ordered = []
     for _, bar in sorted(hits, key=lambda item: item[0], reverse=True):
