@@ -2,9 +2,10 @@ import unittest
 
 import numpy as np
 import pandas as pd
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 from analisi.category_graphs import (
-    BARS, GAP_BEFORE, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, OVERLAY_SHORTER, POINTS, SERIES_PLACEMENT,
+    BARS, GAP_BEFORE, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, NEW_BLOCK, OVERLAY_SHORTER, POINTS, SERIES_PLACEMENT,
     STACKED, STACK_PREVIOUS, SUMMARIES, SUPERIMPOSED, category_graph, grouped_graph_metadata,
 )
 
@@ -83,6 +84,21 @@ class GroupedBarSpacingTests(unittest.TestCase):
         updated = self.chart(**choices)
         handles = grouped_graph_metadata(updated.figure.axes[0])["handles"]
         self.assertGreater(handles["A"].patches[0].get_zorder(), handles["B"].patches[0].get_zorder())
+
+    def test_block_labels_fit_the_preview_and_return_to_horizontal_at_full_width(self):
+        labels = ["First measurement", "Second measurement"]
+        self.frame["Visit"] = labels
+        result = self.chart(**{SERIES_PLACEMENT: {"B": OVERLAY_SHORTER, "C": NEW_BLOCK}})
+        canvas = FigureCanvasAgg(result.figure)
+        axes, = result.figure.axes
+        for width, rotated in ((4., True), (14., False)):
+            result.figure.set_size_inches(width, 4.)
+            canvas.draw()
+            ticks = axes.get_xticklabels()
+            self.assertEqual([tick.get_text() for tick in ticks], labels * 2)
+            self.assertEqual(any(tick.get_rotation() > 0 for tick in ticks), rotated)
+            boxes = [tick.get_window_extent(canvas.get_renderer()) for tick in ticks]
+            self.assertTrue(all(left.x1 < right.x0 for left, right in zip(boxes[:-1], boxes[1:], strict=True)))
 
     def test_invalid_settings_are_rejected(self):
         for value in (None, {}, {**self.spacing, "empty": 101}, {**self.spacing, "groups": np.nan},

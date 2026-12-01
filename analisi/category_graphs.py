@@ -1,12 +1,15 @@
 """Native column and grouped plots from worksheet observations."""
 from copy import deepcopy
 from dataclasses import dataclass
-from math import isfinite
+from functools import lru_cache
+from math import cos, isfinite, radians, sin
 import re
 from sys import float_info
 
 from matplotlib.collections import LineCollection
 from matplotlib.colors import to_rgba
+from matplotlib.textpath import TextToPath
+from matplotlib.ticker import FixedFormatter
 import numpy as np
 import pandas as pd
 from scipy.stats import t
@@ -745,6 +748,50 @@ def _layer_grouped_bars(handles, layers, horizontal, baseline):
             patch.set_zorder(2.5 + .4 * rank / len(patches))
 
 
+_TICK_TEXT = TextToPath()
+
+
+@lru_cache(maxsize=256)
+def _tick_extent(text, font):
+    lines = text.splitlines() or [""]
+    width = max(_TICK_TEXT.get_text_width_height_descent(line, font, ismath=False)[0] for line in lines)
+    height = font.get_size_in_points() * (1 + 1.2 * (len(lines) - 1))
+    return width, height
+
+
+class _BlockLabels(FixedFormatter):
+    """Keep all category labels legible as the graph or its preview is resized."""
+
+    def set_locs(self, locs):
+        super().set_locs(locs)
+        lower, upper = sorted(self.axis.get_view_interval())
+        axes = self.axis.axes
+        if upper <= lower or axes.bbox.width <= 0:
+            return
+        category_positions = np.asarray(locs)[:len(self.seq)]
+        visible = np.flatnonzero((lower <= category_positions) & (category_positions <= upper))
+        ticks = self.axis.get_major_ticks(len(locs))
+        positions = category_positions[visible]
+        base = 30 if len(self.seq) > 8 else 0
+        angle = base
+        if len(positions) > 1:
+            points_per_unit = axes.bbox.width * 72 / (axes.get_figure().dpi * (upper - lower))
+            gaps = np.diff(positions) * points_per_unit
+            widths, heights = np.array([_tick_extent(self.seq[index], ticks[index].label1.get_fontproperties().copy())
+                                        for index in visible]).T
+            angle = 90
+            for candidate in (base, 45, 60):
+                turn = radians(candidate)
+                extents = widths * cos(turn) + heights * sin(turn)
+                if np.all(gaps >= (extents[:-1] + extents[1:]) / 2 + 2):
+                    angle = candidate
+                    break
+        for tick in ticks:
+            for label in (tick.label1, tick.label2):
+                if label.get_rotation() != angle:
+                    label.set_rotation(angle)
+
+
 def grouped_series_names(frame, options):
     """Return the ordered series titles resolved by ``options`` without plotting."""
     names = options.get("Variables", [])
@@ -1187,7 +1234,8 @@ def category_graph(frame, options, *, grouped=False):
         ticks, legend = (category_centers, row_names), True
         for plot, offset in zip(plots, offsets, strict=True):
             plot.x = category_centers + offset
-    if spacing or not BAR_BLOCK_PLACEMENTS.isdisjoint(custom.values()):
+    bar_blocks = not BAR_BLOCK_PLACEMENTS.isdisjoint(custom.values())
+    if spacing or bar_blocks:
         if spacing is None:
             spacing = {name: value / 100 for name, value in BAR_SPACING_DEFAULTS.items()}
         positions, ticks, limits = grouped_bar_geometry(
@@ -1300,6 +1348,8 @@ def category_graph(frame, options, *, grouped=False):
     else:
         axes.set_xticks(*ticks, rotation=30 if len(ticks[1]) > 8 else 0)
         ticklabels = axes.get_xticklabels()
+        if bar_blocks:
+            axes.xaxis.set_major_formatter(_BlockLabels(ticks[1]))
     axes._tramastat_numeric_axes = (numeric_axis,)
     axes._tramastat_categorical_axes = (category_axis,)
     mark_supported(axes)
