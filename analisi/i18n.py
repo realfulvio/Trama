@@ -6757,6 +6757,14 @@ for _key, _text in _METAREG_EN.items():
     if _key == "metareg.method" or _key.startswith(("metareg.field.", "metareg.choice.", "metareg.tab.")):
         KEY_BY_LABEL.setdefault(_text, _key)
 
+# Cochran's Q for repeated binary measures (0.121): captions, notes, result words and the exact engine messages.
+from .cochran_q_text import EN as _COCHRAN_EN, IT as _COCHRAN_IT  # noqa: E402
+
+_EN.update(_COCHRAN_EN)
+_IT.update(_COCHRAN_IT)
+for _key in ("cochran.method", "cochran.name.conditions", "cochran.name.pairwise"):
+    KEY_BY_LABEL.setdefault(_COCHRAN_EN[_key], _key)
+
 # Analyze → Data Processing → Reshape long and wide (analisi.reshape_long_wide, 0.96).
 from .reshape_long_wide_text import EN as _RESHAPE_EN, IT as _RESHAPE_IT  # noqa: E402
 

@@ -121,6 +121,10 @@ def main(argv=None):
         elif only == "qt-raincloud-plot":
             from .raincloud_plot_smoke import run
             status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")
+        elif only == "qt-cochran-q":
+            from .cochran_q_smoke import run as cochran_smoke  # Cochran's Q only: EN/IT, --theme, --size WxH.
+            status = cochran_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                   size=_option(argv, "--size"))
         elif only == "qt-mcnemar-power":
             from .mcnemar_power_smoke import run  # Paired-proportion power only: EN/IT, light and dark.
             status = run(folder)

@@ -71,6 +71,7 @@ class CatalogTests(unittest.TestCase):
             "Contingency table": {"Rows": "Group", "Columns": "Factor"},
             "Paired proportions": {"Input format": "Observations", "Before": "Before", "After": "After",
                                    "Negative value": "off", "Positive value": "on", "Graph": False},
+            "Cochran's Q for repeated measures": {"Conditions": ["T1", "T2", "T3"], "Graph": False},
             "Linear regression": {"X": "x", "Y": "y"},
             "Compare regression lines": {"X": "x", "Y": "y", "Group": "Group"},
             "Nonlinear regression": {"X": "x", "Y": "fit", "Model": "One-phase decay"},
@@ -260,6 +261,8 @@ class CatalogTests(unittest.TestCase):
                 if name == "Paired proportions":
                     selected = pd.DataFrame({"Before": ["off", "off", "on", "on", "off"],
                                              "After": ["on", "off", "off", "on", "on"]})
+                if name == "Cochran's Q for repeated measures":
+                    selected = pd.DataFrame({"T1": [0, 0, 1, 0], "T2": [1, 0, 1, 1], "T3": [1, 1, 1, 0]})
                 if name in {"Ordinal logistic regression", "Multinomial logistic regression"}:
                     selected = data.assign(Stage=np.tile(["Low", "Medium", "High", "Medium"], 4))
                 if name == "Friedman":

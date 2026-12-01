@@ -7,6 +7,7 @@ from analisi.anova_terms import RANGE_TESTED
 from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
+from analisi import cochran_q, cochran_q_labels
 from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regression_labels, multinomial_logit,
                      multinomial_logit_labels)
 from analisi import ols_compare
@@ -60,6 +61,8 @@ def result_labels(method, title, frame=None):
         return multinomial_logit_labels.labels(title, frame)
     if method == meta_regression.METHOD:
         return meta_regression_labels.labels(title, frame)
+    if method == cochran_q.METHOD:
+        return cochran_q_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         return str(title), {RANGE_TESTED: ui(RANGE_TESTED), "Discovery": tr("fdr.legend.discovery")}
     if method == "Kaplan–Meier survival":
@@ -103,6 +106,8 @@ def result_cells(method, title, frame):
         return multinomial_logit_labels.cells(title, frame)
     if method == meta_regression.METHOD:
         return meta_regression_labels.cells(title, frame)
+    if method == cochran_q.METHOD:
+        return cochran_q_labels.cells(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         if RANGE_TESTED in frame:
             states = {True: ui("Range test performed"), False: ui("Range test skipped")}
