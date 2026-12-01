@@ -380,6 +380,18 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             self.assertEqual([p.get_y() for p in bars["B"].patches], [0., 0.])
             self.assertEqual([p.get_y() for p in bars["D"].patches], [3., 7.])
 
+    def test_compact_stack_with_an_empty_series_cell_uses_the_saved_centers(self):
+        with TemporaryDirectory() as scratch:
+            file = Path(scratch) / "compact.pzf"
+            write_binary_fixture(file, recent_binary=True, compact_stack=True, empty_group=True)
+            sheet = Dataset(load_tables(file, restore_legacy=True)["Visits"])
+            (method, options), = sheet.analyses
+            axes = analyse(method, sheet.frame(), options).figure.axes[0]
+            self.assertEqual(list(axes.get_xlim()), [0., 3.])
+            for name, handle in axes._tramastat_grouped["handles"].items():
+                centers = [p.get_x() + p.get_width() / 2 for p in handle.patches]
+                self.assertEqual(centers, [2.] if name == "B" else [1., 2.])
+
     def test_recent_scene_with_a_conflicting_dataset_keeps_the_worksheet(self):
         with TemporaryDirectory() as scratch:
             path = Path(scratch) / "replicates.pzf"

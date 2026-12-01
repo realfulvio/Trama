@@ -339,8 +339,14 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         legend_keys = [key_by_dataset[dataset] for dataset in datasets]
         if legend := _saved_legend(objects, legend_keys, datasets, names):
             style[LEGEND_OPTIONS_KEY] = legend
-        spacing = _saved_spacing(records, chart, [series_centers[key] for key in keys],
-                                 graph_names, placements, rows, right - left)
+        centers = [series_centers[key] for key in keys]
+        spacing = _saved_spacing(records, chart, centers, graph_names, placements, rows, right - left)
+        if spacing is None and not split_stack and all(relation == 2 for relation in relations[1:]):
+            # A single shared slot can use compact category spacing on just one axis too.
+            compact = dict.fromkeys(graph_names[1:], STACK_BY_AXIS)
+            spacing = _saved_spacing(records, chart, centers, graph_names, compact, rows, right - left)
+            if spacing:
+                placements = options[SERIES_PLACEMENT] = compact
         _require(spacing is not None or BAR_BLOCK_PLACEMENTS.isdisjoint(placements.values()))
         if spacing:
             options[GROUPED_BAR_SPACING] = spacing
