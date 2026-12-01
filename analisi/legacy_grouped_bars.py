@@ -6,9 +6,9 @@ from struct import Struct, error as StructError, unpack_from
 import pandas as pd
 
 from .category_graphs import (
-    BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BARS, GROUPED_BAR_SPACING, INTERLEAVED, INTERVAL_DIRECTION,
-    MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, RAW, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL,
-    grouped_series_names,
+    BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BARS, BOTH_INTERVALS, GROUPED_BAR_SPACING, INTERLEAVED,
+    INTERVAL_DIRECTION, LOWER_INTERVAL, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, RAW,
+    SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL, grouped_series_names,
 )
 from .graph_legend import LEGEND_OPTIONS_KEY
 from .grouped_bar_style import BAR_APPEARANCE
@@ -21,6 +21,8 @@ from .presentation import GROUPED_PREFIX, validated_style
 _LINK = Struct("<3i")
 _LEGEND_LINK = Struct("<3H")
 _BAR_PATTERNS = {(16, 20): "none", (4, 4): "horizontal"}
+_BAR_DIRECTIONS = {0: UPPER_INTERVAL, 1: LOWER_INTERVAL, 2: BOTH_INTERVALS}
+_BAR_INTERVALS = {2: "SEM", 4: "Range"}
 _GRAPH_UNIT_IN_POINTS = 0.12
 _BAR_COORDINATES = Struct("<5i")
 
@@ -140,7 +142,8 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
 
     scene, = _subgroups(records, 0x8018)
     objects = list(_subgroups(scene[1], 0x8020))
-    series, appearances, series_centers, visible_axes = {}, {}, {}, set()
+    series, appearances, series_centers = {}, {}, {}
+    directions, intervals, visible_axes = {}, set(), set()
     for header, body in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
@@ -151,10 +154,14 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         if kind != 9:
             continue
         style = _one(body, 0x8028)
-        key, family, dataset, enabled, center, mode, interval, sides = unpack_from("<8H", style)
+        key, family, dataset, enabled, direction, mode, interval, profile = unpack_from("<8H", style)
         _require(len(style) == 144 and key not in series and not flags & 0x200
-                 and (family, enabled, center, mode, interval, sides) == (1, 1, 0, 1, 2, 2)
+                 and (family, enabled, mode, profile) == (1, 1, 1, 2)
+                 and direction in _BAR_DIRECTIONS and interval in _BAR_INTERVALS
                  and unpack_from("<H", style, 58)[0] == 14)
+        # The coordinate cache stores both bounds even when only one is drawn.
+        directions[key] = _BAR_DIRECTIONS[direction]
+        intervals.add(interval)
         detail, = [payload for tag, parent, payload in body if tag == 0x9C and parent == (40,)]
         if legacy_encoding is None or recent_binary:
             detail_profile = 0x2FFFF if recent_binary else 0x20000
@@ -174,7 +181,8 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         _require(left < right)
         series[key] = dataset, relation, left, right
 
-    _require(set(series) == set(keys) and [series[key][0] for key in keys] == datasets)
+    _require(set(series) == set(keys) and [series[key][0] for key in keys] == datasets
+             and len(intervals) == 1)
     relations = [series[key][1] for key in keys]
     _require(relations[0] == 0 and all(relation in (1, 2) for relation in relations[1:]) and 2 in relations)
     for previous, key in zip(keys, keys[1:]):
@@ -207,26 +215,37 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
                      if key in appearances and len(GROUPED_PREFIX + name) <= 1024}
     if series_styles:
         style["series"] = series_styles
-    spacing = None
+    measure, = intervals
+    options = {
+        "Interval": _BAR_INTERVALS[measure],
+        SERIES_PLACEMENT: {name: STACK_PREVIOUS for name, relation in zip(names, relations, strict=True)
+                           if relation == 2},
+    }
+    distinct_directions = set(directions.values())
+    if len(distinct_directions) == 1:
+        options[INTERVAL_DIRECTION], = distinct_directions
+    else:
+        options[INTERVAL_DIRECTION] = UPPER_INTERVAL
+        options[SERIES_INTERVAL_DIRECTION] = {name: directions[key] for key, name in zip(keys, names, strict=True)
+                                              if directions[key] != UPPER_INTERVAL}
     if recent_binary:
         if legend := _saved_legend(objects, keys, datasets, names):
             style[LEGEND_OPTIONS_KEY] = legend
         spacing = _saved_spacing(records, chart, [series_centers[key] for key in keys], relations, rows, right - left)
-    return relations, validated_style(style), spacing
+        if spacing:
+            options[GROUPED_BAR_SPACING] = spacing
+    return options, validated_style(style)
 
 
 def _recipe(frame, columns, row_title, records, datasets, *, legacy_encoding=None):
     options = {"Variables": columns, "Input": RAW, "Graph style": BARS, "Placement of groups": INTERLEAVED,
-               "Center": "Mean", "Interval": "SEM", INTERVAL_DIRECTION: UPPER_INTERVAL}
+               "Center": "Mean"}
     if row_title is not None:
         options["Row titles"] = row_title
     names = grouped_series_names(frame, options)
     _require(len(names) == len(datasets))
-    relations, style, spacing = _placement(records, datasets, len(frame), names, legacy_encoding=legacy_encoding)
-    if spacing:
-        options[GROUPED_BAR_SPACING] = spacing
-    options[SERIES_PLACEMENT] = {name: STACK_PREVIOUS for name, relation in zip(names, relations, strict=True)
-                                 if relation == 2}
+    saved, style = _placement(records, datasets, len(frame), names, legacy_encoding=legacy_encoding)
+    options.update(saved)
     return options, style
 
 
@@ -239,7 +258,7 @@ def _valid_data(frame, columns, series_count):
 
 
 def saved_grouped_bars(archive, graph, uid, sources):
-    """Bind the supported grouped stacks with raw replicates and upper SEM."""
+    """Bind supported grouped stacks with raw replicates and saved intervals."""
     try:
         selected = graph.get("inputDataSets")
         _require(graph.get("uid") == uid and type(graph.get("fenID")) is int

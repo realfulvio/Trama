@@ -4,9 +4,12 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from matplotlib.colors import to_hex
+from numpy.testing import assert_allclose
 from pandas.testing import assert_frame_equal
 
-from analisi.category_graphs import GROUPED_BAR_SPACING
+from analisi.category_graphs import (
+    BOTH_INTERVALS, GROUPED_BAR_SPACING, INTERVAL_DIRECTION, LOWER_INTERVAL, SERIES_INTERVAL_DIRECTION, UPPER_INTERVAL,
+)
 from analisi.data import Dataset, load_project, load_tables, save_project
 from analisi.presentation import apply_style
 from analisi.workbench import analyse
@@ -15,7 +18,8 @@ from test_legacy_binary_graphs import _project
 from test_legacy_zip_grouped import graph_group, write_fixture
 
 
-def write_binary_fixture(path, *, damaged_index=False, missing=False, recent_binary=False, **graph_variations):
+def write_binary_fixture(path, *, damaged_index=False, missing=False, recent_binary=False,
+                         asymmetric_replicates=False, **graph_variations):
     def field(uid, role, title, values, *extra, repeats=1, text_size=0):
         mode = 12 if role == 256 else 61
         header = pack("<15i", uid, 0, 1, -1, 14, 101, 0, 2 if role == 256 else 1, role, mode,
@@ -32,22 +36,26 @@ def write_binary_fixture(path, *, damaged_index=False, missing=False, recent_bin
                   record(0x11, pack("<I", len(text)) + text),
                   record(0x92, pack("<3I", 2, first, second + int(damaged_index))),
                   record(0xB6, pack("<7I", 2, 0, 0, 6, 1, 6, 5)), text_size=len(text))
-    data = ((1, 3, 2, 4), (4, 6, 3, 5), (2, 4, 6, 8), (7, 9, 1, 3))
+    if asymmetric_replicates:
+        data = ((1, 3, 7, 2, 4, 8), (4, 6, 9, 3, 5, 8), (2, 4, 9, 6, 8, 11), (7, 9, 12, 1, 3, 5))
+    else:
+        data = ((1, 3, 2, 4), (4, 6, 3, 5), (2, 4, 6, 8), (7, 9, 1, 3))
+    repeats = len(data[0]) // 2
     links, datasets = [], []
     for index, (title, raw) in enumerate(zip(b"ABCD", data, strict=True)):
         uid = 200 + index
-        links.append(record(0xD, pack("<3I", index, uid, 2) + bytes(24)))
+        links.append(record(0xD, pack("<3I", index, uid, repeats) + bytes(12 * repeats)))
         values = [(105, value) for value in raw]
         if missing and index == 0:
             values[-1] = (0, 3.4e38)
-        datasets.append(field(uid, 8, bytes([title]), values, repeats=2))
+        datasets.append(field(uid, 8, bytes([title]), values, repeats=repeats))
     source = group(0x8, pack("<H", 14), record(9, b"Visits\0"),
                    record(0x8E, pack("<8i", 199, 107, 3, 3, 61, 0, 3, 3)), *links, names, *datasets)
     if recent_binary:
         current_names = dataset(199, 14, 256, b"", [(1, 0), (1, 0)], mode=12, text=[b"Before", b"After"], linked_x=199)
         current_data = [
             dataset(200 + i, 14, 8, bytes([title]), [(1, value) for value in values], mode=61,
-                    repeats=2, linked_x=199, format_sentinels=True)
+                    repeats=repeats, linked_x=199, format_sentinels=True)
             for i, (title, values) in enumerate(zip(b"ABCD", data, strict=True))
         ]
         layout = pack("<22i", 199, 81, 0, 0, 61, 0, 3, 3, -2, 10, 0, 1, 0, 0, -1, -1, 0, -1, 0, 3, 3, 3)
@@ -118,6 +126,45 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             self.assertEqual(changed.patches[0].get_y(), 5.)
             self.assertEqual(changed._tramastat_grouped_series["errorbar"].lines[2][0]
                              .get_segments()[0][:, 1].tolist(), [10., 11.])
+
+    def test_recent_binary_restores_directions_and_range_before_recalculation(self):
+        with TemporaryDirectory() as scratch:
+            file = Path(scratch) / "mixed.pzf"
+            write_binary_fixture(file, recent_binary=True, asymmetric_replicates=True,
+                                 directions=(1, 2, 0, 2), intervals=(4,) * 4)
+            worksheet = Dataset(load_tables(file, restore_legacy=True)["Visits"])
+            (method, options), = worksheet.analyses
+            self.assertEqual(options["Interval"], "Range")
+            self.assertEqual(options[INTERVAL_DIRECTION], UPPER_INTERVAL)
+            self.assertEqual(options[SERIES_INTERVAL_DIRECTION],
+                             {"A": LOWER_INTERVAL, "B": BOTH_INTERVALS, "D": BOTH_INTERVALS})
+            original = analyse(method, worksheet.frame(), options)
+            self.assertEqual(original.tables["Graph data"].loc[0, ["Lower", "Upper"]].tolist(), [1., 7.])
+
+            worksheet.raw.loc[0, "A [2]"] = 9.
+            alab = Path(scratch) / "edited.alab"
+            save_project(alab, {"Visits": worksheet})
+            reopened = load_project(alab)["Visits"]
+            self.assertEqual(reopened.analyses, worksheet.analyses)
+            result = analyse(method, reopened.frame(), options)
+            handles = result.figure.axes[0]._tramastat_grouped["handles"]
+            for name, limits, caps in (("A", [1., 17 / 3], [[1.], []]),
+                                       ("B", [29 / 3, 44 / 3], [[29 / 3], [44 / 3]]),
+                                       ("C", [5., 9.], [[], [9.]])):
+                error = handles[name]._tramastat_grouped_series["errorbar"]
+                assert_allclose(error.lines[2][0].get_segments()[0][:, 1], limits, atol=1e-12, rtol=0.)
+                for cap, expected in zip(error.lines[1], caps, strict=True):
+                    assert_allclose([float(value) for value in cap.get_ydata()[:1]], expected, atol=1e-12, rtol=0.)
+            self.assertEqual(result.tables["Graph data"].loc[0, ["Lower", "Upper"]].tolist(), [1., 9.])
+
+    def test_recent_binary_uses_common_direction_as_graph_default(self):
+        with TemporaryDirectory() as scratch:
+            file = Path(scratch) / "below.pzf"
+            write_binary_fixture(file, recent_binary=True, directions=(1,) * 4)
+            worksheet = Dataset(load_tables(file, restore_legacy=True)["Visits"])
+            (_, options), = worksheet.analyses
+            self.assertEqual(options[INTERVAL_DIRECTION], LOWER_INTERVAL)
+            self.assertNotIn(SERIES_INTERVAL_DIRECTION, options)
 
     def test_recent_scene_with_a_conflicting_dataset_keeps_the_worksheet(self):
         with TemporaryDirectory() as scratch:

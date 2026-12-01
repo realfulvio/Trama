@@ -39,7 +39,8 @@ def write_fixture(path, **variations):
 
 
 def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_position=False,
-                wrong_relation=False, wrong_detail=False, reversed_links=False):
+                wrong_relation=False, wrong_detail=False, reversed_links=False,
+                directions=(0, 0, 0, 0), intervals=(2, 2, 2, 2)):
     chart = bytearray(48)
     width = 1250 if recent_binary else 1400
     pack_into("<4h", chart, 0, 100, 200, 100 + width, 1400)
@@ -69,7 +70,7 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
     for index in range(4):
         key, dataset = 20 + index, 200 + index
         saved, rect = bytearray(144), bytearray(30)
-        pack_into("<8H", saved, 0, key, 1, dataset, 1, 0, 1, 2, 2)
+        pack_into("<8H", saved, 0, key, 1, dataset, 1, directions[index], 1, intervals[index], 2)
         pack_into("<H", saved, 58, 14)
         relation = (0, 2, 1, 3 if wrong_relation else 2)[index]
         pack_into("<H", saved, 104, relation)

@@ -1310,10 +1310,14 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(bars["B"].patches[0].get_y(), 5.)
 
     def test_recent_grouped_binary_import_recalculates_its_graph_and_keeps_its_note(self):
+        from unittest.mock import patch
+
+        from analisi.category_graphs import AS_GRAPH, BOTH_INTERVALS, LOWER_INTERVAL
         from test_legacy_binary_grouped import write_binary_fixture
+        from trama_qt.graph_format import GraphFormatDialog
 
         source = self.folder / "current.pzf"
-        write_binary_fixture(source, recent_binary=True)
+        write_binary_fixture(source, recent_binary=True, directions=(1, 2, 0, 2))
         self.window.open_path(source)
         self.assertEqual(self.window.selected, ("data", "Visits"))
         self.assertTrue(self.window.edit_cell("Visits", 0, 2, "9"))
@@ -1323,10 +1327,26 @@ class QtShellTests(unittest.TestCase):
         run, = self.window.project.runs
         bars = run.result.figure.axes[0]._tramastat_grouped["handles"]
         self.assertEqual(bars["B"].patches[0].get_y(), 5.)
-        self.assertEqual(bars["B"]._tramastat_grouped_series["errorbar"].lines[2][0]
-                         .get_segments()[0][:, 1].tolist(), [10., 11.])
+        for name, bounds in (("A", [1., 5.]), ("B", [9., 11.]), ("C", [3., 4.])):
+            self.assertEqual(bars[name]._tramastat_grouped_series["errorbar"].lines[2][0]
+                             .get_segments()[0][:, 1].tolist(), bounds)
         self.assertEqual(self.window.worksheet_notes.editor.notes.toPlainText(), "Check the stacked intervals.")
         self.window.close_worksheet_notes()
+
+        expected = {"A": LOWER_INTERVAL, "B": BOTH_INTERVALS, "C": AS_GRAPH}
+        choices = {}
+
+        def check_format(dialog):
+            for name in expected:
+                index = dialog.selector.findText(name)
+                self.assertGreaterEqual(index, 0)
+                dialog.selector.setCurrentIndex(index)
+                choices[name] = dialog.grouped_interval.value()
+            return GraphFormatDialog.DialogCode.Rejected
+
+        with patch.object(GraphFormatDialog, "exec", check_format):
+            self.window.format_graph()
+        self.assertEqual(choices, expected)
 
     def test_grouped_drawing_order_reverses_without_reversing_the_legend_and_reopens(self):
         from unittest.mock import patch
