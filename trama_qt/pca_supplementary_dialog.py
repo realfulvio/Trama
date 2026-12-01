@@ -123,6 +123,9 @@ class SupplementaryEditor:
             self.mapping.put(row, 1, box)
             self.mapping.text(row, _CHECK, "")
         self.mapping.blockSignals(False)
+        boxes = [self.mapping.cellWidget(row, 1) for row in range(self.mapping.rowCount())]
+        if boxes:  # the column takes the whole combo, so it never covers the Check column
+            self.mapping.setColumnWidth(1, max(box.sizeHint().width() for box in boxes) + 6)
         self.mapping.fit_rows(6)
         previous = self.label_saved
         self.label.blockSignals(True)
@@ -147,6 +150,7 @@ class SupplementaryEditor:
             name = self.mapping.item(row, 0).text()
             problem = found.get(name)
             self.mapping.text(row, _CHECK, tr(f"pca.supp.check.{problem or 'ok'}") if self.sheet.currentData() else "")
+            self.mapping.item(row, _CHECK).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             box = self.mapping.cellWidget(row, 1)
             box.setProperty("invalid", bool(problem))
             box.setStyleSheet(f"border: 1px solid {theme.T['error']};" if problem and self._active() else "")

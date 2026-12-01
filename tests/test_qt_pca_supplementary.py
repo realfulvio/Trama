@@ -302,6 +302,11 @@ class QtPcaSupplementaryTests(unittest.TestCase):
             "    scroll = dialog.tabs.widget(index)\n"
             "    assert scroll.horizontalScrollBar().maximum() == 0, (index, scroll.horizontalScrollBar().maximum())\n"
             "assert dialog.pca_supplementary.options()['Supplementary columns'] == saved['Supplementary columns']\n"
+            "grid = dialog.pca_supplementary.mapping\n"
+            "for row in range(grid.rowCount()):\n"
+            "    box = grid.cellWidget(row, 1)\n"
+            "    assert box.width() >= box.minimumSizeHint().width(), (row, box.geometry(), box.minimumSizeHint())\n"
+            "    assert box.geometry().right() < grid.columnViewportPosition(2), (row, box.geometry(), grid.columnWidth(1))\n"
             "print(f'scale-dialog {dialog.width()}x{dialog.height()} screen {screen.width()}x{screen.height()}')\n")
         env = os.environ.copy()
         env.pop("QT_SCALE_FACTOR", None)
