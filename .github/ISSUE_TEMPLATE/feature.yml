@@ -1,0 +1,21 @@
+name: Proponi una funzione / Suggest a feature
+description: Un'analisi, un grafico o un formato che ti manca. / An analysis, graph or format you need.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Prima controlla la [mappa delle funzionalità](https://tramastat.org/funzionalita/): alcune voci sono già in programma.
+        First check the [feature map](https://tramastat.org/en/features/): some items are already planned.
+  - type: textarea
+    id: need
+    attributes:
+      label: Che cosa ti serve / What you need
+      description: Il metodo o il grafico, e per quale lavoro lo usi. / The method or graph, and what you use it for.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Riferimenti / References
+      description: Un articolo, un manuale o un esempio con dati e risultati attesi. / A paper, manual or worked example with data and expected results.
