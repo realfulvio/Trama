@@ -189,6 +189,7 @@ class InfoEditor(QWidget):
         row = QHBoxLayout()
         self.notes = QTextEdit()
         self.notes.setAcceptRichText(False)
+        self.notes.setTabChangesFocus(notes_only)
         for text, key, mask in ((t("Bold"), "Ctrl+B", NOTE_BOLD), (t("Italic"), "Ctrl+I", NOTE_ITALIC),
                                 (t("Underline"), "Ctrl+U", NOTE_UNDERLINE)):
             button = QPushButton(text)

@@ -279,6 +279,7 @@ class NavigatorSheetActions(unittest.TestCase):
             notes.collapse.click()
             self.app.processEvents()
             self.assertTrue(notes.details.isVisible())
+            self.assertTrue(notes.editor.notes.tabChangesFocus())
             self.assertGreaterEqual(notes.height(), 300)
             self.assertIn(theme.T["toolbar_softblue"], notes.editor.notes.styleSheet())
             self.assertEqual(notes.editor.notes.toPlainText(), "Check α\nLimits")
