@@ -6,6 +6,7 @@ import unittest
 import pandas as pd
 
 from analisi.legacy_binary import load_legacy_binary
+from analisi.legacy_notes import WORKSHEET_NOTES
 
 
 def record(tag, payload):
@@ -45,11 +46,11 @@ def dataset(uid, sheet_id, role, title, values, *, mode=10, repeats=1, precision
     return group(0xf, dimensions, *children)
 
 
-def sheet(uid, title, *, mode=10, links=(), datasets=(), layout=(0, 1), title_id=-1):
+def sheet(uid, title, *, mode=10, links=(), datasets=(), layout=(0, 1), title_id=-1, notes=()):
     records = [record(9, title + b"\0"), record(0x8e, struct.pack("<9i", title_id, 39, 0, 0, mode, *layout, 1, -2))]
     for position, dataset_id, repeats in links:
         records.append(record(0xd, struct.pack("<III", position, dataset_id, repeats) + bytes(12 * repeats)))
-    return group(8, struct.pack("<H", uid), *records, *datasets)
+    return group(8, struct.pack("<H", uid), *records, *datasets, *notes)
 
 
 def document(source, *sheets, fonts=()):
@@ -125,12 +126,56 @@ def legacy_xy_limits(*, layout_type=34, form=30, x_owner=1, blank=0x100000, widt
     return document([0], source)
 
 
+def worksheet_note(uid, text, *, color=3, flags=0, size_delta=0, older=False, xy=(180, 110)):
+    settings = bytearray(145 if older else 153)
+    struct.pack_into("<8i", settings, 12, *xy, 540, 300, 1030, 725, color, flags)
+    header = struct.pack("<4H10x", 0xFFFF, 2, 1, len(text) + size_delta)
+    emphasis = struct.pack("<HHIHIHIHI", 2, 1, 0, 2, 1, 1, 4, 2, 0)
+    body = group(0x98, header, record(0x2C, text), record(0x2D, emphasis))
+    screen = struct.pack("<III", 1, 0, 0) if older else struct.pack("<IIII", 2, 1600, 900, 96)
+    return group(0x96, struct.pack("<H", uid), record(0x97, settings), body, record(0xE9, screen))
+
+
+def notes_project():
+    first = sheet(3, b"Experiment", links=[(0, 1, 1)],
+                  datasets=[dataset(1, 3, 8, b"Response", [(1, 5), (1, 7)])], notes=[
+                      worksheet_note(0, b"Read caf\xe9\rLimits", flags=1),
+                      worksheet_note(1, b"Malformed note.", size_delta=1),
+                      worksheet_note(2, b"Automatic status.", flags=0x5A),
+                      worksheet_note(3, b"Check the ranges.", color=6, xy=(640, 340)),
+                  ])
+    second = sheet(4, b"Experiment", links=[(0, 2, 1)],
+                   datasets=[dataset(2, 4, 8, b"Response", [(1, 9)])],
+                   notes=[worksheet_note(0, b"Older worksheet note.", color=1, older=True)])
+    return document([3, 4], second, first)
+
+
 class LegacyBinaryTests(unittest.TestCase):
     def load(self, data, *, restore=False):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "fixture.pzf"
             path.write_bytes(data)
             return load_legacy_binary(path, restore=restore)
+
+    def test_worksheet_notes_are_bound_to_imported_sheet_ids(self):
+        raw = notes_project()
+        data_only = self.load(raw)
+        self.assertNotIn(WORKSHEET_NOTES, data_only["Experiment"].attrs)
+        restored = self.load(raw, restore=True)
+        for name, frame in data_only.items():
+            pd.testing.assert_frame_equal(restored[name], frame)
+        first, second = restored["Experiment"].attrs[WORKSHEET_NOTES]
+        self.assertEqual(first[:2], ("Read café\nLimits", ((0, 4, 1),)))
+        self.assertTrue(first[2].collapsed)
+        self.assertEqual(first[2].collapsed_position, (1030 / 1600, 725 / 900))
+        self.assertEqual(first[2].color, "blue")
+        self.assertEqual(second[0], "Check the ranges.")
+        self.assertEqual(second[2].color, "orange")
+        older, = restored["Experiment (2)"].attrs[WORKSHEET_NOTES]
+        self.assertEqual(older[0], "Older worksheet note.")
+        self.assertEqual(older[2].size, (540, 300))
+        self.assertEqual(older[2].color, "yellow")
+        self.assertIsNone(older[2].position)
 
     def test_index_and_dataset_links_preserve_order(self):
         unlisted = sheet(9, b"Result", mode=12)

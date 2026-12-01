@@ -375,6 +375,35 @@ class NavigatorSheetActions(unittest.TestCase):
         self.assertEqual(note.table, "Measurements")
         self.assertEqual(note.notes, "Stored when leaving the sheet")
 
+    def test_pzf_worksheet_note_opens_on_its_owner_and_survives_an_edit(self):
+        from test_legacy_binary import notes_project
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "notes.pzf"
+            path.write_bytes(notes_project())
+            w = self.window
+            w.project.load(path)
+            w.show_sheet("data", "Experiment")
+            notes = w.worksheet_notes
+            self.assertIsNotNone(notes)
+            self.assertEqual(notes.select.count(), 2)
+            self.assertTrue(notes.details.isHidden())
+            notes.collapse.click()
+            self.assertEqual(notes.editor.notes.toPlainText(), "Read café\nLimits")
+            notes.editor.notes.setPlainText("Verify first worksheet.")
+            w.show_sheet("data", "Experiment (2)")
+            self.assertIsNot(w.worksheet_notes, notes)
+            self.assertEqual(w.worksheet_notes.editor.notes.toPlainText(), "Older worksheet note.")
+            w.close_worksheet_notes()
+            native = Path(scratch) / "edited.alab"
+            w.project.save(native)
+            reopened = Project()
+            reopened.load(native)
+            first, alternative = [n for n in reopened.info_sheets.values() if n.floats_on("data:Experiment")]
+            self.assertEqual(first.notes, "Verify first worksheet.")
+            self.assertEqual(alternative.notes, "Check the ranges.")
+            self.assertFalse(first.note_appearance.collapsed)
+
     def test_imported_data_notes_keep_individual_appearances_and_follow_their_sheet(self):
         from test_legacy_import import write_notes_archive
         from trama_qt import theme

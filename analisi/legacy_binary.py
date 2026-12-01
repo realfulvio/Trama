@@ -80,6 +80,11 @@ def _source_ids(payload):
     return ids
 
 
+def _index_encoding(payload):
+    codepage = unpack_from("<I", payload, 10064)[0] if len(payload) == 10068 else 1252
+    return f"cp{codepage}" if codepage in (1251, 1252) else "ascii"
+
+
 def _title(payload):
     value = bytes(payload)
     if not value.endswith(b"\0") or b"\0" in value[:-1] or len(value) > 4096:
@@ -465,7 +470,10 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
 
 
 def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings=None):
+    from .info import MAX_INFO_SHEETS
+    from .legacy_binary_notes import BinarySheetNotes
     from .legacy_import import _finish, _store_table
+    from .legacy_notes import WORKSHEET_NOTES
 
     with path.open("rb") as stream:
         data = stream.read(MAX_ENTRY + 1)
@@ -475,11 +483,15 @@ def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings
     sheets = {}
     fonts = {}
     current = None
+    encoding = "ascii"
+    notes = BinarySheetNotes(8) if restore else None
+    notes_by_sheet = {}
     for tag, parents, payload in _records(data):
         if parents == (1,) and tag == 0x8002:
             if ids is not None:
                 raise ValueError("Duplicate legacy binary sheet index.")
             ids = dict.fromkeys(_source_ids(payload))
+            encoding = _index_encoding(payload)
         elif parents == (1, 2, 6) and tag == 7 and len(payload) == 66:
             font, = unpack_from("<I", payload)
             fonts[font] = bytes(payload[6:38]).split(b"\0", 1)[0]
@@ -494,6 +506,10 @@ def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings
             else:
                 sheets[current] = ([], [])
         elif parents == (1,) and tag == 0x4008:
+            if current is not None and notes is not None:
+                if notes.notes:
+                    notes_by_sheet[current] = tuple(notes.notes.values())
+                notes.reset()
             current = None
         elif current is not None and parents == (1, 8):
             metadata, datasets = sheets[current]
@@ -503,13 +519,18 @@ def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings
                 datasets.append((payload, []))
             elif tag in (9, 0x0D, 0x8E):
                 metadata.append((tag, payload))
+            elif notes is not None:
+                notes.record(tag, parents, payload, encoding)
         elif current is not None and parents == (1, 8, 0xF):
             sheets[current][1][-1][1].append((tag, payload))
+        elif current is not None and notes is not None:
+            notes.record(tag, parents, payload, encoding)
 
     if ids is None or sheets.keys() != ids.keys():
         raise ValueError("Legacy binary project has an incomplete source sheet index.")
     tables, skipped, cells = {}, [], 0
     sources = {}
+    note_owners = []
     for uid in ids:
         metadata, datasets = sheets[uid]
         title = f"Data {uid + 1}"
@@ -520,20 +541,28 @@ def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings
             skipped.append(title)
             continue
         if frame is not None:
+            if uid in notes_by_sheet:
+                note_owners.append((frame, notes_by_sheet[uid]))
             _store_table(tables, title, frame)
             # Historical recipe matching compares raw grids. Preserve the saved views
             # until a matcher can independently verify a fit on masked observations.
             if not frame.attrs.get("excluded"):
                 sources[uid] = frame
             cells += frame.size
-    if restore:
-        from .legacy_restore import restore_binary_views
-
-        restore_binary_views(data, sources, tables, cells, fonts, path.stem)
     if info_sheets is not None:
         from .legacy_binary_info import read_binary_info
 
         read_binary_info(data, info_sheets, skipped)
+    if restore:
+        from .legacy_restore import restore_binary_views
+
+        remaining = MAX_INFO_SHEETS - len(info_sheets or ())
+        for frame, sheet_notes in note_owners:
+            if remaining <= 0:
+                break
+            frame.attrs[WORKSHEET_NOTES] = sheet_notes[:remaining]
+            remaining -= len(frame.attrs[WORKSHEET_NOTES])
+        restore_binary_views(data, sources, tables, cells, fonts, path.stem)
     if not tables and not info_sheets:
         message = "The legacy binary project has no supported populated tables. Save a copy as a ZIP or XML project in the source application."
         if skipped:

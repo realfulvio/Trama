@@ -10,8 +10,8 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from PIL import Image, ImageChops, ImageOps
 
-from .info import MAX_INFO_SHEETS
-from .legacy_binary_notes import GRAPH_NOTE_FIELDS, graph_note
+from .legacy_binary import _index_encoding
+from .legacy_binary_notes import BinarySheetNotes
 from .legacy_pdf_preview import pdf_dimensions, render_pdf
 
 
@@ -340,8 +340,7 @@ def _graph_index(payload):
     ids = unpack_from(f"<{count}i", payload, 4060)
     if len(set(ids)) != count or any(not 0 <= uid <= 65535 for uid in ids):
         raise ValueError("Invalid legacy binary graph identifiers.")
-    codepage = unpack_from("<I", payload, 10064)[0] if len(payload) == 10068 else 1252
-    return dict.fromkeys(ids), f"cp{codepage}" if codepage in (1251, 1252) else "ascii"
+    return dict.fromkeys(ids), _index_encoding(payload)
 
 
 def _read_title(payload, encoding):
@@ -379,7 +378,8 @@ def read_binary_graphs(data, *, include_without_preview=False):
     """Read indexed previews in navigator order, optionally including scenes without a preview."""
     from .legacy_binary import _records
 
-    indexed, current, note, remaining_notes = None, None, None, MAX_INFO_SHEETS
+    indexed, current = None, None
+    notes = BinarySheetNotes(18)
     encoding = "ascii"
     for tag, parents, payload in _records(data):
         if parents == (1,) and tag == 0x8002:
@@ -387,7 +387,7 @@ def read_binary_graphs(data, *, include_without_preview=False):
                 raise ValueError("Duplicate legacy binary graph index.")
             indexed, encoding = _graph_index(payload)
         elif parents == (1,) and tag == 0x8012:
-            current, note = None, None
+            current = None
             if indexed is None or len(payload) != 2:
                 continue
             uid, = unpack_from("<H", payload)
@@ -396,22 +396,15 @@ def read_binary_graphs(data, *, include_without_preview=False):
                 current = {} if indexed[uid] is None else False
                 indexed[uid] = current
         elif parents == (1,) and tag == 0x4012:
-            current, note = None, None
-        elif parents == (1, 18) and isinstance(current, dict):
-            if tag in (9, 0x5E, 0xF00):
+            if isinstance(current, dict) and notes.notes:
+                current["notes"] = tuple(notes.notes.values())
+            current = None
+            notes.reset()
+        elif isinstance(current, dict):
+            if parents == (1, 18) and tag in (9, 0x5E, 0xF00):
                 current[tag] = False if tag in current else payload
-            elif tag == 0x8096 and len(payload) == 2 and remaining_notes:
-                note = unpack_from("<H", payload)[0], {}
-            elif tag == 0x4096 and note is not None:
-                uid, fields = note
-                notes = current.setdefault("notes", {})
-                if uid not in notes and (decoded := graph_note(fields, encoding)) is not None:
-                    notes[uid] = decoded
-                    remaining_notes -= 1
-                note = None
-        elif note is not None and (parents, tag) in GRAPH_NOTE_FIELDS:
-            fields = note[1]
-            fields[tag] = None if tag in fields else payload
+            else:
+                notes.record(tag, parents, payload, encoding)
 
     if indexed is None:
         raise ValueError("Missing legacy binary graph index.")
@@ -424,7 +417,7 @@ def read_binary_graphs(data, *, include_without_preview=False):
             title = _read_title(group[9], encoding) or title
             record = {"id": uid, "title": title}
             if group.get("notes"):
-                record["notes"] = tuple(group["notes"].values())
+                record["notes"] = group["notes"]
             if include_without_preview and 0x5E not in group and 0xF00 not in group:
                 graphs.append(record)
                 continue
