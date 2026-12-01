@@ -28,7 +28,7 @@ from .pca_overlays import KIND as PCA_OVERLAY, SAVED_APPEARANCE as PCA_OVERLAY_A
 from .pca_parallel_archive import ARCHIVE as PCA_PARALLEL_ARCHIVE
 from .info import MAX_INFO_SHEETS
 from .legacy_import import _identifier, _json_object, _store_table, _zip_sheet_notes, _zip_table
-from .legacy_notes import GRAPH_NOTES
+from .legacy_notes import VIEW_NOTES, WORKSHEET_NOTES
 from .legacy_project_metadata import XML_ERROR_BARS
 from .legacy_fit_graph import FIT_GRAPH, FIT_GRAPH_POINTS, FIT_GRAPH_SPEC, FIT_GRAPH_TICKS, fit_graph_spec, saved_samples
 from .nonlinear_calibration import PADE_DRAWING
@@ -656,7 +656,7 @@ def _clustered_columns(producer, slot, cached):
 def _link_clustered_pca(producer, slot, cached, method, options):
     mapping = _clustered_columns(producer, slot, cached)
     if mapping is None:
-        return False
+        return None
     color = options[COLOR_GROUPS]
     options = {**options, "Variables": [mapping[name] for name in options["Variables"]],
                COLOR_GROUPS: mapping[color] if color is not None else None,
@@ -669,7 +669,9 @@ def _link_clustered_pca(producer, slot, cached, method, options):
                                      for name, reference in options[SAVED_DIRECTIONS].items()}
     if PCA_OVERLAY_APPEARANCE in options:
         options[PCA_OVERLAY_APPEARANCE] = {**options[PCA_OVERLAY_APPEARANCE], "column": mapping[color]}
-    return _append_linked_recipe(producer, slot, ASSIGNMENTS_TABLE, method, options)
+    if _append_linked_recipe(producer, slot, ASSIGNMENTS_TABLE, method, options):
+        return producer, len(producer.attrs["legacy_recipes"]) - 1
+    return None
 
 
 def _link_clustered_scatter(producer, slot, cached, columns, style, title):
@@ -1179,23 +1181,25 @@ def _link_survival_plot(archive, graph, uid, title, views, owners):
 def _link_grouped_anova(sheet, parameters, label, grouped_views, view_sources):
     recipe = restore_recipe(sheet, parameters, view_sources)
     if recipe is None:
-        return False
+        return None
     source, method, options = recipe
     if source not in grouped_views:
-        return False
+        return None
     cached = view_sources[source]
     ids = cached.attrs["legacy_y"]
     selected = _list(sheet.get("inputDataSets", []))
     if [item.get("uid") for item in selected if isinstance(item, dict)] != ids or len(selected) != len(ids):
-        return False
+        return None
     mapped = [name for uid in ids for name in cached.attrs["legacy_columns"][uid]]
     if len(mapped) != len(cached.columns) - 1 or mapped != list(cached.columns[1:]):
-        return False
+        return None
     producer, slot = grouped_views[source]
-    return _append_linked_recipe(producer, slot, EXTRACT_TABLE, method, {
+    if _append_linked_recipe(producer, slot, EXTRACT_TABLE, method, {
         **options, LEGACY_TITLE: label[:160],
         LEGACY_NOTES: "Recalculates the ordinary two-factor ANOVA from the linked rearranged worksheet.",
-    })
+    }):
+        return producer, len(producer.attrs["legacy_recipes"]) - 1
+    return None
 
 
 def _link_transformed_fit(sheet, params, label, transforms, curves, fit_views):
@@ -1205,17 +1209,17 @@ def _link_transformed_fit(sheet, params, label, transforms, curves, fit_views):
     parent, slot, saved, transform_view = transforms[input_sheet["uid"]]
     options = restore_log_dose_fit(sheet, params, saved)
     if options is None:
-        return False
+        return None
     names = [options["X"], *options["Y columns"]]
     transform = parent.attrs["legacy_recipes"][slot][1]
     data = transform_concentrations(parent, transform).tables["Transformed data"]
     if not np.array_equal(data[names].to_numpy(dtype=float, na_value=np.nan),
                           saved[names].to_numpy(dtype=float, na_value=np.nan), equal_nan=True):
-        return False
+        return None
     fit_slot = len(parent.attrs["legacy_recipes"])
     if not _append_linked_recipe(parent, slot, "Transformed data", "Nonlinear regression",
                                  {**options, LEGACY_TITLE: label[:160]}):
-        return False
+        return None
     samples = saved_samples(params)
     if samples is not None and len(curves) == 1:
         curve, view = curves[0]
@@ -1223,7 +1227,7 @@ def _link_transformed_fit(sheet, params, label, transforms, curves, fit_views):
         _register_analysis_view(fit_views, producer, "XY data", saved, transform_view, samples)
         _register_analysis_view(fit_views, producer, "Curve", curve,
                                 {**view, "graphId": transform_view.get("graphId")}, samples)
-    return True
+    return parent, fit_slot
 
 
 def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=None):
@@ -1257,7 +1261,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
     anova_grouped_views = {}
     survival_views = {}
     linked_xy = {}
-    initial_run = None
+    initial_sheet = None
+    analysis_presentation, analysis_runs, analysis_snapshots = {}, {}, {}
     for source in sources.values():
         if source.attrs["legacy_x"]:
             for uid in source.attrs["legacy_y"]:
@@ -1280,6 +1285,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
             label = sheet.get("title") or uid
             if not isinstance(label, str):
                 raise ValueError("Invalid analysis title.")
+            if sheet.get("floatingNotes") or (focused == ("analysis", uid) and sheet.get("uid") == uid):
+                analysis_presentation[uid] = sheet.get("floatingNotes", []), sheet.get("currentResultSheet")
             params_path, results_path = path + "parameters.json", path + "results.json"
             params = _json_object(archive, params_path) if params_path in names else {}
             results = _json_object(archive, results_path) if results_path in names else None
@@ -1301,6 +1308,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     slot = len(restored)
                     options = {**options, LEGACY_TITLE: label[:160]}
                     restored.append((method, options))
+                    if uid in analysis_presentation:
+                        analysis_runs[uid] = sources[source], slot
                     if method == "Multifactor ANOVA":
                         _, diagnostic_graphs = saved_anova_diagnostics(params["content"])
                         for graph in diagnostic_graphs:
@@ -1329,11 +1338,11 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         if fit_samples is not None:
                             producer = sources[source], slot
             elif is_pca:
-                deferred_pca.append((sheet, params, label))
+                deferred_pca.append((uid, sheet, params, label))
             elif is_grouped_anova:
-                deferred_anova.append((sheet, params, label))
+                deferred_anova.append((uid, sheet, params, label))
             elif chained_fit:
-                deferred_fits.append((sheet, params, label, curve_views))
+                deferred_fits.append((uid, sheet, params, label, curve_views))
             else:
                 warnings.append(f"Recalculation unavailable for {label}.")
             for record in _list(sheet.get("resultSheets", [])):
@@ -1354,6 +1363,9 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                             (sources[source], slot, options, grouped_primary, members))
                 saved = restore_view(archive, names, path, record, label, sheet, add, owners, view_sources,
                                      MAX_CELLS - cells)
+                if saved is not None and uid in analysis_presentation and saved[3].get("isVisible"):
+                    if uid not in analysis_snapshots or record.get("uid") == analysis_presentation[uid][1]:
+                        analysis_snapshots[uid] = saved[2]
                 if saved is not None and sheet.get("analysisClass") == "HIERARCHICAL_CLUSTERING":
                     _, name, frame, view = saved
                     _register_generated_hierarchy_plot(generated_hierarchy_views, name, frame, view, label)
@@ -1397,7 +1409,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
         except (KeyError, TypeError, ValueError, csv.Error):
             warnings.append(f"Some saved analysis content could not be read for {label}.")
     # The saved input may be a multivariable table emitted by a later analysis in the document.
-    for sheet, params, label in deferred_pca:
+    for uid, sheet, params, label in deferred_pca:
         recipe = restore_recipe(sheet, params, view_sources)
         if recipe is None:
             warnings.append(f"Recalculation unavailable for {label}.")
@@ -1416,31 +1428,58 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
         if overlay:
             options.update(overlay[1])
             options[LEGACY_NOTES] += _pca_overlay_note(options)
-        if source in clustered_views and _link_clustered_pca(
-                *clustered_views[source], view_sources[source], method, options):
+        if source in clustered_views and (target := _link_clustered_pca(
+                *clustered_views[source], view_sources[source], method, options)):
+            if uid in analysis_presentation:
+                analysis_runs[uid] = target
             if overlay:
                 restyled.add(overlay[0])
             continue
         restored = view_sources[source].attrs.setdefault("legacy_recipes", [])
         if len(restored) < 256:
+            if uid in analysis_presentation:
+                analysis_runs[uid] = view_sources[source], len(restored)
             restored.append((method, options))
             if overlay:
                 restyled.add(overlay[0])
-    for sheet, params, label in deferred_anova:
+    for uid, sheet, params, label in deferred_anova:
         try:
-            if _link_grouped_anova(sheet, params, label, grouped_views, view_sources):
+            if target := _link_grouped_anova(sheet, params, label, grouped_views, view_sources):
+                if uid in analysis_presentation:
+                    analysis_runs[uid] = target
                 continue
         except (KeyError, TypeError, ValueError):
             pass
         warnings.append(f"Recalculation unavailable for {label}.")
-    for sheet, params, label, curves in deferred_fits:
+    for uid, sheet, params, label, curves in deferred_fits:
         try:
-            if _link_transformed_fit(sheet, params, label, transformed_views, curves, fit_views):
+            if target := _link_transformed_fit(sheet, params, label, transformed_views, curves, fit_views):
+                if uid in analysis_presentation:
+                    analysis_runs[uid] = target
                 continue
         except (KeyError, TypeError, ValueError, AttributeError):
             pass
         warnings.append(f"Recalculation unavailable for {label}.")
-    remaining_notes = MAX_INFO_SHEETS
+    table_names = {id(frame): name for name, frame in tables.items()}
+    remaining_notes = MAX_INFO_SHEETS - sum(len(frame.attrs.get(WORKSHEET_NOTES, ())) for frame in tables.values())
+    for uid, (note_ids, _) in analysis_presentation.items():
+        target = analysis_runs.get(uid)
+        if target is not None:
+            frame, slot = target
+            kind, reference = "result", ("run", (table_names[id(frame)], slot))
+        elif (frame := analysis_snapshots.get(uid)) is not None:
+            kind, slot, reference = "data", None, ("data", table_names[id(frame)])
+        else:
+            if note_ids:
+                warnings.append("Some analysis notes have no imported result sheet.")
+            continue
+        if focused == ("analysis", uid):
+            initial_sheet = reference
+        if note_ids and remaining_notes > 0:
+            notes = _zip_sheet_notes(archive, f"analyses/{uid}", note_ids, limit=remaining_notes)
+            if notes:
+                frame.attrs.setdefault(VIEW_NOTES, {})[kind, slot] = notes
+                remaining_notes -= len(notes)
     for entry in _list(sheets.get("graphs", [])):
         label = str(entry)
         prior = None
@@ -1614,11 +1653,11 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                 if len(added) == 1:
                     name, slot = added[0]
                     if focused == ("graph", uid):
-                        initial_run = name, slot
-                    if note_ids and remaining_notes:
+                        initial_sheet = "run", (name, slot)
+                    if note_ids and remaining_notes > 0:
                         notes = _zip_sheet_notes(archive, f"graphs/{uid}", note_ids, limit=remaining_notes)
                         if notes:
-                            tables[name].attrs.setdefault(GRAPH_NOTES, {})[slot] = notes
+                            tables[name].attrs.setdefault(VIEW_NOTES, {})["graph", slot] = notes
                             remaining_notes -= len(notes)
     for entry in _list(sheets.get("layouts", [])):
         label = str(entry)
@@ -1643,7 +1682,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     recipes.append((SAVED_BINARY_LAYOUT, options))
                     if focused == ("layout", uid):
                         title = next(name for name, frame in tables.items() if frame is source)
-                        initial_run = title, len(recipes) - 1
+                        initial_sheet = "run", (title, len(recipes) - 1)
                     continue
         except (KeyError, TypeError, ValueError):
             pass
@@ -1653,7 +1692,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
         first.attrs.setdefault("import_warnings", []).append(
             "Project import · " + " ".join(warnings[:4]) +
             (f" ({len(warnings) - 4} more notices.)" if len(warnings) > 4 else ""))
-    return initial_run
+    return initial_sheet
 
 
 def restore_binary_views(data, sources, tables, cells, fonts, document_title):

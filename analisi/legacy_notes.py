@@ -6,7 +6,7 @@ from .info import (MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_COLORS, NOTE
                    NoteAppearance, _text)
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
-GRAPH_NOTES = "legacy_graph_notes_by_slot"
+VIEW_NOTES = "legacy_view_notes"
 _RANGE = re.compile(r"(0|[1-9][0-9]{0,5})(?:~(0|[1-9][0-9]{0,5}))?")
 _INLINE = {"B": NOTE_BOLD, "I": NOTE_ITALIC, "U": NOTE_UNDERLINE}
 _POINT = re.compile(r"(\d{1,5});(\d{1,5})", re.ASCII)

@@ -2201,7 +2201,7 @@ class MainWindow(QMainWindow):
         self.nav_card.setVisible(self.navigator_open)
         self.statusBar().show()
         self.refresh()
-        if kind in {"data", "graph"} and (sheet_changed or restoring_session):
+        if kind in {"data", "graph", "result"} and (sheet_changed or restoring_session):
             self._show_saved_sheet_note()
         if self.sheet is not None:
             self.sheet.setFocus()

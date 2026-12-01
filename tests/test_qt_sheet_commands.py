@@ -251,6 +251,32 @@ class NavigatorSheetActions(unittest.TestCase):
             self.assertEqual(note.notes, "Rechecked at visit 3")
             self.assertEqual(note.worksheet, reopened.sheet_key(("graph", 0)))
 
+    def test_imported_analysis_opens_with_its_note_on_the_results_sheet(self):
+        from test_legacy_anova_diagnostics import write_project
+        from analisi.legacy_restore import initial_sheet_reference
+        from trama_qt.project import run_view
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "analysis.pzt"
+            write_project(path, {"normalityTests": True}, {"qqPlot": True}, presentation=True)
+            w = self.window
+            opening = []
+            w.project.load(path, initial_sheet=opening)
+            ref = initial_sheet_reference(opening, w.project.runs, run_view)
+            self.assertEqual(ref, ("result", 0))
+            w.show_sheet(*ref)
+            notes = w.worksheet_notes
+            self.assertIsNotNone(notes)
+            self.assertTrue(notes.details.isHidden())
+            notes.collapse.click()
+            self.assertTrue(notes.editor.notes.tabChangesFocus())
+            notes.editor.notes.setPlainText("Verify residuals after editing the table.")
+            w.show_sheet("graph", 1)
+            self.assertIsNone(w.worksheet_notes)
+            note, = w.project.info_sheets.values()
+            self.assertEqual(note.worksheet, w.project.sheet_key(ref))
+            self.assertEqual(note.notes, "Verify residuals after editing the table.")
+
     def test_graph_note_restores_its_color_window_and_collapsed_state(self):
         from test_legacy_zip_sparse_xy import _write
         from trama_qt import theme

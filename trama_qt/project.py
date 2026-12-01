@@ -47,7 +47,7 @@ from analisi.variable_types import TYPES, VARIABLE_TYPES, convert_type
 from analisi.numeric_series import NumericSeriesPlan, apply_numeric_series, plan_numeric_series, series_text
 from analisi.i18n import tr, translate_message, ui
 from analisi.info import MAX_INFO_SHEETS, InfoSheet, info_contexts, validate_info_sheets
-from analisi.legacy_notes import GRAPH_NOTES, WORKSHEET_NOTES
+from analisi.legacy_notes import VIEW_NOTES, WORKSHEET_NOTES
 from analisi.repeated_input import SAVED_REPLICATE_DISPLAY
 from analisi.plot_function import OBSERVATION_COLUMNS, PLOT_FUNCTION
 from analisi.pca_graphs import SAVED_DIRECTIONS as PCA_SAVED_DIRECTIONS, SAVED_VIEWPORT as PCA_SAVED_VIEWPORT
@@ -735,7 +735,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             title = names[name]
             source = frame.reset_index(drop=True)
             source.attrs.pop(WORKSHEET_NOTES, None)
-            source.attrs.pop(GRAPH_NOTES, None)
+            source.attrs.pop(VIEW_NOTES, None)
             source.attrs.pop(ROW_SPANS, None)
             datasets[title] = Dataset(source, info=contexts.get(title, contexts[None]))
         self._bind_imported_xy_sources(datasets, names)
@@ -743,15 +743,19 @@ class Project(WorksheetJoinSources, SheetCommands):
             title = names[name]
             runs = self.runs_for(title, datasets[title])
             imported_runs.extend(runs)
-            for slot, notes in frame.attrs.get(GRAPH_NOTES, {}).items():
-                run = runs[slot]
+            for (kind, slot), notes in frame.attrs.get(VIEW_NOTES, {}).items():
+                if kind == "data":
+                    label, table, worksheet = title, title, None
+                else:
+                    run = runs[slot]
+                    label, table, worksheet = run.name, None, f"{kind}:{run.uid}"
+                label = " ".join(label.splitlines())[:122]
                 for number, (text, styles, appearance) in enumerate(notes, 1):
                     if len(sheets) >= MAX_INFO_SHEETS:
                         break
-                    name = " ".join(run.name.splitlines())[:122]
-                    note = InfoSheet(tr("worksheet.imported_note", name=name, number=number), notes=text,
+                    note = InfoSheet(tr("worksheet.imported_note", name=label, number=number), notes=text,
                                      note_styles=styles, floating=True, use_constants=False,
-                                     worksheet=f"graph:{run.uid}", note_appearance=appearance)
+                                     table=table, worksheet=worksheet, note_appearance=appearance)
                     sheets[note.uid] = note
         self.info_sheets = sheets
         self.tables.update(datasets)

@@ -389,12 +389,12 @@ def _saved_opening_sheet(document, sheets):
     current = settings.get("currentSheets")
     if not isinstance(category, str) or not isinstance(current, dict):
         return None
-    kind = {"Data": "data", "Graph": "graph", "Info": "info", "Layout": "layout"}.get(category)
+    kind = {"Data": "data", "Graph": "graph", "Info": "info", "Layout": "layout", "Analysis": "analysis"}.get(category)
     try:
         uid = _identifier(current.get(kind))
     except ValueError:
         return None
-    entries = sheets.get({"graph": "graphs", "layout": "layouts"}.get(kind, kind), [])
+    entries = sheets.get({"graph": "graphs", "layout": "layouts", "analysis": "analyses"}.get(kind, kind), [])
     if isinstance(entries, list) and entries.count(uid) == 1:
         return kind, uid
     return None
@@ -449,7 +449,7 @@ def _legacy_zip(path, restore=False, info_sheets=None, initial_sheet=None, *, im
                 try:
                     restored_view = restore_sheets(archive, names, sheets, sources, tables, cells, focused=focused)
                     if restored_view is not None:
-                        destination = "run", restored_view
+                        destination = restored_view
                 except (TypeError, ValueError):
                     next(iter(tables.values())).attrs.setdefault("import_warnings", []).append(
                         "Some saved sheet metadata could not be read.")
