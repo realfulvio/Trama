@@ -65,6 +65,9 @@ BAR_SPACING_DEFAULTS = {"adjacent": 14., "groups": 45., "empty": 100., "leading"
 BAR_SPACING_MAXIMUMS = {**dict.fromkeys(BAR_SPACING_DEFAULTS, 400.), "empty": 100.}
 SIDE_BY_SIDE, OVERLAY_PREVIOUS, STACK_PREVIOUS, GAP_BEFORE = RELATIVE_PLACEMENTS = (
     "Beside previous", "Overlay previous", "Stack on previous", "Separate from previous")
+NEW_BLOCK, OVERLAY_SHORTER = "Start a separate block", "Overlay shorter bars in front"
+RELATIVE_PLACEMENTS += (NEW_BLOCK, OVERLAY_SHORTER)
+BAR_BLOCK_PLACEMENTS = frozenset({NEW_BLOCK, OVERLAY_SHORTER})
 DISTANCES, LIMITS = "Distances from estimate (minus/plus)", "Limits on axis (lower/upper)"
 SUMMARY_ERRORS = ("None", "SD", "SEM", DISTANCES, LIMITS)
 ENTERED_SEM, DERIVED_SEM = SEM_SOURCES = ("Entered SEM, else SD / √N", "SD / √N")
@@ -652,46 +655,49 @@ def grouped_bar_baseline(options):
     return float(baseline)
 
 
-def _space_grouped_bars(plots, summaries, row_names, by_row, placements, spacing):
-    """Keep overlays and stacks in a shared slot and reserve space for empty slots."""
-    previous_positions = np.array([plot.x for plot in plots]).T
-    observed = np.isfinite(np.array(summaries)[:, :, 0]).T
+def grouped_bar_geometry(previous_positions, observed, names, row_names, by_row, placements, spacing):
+    """Lay out the occupied slots, in row order within each block of series."""
     positions = np.full(previous_positions.shape, np.nan)
     ticks, labels = [], []
+    starts = [0, *(i for i, name in enumerate(names[1:], 1) if placements.get(name) == NEW_BLOCK), len(names)]
+    use_blocks = not BAR_BLOCK_PLACEMENTS.isdisjoint(placements.values())
     cursor = spacing["leading"]
-    for row, name in enumerate(row_names):
-        members_at = {}
-        for series, position in enumerate(previous_positions[row]):
-            members_at.setdefault(position, []).append(series)
-        occupied = []
-        for members in members_at.values():
-            width = 1. if observed[row, members].any() else spacing["empty"]
-            if width:
-                occupied.append((members, width))
-        if not occupied:
-            continue
-        if ticks:
-            cursor += spacing["adjacent"] + spacing["groups"]
-        start = cursor
-        for index, (members, width) in enumerate(occupied):
-            if index:
+    for first, last in zip(starts[:-1], starts[1:], strict=True):
+        first_row = True
+        for row, name in enumerate(row_names):
+            members_at = {}
+            for series in range(first, last):
+                members_at.setdefault(previous_positions[row, series], []).append(series)
+            occupied = []
+            for members in members_at.values():
+                width = 1. if observed[row, members].any() else spacing["empty"]
+                if width:
+                    occupied.append((members, width))
+            if not occupied:
+                continue
+            if ticks:
                 cursor += spacing["adjacent"]
-                if placements.get(plots[members[0]].name) == GAP_BEFORE:
+                if first_row or not use_blocks or len(members_at) > 1:
                     cursor += spacing["groups"]
-            center = cursor + width / 2
-            positions[row, members] = center
-            cursor += width
-            if not by_row:
-                ticks.append(center)
-                labels.append(plots[members[0]].name)
-        if by_row:
-            ticks.append((start + cursor) / 2)
-            labels.append(name)
+            first_row = False
+            start = cursor
+            for index, (members, width) in enumerate(occupied):
+                if index:
+                    cursor += spacing["adjacent"]
+                    if placements.get(names[members[0]]) == GAP_BEFORE:
+                        cursor += spacing["groups"]
+                center = cursor + width / 2
+                positions[row, members] = center
+                cursor += width
+                if not by_row:
+                    ticks.append(center)
+                    labels.append(names[members[0]])
+            if by_row:
+                ticks.append((start + cursor) / 2)
+                labels.append(name)
     if not ticks:
         raise FieldError("Variables", "The selected variables have no observations.")
-    for plot, position in zip(plots, positions.T, strict=True):
-        plot.x = position
-    return (ticks, labels), (0., cursor + spacing["trailing"])
+    return positions, (ticks, labels), (0., cursor + spacing["trailing"])
 
 
 def _series_positions(names, placements, layout):
@@ -702,7 +708,7 @@ def _series_positions(names, placements, layout):
         placement = placements.get(name, default)
         if placement == GAP_BEFORE:
             slots.append(slots[-1] + 1.65)
-        elif placement == SIDE_BY_SIDE:
+        elif placement in (SIDE_BY_SIDE, NEW_BLOCK):
             slots.append(slots[-1] + 1.)
         else:
             slots.append(slots[-1])
@@ -713,6 +719,30 @@ def _series_positions(names, placements, layout):
     span = .76 / (slots[-1] + 1.)
     offsets = [(slot - slots[-1] / 2.) * span for slot in slots]
     return offsets, .88 * span, [members for members in stacks if len(members) > 1]
+
+
+def _layer_grouped_bars(handles, layers, horizontal, baseline):
+    """Keep shorter bars visible in the slots explicitly shared by value."""
+    locations = set()
+    by_slot = {}
+    for name, handle in handles.items():
+        if handle._tramastat_grouped_series["draw_style"] != BARS:
+            continue
+        for patch in handle.patches:
+            if horizontal:
+                lower, span, location = patch.get_x(), patch.get_width(), patch.get_y()
+            else:
+                lower, span, location = patch.get_y(), patch.get_height(), patch.get_x()
+            key = patch.axes, location
+            if name in layers:
+                locations.add(key)
+            extent = max(abs(lower - baseline), abs(lower + span - baseline))
+            by_slot.setdefault(key, []).append((extent, patch))
+    for key in locations:
+        # Reverse the existing draw order before the stable sort to break ties.
+        patches = sorted(reversed(by_slot[key]), key=lambda item: item[0], reverse=True)
+        for rank, (_, patch) in enumerate(patches):
+            patch.set_zorder(2.5 + .4 * rank / len(patches))
 
 
 def grouped_series_names(frame, options):
@@ -1042,6 +1072,8 @@ def category_graph(frame, options, *, grouped=False):
     relative_placements = series_placements(options)
     if relative_placements and (not grouped or stacked or style not in GROUPED_SERIES_COMPATIBLE_STYLES):
         raise FieldError(SERIES_PLACEMENT, "Choose a grouped bar or center graph with side-by-side or overlaid placement.")
+    if style != BARS and not BAR_BLOCK_PLACEMENTS.isdisjoint(relative_placements.values()):
+        raise FieldError(SERIES_PLACEMENT, "Separate blocks and shorter bars in front require a grouped bar graph.")
     directions = series_interval_directions(options)
     if directions and (not grouped or stacked or style not in GROUPED_SERIES_COMPATIBLE_STYLES):
         raise FieldError(SERIES_INTERVAL_DIRECTION,
@@ -1155,8 +1187,15 @@ def category_graph(frame, options, *, grouped=False):
         ticks, legend = (category_centers, row_names), True
         for plot, offset in zip(plots, offsets, strict=True):
             plot.x = category_centers + offset
-    if spacing:
-        ticks, limits = _space_grouped_bars(plots, summaries, row_names, legend, custom, spacing)
+    if spacing or not BAR_BLOCK_PLACEMENTS.isdisjoint(custom.values()):
+        if spacing is None:
+            spacing = {name: value / 100 for name, value in BAR_SPACING_DEFAULTS.items()}
+        positions, ticks, limits = grouped_bar_geometry(
+            np.asarray([plot.x for plot in plots]).T, np.isfinite(np.asarray(summaries)[:, :, 0]).T,
+            drawing_order, row_names, legend, custom, spacing,
+        )
+        for plot, position in zip(plots, positions.T, strict=True):
+            plot.x = position
         (axes.set_ylim if horizontal else axes.set_xlim)(*limits)
         width = 1.
     right = _grouped_right_axis(axes, options, drawing_order, right_names) if right_names else None
@@ -1229,6 +1268,8 @@ def category_graph(frame, options, *, grouped=False):
                     if spread == MEDIAN_CI and number > 1:
                         row["Actual confidence (%)"] = median_interval_rank(number)[1]
                 rows_by_series[plot.name].append({"Row": category, **row} if grouped else row)
+        if layers := {name for name, mode in custom.items() if mode == OVERLAY_SHORTER}:
+            _layer_grouped_bars(grouped_handles, layers, horizontal, baseline)
         if series_supports_per_series:
             axes._tramastat_grouped = {
                 "series_order": drawing_order,

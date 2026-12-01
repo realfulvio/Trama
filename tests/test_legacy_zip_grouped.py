@@ -42,13 +42,17 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
                 wrong_relation=False, wrong_detail=False, reversed_links=False,
                 directions=(0, 0, 0, 0), intervals=(2, 2, 2, 2), sides=(1, 1, 1, 1),
                 center_codes=(0, 0, 0, 0), geometric=(False, False, False, False),
-                right_caption=None, left_visible=True, adjacent=False, graph_order=(0, 1, 2, 3), empty_group=False):
+                right_caption=None, left_visible=True, adjacent=False, graph_order=(0, 1, 2, 3), empty_group=False,
+                separate_overlay=False):
     chart = bytearray(48)
     width = (1795 if adjacent else 1250) if recent_binary else 1400
     bar_width = 179 if adjacent else 200
     adjacent_gap, group_gap, empty, leading, trailing = (0, 100, 100, 50, 50) if adjacent else (25, 50, 100, 50, 50)
     if empty_group:
         bar_width = 163
+        adjacent_gap, group_gap, empty, leading, trailing = 25, 90, 30, 70, 35
+    if separate_overlay:
+        width, bar_width = 1795, 177
         adjacent_gap, group_gap, empty, leading, trailing = 25, 90, 30, 70, 35
     pack_into("<4h", chart, 0, 100, 200, 100 + width, 1400)
     if recent_binary:
@@ -69,7 +73,7 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
     has_right = 2 in sides
     left_maximum = 1. if all(side == 2 for side in sides) else 30. if has_right else 40.
     right_maximum = 60. if has_right else 100.
-    for axis_id, length, low, high in ((1, width, 1., 2.), (2, 1200, 0., left_maximum),
+    for axis_id, length, low, high in ((1, width, 1., 4. if separate_overlay else 2.), (2, 1200, 0., left_maximum),
                                        (3, 1200, 0., right_maximum)):
         axis, scale = bytearray(60), bytearray(122 if legacy else 134)
         pack_into("<2d", axis, 16, low, high)
@@ -101,7 +105,9 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
         if geometric[index]:
             saved[112] |= 0x20
         relation = (0, 1, 1, 1)[position] if adjacent else (0, 2, 1, 3 if wrong_relation else 2)[position]
-        pack_into("<H", saved, 104, relation)
+        if separate_overlay:
+            relation = (0, 3, 0, 1)[position]
+        pack_into("<H", saved, 104, min(relation, 2) if recent_binary and not wrong_relation else relation)
         if legacy:
             detail = bytearray(173)
             pack_into("<2I", detail, 0, 15, 0xFFFFFFFF)
@@ -114,6 +120,7 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
             pack_into("<3I", detail, 293, 1, 1, 0x2FFFF if recent_binary else 0x20000)
             pack_into("<I", detail, 313, dataset + int(wrong_detail))
         if recent_binary:
+            pack_into("<2H", detail, 32, relation, 3)
             fill = bytes.fromhex(("175573", "91c7c2", "808080", "ffffff")[index])
             border = bytes.fromhex("202124")
             pattern = bytes.fromhex("ffffff")
@@ -128,10 +135,16 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
             pack_into("<f", detail, 265, (0., 0., 6., 12.)[index])
             pack_into("<f", detail, 269, 12.)
         left = 200 + bar_width * position if adjacent else (200, 201 if wrong_position else 200, 340, 340)[position]
+        if separate_overlay:
+            left = (200, 200, 805, 1026)[position]
         pack_into("<H4h", rect, 0, 9, left, 300, left + 600, 1250)
         attributes = _record(0x9C, detail)
         if recent_binary:
-            if empty_group:
+            if separate_overlay:
+                first, second = ((213, 435), (212, 435), (817, 1421), (1039, 1643))[position]
+                if wrong_position and position == 2:
+                    first += 20
+            elif empty_group:
                 first, second = ((195, 1044), (398, 1248), (489, 1452), (693, 1656))[position]
             elif adjacent:
                 first, second = ((179, 1077), (359, 1256), (538, 1436), (718, 1615))[position]

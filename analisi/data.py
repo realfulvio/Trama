@@ -1172,6 +1172,7 @@ BUBBLE_ENCODING_VERSION = 29
 XY_MULTI_SHEET_VERSION = 30
 LAYOUT_COMMON_LEGEND_VERSION = 31
 GROUPED_SERIES_SUMMARY_VERSION = 32
+GROUPED_BAR_BLOCK_VERSION = 33
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1189,7 +1190,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     so a detached copy of a project can be serialised away from the GUI thread (Qt recovery copies)."""
     from dataclasses import asdict
 
-    from .category_graphs import (BAR_DIRECTION, GROUPED_GRAPH, HORIZONTAL_BARS, INTERVAL_DIRECTION, LOWER_INTERVAL,
+    from .category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, GROUPED_GRAPH, HORIZONTAL_BARS,
+                                  INTERVAL_DIRECTION, LOWER_INTERVAL,
                                   UPPER_INTERVAL, grouped_bar_baseline, grouped_bar_spacing, grouped_right_series, grouped_series_order,
                                   grouped_series_summaries, has_series_style_overrides, series_interval_directions,
                                   series_placements)
@@ -1305,6 +1307,9 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     if any(method == GROUPED_GRAPH and grouped_series_summaries(options)
            for table in tables.values() for method, options in table.analyses):
         version = GROUPED_SERIES_SUMMARY_VERSION
+    if any(method == GROUPED_GRAPH and not BAR_BLOCK_PLACEMENTS.isdisjoint(series_placements(options).values())
+           for table in tables.values() for method, options in table.analyses):
+        version = GROUPED_BAR_BLOCK_VERSION
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
@@ -1463,7 +1468,7 @@ def load_workspace(path, *, include_info=False):
                 GROUPED_BAR_DIRECTION_VERSION, GROUPED_INTERVAL_APPEARANCE_VERSION, GROUPED_BAR_BASELINE_VERSION,
                 GROUPED_RIGHT_AXIS_VERSION, GROUPED_RIGHT_LOG_AXIS_VERSION, GROUPED_SINGLE_BAR_VERSION,
                 BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION, LAYOUT_COMMON_LEGEND_VERSION,
-                GROUPED_SERIES_SUMMARY_VERSION)
+                GROUPED_SERIES_SUMMARY_VERSION, GROUPED_BAR_BLOCK_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])

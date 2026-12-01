@@ -22,6 +22,12 @@ MESSAGES = {
     "grouped.placement.overlay": ("Overlay previous", "Sovrapponi alla precedente"),
     "grouped.placement.stack": ("Stack on previous", "Impila sulla precedente"),
     "grouped.placement.gap": ("Separate from previous", "Distanzia dalla precedente"),
+    "grouped.placement.block": ("Start a separate block", "Inizia un blocco separato"),
+    "grouped.placement.overlay_shorter": ("Overlay shorter bars in front", "Sovrapponi con le barre corte davanti"),
+    "grouped.placement.error_bars": (
+        "Separate blocks and shorter bars in front require a grouped bar graph.",
+        "I blocchi separati e le barre corte in primo piano richiedono un grafico a barre raggruppate.",
+    ),
     "grouped.placement.first": ("The first series starts the group.", "La prima serie apre il gruppo."),
     "grouped.placement.previous": ("Position relative to {name}.", "Posizione rispetto a {name}."),
     "grouped.placement.stacks_note": (
@@ -42,6 +48,10 @@ MESSAGES = {
     "grouped.placement.reset_body": (
         "The chosen graph settings require resetting the drawing and placement of individual series. Continue?",
         "Le impostazioni del grafico richiedono il ripristino del disegno e della disposizione per serie. Continuare?",
+    ),
+    "grouped.placement.reset_bars_body": (
+        "Changing the drawing type removes separate blocks and shorter bars in front. Continue?",
+        "Il cambio del tipo di disegno rimuove i blocchi separati e le barre corte in primo piano. Continuare?",
     ),
     "grouped.spacing.tab": ("Bar arrangement", "Disposizione barre"),
     "grouped.bars.direction": ("Bar direction", "Direzione delle barre"),
@@ -262,6 +272,7 @@ _ENGLISH_TO_KEY = {
     "Choose a valid order for the grouped series.": "grouped.order.invalid",
     "Choose a valid placement for each series.": "grouped.placement.error_value",
     "Choose a grouped bar or center graph with side-by-side or overlaid placement.": "grouped.placement.error_graph",
+    "Separate blocks and shorter bars in front require a grouped bar graph.": "grouped.placement.error_bars",
     "All series in the same stack must use bars.": "grouped.placement.error_stack",
     "Stacked bars cannot mix per-series drawing styles. Reset every series to As graph first.":
         "grouped.error.stacked_overrides",

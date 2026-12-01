@@ -76,7 +76,8 @@ from analisi import partial_correlation
 from analisi.correlation_matrix import CORRELATION_MATRIX
 from analisi.scatter_matrix import GRAPH_FIELD, GRAPH_HEATMAP, GRAPH_NONE, GRAPH_SCATTER, validate_scatter_variables
 from analisi.select_transform import SELECT_TRANSFORM, check_options as check_select_transform
-from analisi.category_graphs import (BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH, GROUPED_SERIES_COMPATIBLE_STYLES,
+from analisi.category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH,
+                                     GROUPED_SERIES_COMPATIBLE_STYLES,
                                      INTERVAL_DIRECTION, POINTS as GROUPED_POINTS, RANGE as GROUPED_RANGE, SERIES_PLACEMENT, SERIES_STYLE,
                                      STACKED_PLACEMENTS, SUMMARIES, has_series_style_overrides)
 from analisi.grouped_series_catalog import translate_grouped_error
@@ -1970,12 +1971,17 @@ class AnalysisDialog(QDialog):
                     placement in STACKED_PLACEMENTS
                     or graph_style not in GROUPED_SERIES_COMPATIBLE_STYLES
                 )
-                if incompatible:
+                bar_placement = (
+                    not incompatible and graph_style != GROUPED_BARS and isinstance(saved_placements, dict)
+                    and not BAR_BLOCK_PLACEMENTS.isdisjoint(saved_placements.values())
+                )
+                if incompatible or bar_placement:
                     prefix = "grouped.placement" if saved_placements else "grouped.confirm"
+                    message = "grouped.placement.reset_bars_body" if bar_placement else f"{prefix}.reset_body"
                     answer = QMessageBox.question(
                         self,
                         tr(f"{prefix}.reset_title"),
-                        tr(f"{prefix}.reset_body"),
+                        tr(message),
                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                         QMessageBox.StandardButton.No,
                     )
@@ -1983,13 +1989,16 @@ class AnalysisDialog(QDialog):
                         target_field = "Placement of groups" if placement in STACKED_PLACEMENTS else "Graph style"
                         self.focus_field(target_field)
                         return
+                if incompatible:
                     options[SERIES_STYLE] = {}
                     options[SERIES_PLACEMENT] = {}
                 else:
                     if SERIES_STYLE in saved:
                         options[SERIES_STYLE] = deepcopy(saved[SERIES_STYLE])
                     if saved_placements:
-                        options[SERIES_PLACEMENT] = deepcopy(saved_placements)
+                        options[SERIES_PLACEMENT] = {
+                            name: mode for name, mode in saved_placements.items() if mode not in BAR_BLOCK_PLACEMENTS
+                        } if bar_placement else deepcopy(saved_placements)
         self.result = (self.method, options)
         super().accept()
 

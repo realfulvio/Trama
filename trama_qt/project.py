@@ -101,7 +101,8 @@ from analisi.worksheet_row_identity import (ROW_SPANS, after_deletion, after_ins
 from analisi import source_link
 from analisi.worksheet_sort import ASCENDING, plan_row_sort, sort_text, validate_sort_key
 from .sheet_commands import SheetCommands
-from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH,
+from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENTS, BAR_DIRECTION,
+                                     BARS as GROUPED_BARS, GROUPED_GRAPH,
                                      GROUPED_SERIES_COMPATIBLE_STYLES, HORIZONTAL_BARS, RIGHT_AXIS_FIELDS, RIGHT_SIDE,
                                      GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, SERIES_INTERVAL_DIRECTION,
                                      RAW as GROUPED_RAW, SERIES_PLACEMENT, SERIES_SIDE, SERIES_STYLE, STACKED_PLACEMENTS,
@@ -1443,7 +1444,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             else:
                 record = options.pop(SERIES_PLACEMENT, run.options.get(SERIES_PLACEMENT, {}))
                 placements = series_placements({SERIES_PLACEMENT: record})
-                if placements := {name: placements[name] for name in names if name in placements}:
+                if placements := {name: placements[name] for name in names if name in placements
+                                  and (graph_style == GROUPED_BARS or placements[name] not in BAR_BLOCK_PLACEMENTS)}:
                     options[SERIES_PLACEMENT] = placements
                 record = options.pop(SERIES_INTERVAL_DIRECTION, run.options.get(SERIES_INTERVAL_DIRECTION, {}))
                 directions = series_interval_directions({SERIES_INTERVAL_DIRECTION: record})

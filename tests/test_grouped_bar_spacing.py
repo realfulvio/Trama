@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from analisi.category_graphs import (
-    BARS, GAP_BEFORE, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, POINTS, SERIES_PLACEMENT,
+    BARS, GAP_BEFORE, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, OVERLAY_SHORTER, POINTS, SERIES_PLACEMENT,
     STACKED, STACK_PREVIOUS, SUMMARIES, SUPERIMPOSED, category_graph, grouped_graph_metadata,
 )
 
@@ -68,6 +68,21 @@ class GroupedBarSpacingTests(unittest.TestCase):
         self.assertEqual([text.get_text() for text in axes.get_xticklabels()], ["C", "A"])
         self.assertEqual(axes.get_xlim(), (0., 3.5))
         self.assertEqual(len(result.tables["Graph data"]), 3)
+
+    def test_overlay_layering_updates_when_estimates_cross_zero_or_change_order(self):
+        self.frame.loc[:, "A"] = [5., -10.]
+        self.frame.loc[:, "B"] = [3., -15.]
+        choices = {SERIES_PLACEMENT: {"B": OVERLAY_SHORTER, "C": OVERLAY_SHORTER}}
+        result = self.chart(**choices)
+        handles = grouped_graph_metadata(result.figure.axes[0])["handles"]
+        a, b = [handles[name].patches for name in "AB"]
+        self.assertGreater(b[0].get_zorder(), a[0].get_zorder())
+        self.assertGreater(a[1].get_zorder(), b[1].get_zorder())
+        self.assertEqual((a[1].get_y(), a[1].get_height()), (0., -10.))
+        self.frame.loc[0, "A"] = 2.
+        updated = self.chart(**choices)
+        handles = grouped_graph_metadata(updated.figure.axes[0])["handles"]
+        self.assertGreater(handles["A"].patches[0].get_zorder(), handles["B"].patches[0].get_zorder())
 
     def test_invalid_settings_are_rejected(self):
         for value in (None, {}, {**self.spacing, "empty": 101}, {**self.spacing, "groups": np.nan},

@@ -3,13 +3,15 @@
 from math import isfinite
 from struct import Struct, error as StructError, unpack_from
 
+import numpy as np
 import pandas as pd
 
 from .category_graphs import (
-    BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BARS, BOTH_INTERVALS, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, INTERLEAVED,
-    INTERVAL_DIRECTION, LOWER_INTERVAL, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, RAW, RIGHT_SIDE,
+    BAR_BLOCK_PLACEMENTS, BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BARS, BOTH_INTERVALS, GROUPED_BAR_SPACING,
+    GROUPED_SERIES_ORDER, INTERLEAVED, INTERVAL_DIRECTION, LOWER_INTERVAL, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS,
+    NEW_BLOCK, OVERLAY_SHORTER, RAW, RIGHT_SIDE,
     RIGHT_TICK_FIELDS, SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, SERIES_SIDE, SHOW_RIGHT_TITLE,
-    SHOW_UNUSED_LEFT_AXIS, STACK_PREVIOUS, UPPER_INTERVAL, grouped_series_names,
+    SHOW_UNUSED_LEFT_AXIS, STACK_PREVIOUS, UPPER_INTERVAL, _series_positions, grouped_bar_geometry, grouped_series_names,
 )
 from .graph_legend import LEGEND_OPTIONS_KEY
 from .grouped_bar_style import BAR_APPEARANCE
@@ -24,6 +26,7 @@ _LINK = Struct("<3i")
 _LEGEND_LINK = Struct("<3H")
 _BAR_PATTERNS = {(16, 20): "none", (4, 4): "horizontal"}
 _BAR_DIRECTIONS = {0: UPPER_INTERVAL, 1: LOWER_INTERVAL, 2: BOTH_INTERVALS}
+_BAR_RELATIONS = {0: NEW_BLOCK, 2: STACK_PREVIOUS, 3: OVERLAY_SHORTER}
 _BAR_SUMMARIES = {
     (0, False, 0): "Mean",
     (0, False, 1): "Mean and SD",
@@ -83,34 +86,7 @@ def _saved_centers(body, rows, *, with_intervals=True):
         return ()
 
 
-def _spacing_matches(slots, spacing, width, plot_width):
-    if any(not 0 <= value <= BAR_SPACING_MAXIMUMS[key] for key, value in spacing.items()):
-        return False
-    empty = spacing["empty"] / 100
-    occupied = [
-        [(center, 1 if center is not None else empty) for center in row if center is not None or empty]
-        for row in slots
-    ]
-    adjacent = spacing["adjacent"] / 100
-    between = adjacent + spacing["groups"] / 100
-    cursor = spacing["leading"] / 100
-    points = []
-    for row_index, row in enumerate(row for row in occupied if row):
-        if row_index:
-            cursor += between
-        for index, (center, bar_width) in enumerate(row):
-            if index:
-                cursor += adjacent
-            if center is not None:
-                points.append((center, cursor + bar_width / 2))
-            cursor += bar_width
-    if not points:
-        return False
-    unit = plot_width / (cursor + spacing["trailing"] / 100)
-    return abs(unit - width) <= 1 and all(abs(center - expected * unit) <= 2 for center, expected in points)
-
-
-def _saved_spacing(records, chart, series_centers, relations, rows, plot_width):
+def _saved_spacing(records, chart, series_centers, names, placements, rows, plot_width):
     """Recover spacing when the saved positions confirm the category layout."""
     try:
         settings = _one(records, 0x9E)
@@ -118,11 +94,27 @@ def _saved_spacing(records, chart, series_centers, relations, rows, plot_width):
         empty, leading, trailing = unpack_from("<3H", settings, 88)
         width, adjacent = unpack_from("<2H", chart, 16)
         between, = unpack_from("<H", chart, 36)
-        _require(width > 0 and rows > 1 and len(series_centers) == len(relations))
+        _require(width > 0 and all(saved_width == width and len(centers) == rows
+                                  for saved_width, centers in series_centers))
+        spacing = {"adjacent": adjacent, "groups": between, "empty": empty, "leading": leading, "trailing": trailing}
+        if all(0 <= value <= BAR_SPACING_MAXIMUMS[key] for key, value in spacing.items()):
+            saved = np.asarray([centers for _, centers in series_centers], dtype=float).T
+            observed = np.isfinite(saved)
+            offsets, _, _ = _series_positions(names, placements, INTERLEAVED)
+            row_positions = np.arange(rows, dtype=float)[:, None] + np.asarray(offsets)[None, :]
+            positions, _, (_, extent) = grouped_bar_geometry(
+                row_positions, observed, names, range(rows), True, placements,
+                {key: value / 100 for key, value in spacing.items()},
+            )
+            unit = plot_width / extent
+            if abs(unit - width) <= 1 and np.all(np.abs(saved[observed] - positions[observed] * unit) <= 2):
+                return spacing
+
+        # Older cached layouts can confirm uniform spacing when the settings and geometry disagree.
+        _require(rows > 1 and BAR_BLOCK_PLACEMENTS.isdisjoint(placements.values()))
         positions = []
-        for (saved_width, centers), relation in zip(series_centers, relations, strict=True):
-            _require(saved_width == width and len(centers) == rows)
-            if relation == 2:
+        for (_, centers), name in zip(series_centers, names, strict=True):
+            if placements.get(name) == STACK_PREVIOUS:
                 previous = positions[-1]
                 _require(all(a is None or b is None or a == b for a, b in zip(previous, centers, strict=True)))
                 positions[-1] = tuple(a if a is not None else b for a, b in zip(previous, centers, strict=True))
@@ -130,11 +122,6 @@ def _saved_spacing(records, chart, series_centers, relations, rows, plot_width):
                 positions.append(centers)
         _require(len(positions) > 1)
         slots = list(zip(*positions, strict=True))
-        spacing = {"adjacent": adjacent, "groups": between, "empty": empty, "leading": leading, "trailing": trailing}
-        if _spacing_matches(slots, spacing, width, plot_width):
-            return spacing
-
-        # Older cached layouts can confirm uniform spacing when the settings and geometry disagree.
         _require(all(center is not None for row in slots for center in row))
         gaps = [right - left for group in slots for left, right in zip(group, group[1:])]
         row_gaps = [after[0] - before[-1] for before, after in zip(slots, slots[1:])]
@@ -259,26 +246,33 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
                      and unpack_from("<3I", detail, 129) == (1, 1, 0xFFFFFFFF))
         left, _, right, _ = unpack_from("<4h", header, 2)
         relation, = unpack_from("<H", style, 104)
+        if recent_binary:
+            # The drawing uses the same slot code for stacks and overlays.
+            placement, = unpack_from("<H", detail, 32)
+            _require(placement in (0, 1, 2, 3) and relation == min(placement, 2))
+            relation = placement
         _require(left < right)
         series[key] = dataset, relation, left, right
 
     _require(set(series) == set(keys) and [series[key][0] for key in keys] == linked_datasets)
     _require(recent_binary or len(set(saved_summaries.values())) == 1)
     relations = [series[key][1] for key in keys]
-    _require(relations[0] == 0 and all(relation in (1, 2) for relation in relations[1:])
-             and (recent_binary or 2 in relations))
+    _require(relations[0] == 0 and (recent_binary or (
+        all(relation in (1, 2) for relation in relations[1:]) and 2 in relations)))
     for previous, key in zip(keys, keys[1:]):
         _, relation, left, right = series[key]
         _, _, previous_left, previous_right = series[previous]
-        if relation == 2:
-            _require((left, right) == (previous_left, previous_right)
-                     and (key in right_keys) == (previous in right_keys))
+        if relation in (2, 3):
+            _require((key in right_keys) == (previous in right_keys))
+            if relation == 2:
+                _require((left, right) == (previous_left, previous_right))
         else:
             _require(left > previous_left and right > previous_right)
 
     x, y, right_y = [payload for tag, parent, payload in records if tag == 0x17 and not parent]
     chart = _one(records, 0x13)
-    _require(len(chart) == 48 and len(x) == 60 and unpack_from("<2d", x, 16) == (1., float(rows)))
+    categories = rows * relations.count(0)
+    _require(len(chart) == 48 and len(x) == 60 and unpack_from("<2d", x, 16) == (1., float(categories)))
     left, top, right, bottom = unpack_from("<4h", chart)
     x_id, = unpack_from("<H", x, 54)
     _require(right - left == unpack_from("<H", x, 42)[0] > 0)
@@ -305,7 +299,9 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     if series_styles:
         style["series"] = series_styles
     options = {}
-    if placements := {name: STACK_PREVIOUS for name, relation in zip(graph_names, relations, strict=True) if relation == 2}:
+    placements = {name: _BAR_RELATIONS[relation]
+                  for name, relation in zip(graph_names[1:], relations[1:], strict=True) if relation in _BAR_RELATIONS}
+    if placements:
         options[SERIES_PLACEMENT] = placements
     if graph_names != names:
         options[GROUPED_SERIES_ORDER] = graph_names
@@ -337,7 +333,9 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     if recent_binary:
         if legend := _saved_legend(objects, keys, linked_datasets, graph_names):
             style[LEGEND_OPTIONS_KEY] = legend
-        spacing = _saved_spacing(records, chart, [series_centers[key] for key in keys], relations, rows, right - left)
+        spacing = _saved_spacing(records, chart, [series_centers[key] for key in keys],
+                                 graph_names, placements, rows, right - left)
+        _require(spacing is not None or BAR_BLOCK_PLACEMENTS.isdisjoint(placements.values()))
         if spacing:
             options[GROUPED_BAR_SPACING] = spacing
     return options, validated_style(style)

@@ -8,11 +8,12 @@ from numpy.testing import assert_allclose
 from pandas.testing import assert_frame_equal
 
 from analisi.category_graphs import (
-    BOTH_INTERVALS, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, INTERVAL_DIRECTION, LOWER_INTERVAL, RIGHT_SIDE,
+    BOTH_INTERVALS, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, INTERVAL_DIRECTION, LOWER_INTERVAL, NEW_BLOCK,
+    OVERLAY_SHORTER, RIGHT_SIDE,
     RIGHT_TICK_FIELDS, SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, SERIES_SIDE, SHOW_RIGHT_TITLE,
     SHOW_UNUSED_LEFT_AXIS, UPPER_INTERVAL,
 )
-from analisi.data import Dataset, load_project, load_tables, save_project
+from analisi.data import Dataset, GROUPED_BAR_BLOCK_VERSION, load_project, load_tables, project_document, save_project
 from analisi.grouped_summaries import SERIES_SUMMARY
 from analisi.presentation import apply_style
 from analisi.workbench import analyse
@@ -223,6 +224,46 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             moved = after._tramastat_grouped["handles"]
             self.assertEqual(moved["B"].patches[0].get_height(), 8.)
             self.assertAlmostEqual(moved["C"].patches[0].get_x(), 3.2)
+
+    def test_overlaid_and_separated_series_remain_editable_after_reopening(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "blocks.pzf"
+            write_binary_fixture(path, recent_binary=True, separate_overlay=True, empty_group=True)
+            sheet = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+            (method, options), = sheet.analyses
+            self.assertEqual(options[SERIES_PLACEMENT], {"B": OVERLAY_SHORTER, "C": NEW_BLOCK})
+            self.assertEqual(options[GROUPED_BAR_SPACING], {
+                "adjacent": 25, "groups": 90, "empty": 30, "leading": 70, "trailing": 35,
+            })
+            before = analyse(method, sheet.frame(), options).figure.axes[0]
+            self.assertEqual([tick.get_text() for tick in before.get_xticklabels()], ["Before", "After"] * 2)
+            bars = before._tramastat_grouped["handles"]
+            self.assertEqual(len(bars["B"].patches), 1)
+            self.assertAlmostEqual(bars["C"].patches[0].get_x(), 4.1)
+            self.assertAlmostEqual(before.get_xlim()[1], 10.1)
+
+            sheet.raw.loc[0, "B [1]"] = 1.
+            saved = Path(scratch) / "reopened.alab"
+            self.assertEqual(project_document({"Visits": sheet})["version"], GROUPED_BAR_BLOCK_VERSION)
+            save_project(saved, {"Visits": sheet})
+            reopened = load_project(saved)["Visits"]
+            self.assertEqual(reopened.analyses, sheet.analyses)
+            after = analyse(method, reopened.frame(), options).figure.axes[0]
+            bars = after._tramastat_grouped["handles"]
+            first, overlay = (bars[name].patches[0] for name in "AB")
+            self.assertEqual(first.get_x(), overlay.get_x())
+            self.assertEqual((overlay.get_y(), overlay.get_height()), (0., 1.))
+            self.assertGreater(overlay.get_zorder(), first.get_zorder())
+            self.assertEqual(after.get_xlim(), before.get_xlim())
+
+    def test_separated_graph_with_inconsistent_centers_keeps_only_the_data(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "inconsistent-spacing.pzf"
+            write_binary_fixture(path, recent_binary=True, separate_overlay=True, empty_group=True,
+                                 wrong_position=True)
+            frame = load_tables(path, restore_legacy=True)["Visits"]
+            self.assertEqual(frame.shape, (2, 9))
+            self.assertFalse(Dataset(frame).analyses)
 
     def test_recent_binary_keeps_mixed_summaries_when_recalculated_and_saved(self):
         with TemporaryDirectory() as scratch:

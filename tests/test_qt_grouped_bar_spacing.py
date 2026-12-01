@@ -1,11 +1,14 @@
 import os
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
-from analisi.category_graphs import BARS, GROUPED_BAR_SPACING, category_graph
+from analisi.category_graphs import (BARS, GAP_BEFORE, GROUPED_BAR_SPACING, GROUPED_GRAPH, NEW_BLOCK,
+                                     OVERLAY_SHORTER, SERIES_PLACEMENT, SYMBOLS, category_graph)
 from analisi.i18n import active_language, set_language, tr
+from trama_qt.analysis_dialog import AnalysisDialog
 from trama_qt.graph_format import GraphFormatDialog
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -60,3 +63,42 @@ class GroupedBarSpacingDialogTests(unittest.TestCase):
         dialog.accept()
         self.assertNotIn(GROUPED_BAR_SPACING, dialog.grouped_update)
         self.assertIn(GROUPED_BAR_SPACING, options)
+
+    def test_per_series_placement_previews_separate_blocks(self):
+        current = active_language()
+        self.addCleanup(set_language, current)
+        for language in ("en", "it"):
+            with self.subTest(language=language):
+                set_language(language)
+                dialog, options = self.dialog()
+                dialog.tabs.setCurrentIndex(2)
+                dialog.selector.setCurrentIndex(1)
+                field = dialog.grouped_place
+                field.set(OVERLAY_SHORTER)
+                self.assertEqual(field.currentText(), tr("grouped.placement.overlay_shorter"))
+                field.set(NEW_BLOCK)
+                self.assertEqual(field.currentText(), tr("grouped.placement.block"))
+                self.assertTrue(dialog.preview())
+                labels = dialog.preview_canvas.figure.axes[0].get_xticklabels()
+                self.assertEqual([label.get_text() for label in labels], ["First", "Second"] * 2)
+                self.assertNotIn(SERIES_PLACEMENT, options)
+                dialog.accept()
+                self.assertEqual(QDialog.result(dialog), QDialog.DialogCode.Accepted)
+                self.assertEqual(dialog.grouped_update[SERIES_PLACEMENT], {"B": NEW_BLOCK})
+
+    def test_change_drawing_confirms_removing_bar_only_placements(self):
+        frame = pd.DataFrame({"A": [1., 2.], "B": [2., 3.], "C": [3., 4.], "D": [4., 5.]})
+        placement = {"B": OVERLAY_SHORTER, "C": NEW_BLOCK, "D": GAP_BEFORE}
+        options = {"Variables": list(frame.columns), "Graph style": BARS, SERIES_PLACEMENT: placement}
+        dialog = AnalysisDialog(None, frame, current=(GROUPED_GRAPH, options))
+        self.addCleanup(dialog.deleteLater)
+        field = dialog.controls["Graph style"][1]
+        field.setCurrentIndex(field.findData(SYMBOLS))
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as confirm:
+            dialog.accept()
+            confirm.assert_called_once()
+            self.assertIsNone(dialog.result)
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes) as confirm:
+            dialog.accept()
+            confirm.assert_called_once()
+            self.assertEqual(dialog.result[1][SERIES_PLACEMENT], {"D": GAP_BEFORE})

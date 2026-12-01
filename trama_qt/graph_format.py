@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComb
 from analisi.axis_breaks import (AXIS_BREAKS, P_HORIZONTAL, P_RIGHT as P_BREAKS_RIGHT, P_STACKED, SUPPORT_ATTR,
                                  axis_breaks_panel_problem, axis_breaks_problem, axis_breaks_reason)
 from analisi.axis_guides import AXIS_BANDS, AXIS_GUIDES
-from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_DIRECTION, BAR_DIRECTIONS,
+from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, BAR_DIRECTIONS,
                                      BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BOTH_INTERVALS,
                                      GROUPED_BAR_SPACING, GROUPED_SERIES_COMPATIBLE_STYLES, HORIZONTAL_BARS,
                                      INTERVAL_DIRECTIONS, LEFT_SIDE, RIGHT_AXIS_FIELDS, RIGHT_SIDE,
@@ -97,7 +97,8 @@ GROUPED_DRAW_LABELS = {
 GROUPED_PLACEMENT_LABELS = {
     AS_GRAPH: "grouped.draw.as_graph",
     **{mode: f"grouped.placement.{key}"
-       for mode, key in zip(RELATIVE_PLACEMENTS, ("beside", "overlay", "stack", "gap"), strict=True)},
+       for mode, key in zip(RELATIVE_PLACEMENTS,
+                            ("beside", "overlay", "stack", "gap", "block", "overlay_shorter"), strict=True)},
 }
 GROUPED_INTERVAL_LABELS = {
     AS_GRAPH: "grouped.draw.as_graph",
@@ -1247,8 +1248,11 @@ class GraphFormatDialog(QDialog):
             form.insertRow(1, tr("grouped.series.drawing"), self.grouped_draw)
             row = 2
             if self.grouped is not None:
-                self.grouped_place = Choice((AS_GRAPH, *RELATIVE_PLACEMENTS), GROUPED_PLACEMENT_LABELS)
+                modes = [mode for mode in RELATIVE_PLACEMENTS
+                         if self._grouped_global_style == GROUPED_BARS or mode not in BAR_BLOCK_PLACEMENTS]
+                self.grouped_place = Choice((AS_GRAPH, *modes), GROUPED_PLACEMENT_LABELS)
                 self.grouped_place.setObjectName("groupedSeriesPlacement")
+                self.grouped_place.setAccessibleName(tr("grouped.series.placement"))
                 self.grouped_place.currentIndexChanged.connect(self._change_grouped_placement)
                 form.insertRow(row, tr("grouped.series.placement"), self.grouped_place)
                 row += 1
