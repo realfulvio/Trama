@@ -2699,6 +2699,10 @@ class MainWindow(QMainWindow):
         if legend is not None:
             QTimer.singleShot(0, page, lambda: self.format_legend(entry=legend[1]) if active() else None)
             return
+        if (getattr(run.result, "figure", None) is not None
+                and getattr(run.result.figure, "_trama_scatter_data", None) is not None
+                and getattr(event.inaxes, "_trama_scatter_pair", None) is not None):
+            return
         axis = axis_at(event, include_right=run.method in {XY_METHOD, GROUPED_GRAPH})
         if axis is None:
             return
@@ -2953,6 +2957,11 @@ class MainWindow(QMainWindow):
         if kind == "graph":
             if result is not None and result.figure is not None and describe_bubble_artists(result.figure):
                 page.command(self.actions["bubble_style"])
+            if result is not None and result.figure is not None and getattr(result.figure, "_trama_scatter_data", None):
+                from analisi.scatter_matrix import scatter_text
+
+                page.scatter_zoom_action = QAction(scatter_text("zoom_action"), page)
+                page.command(page.scatter_zoom_action)
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
@@ -3042,12 +3051,84 @@ class MainWindow(QMainWindow):
                          paper=paper if paper is not None or not saved_layout else result.figure.get_size_inches(),
                          imported_layout=saved_layout and paper is not None, reference=reference,
                          placeholders=empty)
+            if kind == "graph" and getattr(result.figure, "_trama_scatter_data", None):
+                self._attach_scatter_matrix_interactions(page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:
             page.notice(qt("qt.not_calculated"))
             page.layout_.addStretch(1)
         return page
+
+    def _attach_scatter_matrix_interactions(self, page, canvas, run):
+        from analisi.scatter_matrix import scatter_text
+        from .scatter_matrix_zoom import ScatterPanelDialog, scatter_pair_entries
+
+        figure = canvas.figure
+        scatter_data = getattr(figure, "_trama_scatter_data", None)
+        pairs = scatter_pair_entries(figure)
+        if not scatter_data or not pairs:
+            return
+        tools = self.plot_tools
+        pair_combo = QComboBox()
+        pair_combo.setObjectName("scatterZoomPair")
+        pair_combo.setAccessibleName(scatter_text("zoom_pair_label"))
+        for r_idx, c_idx, y_name, x_name in pairs:
+            pair_combo.addItem(f"{y_name} vs {x_name}", (r_idx, c_idx))
+        if tools is not None:
+            tools.addSeparator()
+            tools.addWidget(pair_combo)
+        page.scatter_pair_combo = pair_combo
+
+        def active():
+            return (self.page is page and self.selected and self.selected[0] == "graph"
+                    and self.project.runs[self.selected[1]] is run and self.gallery is None
+                    and self.job is None and not self.table_move.active
+                    and (self.plot_tools is None or not self.plot_tools.mode)
+                    and not (self.drawing.controller and self.drawing.controller.mode))
+
+        def open_zoom(row_idx=None, col_idx=None):
+            if not active() and row_idx is None:
+                return
+            if row_idx is None or col_idx is None:
+                selected = pair_combo.currentData()
+                if not selected:
+                    return
+                row_idx, col_idx = selected
+            else:
+                idx = pair_combo.findData((row_idx, col_idx))
+                if idx >= 0:
+                    pair_combo.setCurrentIndex(idx)
+            dialog = ScatterPanelDialog(
+                self, scatter_data, row_idx, col_idx, shortcuts_callback=self.show_shortcuts,
+            )
+            try:
+                dialog.exec()
+            finally:
+                dialog.deleteLater()
+            if self.page is page:
+                canvas.setFocus()
+
+        if hasattr(page, "scatter_zoom_action"):
+            page.scatter_zoom_action.triggered.connect(lambda _checked=False: open_zoom())
+
+        def on_press(event):
+            if event.button != 1 or not active():
+                return
+            pair = getattr(event.inaxes, "_trama_scatter_pair", None)
+            if pair is None:
+                return
+            QTimer.singleShot(0, page, lambda p=pair: open_zoom(*p) if active() else None)
+
+        def on_key(event):
+            if event.key in {"enter", "return"} and active():
+                QTimer.singleShot(0, page, lambda: open_zoom() if active() else None)
+
+        press_cid = canvas.mpl_connect("button_press_event", on_press)
+        key_cid = canvas.mpl_connect("key_press_event", on_key)
+        callbacks = canvas.figure._canvas_callbacks
+        canvas.destroyed.connect(lambda: callbacks.disconnect(press_cid))
+        canvas.destroyed.connect(lambda: callbacks.disconnect(key_cid))
 
     def _connect_imported_layout_panels(self, page, canvas, run, index, occupied, empty):
         project, original = self.project, run.options

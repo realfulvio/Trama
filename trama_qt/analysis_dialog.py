@@ -73,6 +73,8 @@ from analisi import bubble as bubble_engine
 from analisi import bubble_style as bubble_style_engine
 from analisi.i18n import active_language, tr, translate_message, ui
 from analisi import partial_correlation
+from analisi.correlation_matrix import CORRELATION_MATRIX
+from analisi.scatter_matrix import GRAPH_FIELD, GRAPH_HEATMAP, GRAPH_NONE, GRAPH_SCATTER, validate_scatter_variables
 from analisi.select_transform import SELECT_TRANSFORM, check_options as check_select_transform
 from analisi.category_graphs import (BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH, GROUPED_SERIES_COMPATIBLE_STYLES,
                                      INTERVAL_DIRECTION, POINTS as GROUPED_POINTS, RANGE as GROUPED_RANGE, SERIES_PLACEMENT, SERIES_STYLE,
@@ -436,6 +438,8 @@ class AnalysisDialog(QDialog):
                     if kind in VARIABLE_KINDS and field in options and field in source_fields
                     and source_fields[field] == kind}
         saved = dict(self.current[1])
+        if self.method == CORRELATION_MATRIX and GRAPH_FIELD not in saved and "R² heat map" in saved:
+            saved[GRAPH_FIELD] = GRAPH_HEATMAP if saved["R² heat map"] else GRAPH_NONE
         if self.method == anova_grouped.METHOD:
             return anova_grouped.plot_options(saved)
         if self.method in kmeans_options.METHODS:
@@ -1757,6 +1761,8 @@ class AnalysisDialog(QDialog):
             options = self.ecdf.ordered(options)  # series in the order they were ticked
         if self.pareto is not None:
             options = self.pareto.canonical(options)
+        if self.method == CORRELATION_MATRIX and options.get(GRAPH_FIELD) == GRAPH_SCATTER:
+            validate_scatter_variables(options.get("Variables", ()))
         display_fields = result_display.fields(self.method)
         if display_fields:
             display_options = {name: options.pop(name) for name in display_fields if name in options}
