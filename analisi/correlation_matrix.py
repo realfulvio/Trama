@@ -10,6 +10,15 @@ from scipy import stats
 
 from .processing import FieldError, _column, _number
 from .reporting import Result, _plot, _report
+from .scatter_matrix import (
+    GRAPH_FIELD,
+    GRAPH_HEATMAP,
+    GRAPH_SCATTER,
+    GRAPHS,
+    scatter_matrix_figure,
+    selected_graph,
+    validate_scatter_variables,
+)
 
 
 CORRELATION_MATRIX = "Correlation matrix"
@@ -18,7 +27,7 @@ ALTERNATIVES = {"Two-sided": "two-sided", "Positive": "greater", "Negative": "le
 MISSING = ("Pairwise complete", "Listwise complete")
 P_VALUES = ("Exact when feasible", "Approximate")
 OPTIONS = {"Method": METHODS, "Alternative": tuple(ALTERNATIVES), "Missing values": MISSING,
-           "Spearman p values": P_VALUES, "Confidence level (%)": 95., "R² heat map": True}
+           "Spearman p values": P_VALUES, "Confidence level (%)": 95., GRAPH_FIELD: GRAPHS}
 MAX_VARIABLES = 32
 MAX_EXACT_N = 17
 EXACT_WORK_BUDGET = 4_000_000
@@ -202,6 +211,9 @@ def correlation_matrix(frame, options):
     level = _number(options.get("Confidence level (%)", 95.), "Confidence level (%)")
     if not 0 < level < 100:
         raise FieldError("Confidence level (%)", "Choose a confidence level between 0 and 100.")
+    graph_choice = selected_graph(options)
+    if graph_choice == GRAPH_SCATTER:
+        validate_scatter_variables(names)
     critical = stats.norm.isf((100 - level) / 200)
 
     matrix = np.column_stack([_column(frame, name, "Variables") for name in names])
@@ -262,5 +274,10 @@ def correlation_matrix(frame, options):
     if spearman:
         settings["Spearman p values"] = p_values
     tables["Settings"] = _report(settings)
-    figure = _heat_map(r, names) if options.get("R² heat map", True) else None
+    if graph_choice == GRAPH_SCATTER:
+        figure = scatter_matrix_figure(names, matrix, finite, counts, r, method=method, missing=missing)
+    elif graph_choice == GRAPH_HEATMAP:
+        figure = _heat_map(r, names)
+    else:
+        figure = None
     return Result(tables, figure)

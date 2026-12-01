@@ -6837,3 +6837,11 @@ _IT.update(_PCA_SUPP_IT)
 for _key in ("pca.supp.field.enable", "pca.supp.field.sheet", "pca.supp.field.columns", "pca.supp.field.label",
              "pca.supp.field.graph"):
     KEY_BY_LABEL.setdefault(_PCA_SUPP_EN[_key], _key)
+
+from .scatter_matrix import EN as _SCATTER_EN, IT as _SCATTER_IT  # noqa: E402
+
+_EN.update(_SCATTER_EN)
+_IT.update(_SCATTER_IT)
+for _key, _text in _SCATTER_EN.items():
+    if _key.startswith(("scatter_matrix.field.", "scatter_matrix.choice.")):
+        KEY_BY_LABEL.setdefault(_text, _key)
