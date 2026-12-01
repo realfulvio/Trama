@@ -5519,6 +5519,63 @@ class QtShellTests(unittest.TestCase):
         window.project.rename_column("groups", 1, "Drug")
         self.assertEqual(list(window.project.tables["groups"].raw.columns), ["Control", "Drug"])
 
+    def test_formula_colours_match_inputs_in_expression_headers_and_frozen_cells(self):
+        from trama_qt import theme
+        from trama_qt.frozen_panes import FrozenPanes
+        from PySide6.QtTest import QTest
+
+        window = self.window
+        window.resize(1440, 900)
+        title, = window.project.add_tables({"Study": pd.DataFrame({
+            "Unit": ["a", "b"], "East": [2, 4], "North": [6, 8], "🧪 value": [1, 3]})})
+        window.open_sheet(("data", title))
+        grid = window.sheet
+        grid.setCurrentIndex(grid.model().index(0, 4))
+        QTest.keyClick(grid, Qt.Key.Key_Equal)
+        panel = window.formula_editor
+        self.assertIsNotNone(panel)
+        text = "=COL('🧪 value') + c + (\n b + c)"
+        panel.expression.setPlainText(text)
+        self.app.processEvents()
+        self.assertEqual(grid.formula_columns, (3, 2, 1))
+        self.assertEqual(grid.formula_target, 4)
+        selections = panel.expression.extraSelections()
+        self.assertEqual([s.cursor.selectedText() for s in selections], ["'🧪 value'", "c", "b", "c"])
+        self.assertEqual([s.format.foreground().color() for s in selections],
+                         [theme.formula_reference_color(i) for i in (0, 1, 2, 1)])
+        self.assertEqual(panel.expression.toPlainText(), text)
+        self.assertFalse(window.project.tables[title].formulas)
+        FrozenPanes(grid).set(1, 2)
+        self.app.processEvents()
+        frozen = grid.frozen_panes.pane_for(grid.model().index(0, 1))
+        self.assertIsNotNone(frozen)
+        self.assertEqual(frozen.formula_columns, grid.formula_columns)
+        self.assertEqual(frozen.formula_target, grid.formula_target)
+        for view, column, slot in ((grid, 2, 1), (frozen, 1, 2)):
+            viewport = view.viewport()
+            image = viewport.grab().toImage()
+            left = round((view.columnViewportPosition(column) + 1) * image.devicePixelRatio())
+            pixels = {image.pixelColor(left, y).name() for y in range(min(viewport.height(), 18))}
+            ink = theme.formula_reference_color(slot).name()
+            self.assertIn(ink, pixels)
+            heading = view.horizontalHeader()
+            header_image = heading.viewport().grab().toImage()
+            middle = heading.sectionViewportPosition(column) + heading.sectionSize(column) // 2
+            x = round(middle * header_image.devicePixelRatio())
+            self.assertEqual(header_image.pixelColor(x, header_image.height() - 2).name(), ink)
+        panel.expression.setPlainText("=b +")
+        self.assertEqual(grid.formula_columns, (1,))
+        panel.expression.setPlainText("""=IF(Unit = "b", b, b)""")
+        self.assertEqual([s.cursor.selectedText() for s in panel.expression.extraSelections()], ["Unit", "b", "b"])
+        panel.expression.setPlainText("""=IF(Unit = "b", COL('East'), INFO('East'))""")
+        self.assertEqual([s.cursor.selectedText() for s in panel.expression.extraSelections()], ["Unit", "'East'"])
+        panel.expression.setPlainText("=b + 'North")
+        self.assertEqual([s.cursor.selectedText() for s in panel.expression.extraSelections()], ["b"])
+        panel.cancel_button.click()
+        self.assertEqual(grid.formula_columns, ())
+        self.assertIsNone(grid.formula_target)
+        self.assertIsNone(frozen.formula_target)
+
     def test_formula_columns_and_cell_editing(self):
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QApplication as _App

@@ -4,13 +4,14 @@ from copy import copy
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+                               QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QScrollArea, QTextEdit, QVBoxLayout, QWidget)
 
 from analisi.data import bind_worksheet_letters, formula_column_references
-from analisi.formula_reference import function_references, matching_references, variable_references
+from analisi.formula_reference import draft_reference_spans, function_references, matching_references, variable_references
 from analisi.grid_headings import column_label, new_variable_name
 from analisi.i18n import active_language, tr, translate_message, ui
 
+from . import theme
 from .formula_help import FUNCTION_EXAMPLES
 from .strings import qt
 
@@ -277,16 +278,41 @@ class FormulaEditor(QWidget):
         name = self.target_name()
         return (*self.columns, name) if name and name not in self.columns else self.columns
 
-    def referenced_columns(self):
-        """Parse the draft with the same letter binding used when committing an in-place formula."""
+    def highlight_references(self):
+        """Use one colour per input in both the expression and the worksheet, in encounter order."""
+        expression = self.expression.toPlainText()
+        spans = (draft_reference_spans(expression, self.columns, worksheet_columns=self._worksheet_columns())
+                 if self.dataset.columns == self.columns else ())
+        slots = {}
+        selections = []
+        document = self.expression.document()
+
+        def position(location):
+            line, offset = location
+            block = document.findBlockByNumber(line - 1)
+            # QTextCursor counts UTF-16 code units, including two for a supplementary character.
+            return block.position() + len(block.text()[:offset].encode("utf-16-le")) // 2
+
+        for start, end, column in spans:
+            slot = slots.setdefault(column, len(slots))
+            selection = QTextEdit.ExtraSelection()
+            selection.cursor = QTextCursor(document)
+            selection.cursor.setPosition(position(start))
+            selection.cursor.setPosition(position(end), QTextCursor.MoveMode.KeepAnchor)
+            selection.format.setForeground(theme.formula_reference_color(slot))
+            selections.append(selection)
+        self.expression.setExtraSelections(selections)
+        return tuple(slots)
+
+    def destination_column(self):
         if self.dataset.columns != self.columns:
-            return ()
-        try:
-            names = formula_column_references(self.expression.toPlainText(),
-                                              worksheet_columns=self._worksheet_columns())
-        except ValueError:
-            return ()
-        return tuple(index for index, name in enumerate(self.columns) if name in names)
+            return None
+        name = self.target_name()
+        if name in self.columns:
+            return self.columns.index(name)
+        if self.dataset.table_format == "multivariable" and self.column is None:
+            return len(self.columns)
+        return None
 
     def validated_formula(self):
         if self.dataset.columns != self.columns:

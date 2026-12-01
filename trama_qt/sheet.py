@@ -206,6 +206,38 @@ class FrozenPaneHooks:
         return super().edit(index, trigger, event)
 
 
+def paint_formula_columns(painter, view, header=None):
+    """Match the expression's reference colours, even on fixed rows and columns."""
+    area = header.viewport().rect() if header is not None else view.viewport().rect()
+
+    def bounds(column):
+        if header is not None:
+            return QRect(header.sectionViewportPosition(column), 0, header.sectionSize(column), area.height())
+        return QRect(view.columnViewportPosition(column), 0, view.columnWidth(column), area.height())
+
+    target = view.formula_target
+    if target is not None and target < view.model().columnCount() and not view.isColumnHidden(target):
+        tint = theme.color("accent")
+        tint.setAlpha(38)
+        painter.fillRect(bounds(target), tint)
+    for slot, column in enumerate(view.formula_columns):
+        if view.isColumnHidden(column):
+            continue
+        rect = bounds(column)
+        if not area.intersects(rect):
+            continue
+        ink = theme.formula_reference_color(slot)
+        tint = QColor(ink)
+        tint.setAlpha(30)
+        painter.fillRect(rect, tint)
+        painter.setPen(QPen(ink, 2, Qt.PenStyle.DashLine))
+        left, right = rect.left() + 1, rect.right() - 1
+        painter.drawLine(left, rect.top(), left, rect.bottom())
+        painter.drawLine(right, rect.top(), right, rect.bottom())
+        if header is not None:
+            painter.fillRect(rect.left(), rect.bottom() - 2, rect.width(), 3, ink)
+
+
 class WorksheetHeading(QHeaderView):
     """Draw the shared table, series and replicate headings over the worksheet columns."""
 
@@ -312,10 +344,7 @@ class WorksheetHeading(QHeaderView):
                     if active:
                         painter.fillRect(rect.x() + 1, rect.bottom() - 1, rect.width() - 1, 2, theme.color("accent"))
             column = stop
-        for column in self.view.formula_columns:
-            left = self.sectionViewportPosition(column)
-            if not self.isSectionHidden(column):
-                painter.fillRect(left, self.height() - 3, self.sectionSize(column), 3, theme.color("accent"))
+        paint_formula_columns(painter, self.view, self)
 
 
 class PasteSpecialDialog(QDialog):
@@ -653,6 +682,7 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         super().__init__(parent)
         self.host = host
         self.formula_columns = ()
+        self.formula_target = None
         self._custom_height_rows = set()
         heading = WorksheetHeading(self)
         self.setHorizontalHeader(heading)
@@ -791,11 +821,15 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         self.model().refresh_text(text_styles)
         self.apply_row_heights(round(self.model().text_scale * 100))
 
-    def highlight_formula_columns(self, columns):
-        if self.formula_columns != columns:
-            self.formula_columns = columns
-            self.horizontalHeader().viewport().update()
-            self.viewport().update()
+    def highlight_formula_columns(self, columns, target=None):
+        if (self.formula_columns, self.formula_target) == (columns, target):
+            return
+        self.formula_columns, self.formula_target = columns, target
+        panes = getattr(self, "frozen_panes", None)
+        views = [self, *panes.parts.values()] if panes is not None else [self]
+        for view in views:
+            view.horizontalHeader().viewport().update()
+            view.viewport().update()
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -817,17 +851,7 @@ class WorksheetView(FrozenPaneHooks, QTableView):
                 if y > blank.bottom():
                     break
                 painter.drawLine(edge, y, blank.right(), y)
-        if self.formula_columns:
-            accent = theme.color("accent")
-            accent.setAlpha(150)
-            painter.setPen(accent)
-            for column in self.formula_columns:
-                if self.isColumnHidden(column):
-                    continue
-                left = self.columnViewportPosition(column)
-                right = left + self.columnWidth(column) - 1
-                painter.drawLine(left, 0, left, self.viewport().height())
-                painter.drawLine(right, 0, right, self.viewport().height())
+        paint_formula_columns(painter, self)
         selection = self.selectionModel()
         painter.setPen(QPen(theme.color("accent_dark"), 2))
         for cells in selection.selection():

@@ -17,7 +17,7 @@ from analisi.grid_headings import column_label
 from analisi.i18n import active_language
 
 from . import theme
-from .sheet import WorksheetEditorDelegate, WorksheetHeading, WorksheetView
+from .sheet import WorksheetEditorDelegate, WorksheetHeading, WorksheetView, paint_formula_columns
 
 _ITALIAN = {
     "Freeze rows and columns…": "Fissa righe e colonne…",
@@ -242,15 +242,7 @@ class FrozenPane(QTableView):
                 if y > blank.bottom():
                     break
                 painter.drawLine(edge, y, blank.right(), y)
-        accent = theme.color("accent")
-        accent.setAlpha(150)
-        painter.setPen(accent)
-        for column in self.main.formula_columns:
-            if not self.isColumnHidden(column):
-                left = self.columnViewportPosition(column)
-                right = left + self.columnWidth(column) - 1
-                painter.drawLine(left, 0, left, self.viewport().height())
-                painter.drawLine(right, 0, right, self.viewport().height())
+        paint_formula_columns(painter, self)
         painter.setPen(QPen(theme.color("accent_dark"), 2))
         for cells in self.selectionModel().selection():
             rect = self.visualRect(cells.topLeft()).united(self.visualRect(cells.bottomRight()))
@@ -259,6 +251,10 @@ class FrozenPane(QTableView):
         if current.isValid():
             painter.setPen(QPen(theme.color("text"), 2))
             painter.drawRect(self.visualRect(current).adjusted(1, 1, -1, -1))
+
+    @property
+    def formula_target(self):
+        return self.main.formula_target
 
     @property
     def formula_columns(self):  # WorksheetHeading reads it from its view.

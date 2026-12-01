@@ -1208,6 +1208,8 @@ class MainWindow(QMainWindow):
         for mode in theme.MODES:
             self.actions[f"theme_{mode}"].setChecked(theme.STATE["mode"] == mode)
         self.refresh()
+        if self.formula_editor is not None:
+            self._highlight_formula_references()
 
     # == small helpers ============================================================================
     def error(self, error):
@@ -3668,7 +3670,8 @@ class MainWindow(QMainWindow):
         panel.focus_input()
 
     def _highlight_formula_references(self):
-        self.sheet.highlight_formula_columns(self.formula_editor.referenced_columns())
+        panel = self.formula_editor
+        self.sheet.highlight_formula_columns(panel.highlight_references(), panel.destination_column())
 
     def _close_formula_editor(self):
         panel, self.formula_editor = self.formula_editor, None

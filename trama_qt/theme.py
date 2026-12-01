@@ -97,6 +97,11 @@ def color(key):
     return QColor(T[key])
 
 
+def formula_reference_color(slot):
+    tokens = ("toolbar_blue", "toolbar_coral", "toolbar_purple", "toolbar_mint", "toolbar_amber")
+    return color(tokens[slot % len(tokens)])
+
+
 def load_fonts():
     """Use Segoe UI with the Windows font backend, and bundle a font for other backends."""
     if WINDOWS and QApplication.platformName() == "windows":

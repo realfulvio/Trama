@@ -1,13 +1,16 @@
 """References that the worksheet formula editor can insert."""
+import ast
+import tokenize
 from dataclasses import dataclass
 from inspect import signature
+from io import StringIO
 from unicodedata import combining, normalize
 
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
-from .data import FUNCTIONS, RANDOM_FORMULA_CALLS
+from .data import FUNCTIONS, RANDOM_FORMULA_CALLS, _after_operand, formula_column_references
 from .distribution_formulas import DISTRIBUTION_FUNCTIONS
-from .formula_windows import CONDITIONAL_CALLS, WINDOW_CALLS
+from .formula_windows import CONDITIONAL_CALLS, WINDOW_CALLS, WINDOW_CLAUSES, WINDOW_KEYWORDS
 from .grid_headings import column_label
 from .i18n import tr
 
@@ -36,6 +39,56 @@ def variable_references(dataset):
         results.append(FormulaReference(name, f"COL({name!r})", tr(f"worksheet.formula.kind.{kind}"),
                                         column_label(index)))
     return results
+
+
+def draft_reference_spans(expression, columns, *, worksheet_columns=None):
+    """Locate column operands for display, including completed tokens in an unfinished draft.
+
+    The expression is never evaluated. Positions are tokenizer (line, character) pairs.
+    """
+    if not expression.strip() or len(expression) > 2048:
+        return []
+    positions = {name: index for index, name in enumerate(columns)}
+    aliases = {column_label(i): name for i, name in enumerate(worksheet_columns or ())}
+    try:
+        referenced = formula_column_references(expression, worksheet_columns=worksheet_columns)
+    except ValueError:
+        referenced = positions.keys()  # The user may still be entering an operator or a closing parenthesis.
+    tokens = []
+    try:
+        for token in tokenize.generate_tokens(StringIO(expression).readline):
+            if token.type == tokenize.ERRORTOKEN and token.string in {"'", '"'}:
+                break  # An unfinished quoted label is not a sequence of column letters.
+            if token.type in (tokenize.NAME, tokenize.STRING, tokenize.NUMBER, tokenize.OP):
+                tokens.append(token)
+    except (SyntaxError, tokenize.TokenError):
+        pass  # The tokenizer yields complete operands before the unfinished part.
+    window = any(prev.string == ")" and tok.type == tokenize.NAME and tok.string.upper() in WINDOW_CLAUSES
+                 for prev, tok in zip(tokens, tokens[1:]))
+    spans = []
+    for i, token in enumerate(tokens):
+        after = tokens[i + 1].string if i + 1 < len(tokens) else ""
+        if token.type == tokenize.NAME and after != "(":
+            name = token.string
+            previous = (tokens[i - 1].type, tokens[i - 1].string) if i else (None, "")
+            if (name.lower() in {"mod", "and", "or"} and _after_operand(previous)
+                    or name.lower() == "not" and not _after_operand(previous) and i + 1 < len(tokens)
+                    and tokens[i + 1].type in (tokenize.NAME, tokenize.NUMBER, tokenize.STRING)
+                    or window and name.upper() in WINDOW_KEYWORDS | {"BY"}):
+                continue
+            if name not in positions:
+                name = aliases.get(name.upper())
+        elif (token.type == tokenize.STRING and i >= 2 and after == ")"
+              and tokens[i - 1].string == "(" and tokens[i - 2].string.upper() == "COL"):
+            try:
+                name = ast.literal_eval(token.string)
+            except (ValueError, SyntaxError):
+                continue
+        else:
+            continue
+        if name in positions and name in referenced:
+            spans.append((token.start, token.end, positions[name]))
+    return spans
 
 
 _ARGUMENTS = {
