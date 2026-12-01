@@ -6664,6 +6664,15 @@ for _key, _text in _META_EN.items():
     if _key.startswith(("meta.field.", "meta.choice.", "meta.tab.")):
         KEY_BY_LABEL.setdefault(_text, _key)
 
+# Meta-regression (REML) with moderators (0.121): captions, notes, result words and the exact engine messages.
+from .meta_regression_text import EN as _METAREG_EN, IT as _METAREG_IT  # noqa: E402
+
+_EN.update(_METAREG_EN)
+_IT.update(_METAREG_IT)
+for _key, _text in _METAREG_EN.items():
+    if _key == "metareg.method" or _key.startswith(("metareg.field.", "metareg.choice.", "metareg.tab.")):
+        KEY_BY_LABEL.setdefault(_text, _key)
+
 # Analyze → Data Processing → Reshape long and wide (analisi.reshape_long_wide, 0.96).
 from .reshape_long_wide_text import EN as _RESHAPE_EN, IT as _RESHAPE_IT  # noqa: E402
 
