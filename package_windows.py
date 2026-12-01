@@ -59,7 +59,7 @@ def main():
                  "formula-windows.md", "distribution-formulas.md", "confidence-ellipses.md",
                  "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "kmeans-stability.md",
                  "curve-pipeline.md", "deming-multiseries-093.md", "exact-binomial.md", "repeated-measures-correlation.md",
-                 "meta-analysis.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
+                 "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
                  "cox-ph-test.md", "cox-strata.md", "nb2-regression.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
@@ -112,7 +112,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
 
-    for name in ("Laboratorio.alab", "rm-two-way-sphericity.alab", "Curve-pipeline.alab", "Assi-interrotti.alab",
+    for name in ("Laboratorio.alab", "Covarianze-REML.alab", "rm-two-way-sphericity.alab", "Curve-pipeline.alab", "Assi-interrotti.alab",
                  "Stabilita-KMeans.alab", "Validazione-Logistica.alab", "Bland-Altman-ripetute.alab",
                  "rimodella-visite.alab", "ICC-valutatori.alab", "Precisione-Richiamo.alab",
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",

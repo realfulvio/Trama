@@ -320,6 +320,19 @@ class LargerDesignTests(unittest.TestCase):
             self.assertAlmostEqual(fit.loglik, loglik, delta=1e-8)
             self.assertEqual(fit.parameters, 7)
 
+    def test_un_on_a_long_complete_schedule_matches_the_sample_covariance(self):
+        # With one cell mean per visit and complete subjects, REML uses N-1 for the covariance.
+        rng = np.random.default_rng(413)
+        q, n = 24, 180
+        measurements = rng.normal(size=(n, q)) + rng.normal(size=(n, 1)) * .2
+        times = np.tile(np.arange(q), n)
+        ids = np.repeat(np.arange(n), q)
+        fit = fit_marginal(UN, measurements.ravel(), times, ids, times, q, list(range(q)))
+        self.assertIsNone(fit.reason)
+        self.assertEqual(fit.parameters, 300)
+        np.testing.assert_allclose(fit.sigma, np.cov(measurements, rowvar=False), rtol=1e-7, atol=1e-8)
+        np.testing.assert_allclose(fit.beta, measurements.mean(axis=0), atol=1e-8)
+
     def test_subjects_with_the_same_visits_share_one_block(self):
         patterns = Patterns(self.y, self.cells, self.subjects, self.times, 6)
         self.assertLess(len(patterns.groups), 20)

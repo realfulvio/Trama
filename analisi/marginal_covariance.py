@@ -24,6 +24,7 @@ from itertools import combinations
 
 import numpy as np
 from scipy import linalg, optimize
+from scipy.sparse import linalg as sparse_linalg
 
 from .ar1 import CANCELLED, MixedModelCancelled, stopped
 
@@ -379,6 +380,36 @@ def _hessian(objective, theta):
     return (hessian + hessian.T) / 2
 
 
+# The dense calculation is efficient for short visit schedules. An unstructured
+# covariance has q(q+1)/2 parameters, so a dense parameter Hessian grows as q^4.
+_DENSE_PARAMETERS = 256
+
+
+def _curvature_operator(objective, theta):
+    size = len(theta)
+    scale = 1e-5 * max(1., np.linalg.norm(theta) / np.sqrt(size))
+
+    def product(vector):
+        norm = np.linalg.norm(vector)
+        if norm == 0:
+            return np.zeros_like(vector)
+        step = scale / norm
+        plus = objective(theta + step * vector)[1]
+        minus = objective(theta - step * vector)[1]
+        return (plus - minus) / (2 * step)
+
+    return sparse_linalg.LinearOperator((size, size), matvec=product, dtype=float)
+
+
+def _extreme_curvatures(operator):
+    start = np.random.default_rng(0).standard_normal(operator.shape[0])
+    try:
+        return [sparse_linalg.eigsh(operator, k=1, which=end, v0=start, tol=1e-6,
+                                    maxiter=500, return_eigenvectors=False)[0] for end in ("SA", "LA")]
+    except sparse_linalg.ArpackNoConvergence:
+        return np.nan, np.nan
+
+
 def _blank(structure, visits, n, rank, reason, pairs=None, q=None):
     q = len(visits) if q is None else q
     return MarginalFit(structure, list(visits), None, None, None, np.nan, n - rank, n, rank,
@@ -438,13 +469,17 @@ def fit_marginal(structure, y, cells, subjects, times, n_cells, visits, *, patte
     if first is None:
         return _blank(structure, visits, n, rank, REASON_RANK, pairs)
 
+    dense = shape.size <= _DENSE_PARAMETERS
     best = None
     iterations = 0
     for start in _starts(structure, shape, patterns, n_cells):
         if objective(start)[0] >= 1e299:
             continue
-        result = optimize.minimize(objective, start, jac=True, method="BFGS",
-                                   options={"gtol": 1e-9, "maxiter": 2000})
+        settings = {"gtol": 1e-9, "maxiter": 2000}
+        if not dense:
+            settings["ftol"] = 1e-15
+        result = optimize.minimize(objective, start, jac=True, method="BFGS" if dense else "L-BFGS-B",
+                                   options=settings)
         iterations += int(result.nit)
         if np.isfinite(result.fun) and result.fun < 1e299 and (best is None or result.fun < best.fun):
             best = result
@@ -455,9 +490,14 @@ def fit_marginal(structure, y, cells, subjects, times, n_cells, visits, *, patte
     hessian = None
     for _ in range(8):
         value, gradient = objective(theta)
-        hessian = _hessian(objective, theta)
+        hessian = _hessian(objective, theta) if dense else _curvature_operator(objective, theta)
         try:
-            step = linalg.solve(hessian, gradient, assume_a="sym")
+            if dense:
+                step = linalg.solve(hessian, gradient, assume_a="sym")
+            else:
+                step, info = sparse_linalg.cg(hessian, gradient, rtol=1e-7, atol=1e-12, maxiter=300)
+                if info:
+                    break
         except (linalg.LinAlgError, ValueError):
             break
         trial = theta - step
@@ -485,12 +525,12 @@ def fit_marginal(structure, y, cells, subjects, times, n_cells, visits, *, patte
         if linalg.eigvalsh(correlation)[0] < 1e-6:
             reason = REASON_PD_LIMIT
     if reason is None:
-        if hessian is None or not np.isfinite(hessian).all():
+        if hessian is None or (dense and not np.isfinite(hessian).all()):
             reason = REASON_CONVERGENCE
         else:
-            eigen = linalg.eigvalsh(hessian)
+            eigen = linalg.eigvalsh(hessian) if dense else _extreme_curvatures(_curvature_operator(objective, theta))
             relative = np.max(np.abs(gradient)) / max(1.0, abs(value))
-            if eigen[0] <= 1e-10 * max(1.0, eigen[-1]) or relative > 1e-5:
+            if not np.isfinite(eigen).all() or eigen[0] <= 1e-10 * max(1.0, eigen[-1]) or relative > 1e-5:
                 reason = REASON_CONVERGENCE
     if reason is not None:
         return _blank(structure, visits, n, rank, reason, pairs)

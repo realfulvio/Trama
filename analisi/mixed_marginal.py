@@ -8,6 +8,7 @@ matrices, the pair coverage and the comparison of the three structures on the sa
 from collections import OrderedDict
 from itertools import combinations
 from math import prod
+from threading import Lock
 import hashlib
 
 import numpy as np
@@ -39,6 +40,7 @@ SHEETS = (VISITS, VISIT_COVARIANCE, VISIT_CORRELATION, PAIRS, FIXED_COVARIANCE, 
 # recalculating a result whose data did not change, reuses them instead of fitting again.
 _CACHE = OrderedDict()
 _CACHE_SIZE = 24
+_CACHE_LOCK = Lock()
 STATS = {"fits": 0, "reused": 0}
 
 
@@ -67,20 +69,23 @@ def _key(structure, y, cells, subjects, times, n_cells, visits):
 
 def cached_fit(structure, y, cells, subjects, times, n_cells, visits, *, patterns=None, cancel=None):
     key = _key(structure, y, cells, subjects, times, n_cells, visits)
-    if key in _CACHE:
-        _CACHE.move_to_end(key)
-        STATS["reused"] += 1
-        return _CACHE[key]
+    with _CACHE_LOCK:
+        if key in _CACHE:
+            _CACHE.move_to_end(key)
+            STATS["reused"] += 1
+            return _CACHE[key]
     fit = fit_marginal(structure, y, cells, subjects, times, n_cells, visits, patterns=patterns, cancel=cancel)
-    STATS["fits"] += 1
-    _CACHE[key] = fit
-    while len(_CACHE) > _CACHE_SIZE:
-        _CACHE.popitem(last=False)
+    with _CACHE_LOCK:
+        STATS["fits"] += 1
+        _CACHE[key] = fit
+        while len(_CACHE) > _CACHE_SIZE:
+            _CACHE.popitem(last=False)
     return fit
 
 
 def clear_cache():
-    _CACHE.clear()
+    with _CACHE_LOCK:
+        _CACHE.clear()
 
 
 def _matrix(values, visits):
