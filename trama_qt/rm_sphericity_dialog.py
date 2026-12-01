@@ -21,6 +21,22 @@ NOTES = {rm_sphericity.NONE: "rm.sphericity.note.none",
          rm_sphericity.LEGACY: "rm.sphericity.note.legacy"}
 
 
+def result_caption(options, tables):
+    """Describe the fit shown in this result, including a frozen or previously calculated result."""
+    method = options.get(rm_sphericity.ROUTE_FIELD)
+    if method not in (rm_sphericity.AUTO, rm_sphericity.REML):
+        return None
+    if "Model" in tables:
+        caption = tr("rm.result.incomplete" if method == rm_sphericity.AUTO else "rm.result.mixed")
+        denominator = tables["Model"].iloc[0]["Denominator df"]
+        if denominator in (rm_sphericity.KR, "Satterthwaite"):
+            return caption + " " + tr("rm.result.df", method=denominator)
+        return caption + " " + tr("rm.result.df_unavailable")
+    if method == rm_sphericity.AUTO and "ANOVA" in tables:
+        return tr("rm.result.complete")
+    return None
+
+
 class SphericityBinding:
     def __init__(self, dialog):
         self.dialog = dialog

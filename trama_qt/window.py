@@ -99,6 +99,7 @@ from .graph_axis_click import axis_at, right_y_axes
 from .labels import method_label
 from .report_dialog import text as report_text
 from .result_tabs import ResultTabs, result_cells, result_labels
+from . import rm_sphericity_dialog
 from .models import WorksheetModel, column_label
 from .printing import FIGURE_KINDS, PrintCommands
 from .recovery import RecoveryDialog, RecoverySettingsDialog, r as recovery_text
@@ -2961,6 +2962,10 @@ class MainWindow(QMainWindow):
                 subtitle = qt("qt.kmeans_imported_partitions"
                               if source in ("Saved partitions", "Saved partitions and Gap statistics")
                               else "qt.kmeans_imported_recalculated")
+        if kind == "result" and result is not None and run.method == "Repeated measures ANOVA":
+            fitted = rm_sphericity_dialog.result_caption(run.options, result.tables)
+            if fitted:
+                subtitle = f"{subtitle}\n{fitted}" if run.notes else fitted
         page = Page(self.project.sheet_title((kind, index)), subtitle)
         if kind == "graph" and (run.method in {SAVED_BINARY_GRAPH, SAVED_EDITABLE_GRAPH} or linked_curve_view(run)
                                 or (run.method == SAVED_XY and SAVED_AXES in run.options)):

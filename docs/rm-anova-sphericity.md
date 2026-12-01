@@ -113,7 +113,7 @@ In Classica Qt, open **Group Comparison → Repeated measures ANOVA → Options*
 
 - **Repeated measures ANOVA** uses the sphericity correction you select and the subject-by-effect error terms. Earlier recipes keep this behaviour.
 - **Mixed-effects model (REML)** fits all available observations, including partial subjects. Select Kenward–Roger or Satterthwaite for the denominator degrees of freedom.
-- **Choose from completeness of repeated measurements** uses Geisser–Greenhouse with a complete design. A blank response or an absent subject-by-visit combination switches the fit to REML with Kenward–Roger. The choice is reevaluated after edits and exclusions. Duplicate measurements and invalid responses produce an error.
+- **Choose from completeness of repeated measurements** uses Geisser–Greenhouse with a complete design. A blank response or an absent subject-by-visit combination switches the fit to REML with Kenward–Roger. The choice is reevaluated after edits and exclusions. The results page identifies the fitted model and, for REML, whether denominator degrees of freedom were available. Duplicate measurements and invalid responses produce an error.
 
 The factors selected here are within-subject factors. For a design with between-subject factors, use the separate **Mixed-effects model (REML)** command. Projects using the mixed or automatic choice in the repeated-measures dialog require ALAB format 35.
 

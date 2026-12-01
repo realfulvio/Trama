@@ -281,6 +281,37 @@ class SphericityWindowTests(unittest.TestCase):
             self.wait()
         return len(project.runs) - 1, reopened
 
+    def test_mixed_result_without_estimable_degrees_of_freedom(self):
+        from trama_qt.rm_sphericity_dialog import result_caption
+        from analisi.i18n import tr
+        frame = pd.DataFrame([{"Denominator df": "Unavailable"}])
+        explicit = {rm_sphericity.ROUTE_FIELD: rm_sphericity.REML}
+        self.assertIn(tr("rm.result.df_unavailable"), result_caption(explicit, {"Model": frame}))
+        self.assertIsNone(result_caption({}, {"ANOVA": pd.DataFrame()}))
+
+    def test_result_caption_follows_the_fit_on_edit_and_undo(self):
+        from PySide6.QtWidgets import QLabel
+        from analisi.i18n import tr
+        title = self.open_table()
+        options = {**recipe(factors=(VISIT, CONDITION)), rm_sphericity.ROUTE_FIELD: rm_sphericity.AUTO}
+        index, errors = self.calculate(options, title)
+        self.assertFalse(errors)
+
+        def caption():
+            self.window.open_sheet(("result", index))
+            self.app.processEvents()
+            return self.window.result_tabs.window().findChild(QLabel, "pageSubtitle").text()
+
+        self.assertEqual(caption(), tr("rm.result.complete"))
+        self.window.open_sheet(("data", title))
+        self.window.edit_cell(title, 0, FRAME.columns.get_loc("Response"), "")
+        self.wait()
+        set_language("it")
+        self.assertIn(tr("rm.result.incomplete"), caption())
+        self.window.undo()
+        self.wait()
+        self.assertEqual(caption(), tr("rm.result.complete"))
+
     def through_dialog(self, command, values):
         from trama_qt.analysis_dialog import AnalysisDialog
 

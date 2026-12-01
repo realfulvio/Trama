@@ -5105,6 +5105,11 @@ _IT.update(_ANOVA_MEANS_IT)
 # Repeated measures ANOVA: Greenhouse–Geisser correction for one or two within-subject factors (0.93).
 # The recipe keeps the English choice names; these texts only change what the dialog shows.
 _RM_SPHERICITY_EN = {
+    "rm.result.complete": "All repeated measurements are present. Geisser–Greenhouse ANOVA was used.",
+    "rm.result.incomplete": "Some repeated measurements are missing. A mixed-effects model was fitted by REML to the available observations.",
+    "rm.result.mixed": "A mixed-effects model was fitted by REML.",
+    "rm.result.df": "Degrees of freedom: {method}.",
+    "rm.result.df_unavailable": "Degrees of freedom for the fixed effects could not be estimated.",
     "rm.sphericity.choice.legacy": "Geisser–Greenhouse (one-way, saved recipe)",
     "rm.sphericity.error.denominator": "Choose Kenward–Roger or Satterthwaite degrees of freedom.",
     "rm.sphericity.error.method": "Choose a repeated measures method from the list.",
@@ -5172,6 +5177,11 @@ _RM_SPHERICITY_EN = {
                                     "term.",
 }
 _RM_SPHERICITY_IT = {
+    "rm.result.complete": "Tutte le misure sono presenti. È stata usata l’ANOVA con correzione Geisser–Greenhouse.",
+    "rm.result.incomplete": "Mancano alcune misure. Il modello a effetti misti è stato stimato con REML sulle osservazioni disponibili.",
+    "rm.result.mixed": "Il modello a effetti misti è stato stimato con REML.",
+    "rm.result.df": "Gradi di libertà: {method}.",
+    "rm.result.df_unavailable": "Non è stato possibile stimare i gradi di libertà degli effetti fissi.",
     "rm.sphericity.choice.legacy": "Geisser–Greenhouse (una via, ricetta salvata)",
     "rm.sphericity.error.denominator": "Scegli i gradi di libertà Kenward–Roger o Satterthwaite.",
     "rm.sphericity.error.method": "Scegli un metodo per misure ripetute dall’elenco.",
