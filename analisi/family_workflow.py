@@ -729,6 +729,8 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
         built[title].analysis_sources.update(sources)
 
     out_tables = {table_names[title]: dataset for title, dataset in built.items()}
+    from .layout_legend import remap_common_legend_mapping
+
     out_layouts, layout_refs = [], {}
     for index in plan.layouts:
         source = layouts[index]
@@ -736,7 +738,8 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
         name = new_names.layout_names[index] if new_names else source.name
         layout_refs[index] = len(out_layouts)
         records = remap_sources(source.tables, moved_analyses, table_names) if source.tables else source.tables
-        out_layouts.append(replace(source, name=name, panels=panels, tables=deepcopy(records)))
+        legend = remap_common_legend_mapping(source.legend, refs) if source.legend is not None else None
+        out_layouts.append(replace(source, name=name, panels=panels, tables=deepcopy(records), legend=legend))
 
     by_uid = {sheet.uid: sheet for sheet in infos}
     out_infos, info_ids, snapshot_ids = [], {}, {}

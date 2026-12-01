@@ -26,6 +26,24 @@ def rotation_bounds(width, height, angle):
 
 
 @contextmanager
+def panel_legend(figure, hide):
+    """Temporarily hide panel legends when the panel participates in a common layout legend."""
+    if not hide or figure is None:
+        yield
+        return
+    from .graph_legend import visible_legends
+
+    legends = list(visible_legends(figure))
+    try:
+        for legend in legends:
+            legend.set_visible(False)
+        yield
+    finally:
+        for legend in legends:
+            legend.set_visible(True)
+
+
+@contextmanager
 def panel_background(figure, clear):
     """Hide the graph's background surfaces for one drawing and restore them afterwards."""
     if not clear:
@@ -95,6 +113,7 @@ class LayoutPanel:
     border: tuple[float, str, str] | None = None
     crop: tuple[float, float, float, float] = EMPTY_CROP
     clear_background: bool = False
+    hide_legend: bool = False
 
     @property
     def crop_bounds(self):
@@ -119,7 +138,8 @@ class LayoutPanel:
     @contextmanager
     def render(self):
         with (_panel_figure(self.figure, self.size, self.axes, self.bounds) as figure,
-              panel_background(figure, self.clear_background)):
+              panel_background(figure, self.clear_background),
+              panel_legend(figure, self.hide_legend)):
             yield figure
 
 
@@ -190,7 +210,7 @@ def _align_panels(panels, columns, alignment, measurements):
 
 
 def panel_plan_steps(columns, figures, paper=AUTO_PAPER, *, panel_size="original", axis_alignment="none",
-                     arrangement=PanelArrangement()):
+                     arrangement=PanelArrangement(), legend_reserve=(0.0, 0.0), hidden_legend_slots=()):
     """Match panel sizes and axes, yielding after each measured graph for the gallery."""
 
     figures = tuple(figures)
@@ -207,10 +227,12 @@ def panel_plan_steps(columns, figures, paper=AUTO_PAPER, *, panel_size="original
         fitted_sizes = [common_size if size is not None else None for size in fitted_sizes]
         sizes = [fitted if fixed is None else size
                  for fixed, size, fitted in zip(fixed_sizes, sizes, fitted_sizes, strict=True)]
-    boxes = panel_boxes(columns, fitted_sizes, paper, panel_size=panel_size)
-    _, _, width, height = panel_cells(columns, len(sizes), paper)
-    panels = [LayoutPanel(None if figure is EMPTY_PANEL else figure, size or (width, height), box)
-              for figure, size, box in zip(figures, sizes, boxes, strict=True)]
+    boxes = panel_boxes(columns, fitted_sizes, paper, panel_size=panel_size, legend_reserve=legend_reserve)
+    _, _, width, height = panel_cells(columns, len(sizes), paper, legend_reserve=legend_reserve)
+    hidden_set = set(hidden_legend_slots)
+    panels = [LayoutPanel(None if figure is EMPTY_PANEL else figure, size or (width, height), box,
+                          hide_legend=(index in hidden_set))
+              for index, (figure, size, box) in enumerate(zip(figures, sizes, boxes, strict=True))]
     for index, angle in arrangement.rotations:
         panels[index] = replace(panels[index], angle=angle)
     for index, *border in arrangement.borders:
@@ -225,7 +247,7 @@ def panel_plan_steps(columns, figures, paper=AUTO_PAPER, *, panel_size="original
             measurements.append(_plot_bounds(panel) if panel.figure is not None else None)
             yield
         panels = _align_panels(panels, columns, axis_alignment, measurements)
-    width, height = page_size(columns, len(panels), paper)
+    width, height = page_size(columns, len(panels), paper, legend_reserve=legend_reserve)
     for index, dx, dy in arrangement.offsets:
         panel = panels[index]
         x, y, scale = panel.box
@@ -237,9 +259,11 @@ def panel_plan_steps(columns, figures, paper=AUTO_PAPER, *, panel_size="original
     return panels
 
 
-def plan_panels(columns, figures, paper=AUTO_PAPER, *, panel_size="original", axis_alignment="none", arrangement=PanelArrangement()):
+def plan_panels(columns, figures, paper=AUTO_PAPER, *, panel_size="original", axis_alignment="none",
+                arrangement=PanelArrangement(), legend_reserve=(0.0, 0.0), hidden_legend_slots=()):
     steps = panel_plan_steps(columns, figures, paper, panel_size=panel_size, axis_alignment=axis_alignment,
-                             arrangement=arrangement)
+                             arrangement=arrangement, legend_reserve=legend_reserve,
+                             hidden_legend_slots=hidden_legend_slots)
     try:
         while True:
             next(steps)

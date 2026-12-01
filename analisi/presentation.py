@@ -50,6 +50,8 @@ from .layout_arrangement import BORDER_DASHES, PanelArrangement, validated_arran
 from .layout_graph_link import graph_links
 from .layout_geometry import (AUTO_PAPER, AXIS_ALIGNMENTS, LABEL_PAD, LABEL_SIZE, PANEL_LIMIT, PANEL_SIZES,
                               PAPER_SIZES, PT, WHITE, layout_frame, page_ink, page_size)
+from .layout_legend import (draw_common_legend, legend_reserve_inches, measure_common_legend,
+                            resolve_common_legend, validate_common_legend)
 from .layout_panels import layout_labels, plan_panels
 
 
@@ -65,6 +67,7 @@ class Layout:
     tables: list = field(default_factory=list)  # Linked tables on the page
     arrangement: PanelArrangement = field(default_factory=PanelArrangement)
     graph_links: tuple = ()
+    legend: dict | None = None
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not self.name.strip() or len(self.name) > 160:
@@ -92,6 +95,8 @@ class Layout:
         if any(self.panels[index] is None and index not in linked_slots
                for index in self.arrangement.clear_backgrounds):
             raise ValueError("A transparent layout panel needs a graph.")
+        if self.legend is not None:
+            self.legend = validate_common_legend(self.legend)
 
     def graph_link(self, index):
         return next((link for slot, link in self.graph_links if slot == index), None)
@@ -1436,13 +1441,18 @@ def apply_style(figure, style):
 
 
 def compose_layout(title, columns, figures, *, paper=AUTO_PAPER, background=WHITE, panel_size="original",
-                   axis_alignment="none", tables=(), empty_label=None, arrangement=PanelArrangement()):
+                   axis_alignment="none", tables=(), empty_label=None, arrangement=PanelArrangement(),
+                   legend=None, panel_refs=None):
     """The layout page as one figure; ``tables`` (``linked_tables.TableSpec``) are drawn above the panels."""
     Layout(title, columns, [("panel", i) for i in range(len(figures))], paper, background,
-           panel_size, axis_alignment)
-    page_width, page_height = size = page_size(columns, len(figures), paper)
+           panel_size, axis_alignment, legend=legend)
+    resolved_legend = resolve_common_legend(legend, panel_refs, figures)
+    legend_plan = measure_common_legend(resolved_legend)
+    reserve = legend_reserve_inches(resolved_legend, legend_plan)
+    page_width, page_height = size = page_size(columns, len(figures), paper, legend_reserve=reserve)
     placements = plan_panels(columns, figures, paper, panel_size=panel_size, axis_alignment=axis_alignment,
-                             arrangement=arrangement)
+                             arrangement=arrangement, legend_reserve=reserve,
+                             hidden_legend_slots=resolved_legend.hidden_slots)
     boxes = [placement.box for placement in placements]
     figure = layout_frame(title, size, boxes, background=background, panel_letters=False)
     ink = page_ink(background)
@@ -1505,4 +1515,5 @@ def compose_layout(title, columns, figures, *, paper=AUTO_PAPER, background=WHIT
             panel.add_patch(Rectangle((0, 0), 1, 1, transform=panel.transAxes, fill=False, clip_on=False,
                                       edgecolor=color, linewidth=width, linestyle=(0, dashes) if dashes else "-"))
     draw_tables(figure, tables)
+    draw_common_legend(figure, resolved_legend, legend_plan, background=background)
     return figure
