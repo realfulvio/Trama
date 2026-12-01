@@ -1454,6 +1454,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
     o = options
     if method == WORKSHEET_JOIN:
         return join_worksheets(frame, join_data, o, cancel=cancel)
+    if method == "Principal component analysis" and join_data is not None:
+        from .additional import pca_analysis
+
+        return pca_analysis(frame, o, join_data)  # the worksheet of the supplementary observations
     if o.get("Linear trend") and method != "One-way ANOVA":
         from .trend_anova import reject_unless_one_way
         reject_unless_one_way(method)

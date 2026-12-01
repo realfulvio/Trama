@@ -6691,3 +6691,13 @@ _IT.update(_RANK_GRAPH_IT)
 for _key, _text in _RANK_GRAPH_EN.items():
     if _key.startswith(("rank.field.", "rank.choice.")):
         KEY_BY_LABEL.setdefault(_text, _key)
+
+# Supplementary observations of a PCA: captions, hints, result labels and engine messages in a leaf module. Only the
+# recipe field names join the label map, so ui(field) names them in the active language.
+from .pca_supplementary_text import EN as _PCA_SUPP_EN, IT as _PCA_SUPP_IT  # noqa: E402
+
+_EN.update(_PCA_SUPP_EN)
+_IT.update(_PCA_SUPP_IT)
+for _key in ("pca.supp.field.enable", "pca.supp.field.sheet", "pca.supp.field.columns", "pca.supp.field.label",
+             "pca.supp.field.graph"):
+    KEY_BY_LABEL.setdefault(_PCA_SUPP_EN[_key], _key)

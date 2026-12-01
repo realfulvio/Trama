@@ -31,7 +31,7 @@ from .pairwise_graph import SECTION, read_section
 from .presentation import Layout
 from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
-from . import multinomial_logit, worksheet_join
+from . import multinomial_logit, pca_supplementary, worksheet_join
 from .worksheet_join_app import side_title
 from .xy_series import SERIES_SOURCES, XY_METHOD, xy_source_references
 
@@ -544,6 +544,9 @@ def _remap_options(options, slot_map, old_count, new_count, link_map, table_name
     prediction = multinomial_logit.prediction_title(options)
     if prediction is not None and table_names and prediction in table_names:
         options[multinomial_logit.PREDICT_SHEET] = table_names[prediction]  # The prediction sheet travels as well.
+    supplementary = pca_supplementary.sheet_title(options)
+    if supplementary is not None and table_names and supplementary in table_names:
+        options[pca_supplementary.SHEET] = table_names[supplementary]  # So does a PCA's supplementary sheet.
     if SERIES_SOURCES in options and isinstance(options[SERIES_SOURCES], list):
         uid_map = sheet_uid_map or {}
         t_names = table_names or {}

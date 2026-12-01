@@ -14,8 +14,9 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
-from . import exploration, pca_overlays, pca_regression, pca_reports, pca_retention
+from . import exploration, pca_overlays, pca_regression, pca_reports, pca_retention, pca_supplementary
 from .graph_legend import typed_group_token
+from .i18n import tr
 from .processing import FieldError
 from .reporting import Result, _plot
 
@@ -225,9 +226,40 @@ def _saved_score_markers(options, group_column):
     return {"marker": "o", "s": style["size"] ** 2, "edgecolors": style["edge"], "linewidths": style["width"]}
 
 
-def _observation_points(axes, coordinates, group_column, values, marker_colors, marker_style):
+def _supplementary_points(axes, supplementary):
+    """Draw the projected rows of the second worksheet: hollow diamonds, never part of a group or a region."""
+    if supplementary is None:
+        return None
+    xy = supplementary["xy"]
+    artist = axes.scatter(xy[:, 0], xy[:, 1], marker="D", s=42, facecolors="none", edgecolors="#9a3412",
+                          linewidths=1.4, zorder=4, label=_literal(tr("pca.supp.legend.supplementary")))
+    artist.set_gid(pca_supplementary.SUPPLEMENTARY_GID)
+    artist._tramastat_legend_key = f"gid:{pca_supplementary.SUPPLEMENTARY_GID}"
+    return artist
+
+
+def add_supplementary_legend(axes, points, xy):
+    """The historical PC1/PC2 scatter of a recipe without graph keys, with the supplementary rows and a legend."""
+    extra = _supplementary_points(axes, {"xy": xy, "labels": []})
+    points.set_label(_literal(tr("pca.supp.legend.active")))
+    points.set_gid(pca_supplementary.ACTIVE_GID)
+    points._tramastat_legend_key = f"gid:{pca_supplementary.ACTIVE_GID}"
+    legend = axes.legend([points, extra], [points.get_label(), extra.get_label()])
+    legend._tramastat_legend_keys = (f"gid:{pca_supplementary.ACTIVE_GID}",
+                                     f"gid:{pca_supplementary.SUPPLEMENTARY_GID}")
+
+
+def _observation_points(axes, coordinates, group_column, values, marker_colors, marker_style, supplementary=None):
     if group_column is None:
         artist = axes.scatter(coordinates[:, 0], coordinates[:, 1], zorder=3)
+        if supplementary is not None:
+            # Only with supplementary rows: a legend tells the two kinds of point apart.
+            artist.set_label(_literal(tr("pca.supp.legend.active")))
+            artist.set_gid(pca_supplementary.ACTIVE_GID)
+            artist._tramastat_legend_key = f"gid:{pca_supplementary.ACTIVE_GID}"
+            legend = axes.legend([artist, supplementary], [artist.get_label(), supplementary.get_label()])
+            legend._tramastat_legend_keys = (f"gid:{pca_supplementary.ACTIVE_GID}",
+                                             f"gid:{pca_supplementary.SUPPLEMENTARY_GID}")
         return [("All", "All", slice(None), artist.get_facecolors()[0])]
     groups = {}
     for row, value in enumerate(values):
@@ -249,14 +281,19 @@ def _observation_points(axes, coordinates, group_column, values, marker_colors, 
         artists.append(artist)
         captions.append(label)
         point_groups.append((key, caption, rows, artist.get_facecolors()[0]))
+    keys = tuple(groups)
+    if supplementary is not None:
+        artists.append(supplementary)
+        captions.append(supplementary.get_label())
+        keys = (*keys, f"gid:{pca_supplementary.SUPPLEMENTARY_GID}")
     legend = axes.legend(artists, captions, title=_literal(group_column), ncols=(len(artists) + 9) // 10)
-    legend._tramastat_legend_keys = tuple(groups)
+    legend._tramastat_legend_keys = keys
     return point_groups
 
 
 def _figure(view, names, variance, eigenvalues, horizontal, vertical, row_xy, variable_xy, row_labels,
             variable_names, show_rows, parallel=None, *, group_column=None, group_values=None, overlay=None,
-            marker_colors=None, marker_style=None, viewport=None):
+            marker_colors=None, marker_style=None, viewport=None, supplementary=None):
     if view == SCREE:
         figure, axes = _plot("Scree", "Principal component", "Eigenvalue")
         numbers = np.arange(1, len(eigenvalues) + 1)
@@ -292,14 +329,20 @@ def _figure(view, names, variance, eigenvalues, horizontal, vertical, row_xy, va
     zero_x = axes.axvline(0, color="#d0d5dd", linewidth=.8, zorder=0)
     contours = None
     if view in POINT_VIEWS:
+        extra = _supplementary_points(axes, supplementary)
         point_groups = _observation_points(axes, row_xy, group_column, group_values,
-                                          marker_colors or {}, marker_style or {})
+                                          marker_colors or {}, marker_style or {}, extra)
         if overlay is not None:
+            # Regions are drawn from the estimation rows only; the supplementary rows never enter them.
             contours = pca_overlays.draw(axes, row_xy, point_groups, overlay)
         if show_rows:
             for x, y, label in zip(row_xy[:, 0], row_xy[:, 1], row_labels):
                 if label:
                     _annotate(axes, x, y, label)
+            if supplementary is not None:
+                for (x, y), label in zip(supplementary["xy"], supplementary["labels"]):
+                    if label:
+                        _annotate(axes, x, y, label)
     if view in (LOADINGS, BIPLOT):
         for x, y, name in zip(variable_xy[:, 0], variable_xy[:, 1], variable_names):
             axes.annotate("", xy=(x, y), xytext=(0, 0),
@@ -355,13 +398,16 @@ def validate(frame, options):
         return
     # The probe has no selection key, so it would regress on every living component. The regression is left to the
     # analysis itself, which has the real selection; its field checks stay in the dialog (pca_regression.settings).
-    skipped = pca_retention.OPTION_NAMES | pca_regression.OPTION_NAMES
+    skipped = pca_retention.OPTION_NAMES | pca_regression.OPTION_NAMES | pca_supplementary.OPTION_NAMES
     probe = {key: value for key, value in options.items() if key not in skipped}
     pca_result(frame, probe)
 
 
-def _finish(tables, figure, frame, options, regression, parts, eigenvectors, scores, retention):
-    """Append the PCR sheets after the PCA ones; a PCR plot replaces the PCA figure, Keep PCA does not."""
+def _finish(tables, figure, frame, options, regression, parts, eigenvectors, scores, retention, supplementary=None):
+    """Append the supplementary and PCR sheets after the PCA ones; a PCR plot replaces the PCA figure, Keep PCA does
+    not."""
+    if supplementary is not None:
+        tables.update(supplementary)
     if regression is not None:
         found = pca_regression.regress(frame, options, regression, parts, eigenvectors, scores, retention)
         tables.update(found.tables)
@@ -370,8 +416,24 @@ def _finish(tables, figure, frame, options, regression, parts, eigenvectors, sco
     return Result(tables, figure)
 
 
-def pca_result(frame, options):
-    """Historical PCA sheets plus the coordinates and figure of the requested view."""
+def _supplementary_xy(projection, eigenvalues, rows, view, horizontal, vertical):
+    """Graph coordinates of the projected rows: scores, or U·sqrt(D) on a biplot (scores / sqrt(singular value))."""
+    good = projection.good
+    xy = projection.scores[good][:, [horizontal, vertical]].copy()
+    if view == BIPLOT:
+        values = np.asarray(eigenvalues, dtype=float)
+        dead = _dead(values)
+        for slot, index in enumerate((horizontal, vertical)):
+            root = np.sqrt(np.sqrt(max(values[index], 0.0) * (rows - 1)))
+            xy[:, slot] = 0.0 if dead[index] or not np.isfinite(root) or root == 0 else xy[:, slot] / root
+    return {"xy": xy, "labels": [label for label, keep in zip(projection.labels, good) if keep]}
+
+
+def pca_result(frame, options, supplementary=None):
+    """Historical PCA sheets plus the coordinates and figure of the requested view.
+
+    ``supplementary`` is the evaluated second worksheet (or the FieldError that explains why it cannot be read) when
+    the recipe projects supplementary observations."""
     view = _view(options)
     variables = list(options["Variables"])
     flat = view in ONE_DIMENSION
@@ -379,7 +441,14 @@ def pca_result(frame, options):
     show = _flag(options, not flat)
     # Field errors of the regression come before any estimation; PCR is None unless it was explicitly turned on.
     regression = pca_regression.settings(frame, options)
-    parts, eigenvectors, scores = exploration.pca(frame, variables, options["Standardize"])
+    request = pca_supplementary.settings(options)
+    if request is None:
+        parts, eigenvectors, scores = exploration.pca(frame, variables, options["Standardize"])
+    else:
+        if isinstance(supplementary, Exception):
+            raise supplementary
+        parts, eigenvectors, scores, means, divisors = pca_supplementary.estimate(frame, variables,
+                                                                                  options["Standardize"])
     eigenvalues = parts["Eigenvalue"].to_numpy(dtype=float)
     oriented = _apply_saved_directions(options, eigenvectors, scores, eigenvalues)
     variance = parts["Variance (%)"].to_numpy(dtype=float)
@@ -396,6 +465,12 @@ def pca_result(frame, options):
         # Reject an empty or repeated axis before a parallel simulation allocates replicates.
         horizontal, vertical = _pair(options, eigenvalues)
     retention = pca_retention.assess(frame, options, parts, eigenvectors, scores)
+    extra, projection = None, None
+    if request is not None:
+        # The eigenvectors carry the final signs (canonical, or the saved directions), so the projection agrees with
+        # the estimation scores.
+        extra, projection = pca_supplementary.apply(frame, options, request, supplementary, parts, eigenvectors,
+                                                    retention, means, divisors)
     parallel = None
     if view == SCREE and retention.quantile is not None:
         parallel = retention
@@ -412,8 +487,11 @@ def pca_result(frame, options):
                   COORDINATES: table, SETTINGS: _settings(view, bool(options["Standardize"]), False, oriented)}
         tables.update(retention.tables)
         tables.update(pca_reports.optional_tables(frame, options, parts, eigenvectors, scores, retention))
-        return _finish(tables, figure, frame, options, regression, parts, eigenvectors, scores, retention)
-    omitted = bool(show and len(labels) > _LABEL_LIMIT)
+        return _finish(tables, figure, frame, options, regression, parts, eigenvectors, scores, retention, extra)
+    shown = None
+    if projection is not None and request.graph and view in POINT_VIEWS:
+        shown = _supplementary_xy(projection, eigenvalues, len(scores), view, horizontal, vertical)
+    omitted = bool(show and len(labels) + (len(shown["labels"]) if shown else 0) > _LABEL_LIMIT)
     drawn = show and not omitted
     if view == SCORES:
         table = pd.DataFrame({
@@ -448,11 +526,11 @@ def pca_result(frame, options):
                                group_values=group_values, overlay=overlay,
                                marker_colors=pca_overlays.saved_point_colors(options, group_column),
                                marker_style=_saved_score_markers(options, group_column) if view == SCORES else None,
-                               viewport=options.get(SAVED_VIEWPORT))
+                               viewport=options.get(SAVED_VIEWPORT), supplementary=shown)
     tables = {"Explained variance": parts, "Eigenvectors": eigenvectors, "Scores": scores,
               COORDINATES: table, SETTINGS: settings}
     tables.update(retention.tables)
     tables.update(pca_reports.optional_tables(frame, options, parts, eigenvectors, scores, retention))
     if contours is not None:
         tables[pca_overlays.SHEET] = contours
-    return _finish(tables, figure, frame, options, regression, parts, eigenvectors, scores, retention)
+    return _finish(tables, figure, frame, options, regression, parts, eigenvectors, scores, retention, extra)
