@@ -13,7 +13,7 @@ import numbers
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_complex_dtype, is_numeric_dtype
-from . import cox_newton
+from . import cox_newton, cox_strata
 
 from . import models
 from .cox_ph_test import (PH_TEST, SETUP_SHEET as PH_SETUP_SHEET, SHEET as PH_SHEET, TRANSFORM as PH_TRANSFORM,
@@ -23,7 +23,7 @@ from .cox_fit_diagnostics import (COX_SNELL, SCALED, SCALED_GRAPH, SCALED_SHEET,
                                   cox_snell_residuals, scaled_figure, scaled_schoenfeld, stable_expected_events,
                                   x_axis)
 from .i18n import translate_message, ui
-from .processing import TEXT, FieldError
+from .processing import OPTIONAL, TEXT, FieldError
 from .reporting import Result, _plot
 
 METHOD = "Cox regression"
@@ -43,7 +43,7 @@ RESIDUAL_SHEET, SCHOENFELD_SHEET = "Cox residuals", "Schoenfeld residuals"
 
 # Merged after the original Time, Event, Predictors, Categorical predictors and Ties fields. The scaled Schoenfeld,
 # Cox–Snell and proportional hazards test outputs are independent of the earlier checkboxes and default to off.
-OPTIONS = {EVENT_VALUE: TEXT, CENSOR_VALUE: TEXT, PREDICT: False, PROFILES: PROFILE_LIST,
+OPTIONS = {cox_strata.STRATA: OPTIONAL, EVENT_VALUE: TEXT, CENSOR_VALUE: TEXT, PREDICT: False, PROFILES: PROFILE_LIST,
            DIAGNOSTICS: False, SCHOENFELD: False, SCALED: False, COX_SNELL: False,
            PH_TEST: False, PH_TRANSFORM: PH_TRANSFORMS, GRAPH: GRAPHS, GRAPH_TERM: TEXT, X_AXIS: X_AXES}
 NEW_OPTIONS = frozenset(OPTIONS)
@@ -99,6 +99,10 @@ class CoxFit:
     tables: dict
     # Covariance of the coefficients from the same fit (naive, from the information of the ties method).
     cov: np.ndarray | None = None
+    # Stratified fit: the stratum label of every row of ``data``, the sorted levels and the column's name.
+    strata: np.ndarray | None = None
+    levels: tuple = ()
+    strata_name: str | None = None
 
     @property
     def eta(self):
@@ -218,24 +222,34 @@ def fit_cox(frame, options):
         raise FieldError("Event", "Choose different columns for Time and Event.")
     if event in predictors:
         raise FieldError("Predictors", "The Event column cannot also be a predictor.")
+    stratum = cox_strata.check_roles(options, frame)
     # Positional rows: Source row is the 1-based position in the worksheet, before missing cells are masked.
     source = frame.reset_index(drop=True)
     source = source.assign(**{event: code_statuses(source, event, options)})
-    data, design, references = models._inputs(source, [time, event], predictors, categories, intercept=False)
+    data, design, references = models._inputs(source, [time, event], predictors, categories, intercept=False,
+                                              labels=[stratum] if stratum else ())
     if (data[time] < 0).any() or data[event].sum() < 2:
         raise ValueError("Cox regression needs nonnegative times and at least two events.")
     if ties not in {"breslow", "efron"}:
         raise ValueError("Choose Breslow or Efron ties handling.")
+    labels, levels = None, ()
+    if stratum:
+        labels = cox_strata.labels_of(data, stratum)
+        levels = tuple(cox_strata.levels_of(labels))
+        cox_strata.check_levels(levels)
     try:
         # Vectorised Newton–Raphson (0.109.x): the same partial likelihood as statsmodels PHReg,
-        # about twenty times faster; see cox_newton.
-        model = cox_newton.fit(data[time], design, data[event], ties, maxiter=100)
+        # about twenty times faster; see cox_newton. With strata the one fit sums the strata's likelihoods.
+        model = cox_newton.fit(data[time], design, data[event], ties, maxiter=100, strata=labels)
     except (cox_newton.CoxConvergenceError, np.linalg.LinAlgError) as error:
         raise ValueError("The Cox regression did not converge.") from error
     tables = models._report(model, design, references, len(frame), True)
-    return CoxFit(data, design, references, np.asarray(model.params, dtype=float),
-                  data[time].to_numpy(dtype=float), data[event].to_numpy(dtype=float) == 1, ties, tables,
-                  np.asarray(model.cov_params(), dtype=float))
+    result = CoxFit(data, design, references, np.asarray(model.params, dtype=float),
+                    data[time].to_numpy(dtype=float), data[event].to_numpy(dtype=float) == 1, ties, tables,
+                    np.asarray(model.cov_params(), dtype=float), labels, levels, stratum)
+    if stratum:
+        tables[cox_strata.STRATA_SHEET] = cox_strata.sheet(result)
+    return result
 
 
 def _risk_sums(fit, weights):
@@ -248,7 +262,22 @@ def _risk_sums(fit, weights):
 
 
 def baseline(fit):
-    """Breslow increments d_t / sum(exp(eta_j), T_j >= t) at the X = 0 reference of the coefficient sheet."""
+    """Breslow increments d_t / sum(exp(eta_j), T_j >= t) at the X = 0 reference of the coefficient sheet.
+
+    A stratified fit has one baseline per stratum, each over the rows of its own risk sets: the sheets of the strata
+    with events follow one another under a Stratum column, even when the fit used Efron.
+    """
+    if fit.strata is None:
+        return _baseline(fit)
+    frames = []
+    for label, part in cox_strata.parts(fit):
+        sheet = _baseline(part)
+        sheet.insert(0, cox_strata.STRATUM, label)
+        frames.append(sheet)
+    return pd.concat(frames, ignore_index=True)
+
+
+def _baseline(fit):
     eta = fit.eta
     shift = float(eta.max())
     times, risk = _risk_sums(fit, np.exp(eta - shift))
@@ -277,7 +306,11 @@ def _category(data, name, value, label):
 
 
 def profile_rows(fit, profiles, predictors, categories):
-    """Design rows coded exactly as the fit: same dummy columns, same reference level."""
+    """Design rows coded exactly as the fit: same dummy columns, same reference level.
+
+    A stratified fit also takes the stratum of every profile as ``Values[<strata column>]`` (``profile_strata``);
+    it is not a predictor and does not enter the design row.
+    """
     if not isinstance(profiles, (list, tuple)) or not 1 <= len(profiles) <= MAX_PROFILES:
         raise FieldError(PROFILES, f"Add 1 to {MAX_PROFILES} profiles to predict survival.")
     labels, rows = [], []
@@ -290,7 +323,7 @@ def profile_rows(fit, profiles, predictors, categories):
         if label in labels:
             raise FieldError(PROFILES, f'Profile labels must be unique: "{label}" appears twice.')
         values = profile[VALUES]
-        unknown = [name for name in values if name not in predictors]
+        unknown = [name for name in values if name not in predictors and name != fit.strata_name]
         if unknown:
             raise FieldError(PROFILES, f'Profile "{label}" sets {unknown[0]!r}, which is not a predictor of this '
                                        "fit.")
@@ -312,19 +345,43 @@ def profile_rows(fit, profiles, predictors, categories):
     return labels, np.asarray(rows, dtype=float)
 
 
-def predicted_survival(fit, sheet, labels, rows):
-    """S(t | x) = exp(-H0(t) exp(x b)) on the event times of the baseline, profile by profile."""
-    hazard = sheet["Baseline cumulative hazard"].to_numpy()
+def profile_strata(fit, profiles, labels):
+    """The stratum of every profile of a stratified fit: a level present among the complete rows, else an error."""
+    name = fit.strata_name
+    chosen = []
+    for label, profile in zip(labels, profiles, strict=True):
+        value = profile[VALUES].get(name)
+        if _missing(value):
+            raise FieldError(PROFILES, f'Profile "{label}" needs a stratum: choose a level of {name}.')
+        chosen.append(_category(fit.data, name, value, label))
+    return chosen
+
+
+def predicted_survival(fit, sheet, labels, rows, strata=None):
+    """S(t | x) = exp(-H0(t) exp(x b)) on the event times of the baseline, profile by profile.
+
+    ``strata``: the stratum of each profile in a stratified fit; each curve uses the baseline of its stratum and
+    the sheet names the stratum.
+    """
     records = []
     with np.errstate(over="ignore"):
-        for label, row in zip(labels, rows, strict=True):
+        for position, (label, row) in enumerate(zip(labels, rows, strict=True)):
+            part = sheet
+            if strata is not None:
+                part = sheet[sheet[cox_strata.STRATUM] == strata[position]]
+                if part.empty:
+                    raise FieldError(PROFILES, f'Profile "{label}": stratum {strata[position]!r} has no events, so '
+                                               "it has no baseline hazard.")
+            hazard = part["Baseline cumulative hazard"].to_numpy()
             eta = float(row @ fit.beta)
             cumulative = np.exp(np.log(hazard) + eta)
             if not (np.isfinite(eta) and np.isfinite(cumulative).all()):
                 raise FieldError(PROFILES, f'Predicted survival for profile "{label}" is not representable: its '
                                            "hazard ratio overflows. Check the profile values.")
-            records.append(pd.DataFrame({"Profile": label, "Time": sheet["Time"].to_numpy(),
-                                         "Survival": np.exp(-cumulative)}))
+            record = pd.DataFrame({"Profile": label, "Time": part["Time"].to_numpy(), "Survival": np.exp(-cumulative)})
+            if strata is not None:
+                record.insert(1, cox_strata.STRATUM, strata[position])
+            records.append(record)
     return pd.concat(records, ignore_index=True)
 
 
@@ -342,8 +399,18 @@ def expected_events(fit, sheet):
     """mu_i = H0(T_i) exp(eta_i) in source order: the Breslow baseline at the row's time times its hazard ratio.
 
     The product is formed on the log scale so that a small baseline and a large hazard ratio do not overflow
-    before they meet. A time before the first jump has a real zero.
+    before they meet. A time before the first jump has a real zero. A stratified fit reads the baseline of the
+    row's own stratum; a stratum without events has no baseline and its rows have mu = 0.
     """
+    if fit.strata is not None:
+        mu = np.zeros(len(fit.time))
+        for label, part in cox_strata.parts(fit):
+            mu[part.rows] = _expected_events(part, sheet[sheet[cox_strata.STRATUM] == label])
+        return mu
+    return _expected_events(fit, sheet)
+
+
+def _expected_events(fit, sheet):
     eta = fit.eta
     times, hazard = sheet["Time"].to_numpy(), sheet["Baseline cumulative hazard"].to_numpy()
     row_hazard = np.r_[0., hazard][np.searchsorted(times, fit.time, side="right")]
@@ -364,17 +431,31 @@ def residuals(fit, sheet, time_name, event_name, mu=None):
     deviance = _deviance(martingale, event, mu)
     with np.errstate(over="ignore"):
         ratio = np.exp(eta)
-    return pd.DataFrame({"Source row": fit.data.index.to_numpy() + 1, "Time": fit.time,
-                         "Event": event.astype(int), "Linear predictor": eta, "Hazard ratio": ratio,
-                         "Expected events": mu, "Martingale residual": martingale, "Deviance residual": deviance})
+    sheet = pd.DataFrame({"Source row": fit.data.index.to_numpy() + 1, "Time": fit.time,
+                          "Event": event.astype(int), "Linear predictor": eta, "Hazard ratio": ratio,
+                          "Expected events": mu, "Martingale residual": martingale, "Deviance residual": deviance})
+    if fit.strata is not None:
+        sheet.insert(1, cox_strata.STRATUM, fit.strata)
+    return sheet
 
 
 def schoenfeld(fit):
     """Raw residuals x_i minus the risk-set mean weighted by exp(eta), event rows only, in source order.
 
     Efron averages the d risk-set means obtained by removing r/d of the tied events' weights, r = 0 … d − 1;
-    Breslow uses the full risk set.
+    Breslow uses the full risk set. A stratified fit takes the risk sets inside each stratum.
     """
+    if fit.strata is not None:
+        frames = []
+        for label, part in cox_strata.parts(fit):
+            frame = _schoenfeld(part)
+            frame.insert(1, cox_strata.STRATUM, label)
+            frames.append(frame)
+        return pd.concat(frames, ignore_index=True).sort_values("Source row", kind="stable", ignore_index=True)
+    return _schoenfeld(fit)
+
+
+def _schoenfeld(fit):
     x = fit.design.to_numpy(dtype=float)
     eta = fit.eta
     w = np.exp(eta - eta.max())
@@ -414,9 +495,11 @@ def graph_view(o):
 
 def _curves_figure(fit, predicted, time_name):
     figure, axes = _plot("Predicted survival (Cox)", time_name, "Survival probability")
-    last = float(fit.time.max())
     for label, group in predicted.groupby("Profile", sort=False):
         # The start (0, 1) and the extension to the last observed time are drawing points, not event rows.
+        # With strata the curve ends at the last time observed in its own stratum.
+        last = float(fit.time.max() if fit.strata is None
+                     else fit.time[fit.strata == group[cox_strata.STRATUM].iat[0]].max())
         times = np.r_[0., group["Time"].to_numpy(), last]
         survival = np.r_[1., group["Survival"].to_numpy(), group["Survival"].iat[-1]]
         axes.step(times, survival, where="post", label=label)
@@ -475,6 +558,8 @@ def cox_result(frame, o):
     graph = graph_view(o)
     axis = x_axis(o) if graph == SCALED_GRAPH else None
     transform = transform_of(o) if o.get(PH_TEST) else None
+    if cox_strata.column_of(o):
+        cox_strata.check_outputs(o)
     fit = fit_cox(frame, o)
     tables = dict(fit.tables)
     sheet = baseline(fit) if predict or diagnostics else None
@@ -482,7 +567,8 @@ def cox_result(frame, o):
         predictors, categories = list(o["Predictors"]), list(o.get("Categorical predictors") or [])
         labels, rows = profile_rows(fit, o.get(PROFILES), predictors, categories)
         tables[BASELINE_SHEET] = sheet
-        tables[PREDICTED_SHEET] = predicted_survival(fit, sheet, labels, rows)
+        strata = profile_strata(fit, o.get(PROFILES), labels) if fit.strata is not None else None
+        tables[PREDICTED_SHEET] = predicted_survival(fit, sheet, labels, rows, strata)
     # The expected events are the Cox–Snell residuals: the residual sheet, when asked for, serves both outputs.
     expected = expected_events(fit, sheet) if diagnostics else None
     if diagnostics:

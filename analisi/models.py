@@ -42,11 +42,12 @@ def _design(data, predictors, categories, intercept):
     return design, references
 
 
-def _inputs(frame, responses, predictors, categories, intercept):
+def _inputs(frame, responses, predictors, categories, intercept, labels=()):
+    """``labels``: grouping columns that are not predictors (the Cox strata) but select the same complete rows."""
     if not predictors or not set(categories).issubset(predictors):
         raise ValueError("Choose predictors and identify any categorical predictors from that list.")
     numeric = [*responses, *[col for col in predictors if col not in categories]]
-    data = complete(frame, numeric, categories)
+    data = complete(frame, numeric, [*categories, *labels])
     design, references = _design(data, predictors, categories, intercept)
     return data, design, references
 

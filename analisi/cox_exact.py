@@ -37,7 +37,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
 
-from . import models
+from . import cox_strata, models
 from .cox_fit_diagnostics import COX_SNELL, SCALED
 from .cox_ph_test import PH_TEST
 from .cox_outputs import AUTOMATIC, DIAGNOSTICS, GRAPH, PREDICT, SCHOENFELD, code_statuses
@@ -91,6 +91,9 @@ def translate_error(error):
 
 def check_outputs(options):
     """Refuse, on the control that asked for it, any output that Exact does not build. Profiles are only kept."""
+    if cox_strata.column_of(options):
+        raise FieldError(cox_strata.STRATA, "Exact (conditional) ties give no stratified fit. Set Strata to none or "
+                                            "choose Efron or Breslow.")
     for field in UNSUPPORTED:
         if options.get(field):
             raise FieldError(field, f"Exact (conditional) ties give the coefficient and model sheets only. "

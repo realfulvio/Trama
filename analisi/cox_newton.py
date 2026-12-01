@@ -81,6 +81,7 @@ class _Problem:
         self.pair_fraction = ((np.arange(len(self.pair_time)) - start[self.pair_time]) / self.deaths[self.pair_time]
                               if self.efron else np.zeros(len(self.pair_time)))
         self.x_events = self.x[self.event_rows].sum(axis=0)
+        self.p = self.x.shape[1]
 
     def evaluate(self, beta, derivatives=True):
         x, k, f = self.x, self.pair_time, self.pair_fraction
@@ -116,10 +117,48 @@ class _Problem:
         return llf, score, (information + information.T) / 2
 
 
-def fit(time, design, status, ties="efron", maxiter=100):
-    """Newton–Raphson from zero with step halving; raises CoxConvergenceError or LinAlgError."""
-    problem = _Problem(time, design, status, ties)
-    p = problem.x.shape[1]
+class _Stratified:
+    """One coefficient vector over several strata: the partial likelihood, score and information are sums.
+
+    Every stratum keeps its own risk sets and its own tied-event bookkeeping (``_Problem``), so ties are handled
+    inside each stratum and a baseline hazard per stratum is implied. A stratum without events adds nothing to
+    any of the three sums and is left out.
+    """
+
+    def __init__(self, time, design, status, ties, strata):
+        time = np.asarray(time, dtype=float)
+        x = np.asarray(design, dtype=float)
+        if x.ndim == 1:
+            x = x[:, None]
+        status = np.asarray(status, dtype=float)
+        _, codes = np.unique(np.asarray(strata).astype(str), return_inverse=True)
+        self.problems = []
+        for code in range(int(codes.max()) + 1 if len(codes) else 0):
+            rows = codes == code
+            if (status[rows] == 1).any():
+                self.problems.append(_Problem(time[rows], x[rows], status[rows], ties))
+        self.p = x.shape[1]
+
+    def evaluate(self, beta, derivatives=True):
+        llf, score, information = 0., None, None
+        for problem in self.problems:
+            part = problem.evaluate(beta, derivatives)
+            llf += part[0]
+            if derivatives:
+                score = part[1] if score is None else score + part[1]
+                information = part[2] if information is None else information + part[2]
+        return llf, score, information
+
+
+def fit(time, design, status, ties="efron", maxiter=100, strata=None):
+    """Newton–Raphson from zero with step halving; raises CoxConvergenceError or LinAlgError.
+
+    ``strata`` (one label per row) stratifies the partial likelihood: common coefficients, one baseline per stratum.
+    Without it the fit is the one of earlier versions, bit for bit.
+    """
+    problem = _Problem(time, design, status, ties) if strata is None else _Stratified(time, design, status, ties,
+                                                                                       strata)
+    p = problem.p
     beta = np.zeros(p)
     llf, score, information = problem.evaluate(beta)
     for iteration in range(1, maxiter + 1):
