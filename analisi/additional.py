@@ -42,7 +42,7 @@ EXTRA_METHODS = {
     "Repeated measures ANOVA": {"Response": None, "Factors": MULTIPLE, "Subject": None,
                                 rm_sphericity.ROUTE_FIELD: rm_sphericity.ROUTES,
                                 rm_sphericity.DENOMINATOR: (rm_sphericity.KR, "Satterthwaite"),
-                                rm_sphericity.FIELD: rm_sphericity.CHOICES},
+                                rm_sphericity.FIELD: rm_sphericity.CHOICES, rm_sphericity.MATCHING: False},
     "Friedman": {"Response": None, "Group": None, "Subject": None,
                  inference.FRIEDMAN_P: inference.KRUSKAL_P_METHODS, **inference.DUNN_OPTIONS},
     "ROC curve": {"Control": None, "Patient": None, "Direction": roc_module.DIRECTIONS,
@@ -493,16 +493,18 @@ def extra_analysis(method, frame, o, cancel=None):
         return Result(tables)
     if method == "Repeated measures ANOVA":
         lognormal_anova.reject_repeated(o)
+        matching = o.get(rm_sphericity.MATCHING, False)
         route = rm_sphericity.analysis_method(frame, o)
         if route == rm_sphericity.REML:
             from .mixed import mixed_effects_anova
 
             return Result(mixed_effects_anova(frame, o["Response"], o["Factors"], o["Subject"],
-                                              inference=rm_sphericity.denominator_method(o), cancel=cancel))
+                                              inference=rm_sphericity.denominator_method(o),
+                                              matching=matching, cancel=cancel))
         correction = (rm_sphericity.GG if o.get(rm_sphericity.ROUTE_FIELD) == rm_sphericity.AUTO
                       else rm_sphericity.correction(o, len(o["Factors"])))
         return Result(inference.repeated_measures_anova(frame, o["Response"], o["Factors"], o["Subject"],
-                                                        correction=correction))
+                                                        correction=correction, matching=matching))
     if method == "Friedman":
         return Result(inference.friedman(frame, o["Response"], o["Group"], o["Subject"], comparisons=o))
     if method == "ROC curve":

@@ -165,6 +165,7 @@ class _Fit:
     inference: str
     kr: _KenwardRoger | None = None
     legacy_df: int | None = None
+    intercept_lr: float | None = None
 
     def degrees(self, contrasts, variances):
         if self.legacy_df is not None:
@@ -219,7 +220,9 @@ def _fit_intercept(y, cell, subject, n_cells):
     if scores[0] - score < 1e-10:
         location = 0.
     beta, cov, sigma2, tau2, gradient, hessian = model.profile(location, details=True)
-    return beta, cov, np.stack((cov, gradient)), hessian, np.array([sigma2, tau2])
+    # The profiled objectives are minus twice the restricted log-likelihood up to a shared constant.
+    intercept_lr = float(scores[0] - score) if location else 0.
+    return beta, cov, np.stack((cov, gradient)), hessian, np.array([sigma2, tau2]), intercept_lr
 
 
 class _FactorialLikelihood:
@@ -330,11 +333,12 @@ def _fit_reml(y, cell, subject, shape, factors, within, *, inference="satterthwa
     names = ["Residual", "Subject random intercept", *(
         "Subject × " + ":".join(factors[i] for i in term) for term in terms)]
     model = _FactorialLikelihood(y, cell, subject, shape, terms) if terms else None
+    intercept_lr = None
     if model is not None:
         beta, covariance, gradient, hessian, estimates = _fit_factorial(
             y, model, satterthwaite=inference == "satterthwaite")
     else:
-        beta, covariance, gradient, hessian, estimates = _fit_intercept(y, cell, subject, n_cells)
+        beta, covariance, gradient, hessian, estimates, intercept_lr = _fit_intercept(y, cell, subject, n_cells)
 
     with np.errstate(over="ignore", under="ignore"):
         estimates_scaled = np.square(scale * np.sqrt(estimates))
@@ -369,7 +373,7 @@ def _fit_reml(y, cell, subject, shape, factors, within, *, inference="satterthwa
             status = "Converged"
     variance_table = dict(zip(names[1:] + names[:1], np.r_[estimates_scaled[1:], estimates_scaled[0]]))
     return _Fit(beta, covariance, gradient, parameter_covariance, origin, scale, variance_table, status,
-                inference, kr, legacy_df)
+                inference, kr, legacy_df, intercept_lr)
 
 
 def _satterthwaite_test(fit, contrasts):
@@ -603,7 +607,7 @@ def _ar1_analysis(y, cell, subjects, levels, counts, factors, within, visit_orde
 
 def mixed_effects_anova(frame, response, factors, subject, *, within=None, posthoc=None,
                         compare=None, condition=(), family="separate", inference="satterthwaite",
-                        covariance=None, visit_order=None, cancel=None):
+                        covariance=None, visit_order=None, matching=False, cancel=None):
     """Fit all fixed interactions and random subject effects by REML.
 
     Factors outside within are between subjects. Omitted or absent responses
@@ -622,6 +626,8 @@ def mixed_effects_anova(frame, response, factors, subject, *, within=None, posth
     if not within or len(set(within)) != len(within) or set(within) - set(factors):
         raise ValueError("Select at least one distinct within-subject factor from the model.")
     structure = SUBJECT_EFFECTS if covariance in (None, "") else covariance
+    if matching and (len(within) != 1 or structure != SUBJECT_EFFECTS):
+        raise ValueError("The matching test requires one subject random intercept.")
     marginal = structure in MARGINAL_STRUCTURES
     if structure == AR1:
         if len(within) != 1:
@@ -713,6 +719,10 @@ def mixed_effects_anova(frame, response, factors, subject, *, within=None, posth
               "Estimated marginal means": pd.concat(means), "Subjects": counts}
     if posthoc is not None:
         result["Multiple comparisons"] = _comparisons(fit, factors, levels, grid, posthoc, compare, condition, family)
+    if matching:
+        from .rm_sphericity import MATCHING_SHEET
+        result[MATCHING_SHEET] = pd.DataFrame([{"χ²": fit.intercept_lr, "df": 1,
+                                                "p": stats.chi2.sf(fit.intercept_lr, 1)}])
     if fit.kr is not None and (result["Fixed effects"]["F df2"].isna().any()
                                or any(table["df"].isna().any() for table in result.values() if "df" in table)):
         summary.loc[0, "Status"] = "Converged. Kenward–Roger inference unavailable for some hypotheses."

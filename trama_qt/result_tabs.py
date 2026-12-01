@@ -73,6 +73,8 @@ def result_labels(method, title, frame=None):
             "Lower": tr("grouped.summary.lower"), "Upper": tr("grouped.summary.upper"),
             "Actual confidence (%)": tr("grouped.summary.coverage"),
         }
+    if method == "Repeated measures ANOVA" and title == "Effectiveness of matching":
+        return ui(title), {"Subject R²": ui("Subject R²")}
     if method == XY_METHOD and title == XY_VALUES:
         return qt("qt.xy_series_values"), {name: ui(name) for name in (SOURCE_ROW, Y_COLUMN, X_DISTANCE)}
     if method == multinomial_logit.METHOD:

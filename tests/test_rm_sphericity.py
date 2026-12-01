@@ -1,5 +1,6 @@
 """Greenhouse–Geisser correction for one or two within-subject factors (Repeated measures ANOVA, 0.93)."""
 import unittest
+from unittest import mock
 import warnings
 
 import numpy as np
@@ -96,6 +97,29 @@ class RepeatedMethodTests(unittest.TestCase):
         result = analyse(METHOD, self.frame, opts).tables
         self.assertEqual(result["Model"].iloc[0]["Denominator df"], "Satterthwaite")
 
+    def test_matching_report_switches_between_subject_f_and_restricted_likelihood_ratio(self):
+        opts = {**self.recipe, rm_sphericity.MATCHING: True}
+        full = analyse(METHOD, self.frame, opts).tables[rm_sphericity.MATCHING_SHEET].iloc[0]
+        self.assertAlmostEqual(full["F"], 4.852048566522031, places=10)
+        self.assertEqual((full["F df1"], full["F df2"]), (12, 36))
+        self.assertAlmostEqual(full["p"], .00010808959443281452, places=12)
+        self.assertAlmostEqual(full["Subject R²"], .41520660716997587, places=12)
+        from analisi import mixed as engine
+        with mock.patch.object(engine, "_fit_intercept", wraps=engine._fit_intercept) as fit:
+            mixed = analyse(METHOD, self.frame.drop(index=9), opts).tables[rm_sphericity.MATCHING_SHEET].iloc[0]
+        self.assertEqual(fit.call_count, 1)
+        self.assertAlmostEqual(mixed["χ²"], 14.139474260532495, places=8)
+        self.assertAlmostEqual(mixed["p"], .00016974415967707627, places=12)
+        self.assertEqual(mixed["df"], 1)
+        self.assertNotIn(rm_sphericity.MATCHING_SHEET, analyse(METHOD, self.frame, self.recipe).tables)
+
+    def test_matching_with_zero_intercept_variance(self):
+        centered = self.frame.copy()
+        centered["Response"] -= centered.groupby("Subject")["Response"].transform("mean")
+        opts = {**self.recipe, rm_sphericity.MATCHING: True, rm_sphericity.ROUTE_FIELD: rm_sphericity.REML}
+        report = analyse(METHOD, centered, opts).tables[rm_sphericity.MATCHING_SHEET].iloc[0]
+        self.assertEqual((report["χ²"], report["p"]), (0, 1))
+
     def test_auto_rejects_bad_data_even_if_another_visit_is_missing(self):
         missing = self.frame.drop(index=1)
         for data in (pd.concat([missing, missing.iloc[:1]]),
@@ -113,6 +137,9 @@ class RepeatedMethodTests(unittest.TestCase):
         self.assertLess(previous, REPEATED_METHOD_VERSION)
         sheet.analyses[0][1][rm_sphericity.ROUTE_FIELD] = rm_sphericity.ANOVA
         self.assertEqual(project_document({"Visits": sheet})["version"], previous)
+        sheet.analyses = [(METHOD, {**self.recipe, rm_sphericity.MATCHING: True})]
+        from analisi.data import REPEATED_MATCHING_VERSION
+        self.assertEqual(project_document({"Visits": sheet})["version"], REPEATED_MATCHING_VERSION)
 
 
 class CorrectedTables(unittest.TestCase):

@@ -8,6 +8,7 @@ Run and before the worker starts, so that a design problem names the field to co
 sentences shown in the active language, led by the caption of that field. Recipes keep the canonical English keys
 and values.
 """
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
 from analisi import rm_sphericity
@@ -50,6 +51,12 @@ class SphericityBinding:
         row, _role = form.getWidgetPosition(self.choice)
         form.insertRow(row + 1, self.note)
         self.method = dialog.controls[rm_sphericity.ROUTE_FIELD][1]
+        self.factors = dialog.controls[rm_sphericity.FACTORS][1]
+        self.matching = dialog.controls[rm_sphericity.MATCHING][1]
+        if not dialog.current or dialog.current[0] != rm_sphericity.METHOD or not dialog.current[1]:
+            self.matching.setChecked(True)
+        self.factors.itemChanged.connect(self.update_matching)
+        self.update_matching()
         self.method.currentIndexChanged.connect(self.update)
         self.choice.currentIndexChanged.connect(self.update)
         self.update()
@@ -67,6 +74,12 @@ class SphericityBinding:
         else:
             note = "rm.sphericity.note.auto" if method == rm_sphericity.AUTO else "rm.sphericity.note.mixed"
         self.note.setText(tr(note))
+
+    def update_matching(self):
+        count = sum(self.factors.item(i).checkState() == Qt.CheckState.Checked
+                    for i in range(self.factors.count()))
+        self.matching.setEnabled(count == 1)
+        self.dialog.rows[rm_sphericity.MATCHING][0].setEnabled(count == 1)
 
     def check(self, options):
         """Raise the engine's ``FieldError`` for recipe and worksheet; nothing is fitted here.

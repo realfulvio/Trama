@@ -117,6 +117,8 @@ In Classica Qt, open **Group Comparison → Repeated measures ANOVA → Options*
 
 The factors selected here are within-subject factors. For a design with between-subject factors, use the separate **Mixed-effects model (REML)** command. Projects using the mixed or automatic choice in the repeated-measures dialog require ALAB format 35.
 
+For a single within-subject factor, **Report effectiveness of matching** adds a result table. New analyses offer this report by default. Existing recipes retain their saved output. In ANOVA, the subject F test divides the between-subject mean square by the subject-by-factor residual mean square. Its degrees of freedom are uncorrected. Subject R² is the between-subject sum of squares divided by total SS. With the mixed model, the report compares the fitted random intercept with zero subject variance on the same observations and fixed-effects design. The reported p value uses a χ² reference with one degree of freedom. A fitted intercept variance of zero gives χ² = 0 and p = 1. This test answers a separate question from the effect of visits. Saving the matching report option requires ALAB format 36.
+
 ## Result sheets
 
 * `ANOVA`: `SS`, `df`, `MS`, `F`, `F df1`, `F df2` and `p`, one row per effect and one error row per effect (`Participant:Visit`, `Participant:Condition`, `Participant:Visit:Condition`). With `Geisser–Greenhouse` a `GG ε` column follows `F df2`; with `Huynh-Feldt` or `Lower bound` the `GG ε` and `Applied epsilon` columns follow it.

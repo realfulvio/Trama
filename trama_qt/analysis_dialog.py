@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget, QHeaderView, QAbstractItemView)
 
+from analisi.rm_sphericity import MATCHING
 from analisi.anova_marginal_means import CONFIDENCE as MEANS_CONFIDENCE
 from analisi.anova_marginal_means import FACTOR_LIST as MEANS_FACTOR_LIST, FACTORS as MEANS_FACTORS
 from analisi.anova_marginal_means import OVERALL as MEANS_OVERALL, PANEL as MEANS_PANEL
@@ -1663,6 +1664,8 @@ class AnalysisDialog(QDialog):
                 options[name] = kappa_text.read_typed(control.text())
                 continue
             if name in self.hidden:
+                continue
+            if name == MATCHING and (not control.isEnabled() or not control.isChecked()):
                 continue
             if name in (REPORT_LOG_IC50, *TTEST_PLOTS, *rank_graphs.RANK_PLOTS) and not control.isChecked():
                 continue

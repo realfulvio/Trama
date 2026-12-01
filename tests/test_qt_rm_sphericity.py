@@ -69,6 +69,19 @@ class SphericityDialogTests(unittest.TestCase):
         self.app.processEvents()
         return dialog
 
+    def test_matching_checkbox_requires_one_factor_and_keeps_old_recipes(self):
+        dialog = self.dialog(current=(METHOD, recipe()))
+        box = dialog.controls[rm_sphericity.MATCHING][1]
+        factors = dialog.controls[rm_sphericity.FACTORS][1]
+        self.assertFalse(box.isEnabled())
+        self.assertFalse(box.isChecked())
+        factors.item(1).setCheckState(Qt.CheckState.Unchecked)
+        self.assertTrue(box.isEnabled())
+        box.setChecked(True)
+        self.assertTrue(dialog.options()[rm_sphericity.MATCHING])
+        factors.item(1).setCheckState(Qt.CheckState.Checked)
+        self.assertNotIn(rm_sphericity.MATCHING, dialog.options())
+
     def test_repeated_method_switches_controls_and_accepts_a_partial_design(self):
         for language in ("it", "en"):
             set_language(language)

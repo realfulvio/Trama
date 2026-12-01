@@ -335,7 +335,7 @@ def _gg_epsilon(values):
     return float(np.clip(1 / (df * np.square(covariance).sum()), 1 / df, 1))
 
 
-def repeated_measures_anova(frame, response, factors, subject, *, correction=None):
+def repeated_measures_anova(frame, response, factors, subject, *, correction=None, matching=False):
     """Fit a balanced one- or two-factor design with every factor within subject.
 
     ``correction="gg"`` adjusts the test degrees of freedom of every effect by its own Greenhouse–Geisser
@@ -350,6 +350,8 @@ def repeated_measures_anova(frame, response, factors, subject, *, correction=Non
     factors = tuple(factors)
     if len(factors) not in {1, 2}:
         raise ValueError("Select one or two within-subject factors.")
+    if matching and len(factors) != 1:
+        raise ValueError("The matching test requires one within-subject factor.")
     if correction not in (None, rm_sphericity.GG_ONE_WAY, *rm_sphericity.STRICT):
         raise ValueError("Unknown sphericity correction.")
     if correction == rm_sphericity.GG_ONE_WAY and len(factors) != 1:
@@ -410,6 +412,15 @@ def repeated_measures_anova(frame, response, factors, subject, *, correction=Non
         rows.extend([row, {"Term": f"{subject}:{name}", "SS": error_ss, "df": error_df,
                            "MS": error_ss / error_df}])
     tables = {"ANOVA": pd.DataFrame(rows).set_index("Term")}
+    if matching:
+        subject_row, effect_row, error_row = rows
+        match_f = subject_row["MS"] / error_row["MS"]
+        sums = np.array([subject_row["SS"], effect_row["SS"], error_row["SS"]])
+        weights = sums / sums.max()
+        tables[rm_sphericity.MATCHING_SHEET] = pd.DataFrame([{
+            "F": match_f, "F df1": subject_df, "F df2": error_row["df"],
+            "p": stats.f.sf(match_f, subject_df, error_row["df"]), "Subject R²": weights[0] / weights.sum(),
+        }])
     if sphericity:
         tables[rm_sphericity.SHEET] = rm_sphericity.sphericity_table(sphericity, estimated=estimated)
     return tables
