@@ -42,21 +42,28 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
                 wrong_relation=False, wrong_detail=False, reversed_links=False,
                 directions=(0, 0, 0, 0), intervals=(2, 2, 2, 2), sides=(1, 1, 1, 1),
                 center_codes=(0, 0, 0, 0), geometric=(False, False, False, False),
-                right_caption=None, left_visible=True):
+                right_caption=None, left_visible=True, adjacent=False, graph_order=(0, 1, 2, 3), empty_group=False):
     chart = bytearray(48)
-    width = 1250 if recent_binary else 1400
+    width = (1795 if adjacent else 1250) if recent_binary else 1400
+    bar_width = 179 if adjacent else 200
+    adjacent_gap, group_gap, empty, leading, trailing = (0, 100, 100, 50, 50) if adjacent else (25, 50, 100, 50, 50)
+    if empty_group:
+        bar_width = 163
+        adjacent_gap, group_gap, empty, leading, trailing = 25, 90, 30, 70, 35
     pack_into("<4h", chart, 0, 100, 200, 100 + width, 1400)
     if recent_binary:
-        pack_into("<H", chart, 16, 200)
+        pack_into("<2H", chart, 16, bar_width, adjacent_gap)
+        pack_into("<H", chart, 36, group_gap)
     body = _record(9, b"Four series\0") + _record(0x13, chart) + _record(0x14, pack("<2i", 1, 15 if wrong_sheet else 14))
-    body += _record(0x15, pack("<5i", 4, 20, 21, 22, 23))
+    body += _record(0x15, pack("<5i", 4, *(20 + index for index in graph_order)))
     link_fields = (0, -1) if recent_binary else (1, 1) if legacy else (0, -2)
-    datasets = reversed(range(200, 204)) if reversed_links else range(200, 204)
+    link_order = reversed(graph_order) if reversed_links else graph_order
+    datasets = [200 + index for index in link_order]
     body += _record(0x16, pack("<H", 4) + b"".join(pack("<3i", dataset, *link_fields) for dataset in datasets))
     if recent_binary:
         settings = bytearray(142)
         pack_into("<I", settings, 0, 18)
-        pack_into("<2H", settings, 90, 50, 50)
+        pack_into("<3H", settings, 88, empty, leading, trailing)
         body += _record(0x9E, settings)
     objects = []
     has_right = 2 in sides
@@ -86,13 +93,14 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
         objects.append(_group(0x8020, rect, text_object))
     for index in range(4):
         key, dataset = 20 + index, 200 + index
+        position = graph_order.index(index)
         saved, rect = bytearray(144), bytearray(30)
         pack_into("<8H", saved, 0, key, 1, dataset, sides[index], directions[index], 1, intervals[index], 2)
         pack_into("<H", saved, 58, 14)
         saved[59] = center_codes[index]
         if geometric[index]:
             saved[112] |= 0x20
-        relation = (0, 2, 1, 3 if wrong_relation else 2)[index]
+        relation = (0, 1, 1, 1)[position] if adjacent else (0, 2, 1, 3 if wrong_relation else 2)[position]
         pack_into("<H", saved, 104, relation)
         if legacy:
             detail = bytearray(173)
@@ -112,27 +120,32 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
             for compact, extended, rgb in ((72, 209, fill), (76, 217, border), (80, 221, pattern)):
                 saved[compact:compact + 3] = rgb
                 detail[extended:extended + 4] = rgb + b"\xff"
-            pack_into("<2H", saved, 96, 4 if index == 2 else 16, 200)
+            pack_into("<2H", saved, 96, 4 if index == 2 else 16, bar_width)
             saved[68:71] = bytes.fromhex("332211")
             for offset in (205, 225, 229):
                 detail[offset:offset + 4] = bytes.fromhex("332211ff")
             pack_into("<I", detail, 85, 4 if index == 2 else 20)
             pack_into("<f", detail, 265, (0., 0., 6., 12.)[index])
             pack_into("<f", detail, 269, 12.)
-        left = (200, 201 if wrong_position else 200, 340, 340)[index]
+        left = 200 + bar_width * position if adjacent else (200, 201 if wrong_position else 200, 340, 340)[position]
         pack_into("<H4h", rect, 0, 9, left, 300, left + 600, 1250)
         attributes = _record(0x9C, detail)
         if recent_binary:
-            first, second = (200, 800) if index < 2 else (450, 1050)
-            if intervals[index]:
-                coordinates = pack("<11i", 10, first, 0, 3, 4, 2, second, 0, 3, 4, 2)
+            if empty_group:
+                first, second = ((195, 1044), (398, 1248), (489, 1452), (693, 1656))[position]
+            elif adjacent:
+                first, second = ((179, 1077), (359, 1256), (538, 1436), (718, 1615))[position]
             else:
-                coordinates = pack("<7i", 6, first, 0, 3, second, 0, 3)
+                first, second = (200, 800) if position < 2 else (450, 1050)
+            offsets = (0, 3, 4, 2) if intervals[index] else (0, 3)
+            first_offsets = (-1,) * len(offsets) if empty_group and index == 1 else offsets
+            points = (first, *first_offsets, second, *offsets)
+            coordinates = pack(f"<{len(points) + 1}i", len(points), *points)
             attributes += _record(0x29, coordinates)
         objects.append(_group(0x8020, rect, _group(0x8028, saved, attributes)))
         if recent_binary:
             legend = bytearray(30)
-            top = 620 - 48 * index
+            top = 620 - 48 * position
             pack_into("<H4h", legend, 0, 12, 1510, top, 1710, top + 55)
             text = bytes([ord("A") + index])
             attributes = pack("<HHIHIHI", 1, 2, 0, 1, 12, 10, 1252)

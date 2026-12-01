@@ -6,7 +6,7 @@ from struct import Struct, error as StructError, unpack_from
 import pandas as pd
 
 from .category_graphs import (
-    BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BARS, BOTH_INTERVALS, GROUPED_BAR_SPACING, INTERLEAVED,
+    BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BARS, BOTH_INTERVALS, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, INTERLEAVED,
     INTERVAL_DIRECTION, LOWER_INTERVAL, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, RAW, RIGHT_SIDE,
     RIGHT_TICK_FIELDS, SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, SERIES_SIDE, SHOW_RIGHT_TITLE,
     SHOW_UNUSED_LEFT_AXIS, STACK_PREVIOUS, UPPER_INTERVAL, grouped_series_names,
@@ -77,38 +77,74 @@ def _saved_centers(body, rows, *, with_intervals=True):
         stride = point.size // 4
         if count not in (rows * stride, (rows + 1) * stride) or len(coordinates) != 4 + 4 * count:
             return ()
-        return tuple(fields[0] for fields in point.iter_unpack(coordinates[4:4 + point.size * rows]))
+        return tuple(None if all(value == -1 for value in fields[1:]) else fields[0]
+                     for fields in point.iter_unpack(coordinates[4:4 + point.size * rows]))
     except (ValueError, StructError):
         return ()
 
 
+def _spacing_matches(slots, spacing, width, plot_width):
+    if any(not 0 <= value <= BAR_SPACING_MAXIMUMS[key] for key, value in spacing.items()):
+        return False
+    empty = spacing["empty"] / 100
+    occupied = [
+        [(center, 1 if center is not None else empty) for center in row if center is not None or empty]
+        for row in slots
+    ]
+    adjacent = spacing["adjacent"] / 100
+    between = adjacent + spacing["groups"] / 100
+    cursor = spacing["leading"] / 100
+    points = []
+    for row_index, row in enumerate(row for row in occupied if row):
+        if row_index:
+            cursor += between
+        for index, (center, bar_width) in enumerate(row):
+            if index:
+                cursor += adjacent
+            if center is not None:
+                points.append((center, cursor + bar_width / 2))
+            cursor += bar_width
+    if not points:
+        return False
+    unit = plot_width / (cursor + spacing["trailing"] / 100)
+    return abs(unit - width) <= 1 and all(abs(center - expected * unit) <= 2 for center, expected in points)
+
+
 def _saved_spacing(records, chart, series_centers, relations, rows, plot_width):
-    """Recover uniform spacing when the saved category centers confirm it."""
+    """Recover spacing when the saved positions confirm the category layout."""
     try:
         settings = _one(records, 0x9E)
         _require(len(settings) == 142 and unpack_from("<I", settings)[0] == 18)
-        leading, trailing = unpack_from("<2H", settings, 90)
-        width, = unpack_from("<H", chart, 16)
+        empty, leading, trailing = unpack_from("<3H", settings, 88)
+        width, adjacent = unpack_from("<2H", chart, 16)
+        between, = unpack_from("<H", chart, 36)
         _require(width > 0 and rows > 1 and len(series_centers) == len(relations))
         positions = []
         for (saved_width, centers), relation in zip(series_centers, relations, strict=True):
             _require(saved_width == width and len(centers) == rows)
             if relation == 2:
-                _require(centers == positions[-1])
+                previous = positions[-1]
+                _require(all(a is None or b is None or a == b for a, b in zip(previous, centers, strict=True)))
+                positions[-1] = tuple(a if a is not None else b for a, b in zip(previous, centers, strict=True))
             else:
                 positions.append(centers)
         _require(len(positions) > 1)
         slots = list(zip(*positions, strict=True))
+        spacing = {"adjacent": adjacent, "groups": between, "empty": empty, "leading": leading, "trailing": trailing}
+        if _spacing_matches(slots, spacing, width, plot_width):
+            return spacing
+
+        # Older cached layouts can confirm uniform spacing when the settings and geometry disagree.
+        _require(all(center is not None for row in slots for center in row))
         gaps = [right - left for group in slots for left, right in zip(group, group[1:])]
         row_gaps = [after[0] - before[-1] for before, after in zip(slots, slots[1:])]
         adjacent = round(100 * (gaps[0] / width - 1))
         between = round(100 * (row_gaps[0] / width - 1)) - adjacent
-        _require(all(abs(gap - width * (1 + adjacent / 100)) <= 2 for gap in gaps)
-                 and all(abs(gap - width * (1 + (adjacent + between) / 100)) <= 2 for gap in row_gaps)
-                 and abs(slots[0][0] - width * (0.5 + leading / 100)) <= 2
-                 and abs(plot_width - slots[-1][-1] - width * (0.5 + trailing / 100)) <= 2)
-        spacing = {**BAR_SPACING_DEFAULTS, "adjacent": adjacent, "groups": between,
-                   "leading": leading, "trailing": trailing}
+        _require(abs(slots[0][0] - width * (0.5 + leading / 100)) <= 2
+                 and abs(plot_width - slots[-1][-1] - width * (0.5 + trailing / 100)) <= 2
+                 and all(abs(gap - width * (1 + adjacent / 100)) <= 2 for gap in gaps)
+                 and all(abs(gap - width * (1 + (adjacent + between) / 100)) <= 2 for gap in row_gaps))
+        spacing.update(adjacent=adjacent, groups=between, empty=BAR_SPACING_DEFAULTS["empty"])
         _require(all(0 <= value <= BAR_SPACING_MAXIMUMS[key] for key, value in spacing.items()))
         return spacing
     except (ValueError, StructError):
@@ -168,10 +204,14 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     _require(len(keys) == len(datasets) == len(set(keys)) and len(raw_links) == 2 + len(keys) * _LINK.size
              and unpack_from("<H", raw_links)[0] == len(keys))
     links = list(_LINK.iter_unpack(raw_links[2:]))
-    recent_binary = legacy_encoding is not None and links == [(dataset, 0, -1) for dataset in datasets]
+    linked_datasets = [dataset for dataset, _, _ in links]
+    recent_binary = (legacy_encoding is not None and sorted(linked_datasets) == sorted(datasets)
+                     and all((kind, source) == (0, -1) for _, kind, source in links))
     if not recent_binary:
         link_fields = (0, -2) if legacy_encoding is None else (1, 1)
         _require(links == [(dataset, *link_fields) for dataset in datasets])
+    names_by_dataset = dict(zip(datasets, names, strict=True))
+    graph_names = [names_by_dataset[dataset] for dataset in linked_datasets]
 
     scene, = _subgroups(records, 0x8018)
     objects = list(_subgroups(scene[1], 0x8020))
@@ -222,10 +262,11 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         _require(left < right)
         series[key] = dataset, relation, left, right
 
-    _require(set(series) == set(keys) and [series[key][0] for key in keys] == datasets)
+    _require(set(series) == set(keys) and [series[key][0] for key in keys] == linked_datasets)
     _require(recent_binary or len(set(saved_summaries.values())) == 1)
     relations = [series[key][1] for key in keys]
-    _require(relations[0] == 0 and all(relation in (1, 2) for relation in relations[1:]) and 2 in relations)
+    _require(relations[0] == 0 and all(relation in (1, 2) for relation in relations[1:])
+             and (recent_binary or 2 in relations))
     for previous, key in zip(keys, keys[1:]):
         _, relation, left, right = series[key]
         _, _, previous_left, previous_right = series[previous]
@@ -259,21 +300,24 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     caption, show_right_title = captions.pop("Right title", ("", False))
     style = {"yscale": "linear", "axis": {"y": y_limits},
              **{name: value for name, value in captions.items() if len(value) <= 160}}
-    series_styles = {GROUPED_PREFIX + name: appearances[key] for key, name in zip(keys, names, strict=True)
+    series_styles = {GROUPED_PREFIX + name: appearances[key] for key, name in zip(keys, graph_names, strict=True)
                      if key in appearances and len(GROUPED_PREFIX + name) <= 1024}
     if series_styles:
         style["series"] = series_styles
-    options = {SERIES_PLACEMENT: {name: STACK_PREVIOUS for name, relation in zip(names, relations, strict=True)
-                                  if relation == 2}}
+    options = {}
+    if placements := {name: STACK_PREVIOUS for name, relation in zip(graph_names, relations, strict=True) if relation == 2}:
+        options[SERIES_PLACEMENT] = placements
+    if graph_names != names:
+        options[GROUPED_SERIES_ORDER] = graph_names
     distinct_summaries = set(saved_summaries.values())
     if len(distinct_summaries) == 1:
         point, spread = GROUPED_SUMMARIES[next(iter(distinct_summaries))]
         if point in ("Mean", "Median") and spread in ("None", "SD", "SEM", "Confidence interval", "Range"):
             options.update(Center=point, Interval=spread)
     if "Center" not in options:
-        options[SERIES_SUMMARY] = {name: saved_summaries[key] for key, name in zip(keys, names, strict=True)}
+        options[SERIES_SUMMARY] = {name: saved_summaries[key] for key, name in zip(keys, graph_names, strict=True)}
     if right_keys:
-        options[SERIES_SIDE] = {name: RIGHT_SIDE for key, name in zip(keys, names, strict=True) if key in right_keys}
+        options[SERIES_SIDE] = {name: RIGHT_SIDE for key, name in zip(keys, graph_names, strict=True) if key in right_keys}
         options["Right minimum"], options["Right maximum"] = right_limits["min"], right_limits["max"]
         options.update({name: right_limits[key] for key, name in RIGHT_TICK_FIELDS.items()})
         if caption:
@@ -288,10 +332,10 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         options[INTERVAL_DIRECTION], = distinct_directions
     else:
         options[INTERVAL_DIRECTION] = UPPER_INTERVAL
-        options[SERIES_INTERVAL_DIRECTION] = {name: directions[key] for key, name in zip(keys, names, strict=True)
+        options[SERIES_INTERVAL_DIRECTION] = {name: directions[key] for key, name in zip(keys, graph_names, strict=True)
                                               if directions[key] != UPPER_INTERVAL}
     if recent_binary:
-        if legend := _saved_legend(objects, keys, datasets, names):
+        if legend := _saved_legend(objects, keys, linked_datasets, graph_names):
             style[LEGEND_OPTIONS_KEY] = legend
         spacing = _saved_spacing(records, chart, [series_centers[key] for key in keys], relations, rows, right - left)
         if spacing:

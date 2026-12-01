@@ -8,8 +8,9 @@ from numpy.testing import assert_allclose
 from pandas.testing import assert_frame_equal
 
 from analisi.category_graphs import (
-    BOTH_INTERVALS, GROUPED_BAR_SPACING, INTERVAL_DIRECTION, LOWER_INTERVAL, RIGHT_SIDE, RIGHT_TICK_FIELDS,
-    SERIES_INTERVAL_DIRECTION, SERIES_SIDE, SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS, UPPER_INTERVAL,
+    BOTH_INTERVALS, GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, INTERVAL_DIRECTION, LOWER_INTERVAL, RIGHT_SIDE,
+    RIGHT_TICK_FIELDS, SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, SERIES_SIDE, SHOW_RIGHT_TITLE,
+    SHOW_UNUSED_LEFT_AXIS, UPPER_INTERVAL,
 )
 from analisi.data import Dataset, load_project, load_tables, save_project
 from analisi.grouped_summaries import SERIES_SUMMARY
@@ -21,7 +22,7 @@ from test_legacy_zip_grouped import graph_group, write_fixture
 
 
 def write_binary_fixture(path, *, damaged_index=False, missing=False, recent_binary=False,
-                         asymmetric_replicates=False, **graph_variations):
+                         asymmetric_replicates=False, empty_group=False, **graph_variations):
     def field(uid, role, title, values, *extra, repeats=1, text_size=0):
         mode = 12 if role == 256 else 61
         header = pack("<15i", uid, 0, 1, -1, 14, 101, 0, 2 if role == 256 else 1, role, mode,
@@ -55,15 +56,18 @@ def write_binary_fixture(path, *, damaged_index=False, missing=False, recent_bin
                    record(0x8E, pack("<8i", 199, 107, 3, 3, 61, 0, 3, 3)), *links, names, *datasets)
     if recent_binary:
         current_names = dataset(199, 14, 256, b"", [(1, 0), (1, 0)], mode=12, text=[b"Before", b"After"], linked_x=199)
+        current_cells = [[(1, value) for value in values] for values in data]
+        if empty_group:
+            current_cells[1][:repeats] = [(0, 3.4e38)] * repeats
         current_data = [
-            dataset(200 + i, 14, 8, bytes([title]), [(1, value) for value in values], mode=61,
+            dataset(200 + i, 14, 8, bytes([title]), values, mode=61,
                     repeats=repeats, linked_x=199, format_sentinels=True)
-            for i, (title, values) in enumerate(zip(b"ABCD", data, strict=True))
+            for i, (title, values) in enumerate(zip(b"ABCD", current_cells, strict=True))
         ]
         layout = pack("<22i", 199, 81, 0, 0, 61, 0, 3, 3, -2, 10, 0, 1, 0, 0, -1, -1, 0, -1, 0, 3, 3, 3)
         source = group(0x8, pack("<H", 14), record(9, b"Visits\0"),
                        record(0x8E, layout), *links, current_names, *current_data)
-    chart = graph_group(legacy=not recent_binary, recent_binary=recent_binary, **graph_variations)
+    chart = graph_group(legacy=not recent_binary, recent_binary=recent_binary, empty_group=empty_group, **graph_variations)
     if recent_binary:
         chart = chart[:-2] + worksheet_note(0, b"Check the stacked intervals.") + chart[-2:]
     path.write_bytes(_project([7], source, chart, source_ids=[14]))
@@ -159,6 +163,36 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
                     assert_allclose([float(value) for value in cap.get_ydata()[:1]], expected, atol=1e-12, rtol=0.)
             self.assertEqual(result.tables["Graph data"].loc[0, ["Lower", "Upper"]].tolist(), [1., 9.])
 
+    def test_adjacent_bars_keep_graph_order_separate_from_worksheet_order(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "adjacent.pzf"
+            write_binary_fixture(path, recent_binary=True, adjacent=True, graph_order=(3, 2, 1, 0),
+                                 sides=(1, 1, 2, 2), directions=(1, 2, 0, 2), intervals=(4,) * 4)
+            sheet = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+            (method, options), = sheet.analyses
+            self.assertEqual(options[GROUPED_SERIES_ORDER], list("DCBA"))
+            self.assertNotIn(SERIES_PLACEMENT, options)
+            self.assertEqual(options[GROUPED_BAR_SPACING], {
+                "adjacent": 0, "groups": 100, "empty": 100, "leading": 50, "trailing": 50,
+            })
+            self.assertEqual(options[SERIES_SIDE], {"C": RIGHT_SIDE, "D": RIGHT_SIDE})
+            saved = Path(scratch) / "adjacent-edited.alab"
+            sheet.raw.loc[0, "B [2]"] = 10.
+            save_project(saved, {"Visits": sheet})
+            reopened = load_project(saved)["Visits"]
+            self.assertEqual(reopened.analyses, sheet.analyses)
+            self.assertEqual(list(reopened.raw.columns[1::2]), ["A [1]", "B [1]", "C [1]", "D [1]"])
+            result = analyse(method, reopened.frame(), options)
+            left, right = result.figure.axes
+            groups = left._tramastat_grouped
+            self.assertEqual(groups["worksheet_order"], list("ABCD"))
+            self.assertEqual(groups["series_order"], list("DCBA"))
+            bars = groups["handles"]
+            self.assertEqual([bars[name].patches[0].get_x() for name in "DCBA"], [.5, 1.5, 2.5, 3.5])
+            self.assertTrue(all(bars[name].patches[0].axes is right for name in "DC"))
+            self.assertEqual(bars["B"].patches[0].get_height(), 7.)
+            self.assertEqual(bars["A"].patches[0].get_height(), 2.)
+
     def test_recent_binary_uses_common_direction_as_graph_default(self):
         with TemporaryDirectory() as scratch:
             file = Path(scratch) / "below.pzf"
@@ -167,6 +201,28 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             (_, options), = worksheet.analyses
             self.assertEqual(options[INTERVAL_DIRECTION], LOWER_INTERVAL)
             self.assertNotIn(SERIES_INTERVAL_DIRECTION, options)
+
+    def test_adjacent_bars_use_saved_gap_for_an_empty_series_slot(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "one-empty-slot.pzf"
+            write_binary_fixture(path, recent_binary=True, adjacent=True, empty_group=True)
+            sheet = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+            (method, options), = sheet.analyses
+            self.assertEqual(options[GROUPED_BAR_SPACING], {
+                "adjacent": 25, "groups": 90, "empty": 30, "leading": 70, "trailing": 35,
+            })
+            self.assertTrue(sheet.raw.loc[0, ["B [1]", "B [2]"]].isna().all())
+            result = analyse(method, sheet.frame(), options)
+            axes, = result.figure.axes
+            bars = axes._tramastat_grouped["handles"]
+            self.assertEqual(len(bars["B"].patches), 1)
+            self.assertAlmostEqual(bars["C"].patches[0].get_x(), 2.5)
+            self.assertAlmostEqual(axes.get_xlim()[1], 11.)
+            sheet.raw.loc[0, "B [1]"] = 8.
+            after = analyse(method, sheet.frame(), options).figure.axes[0]
+            moved = after._tramastat_grouped["handles"]
+            self.assertEqual(moved["B"].patches[0].get_height(), 8.)
+            self.assertAlmostEqual(moved["C"].patches[0].get_x(), 3.2)
 
     def test_recent_binary_keeps_mixed_summaries_when_recalculated_and_saved(self):
         with TemporaryDirectory() as scratch:
