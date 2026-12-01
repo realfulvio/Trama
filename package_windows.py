@@ -27,7 +27,7 @@ def main():
                  "qt-excel-workbook.md", "worksheet-number-format.md", "worksheet-conditional-formatting.md",
                  "worksheet-conditional-formatting.en.md", "repeat-analysis.md",
                  "worksheet-rows-and-series.md", "summary-twoway-anova.md", "text-format.md", "linked-tables.md",
-                 "release-120.md", "release-119.md", "release-118.md", "cell-search.md", "covariate-anova.md", "partial-correlation.md",
+                 "release-120.md", "release-119.md", "release-118.md", "cell-search.md", "worksheet-row-filters.md", "scatter-matrix.md", "covariate-anova.md", "partial-correlation.md",
                  "release-117.md", "coefficient-links.md", "weighted-logrank.md",
                  "release-116.md", "replicate-lack-of-fit.md",
                  "release-115.md", "release-114.md", "release-113.md", "release-112.md", "source-link.md", "passing-bablok.md", "validation-passing-bablok.md",
@@ -110,7 +110,7 @@ def main():
                  "rimodella-visite.alab", "ICC-valutatori.alab", "Precisione-Richiamo.alab",
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
-                 "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab"):
+                 "Filtri-e-dispersione.alab", "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)
