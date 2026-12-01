@@ -1231,7 +1231,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
     from .legacy_zip_column import ZIP_COLUMN, saved_aligned_column, saved_geometric_column
     from .legacy_grouped_bars import saved_grouped_bars
     from .legacy_zip_layout import ZIP_LAYOUT, saved_positioned_layout
-    from .legacy_zip_xy import ZIP_SPARSE_XY, saved_zip_xy
+    from .legacy_zip_xy import ZIP_SPARSE_XY, saved_zip_native_xy, saved_zip_xy
+    from .xy_series import XY_METHOD
 
     warnings = []
     restyled = set()
@@ -1529,6 +1530,25 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         recipes.append((SAVED_XY, options))
                         if points is None or style.get("replicate_intervals") is True:
                             linked_xy[uid] = (source, graph["fenID"], options)
+                        continue
+                native_xy = saved_zip_native_xy(archive, graph, uid, owners, sources, tables)
+                if native_xy is not None:
+                    source, xy_options, xy_style = native_xy
+                    recipes = source.attrs.setdefault("legacy_recipes", [])
+                    if len(recipes) < 256:
+                        if xy_style:
+                            source.attrs.setdefault("legacy_graph_styles", {})[len(recipes)] = xy_style
+                        recipes.append((
+                            XY_METHOD,
+                            {
+                                **xy_options,
+                                LEGACY_TITLE: label[:160],
+                                LEGACY_NOTES: (
+                                    "Linked XY graph with saved axis limits and series formatting. "
+                                    "Edits to the linked source sheets update this graph."
+                                ),
+                            },
+                        ))
                         continue
             if points is None and graph.get("uid") == uid:
                 column = saved_aligned_column(archive, graph, uid, sources)
