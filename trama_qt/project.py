@@ -2468,11 +2468,42 @@ class Project(WorksheetJoinSources, SheetCommands):
             affected.extend(linked_panel_readers(title, self.runs, self.tables))
         return affected
 
+    @staticmethod
+    def _append_variables(dataset, row, column, height, width):
+        """Materialize the spare multivariable column on the copy owned by the edit transaction."""
+        if dataset.table_format != "multivariable" or column != len(dataset.raw.columns) + len(dataset.formulas):
+            return
+        total = column + width
+        if total > MAX_COLUMNS or max(len(dataset.raw), row + height) * total > MAX_CELLS:
+            raise ValueError("The paste would exceed the table size limit.")
+        columns = dataset.columns
+        used = set(columns)
+        names = []
+        for position in range(column, total):
+            name = f"Column {position + 1}"
+            while name in used:
+                name += " (new)"
+            used.add(name)
+            names.append(name)
+        raw = dataset.raw
+        blank = pd.DataFrame(index=raw.index, columns=names, dtype="Int64")
+        dataset.raw = pd.concat([raw, blank], axis=1)
+        dataset.raw.attrs = dict(raw.attrs)
+        if dataset.formulas or dataset.column_order is not None:
+            dataset.column_order = (*columns, *names)
+
     def paste(self, title, top, left, rows, label="Paste"):
-        return self.edit(title, label, lambda dataset: paste_block(dataset, top, left, rows))
+        def change(dataset):
+            if rows and rows[0]:
+                self._append_variables(dataset, top, left, len(rows), len(rows[0]))
+            paste_block(dataset, top, left, rows)
+        return self.edit(title, label, change)
 
     def edit_cell(self, title, row, column, text):
-        return self.edit(title, "Edit cell", lambda dataset: edit_cell_value(dataset, row, column, text))
+        def change(dataset):
+            self._append_variables(dataset, row, column, 1, 1)
+            edit_cell_value(dataset, row, column, text)
+        return self.edit(title, "Edit cell", change)
 
     def clear(self, title, selection):
         return self.edit(title, "Clear cells", lambda dataset: clear_block(dataset, selection))

@@ -5,7 +5,7 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont
 
 from analisi.conditional_formatting import compile_column_rules, match_compiled
-from analisi.data import (EDITABLE_LEGACY_FIXED_VALUES, EDITABLE_LEGACY_XY, formula, formula_calculation_order,
+from analisi.data import (EDITABLE_LEGACY_FIXED_VALUES, EDITABLE_LEGACY_XY, MAX_CELLS, MAX_COLUMNS, formula, formula_calculation_order,
                           formula_column_references)
 from analisi.grid_headings import column_label, heading_bands
 from analisi.i18n import tr
@@ -304,6 +304,9 @@ class WorksheetModel(TextStyleRoles, QAbstractTableModel):
         return not self.read_only and not fixed
 
     def grows_columns(self):
+        if self.dataset.table_format == "multivariable":
+            width = len(self.dataset.raw.columns) + len(self.dataset.formulas) + 1
+            return not self.read_only and width <= MAX_COLUMNS and width * len(self.dataset.raw) <= MAX_CELLS
         return self.grows_rows() and not self.dataset.formulas
 
     def rowCount(self, parent=QModelIndex()):

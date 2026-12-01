@@ -287,6 +287,12 @@ class WorksheetHeading(QHeaderView):
         column = start
         while column < self.count() and self.sectionViewportPosition(column) <= event.rect().right():
             if column >= len(model.bands):
+                if model.dataset.table_format == "multivariable" and model.grows_columns():
+                    left = self.sectionViewportPosition(column)
+                    width = self.sectionSize(column)
+                    letter = model.headerData(column, Qt.Orientation.Horizontal)
+                    draw(QRect(left, 0, width, height), letter, includes(column, column))
+                    draw(QRect(left, height, width, height), "", title=True)
                 break
             first, stop, band, title = model.bands[column]
             left = self.sectionViewportPosition(first)

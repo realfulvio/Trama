@@ -5649,6 +5649,74 @@ class QtShellTests(unittest.TestCase):
         window.undo()
         self.assertEqual(data.columns, ("Dose", "A"))
 
+    def test_append_variables_after_calculated_columns_by_typing_and_pasting(self):
+        from PySide6.QtTest import QTest
+        from analisi.worksheet_column_identity import current_ids
+        from trama_qt.project import Project
+
+        window = self.window
+        title, = window.project.add_tables({"Study": pd.DataFrame({"Reading": [2, 4], "Column 3": [10, 20]})})
+        window.open_sheet(("data", title))
+        data = window.project.tables[title]
+        sheet = window.sheet
+
+        def type_at_end(text):
+            index = sheet.model().index(0, len(data.columns))
+            self.assertTrue(index.isValid())
+            sheet.setCurrentIndex(index)
+            sheet.setFocus()
+            QTest.keyClick(sheet, Qt.Key.Key_F2)
+            editor = self.app.focusWidget()
+            self.assertEqual(editor.objectName(), "worksheetEditor")
+            editor.setText(text)
+            QTest.keyClick(editor, Qt.Key.Key_Return)
+            deadline = time.monotonic() + 2
+            while len(data.columns) <= index.column() and time.monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertLess(index.column(), len(data.columns))
+
+        type_at_end("9007199254740993")
+        self.assertEqual(data.raw["Column 3 (new)"].iloc[0], 2**53 + 1)
+        type_at_end("=A * 3")
+        self.assertEqual(data.frame()["Column 4"].tolist(), [6, 12])
+        identity = current_ids(data.raw, data.formulas)
+        window.paste_cells(0, 4, [["001", "=A"], ["002", "note"]])
+        self.assertEqual(data.columns, ("Reading", "Column 3", "Column 3 (new)", "Column 4", "Column 5", "Column 6"))
+        self.assertEqual(data.raw["Column 5"].tolist(), ["001", "002"])
+        self.assertEqual(data.raw["Column 6"].tolist(), ["=A", "note"])
+        self.assertEqual(data.source_indices, (0, 1, 2, None, 3, 4))
+        ids = current_ids(data.raw, data.formulas)
+        self.assertEqual({name: ids[name] for name in identity}, identity)
+        window.undo()
+        self.assertEqual(data.columns, tuple(identity))
+        window.undo(redo=True)
+        self.assertEqual(current_ids(data.raw, data.formulas), ids)
+        path = self.folder / "Appended.alab"
+        window.project.save(path)
+        reopened = Project()
+        reopened.load(path)
+        self.assertEqual(reopened.tables[title].columns, data.columns)
+        self.assertEqual(reopened.tables[title].frame()["Column 4"].tolist(), [6, 12])
+
+    def test_invalid_append_preserves_worksheet_order_values_and_history(self):
+        from unittest.mock import patch
+
+        project = self.window.project
+        title, = project.add_tables({"Study": pd.DataFrame({"Reading": [2., 4.]})})
+        project.set_formula(title, "Derived", "=Reading + 1")
+        data = project.tables[title]
+        before = data.frame()
+        revision = project.revision
+        with self.assertRaises(ValueError):
+            project.edit_cell(title, 0, 2, "=Missing + 1")
+        with self.assertRaises(ValueError):
+            project.paste(title, 0, 2, [["a", "b"], ["c"]])
+        with patch("trama_qt.project.MAX_CELLS", 4), self.assertRaisesRegex(ValueError, "size limit"):
+            project.paste(title, 0, 2, [["x"]])
+        self.assertEqual(project.revision, revision)
+        self.assertIsNone(data.column_order)
+        pd.testing.assert_frame_equal(data.frame(), before)
+
     def test_formula_typed_into_empty_variable_stays_in_its_column(self):
         window = self.window
         frame = pd.DataFrame({"Input": [2., 4.], "Output": [None, None], "Other": [1., 3.]})
