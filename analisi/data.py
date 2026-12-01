@@ -89,10 +89,13 @@ def decimal_comma(value):
 def _table(headers, rows, kinds=None, *, max_columns=MAX_COLUMNS, decimal_mark="."):
     if not 1 <= len(headers) <= max_columns or len(headers) * len(rows) > MAX_CELLS:
         raise ValueError("Table has an unsupported size.")
-    if any(len(row) > len(headers) for row in rows):
+    width = len(headers)
+    lengths = set(map(len, rows))
+    if any(length > width for length in lengths):
         raise ValueError("Table contains rows wider than the column metadata.")
-    frame = pd.DataFrame([row + [None] * (len(headers) - len(row)) for row in rows],
-                         columns=_headers(headers), dtype=object)
+    if any(length < width for length in lengths):
+        rows = [list(row) + [None] * (width - len(row)) if len(row) < width else row for row in rows]
+    frame = pd.DataFrame(rows, columns=_headers(headers), dtype=object)
     for index, name in enumerate(frame.columns):
         kind = kinds[index] if kinds else None
         if kind == "mixed":
@@ -1053,9 +1056,7 @@ def _encode_cell(value):
     return value
 
 
-def _decode_cell(value):
-    if not isinstance(value, dict):
-        return value
+def _decode_number_marker(value):
     if value == {"$number": "Infinity"}:
         return float("inf")
     if value == {"$number": "-Infinity"}:
@@ -1467,7 +1468,13 @@ def load_workspace(path, *, include_info=False):
     result.sheet_metadata = validate_sheet_metadata(obj.get("sheet_metadata", {}))
     seen_table_uids = set()
     for table in obj["tables"]:
-        rows = [[_decode_cell(value) for value in row] for row in table["rows"]]
+        rows = table["rows"]
+        for row in rows:
+            if not isinstance(row, list):
+                raise ValueError("Invalid saved table row.")
+            for column, value in enumerate(row):
+                if isinstance(value, dict):
+                    row[column] = _decode_number_marker(value)
         title = table["title"]
         if "uid" in table:
             if version < XY_MULTI_SHEET_VERSION:

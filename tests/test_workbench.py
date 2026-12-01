@@ -1,4 +1,5 @@
 import gc
+import json
 from math import isclose, sqrt
 from pathlib import Path
 import tempfile
@@ -42,6 +43,25 @@ class WorkbenchTests(unittest.TestCase):
                 rows = list(csv.reader(handle))
             self.assertEqual(rows[0], ["Group", "ID", "N"])
             self.assertEqual(rows[1], ["'=A", "1", "3"])
+
+    def test_saved_ragged_rows_preserve_missing_values_and_numeric_markers(self):
+        frame = pd.DataFrame({"ID": ["001", "002"], "Value": [np.inf, -np.inf], "Note": ["x", "y"]})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rows.alab"
+            save_project(path, {"Data": Dataset(frame)})
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            rows = doc["tables"][0]["rows"]
+            for row in rows:
+                row.pop()
+                path.write_text(json.dumps(doc), encoding="utf-8")
+                restored = load_project(path)["Data"].raw
+                self.assertEqual(restored["ID"].tolist(), ["001", "002"])
+                self.assertEqual(restored["Value"].tolist(), [np.inf, -np.inf])
+                self.assertEqual(restored["Note"].isna().tolist(), [len(r) == 2 for r in rows])
+            rows[0][1] = {"$number": "unknown"}
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid numeric marker"):
+                load_project(path)
 
     def test_save_round_trip_retains_calculated_columns(self):
         with tempfile.TemporaryDirectory() as tmp:
