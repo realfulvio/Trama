@@ -108,6 +108,7 @@ from . import select_transform as select_editor
 from . import standard_curve as calibration_options
 from . import meta_regression_dialog, multinomial_dialog
 from analisi import meta_regression as metareg
+from . import pca_supplementary_dialog
 from . import worksheet_join as join_editor
 from . import kappa_options, ordinal_options, permutation_options, rmst_options, survival_pairs, weibull_options
 from .function_curves import FunctionCurves
@@ -244,6 +245,7 @@ class AnalysisDialog(QDialog):
         self.join_sources, self.join_left = join_sources, join_left
         self.join = None
         self.multinomial = None
+        self.pca_supplementary = None
         self.graph_type_source = graph_type_source
         self.setWindowTitle(qt("qt.graph_type_title" if graph_type_source else "qt.analysis_title"))
         self.data = frame
@@ -464,6 +466,7 @@ class AnalysisDialog(QDialog):
         self.reshape = None
         self.join = None
         self.multinomial = None
+        self.pca_supplementary = None
         self._rank_legacy_start = False
         pages, scrolls = {}, {}
         power_method = self.method == power_plan.METHOD
@@ -532,6 +535,8 @@ class AnalysisDialog(QDialog):
         if metareg_method:
             page_specs = tuple((key, tr(metareg.TAB_KEYS[name])) for key, name in (
                 ("variables", "Data"), ("options", "Model"), ("profile", "Profile")))
+        if self.method == pca_supplementary_dialog.engine.METHOD:
+            page_specs = (*page_specs, ("supplementary", tr("pca.supp.tab")))
         if self.method == multinomial_dialog.engine.METHOD:
             page_specs = (("variables", tr("mnl.tab.data")), ("options", tr("mnl.tab.model")),
                           ("prediction", tr("mnl.tab.prediction")), ("graph", tr("mnl.tab.graph")))
@@ -1182,6 +1187,7 @@ class AnalysisDialog(QDialog):
             self._sync_extraction_fields()
         self.join = join_editor.attach(self, pages, saved)
         self.multinomial = multinomial_dialog.attach(self, pages, saved)
+        self.pca_supplementary = pca_supplementary_dialog.attach(self, pages, saved)
         if power_method:
             self._configure_power_fields(pages)
         if paired_power:
@@ -1613,6 +1619,8 @@ class AnalysisDialog(QDialog):
             return self.join.focus(name, error)
         if self.multinomial is not None:
             return self.multinomial.focus(name, error)
+        if self.pca_supplementary is not None and self.pca_supplementary.focus(name, error):
+            return True
         row = self.rows.get(name)
         if row is None:
             return False
@@ -1773,6 +1781,8 @@ class AnalysisDialog(QDialog):
             for key in GAP_OPTIONS:
                 if key in saved:
                     options.setdefault(key, saved[key])
+        if self.pca_supplementary is not None:
+            options.update(self.pca_supplementary.options())
         return self.anova.canonical(options) if self.anova is not None else options
 
     def _configure_partial(self, form):
@@ -1879,6 +1889,8 @@ class AnalysisDialog(QDialog):
                 self.join.check(options)
             if self.multinomial is not None:
                 self.multinomial.check(options)
+            if self.pca_supplementary is not None:
+                self.pca_supplementary.check(options)
             if self.method == cluster_silhouette.METHOD:
                 cluster_silhouette.check_options(self.data, options)
             if self.method == bubble_engine.BUBBLE:
@@ -2048,6 +2060,9 @@ class AnalysisDialog(QDialog):
             return multinomial_dialog.message(error, field)
         if self.method == metareg.METHOD:
             return meta_regression_dialog.message(error)
+        if self.pca_supplementary is not None and (field or getattr(error, "field", None)) in \
+                pca_supplementary_dialog.engine.OPTION_NAMES:
+            return self.pca_supplementary.message(error, field)
         if self.method == cluster_silhouette.METHOD:
             return translate_message(str(error), "silhouette.error.", convert={"field": field_label})
         if self.method == cochran.METHOD:

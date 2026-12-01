@@ -965,6 +965,11 @@ def _bubble_multivariate_scenario(smoke, window):
     check_bubble_multivariate(smoke, window)
 
 
+def _pca_supplementary_scenario(smoke, window):
+    from .pca_supplementary_smoke import check_pca_supplementary
+    check_pca_supplementary(smoke, window)
+
+
 def _release_120_scenario(smoke, window):
     from .release_120_smoke import check_release_120
     check_release_120(smoke, window)
@@ -981,7 +986,7 @@ SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-exce
              "qt-bar-series-appearance": _bar_series_appearance_scenario, "qt-filled-selection": _filled_selection_scenario,
              "qt-workspace-panes": _workspace_pane_scenario, "qt-linked-sheets": _linked_sheets_scenario,
              "qt-result-table-keys": _result_table_keys_scenario, "qt-bubble-multivariate": _bubble_multivariate_scenario,
-             "qt-release-120": _release_120_scenario}
+             "qt-release-120": _release_120_scenario, "qt-pca-supplementary": _pca_supplementary_scenario}
 
 
 def run(folder, languages=LANGUAGES, scenario=None):

@@ -4,7 +4,7 @@ from matplotlib.ticker import PercentFormatter
 from scipy import stats
 
 from . import (auc_peaks, cox_outputs, design, exploration, independent_roc, inference, logistic_diagnostics, lognormal_anova, mlr_weighting,
-               mcnemar_power, models, ols_diagnostics, operations, pca_graphs, pca_overlays, pca_regression, pca_reports, power_plan,
+               mcnemar_power, models, ols_diagnostics, operations, pca_graphs, pca_overlays, pca_regression, pca_reports, pca_supplementary, power_plan,
                pca_retention, trend_anova, unequal_anova, variance_assumptions, roc as roc_module)
 from . import plot_function as function_plot
 from . import deming as deming_module
@@ -302,18 +302,37 @@ def _multiple_regression(frame, o):
     return Result(tables, fig)
 
 
-def _pca(frame, o):
+def pca_analysis(frame, o, supplementary=None):
+    """Principal component analysis; ``supplementary`` is the evaluated worksheet of the supplementary observations
+    (or the FieldError that explains why it cannot be read)."""
     # Recipes without the graph keys keep the historical sheets and the PC1/PC2 scatter.
     if pca_graphs.present(o):
-        return pca_graphs.pca_result(frame, o)
+        return pca_graphs.pca_result(frame, o, supplementary)
     regression = pca_regression.settings(frame, o)
-    parts, loadings, scores = exploration.pca(frame, o["Variables"], o["Standardize"])
+    request = pca_supplementary.settings(o)
+    if request is None:
+        parts, loadings, scores = exploration.pca(frame, o["Variables"], o["Standardize"])
+    else:
+        if isinstance(supplementary, Exception):
+            raise supplementary
+        parts, loadings, scores, means, divisors = pca_supplementary.estimate(frame, o["Variables"], o["Standardize"])
     retention = pca_retention.assess(frame, o, parts, loadings, scores)
     fig, ax = _plot("Principal component scores", "PC1", "PC2")
-    ax.scatter(scores["PC1"], scores["PC2"])
+    projection = None
+    if request is not None:
+        extra, projection = pca_supplementary.apply(frame, o, request, supplementary, parts, loadings, retention,
+                                                    means, divisors)
+    if projection is not None and request.graph and scores.shape[1] > 1:
+        points = ax.scatter(scores["PC1"], scores["PC2"])
+        xy = projection.scores[projection.good][:, :2]
+        pca_graphs.add_supplementary_legend(ax, points, xy)
+    else:
+        ax.scatter(scores["PC1"], scores["PC2"])
     tables = {"Explained variance": parts, "Eigenvectors": loadings, "Scores": scores}
     tables.update(retention.tables)
     tables.update(pca_reports.optional_tables(frame, o, parts, loadings, scores, retention))
+    if projection is not None:
+        tables.update(extra)
     if regression is not None:
         found = pca_regression.regress(frame, o, regression, parts, loadings, scores, retention)
         tables.update(found.tables)
@@ -501,7 +520,7 @@ def extra_analysis(method, frame, o, cancel=None):
         ax.plot(values["X"], values[o["Method"]])
         return Result({"Curve": values}, fig)
     if method == "Principal component analysis":
-        return _pca(frame, o)
+        return pca_analysis(frame, o)
     if method == "Multiple regression":
         return _multiple_regression(frame, o)
     if method == "Cox regression":
