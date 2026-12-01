@@ -47,7 +47,7 @@ def main():
                  "pca-regression-087.md", "release-090.md", "validation-090.md",
                  "release-089.md", "validation-089.md", "release-088.md", "validation-088.md",
                  "release-087.md", "validation-087.md",
-                 "pca-reports.md", "release-086.md", "validation-086.md",
+                 "pca-reports.md", "pca-supplementary.md", "pca-supplementary.en.md", "release-086.md", "validation-086.md",
                  "release-085.md", "validation-085.md",
                  "formula-windows.md", "distribution-formulas.md", "confidence-ellipses.md",
                  "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "kmeans-stability.md",
@@ -110,7 +110,7 @@ def main():
                  "rimodella-visite.alab", "ICC-valutatori.alab", "Precisione-Richiamo.alab",
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
-                 "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab"):
+                 "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)
