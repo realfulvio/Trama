@@ -5567,6 +5567,88 @@ class QtShellTests(unittest.TestCase):
         self.assertAlmostEqual(window.project.tables["groups"].raw.iloc[0, 0], 9.0)
         self.assertEqual(window.sheet.currentIndex().row(), 1)
 
+    def test_formula_action_and_equals_commit_letters_in_the_selected_variable(self):
+        from PySide6.QtTest import QTest
+
+        window = self.window
+        title, = window.project.add_tables({"Study": pd.DataFrame({
+            "Denominator": [4., 5.], "Numerator": [12., 20.], "Ratio": [None, None]})})
+        window.open_sheet(("data", title))
+        data = window.project.tables[title]
+        window.sheet.setCurrentIndex(window.sheet.model().index(0, 2))
+        window.actions["formula"].trigger()
+        panel = window.formula_editor
+        self.assertEqual(panel.column, 2)
+        self.app.processEvents()
+        panel.expression.setPlainText("=B /")
+        QTest.keyClick(panel.expression, Qt.Key.Key_Return)
+        self.assertIs(window.formula_editor, panel)
+        self.assertTrue(panel.problem.isVisible())
+        self.assertFalse(data.formulas)
+        panel.expression.setPlainText("=(B")
+        panel.expression.moveCursor(panel.expression.textCursor().MoveOperation.End)
+        QTest.keyClick(panel.expression, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+        QTest.keyClicks(panel.expression, "/ A)")
+        self.assertIn("\n", panel.expression.toPlainText())
+        QTest.keyClick(panel.expression, Qt.Key.Key_Enter, Qt.KeyboardModifier.KeypadModifier)
+        self.assertIsNone(window.formula_editor)
+        self.assertEqual(data.frame()["Ratio"].tolist(), [3., 4.])
+
+        # Editing the same formula through the heading uses the same letter binding.
+        window.rename_column(2)
+        panel = window.formula_editor
+        panel.expression.setPlainText("=A + B")
+        self.assertEqual(window.sheet.formula_columns, (0, 1))
+        QTest.keyClick(panel.expression, Qt.Key.Key_Return)
+        self.assertEqual(data.frame()["Ratio"].tolist(), [16., 25.])
+        window.undo()
+        self.assertEqual(data.frame()["Ratio"].tolist(), [3., 4.])
+
+    def test_formula_enter_on_manual_values_requires_a_separate_button_confirmation(self):
+        from PySide6.QtTest import QTest
+
+        window = self.window
+        title, = window.project.add_tables({"Study": pd.DataFrame({"Mass": [2., 4.], "Output": [9., 7.]})})
+        window.open_sheet(("data", title))
+        window.activateWindow()
+        self.app.processEvents()
+        window.sheet.setCurrentIndex(window.sheet.model().index(0, 1))
+        QTest.keyClick(window.sheet, Qt.Key.Key_Equal)
+        panel = window.formula_editor
+        panel.expression.setPlainText("=A * 3")
+        QTest.keyClick(panel.expression, Qt.Key.Key_Return)
+        self.assertIs(window.formula_editor, panel)
+        self.assertIs(self.app.focusWidget(), panel.apply_button)
+        data = window.project.tables[title]
+        self.assertEqual(data.raw["Output"].tolist(), [9., 7.])
+        QTest.keyClick(panel.apply_button, Qt.Key.Key_Return)
+        self.assertIsNone(window.formula_editor)
+        self.assertEqual(data.frame()["Output"].tolist(), [6., 12.])
+        window.undo()
+        self.assertEqual(data.raw["Output"].tolist(), [9., 7.])
+
+    def test_equals_in_the_append_column_opens_a_named_formula_without_writing_a_cell(self):
+        from PySide6.QtTest import QTest
+
+        window = self.window
+        title, = window.project.add_tables({"Study": pd.DataFrame({"Dose": [3., 4.], "A": [2., 5.]})})
+        window.open_sheet(("data", title))
+        data = window.project.tables[title]
+        window.sheet.setCurrentIndex(window.sheet.model().index(0, 2))
+        QTest.keyClick(window.sheet, Qt.Key.Key_Equal)
+        panel = window.formula_editor
+        self.assertIsNotNone(panel)
+        self.assertEqual(data.columns, ("Dose", "A"))
+        panel.name.setText("Squared")
+        QTest.keyClick(panel.name, Qt.Key.Key_Return)
+        self.assertIs(panel.focusWidget(), panel.expression)
+        panel.expression.setPlainText("=A * B")
+        self.assertEqual(window.sheet.formula_columns, (1,))  # A is a name, B is its worksheet letter.
+        QTest.keyClick(panel.expression, Qt.Key.Key_Return)
+        self.assertEqual(data.frame()["Squared"].tolist(), [4., 25.])
+        window.undo()
+        self.assertEqual(data.columns, ("Dose", "A"))
+
     def test_formula_typed_into_empty_variable_stays_in_its_column(self):
         window = self.window
         frame = pd.DataFrame({"Input": [2., 4.], "Output": [None, None], "Other": [1., 3.]})

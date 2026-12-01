@@ -3622,6 +3622,10 @@ class MainWindow(QMainWindow):
             columns = dataset.columns
             if current.isValid() and current.column() < len(columns):
                 selected = columns[current.column()]
+                if (dataset.can_enter_formula(current.column()) and selected not in dataset.formulas
+                        and len(dataset.raw.columns) > 1 and not dataset.column_has_values(current.column())):
+                    self.edit_formula_in_column(current.column())
+                    return
                 if selected in dataset.formulas:
                     name = selected
         self._open_formula_editor(title, dataset, name or "")
@@ -3631,6 +3635,10 @@ class MainWindow(QMainWindow):
         if title is None or self.sheet is None or self.sheet.model().read_only:
             return True
         dataset = self.project.tables[title]
+        if (dataset.table_format == "multivariable" and column == len(dataset.columns)
+                and self.sheet.model().grows_columns()):
+            self._open_formula_editor(title, dataset)
+            return True
         if not dataset.can_enter_formula(column):
             return False
         self._open_formula_editor(title, dataset, column=column)
@@ -3653,6 +3661,7 @@ class MainWindow(QMainWindow):
         else:
             split.setSizes([split.width() - 318, 318])
         panel.expression.textChanged.connect(self._highlight_formula_references)
+        panel.name.textChanged.connect(self._highlight_formula_references)
         panel.apply_requested.connect(lambda: self._apply_formula_editor(title, panel))
         panel.cancelled.connect(self._close_formula_editor)
         self._highlight_formula_references()

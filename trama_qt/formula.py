@@ -6,7 +6,7 @@ from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (QComboBox, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
-from analisi.data import formula_column_references
+from analisi.data import bind_worksheet_letters, formula_column_references
 from analisi.formula_reference import function_references, matching_references, variable_references
 from analisi.grid_headings import column_label
 from analisi.i18n import active_language, tr, translate_message, ui
@@ -77,27 +77,32 @@ class FormulaEditor(QWidget):
         self.problem.setWordWrap(True)
         self.problem.setVisible(False)
         form.addRow(self.problem)
+        self.name.returnPressed.connect(self.expression.setFocus)
         self.name.textChanged.connect(lambda: self.show_problem(""))
         self.expression.textChanged.connect(lambda: self.show_problem(""))
         examples = QLabel(tr("worksheet.formula.examples"))
         examples.setObjectName("muted")
         examples.setWordWrap(True)
-        if column is not None:
+        if self.dataset.table_format == "multivariable":
             letters = QLabel(tr("worksheet.formula.letters"))
             letters.setWordWrap(True)
             form.addRow(letters)
-        self.add_references(form)
-        form.addRow(examples)
         if self.replace_values:
             warning = QLabel(tr("worksheet.formula.replace_warning"))
             warning.setWordWrap(True)
+            warning.setObjectName("infoBanner")
             form.addRow(warning)
+        self.add_references(form)
+        form.addRow(examples)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.apply_button = buttons.addButton(
             tr("worksheet.formula.replace" if self.replace_values else "graph.format.apply"),
             QDialogButtonBox.ButtonRole.AcceptRole)
         self.apply_button.setObjectName("primary")
         self.apply_button.setAutoDefault(False)
+        self.expression.installEventFilter(self)
+        self.apply_button.installEventFilter(self)
+        self.expression.setToolTip(qt("qt.formula_replace_keys" if self.replace_values else "qt.formula_edit_keys"))
         self.cancel_button = buttons.button(QDialogButtonBox.StandardButton.Cancel)
         self.cancel_button.setText(tr("setup.cancel"))
         buttons.accepted.connect(self.apply_requested)
@@ -143,6 +148,15 @@ class FormulaEditor(QWidget):
         self.filter_references()
 
     def eventFilter(self, watched, event):
+        if (event.type() == QEvent.Type.KeyPress and watched in (self.expression, self.apply_button)
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+                and event.modifiers() in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier)):
+            if not event.isAutoRepeat() and self.apply_button.isEnabled():
+                if self.replace_values and watched is self.expression:
+                    self.apply_button.setFocus()
+                else:
+                    self.apply_button.click()
+            return True
         if watched in (self.reference_search, self.reference_results) and event.type() == QEvent.Type.KeyPress:
             key = event.key()
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
@@ -217,13 +231,19 @@ class FormulaEditor(QWidget):
         if text:
             self.scroll.ensureWidgetVisible(self.problem, 0, 0)
 
+    def _worksheet_columns(self):
+        if self.dataset.table_format != "multivariable":
+            return None
+        name = self.name.text().strip()
+        return (*self.columns, name) if name and name not in self.columns else self.columns
+
     def referenced_columns(self):
         """Parse the draft with the same letter binding used when committing an in-place formula."""
         if self.dataset.columns != self.columns:
             return ()
         try:
             names = formula_column_references(self.expression.toPlainText(),
-                                              worksheet_columns=self.columns if self.column is not None else None)
+                                              worksheet_columns=self._worksheet_columns())
         except ValueError:
             return ()
         return tuple(index for index, name in enumerate(self.columns) if name in names)
@@ -244,6 +264,9 @@ class FormulaEditor(QWidget):
         try:
             candidate = copy(self.dataset)
             if self.column is None:
+                columns = self._worksheet_columns()
+                if columns is not None:
+                    expression = bind_worksheet_letters(expression, columns)
                 candidate.set_formula(name, expression)
             else:
                 candidate.set_worksheet_formula(self.column, expression, replace_values=self.replace_values)

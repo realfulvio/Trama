@@ -417,7 +417,7 @@ def _formula_operators(tokens):
     return result
 
 
-def _bind_worksheet_letters(expression, columns):
+def bind_worksheet_letters(expression, columns):
     """Resolve worksheet letters once, alongside the existing name-based syntax."""
     names = set(columns)
     aliases = {column_label(index): name for index, name in enumerate(columns)}
@@ -485,7 +485,7 @@ def _formula_tree(expression):
 def formula_column_references(expression, *, worksheet_columns=None):
     """Read worksheet references without evaluating a formula on the table."""
     if worksheet_columns is not None:
-        expression = _bind_worksheet_letters(expression, worksheet_columns)
+        expression = bind_worksheet_letters(expression, worksheet_columns)
     tree, _ = _formula_tree(expression)
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
     called_names = {node.func for node in calls}
@@ -975,7 +975,7 @@ class Dataset:
             raise ValueError("Select a variable in a multiple-variables table.")
         order = self.columns
         name, source = order[column], self.source_indices[column]
-        expression = _bind_worksheet_letters(expression, order)
+        expression = bind_worksheet_letters(expression, order)
         if source is None:
             self.set_formula(name, expression)
             return
