@@ -4571,6 +4571,41 @@ _IT.update({
     "cox.error.term_choose": "Scegli uno dei termini del modello: {terms}.",
 })
 
+# Cox regression with strata: the roles of the stratification column, its limits and the outputs it does not build.
+_EN.update({
+    "cox.error.strata_missing": "Choose an existing column for Strata.",
+    "cox.error.strata_time": "The Strata column cannot also be the Time column.",
+    "cox.error.strata_event": "The Strata column cannot also be the Event column.",
+    "cox.error.strata_predictor": "The Strata column cannot also be a predictor. Strata give a baseline hazard to "
+                                  "each level and no coefficient.",
+    "cox.error.strata_levels": "The Strata column has {count} levels; use at most {limit}. A continuous column is "
+                               "not a stratification.",
+    "cox.error.strata_output": "{output} are not available with Strata. Turn it off or set Strata to none.",
+    "cox.exact.error.strata": "Exact (conditional) ties give no stratified fit. Set {field} to none or choose Efron "
+                              "or Breslow.",
+    "cox.strata.limits": "With Strata the coefficients are common and every stratum has its own baseline hazard "
+                         "(Breslow jumps, also with Efron). Scaled Schoenfeld residuals and Cox–Snell diagnostics "
+                         "are not available; the other outputs are calculated inside each stratum. A survival "
+                         "profile takes its stratum as one more value.",
+})
+_IT.update({
+    "cox.error.strata_missing": "Scegli una colonna esistente per gli strati.",
+    "cox.error.strata_time": "La colonna degli strati non può essere anche la colonna del tempo.",
+    "cox.error.strata_event": "La colonna degli strati non può essere anche la colonna dell’evento.",
+    "cox.error.strata_predictor": "La colonna degli strati non può essere anche un predittore. Gli strati danno a "
+                                  "ogni livello un rischio di base e nessun coefficiente.",
+    "cox.error.strata_levels": "La colonna degli strati ha {count} livelli; usane al massimo {limit}. Una colonna "
+                               "continua non è una stratificazione.",
+    "cox.error.strata_output": "{output} non sono disponibili con gli strati. Disattivali oppure imposta gli strati "
+                               "su Nessuna.",
+    "cox.exact.error.strata": "I pari merito esatti (condizionali) non danno un fit stratificato. Imposta {field} "
+                              "su nessuno oppure scegli Efron o Breslow.",
+    "cox.strata.limits": "Con gli strati i coefficienti sono comuni e ogni strato ha il proprio rischio di base "
+                         "(salti di Breslow, anche con Efron). I residui di Schoenfeld scalati e la diagnostica "
+                         "Cox–Snell non sono disponibili; gli altri risultati sono calcolati dentro ogni strato. "
+                         "Un profilo di sopravvivenza indica lo strato come un valore in più.",
+})
+
 _EN.update({
     "anova.intervals.title": "Comparison intervals",
     "anova.intervals.difference": "Mean difference",

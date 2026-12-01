@@ -52,7 +52,7 @@ def main():
                  "formula-windows.md", "distribution-formulas.md", "confidence-ellipses.md",
                  "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "kmeans-stability.md",
                  "curve-pipeline.md", "deming-multiseries-093.md", "exact-binomial.md", "repeated-measures-correlation.md",
-                 "meta-analysis.md", "cox-exact-ties.md", "cox-fit-diagnostics.md", "cox-ph-test.md", "nb2-regression.md",
+                 "meta-analysis.md", "cox-exact-ties.md", "cox-fit-diagnostics.md", "cox-ph-test.md", "cox-strata.md", "nb2-regression.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
                  "conditional-equations-081.md", "graph-legends.md", "release-082.md", "validation-082.md",

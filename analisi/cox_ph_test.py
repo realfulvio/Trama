@@ -28,11 +28,13 @@ here never touches the base fit: the caller only receives rows to append.
 transform of its ``"km"`` option is 1 − S(t−) of the Kaplan–Meier estimate of all rows, ``"rank"`` is the average
 rank of the time among all rows (not only the events), and ``"identity"`` the time itself.
 """
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 from scipy import stats
 
-from . import cox_newton
+from . import cox_newton, cox_strata
 from .processing import FieldError
 
 PH_TEST = "Proportional hazards test"
@@ -178,20 +180,34 @@ def _ph_test(fit, groups, transform):
     # Center bounded differences so a large origin or a small unit cannot erase time variation.
     scaled = shifted / span
     scaled -= scaled.mean()
-    sums = _Sums(fit)
-    problem = sums.problem
-    order = np.argsort(-fit.time[fit.event], kind="stable")
-    h = np.zeros(problem.n_times)
-    h[problem.event_time] = scaled[order]
-    ones = np.ones(problem.n_times)
-    _, base = sums.combine(ones)
-    u, cross = sums.combine(h)
-    _, quad = sums.combine(h * h)
+    base = u = cross = quad = 0
+    # One block per stratum (the whole fit when it has none): the risk sets are those of the stratum, the time
+    # transform is the one of all rows, and the pieces of the extended score and information add up.
+    g = np.zeros(len(fit.time))
+    g[fit.event] = scaled
+    for part in _blocks(fit):
+        sums = _Sums(part)
+        problem = sums.problem
+        order = np.argsort(-part.time[part.event], kind="stable")
+        h = np.zeros(problem.n_times)
+        h[problem.event_time] = g[part.rows][part.event][order]
+        _, block_base = sums.combine(np.ones(problem.n_times))
+        block_u, block_cross = sums.combine(h)
+        _, block_quad = sums.combine(h * h)
+        base, u, cross, quad = base + block_base, u + block_u, cross + block_cross, quad + block_quad
     rows = []
     for name, cols in groups + [(GLOBAL, list(range(p)))]:
         chi, note = _statistic(u, base, cross, quad, cols)
         rows.append((name, chi, len(cols), stats.chi2.sf(chi, len(cols)) if np.isfinite(chi) else np.nan, note))
     return _frame(rows)
+
+
+def _blocks(fit):
+    """The fit itself, or one view per stratum that has events, each with the positions of its rows."""
+    if getattr(fit, "strata", None) is None:
+        return [SimpleNamespace(time=fit.time, design=fit.design, event=fit.event, beta=fit.beta, ties=fit.ties,
+                                rows=slice(None))]
+    return [part for _, part in cox_strata.parts(fit)]
 
 
 def _frame(rows):
@@ -204,4 +220,7 @@ def setup_sheet(fit, transform):
     """What the test was run on, so the sheet can be read without the recipe."""
     summary = {"Time transform": transform, "Ties": fit.ties.capitalize(), "N": len(fit.time),
                "Events": int(np.count_nonzero(fit.event))}
+    if getattr(fit, "strata", None) is not None:
+        summary |= {"Strata": fit.strata_name, "Strata levels": len(fit.levels),
+                    "Strata with events": len(cox_strata.parts(fit))}
     return pd.DataFrame.from_dict(summary, orient="index", columns=["Value"])
