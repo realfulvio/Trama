@@ -717,11 +717,12 @@ def _source_columns(header, width, sources):
 
 
 def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=None, found_elsewhere=False,
-                located=False, cancel=None, progress=None, sheet=None):
+                located=False, cancel=None, progress=None, sheet=None, source=None):
     """Read ``path`` and compare it with the worksheet ``raw`` (its exclusions ``excluded``). ``relink`` reads
     with new options (Change source…, or linking a worksheet for the first time when ``link`` is None).
     ``sheet`` reads another sheet of the linked workbook with the same columns and key, compared with the
-    confirmed version: the explicit choice after the linked sheet was renamed or removed.
+    confirmed version: the explicit choice after the linked sheet was renamed or removed. ``source`` optionally
+    supplies an already-read ``SourceFile`` so multiple sheets of one file share the exact same bytes.
 
     Raises ``UpdateCancelled`` when ``cancel()`` turns true and ``ValueError`` when the file cannot be read;
     every other difficulty is a problem of the returned plan."""
@@ -738,9 +739,17 @@ def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=
         if kind != WORKBOOK:
             raise ValueError("Invalid link to a source file.")
         options = replace(options, sheet=sheet)
-    reading = {"text": False} if kind == WORKBOOK else {}  # A workbook keeps its bytes.
-    source = read_file(path, cancel=stop, **reading,
-                       progress=None if progress is None else lambda done, total: report(int(30 * done / total)))
+    if source is None:
+        reading = {"text": False} if kind == WORKBOOK else {}  # A workbook keeps its bytes.
+        source = read_file(path, cancel=stop, **reading,
+                           progress=None if progress is None else lambda done, total: report(int(30 * done / total)))
+    else:
+        if stop():
+            raise UpdateCancelled
+        if kind == WORKBOOK and isinstance(source.content, str):
+            raise ValueError("Invalid link to a source file.")
+        if kind != WORKBOOK and isinstance(source.content, bytes):
+            source = replace(source, content=decode_text(source.content))
     report(30)
     table = None
     if kind == WORKBOOK:
@@ -1271,6 +1280,138 @@ def reindex_styles(styles, arrangement, length):
         else:
             position += 1
     return styles
+
+
+@dataclass(frozen=True)
+class BatchTarget:
+    """One linked worksheet to read and compare in a multi-worksheet batch."""
+    title: str
+    link: SourceLink
+    raw: pd.DataFrame
+    excluded: frozenset
+    path: Path | None
+    found_elsewhere: bool = False
+    located: bool = False
+    sheet: str | None = None
+
+
+@dataclass(frozen=True)
+class BatchPlanResult:
+    """Outcome of checking or planning one worksheet in ``plan_batch``."""
+    title: str
+    plan: Plan | None = None
+    error: object = None
+    missing: bool = False
+    stale: bool = False
+
+
+def file_group_key(path):
+    """Normalized key identifying one physical file across links to different sheets of the same file."""
+    return os.path.normcase(os.path.realpath(os.fspath(local_path(path))))
+
+
+def plan_batch(targets, *, cancel=None, progress=None):
+    """Read each distinct file once on the worker and build a ``BatchPlanResult`` per target.
+
+    Multiple Excel sheets from the same workbook share the exact same ``SourceFile`` bytes and revision.
+    Raises ``UpdateCancelled`` immediately if ``cancel()`` turns true; per-file or per-sheet failures are
+    recorded on the affected targets without discarding valid plans for other files."""
+    stop = cancel if cancel is not None else (lambda: False)
+    targets = list(targets)
+    total = len(targets)
+    results = [None] * total
+    if not total:
+        return results
+
+    groups = {}
+    group_order = []
+    for index, target in enumerate(targets):
+        if stop():
+            raise UpdateCancelled
+        if target.path is None:
+            results[index] = BatchPlanResult(
+                target.title,
+                error=message("The linked file was not found: {path}", path=target.link.path),
+                missing=True,
+            )
+            continue
+        try:
+            key = file_group_key(target.path)
+        except ValueError as error:
+            results[index] = BatchPlanResult(target.title, error=error)
+            continue
+        if key not in groups:
+            groups[key] = []
+            group_order.append(key)
+        groups[key].append((index, target))
+
+    done = sum(1 for item in results if item is not None)
+    if progress is not None:
+        progress(done, total)
+
+    read_records = []
+    for key in group_order:
+        if stop():
+            raise UpdateCancelled
+        group = groups[key]
+        first = group[0][1]
+        needs_bytes = any(target.link.kind == WORKBOOK for _, target in group)
+        reading = {"text": False} if needs_bytes else {}
+        try:
+            source = read_file(first.path, cancel=stop, **reading)
+        except UpdateCancelled:
+            raise
+        except (ValueError, OSError) as error:
+            missing = isinstance(error, FileNotFoundError) or str(error).startswith("The linked file was not found:")
+            for index, target in group:
+                results[index] = BatchPlanResult(target.title, error=error, missing=missing)
+                done += 1
+                if progress is not None:
+                    progress(done, total)
+            continue
+
+        read_records.append((source.path, source.stamp, source.sha256, [index for index, _ in group]))
+        for index, target in group:
+            if stop():
+                raise UpdateCancelled
+            try:
+                plan = plan_update(
+                    target.link, target.raw, target.excluded, target.path,
+                    found_elsewhere=target.found_elsewhere, located=target.located,
+                    cancel=stop, sheet=target.sheet, source=source,
+                )
+            except UpdateCancelled:
+                raise
+            except (ValueError, OSError) as error:
+                results[index] = BatchPlanResult(target.title, error=error)
+            else:
+                results[index] = BatchPlanResult(target.title, plan=plan)
+            done += 1
+            if progress is not None:
+                progress(done, total)
+
+    # Catch a file that changed mid-preview while later files in the batch were still being read.
+    if len(read_records) > 1:
+        for path, stamp, sha256, indices in read_records[:-1]:
+            if stop():
+                raise UpdateCancelled
+            if not same_file(path, stamp, sha256):
+                for index in indices:
+                    item = results[index]
+                    if item is not None and item.plan is not None:
+                        results[index] = replace(item, stale=True)
+    if read_records:
+        path, stamp, sha256, indices = read_records[-1]
+        try:
+            current_stamp = stamp_of(path)
+        except OSError:
+            current_stamp = None
+        if current_stamp != stamp:
+            for index in indices:
+                item = results[index]
+                if item is not None and item.plan is not None:
+                    results[index] = replace(item, stale=True)
+    return results
 
 
 def values_text(frame, row, names):

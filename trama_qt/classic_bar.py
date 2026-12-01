@@ -39,7 +39,7 @@ RESULT_TABLE_COMMANDS = tuple(f"result_table_{number}" for number in range(1, 10
 
 MENUS = (
     ("File", ("new_project", "new_table", "open", "import", "import_excel", "refresh_source", "source_link",
-              "recover", "|",
+              "source_links", "recover", "|",
               "save", "save_as", "save_template", "new_from_template", "|", "export", "export_options",
               "export_pdf", "export_batch", "export_report", "export_excel", "send_word", "send_powerpoint", "|",
               "print", "print_preview", "page_setup", "|", "close_project", "exit")),
