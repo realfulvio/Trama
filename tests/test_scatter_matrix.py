@@ -183,6 +183,18 @@ class ScatterMatrixCoreTests(unittest.TestCase):
             places=5,
         )
 
+    def test_vector_histogram_keeps_bin_edges_and_frequencies(self):
+        names = ["Massa $", "Lunghezza"]
+        fig = analyse(CORRELATION_MATRIX, self.frame, {"Variables": names, GRAPH_FIELD: GRAPH_SCATTER}).figure
+        for ax, name in zip(np.diag(np.array(fig.axes).reshape(2, 2)), names):
+            heights, edges = np.histogram(self.frame[name].dropna(), bins=5)
+            paths = ax.collections[0].get_paths()
+            self.assertEqual(len(paths), len(heights))
+            for path, lower, upper, count in zip(paths, edges, edges[1:], heights):
+                box = path.get_extents()
+                np.testing.assert_allclose(box.extents, [lower, 0, upper, count], rtol=0, atol=1e-14)
+            np.testing.assert_allclose(ax.dataLim.extents, [edges[0], 0, edges[-1], max(heights)])
+
     def test_benchmark_50000_by_6_sampling_memory_and_timing(self):
         rng = np.random.default_rng(123)
         n = 50000

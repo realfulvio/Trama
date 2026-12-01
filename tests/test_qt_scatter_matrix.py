@@ -193,6 +193,45 @@ class QtScatterMatrixTests(unittest.TestCase):
         self.settle()
         self.assertEqual(fig.get_facecolor()[:3], (1.0, 1.0, 1.0))
 
+    def test_matrix_resizes_with_inspector_title_and_sampling_note(self):
+        from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+        from analisi.scatter_matrix import scatter_matrix_figure
+
+        values = np.arange(60, dtype=float).reshape(10, 6)
+        values[:, 1] += 1e12  # The second row needs room for a scientific offset.
+        names = [f"Variable {n} $" for n in range(6)]
+        fig = scatter_matrix_figure(names, values, np.isfinite(values), np.full((6, 6), 10),
+                                    np.corrcoef(values.T), method="Pearson", missing="Pairwise complete",
+                                    max_points=5)
+        canvas = FigureCanvasQTAgg(fig)
+        canvas.show()
+        self.addCleanup(canvas.close)
+        primary = fig.axes[0]
+        primary._tramastat_style = {"title": "Profilo $", "title_size": 16}
+        primary._tramastat_after_style(primary)
+        for width, height in ((960, 640), (540, 420), (850, 500)):
+            canvas.resize(width, height)
+            self.settle()
+            canvas.draw()
+            renderer = canvas.get_renderer()
+            note = fig._supxlabel.get_window_extent(renderer)
+            title = fig._suptitle.get_window_extent(renderer)
+            self.assertGreaterEqual(note.x0, -1)
+            self.assertLessEqual(note.x1, fig.bbox.x1 + 1)
+            self.assertGreater(title.y0, primary.bbox.y1)
+            offset = fig.axes[6].yaxis.get_offset_text()
+            self.assertTrue(offset.get_text())
+            self.assertLess(offset.get_window_extent(renderer).y1, primary.bbox.y0)
+            for ax in fig.axes[-6:]:
+                self.assertGreater(ax.xaxis.get_tightbbox(renderer).y0, note.y1)
+            for ax in fig.axes[6::6]:
+                self.assertGreaterEqual(ax.yaxis.get_tightbbox(renderer).x0, -1)
+        primary._tramastat_style = {}
+        primary._tramastat_after_style(primary)
+        primary._tramastat_style = {"title": "Reopened"}
+        primary._tramastat_after_style(primary)
+        self.assertTrue(fig._suptitle.get_visible())
+
     def test_exclusion_restore_gallery_layout_inspector_and_alab_roundtrip(self):
         self._run_scatter(method="Pearson", missing="Pairwise complete")
         run = self.window.project.runs[0]

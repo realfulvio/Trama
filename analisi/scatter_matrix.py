@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 
+from matplotlib.collections import PolyCollection
 from matplotlib.figure import Figure
 import numpy as np
 
@@ -154,15 +155,12 @@ def deterministic_sample_indices(x: np.ndarray, y: np.ndarray, max_points: int, 
     n = len(x)
     if n <= max_points:
         return None
-    extremes = {int(np.argmin(x)), int(np.argmax(x)), int(np.argmin(y)), int(np.argmax(y))}
-    chosen = set(extremes)
+    extrema = np.unique([np.argmin(x), np.argmax(x), np.argmin(y), np.argmax(y)])
     rng = np.random.default_rng(seed)
-    pool = rng.choice(n, size=min(n, max_points + len(extremes)), replace=False)
-    for idx in pool:
-        if len(chosen) >= max_points:
-            break
-        chosen.add(int(idx))
-    return np.array(sorted(chosen), dtype=np.intp)
+    pool = rng.choice(n, size=min(n, max_points + len(extrema)), replace=False)
+    ordinary = pool[~np.isin(pool, extrema)]
+    remaining = max(0, max_points - len(extrema))
+    return np.sort(np.concatenate((extrema, ordinary[:remaining])))
 
 
 def format_coefficient(value: float, metric: str, decimals: int = 3) -> str:
@@ -203,6 +201,7 @@ def _apply_scatter_style(primary_axes) -> None:
     sup = getattr(figure, "_trama_scatter_suptitle", None)
     if custom_title:
         sup_text = figure.suptitle(custom_title, fontsize=style.get("title_size", 11.5), color=_INK)
+        sup_text.set_visible(True)
         sup_text.set_parse_math(False)
         if "font_family" in style:
             sup_text.set_fontfamily(style["font_family"])
@@ -234,6 +233,60 @@ def _apply_scatter_style(primary_axes) -> None:
         _ = pair
 
 
+class _ScatterMatrixFigure(Figure):
+    """Fit the regular grid from its labelled perimeter, including after a Qt resize."""
+
+    def draw(self, renderer):
+        # A layout embedding the figure can temporarily position axes itself.
+        axes = self.axes
+        grid = getattr(self, "_scatter_axes", None)
+        geometry = (type(renderer), self.dpi, *self.bbox.bounds)
+        if (grid is not None and axes and axes[0] is grid[0, 0]
+                and self.get_layout_engine() is None
+                and (self.stale or geometry != getattr(self, "_last_geometry", None))
+                and all(ax.get_in_layout() for ax in axes)):
+            self._fit_perimeter(renderer, grid)
+            self._last_geometry = geometry
+        super().draw(renderer)
+
+    def _fit_perimeter(self, renderer, grid):
+        width, height = self.bbox.size
+        pad = renderer.points_to_pixels(4)
+        title = self._suptitle
+        note = self._supxlabel
+        top = self.bbox.y1 - title.get_window_extent(renderer).y0 if title and title.get_visible() else 0
+        bottom = note.get_window_extent(renderer).y1 - self.bbox.y0 if note and note.get_visible() else 0
+        # The interior has neither axis labels nor tick labels. Only the left
+        # column and bottom row can extend beyond the rectangular grid.
+        left = right = below = offset_height = 0.0
+        for ax in grid[1:, 0]:
+            box = ax.yaxis.get_tightbbox(renderer, for_layout_only=True)
+            if box is not None:
+                left = max(left, ax.bbox.x0 - box.x0)
+            offset = ax.yaxis.get_offset_text()
+            if offset.get_visible() and offset.get_text():
+                offset_height = max(offset_height, offset.get_window_extent(renderer).y1 - ax.bbox.y1)
+        for ax in grid[-1]:
+            box = ax.xaxis.get_tightbbox(renderer, for_layout_only=True)
+            if box is not None:
+                below = max(below, ax.bbox.y0 - box.y0)
+                if ax is grid[-1, -1]:
+                    right = max(right, box.x1 - ax.bbox.x1)
+        bottom += below + 3 * pad
+        top += 2 * pad
+        usable = height - bottom - top
+        if width <= left + right + 4 * pad or usable <= pad:
+            return
+
+        # A scientific offset sits above the axes in its row. GridSpec
+        # expresses the gutter as a fraction of the height of one cell.
+        rows = len(grid)
+        gap = min(offset_height + pad / 2, usable / (2 * rows))
+        hspace = max(0.14, rows * gap / (usable - (rows - 1) * gap))
+        self.subplots_adjust(left=(left + pad) / width, right=1 - (right + pad) / width,
+                             bottom=bottom / height, top=1 - top / height, wspace=0.14, hspace=hspace)
+
+
 def scatter_matrix_figure(
     names: list[str] | tuple[str, ...],
     matrix: np.ndarray,
@@ -248,7 +301,7 @@ def scatter_matrix_figure(
     """Render a k × k scatter matrix reusing precomputed correlation results (2 <= k <= 8)."""
     k = len(names)
     side = min(13.5, max(6.8, 1.72 * k + 1.4))
-    figure = Figure(figsize=(side, side), dpi=100, facecolor="white", layout="constrained")
+    figure = _ScatterMatrixFigure(figsize=(side, side), dpi=100, facecolor="white", layout="none")
     limits = variable_limits(matrix, finite)
     metric = _metric_symbol(method)
     marker_size = 24 if len(matrix) <= 60 else (16 if len(matrix) <= 400 else 8)
@@ -257,6 +310,7 @@ def scatter_matrix_figure(
     label_size = 9.0 if k <= 5 else 8.0
     coef_size = 9.5 if k <= 4 else (8.5 if k <= 6 else 7.5)
     axes_grid = figure.subplots(k, k, squeeze=False)
+    figure._scatter_axes = axes_grid
     any_sampled = False
     panels_meta = {}
 
@@ -264,6 +318,10 @@ def scatter_matrix_figure(
         for j in range(k):
             ax = axes_grid[i, j]
             ax.set_facecolor("white")
+            if k >= 5 and i >= j:
+                ax.locator_params(axis="x", nbins=3)
+                if i > j:
+                    ax.locator_params(axis="y", nbins=3)
             if i > j:
                 # Lower triangle: scatter plot in original units (X = col j, Y = row i).
                 pair_mask = finite[:, j] & finite[:, i]
@@ -327,6 +385,7 @@ def scatter_matrix_figure(
                 ax.spines["bottom"].set_color(_SPINE_COLOR)
                 ax.tick_params(colors=_INK, labelsize=tick_size)
                 ax.set_yticks([])
+                ax.yaxis.set_visible(False)
                 if n_var == 0:
                     t0 = ax.text(
                         0.5, 0.45, f"{scatter_text('no_pairs')}\nN = 0",
@@ -346,10 +405,16 @@ def scatter_matrix_figure(
                     tc.set_parse_math(False)
                 else:
                     bins = min(20, max(5, int(math.ceil(math.log2(n_var) + 1))))
-                    counts_h, _edges, _patches = ax.hist(
-                        vals, bins=bins, color=_HIST_FILL, edgecolor=_HIST_EDGE, linewidth=0.7,
-                    )
-                    ymax = max(counts_h) if len(counts_h) else 1.0
+                    heights, edges = np.histogram(vals, bins=bins)
+                    vertices = np.zeros((bins, 4, 2))
+                    vertices[:, :2, 0] = edges[:-1, None]
+                    vertices[:, 2:, 0] = edges[1:, None]
+                    vertices[:, 1:3, 1] = heights[:, None]
+                    # Keep each bin as an outlined vector rectangle in one artist.
+                    bars = PolyCollection(vertices, facecolors=_HIST_FILL, edgecolors=_HIST_EDGE, linewidths=0.7)
+                    bars.sticky_edges.y.append(0)
+                    ax.add_collection(bars)
+                    ymax = heights.max()
                     ax.set_ylim(0, ymax * 1.24)
                 diag_lbl = ax.text(
                     0.5, 0.94, names[i],
@@ -377,8 +442,8 @@ def scatter_matrix_figure(
                     bg = _UPPER_NEUT_BG
                     body = f"{metric} = —\nN = {n_pair:,}\n{scatter_text(reason)}"
                 ax.set_facecolor(bg)
-                ax.set_xlim(0.0, 1.0)
-                ax.set_ylim(0.0, 1.0)
+                ax.xaxis.set_visible(False)
+                ax.yaxis.set_visible(False)
                 ax.set_xticks([])
                 ax.set_yticks([])
                 for spine in ax.spines.values():
@@ -398,12 +463,25 @@ def scatter_matrix_figure(
                 ax._trama_scatter_pair = (j, i)
                 ax._trama_scatter_role = "upper"
 
-            for txt_artist in (ax.title, ax.xaxis.label, ax.yaxis.label, *ax.get_xticklabels(), *ax.get_yticklabels()):
+            # Interior axes draw their grid and ticks but have no axis title.
+            # Give the empty titles an explicit anchor so that Matplotlib does
+            # not measure neighbouring tick labels just to position empty text.
+            if i < k - 1:
+                ax.xaxis.set_label_coords(0.5, 0)
+            if j > 0:
+                ax.yaxis.set_label_coords(0, 0.5)
+            for txt_artist in (ax.title, ax.xaxis.label, ax.yaxis.label):
                 txt_artist.set_parse_math(False)
+            if i == k - 1:
+                for tick in ax.get_xticklabels():
+                    tick.set_parse_math(False)
+            if j == 0 and i > 0:
+                for tick in ax.get_yticklabels():
+                    tick.set_parse_math(False)
 
     if any_sampled:
         footnote = scatter_text("sampled_note", cap=max_points)
-        note_artist = figure.supxlabel(footnote, fontsize=8.0, color=_SUBTLE_INK)
+        note_artist = figure.supxlabel(footnote, fontsize=8.0, color=_SUBTLE_INK, wrap=True)
         note_artist.set_parse_math(False)
 
     figure.axes[0]._tramastat_non_native = True
