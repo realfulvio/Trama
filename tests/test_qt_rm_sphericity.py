@@ -308,9 +308,13 @@ class SphericityWindowTests(unittest.TestCase):
         self.wait()
         set_language("it")
         self.assertIn(tr("rm.result.incomplete"), caption())
+        self.assertEqual(self.window.project.sheet_title(("result", index)), f'{tr("rm.title.mixed")} · {title}')
         self.window.undo()
         self.wait()
         self.assertEqual(caption(), tr("rm.result.complete"))
+        self.assertEqual(self.window.project.sheet_title(("result", index)), f'{tr("rm.title.anova")} · {title}')
+        self.window.project.rename_sheet(("result", index), "Rapporto visite")
+        self.assertEqual(self.window.project.sheet_title(("result", index)), "Rapporto visite")
 
     def through_dialog(self, command, values):
         from trama_qt.analysis_dialog import AnalysisDialog

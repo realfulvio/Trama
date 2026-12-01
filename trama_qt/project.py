@@ -45,6 +45,7 @@ from analisi.category_levels import (LevelEditError, apply_level_plan, can_renam
 from analisi.category_order import WORKSHEET_ORDERS, keep_source_columns
 from analisi.variable_types import TYPES, VARIABLE_TYPES, convert_type
 from analisi.numeric_series import NumericSeriesPlan, apply_numeric_series, plan_numeric_series, series_text
+from analisi import rm_sphericity
 from analisi.i18n import tr, translate_message, ui
 from analisi.info import MAX_INFO_SHEETS, InfoSheet, info_contexts, validate_info_sheets
 from analisi.legacy_notes import VIEW_NOTES, WORKSHEET_NOTES
@@ -159,6 +160,17 @@ class Run:
         source_title = self.source.table if self.source is not None else self.title
         if name := self.label or self.options.get(LEGACY_TITLE):
             return name
+        if self.method == rm_sphericity.METHOD:
+            choice = self.options.get(rm_sphericity.ROUTE_FIELD)
+            if choice in (rm_sphericity.AUTO, rm_sphericity.REML):
+                tables = self.result.tables if self.result is not None else {}
+                if choice == rm_sphericity.REML or "Model" in tables:
+                    label = tr("rm.title.mixed")
+                elif "ANOVA" in tables:
+                    label = tr("rm.title.anova")
+                else:
+                    label = tr("rm.title.pending")
+                return f"{label} · {source_title}"
         if self.method == anova_diagnostics.METHOD:
             kind = self.options.get(anova_diagnostics.GRAPH)
             if caption := anova_diagnostics.GRAPH_CHOICE_KEYS.get(kind):

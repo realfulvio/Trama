@@ -5105,6 +5105,9 @@ _IT.update(_ANOVA_MEANS_IT)
 # Repeated measures ANOVA: Greenhouse–Geisser correction for one or two within-subject factors (0.93).
 # The recipe keeps the English choice names; these texts only change what the dialog shows.
 _RM_SPHERICITY_EN = {
+    "rm.title.mixed": "Mixed-effects model (REML)",
+    "rm.title.anova": "Repeated measures ANOVA",
+    "rm.title.pending": "Repeated measures",
     "rm.result.complete": "All repeated measurements are present. Geisser–Greenhouse ANOVA was used.",
     "rm.result.incomplete": "Some repeated measurements are missing. A mixed-effects model was fitted by REML to the available observations.",
     "rm.result.mixed": "A mixed-effects model was fitted by REML.",
@@ -5177,6 +5180,9 @@ _RM_SPHERICITY_EN = {
                                     "term.",
 }
 _RM_SPHERICITY_IT = {
+    "rm.title.mixed": "Modello a effetti misti (REML)",
+    "rm.title.anova": "ANOVA a misure ripetute",
+    "rm.title.pending": "Misure ripetute",
     "rm.result.complete": "Tutte le misure sono presenti. È stata usata l’ANOVA con correzione Geisser–Greenhouse.",
     "rm.result.incomplete": "Mancano alcune misure. Il modello a effetti misti è stato stimato con REML sulle osservazioni disponibili.",
     "rm.result.mixed": "Il modello a effetti misti è stato stimato con REML.",
