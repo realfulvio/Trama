@@ -85,7 +85,7 @@ PCA con scree, scores, loadings e biplot, [colori per gruppo, contorni e report 
 
 Per ogni k calcolato consulta assegnazioni, centri e metriche e affianca WSS, Silhouette e Gap nel grafico. Una PCA collegata alla tabella delle assegnazioni si aggiorna dopo una modifica della sorgente.
 
-La [meta-analisi](meta-analysis.md) combina differenze o rapporti degli studi con i loro errori standard. Riporta un forest plot modificabile, l’eterogeneità e, su richiesta, l’analisi escludendo uno studio alla volta.
+La [meta-analisi](meta-analysis.md) combina differenze o rapporti degli studi con i loro errori standard. Riporta un forest plot modificabile, l’eterogeneità e, su richiesta, l’analisi escludendo uno studio alla volta. La [meta-regressione](meta-regression.md) stima con REML come l’effetto cambia con moderatori numerici e categoriali, con inferenza di Wald o Knapp–Hartung modificata e un profilo con grafico collegato.
 La [silhouette dei cluster](cluster-silhouette-092.md) valuta una partizione già assegnata e riporta risultati per osservazione e per gruppo.
 
 

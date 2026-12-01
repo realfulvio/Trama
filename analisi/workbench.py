@@ -65,6 +65,7 @@ from .fit_quality import OPTIONS as FIT_QUALITY_OPTIONS, check_options as check_
 from .fit_weights import INVERSE_VARIANCE, NONLINEAR_WEIGHTINGS
 from .forest_plot import FOREST_PLOT, OPTIONS as FOREST_OPTIONS, forest_plot
 from .meta_analysis import META_ANALYSIS, OPTIONS as META_OPTIONS, meta_analysis
+from .meta_regression import METHOD as META_REGRESSION, OPTIONS as META_REGRESSION_OPTIONS, meta_regression
 from .frequency import FREQUENCY, FREQUENCY_OPTIONS, frequency
 from .category_order import preferred_levels, ranks
 from .graph_legend import typed_group_token
@@ -465,6 +466,7 @@ METHODS = {
     TRAJECTORIES: TRAJECTORY_OPTIONS,
     FOREST_PLOT: FOREST_OPTIONS,
     META_ANALYSIS: META_OPTIONS,
+    META_REGRESSION: META_REGRESSION_OPTIONS,
     OUTLIERS: OUTLIER_OPTIONS,
     MONTE_CARLO: MONTE_CARLO_OPTIONS,
     SELECT_TRANSFORM: SELECT_OPTIONS,
@@ -489,7 +491,7 @@ GROUPS = {
                                     RMCORR, PARTIAL_CORRELATION,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis",
-                                    "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS),
+                                    "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
                               NB2, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
@@ -1766,6 +1768,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return forest_plot(frame, o)
     if method == META_ANALYSIS:
         return meta_analysis(frame, o, cancel=cancel)
+    if method == META_REGRESSION:
+        return meta_regression(frame, o, cancel=cancel)
     if method == OUTLIERS:
         return identify_outliers(frame, o)
     if method == MONTE_CARLO:
