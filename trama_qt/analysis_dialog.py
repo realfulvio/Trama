@@ -32,6 +32,7 @@ from analisi import (
     cluster_silhouette,
     cohen_kappa as kappa,
     cox_exact,
+    cox_strata,
     cox_outputs,
     interaction_plot_catalog,
     raincloud_plot_catalog,
@@ -759,6 +760,9 @@ class AnalysisDialog(QDialog):
                 widget.setFixedHeight(7 * widget.fontMetrics().lineSpacing())
             elif cox_method and label == cox_outputs.GRAPH_TERM:
                 widget = QComboBox()
+            elif cox_method and label == cox_outputs.PROFILES:
+                widget = Profiles(self.data, saved.get(label), limit=cox_outputs.MAX_PROFILES,
+                                  label_key=cox_outputs.LABEL)
             elif ((weibull_method and label == weibull.PROFILES)
                   or (ordinal_method and label == ordinal.PROFILES)):
                 limit = ordinal.MAX_PROFILES if ordinal_method else weibull.MAX_PROFILES
@@ -1360,9 +1364,15 @@ class AnalysisDialog(QDialog):
         predictors = self.controls["Predictors"][1]
         categories = self.controls["Categorical predictors"][1]
         ties = self.controls[cox_exact.TIES][1]
+        strata = self.controls[cox_strata.STRATA][1]
+        profiles = self.controls[cox.PROFILES][1]
         note = QLabel(tr("cox.exact.unavailable"))
         note.setWordWrap(True)
         form.addRow(note)
+        strata_note = QLabel(tr("cox.strata.limits"))
+        strata_note.setObjectName("infoBanner")
+        strata_note.setWordWrap(True)
+        form.addRow(strata_note)
 
         def picked(box):
             return [box.item(i).text() for i in range(box.count())
@@ -1377,22 +1387,32 @@ class AnalysisDialog(QDialog):
                 term.addItem(name, name)
             term.setCurrentIndex(max(0, term.findData(selected)))
 
+        def update_profiles(*_args):
+            """Profiles are rows of predictor values; a stratified fit adds the stratum column as a field."""
+            stratum = [strata.currentData()] if strata.currentData() else []
+            profiles.change_predictors([*picked(predictors), *stratum], [*picked(categories), *stratum])
+
         def sync():
             checks = [self.controls[name][1].isChecked() for name in cox.OUTPUT_FIELDS]
             fields = cox.cox_visibility(checks[0], graph.currentData(), *checks[1:])
             self._set_field_visibility({name: fields[name] for name in (cox.GRAPH_TERM, cox.X_AXIS)}
                                        | {cox.PH_TRANSFORM: self.controls[cox.PH_TEST][1].isChecked()})
             form.setRowVisible(note, ties.currentData() == cox_exact.EXACT)
+            form.setRowVisible(strata_note, bool(strata.currentData()))
             if self.error_field in self.hidden:
                 self.clear_field_error(self.error_field)
 
         for box in (predictors, categories):
             box.itemChanged.connect(lambda _item: update_terms(term.currentData()))
+            box.itemChanged.connect(update_profiles)
+        strata.currentIndexChanged.connect(update_profiles)
         for name in (*cox.OUTPUT_FIELDS, cox.PH_TEST):
             self.controls[name][1].toggled.connect(sync)
         graph.currentIndexChanged.connect(sync)
         ties.currentIndexChanged.connect(sync)
+        strata.currentIndexChanged.connect(sync)
         update_terms(saved_term)
+        update_profiles()
         sync()
 
     def _sync_extraction_fields(self):
@@ -1844,6 +1864,9 @@ class AnalysisDialog(QDialog):
                     cox_exact.check_outputs(options)
                 else:
                     cox_outputs.graph_view(options)
+                    if cox_strata.column_of(options):  # roles and unverified outputs; the fit runs on the worker
+                        cox_strata.check_roles(options, self.data)
+                        cox_strata.check_outputs(options)
             if self.method == "Descriptive statistics" and options.get(SUMMARY_FORMAT) == GEOMETRIC_REPORT:
                 summary_confidence(options)
             if self.method == tolerance.TOLERANCE:

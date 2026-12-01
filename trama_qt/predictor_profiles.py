@@ -12,10 +12,11 @@ from .strings import qt
 class Profiles(QWidget):
     """One editable row per profile, with literal labels and the current predictor columns."""
 
-    def __init__(self, frame, records, *, limit=12):
+    def __init__(self, frame, records, *, limit=12, label_key="Name"):
         super().__init__()
         self.frame = frame
         self.limit = limit
+        self.label_key = label_key
         self.predictors = ()
         self.fields = ()
         self.categories = frozenset()
@@ -61,7 +62,7 @@ class Profiles(QWidget):
         record = profile if isinstance(profile, dict) else {}
         values = record.get("Values")
         values = values if isinstance(values, dict) else {}
-        self.table.setItem(row, 0, QTableWidgetItem(str(record.get("Name") or "")))
+        self.table.setItem(row, 0, QTableWidgetItem(str(record.get(self.label_key) or "")))
         for col, name in enumerate(self.fields, 1):
             value = values.get(name)
             text = "" if value is None else str(value)
@@ -109,7 +110,7 @@ class Profiles(QWidget):
                 text = choice.currentText() if choice is not None else self.table.item(row, col).text()
                 if text.strip():
                     values[name] = typed_number(text) if choice is None and parse_numbers else text
-            records.append({"Name": self.table.item(row, 0).text().strip(), "Values": values})
+            records.append({self.label_key: self.table.item(row, 0).text().strip(), "Values": values})
         return records
 
 

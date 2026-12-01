@@ -727,6 +727,8 @@ Schoenfeld residuals|Residui di Schoenfeld
 Schoenfeld term|Termine di Schoenfeld
 Scaled Schoenfeld residuals|Residui di Schoenfeld scalati
 Cox-Snell diagnostics|Diagnostica Cox–Snell
+Strata|Strati
+Stratum|Strato
 Proportional hazards test|Test dei rischi proporzionali
 Proportional hazards time transform|Trasformazione del tempo del test
 Kaplan–Meier|Kaplan–Meier
