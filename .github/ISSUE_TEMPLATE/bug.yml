@@ -1,0 +1,46 @@
+name: Segnala un errore / Report a bug
+description: Un risultato sbagliato, un crash o qualcosa che non funziona. / A wrong result, a crash or something that does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Puoi scrivere in italiano o in inglese. Non allegare dati reali di pazienti o dati riservati: usa dati finti o anonimi.
+        You can write in Italian or English. Do not attach real patient data or confidential data: use dummy or anonymised data.
+  - type: input
+    id: version
+    attributes:
+      label: Versione di Trama / Trama version
+      description: Aiuto → Informazioni su Trama. / Help → About Trama.
+      placeholder: 0.120.0
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options: [Windows 11, Windows 10, Altro / Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Che cosa hai fatto / Steps
+      description: I passaggi per riprodurre il problema. / The steps to reproduce the problem.
+      placeholder: |
+        1. File → Nuovo → Tabella XY
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Che cosa ti aspettavi e che cosa è successo / Expected and actual result
+      description: Per un risultato numerico, indica il valore atteso e da dove viene (altro programma, testo, calcolo a mano). / For a numeric result, give the expected value and its source.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: File e schermate / Files and screenshots
+      description: Un progetto .alab o un CSV piccolo che mostra il problema aiuta molto. / A small .alab project or CSV showing the problem helps a lot.
