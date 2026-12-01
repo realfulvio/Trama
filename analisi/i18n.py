@@ -979,6 +979,8 @@ _GRAPH_EN = {
     "graph.axis.hint": ("Leave both limits blank for auto range. Leave tick settings blank for auto ticks.\n"
                         "Enter 0 to hide minor ticks, or choose from 2 to 10 on linear axes."),
     "graph.axis.right": "Right axis", "graph.axis.right_title": "Title",
+    "graph.axis.right_show_title": "Show title",
+    "graph.axis.right_unused_left": "Show unused left axis",
     "graph.series.element": "Plot element", "graph.series.label": "Legend label", "graph.series.color": "Color",
     "graph.series.line_style": "Line pattern", "graph.series.width": "Line width (pt)",
     "graph.series.marker": "Symbol", "graph.series.marker_size": "Symbol size (pt)",
@@ -1418,6 +1420,8 @@ _GRAPH_IT = {
                         "tacche per le tacche automatiche.\nInserisci 0 per nascondere le tacche secondarie, "
                         "oppure da 2 a 10 sugli assi lineari."),
     "graph.axis.right": "Asse destro", "graph.axis.right_title": "Titolo",
+    "graph.axis.right_show_title": "Mostra titolo",
+    "graph.axis.right_unused_left": "Mostra asse sinistro senza serie",
     "graph.series.element": "Elemento del grafico", "graph.series.label": "Etichetta in legenda",
     "graph.series.color": "Colore", "graph.series.line_style": "Tratto della linea",
     "graph.series.width": "Spessore linea (pt)", "graph.series.marker": "Simbolo",

@@ -100,8 +100,9 @@ def _saved_captions(records, objects, *, axis_titles=None, legacy_encoding=None)
             x, y = _axis_config(records)
             axis_titles = x["title"], y["title"]
         ids = (unpack_from("<H", chart, 32)[0], *axis_titles)
-        _require(len(set(ids)) == 3)
-        names = dict(zip(ids, ("title", "xlabel", "ylabel"), strict=True))
+        _require(len(ids) in (3, 4) and len(set(ids)) == len(ids))
+        fields = ("title", "xlabel", "ylabel", "Right title")[:len(ids)]
+        names = dict(zip(ids, fields, strict=True))
         captions = {}
         for header, details in objects:
             if unpack_from("<H", header)[0] != 2:
@@ -116,7 +117,10 @@ def _saved_captions(records, objects, *, axis_titles=None, legacy_encoding=None)
             if name is not None:
                 _require(name not in captions)
                 hidden = bool(unpack_from("<H", header, 28)[0] & 0x200)
-                captions[name] = "" if hidden else _plain_zip_text(details, legacy_encoding=legacy_encoding)[1]
+                if name == "Right title":
+                    captions[name] = _plain_zip_text(details, legacy_encoding=legacy_encoding)[1], not hidden
+                else:
+                    captions[name] = "" if hidden else _plain_zip_text(details, legacy_encoding=legacy_encoding)[1]
         return captions
     except (KeyError, ValueError, StructError):
         return {}

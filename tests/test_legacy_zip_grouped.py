@@ -40,7 +40,8 @@ def write_fixture(path, **variations):
 
 def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_position=False,
                 wrong_relation=False, wrong_detail=False, reversed_links=False,
-                directions=(0, 0, 0, 0), intervals=(2, 2, 2, 2)):
+                directions=(0, 0, 0, 0), intervals=(2, 2, 2, 2), sides=(1, 1, 1, 1),
+                right_caption=None, left_visible=True):
     chart = bytearray(48)
     width = 1250 if recent_binary else 1400
     pack_into("<4h", chart, 0, 100, 200, 100 + width, 1400)
@@ -57,20 +58,35 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
         pack_into("<2H", settings, 90, 50, 50)
         body += _record(0x9E, settings)
     objects = []
-    for axis_id, length, low, high in ((1, width, 1., 2.), (2, 1200, 0., 40.), (3, 1200, 0., 100.)):
+    has_right = 2 in sides
+    left_maximum = 1. if all(side == 2 for side in sides) else 30. if has_right else 40.
+    right_maximum = 60. if has_right else 100.
+    for axis_id, length, low, high in ((1, width, 1., 2.), (2, 1200, 0., left_maximum),
+                                       (3, 1200, 0., right_maximum)):
         axis, scale = bytearray(60), bytearray(122 if legacy else 134)
         pack_into("<2d", axis, 16, low, high)
         pack_into("<4H", axis, 42, length, 0, 0, 30 + axis_id)
         pack_into("<H", axis, 54, axis_id)
         pack_into("<H2d", scale, 0, axis_id, low, high)
-        pack_into("<2d", scale, 54, 1. if axis_id == 1 else 10., low)
+        step, start = {1: (1., 1.), 2: (.2 if left_maximum == 1. else 10., 0.),
+                       3: (7.5, 2.5) if has_right else (10., 0.)}[axis_id]
+        pack_into("<2d", scale, 54, step, start)
         body += _record(0x17, axis) + _group(0x8025, scale, b"")
-        if axis_id < 3:
+        if axis_id == 1 or axis_id == 2 and left_visible or axis_id == 3 and has_right:
             objects.append(_group(0x8020, pack("<H", 8) + bytes(28), _record(0x2A, pack("<H", axis_id))))
+    if right_caption is not None:
+        text, visible = right_caption
+        rect = bytearray(30)
+        pack_into("<H", rect, 0, 2)
+        pack_into("<H", rect, 28, 0 if visible else 0x200)
+        attributes = pack("<HHIHIHI", 1, 2, 0, 1, 12, 10, 1252)
+        text_object = _group(0x802B, pack("<H", 33) + bytes(16),
+                             _record(0x2C, text) + _record(0x2D, attributes))
+        objects.append(_group(0x8020, rect, text_object))
     for index in range(4):
         key, dataset = 20 + index, 200 + index
         saved, rect = bytearray(144), bytearray(30)
-        pack_into("<8H", saved, 0, key, 1, dataset, 1, directions[index], 1, intervals[index], 2)
+        pack_into("<8H", saved, 0, key, 1, dataset, sides[index], directions[index], 1, intervals[index], 2)
         pack_into("<H", saved, 58, 14)
         relation = (0, 2, 1, 3 if wrong_relation else 2)[index]
         pack_into("<H", saved, 104, relation)

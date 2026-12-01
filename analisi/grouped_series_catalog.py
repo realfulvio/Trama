@@ -105,6 +105,10 @@ MESSAGES = {
     ),
     "grouped.axis.stack": ("All series in a stack must use the same value axis.",
                            "Tutte le serie di una pila devono usare lo stesso asse dei valori."),
+    "grouped.axis.visibility": (
+        "Choose whether to display the axis or title.",
+        "Scegli se mostrare l’asse o il titolo.",
+    ),
     "grouped.axis.title": ("Enter an axis title of up to 160 characters.", "Inserisci un titolo dell’asse di massimo 160 caratteri."),
     "grouped.axis.scale": ("Choose a linear or logarithmic right axis.",
                           "Scegli una scala lineare o logaritmica per l’asse destro."),
@@ -195,6 +199,7 @@ _ENGLISH_TO_KEY = {
     "All series in a stack must use the same value axis.": "grouped.axis.stack",
     "Enter an axis title of up to 160 characters.": "grouped.axis.title",
     "Choose a linear or logarithmic right axis.": "grouped.axis.scale",
+    "Choose whether to display the axis or title.": "grouped.axis.visibility",
     "The estimates, visible interval limits and points on the right logarithmic axis must be positive.":
         "grouped.axis.log_data",
     "A stack on the right needs a linear axis.": "grouped.axis.log_stack",

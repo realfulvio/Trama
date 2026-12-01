@@ -4,7 +4,9 @@ import unittest
 import pandas as pd
 from PySide6.QtWidgets import QApplication
 
-from analisi.category_graphs import BARS, RIGHT_SIDE, SERIES_SIDE, category_graph
+from analisi.category_graphs import (
+    BARS, RIGHT_SIDE, RIGHT_TICK_FIELDS, SERIES_SIDE, SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS, category_graph,
+)
 from analisi.i18n import active_language, set_language, tr
 from trama_qt.graph_format import GraphFormatDialog
 
@@ -41,12 +43,42 @@ class GroupedRightAxisDialogTests(unittest.TestCase):
         self.assertEqual(dialog.tabs.currentIndex(), 1)
         dialog.right["max"].setText("220,5")
         dialog.right["title"].setText("Mass")
+        dialog.right["step"].setText("50")
+        dialog.right["start"].setText("10")
         self.assertTrue(dialog.preview())
+        self.assertEqual(dialog.preview_canvas.figure.axes[1].get_yticks().tolist(), [10., 60., 110., 160., 210.])
         self.assertNotIn(SERIES_SIDE, options)
         self.assertEqual(dialog.preview_canvas.figure.axes[1].get_ylim(), (0., 220.5))
         dialog.accept()
         self.assertEqual(dialog.grouped_update[SERIES_SIDE], {"B": RIGHT_SIDE})
         self.assertEqual(dialog.grouped_update["Right title"], "Mass")
+
+    def test_right_axis_controls_keep_a_hidden_title_and_the_unused_left_axis(self):
+        dialog, options = self.dialog()
+        for index in range(2):
+            dialog.selector.setCurrentIndex(index)
+            dialog.grouped_side.set(RIGHT_SIDE)
+        dialog.right["title"].setText("Mass")
+        dialog.right["show_title"].setChecked(False)
+        self.assertFalse(dialog.right["title"].isEnabled())
+        dialog.right["unused_left"].setChecked(True)
+        dialog.right["step"].setText("25")
+        dialog.right["scale"].set("Log")
+        self.assertFalse(dialog.right["step"].isEnabled())
+        self.assertTrue(dialog.preview())
+        self.assertEqual(dialog.preview_canvas.figure.axes[1].get_yscale(), "log")
+        dialog.right["scale"].set("Linear")
+        self.assertTrue(dialog.right["step"].isEnabled())
+        self.assertTrue(dialog.preview())
+        left, right = dialog.preview_canvas.figure.axes
+        self.assertTrue(left.yaxis.get_visible())
+        self.assertEqual(right.get_ylabel(), "")
+        self.assertNotIn(SHOW_RIGHT_TITLE, options)
+        dialog.accept()
+        self.assertEqual(dialog.grouped_update["Right title"], "Mass")
+        self.assertIs(dialog.grouped_update[SHOW_RIGHT_TITLE], False)
+        self.assertIs(dialog.grouped_update[SHOW_UNUSED_LEFT_AXIS], True)
+        self.assertEqual(dialog.grouped_update[RIGHT_TICK_FIELDS["step"]], 25.)
 
     def test_an_existing_linked_right_axis_blocks_an_independent_right_axis(self):
         dialog, _ = self.dialog({"linked_axes": {"y": {"multiplier": 2., "offset": 0., "label": "Converted"}}})

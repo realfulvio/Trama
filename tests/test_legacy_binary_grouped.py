@@ -8,7 +8,8 @@ from numpy.testing import assert_allclose
 from pandas.testing import assert_frame_equal
 
 from analisi.category_graphs import (
-    BOTH_INTERVALS, GROUPED_BAR_SPACING, INTERVAL_DIRECTION, LOWER_INTERVAL, SERIES_INTERVAL_DIRECTION, UPPER_INTERVAL,
+    BOTH_INTERVALS, GROUPED_BAR_SPACING, INTERVAL_DIRECTION, LOWER_INTERVAL, RIGHT_SIDE, RIGHT_TICK_FIELDS,
+    SERIES_INTERVAL_DIRECTION, SERIES_SIDE, SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS, UPPER_INTERVAL,
 )
 from analisi.data import Dataset, load_project, load_tables, save_project
 from analisi.presentation import apply_style
@@ -165,6 +166,65 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             (_, options), = worksheet.analyses
             self.assertEqual(options[INTERVAL_DIRECTION], LOWER_INTERVAL)
             self.assertNotIn(SERIES_INTERVAL_DIRECTION, options)
+
+    def test_recent_grouped_right_axis_keeps_ticks_title_and_intervals_after_edit(self):
+        with TemporaryDirectory() as scratch:
+            file = Path(scratch) / "dual-axis.pzf"
+            write_binary_fixture(file, recent_binary=True, sides=(1, 1, 2, 2), directions=(1, 2, 0, 2),
+                                 intervals=(4,) * 4, right_caption=(b"Load (units)", True))
+            sheet = Dataset(load_tables(file, restore_legacy=True)["Visits"])
+            (method, options), = sheet.analyses
+            self.assertEqual(options[SERIES_SIDE], {"C": RIGHT_SIDE, "D": RIGHT_SIDE})
+            self.assertEqual(options[RIGHT_TICK_FIELDS["step"]], 7.5)
+            self.assertEqual(options[RIGHT_TICK_FIELDS["start"]], 2.5)
+            self.assertEqual(options["Right title"], "Load (units)")
+            self.assertEqual(options["Interval"], "Range")
+
+            sheet.raw.loc[0, "C [2]"] = 10.
+            saved = Path(scratch) / "changed.alab"
+            save_project(saved, {"Visits": sheet})
+            reopened = load_project(saved)["Visits"]
+            self.assertEqual(reopened.analyses, sheet.analyses)
+            result = analyse(method, reopened.frame(), options)
+            apply_style(result.figure, reopened.graph_styles[0])
+            left, right = result.figure.axes
+            self.assertEqual(left.get_ylim(), (0., 30.))
+            self.assertEqual(right.get_ylim(), (0., 60.))
+            self.assertEqual(right.get_yticks().tolist(), [2.5, 10., 17.5, 25., 32.5, 40., 47.5, 55.])
+            self.assertEqual(right.get_ylabel(), "Load (units)")
+            handles = left._tramastat_grouped["handles"]
+            self.assertIs(handles["A"].patches[0].axes, left)
+            self.assertIs(handles["D"].patches[0].axes, right)
+            self.assertEqual(handles["D"].patches[0].get_y(), 6.)
+            error = handles["D"]._tramastat_grouped_series["errorbar"]
+            self.assertEqual(error.lines[2][0].get_segments()[0][:, 1].tolist(), [13., 15.])
+
+    def test_right_only_series_preserve_saved_left_axis_and_hidden_caption(self):
+        with TemporaryDirectory() as scratch:
+            file = Path(scratch) / "right-only.pzf"
+            for left_visible in (False, True):
+                with self.subTest(left_visible=left_visible):
+                    write_binary_fixture(file, recent_binary=True, sides=(2, 2, 2, 2), left_visible=left_visible,
+                                         right_caption=(b"Stored caption", False))
+                    sheet = Dataset(load_tables(file, restore_legacy=True)["Visits"])
+                    (method, options), = sheet.analyses
+                    self.assertEqual(options.get(SHOW_UNUSED_LEFT_AXIS, False), left_visible)
+                    self.assertEqual(options["Right title"], "Stored caption")
+                    self.assertIs(options[SHOW_RIGHT_TITLE], False)
+                    result = analyse(method, sheet.frame(), options)
+                    apply_style(result.figure, sheet.graph_styles[0])
+                    left, right = result.figure.axes
+                    self.assertEqual(left.yaxis.get_visible(), left_visible)
+                    self.assertEqual(left.get_ylim(), (0., 1.))
+                    self.assertEqual(right.get_ylabel(), "")
+
+    def test_graph_with_a_stack_split_across_axes_keeps_the_data(self):
+        with TemporaryDirectory() as scratch:
+            file = Path(scratch) / "split-stack.pzf"
+            write_binary_fixture(file, recent_binary=True, sides=(1, 2, 2, 2))
+            frame = load_tables(file, restore_legacy=True)["Visits"]
+            self.assertEqual(frame.shape, (2, 9))
+            self.assertEqual(Dataset(frame).analyses, [])
 
     def test_recent_scene_with_a_conflicting_dataset_keeps_the_worksheet(self):
         with TemporaryDirectory() as scratch:

@@ -23,6 +23,7 @@ from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_DIRECTION, BAR_
                                      BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BOTH_INTERVALS,
                                      GROUPED_BAR_SPACING, GROUPED_SERIES_COMPATIBLE_STYLES, HORIZONTAL_BARS,
                                      INTERVAL_DIRECTIONS, LEFT_SIDE, RIGHT_AXIS_FIELDS, RIGHT_SIDE,
+                                     RIGHT_TICK_FIELDS, SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS,
                                      SERIES_SIDE, SERIES_SIDES, VERTICAL_BARS,
                                      LOWER_INTERVAL, RELATIVE_PLACEMENTS, SERIES_DRAW_STYLES, SERIES_INTERVAL_DIRECTION,
                                      SERIES_PLACEMENT, SERIES_STYLE, STACK_PREVIOUS, UPPER_INTERVAL,
@@ -71,6 +72,11 @@ DEFAULT = "Analysis default"
 SCALE_LABELS = {"linear": "graph.choice.linear", "log": "graph.choice.log",
                 FRACTION_SCALE: "graph.choice.probability", PERCENT_SCALE: "graph.choice.probability_percent"}
 RIGHT_SCALE_LABELS = {"Linear": "graph.choice.linear", "Log": "graph.choice.log"}
+RIGHT_NUMBER_FIELDS = {"min": "Right minimum", "max": "Right maximum", **RIGHT_TICK_FIELDS}
+RIGHT_CONTROLS = {
+    "Right title": "title", "Right scale": "scale", **{name: key for key, name in RIGHT_NUMBER_FIELDS.items()},
+    SHOW_RIGHT_TITLE: "show_title", SHOW_UNUSED_LEFT_AXIS: "unused_left",
+}
 LEGEND_LABELS = {location: "graph.legend." + location.replace(" ", "_") for location in LEGEND_LOCATIONS}
 FRAME_LABELS = {"open": "graph.frame.open", "box": "graph.frame.box"}
 LINE_LABELS = {style: "graph.line." + style.replace("-", "_") for style in LINE_STYLES}
@@ -543,19 +549,39 @@ class GraphFormatDialog(QDialog):
             self.right = {
                 "title": QLineEdit(options.get("Right title") or (twin.get_ylabel() if self.xy is not None and twin else "")),
                 "scale": Choice(XY_SCALES, RIGHT_SCALE_LABELS, options.get("Right scale") or "Linear"),
-                "min": QLineEdit("" if options.get("Right minimum") in (None, "") else str(options["Right minimum"])),
-                "max": QLineEdit("" if options.get("Right maximum") in (None, "") else str(options["Right maximum"])),
             }
             if self.xy is None and twin is not None:
                 self.right["title"].setPlaceholderText(twin.get_ylabel())
-            for key, caption in (("title", "graph.axis.right_title"), ("scale", "graph.axis.scale"),
-                                 ("min", "graph.axis.min"), ("max", "graph.axis.max")):
+            captions = {"title": "graph.axis.right_title", "scale": "graph.axis.scale"}
+            for key, field in RIGHT_NUMBER_FIELDS.items():
+                if self.xy is not None and key in RIGHT_TICK_FIELDS:
+                    continue
+                value = options.get(field)
+                self.right[key] = QLineEdit("" if value in (None, "") else str(value))
+                captions[key] = AXIS_FIELDS[key]
+            for key, caption in captions.items():
                 control = self.right[key]
+                control.setObjectName(f"formatRight{key.capitalize()}")
                 control.setAccessibleName(f"{box.title()}: {tr(caption)}")
                 form.addRow(tr(caption), control)
                 if self.xy is None:
                     signal = control.currentIndexChanged if key == "scale" else control.editingFinished
                     signal.connect(self._update_grouped_preview)
+            if self.xy is None:
+                for key, field, default, caption in (
+                    ("show_title", SHOW_RIGHT_TITLE, True, "graph.axis.right_show_title"),
+                    ("unused_left", SHOW_UNUSED_LEFT_AXIS, False, "graph.axis.right_unused_left"),
+                ):
+                    control = QCheckBox(tr(caption))
+                    control.setObjectName("formatRightShowTitle" if key == "show_title" else "formatRightUnusedLeft")
+                    control.setChecked(options.get(field, default))
+                    control.toggled.connect(self._update_grouped_preview)
+                    self.right[key] = control
+                    form.addRow(control)
+                self.right["show_title"].toggled.connect(self.right["title"].setEnabled)
+                self.right["title"].setEnabled(self.right["show_title"].isChecked())
+                self.right["scale"].currentIndexChanged.connect(self._right_tick_states)
+                self._right_tick_states()
             box.setEnabled(self.xy is not None or bool(self.grouped_right_names))
             layout.addWidget(box)
         self.breaks_summary = None
@@ -1785,6 +1811,11 @@ class GraphFormatDialog(QDialog):
             options.pop("Y maximum", None)
         return options
 
+    def _right_tick_states(self):
+        linear = self.right["scale"].value() == "Linear"
+        for key in RIGHT_TICK_FIELDS:
+            self.right[key].setEnabled(linear)
+
     def _right_options(self, options):
         title = self.right["title"].text().strip()
         if title:
@@ -1796,18 +1827,21 @@ class GraphFormatDialog(QDialog):
             options["Right scale"] = scale
         else:
             options.pop("Right scale", None)
-        low, high = self.right["min"].text().strip(), self.right["max"].text().strip()
-        if low or high:
-            for key, text in (("min", low), ("max", high)):
+        for key, field in RIGHT_NUMBER_FIELDS.items():
+            text = self.right[key].text().strip() if key in self.right else ""
+            if text and (key not in RIGHT_TICK_FIELDS or scale == "Linear"):
                 try:
-                    options["Right minimum" if key == "min" else "Right maximum"] = (
-                        float(text.replace(",", ".")) if text else "")
+                    options[field] = float(text.replace(",", "."))
                 except ValueError:
                     self._focus(1, self.right[key])
                     raise ValueError(f'{tr(AXIS_FIELDS[key])}: {text}') from None
-        else:
-            options.pop("Right minimum", None)
-            options.pop("Right maximum", None)
+            else:
+                options.pop(field, None)
+        if self.xy is None:
+            if not self.right["show_title"].isChecked():
+                options[SHOW_RIGHT_TITLE] = False
+            if self.right["unused_left"].isChecked():
+                options[SHOW_UNUSED_LEFT_AXIS] = True
 
     def _xy_result_for(self, style, options):
         options = prune_options(options)
@@ -1954,8 +1988,8 @@ class GraphFormatDialog(QDialog):
             self._focus(1, self.scales[field[0].lower()])
         elif field == "Y minimum":
             self._focus(1, self.axis_fields["y"]["min"])
-        elif field in ("Right scale", "Right minimum", "Right maximum"):
-            self._focus(1, self.right[{"Right scale": "scale", "Right minimum": "min", "Right maximum": "max"}[field]])
+        elif field in RIGHT_CONTROLS and RIGHT_CONTROLS[field] in self.right:
+            self._focus(1, self.right[RIGHT_CONTROLS[field]])
         elif field == "Y columns" and getattr(error, "column", None):
             for index, series in enumerate(self.series):
                 if series.kind == "xy" and (_xy_series_id(series) == error.column or series.name == error.column):
@@ -1980,8 +2014,7 @@ class GraphFormatDialog(QDialog):
             elif error.field == SERIES_SIDE and self.grouped_side is not None:
                 self._focus(2, self.grouped_side)
             elif error.field in RIGHT_AXIS_FIELDS and self.right is not None:
-                name = {"Right minimum": "min", "Right maximum": "max", "Right scale": "scale"}.get(error.field, "title")
-                self._focus(1, self.right[name])
+                self._focus(1, self.right[RIGHT_CONTROLS[error.field]])
             elif error.field in (SERIES_STYLE, "Placement of groups", "Graph style"):
                 self._focus(2, self.grouped_draw)
         if not isinstance(error, str):

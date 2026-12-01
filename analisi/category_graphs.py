@@ -38,7 +38,11 @@ BOTH_INTERVALS, UPPER_INTERVAL, LOWER_INTERVAL = INTERVAL_DIRECTIONS = ("Both si
 SERIES_INTERVAL_DIRECTION = "Series interval direction"
 SERIES_SIDE = "Series side"
 LEFT_SIDE, RIGHT_SIDE = SERIES_SIDES
-RIGHT_AXIS_FIELDS = ("Right title", "Right minimum", "Right maximum", "Right scale")
+RIGHT_TICK_FIELDS = {"step": "Right major interval", "start": "Right tick origin"}
+SHOW_RIGHT_TITLE = "Show right title"
+SHOW_UNUSED_LEFT_AXIS = "Show unused left axis"
+RIGHT_AXIS_FIELDS = ("Right title", "Right minimum", "Right maximum", "Right scale", *RIGHT_TICK_FIELDS.values(),
+                     SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS)
 PLACEMENTS = ("Spread exact ties", "Centered", "Jitter")
 GEOMETRIC_CENTER = "Geometric mean"
 _CENTERS = ("Mean", "Median")
@@ -548,8 +552,14 @@ def _grouped_right_axis(axes, options, names, right_names):
     if not isinstance(title, str) or len(title) > 160:
         raise FieldError("Right title", "Enter an axis title of up to 160 characters.")
     limits = _limit_pair(options, "Right minimum", "Right maximum", "Right minimum", logarithmic)
+    show_title = options.get(SHOW_RIGHT_TITLE, True)
+    show_left = options.get(SHOW_UNUSED_LEFT_AXIS, False)
+    if type(show_title) is not bool or type(show_left) is not bool:
+        field = SHOW_RIGHT_TITLE if type(show_title) is not bool else SHOW_UNUSED_LEFT_AXIS
+        raise FieldError(field, "Choose whether to display the axis or title.")
     right = axes.twinx()
-    right.set_ylabel(title.strip() or ", ".join(name for name in names if name in right_names))
+    title = title.strip() or ", ".join(name for name in names if name in right_names)
+    right.set_ylabel(title if show_title else "", parse_math=False)
     right.grid(False)
     if logarithmic:
         right.set_yscale("log")
@@ -559,12 +569,27 @@ def _grouped_right_axis(axes, options, names, right_names):
     right.patch.set_visible(True)
     right.patch.set_facecolor(axes.patch.get_facecolor())
     axes.patch.set_visible(False)
-    if right_names == set(names):
+    if right_names == set(names) and not show_left:
         axes.yaxis.set_visible(False)
         axes.spines["left"].set_visible(False)
     if limits is not None:
         right.set_ylim(*limits)
     return right
+
+
+def _grouped_right_ticks(right, options):
+    ticks = {key: options[name] for key, name in RIGHT_TICK_FIELDS.items() if name in options}
+    if not ticks:
+        return
+    from .presentation import _SpacedLocator, _check_axis_options
+
+    low, high = map(float, right.get_ylim())
+    try:
+        _check_axis_options({"min": low, "max": high, **ticks}, right.get_yscale())
+    except ValueError as error:
+        field = RIGHT_TICK_FIELDS["step"] if "step" in ticks else RIGHT_TICK_FIELDS["start"]
+        raise FieldError(field, str(error)) from error
+    right.yaxis.set_major_locator(_SpacedLocator(ticks["step"], ticks.get("start", 0), 0))
 
 
 def _validate_right_log_data(series, summaries, direction, show_points):
@@ -1176,6 +1201,8 @@ def category_graph(frame, options, *, grouped=False):
             }
         if anchors:
             register_anchors(axes, anchors)
+    if right is not None:
+        _grouped_right_ticks(right, options)
     if grouped and (stacked or style not in GROUPED_SERIES_COMPATIBLE_STYLES):
         handles, labels = axes.get_legend_handles_labels()
         axes._tramastat_grouped_context = {

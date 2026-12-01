@@ -7,15 +7,16 @@ import pandas as pd
 
 from .category_graphs import (
     BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BARS, BOTH_INTERVALS, GROUPED_BAR_SPACING, INTERLEAVED,
-    INTERVAL_DIRECTION, LOWER_INTERVAL, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, RAW,
-    SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL, grouped_series_names,
+    INTERVAL_DIRECTION, LOWER_INTERVAL, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, RAW, RIGHT_SIDE,
+    RIGHT_TICK_FIELDS, SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, SERIES_SIDE, SHOW_RIGHT_TITLE,
+    SHOW_UNUSED_LEFT_AXIS, STACK_PREVIOUS, UPPER_INTERVAL, grouped_series_names,
 )
 from .graph_legend import LEGEND_OPTIONS_KEY
 from .grouped_bar_style import BAR_APPEARANCE
 from .legacy_binary_editable import _id_array, _one, _project_records, _require, _subgroups
 from .legacy_import import _identifier, _json_object
 from .legacy_zip_xy import _MAX_GRAPH_BYTES, _MAX_TICKS, _graph_records, _plain_zip_text, _saved_captions
-from .presentation import GROUPED_PREFIX, validated_style
+from .presentation import GROUPED_PREFIX, _check_axis_options, validated_style
 
 
 _LINK = Struct("<3i")
@@ -129,6 +130,21 @@ def _saved_legend(objects, keys, datasets, names):
     return {"reverse": order != keys, "frame": False, **({"labels": labels} if labels else {})}
 
 
+def _saved_value_axis(records, raw, height):
+    _require(len(raw) == 60)
+    length, _, kind, title = unpack_from("<4H", raw, 42)
+    axis_id, = unpack_from("<H", raw, 54)
+    low, high = unpack_from("<2d", raw, 16)
+    _require(kind == 0 and length == height > 0 and isfinite(low) and isfinite(high) and low < high)
+    scale, = [header for header, _ in _subgroups(records, 0x8025) if unpack_from("<H", header)[0] == axis_id]
+    step, origin = unpack_from("<2d", scale, 54)
+    _require(unpack_from("<2d", scale, 2) == (low, high) and unpack_from("<H", scale, 28)[0] == kind
+             and isfinite(step) and step > 0 and isfinite(origin) and (high - low) / step <= _MAX_TICKS)
+    limits = {"min": low, "max": high, "step": step, "start": origin}
+    _check_axis_options(limits, "linear")
+    return axis_id, title, limits
+
+
 def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     keys = _id_array(_one(records, 0x15))
     raw_links = _one(records, 0x16)
@@ -143,7 +159,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     scene, = _subgroups(records, 0x8018)
     objects = list(_subgroups(scene[1], 0x8020))
     series, appearances, series_centers = {}, {}, {}
-    directions, intervals, visible_axes = {}, set(), set()
+    directions, intervals, right_keys, visible_axes = {}, set(), set(), set()
     for header, body in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
@@ -154,11 +170,13 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         if kind != 9:
             continue
         style = _one(body, 0x8028)
-        key, family, dataset, enabled, direction, mode, interval, profile = unpack_from("<8H", style)
+        key, family, dataset, side, direction, mode, interval, profile = unpack_from("<8H", style)
         _require(len(style) == 144 and key not in series and not flags & 0x200
-                 and (family, enabled, mode, profile) == (1, 1, 1, 2)
+                 and (family, mode, profile) == (1, 1, 2) and side in (1, 2)
                  and direction in _BAR_DIRECTIONS and interval in _BAR_INTERVALS
                  and unpack_from("<H", style, 58)[0] == 14)
+        if side == 2:
+            right_keys.add(key)
         # The coordinate cache stores both bounds even when only one is drawn.
         directions[key] = _BAR_DIRECTIONS[direction]
         intervals.add(interval)
@@ -189,27 +207,34 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         _, relation, left, right = series[key]
         _, _, previous_left, previous_right = series[previous]
         if relation == 2:
-            _require((left, right) == (previous_left, previous_right))
+            _require((left, right) == (previous_left, previous_right)
+                     and (key in right_keys) == (previous in right_keys))
         else:
             _require(left > previous_left and right > previous_right)
 
-    x, y, _ = [payload for tag, parent, payload in records if tag == 0x17 and not parent]
-    _require(len(x) == len(y) == 60 and unpack_from("<2d", x, 16) == (1., float(rows)))
-    x_id, y_id = [unpack_from("<H", axis, 54)[0] for axis in (x, y)]
+    x, y, right_y = [payload for tag, parent, payload in records if tag == 0x17 and not parent]
     chart = _one(records, 0x13)
+    _require(len(chart) == 48 and len(x) == 60 and unpack_from("<2d", x, 16) == (1., float(rows)))
     left, top, right, bottom = unpack_from("<4h", chart)
-    length, _, kind, title = unpack_from("<4H", y, 42)
-    low, high = unpack_from("<2d", y, 16)
-    _require(len(chart) == 48 and visible_axes == {x_id, y_id} and x_id != y_id
-             and right - left == unpack_from("<H", x, 42)[0] > 0 and bottom - top == length > 0
-             and kind == 0 and isfinite(low) and isfinite(high) and low < high)
-    scale, = [header for header, _ in _subgroups(records, 0x8025) if unpack_from("<H", header)[0] == y_id]
-    step, origin = unpack_from("<2d", scale, 54)
-    _require(unpack_from("<2d", scale, 2) == (low, high) and unpack_from("<H", scale, 28)[0] == kind
-             and isfinite(step) and step > 0 and isfinite(origin) and (high - low) / step <= _MAX_TICKS)
-    captions = _saved_captions(records, objects, axis_titles=(unpack_from("<H", x, 48)[0], title),
+    x_id, = unpack_from("<H", x, 54)
+    _require(right - left == unpack_from("<H", x, 42)[0] > 0)
+    y_id, y_title, y_limits = _saved_value_axis(records, y, bottom - top)
+    _require(x_id != y_id)
+    titles = (unpack_from("<H", x, 48)[0], y_title)
+    if right_keys:
+        right_id, right_title, right_limits = _saved_value_axis(records, right_y, bottom - top)
+        _require(right_id not in {x_id, y_id})
+        required = {x_id, right_id}
+        if len(right_keys) != len(keys):
+            required.add(y_id)
+        _require(required <= visible_axes <= {x_id, y_id, right_id})
+        titles += (right_title,)
+    else:
+        _require(visible_axes == {x_id, y_id})
+    captions = _saved_captions(records, objects, axis_titles=titles,
                                legacy_encoding=None if recent_binary else legacy_encoding)
-    style = {"yscale": "linear", "axis": {"y": {"min": low, "max": high, "step": step, "start": origin}},
+    caption, show_right_title = captions.pop("Right title", ("", False))
+    style = {"yscale": "linear", "axis": {"y": y_limits},
              **{name: value for name, value in captions.items() if len(value) <= 160}}
     series_styles = {GROUPED_PREFIX + name: appearances[key] for key, name in zip(keys, names, strict=True)
                      if key in appearances and len(GROUPED_PREFIX + name) <= 1024}
@@ -221,6 +246,17 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         SERIES_PLACEMENT: {name: STACK_PREVIOUS for name, relation in zip(names, relations, strict=True)
                            if relation == 2},
     }
+    if right_keys:
+        options[SERIES_SIDE] = {name: RIGHT_SIDE for key, name in zip(keys, names, strict=True) if key in right_keys}
+        options["Right minimum"], options["Right maximum"] = right_limits["min"], right_limits["max"]
+        options.update({name: right_limits[key] for key, name in RIGHT_TICK_FIELDS.items()})
+        if caption:
+            _require(len(caption) <= 160)
+            options["Right title"] = caption
+        if not (caption and show_right_title):
+            options[SHOW_RIGHT_TITLE] = False
+        if len(right_keys) == len(keys) and y_id in visible_axes:
+            options[SHOW_UNUSED_LEFT_AXIS] = True
     distinct_directions = set(directions.values())
     if len(distinct_directions) == 1:
         options[INTERVAL_DIRECTION], = distinct_directions
