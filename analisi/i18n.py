@@ -244,6 +244,7 @@ _EN = {
     "status.welcome": "Open a project, import data, or start with the example.",
     "status.opened": "Opened {name}.", "status.saved": "Saved {name}.",
     "import.skipped_info_note": "notes in “{name}”",
+    "import.analysis_note_without_result": "The notes for “{name}” have no imported result sheet.",
     "nav.imported_xy_linked": "Linked XY graph with saved axis limits and series formatting. "
                               "Edits to the linked source sheets update this graph.",
     "nav.imported_hierarchy_link": "Recalculates the plot from the linked native hierarchy.",
@@ -688,6 +689,7 @@ _IT = {
     "status.welcome": "Apri un progetto, importa dati o parti dall'esempio.",
     "status.opened": "Aperto {name}.", "status.saved": "Salvato {name}.",
     "import.skipped_info_note": "note in «{name}»",
+    "import.analysis_note_without_result": "Le note di «{name}» non hanno un foglio Risultati importato.",
     "nav.imported_xy_linked": "Il grafico XY conserva i limiti degli assi e lo stile delle serie. "
                               "Si aggiorna se modifichi i dati di origine nei fogli collegati.",
     "nav.imported_hierarchy_link": "Il grafico si aggiorna con il raggruppamento gerarchico collegato.",

@@ -1286,7 +1286,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
             if not isinstance(label, str):
                 raise ValueError("Invalid analysis title.")
             if sheet.get("floatingNotes") or (focused == ("analysis", uid) and sheet.get("uid") == uid):
-                analysis_presentation[uid] = sheet.get("floatingNotes", []), sheet.get("currentResultSheet")
+                analysis_presentation[uid] = sheet.get("floatingNotes", []), sheet.get("currentResultSheet"), label
             params_path, results_path = path + "parameters.json", path + "results.json"
             params = _json_object(archive, params_path) if params_path in names else {}
             results = _json_object(archive, results_path) if results_path in names else None
@@ -1462,7 +1462,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
         warnings.append(f"Recalculation unavailable for {label}.")
     table_names = {id(frame): name for name, frame in tables.items()}
     remaining_notes = MAX_INFO_SHEETS - sum(len(frame.attrs.get(WORKSHEET_NOTES, ())) for frame in tables.values())
-    for uid, (note_ids, _) in analysis_presentation.items():
+    for uid, (note_ids, _, label) in analysis_presentation.items():
         target = analysis_runs.get(uid)
         if target is not None:
             frame, slot = target
@@ -1471,7 +1471,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
             kind, slot, reference = "data", None, ("data", table_names[id(frame)])
         else:
             if note_ids:
-                warnings.append("Some analysis notes have no imported result sheet.")
+                warnings.append(tr("import.analysis_note_without_result", name=label))
             continue
         if focused == ("analysis", uid):
             initial_sheet = reference
