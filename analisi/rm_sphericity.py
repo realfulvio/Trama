@@ -31,6 +31,8 @@ DENOMINATOR = "Denominator method"
 KR = "Kenward–Roger"
 AUTO = "Choose from completeness of repeated measurements"
 ROUTES = (ANOVA, REML, AUTO)
+SUMMARY = "Show one-factor results summary"
+SUMMARY_SHEET = "Repeated measures summary"
 MATCHING = "Report effectiveness of matching"
 MATCHING_SHEET = "Effectiveness of matching"
 FIELD = "Sphericity correction"
@@ -58,6 +60,7 @@ ERROR_FIELDS = (ROUTE_FIELD, DENOMINATOR, FIELD, RESPONSE, FACTORS, SUBJECT)
 
 # English sentences raised by this module. i18n registers translations under "rm.sphericity.error.".
 ERRORS = {
+    "summary_factor": "The one-factor summary requires one within-subject factor.",
     "denominator": "Choose Kenward–Roger or Satterthwaite degrees of freedom.",
     "method": "Choose a repeated measures method from the list.",
     "choice": "Choose None, Geisser–Greenhouse, Huynh-Feldt or Lower bound.",
@@ -126,6 +129,37 @@ def correction(options, factor_count):
     if value in (CANONICAL, HF, LOWER) and factor_count not in (1, 2):
         raise FieldError(FACTORS, ERRORS["factors"])
     return CORRECTIONS[value]
+
+
+def one_factor_summary(tables, factor, subject):
+    """Summarize the fitted condition test and the measurements it used."""
+    if "ANOVA" in tables:
+        anova = tables["ANOVA"]
+        effect = anova.loc[factor]
+        residual_ss = anova.at[f"{subject}:{factor}", "SS"]
+        # Scale the two sums before adding: their sum can overflow even if each is finite.
+        scale = max(effect["SS"], residual_ss)
+        effect_ss = effect["SS"] / scale
+        fit_values = {"Condition R²": effect_ss / (effect_ss + residual_ss / scale)}
+        for name in ("GG ε", "Applied epsilon"):
+            if name in effect:
+                fit_values[name] = effect[name]
+        conditions = int(effect["df"]) + 1
+        subjects = int(anova.at[subject, "df"]) + 1
+        observations = subjects * conditions
+        missing = 0
+    else:
+        effect = tables["Fixed effects"].loc[factor]
+        model = tables["Model"].iloc[0]
+        fit_values = {}
+        conditions = len(tables["Fixed estimates"])
+        subjects = model["Subjects used"]
+        observations = model["Observations used"]
+        missing = model["Subject cells missing"]
+    values = {**effect[["F", "F df1", "F df2", "p"]].to_dict(), **fit_values,
+              "Conditions": conditions, "Subjects used": subjects, "Observations used": observations,
+              "Missing measurements": missing}
+    return pd.Series(values, name="Value").rename_axis("Measure").to_frame()
 
 
 def choices_for(saved):

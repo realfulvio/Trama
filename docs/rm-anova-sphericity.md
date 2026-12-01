@@ -121,6 +121,8 @@ For a single within-subject factor, **Report effectiveness of matching** adds a 
 
 In the mixed-model results, a hint shows how many measurements were used and how many were missing. If the probability of a missing measurement still depends on its unobserved value after accounting for the observed data, estimates may be biased. A separate message identifies a subject intercept variance estimated at zero. The **Fixed effects** tab contains the test of differences between conditions.
 
+**Show one-factor results summary** adds a compact numeric sheet for a single within-subject factor. It reports the condition F test with its fitted degrees of freedom and p value, followed by the number of conditions, subjects used, observations used and missing measurements. For the ANOVA fit, condition R² is the fraction SS(condition) / [SS(condition) + SS(subject × condition)]. It excludes between-subject variability. The selected correction supplies the reported epsilon when applicable. When the automatic method switches to REML, the summary takes its F test and counts from that fit. The ANOVA R² and epsilon apply only to the ANOVA fit. The option is independent of the matching test. New Classica Qt analyses select it by default. Saving it uses ALAB format 37.
+
 ## Result sheets
 
 * `ANOVA`: `SS`, `df`, `MS`, `F`, `F df1`, `F df2` and `p`, one row per effect and one error row per effect (`Participant:Visit`, `Participant:Condition`, `Participant:Visit:Condition`). With `Geisser–Greenhouse` a `GG ε` column follows `F df2`; with `Huynh-Feldt` or `Lower bound` the `GG ε` and `Applied epsilon` columns follow it.

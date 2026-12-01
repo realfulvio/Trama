@@ -69,11 +69,14 @@ class SphericityBinding:
         form.insertRow(row + 1, self.note)
         self.method = dialog.controls[rm_sphericity.ROUTE_FIELD][1]
         self.factors = dialog.controls[rm_sphericity.FACTORS][1]
-        self.matching = dialog.controls[rm_sphericity.MATCHING][1]
-        if not dialog.current or dialog.current[0] != rm_sphericity.METHOD or not dialog.current[1]:
-            self.matching.setChecked(True)
-        self.factors.itemChanged.connect(self.update_matching)
-        self.update_matching()
+        new_recipe = not dialog.current or dialog.current[0] != rm_sphericity.METHOD or not dialog.current[1]
+        for name in (rm_sphericity.MATCHING, rm_sphericity.SUMMARY):
+            caption, control, _form = dialog.rows[name]
+            control.setAccessibleName(caption.text())
+            if new_recipe:
+                control.setChecked(True)
+        self.factors.itemChanged.connect(self.update_reports)
+        self.update_reports()
         self.method.currentIndexChanged.connect(self.update)
         self.choice.currentIndexChanged.connect(self.update)
         self.update()
@@ -92,11 +95,13 @@ class SphericityBinding:
             note = "rm.sphericity.note.auto" if method == rm_sphericity.AUTO else "rm.sphericity.note.mixed"
         self.note.setText(tr(note))
 
-    def update_matching(self):
+    def update_reports(self):
         count = sum(self.factors.item(i).checkState() == Qt.CheckState.Checked
                     for i in range(self.factors.count()))
-        self.matching.setEnabled(count == 1)
-        self.dialog.rows[rm_sphericity.MATCHING][0].setEnabled(count == 1)
+        for name in (rm_sphericity.MATCHING, rm_sphericity.SUMMARY):
+            caption, control, _form = self.dialog.rows[name]
+            caption.setEnabled(count == 1)
+            control.setEnabled(count == 1)
 
     def check(self, options):
         """Raise the engine's ``FieldError`` for recipe and worksheet; nothing is fitted here.

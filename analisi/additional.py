@@ -13,6 +13,7 @@ from . import passing_bablok
 from . import nonlinear_calibration as calibration
 from .nonlinear_calibration import CURVES, INVERSE_MODELS, interpolate_standard_curve
 from .processing import METHODS as PROCESSING_METHODS, processing_analysis
+from .field_error import FieldError
 from .reporting import Result, _plot, _report
 from .repeated_workbench import METHODS as REPEATED_METHODS, global_analysis, mixed_analysis
 from . import curve_pipeline, custom_fit, global_custom_fit, spline_fit
@@ -495,16 +496,23 @@ def extra_analysis(method, frame, o, cancel=None):
         lognormal_anova.reject_repeated(o)
         matching = o.get(rm_sphericity.MATCHING, False)
         route = rm_sphericity.analysis_method(frame, o)
+        summary = o.get(rm_sphericity.SUMMARY, False)
+        if summary and len(o["Factors"]) != 1:
+            raise FieldError(rm_sphericity.FACTORS, rm_sphericity.ERRORS["summary_factor"])
         if route == rm_sphericity.REML:
             from .mixed import mixed_effects_anova
 
-            return Result(mixed_effects_anova(frame, o["Response"], o["Factors"], o["Subject"],
-                                              inference=rm_sphericity.denominator_method(o),
-                                              matching=matching, retain_zero_intercept=True, cancel=cancel))
-        correction = (rm_sphericity.GG if o.get(rm_sphericity.ROUTE_FIELD) == rm_sphericity.AUTO
-                      else rm_sphericity.correction(o, len(o["Factors"])))
-        return Result(inference.repeated_measures_anova(frame, o["Response"], o["Factors"], o["Subject"],
-                                                        correction=correction, matching=matching))
+            tables = mixed_effects_anova(frame, o["Response"], o["Factors"], o["Subject"],
+                                         inference=rm_sphericity.denominator_method(o),
+                                         matching=matching, retain_zero_intercept=True, cancel=cancel)
+        else:
+            correction = (rm_sphericity.GG if o.get(rm_sphericity.ROUTE_FIELD) == rm_sphericity.AUTO
+                          else rm_sphericity.correction(o, len(o["Factors"])))
+            tables = inference.repeated_measures_anova(frame, o["Response"], o["Factors"], o["Subject"],
+                                                      correction=correction, matching=matching)
+        if summary:
+            tables[rm_sphericity.SUMMARY_SHEET] = rm_sphericity.one_factor_summary(tables, o["Factors"][0], o["Subject"])
+        return Result(tables)
     if method == "Friedman":
         return Result(inference.friedman(frame, o["Response"], o["Group"], o["Subject"], comparisons=o))
     if method == "ROC curve":

@@ -97,6 +97,29 @@ class RepeatedMethodTests(unittest.TestCase):
         result = analyse(METHOD, self.frame, opts).tables
         self.assertEqual(result["Model"].iloc[0]["Denominator df"], "Satterthwaite")
 
+    def test_one_factor_summary_follows_the_fit_and_respects_the_error_stratum(self):
+        opts = {**self.recipe, rm_sphericity.SUMMARY: True}
+        for data in (self.frame, self.frame.assign(Response=self.frame.Response + 500 * self.frame.Subject)):
+            tables = analyse(METHOD, data, opts).tables
+            self.assertEqual(next(iter(tables)), "ANOVA")
+            values = tables[rm_sphericity.SUMMARY_SHEET]["Value"]
+            self.assertAlmostEqual(values["Condition R²"], .5610066777093718, places=12)
+            self.assertAlmostEqual(values["GG ε"], .8800, delta=.00005)
+            self.assertEqual(tuple(values[k] for k in ("Conditions", "Subjects used", "Observations used",
+                                                       "Missing measurements")), (4, 13, 52, 0))
+            self.assertEqual(values["p"], tables["ANOVA"].loc["Visit", "p"])
+        from analisi import mixed
+        with mock.patch.object(mixed, "_fit_intercept", wraps=mixed._fit_intercept) as fit:
+            tables = analyse(METHOD, self.frame.drop(index=9), opts).tables
+        self.assertEqual(fit.call_count, 1)
+        values = tables[rm_sphericity.SUMMARY_SHEET]["Value"]
+        self.assertNotIn("Condition R²", values.index)
+        self.assertEqual((values["Observations used"], values["Missing measurements"]), (51, 1))
+        self.assertEqual(values["F df2"], tables["Fixed effects"].loc["Visit", "F df2"])
+        self.assertNotIn(rm_sphericity.SUMMARY_SHEET, analyse(METHOD, self.frame, self.recipe).tables)
+        with self.assertRaises(FieldError):
+            analyse(METHOD, long(), {**options(), rm_sphericity.SUMMARY: True})
+
     def test_matching_report_switches_between_subject_f_and_restricted_likelihood_ratio(self):
         opts = {**self.recipe, rm_sphericity.MATCHING: True}
         full = analyse(METHOD, self.frame, opts).tables[rm_sphericity.MATCHING_SHEET].iloc[0]
@@ -163,6 +186,9 @@ class RepeatedMethodTests(unittest.TestCase):
         sheet.analyses = [(METHOD, {**self.recipe, rm_sphericity.MATCHING: True})]
         from analisi.data import REPEATED_MATCHING_VERSION
         self.assertEqual(project_document({"Visits": sheet})["version"], REPEATED_MATCHING_VERSION)
+        from analisi.data import REPEATED_SUMMARY_VERSION
+        sheet.analyses[0][1][rm_sphericity.SUMMARY] = True
+        self.assertEqual(project_document({"Visits": sheet})["version"], REPEATED_SUMMARY_VERSION)
 
 
 class CorrectedTables(unittest.TestCase):

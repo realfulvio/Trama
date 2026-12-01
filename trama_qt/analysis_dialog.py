@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget, QHeaderView, QAbstractItemView)
 
-from analisi.rm_sphericity import MATCHING
+from analisi.rm_sphericity import MATCHING, SUMMARY as REPEATED_SUMMARY
 from analisi.anova_marginal_means import CONFIDENCE as MEANS_CONFIDENCE
 from analisi.anova_marginal_means import FACTOR_LIST as MEANS_FACTOR_LIST, FACTORS as MEANS_FACTORS
 from analisi.anova_marginal_means import OVERALL as MEANS_OVERALL, PANEL as MEANS_PANEL
@@ -671,6 +671,8 @@ class AnalysisDialog(QDialog):
         if hierarchy_method:
             fields = {"Variables": fields["Variables"], "Direction": fields["Direction"],
                       "Observation labels": fields["Observation labels"], **fields}
+        if self.method == "Repeated measures ANOVA":
+            fields = {**fields, REPEATED_SUMMARY: False}
         if self.method == "t-test":
             fields = {**fields, **dict.fromkeys(TTEST_PLOTS, False)}
         elif self.method == rank_tests.MANN_WHITNEY:
@@ -1665,7 +1667,7 @@ class AnalysisDialog(QDialog):
                 continue
             if name in self.hidden:
                 continue
-            if name == MATCHING and (not control.isEnabled() or not control.isChecked()):
+            if name in (MATCHING, REPEATED_SUMMARY) and (not control.isEnabled() or not control.isChecked()):
                 continue
             if name in (REPORT_LOG_IC50, *TTEST_PLOTS, *rank_graphs.RANK_PLOTS) and not control.isChecked():
                 continue

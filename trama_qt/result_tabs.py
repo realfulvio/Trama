@@ -10,7 +10,7 @@ from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
 from analisi import cochran_q, cochran_q_labels
-from analisi import mixed_covariance_labels
+from analisi import mixed_covariance_labels, rm_sphericity
 from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regression_labels, multinomial_logit,
                      multinomial_logit_labels)
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
@@ -74,6 +74,8 @@ def result_labels(method, title, frame=None):
             "Actual confidence (%)": tr("grouped.summary.coverage"),
         }
     if method == "Repeated measures ANOVA":
+        if title == rm_sphericity.SUMMARY_SHEET:
+            return ui(title), {name: ui(name) for name in ("Measure", "Value")}
         headers = {}
         if title in ("ANOVA", "Sphericity", "Fixed effects", "Effectiveness of matching"):
             headers = {name: ui(name) for name in ("F df1", "F df2", "Subject R²")}
@@ -131,6 +133,8 @@ def result_labels(method, title, frame=None):
 
 def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
+    if method == rm_sphericity.METHOD and title == rm_sphericity.SUMMARY_SHEET:
+        return frame.rename(index=ui)
     if method == GROUPED_GRAPH and title == "Graph data" and "Center" in frame:
         intervals = {value: tr(_GROUPED_INTERVAL_LABELS[value]) if value in _GROUPED_INTERVAL_LABELS else ui(value)
                      for value in frame["Interval"].unique()}

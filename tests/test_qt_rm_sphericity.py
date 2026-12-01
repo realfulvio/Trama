@@ -82,6 +82,27 @@ class SphericityDialogTests(unittest.TestCase):
         factors.item(1).setCheckState(Qt.CheckState.Checked)
         self.assertNotIn(rm_sphericity.MATCHING, dialog.options())
 
+    def test_one_factor_summary_is_independent_of_matching(self):
+        dialog = self.dialog(current=(METHOD, recipe(factors=(VISIT,))))
+        summary = dialog.controls[rm_sphericity.SUMMARY][1]
+        self.assertTrue(summary.isEnabled())
+        self.assertFalse(summary.isChecked())
+        summary.setChecked(True)
+        self.assertTrue(dialog.options()[rm_sphericity.SUMMARY])
+        self.assertNotIn(rm_sphericity.MATCHING, dialog.options())
+        factors = dialog.controls[rm_sphericity.FACTORS][1]
+        factors.item(1).setCheckState(Qt.CheckState.Checked)
+        self.assertFalse(summary.isEnabled())
+        self.assertNotIn(rm_sphericity.SUMMARY, dialog.options())
+        from trama_qt.result_tabs import result_cells, result_labels
+        set_language("it")
+        source = pd.DataFrame({"Value": [.561, 52]}, index=["Condition R²", "Observations used"])
+        title = rm_sphericity.SUMMARY_SHEET
+        self.assertEqual(result_labels(METHOD, title)[0], "Riepilogo misure ripetute")
+        shown = result_cells(METHOD, title, source)
+        self.assertEqual(shown.loc["R² delle condizioni", "Value"], .561)
+        self.assertEqual(source.loc["Observations used", "Value"], 52)
+
     def test_repeated_method_switches_controls_and_accepts_a_partial_design(self):
         for language in ("it", "en"):
             set_language(language)
@@ -371,6 +392,29 @@ class SphericityWindowTests(unittest.TestCase):
         self.assertTrue(target.exists() and target.stat().st_size > 0, name)
         with open(target, encoding="utf-8-sig", newline="") as handle:
             return list(csv.DictReader(handle))
+
+    def test_summary_export_and_reopen_keep_the_condition_statistic(self):
+        data = FRAME.query(f"{CONDITION} == 'Condition 1'")
+        title = self.open_table(data)
+        opts = {**recipe("Geisser–Greenhouse", [VISIT]), rm_sphericity.SUMMARY: True}
+        index, errors = self.calculate(opts, title)
+        self.assertFalse(errors)
+        window = self.window
+        saved = self.folder / "riepilogo.alab"
+        window.project.save(saved)
+        self.assertTrue(window.close_project())
+        set_language("it")
+        window.open_path(saved)
+        window.open_sheet(("result", index))
+        self.wait()
+        run = window.project.runs[index]
+        self.assertEqual(run.options, opts)
+        summary = run.result.tables[rm_sphericity.SUMMARY_SHEET]
+        window.result_tabs.setCurrentIndex(list(run.result.tables).index(rm_sphericity.SUMMARY_SHEET))
+        self.assertEqual(window.result_tabs.tabText(window.result_tabs.currentIndex()), "Riepilogo misure ripetute")
+        exported = {row["Measure"]: float(row["Value"]) for row in self.export_csv("riepilogo")}
+        self.assertAlmostEqual(exported["Condition R²"], summary.at["Condition R²", "Value"], places=12)
+        self.assertEqual(exported["Observations used"], len(data))
 
     def test_run_read_export_edit_save_and_reopen_with_each_correction(self):
         window = self.window

@@ -675,6 +675,14 @@ Show as|Mostra come
 Confidence interval|Intervallo di confidenza
 Comparison family|Famiglia di confronti
 Report effectiveness of matching|Mostra l’efficacia dell’appaiamento
+Show one-factor results summary|Mostra il riepilogo a un fattore
+Repeated measures summary|Riepilogo misure ripetute
+Condition R²|R² delle condizioni
+Applied epsilon|Epsilon applicato
+Conditions|Condizioni
+Subjects used|Soggetti inclusi
+Observations used|Misure utilizzate
+Missing measurements|Misure mancanti
 Effectiveness of matching|Efficacia dell’appaiamento
 Fixed effects|Effetti fissi
 Variance components|Componenti di varianza
