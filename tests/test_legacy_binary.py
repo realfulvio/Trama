@@ -17,10 +17,10 @@ def group(tag, payload, *children):
     return record(tag | 0x8000, payload) + b"".join(children) + struct.pack("<H", tag | 0x4000)
 
 
-def dataset(uid, sheet_id, role, title, values, *, mode=10, repeats=1, precision=0, text=None, title_runs=None):
+def dataset(uid, sheet_id, role, title, values, *, mode=10, repeats=1, precision=0, text=None, title_runs=None, linked_x=-1, format_sentinels=False):
     rows = len(values) // repeats
     dimensions = struct.pack("<15i", uid, 0, 0, -1, sheet_id, 101, -1,
-                             2 if role == 256 else 1, role, mode, repeats, -1, 0, rows, len(values))
+                             2 if role == 256 else 1, role, mode, repeats, linked_x, 0, rows, len(values))
     content = struct.pack("<HI", precision, len(values))
     layout = "<IIf" if precision == 0 else "<IId"
     content += b"".join(struct.pack(layout, state, 0, value) for state, value in values)
@@ -28,7 +28,10 @@ def dataset(uid, sheet_id, role, title, values, *, mode=10, repeats=1, precision
     if title_runs is not None:
         rich = title + b"\0" + b"".join(bytes(run) for run in title_runs)
         children.append(record(0xD5, struct.pack("<I", len(rich)) + rich))
-    if precision == 0:
+    if format_sentinels:
+        flags = struct.pack("<4i", 2, 16, 16, len(values))
+        flags += b"".join(struct.pack("<4I", 0, state, 0xFFFFFFFF, 0x7FFFFFFF) for state, _ in values)
+    elif precision == 0:
         flags = struct.pack("<4i", 1, 16, 4, len(values)) + bytes(4 * len(values))
     else:
         flags = struct.pack("<4i", 2, 16, 16, len(values))
@@ -136,6 +139,22 @@ def worksheet_note(uid, text, *, color=3, flags=0, size_delta=0, older=False, xy
     return group(0x96, struct.pack("<H", uid), record(0x97, settings), body, record(0xE9, screen))
 
 
+def modern_grouped_project(*, linked_x=0, format_sentinels=True, first_status=73, group_marker=3):
+    header = struct.pack("<22i", 0, 81, 0, 0, 61, 0, group_marker, 3, -2, 10, 0, 1, 0, 0,
+                         -1, -1, 0, -1, 0, 3, 3, 3)
+    records = [record(9, b"Replicate worksheet\0"), record(0x8E, header)]
+    for position in range(2):
+        records.append(record(0xD, struct.pack("<3I", position, position + 1, 3) + bytes(36)))
+    sources = [
+        dataset(0, 0, 256, b"", [(1, 0), (1, 0)], mode=12, text=[b"Session A", b"Session B"], linked_x=0),
+        dataset(1, 0, 8, b"Control", [(first_status, -0.75), (105, 2.25), (0, 12), (1, -2), (1, 0), (1, 4)],
+                mode=61, repeats=3, linked_x=linked_x, format_sentinels=format_sentinels),
+        dataset(2, 0, 8, b"Treatment", [(1, 5), (1, 6), (0, 9), (105, 3.125), (73, 0), (73, 7)],
+                mode=61, repeats=3, linked_x=0, format_sentinels=True),
+    ]
+    note = worksheet_note(0, b"Check the replicate boundaries.", color=6)
+    return document([0], group(8, bytes(2), *records, *sources, note))
+
 def notes_project():
     first = sheet(3, b"Experiment", links=[(0, 1, 1)],
                   datasets=[dataset(1, 3, 8, b"Response", [(1, 5), (1, 7)])], notes=[
@@ -196,6 +215,26 @@ class LegacyBinaryTests(unittest.TestCase):
         self.assertEqual(frame["Y"].iloc[0], 1e-10)
         self.assertTrue(pd.isna(frame["Y"].iloc[1]))
         self.assertEqual(frame["Y"].iloc[2], 0)
+
+    def test_recent_grouped_replicate_cells_preserve_signed_values_and_missing(self):
+        frame = self.load(modern_grouped_project(), restore=True)["Replicate worksheet"]
+        groups = [[f"{name} [{rep}]" for rep in range(1, 4)] for name in ("Control", "Treatment")]
+        self.assertEqual(frame.attrs["table_format"], "grouped")
+        self.assertEqual(frame.attrs["worksheet_roles"], {"x": [], "y": groups})
+        expected = pd.DataFrame([
+            ["Session A", -0.75, 2.25, float("nan"), 5, 6, float("nan")],
+            ["Session B", -2, 0, 4, 3.125, 0, 7],
+        ], columns=["Row title", *groups[0], *groups[1]])
+        dtypes = {name: "Float64" for group in groups for name in group}
+        pd.testing.assert_frame_equal(frame.astype(dtypes), expected.astype(dtypes), check_dtype=False)
+        note, = frame.attrs[WORKSHEET_NOTES]
+        self.assertEqual(note[0], "Check the replicate boundaries.")
+
+    def test_recent_grouped_numeric_flags_require_the_verified_records(self):
+        for changed in ({"linked_x": -1}, {"format_sentinels": False},
+                        {"first_status": 74}, {"group_marker": 2}):
+            with self.subTest(**changed), self.assertRaisesRegex(ValueError, "Unsupported sheets: Replicate worksheet"):
+                self.load(modern_grouped_project(**changed))
 
     def test_grouped_integer_state_is_limited_to_the_verified_layout(self):
         fallback = sheet(2, b"Fallback", links=[(0, 3, 1)],

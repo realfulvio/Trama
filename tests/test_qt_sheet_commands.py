@@ -375,6 +375,32 @@ class NavigatorSheetActions(unittest.TestCase):
         self.assertEqual(note.table, "Measurements")
         self.assertEqual(note.notes, "Stored when leaving the sheet")
 
+    def test_recent_pzf_grouped_sheet_remains_editable_with_its_note(self):
+        from test_legacy_binary import modern_grouped_project
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "replicates.pzf"
+            path.write_bytes(modern_grouped_project())
+            w = self.window
+            w.project.load(path)
+            name = "Replicate worksheet"
+            w.show_sheet("data", name)
+            model = w.sheet.model()
+            self.assertEqual(model.dataset.table_format, "grouped")
+            self.assertEqual(model.data(model.index(0, 0)), "Session A")
+            self.assertEqual(model.data(model.index(0, 3)), "")
+            self.assertEqual(w.worksheet_notes.editor.notes.toPlainText(), "Check the replicate boundaries.")
+            w.close_worksheet_notes()
+            self.assertTrue(model.setData(model.index(0, 3), "0.875"))
+            model.flush_edits()
+            native = Path(scratch) / "replicates.alab"
+            w.project.save(native)
+            reopened = Project()
+            reopened.load(native)
+            self.assertEqual(reopened.tables[name].raw["Control [3]"].tolist(), [0.875, 4])
+            note, = [item for item in reopened.info_sheets.values() if item.floats_on("data:" + name)]
+            self.assertEqual(note.notes, "Check the replicate boundaries.")
+
     def test_pzf_worksheet_note_opens_on_its_owner_and_survives_an_edit(self):
         from test_legacy_binary import notes_project
 

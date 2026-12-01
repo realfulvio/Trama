@@ -152,7 +152,8 @@ def _cell_storage(records, count, *, text=False):
     return cells, attributes[16:], stride
 
 
-def _numeric_values(records, count, *, grouped_integers=False, excluded_slots=None, replicated_xy=False):
+def _numeric_values(records, count, *, grouped_integers=False, excluded_slots=None,
+                    replicated_xy=False, replicated_grouped=False):
     cells, attributes, stride = _cell_storage(records, count)
     can_exclude = (excluded_slots is not None and stride == 4
                    and unpack_from("<H", _record_once(records, 0x10))[0] == 0)
@@ -164,12 +165,14 @@ def _numeric_values(records, count, *, grouped_integers=False, excluded_slots=No
         expected = (0, status, 0, 0) if stride == 16 else (0,)
         excluded = status == 3 and can_exclude
         observed = unpack_from("<4I" if stride == 16 else "<I", attributes, i * stride)
-        # A current binary save marks the unused format and text references
-        # of numeric cells in an XY replicate table with two sentinel values.
-        default_xy_format = (replicated_xy and stride == 16 and width == 0
-                             and observed == (0, status, 0xFFFFFFFF, 0x7FFFFFFF))
-        if ((status not in (0, 1, 5) and not integer_status and not excluded)
-                or (observed != expected and not default_xy_format)
+        # Recent replicate tables mark unused format and text references with
+        # sentinel values. In Grouped Y datasets, formatted finite decimals
+        # can use these same references with status 73 or 105.
+        default_format = ((replicated_xy or replicated_grouped) and stride == 16 and width == 0
+                          and observed == (0, status, 0xFFFFFFFF, 0x7FFFFFFF))
+        formatted_grouped = replicated_grouped and default_format and status in (73, 105)
+        if ((status not in (0, 1, 5) and not integer_status and not excluded and not formatted_grouped)
+                or (observed != expected and not default_format)
                 or (status and not isfinite(value))):
             raise _UnsupportedSheet("Unrecognized numeric cell status")
         if excluded:
@@ -322,6 +325,8 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
                      and legacy_layout[1:3] == (44, 3) and legacy_layout[4:] == (_LEGACY_LIMITS_LAYOUT, 0, 1))
     legacy_grouped = (analysis_id == -1 and len(layout) == 32
                       and unpack_from("<7i", layout, 4) == (107, 3, 3, _REPLICATES, 0, 3, 3))
+    modern_grouped = (analysis_id == -1 and len(layout) == 88
+                      and unpack_from("<4i", layout, 16) == (_REPLICATES, 0, 3, 3))
     legacy = legacy_xy or legacy_column or legacy_limits
     modes = (_MEAN_SD, _REPLICATES) if legacy_xy else (_PLAIN, _MEAN_SD, _REPLICATES)
     if legacy_limits:
@@ -343,7 +348,7 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
         if not 0 < repeats <= MAX_COLUMNS or rows < 0 or count != rows * repeats:
             raise _UnsupportedSheet("Invalid data set dimensions")
         fields[uid] = role, kind, form, repeats, rows, count, records
-        if legacy or legacy_grouped:
+        if legacy or legacy_grouped or modern_grouped:
             linked_x_ids.add(linked_x)
 
     links = {}
@@ -380,14 +385,15 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
     if legacy_limits and (len(xs) != 1 or linked_x_ids != set(xs) or titles != [legacy_layout[0]]
                           or len(ys) != legacy_layout[3]):
         raise _UnsupportedSheet("Unrecognized legacy XY limit linkage")
-    if legacy_grouped and (xs or titles != [unpack_from("<i", layout)[0]] or linked_x_ids != set(titles)):
+    if (legacy_grouped or modern_grouped) and (
+            xs or titles != [unpack_from("<i", layout)[0]] or linked_x_ids != set(titles)):
         raise _UnsupportedSheet("Unrecognized legacy grouped column linkage")
     if not ys:
         return None
 
     # The last layout words also occur on Column worksheets. Grouped worksheets
     # in this profile own a row-title dataset even when it has no populated labels.
-    grouped = legacy_grouped or (not xs and bool(titles) and analysis_id == -1 and len(layout) == 36
+    grouped = legacy_grouped or modern_grouped or (not xs and bool(titles) and analysis_id == -1 and len(layout) == 36
                                  and unpack_from("<i", layout)[0] == titles[0]
                                  and unpack_from("<2i", layout, 20) == (39, 2))
     order = titles + xs + list(ys)
@@ -433,7 +439,8 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
             slots = [] if analysis_id == -1 and role == 8 and form in (_PLAIN, _REPLICATES) else None
             values = _numeric_values(records, count, grouped_integers=grouped and form == _PLAIN and role == 8,
                                      excluded_slots=slots,
-                                     replicated_xy=analysis_id == -1 and bool(xs) and mode == _REPLICATES)
+                                     replicated_xy=analysis_id == -1 and bool(xs) and mode == _REPLICATES,
+                                     replicated_grouped=modern_grouped and role == 8)
             if slots:
                 start = len(columns)
                 excluded_cells.extend((i // repeats, start + i % repeats) for i in slots)
