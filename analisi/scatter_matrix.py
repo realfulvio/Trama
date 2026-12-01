@@ -5,6 +5,7 @@ import math
 
 from matplotlib.collections import PolyCollection
 from matplotlib.figure import Figure
+from matplotlib.ticker import AutoLocator
 import numpy as np
 
 from .field_error import FieldError
@@ -233,21 +234,37 @@ def _apply_scatter_style(primary_axes) -> None:
         _ = pair
 
 
+class _PanelLocator(AutoLocator):
+    """Allocate tick artists just for the part of the linear scale in view."""
+
+    def __init__(self):
+        super().__init__()
+        self.set_params(nbins=3)
+
+    def tick_values(self, vmin, vmax):
+        ticks = super().tick_values(vmin, vmax)
+        low, high = sorted((vmin, vmax))
+        tolerance = (high - low) * 1e-10
+        return ticks[(ticks >= low - tolerance) & (ticks <= high + tolerance)]
+
+
 class _ScatterMatrixFigure(Figure):
     """Fit the regular grid from its labelled perimeter, including after a Qt resize."""
 
     def draw(self, renderer):
-        # A layout embedding the figure can temporarily position axes itself.
-        axes = self.axes
-        grid = getattr(self, "_scatter_axes", None)
-        geometry = (type(renderer), self.dpi, *self.bbox.bounds)
-        if (grid is not None and axes and axes[0] is grid[0, 0]
-                and self.get_layout_engine() is None
-                and (self.stale or geometry != getattr(self, "_last_geometry", None))
-                and all(ax.get_in_layout() for ax in axes)):
-            self._fit_perimeter(renderer, grid)
-            self._last_geometry = geometry
-        super().draw(renderer)
+        # Text measurement shares Matplotlib's font caches with other figures.
+        with self._render_lock:
+            grid = getattr(self, "_scatter_axes", None)
+            axes = self.axes
+            geometry = (type(renderer), self.dpi, *self.bbox.bounds)
+            if (grid is not None and axes and axes[0] is grid[0, 0]
+                    and self.get_layout_engine() is None
+                    and (self.stale or geometry != getattr(self, "_last_geometry", None))
+                    and all(ax.get_in_layout() and ax.get_axes_locator() is None for ax in axes)):
+                # A cropped export or layout can temporarily fix its own positions.
+                self._fit_perimeter(renderer, grid)
+                self._last_geometry = geometry
+            super().draw(renderer)
 
     def _fit_perimeter(self, renderer, grid):
         width, height = self.bbox.size
@@ -255,7 +272,14 @@ class _ScatterMatrixFigure(Figure):
         title = self._suptitle
         note = self._supxlabel
         top = self.bbox.y1 - title.get_window_extent(renderer).y0 if title and title.get_visible() else 0
-        bottom = note.get_window_extent(renderer).y1 - self.bbox.y0 if note and note.get_visible() else 0
+        bottom = 0.0
+        if note and note.get_visible():
+            text_width, _, _ = renderer.get_text_width_height_descent(
+                note.get_text(), note.get_fontproperties(), ismath=False)
+            wrap = text_width > width
+            if note.get_wrap() != wrap:
+                note.set_wrap(wrap)
+            bottom = note.get_window_extent(renderer).y1 - self.bbox.y0
         # The interior has neither axis labels nor tick labels. Only the left
         # column and bottom row can extend beyond the rectangular grid.
         left = right = below = offset_height = 0.0
@@ -319,9 +343,9 @@ def scatter_matrix_figure(
             ax = axes_grid[i, j]
             ax.set_facecolor("white")
             if k >= 5 and i >= j:
-                ax.locator_params(axis="x", nbins=3)
+                ax.xaxis.set_major_locator(_PanelLocator())
                 if i > j:
-                    ax.locator_params(axis="y", nbins=3)
+                    ax.yaxis.set_major_locator(_PanelLocator())
             if i > j:
                 # Lower triangle: scatter plot in original units (X = col j, Y = row i).
                 pair_mask = finite[:, j] & finite[:, i]
@@ -481,7 +505,7 @@ def scatter_matrix_figure(
 
     if any_sampled:
         footnote = scatter_text("sampled_note", cap=max_points)
-        note_artist = figure.supxlabel(footnote, fontsize=8.0, color=_SUBTLE_INK, wrap=True)
+        note_artist = figure.supxlabel(footnote, fontsize=8.0, color=_SUBTLE_INK)
         note_artist.set_parse_math(False)
 
     figure.axes[0]._tramastat_non_native = True

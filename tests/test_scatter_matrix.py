@@ -195,6 +195,35 @@ class ScatterMatrixCoreTests(unittest.TestCase):
                 np.testing.assert_allclose(box.extents, [lower, 0, upper, count], rtol=0, atol=1e-14)
             np.testing.assert_allclose(ax.dataLim.extents, [edges[0], 0, edges[-1], max(heights)])
 
+    def test_sampled_matrix_export_and_pan_keep_visible_ticks(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.ticker import AutoLocator
+        from analisi.scatter_matrix import scatter_matrix_figure
+
+        values = np.arange(60, dtype=float).reshape(10, 6)
+        fig = scatter_matrix_figure([f"V{i}" for i in range(6)], values, np.isfinite(values),
+                                    np.full((6, 6), 10), np.corrcoef(values.T),
+                                    method="Pearson", missing="Pairwise complete", max_points=5)
+        canvas = FigureCanvasAgg(fig)
+        fig.set_size_inches(5.5, 4)
+        ax = fig.axes[-1]
+        reference = AutoLocator()
+        reference.set_params(nbins=3)
+        for limits in ((10., 50.), (73., 9.), (3e-10, 41e-10)):
+            ax.set_xlim(limits)
+            low, high = sorted(limits)
+            ticks = reference.tick_values(*limits)
+            np.testing.assert_array_equal(ax.get_xticks(), ticks[(ticks >= low) & (ticks <= high)])
+
+        for fmt in ("svg", "pdf", "png"):
+            with self.subTest(fmt=fmt):
+                data = BytesIO()
+                fig.savefig(data, format=fmt, bbox_inches="tight")
+                self.assertGreater(data.tell(), 1000)
+                self.assertIs(fig.canvas, canvas)
+        canvas.draw()
+        self.assertTrue(fig._supxlabel.get_wrap())
+
     def test_benchmark_50000_by_6_sampling_memory_and_timing(self):
         rng = np.random.default_rng(123)
         n = 50000
