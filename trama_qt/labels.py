@@ -23,6 +23,7 @@ _SOURCES = (
     ("lognormal_anova", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("lognormal_tests", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("meta_analysis", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("meta_regression", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("nb2_dialog", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("nonlinear_bands", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("parameter_intervals", ("LABEL_KEYS",), ("CHOICE_KEYS",)),

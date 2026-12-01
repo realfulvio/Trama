@@ -103,7 +103,8 @@ from . import pareto_plot as pareto_binding
 from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
-from . import multinomial_dialog
+from . import meta_regression_dialog, multinomial_dialog
+from analisi import meta_regression as metareg
 from . import worksheet_join as join_editor
 from . import kappa_options, ordinal_options, permutation_options, rmst_options, survival_pairs, weibull_options
 from .function_curves import FunctionCurves
@@ -473,6 +474,7 @@ class AnalysisDialog(QDialog):
         yuen_method = self.method == yuen.METHOD
         brunner_method = self.method == brunner_munzel.METHOD
         mood_method = self.method == mood_median.METHOD
+        metareg_method = self.method == metareg.METHOD
         page_specs = (("variables", ui("Design")), ("options", ui("Effect")), ("curve", ui("Curve"))) if (
             power_method or paired_power) else (
             ("variables", qt("qt.variables")), *global_fit.pages(self.method),
@@ -523,6 +525,9 @@ class AnalysisDialog(QDialog):
             page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")), ("compare", tr("mlr.cmp.tab")))
         if self.method == "Multifactor ANOVA":
             page_specs = (*page_specs, ("ancova", tr("ancova_ext.page")))
+        if metareg_method:
+            page_specs = tuple((key, tr(metareg.TAB_KEYS[name])) for key, name in (
+                ("variables", "Data"), ("options", "Model"), ("profile", "Profile")))
         if self.method == multinomial_dialog.engine.METHOD:
             page_specs = (("variables", tr("mnl.tab.data")), ("options", tr("mnl.tab.model")),
                           ("prediction", tr("mnl.tab.prediction")), ("graph", tr("mnl.tab.graph")))
@@ -578,6 +583,8 @@ class AnalysisDialog(QDialog):
             labels, captions = brunner_munzel.LABEL_KEYS, brunner_munzel.CHOICE_KEYS
         if mood_method:
             labels, captions = mood_median.LABEL_KEYS, mood_median.CHOICE_KEYS
+        if metareg_method:
+            labels, captions = metareg.LABEL_KEYS, metareg.CHOICE_KEYS
         if self.method == "t-test":
             labels, captions = ttest_options.LABEL_KEYS, ttest_options.CHOICE_KEYS
         rank_method = self.method in (rank_tests.MANN_WHITNEY, rank_tests.WILCOXON)
@@ -681,6 +688,8 @@ class AnalysisDialog(QDialog):
                 variable = label in brunner_munzel.DATA_FIELDS
             if mood_method:
                 variable = label in mood_median.DATA_FIELDS
+            if metareg_method:
+                variable = label in metareg.DATA_FIELDS
             if self.method == "t-test" and label in ("Design", ttest_options.INPUT):
                 variable = True
             if self.method == ecdf_binding.METHOD and label == ecdf_binding.INPUT:
@@ -697,6 +706,8 @@ class AnalysisDialog(QDialog):
                 form = pages["compare"]
             if kind in ANCOVA_PANELS:
                 form = pages["ancova"]
+            if metareg_method and label in metareg.PROFILE_FIELDS:
+                form = pages["profile"]
             if hierarchy_method and label == "Direction":
                 form = variables
             if label in hierarchy_forms:
@@ -757,6 +768,8 @@ class AnalysisDialog(QDialog):
                 widget = QPlainTextEdit(str(saved.get(label, text_defaults[label])))
                 widget.setTabChangesFocus(True)
                 widget.setFixedHeight(7 * widget.fontMetrics().lineSpacing())
+            elif kind == metareg.MULTILINE:
+                widget = meta_regression_dialog.MultilineText(saved.get(label, ""))
             elif cox_method and label == cox_outputs.GRAPH_TERM:
                 widget = QComboBox()
             elif ((weibull_method and label == weibull.PROFILES)
@@ -902,7 +915,7 @@ class AnalysisDialog(QDialog):
                     self.controls[label] = ("kept", deepcopy(saved[label]))
                 continue
             full_width = (kind in (TERM_LIST, CONTRAST_LIST, global_fit.PARAMETER_LIST, global_fit.SERIES_LIST)
-                          or isinstance(widget, (Profiles, ordinal_options.OrderEditor, kappa_options.CategoryOrder,
+                          or isinstance(widget, (meta_regression_dialog.MultilineText, Profiles, ordinal_options.OrderEditor, kappa_options.CategoryOrder,
                                                  FunctionCurves, TransposeSets, ols_compare_panel.InteractionList,
                                                  coefficient_links.SingleParameterEditor)))
             if bare:
@@ -1160,6 +1173,8 @@ class AnalysisDialog(QDialog):
             self._configure_cox_fields(pages["diagnostics"], saved.get(cox_outputs.GRAPH_TERM))
         if weibull_method:
             weibull_options.attach(self, pages)
+        if metareg_method:
+            meta_regression_dialog.attach(self, pages)
         if ordinal_method:
             ordinal_options.attach(self, pages["profiles"])
         if rmst_method:
@@ -1625,7 +1640,8 @@ class AnalysisDialog(QDialog):
                 options[name] = control.currentData()
             elif self.method == cox_outputs.METHOD and name == cox_outputs.GRAPH_TERM:
                 options[name] = control.currentData() or ""
-            elif isinstance(control, (Profiles, ordinal_options.OrderEditor, weibull_options.Times, kappa_options.CategoryOrder)):
+            elif isinstance(control, (Profiles, ordinal_options.OrderEditor, weibull_options.Times, kappa_options.CategoryOrder,
+                                      meta_regression_dialog.MultilineText)):
                 options[name] = control.values()
             elif type(kind) in (int, float):
                 text = control.text().strip()
@@ -1848,6 +1864,8 @@ class AnalysisDialog(QDialog):
                 summary_confidence(options)
             if self.method == tolerance.TOLERANCE:
                 tolerance.check_options(self.data, options)
+            if self.method == metareg.METHOD:
+                metareg.check_options(self.data, options)
             if self.method == weibull.METHOD:
                 weibull.Settings(options)  # Worksheet validation and the fit run on the worker.
             if self.method == ordinal.ORDINAL_LOGIT:
@@ -1988,6 +2006,8 @@ class AnalysisDialog(QDialog):
             return join_editor.message(error)
         if self.method == multinomial_dialog.engine.METHOD:
             return multinomial_dialog.message(error, field)
+        if self.method == metareg.METHOD:
+            return meta_regression_dialog.message(error)
         if self.method == cluster_silhouette.METHOD:
             return translate_message(str(error), "silhouette.error.", convert={"field": field_label})
         if self.method == paired.PAIRED_PROPORTIONS:
