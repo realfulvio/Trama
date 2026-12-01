@@ -1,7 +1,8 @@
-"""Visit-order list for the AR(1) mixed model.
+"""Visit-order list for the AR(1), CSH, ARH1 and UN covariances of the mixed model.
 
 The shared recipe keeps the order as the within-subject levels themselves. This
-widget only confirms that order; the fit stays on the worker.
+widget only confirms that order and shows the coverage diagnostics next to it;
+the fit stays on the worker.
 """
 import re
 
@@ -12,6 +13,8 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QVB
 from analisi.ar1 import AR1, COVARIANCE, VISIT_ORDER, align_visit_order
 from analisi.field_error import FieldError
 from analisi.i18n import tr, ui
+from analisi.marginal_covariance import ARH1, STRUCTURES as MARGINAL, UN
+from analisi.mixed_marginal import GRAPH
 from analisi.repeated_workbench import mixed_coverage
 
 METHOD = "Mixed-effects model (REML)"
@@ -38,11 +41,22 @@ def natural_key(value):
 
 
 class _OrderList(QListWidget):
-    """Enter stays on the dialog's Run button; the list only moves the selection."""
+    """Enter stays on the dialog's Run button; the list only moves the selection.
+
+    Alt+Up and Alt+Down move the visit. The window shortcuts handle them when the dialog is active; the key
+    handler covers a key that reaches the list without passing through them.
+    """
+
+    mover = None
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             event.ignore()
+            return
+        if (self.mover is not None and event.modifiers() & Qt.KeyboardModifier.AltModifier
+                and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down)):
+            self.mover(-1 if event.key() == Qt.Key.Key_Up else 1)
+            event.accept()
             return
         super().keyPressEvent(event)
 
@@ -55,6 +69,7 @@ class VisitOrder(QWidget):
         self._saved = saved
         self.levels = []
         self.list = _OrderList()
+        self.list.mover = self.move
         self.list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.list.setFixedHeight(5 * self.list.fontMetrics().lineSpacing() + 12)
         self.setFocusProxy(self.list)
@@ -146,6 +161,20 @@ class VisitOrder(QWidget):
         self.down.setEnabled(0 <= row < self.list.count() - 1)
 
 
+def marginal_note(structure, coverage):
+    """Coverage, inference and, for UN, the visit pairs without information: the diagnostic next to the order."""
+    duplicates = coverage.get("duplicates")
+    if duplicates is not None:
+        count, subject, visit = duplicates
+        return tr("mixedcov.duplicates", count=count, subject=subject, visit=visit)
+    lines = [tr("mixedcov.coverage", partial=coverage["partial"], excluded=coverage["excluded"], df=coverage["df"]),
+             tr("mixedcov.order_arh1" if structure == ARH1 else "mixedcov.order_display")]
+    if structure == UN and coverage.get("pairs"):
+        pairs = ", ".join(f"{first}–{second}" for first, second in coverage["pairs"])
+        lines.append(tr("mixedcov.pairs", pairs=pairs))
+    return "\n".join(lines)
+
+
 def _checked(widget):
     return [widget.item(index).text() for index in range(widget.count())
             if widget.item(index).checkState() == Qt.CheckState.Checked]
@@ -183,19 +212,23 @@ def attach(dialog):
 
     def sync(*_args):
         structure = covariance.currentData()
-        dialog._set_field_visibility({
-            VISIT_ORDER: structure == AR1,
-            DENOMINATOR: structure != AR1,
-        })
-        if structure != AR1:
+        marginal = structure in MARGINAL
+        ordered = structure == AR1 or marginal
+        visibility = {VISIT_ORDER: ordered, DENOMINATOR: not ordered}
+        if GRAPH in dialog.controls:
+            visibility[GRAPH] = marginal
+        dialog._set_field_visibility(visibility)
+        if not ordered:
             return
         options = recipe_snapshot(dialog)
         coverage = mixed_coverage(dialog.data, options)
         editor.set_levels([] if coverage is None else coverage["levels"])
         if coverage is None:
             editor.set_note(tr("mixed.ar1.not_ready"))
-        else:
+        elif not marginal:
             editor.set_note(tr("mixed.ar1.coverage", partial=coverage["partial"], excluded=coverage["excluded"]))
+        else:
+            editor.set_note(marginal_note(structure, coverage))
         if dialog.error_field in dialog.hidden:
             dialog.clear_field_error(dialog.error_field)
 

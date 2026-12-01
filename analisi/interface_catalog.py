@@ -1711,8 +1711,8 @@ MESSAGES.update({
         "Questi dati non contengono informazione per stimare la correlazione entro i soggetti.",
     ),
     "mixed.error.unknown_structure": (
-        "Choose subject random effects or AR(1) for ordered visits.",
-        "Scegli gli effetti casuali del soggetto oppure AR(1) per visite ordinate.",
+        "Choose a covariance structure from the list.",
+        "Scegli una struttura di covarianza dall’elenco.",
     ),
     "mixed.ar1.coverage": (
         "{partial} subjects are missing at least one visit. Responses left out: {excluded}. "
@@ -1727,6 +1727,11 @@ MESSAGES.update({
     "mixed.ar1.move_up": ("Move visit up", "Sposta la visita in alto"),
     "mixed.ar1.move_down": ("Move visit down", "Sposta la visita in basso"),
 })
+
+# Heterogeneous REML covariances (CSH, ARH1, UN): the choices and captions the dialog looks up by English label.
+from .mixed_covariance_text import CAPTIONS as _MIXED_COVARIANCE_CAPTIONS  # noqa: E402
+
+CAPTIONS.update(_MIXED_COVARIANCE_CAPTIONS)
 
 # Multivariate bubble plot: captions and engine/style messages.
 from .bubble_catalog import CAPTIONS as _BUBBLE_CAPTIONS  # noqa: E402
