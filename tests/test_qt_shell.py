@@ -1309,6 +1309,25 @@ class QtShellTests(unittest.TestCase):
         bars = run.result.figure.axes[0]._tramastat_grouped["handles"]
         self.assertEqual(bars["B"].patches[0].get_y(), 5.)
 
+    def test_recent_grouped_binary_import_recalculates_its_graph_and_keeps_its_note(self):
+        from test_legacy_binary_grouped import write_binary_fixture
+
+        source = self.folder / "current.pzf"
+        write_binary_fixture(source, recent_binary=True)
+        self.window.open_path(source)
+        self.assertEqual(self.window.selected, ("data", "Visits"))
+        self.assertTrue(self.window.edit_cell("Visits", 0, 2, "9"))
+        self.wait()
+        self.window.open_sheet(("graph", 0))
+        self.wait()
+        run, = self.window.project.runs
+        bars = run.result.figure.axes[0]._tramastat_grouped["handles"]
+        self.assertEqual(bars["B"].patches[0].get_y(), 5.)
+        self.assertEqual(bars["B"]._tramastat_grouped_series["errorbar"].lines[2][0]
+                         .get_segments()[0][:, 1].tolist(), [10., 11.])
+        self.assertEqual(self.window.worksheet_notes.editor.notes.toPlainText(), "Check the stacked intervals.")
+        self.window.close_worksheet_notes()
+
     def test_grouped_drawing_order_reverses_without_reversing_the_legend_and_reopens(self):
         from unittest.mock import patch
         from analisi.category_graphs import GROUPED_SERIES_ORDER, SERIES_PLACEMENT, STACK_PREVIOUS, grouped_graph_metadata

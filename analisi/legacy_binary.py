@@ -471,7 +471,7 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
             groups.append(frame.columns[column:column + width].tolist())
             column += width
         frame.attrs["worksheet_roles"] = {"x": x_names, "y": groups}
-    if legacy_grouped:
+    if legacy_grouped or modern_grouped:
         frame.attrs["legacy_binary_grouped_series"] = tuple(ys)
     return frame
 

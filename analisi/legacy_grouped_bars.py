@@ -6,29 +6,141 @@ from struct import Struct, error as StructError, unpack_from
 import pandas as pd
 
 from .category_graphs import (
-    BARS, INTERLEAVED, INTERVAL_DIRECTION, MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS,
-    RAW, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL, grouped_series_names,
+    BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BARS, GROUPED_BAR_SPACING, INTERLEAVED, INTERVAL_DIRECTION,
+    MAX_CATEGORIES, MAX_PLOT_CELLS, MAX_POINTS, RAW, SERIES_PLACEMENT, STACK_PREVIOUS, UPPER_INTERVAL,
+    grouped_series_names,
 )
+from .graph_legend import LEGEND_OPTIONS_KEY
+from .grouped_bar_style import BAR_APPEARANCE
 from .legacy_binary_editable import _id_array, _one, _project_records, _require, _subgroups
 from .legacy_import import _identifier, _json_object
-from .legacy_zip_xy import _MAX_GRAPH_BYTES, _MAX_TICKS, _graph_records, _saved_captions
-from .presentation import validated_style
+from .legacy_zip_xy import _MAX_GRAPH_BYTES, _MAX_TICKS, _graph_records, _plain_zip_text, _saved_captions
+from .presentation import GROUPED_PREFIX, validated_style
 
 
 _LINK = Struct("<3i")
+_LEGEND_LINK = Struct("<3H")
+_BAR_PATTERNS = {(16, 20): "none", (4, 4): "horizontal"}
+_GRAPH_UNIT_IN_POINTS = 0.12
+_BAR_COORDINATES = Struct("<5i")
 
 
-def _placement(records, datasets, rows, *, legacy_encoding=None):
+def _series_style(series, detail):
+    appearance = {}
+    # Colors are saved both in the series record and in the extended appearance.
+    # Preserve fields that agree and use the explicit stroke width from the latter.
+    for field, compact, extended in (("fill", 72, 209), ("border", 76, 217), ("pattern_color", 80, 221)):
+        rgba = detail[extended:extended + 4]
+        if rgba[3] == 255 and series[compact:compact + 3] == rgba[:3]:
+            appearance[field] = "#" + bytes(rgba[:3]).hex()
+    border_width, = unpack_from("<f", detail, 265)
+    if 0 <= border_width <= 72 / _GRAPH_UNIT_IN_POINTS:
+        appearance["width"] = border_width * _GRAPH_UNIT_IN_POINTS
+    compact_pattern, = unpack_from("<H", series, 96)
+    extended_pattern, = unpack_from("<I", detail, 85)
+    if pattern := _BAR_PATTERNS.get((compact_pattern, extended_pattern)):
+        appearance["pattern"] = pattern
+    style = {BAR_APPEARANCE: appearance} if appearance else {}
+    width, = unpack_from("<f", detail, 269)
+    if 0.1 <= width * _GRAPH_UNIT_IN_POINTS <= 72:
+        style["interval_width"] = width * _GRAPH_UNIT_IN_POINTS
+    rgb = series[68:71]
+    opaque = bytes(rgb) + b"\xff"
+    if all(detail[offset:offset + 4] == opaque for offset in (205, 225, 229)):
+        style["interval_color"] = "#" + bytes(rgb).hex()
+    return style
+
+
+def _saved_centers(body, rows):
+    try:
+        coordinates, = [payload for tag, parents, payload in body if tag == 0x29 and parents == (40,)]
+        count, = unpack_from("<I", coordinates)
+        if count not in (rows * 5, (rows + 1) * 5) or len(coordinates) != 4 + 4 * count:
+            return ()
+        return tuple(point[0] for point in _BAR_COORDINATES.iter_unpack(coordinates[4:4 + 20 * rows]))
+    except (ValueError, StructError):
+        return ()
+
+
+def _saved_spacing(records, chart, series_centers, relations, rows, plot_width):
+    """Recover uniform spacing when the saved category centers confirm it."""
+    try:
+        settings = _one(records, 0x9E)
+        _require(len(settings) == 142 and unpack_from("<I", settings)[0] == 18)
+        leading, trailing = unpack_from("<2H", settings, 90)
+        width, = unpack_from("<H", chart, 16)
+        _require(width > 0 and rows > 1 and len(series_centers) == len(relations))
+        positions = []
+        for (saved_width, centers), relation in zip(series_centers, relations, strict=True):
+            _require(saved_width == width and len(centers) == rows)
+            if relation == 2:
+                _require(centers == positions[-1])
+            else:
+                positions.append(centers)
+        _require(len(positions) > 1)
+        slots = list(zip(*positions, strict=True))
+        gaps = [right - left for group in slots for left, right in zip(group, group[1:])]
+        row_gaps = [after[0] - before[-1] for before, after in zip(slots, slots[1:])]
+        adjacent = round(100 * (gaps[0] / width - 1))
+        between = round(100 * (row_gaps[0] / width - 1)) - adjacent
+        _require(all(abs(gap - width * (1 + adjacent / 100)) <= 2 for gap in gaps)
+                 and all(abs(gap - width * (1 + (adjacent + between) / 100)) <= 2 for gap in row_gaps)
+                 and abs(slots[0][0] - width * (0.5 + leading / 100)) <= 2
+                 and abs(plot_width - slots[-1][-1] - width * (0.5 + trailing / 100)) <= 2)
+        spacing = {**BAR_SPACING_DEFAULTS, "adjacent": adjacent, "groups": between,
+                   "leading": leading, "trailing": trailing}
+        _require(all(0 <= value <= BAR_SPACING_MAXIMUMS[key] for key, value in spacing.items()))
+        return spacing
+    except (ValueError, StructError):
+        return None
+
+
+def _saved_legend(objects, keys, datasets, names):
+    entries = {}
+    linked = dict(zip(keys, datasets, strict=True))
+    for header, body in objects:
+        if unpack_from("<H", header)[0] != 12:
+            continue
+        try:
+            key, marker, reserved = _LEGEND_LINK.unpack(_one(body, 0x2F))
+            dataset, = Struct("<I").unpack(_one(body, 0x30))
+            left, top = unpack_from("<2h", header, 2)
+            _, label, _, _ = _plain_zip_text(body)
+            _require(key not in entries and linked.get(key) == dataset and marker == key and reserved == 0
+                     and not unpack_from("<H", header, 28)[0] & 0x200)
+        except (ValueError, StructError):
+            return {}
+        entries[key] = left, top, label
+    if set(entries) != set(keys) or len({left for left, _, _ in entries.values()}) != 1:
+        return {}
+    if len({top for _, top, _ in entries.values()}) != len(keys):
+        return {}
+    order = sorted(entries, key=lambda key: entries[key][1])
+    if order != keys and order != keys[::-1]:
+        return {}
+    labels = {}
+    for key, name in zip(keys, names, strict=True):
+        label = entries[key][2]
+        reference = GROUPED_PREFIX + name
+        if len(reference) <= 1024 and label != name and 1 <= len(label) <= 160 and not label.startswith("_"):
+            labels[reference] = label
+    return {"reverse": order != keys, "frame": False, **({"labels": labels} if labels else {})}
+
+
+def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     keys = _id_array(_one(records, 0x15))
-    links = _one(records, 0x16)
-    link_fields = (0, -2) if legacy_encoding is None else (1, 1)
-    _require(len(keys) == len(datasets) == len(set(keys)) and len(links) == 2 + len(keys) * _LINK.size
-             and unpack_from("<H", links)[0] == len(keys)
-             and list(_LINK.iter_unpack(links[2:])) == [(dataset, *link_fields) for dataset in datasets])
+    raw_links = _one(records, 0x16)
+    _require(len(keys) == len(datasets) == len(set(keys)) and len(raw_links) == 2 + len(keys) * _LINK.size
+             and unpack_from("<H", raw_links)[0] == len(keys))
+    links = list(_LINK.iter_unpack(raw_links[2:]))
+    recent_binary = legacy_encoding is not None and links == [(dataset, 0, -1) for dataset in datasets]
+    if not recent_binary:
+        link_fields = (0, -2) if legacy_encoding is None else (1, 1)
+        _require(links == [(dataset, *link_fields) for dataset in datasets])
 
     scene, = _subgroups(records, 0x8018)
     objects = list(_subgroups(scene[1], 0x8020))
-    series, visible_axes = {}, set()
+    series, appearances, series_centers, visible_axes = {}, {}, {}, set()
     for header, body in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
@@ -44,10 +156,15 @@ def _placement(records, datasets, rows, *, legacy_encoding=None):
                  and (family, enabled, center, mode, interval, sides) == (1, 1, 0, 1, 2, 2)
                  and unpack_from("<H", style, 58)[0] == 14)
         detail, = [payload for tag, parent, payload in body if tag == 0x9C and parent == (40,)]
-        if legacy_encoding is None:
+        if legacy_encoding is None or recent_binary:
+            detail_profile = 0x2FFFF if recent_binary else 0x20000
             _require(len(detail) == 321 and unpack_from("<2I", detail) == (27, 0xFFFFFFFF)
-                     and unpack_from("<3I", detail, 293) == (1, 1, 0x20000)
+                     and unpack_from("<3I", detail, 293) == (1, 1, detail_profile)
                      and unpack_from("<I", detail, 313)[0] == dataset)
+            if recent_binary:
+                if appearance := _series_style(style, detail):
+                    appearances[key] = appearance
+                series_centers[key] = unpack_from("<H", style, 98)[0], _saved_centers(body, rows)
         else:
             _require(len(detail) == 173 and unpack_from("<2I", detail) == (15, 0xFFFFFFFF)
                      and unpack_from("<I", detail, 109)[0] == unpack_from("<H", style, 60)[0]
@@ -83,22 +200,34 @@ def _placement(records, datasets, rows, *, legacy_encoding=None):
     _require(unpack_from("<2d", scale, 2) == (low, high) and unpack_from("<H", scale, 28)[0] == kind
              and isfinite(step) and step > 0 and isfinite(origin) and (high - low) / step <= _MAX_TICKS)
     captions = _saved_captions(records, objects, axis_titles=(unpack_from("<H", x, 48)[0], title),
-                               legacy_encoding=legacy_encoding)
+                               legacy_encoding=None if recent_binary else legacy_encoding)
     style = {"yscale": "linear", "axis": {"y": {"min": low, "max": high, "step": step, "start": origin}},
              **{name: value for name, value in captions.items() if len(value) <= 160}}
-    return relations, validated_style(style)
+    series_styles = {GROUPED_PREFIX + name: appearances[key] for key, name in zip(keys, names, strict=True)
+                     if key in appearances and len(GROUPED_PREFIX + name) <= 1024}
+    if series_styles:
+        style["series"] = series_styles
+    spacing = None
+    if recent_binary:
+        if legend := _saved_legend(objects, keys, datasets, names):
+            style[LEGEND_OPTIONS_KEY] = legend
+        spacing = _saved_spacing(records, chart, [series_centers[key] for key in keys], relations, rows, right - left)
+    return relations, validated_style(style), spacing
 
 
-def _recipe(frame, columns, row_title, relations):
+def _recipe(frame, columns, row_title, records, datasets, *, legacy_encoding=None):
     options = {"Variables": columns, "Input": RAW, "Graph style": BARS, "Placement of groups": INTERLEAVED,
                "Center": "Mean", "Interval": "SEM", INTERVAL_DIRECTION: UPPER_INTERVAL}
     if row_title is not None:
         options["Row titles"] = row_title
     names = grouped_series_names(frame, options)
-    _require(len(names) == len(relations))
+    _require(len(names) == len(datasets))
+    relations, style, spacing = _placement(records, datasets, len(frame), names, legacy_encoding=legacy_encoding)
+    if spacing:
+        options[GROUPED_BAR_SPACING] = spacing
     options[SERIES_PLACEMENT] = {name: STACK_PREVIOUS for name, relation in zip(names, relations, strict=True)
                                  if relation == 2}
-    return options
+    return options, style
 
 
 def _valid_data(frame, columns, series_count):
@@ -134,18 +263,18 @@ def saved_grouped_bars(archive, graph, uid, sources):
         _require(0 < member.file_size <= _MAX_GRAPH_BYTES)
         records = _graph_records(archive.read(member), graph["fenID"])
         _require(_id_array(_one(records, 0x14)) == [sheet["fenID"]])
-        relations, style = _placement(records, datasets, len(frame))
         title_id = sheet["table"].get("rowTitlesDataSet")
         row_title = None
         if title_id is not None:
             row_title, = columns_by_id[_identifier(title_id)]
-        return frame, _recipe(frame, columns, row_title, relations), style
+        options, style = _recipe(frame, columns, row_title, records, datasets)
+        return frame, options, style
     except (AttributeError, KeyError, TypeError, ValueError, StructError, OverflowError):
         return None
 
 
 def saved_binary_grouped_bars(data, sources):
-    """Read linked grouped bar charts from the older binary worksheet profile."""
+    """Read linked grouped bar charts from the supported binary worksheet profiles."""
     eligible = {uid: frame for uid, frame in sources.items() if "legacy_binary_grouped_series" in frame.attrs}
     if not eligible:
         return
@@ -159,10 +288,10 @@ def saved_binary_grouped_bars(data, sources):
             datasets = list(frame.attrs["legacy_binary_grouped_series"])
             columns = [name for series in frame.attrs["worksheet_roles"]["y"] for name in series]
             _require(_valid_data(frame, columns, len(datasets)))
-            relations, style = _placement(records, datasets, len(frame), legacy_encoding=encoding)
             other_columns = [name for name in frame if name not in columns]
             _require(len(other_columns) <= 1)
-            options = _recipe(frame, columns, next(iter(other_columns), None), relations)
+            options, style = _recipe(frame, columns, next(iter(other_columns), None), records, datasets,
+                                     legacy_encoding=encoding)
         except (KeyError, TypeError, ValueError, StructError, OverflowError):
             continue
         yield uid, frame, options, style

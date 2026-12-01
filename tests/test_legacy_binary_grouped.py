@@ -3,16 +3,19 @@ from struct import pack
 from tempfile import TemporaryDirectory
 import unittest
 
+from matplotlib.colors import to_hex
 from pandas.testing import assert_frame_equal
 
-from analisi.data import Dataset, load_tables
+from analisi.category_graphs import GROUPED_BAR_SPACING
+from analisi.data import Dataset, load_project, load_tables, save_project
+from analisi.presentation import apply_style
 from analisi.workbench import analyse
-from test_legacy_binary import group, record
+from test_legacy_binary import dataset, group, record, worksheet_note
 from test_legacy_binary_graphs import _project
 from test_legacy_zip_grouped import graph_group, write_fixture
 
 
-def write_binary_fixture(path, *, damaged_index=False, missing=False, **graph_variations):
+def write_binary_fixture(path, *, damaged_index=False, missing=False, recent_binary=False, **graph_variations):
     def field(uid, role, title, values, *extra, repeats=1, text_size=0):
         mode = 12 if role == 256 else 61
         header = pack("<15i", uid, 0, 1, -1, 14, 101, 0, 2 if role == 256 else 1, role, mode,
@@ -40,7 +43,20 @@ def write_binary_fixture(path, *, damaged_index=False, missing=False, **graph_va
         datasets.append(field(uid, 8, bytes([title]), values, repeats=2))
     source = group(0x8, pack("<H", 14), record(9, b"Visits\0"),
                    record(0x8E, pack("<8i", 199, 107, 3, 3, 61, 0, 3, 3)), *links, names, *datasets)
-    path.write_bytes(_project([7], source, graph_group(legacy=True, **graph_variations), source_ids=[14]))
+    if recent_binary:
+        current_names = dataset(199, 14, 256, b"", [(1, 0), (1, 0)], mode=12, text=[b"Before", b"After"], linked_x=199)
+        current_data = [
+            dataset(200 + i, 14, 8, bytes([title]), [(1, value) for value in values], mode=61,
+                    repeats=2, linked_x=199, format_sentinels=True)
+            for i, (title, values) in enumerate(zip(b"ABCD", data, strict=True))
+        ]
+        layout = pack("<22i", 199, 81, 0, 0, 61, 0, 3, 3, -2, 10, 0, 1, 0, 0, -1, -1, 0, -1, 0, 3, 3, 3)
+        source = group(0x8, pack("<H", 14), record(9, b"Visits\0"),
+                       record(0x8E, layout), *links, current_names, *current_data)
+    chart = graph_group(legacy=not recent_binary, recent_binary=recent_binary, **graph_variations)
+    if recent_binary:
+        chart = chart[:-2] + worksheet_note(0, b"Check the stacked intervals.") + chart[-2:]
+    path.write_bytes(_project([7], source, chart, source_ids=[14]))
 
 
 class LegacyBinaryGroupedTests(unittest.TestCase):
@@ -64,6 +80,55 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             legacy.raw.loc[0, "C [2]"] = 6.
             updated = analyse(method, legacy.frame(), options).figure
             self.assertEqual(updated.axes[0]._tramastat_grouped["handles"]["D"].patches[0].get_y(), 4.)
+
+    def test_recent_binary_restores_linked_bars_and_their_saved_appearance(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "replicates.pzf"
+            write_binary_fixture(path, recent_binary=True)
+            worksheet = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+            (method, options), = worksheet.analyses
+            self.assertEqual(options[GROUPED_BAR_SPACING], {
+                "adjacent": 25, "groups": 50, "empty": 100, "leading": 50, "trailing": 50,
+            })
+            before = analyse(method, worksheet.frame(), options)
+            apply_style(before.figure, worksheet.graph_styles[0])
+            axes, = before.figure.axes
+            bars = axes._tramastat_grouped["handles"]
+            self.assertEqual(axes.get_ylim(), (0., 40.))
+            self.assertEqual([item.get_text() for item in axes.get_legend().get_texts()], list("DCBA"))
+            self.assertEqual(bars["A"].patches[0].get_y(), 0.)
+            self.assertEqual(bars["B"].patches[0].get_y(), 2.)
+            self.assertEqual(bars["B"].patches[0].get_x(), bars["A"].patches[0].get_x())
+            self.assertGreater(bars["C"].patches[0].get_x(), bars["B"].patches[0].get_x())
+            self.assertEqual(to_hex(bars["A"].patches[0].get_facecolor()), "#175573")
+            self.assertEqual(bars["C"].patches[0].get_hatch(), "-")
+            self.assertEqual(bars["D"].patches[0].get_linewidth(), 1.44)
+            line = bars["B"]._tramastat_grouped_series["errorbar"].lines[2][0]
+            self.assertEqual(line.get_segments()[0][:, 1].tolist(), [7., 8.])
+            self.assertEqual(to_hex(line.get_colors()[0]), "#332211")
+            self.assertEqual(line.get_linewidths()[0], 1.44)
+            worksheet.raw.loc[0, "A [2]"] = 9.
+            alab = Path(scratch) / "edited.alab"
+            save_project(alab, {"Visits": worksheet})
+            reopened = load_project(alab)["Visits"]
+            self.assertEqual(reopened.analyses, worksheet.analyses)
+            self.assertEqual(reopened.graph_styles, worksheet.graph_styles)
+            after = analyse(method, reopened.frame(), options)
+            changed = after.figure.axes[0]._tramastat_grouped["handles"]["B"]
+            self.assertEqual(changed.patches[0].get_y(), 5.)
+            self.assertEqual(changed._tramastat_grouped_series["errorbar"].lines[2][0]
+                             .get_segments()[0][:, 1].tolist(), [10., 11.])
+
+    def test_recent_scene_with_a_conflicting_dataset_keeps_the_worksheet(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "replicates.pzf"
+            for invalid in ("wrong_detail", "reversed_links"):
+                with self.subTest(invalid=invalid):
+                    write_binary_fixture(path, recent_binary=True, **{invalid: True})
+                    restored = load_tables(path, restore_legacy=True)["Visits"]
+                    self.assertEqual(restored.shape, (2, 9))
+                    self.assertEqual(Dataset(restored).analyses, [])
+                    self.assertIn("Unavailable imported graph previews (1)", restored.attrs["import_warnings"][0])
 
     def test_cleared_cells_remain_empty_and_a_contradictory_graph_stays_unavailable(self):
         with TemporaryDirectory() as scratch:

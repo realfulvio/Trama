@@ -38,15 +38,25 @@ def write_fixture(path, **variations):
                          b"PCFFGRA4" + _group(0x8001, bytes(12), graph_group(**variations)))
 
 
-def graph_group(*, legacy=False, wrong_sheet=False, wrong_position=False, wrong_relation=False, wrong_detail=False):
+def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_position=False,
+                wrong_relation=False, wrong_detail=False, reversed_links=False):
     chart = bytearray(48)
-    pack_into("<4h", chart, 0, 100, 200, 1500, 1400)
+    width = 1250 if recent_binary else 1400
+    pack_into("<4h", chart, 0, 100, 200, 100 + width, 1400)
+    if recent_binary:
+        pack_into("<H", chart, 16, 200)
     body = _record(9, b"Four series\0") + _record(0x13, chart) + _record(0x14, pack("<2i", 1, 15 if wrong_sheet else 14))
     body += _record(0x15, pack("<5i", 4, 20, 21, 22, 23))
-    link_fields = (1, 1) if legacy else (0, -2)
-    body += _record(0x16, pack("<H", 4) + b"".join(pack("<3i", dataset, *link_fields) for dataset in range(200, 204)))
+    link_fields = (0, -1) if recent_binary else (1, 1) if legacy else (0, -2)
+    datasets = reversed(range(200, 204)) if reversed_links else range(200, 204)
+    body += _record(0x16, pack("<H", 4) + b"".join(pack("<3i", dataset, *link_fields) for dataset in datasets))
+    if recent_binary:
+        settings = bytearray(142)
+        pack_into("<I", settings, 0, 18)
+        pack_into("<2H", settings, 90, 50, 50)
+        body += _record(0x9E, settings)
     objects = []
-    for axis_id, length, low, high in ((1, 1400, 1., 2.), (2, 1200, 0., 40.), (3, 1200, 0., 100.)):
+    for axis_id, length, low, high in ((1, width, 1., 2.), (2, 1200, 0., 40.), (3, 1200, 0., 100.)):
         axis, scale = bytearray(60), bytearray(122 if legacy else 134)
         pack_into("<2d", axis, 16, low, high)
         pack_into("<4H", axis, 42, length, 0, 0, 30 + axis_id)
@@ -72,11 +82,39 @@ def graph_group(*, legacy=False, wrong_sheet=False, wrong_position=False, wrong_
         else:
             detail = bytearray(321)
             pack_into("<2I", detail, 0, 27, 0xFFFFFFFF)
-            pack_into("<3I", detail, 293, 1, 1, 0x20000)
+            pack_into("<3I", detail, 293, 1, 1, 0x2FFFF if recent_binary else 0x20000)
             pack_into("<I", detail, 313, dataset + int(wrong_detail))
+        if recent_binary:
+            fill = bytes.fromhex(("175573", "91c7c2", "808080", "ffffff")[index])
+            border = bytes.fromhex("202124")
+            pattern = bytes.fromhex("ffffff")
+            for compact, extended, rgb in ((72, 209, fill), (76, 217, border), (80, 221, pattern)):
+                saved[compact:compact + 3] = rgb
+                detail[extended:extended + 4] = rgb + b"\xff"
+            pack_into("<2H", saved, 96, 4 if index == 2 else 16, 200)
+            saved[68:71] = bytes.fromhex("332211")
+            for offset in (205, 225, 229):
+                detail[offset:offset + 4] = bytes.fromhex("332211ff")
+            pack_into("<I", detail, 85, 4 if index == 2 else 20)
+            pack_into("<f", detail, 265, (0., 0., 6., 12.)[index])
+            pack_into("<f", detail, 269, 12.)
         left = (200, 201 if wrong_position else 200, 340, 340)[index]
         pack_into("<H4h", rect, 0, 9, left, 300, left + 600, 1250)
-        objects.append(_group(0x8020, rect, _group(0x8028, saved, _record(0x9C, detail))))
+        attributes = _record(0x9C, detail)
+        if recent_binary:
+            first, second = (200, 800) if index < 2 else (450, 1050)
+            coordinates = pack("<11i", 10, first, 0, 3, 4, 2, second, 0, 3, 4, 2)
+            attributes += _record(0x29, coordinates)
+        objects.append(_group(0x8020, rect, _group(0x8028, saved, attributes)))
+        if recent_binary:
+            legend = bytearray(30)
+            top = 620 - 48 * index
+            pack_into("<H4h", legend, 0, 12, 1510, top, 1710, top + 55)
+            text = bytes([ord("A") + index])
+            attributes = pack("<HHIHIHI", 1, 2, 0, 1, 12, 10, 1252)
+            caption = _group(0x802B, bytes(18), _record(0x2C, text) + _record(0x2D, attributes))
+            objects.append(_group(0x8020, legend, _record(0x2F, pack("<3H", key, key, 0))
+                                  + _record(0x30, pack("<I", dataset)) + caption))
     body += _group(0x8018, bytes(12), b"".join(reversed(objects)))
     return _group(0x8012, pack("<H", 7), body)
 
