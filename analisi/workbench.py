@@ -121,6 +121,7 @@ from .parameter_intervals import (OPTIONS as PARAMETER_CI_OPTIONS, WALD, setting
                                   TRANSFORMED_PARAMETERS, has_ic50, log_ic50_table)
 from .normality import NORMALITY, OPTIONS as NORMALITY_OPTIONS, is_legacy as legacy_normality, normality
 from .paired_proportions import OPTIONS as PAIRED_PROPORTIONS_OPTIONS, PAIRED_PROPORTIONS, paired_proportions
+from .cochran_q import METHOD as COCHRAN_Q, OPTIONS as COCHRAN_Q_OPTIONS, cochran_q
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
@@ -331,6 +332,7 @@ METHODS = {
     **NESTED_METHODS,
     CONTINGENCY: CONTINGENCY_OPTIONS,
     PAIRED_PROPORTIONS: PAIRED_PROPORTIONS_OPTIONS,
+    COCHRAN_Q: COCHRAN_Q_OPTIONS,
     PARTS_GRAPH: PARTS_OPTIONS,
     PARETO_PLOT: PARETO_PLOT_OPTIONS,
     GOODNESS_OF_FIT: GOODNESS_OPTIONS,
@@ -498,7 +500,7 @@ GROUPS = {
     "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", BRUNNER_MUNZEL, "Wilcoxon signed-rank",
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", MOOD_MEDIAN, "Friedman", "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
-                         "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, COHEN_KAPPA,
+                         "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, COCHRAN_Q, COHEN_KAPPA,
                          "Bland–Altman", ba_repeated.METHOD, icc.METHOD, "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC,
                          precision_recall.METHOD),
     "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, WEIBULL_AFT, RMST),
@@ -1631,6 +1633,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return contingency(frame, o)
     if method == PAIRED_PROPORTIONS:
         return paired_proportions(frame, o)
+    if method == COCHRAN_Q:
+        return cochran_q(frame, o)
     if method == PARTS_GRAPH:
         return parts_graph(frame, o)
     if method == PARETO_PLOT:
