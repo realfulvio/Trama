@@ -19,7 +19,7 @@ from .formula_windows import CONDITIONAL_CALLS, WINDOW_CALLS, WINDOW_CLAUSES, WI
 from .graph_legend import MAX_LEGEND_KEY_LENGTH, typed_group_token
 from .i18n import tr
 from .info import InfoSheet, MAX_INFO_FIELDS, MAX_INFO_SHEETS
-from .legacy_notes import WORKSHEET_NOTES, archive_note, xml_note
+from .legacy_notes import WORKSHEET_NOTES, archive_note, archive_note_appearance, xml_note
 from .legacy_project_metadata import saved_table_format
 from .variable_types import VARIABLE_TYPES
 
@@ -322,7 +322,7 @@ def _zip_info_text(value):
     return value
 
 
-def _zip_sheet_notes(archive, sheet_path, ids, *, limit=MAX_INFO_SHEETS):
+def _zip_sheet_notes(archive, sheet_path, ids, *, limit=MAX_INFO_SHEETS, include_appearance=False):
     if not isinstance(ids, list) or len(ids) > MAX_INFO_SHEETS:
         return ()
     notes, seen = [], set()
@@ -341,7 +341,7 @@ def _zip_sheet_notes(archive, sheet_path, ids, *, limit=MAX_INFO_SHEETS):
                 continue
             text, styles = archive_note(note.get("text"))
             if text.strip():
-                notes.append((text, styles))
+                notes.append((text, styles, archive_note_appearance(note)) if include_appearance else (text, styles))
         except (KeyError, ValueError):
             continue
     return tuple(notes)

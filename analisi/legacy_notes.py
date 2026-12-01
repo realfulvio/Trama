@@ -2,12 +2,14 @@
 from bisect import bisect_left
 import re
 
-from .info import MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, _text
+from .info import (MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_COLORS, NOTE_ITALIC, NOTE_UNDERLINE,
+                   NoteAppearance, _text)
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
 GRAPH_NOTES = "legacy_graph_notes_by_slot"
 _RANGE = re.compile(r"(0|[1-9][0-9]{0,5})(?:~(0|[1-9][0-9]{0,5}))?")
 _INLINE = {"B": NOTE_BOLD, "I": NOTE_ITALIC, "U": NOTE_UNDERLINE}
+_POINT = re.compile(r"(\d{1,5});(\d{1,5})", re.ASCII)
 
 
 def checked_text(value):
@@ -63,6 +65,39 @@ def archive_note(value):
         if mask:
             spans.append((first, stop, mask))
     return normalize_note_lines(source, spans)
+
+
+def archive_note_appearance(record):
+    """Keep the saved window state independently of the note's text and emphasis."""
+    collapsed = record.get("isCollapsed")
+    if record.get("isAuto") is not False or type(collapsed) is not bool:
+        return None
+
+    def dimensions(value):
+        if isinstance(value, dict):
+            pair = value.get("width"), value.get("height")
+            if all(type(axis) in (int, float) and 1 <= axis <= 32768 for axis in pair):
+                return pair
+        return None
+
+    screen = dimensions(record.get("screenWidth"))
+
+    def position(key):
+        encoded = record.get(key)
+        match = _POINT.fullmatch(encoded) if isinstance(encoded, str) else None
+        if match is None or screen is None:
+            return None
+        return tuple(min(1, int(axis) / extent) for axis, extent in zip(match.groups(), screen))
+
+    size = dimensions(record.get("size"))
+    dpi = record.get("screenDPI")
+    if size and type(dpi) in (int, float) and 48 <= dpi <= 768:
+        size = tuple(max(1, min(32768, round(axis * 96 / dpi))) for axis in size)
+    else:
+        size = None
+    color = record.get("color")
+    return NoteAppearance(position("position"), position("positionCollapsed"), size,
+                          color if isinstance(color, str) and color in NOTE_COLORS else None, collapsed)
 
 
 def xml_note(element):

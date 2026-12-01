@@ -1616,7 +1616,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     if focused == ("graph", uid):
                         initial_run = name, slot
                     if note_ids and remaining_notes:
-                        notes = _zip_sheet_notes(archive, f"graphs/{uid}", note_ids, limit=remaining_notes)
+                        notes = _zip_sheet_notes(archive, f"graphs/{uid}", note_ids,
+                                                 limit=remaining_notes, include_appearance=True)
                         if notes:
                             tables[name].attrs.setdefault(GRAPH_NOTES, {})[slot] = notes
                             remaining_notes -= len(notes)

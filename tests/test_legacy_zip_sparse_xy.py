@@ -158,7 +158,7 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
            second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
            detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False,
            retained_empty=(), panel_bounds=_PANEL_BOUNDS, grouped=False, locked_panels=(),
-           grouped_connector=None, layout_text=None, layout_fonts=(), graph_notes=False):
+           grouped_connector=None, layout_text=None, layout_fonts=(), graph_notes=False, note_appearance=None):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -181,6 +181,7 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
             "@class": "FloatingNote", "uid": "check",
             "text": {"string": "Check α\r\nLimits", "formatting": [
                 {"range": "0~4", "attributes": {"fontWeight": "bold"}}]},
+            **(note_appearance or {}),
         }
         members["graphs/chart/floating_notes/auto.json"] = {
             "@class": "FloatingNote", "uid": "auto", "isCompatibilityNote": True, "text": {"string": "Status"},
@@ -252,7 +253,12 @@ class LegacyZipSparseXYTests(unittest.TestCase):
         with TemporaryDirectory() as scratch:
             path = Path(scratch) / "notes.pzt"
             focused = {"viewMode": "sheet", "currentSheetType": "Data", "currentSheets": {"data": "source"}}
-            _write(path, opening=focused, graph_notes=True)
+            _write(path, opening=focused, graph_notes=True, note_appearance={
+                "isAuto": False, "isCollapsed": False, "color": ["unknown"],
+                "position": "-1;-1", "positionCollapsed": "9999999;9",
+                "size": {"width": 1e100, "height": 450},
+                "screenWidth": {"width": 1500, "height": 900}, "screenDPI": 96,
+            })
             project = Project()
             opening = []
             project.load(path, initial_sheet=opening)
@@ -262,6 +268,10 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             self.assertEqual(note.note_styles, ((0, 5, NOTE_BOLD),))
             self.assertFalse(note.use_constants)
             self.assertIsNone(note.table)
+            self.assertIsNone(note.note_appearance.color)
+            self.assertIsNone(note.note_appearance.size)
+            self.assertIsNone(note.note_appearance.position)
+            self.assertIsNone(note.note_appearance.collapsed_position)
             self.assertEqual(note.worksheet, project.sheet_key(("graph", 0)))
 
             project.load(path)

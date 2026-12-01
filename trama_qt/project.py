@@ -744,13 +744,13 @@ class Project(WorksheetJoinSources, SheetCommands):
             imported_runs.extend(runs)
             for slot, notes in frame.attrs.get(GRAPH_NOTES, {}).items():
                 run = runs[slot]
-                for number, (text, styles) in enumerate(notes, 1):
+                for number, (text, styles, appearance) in enumerate(notes, 1):
                     if len(sheets) >= MAX_INFO_SHEETS:
                         break
                     name = " ".join(run.name.splitlines())[:122]
                     note = InfoSheet(tr("worksheet.imported_note", name=name, number=number), notes=text,
                                      note_styles=styles, floating=True, use_constants=False,
-                                     worksheet=f"graph:{run.uid}")
+                                     worksheet=f"graph:{run.uid}", note_appearance=appearance)
                     sheets[note.uid] = note
         self.info_sheets = sheets
         self.tables.update(datasets)

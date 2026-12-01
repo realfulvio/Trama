@@ -1,18 +1,23 @@
-"""Modeless worksheet notes attached to the data sheet that owns them."""
+"""Modeless notes attached to the worksheet that owns them."""
 from dataclasses import replace
 
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox,
-                               QPushButton, QVBoxLayout)
+                               QPushButton, QVBoxLayout, QWidget)
 
 from analisi.info import InfoSheet
 from analisi.i18n import ui
+from . import theme
 from .info_editor import InfoEditor
 from .strings import qt
 
 
+_NOTE_PALETTE = {"yellow": ("hint_bg", "hint_edge"), "orange": ("warning_bg", "toolbar_coral"),
+                 "blue": ("toolbar_softblue", "toolbar_blue"), "steel": ("panel2", "icon_ink")}
+
+
 class WorksheetNotes(QDialog):
-    def __init__(self, window, ref):
+    def __init__(self, window, ref, uid=None):
         super().__init__(window, Qt.WindowType.Tool)
         self.setObjectName("worksheetNotes")
         self.setWindowTitle(qt("qt.sheet_notes_title", name=window.project.sheet_title(ref)))
@@ -23,20 +28,31 @@ class WorksheetNotes(QDialog):
         self.table = ref[1] if ref[0] == "data" else None
         self.editor = None
         outer = QVBoxLayout(self)
+        outer.setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
         controls = QHBoxLayout()
         self.select = QComboBox()
         self.select.setAccessibleName(qt("qt.sheet_notes"))
         controls.addWidget(self.select, 1)
         add = QPushButton(qt("qt.sheet_note_new"))
         add.setObjectName("addWorksheetNote")
+        add.setAutoDefault(False)
         add.clicked.connect(self.add_note)
         controls.addWidget(add)
+        self.collapse = QPushButton()
+        self.collapse.setObjectName("collapseWorksheetNote")
+        self.collapse.setAutoDefault(False)
+        self.collapse.clicked.connect(self.toggle_collapsed)
+        controls.addWidget(self.collapse)
         outer.addLayout(controls)
+        self.details = QWidget()
+        details = QVBoxLayout(self.details)
+        details.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.details, 1)
         self.empty = QLabel(qt("qt.sheet_note_empty"))
         self.empty.setWordWrap(True)
-        outer.addWidget(self.empty)
+        details.addWidget(self.empty)
         self.stack = QVBoxLayout()
-        outer.addLayout(self.stack, 1)
+        details.addLayout(self.stack, 1)
         tools = QHBoxLayout()
         self.rename = QPushButton(qt("qt.sheet_note_rename"))
         self.rename.clicked.connect(self.rename_note)
@@ -47,9 +63,10 @@ class WorksheetNotes(QDialog):
         for button in (self.rename, self.remove, close):
             button.setAutoDefault(False)
             tools.addWidget(button)
-        outer.addLayout(tools)
+        details.addLayout(tools)
         self.select.currentIndexChanged.connect(self._select)
-        self.rebuild()
+        theme.SIGNALS.changed.connect(self._note_color)
+        self.rebuild(uid)
 
     def rebuild(self, uid=None):
         with QSignalBlocker(self.select):
@@ -79,6 +96,52 @@ class WorksheetNotes(QDialog):
         if uid is not None:
             self.editor = InfoEditor(self.project.info_sheets[uid], self.change, self.window.error, notes_only=True)
             self.stack.addWidget(self.editor)
+        self._presentation()
+
+    def _appearance(self):
+        return self.editor.sheet.note_appearance if self.editor is not None else None
+
+    def _note_color(self):
+        appearance = self._appearance()
+        if appearance is not None and appearance.color is not None:
+            background, edge = _NOTE_PALETTE[appearance.color]
+            self.select.setStyleSheet(f"QComboBox {{ border-left: 4px solid {theme.T[edge]}; }}")
+            self.editor.notes.setStyleSheet(f"QTextEdit {{ background-color: {theme.T[background]}; }}")
+        else:
+            self.select.setStyleSheet("")
+
+    def _presentation(self):
+        appearance = self._appearance()
+        was_collapsed = self.details.isHidden()
+        collapsed = appearance is not None and appearance.collapsed
+        self.details.setVisible(not collapsed)
+        self.collapse.setVisible(appearance is not None)
+        self.collapse.setText(qt("qt.sheet_note_expand" if collapsed else "qt.sheet_note_collapse"))
+        self._note_color()
+        if appearance is None and not was_collapsed:
+            return
+        width, height = appearance.size if appearance and appearance.size else (420, 350)
+        self.layout().activate()
+        if collapsed:
+            height = self.minimumSizeHint().height()
+        theme.fit_dialog(self, width, height)
+        if appearance is None or self.screen() is None:
+            return
+        point = (appearance.collapsed_position or appearance.position) if collapsed else appearance.position
+        if point is None:
+            return
+        bounds = self.screen().availableGeometry()
+        x, y = point
+        # Fit the whole window, including native decorations, on the current desktop.
+        width = max(self.width(), self.frameGeometry().width()) + 8
+        height = max(self.height(), self.frameGeometry().height()) + 30
+        self.move(bounds.x() + max(0, min(round(x * bounds.width()), bounds.width() - width)),
+                  bounds.y() + max(0, min(round(y * bounds.height()), bounds.height() - height)))
+
+    def toggle_collapsed(self):
+        appearance = self._appearance()
+        if appearance is not None and self.editor.commit(note_appearance=replace(appearance, collapsed=not appearance.collapsed)):
+            self._presentation()
 
     def flush(self):
         if self.editor is not None and self.editor.sheet.uid in self.project.info_sheets:

@@ -18,6 +18,7 @@ MAX_INFO_NOTES = 256 * 1024
 MAX_NOTE_STYLES = 4096
 NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE = 1, 2, 4
 NOTE_STYLE_MASK = NOTE_BOLD | NOTE_ITALIC | NOTE_UNDERLINE
+NOTE_COLORS = frozenset({"yellow", "orange", "blue", "steel"})
 DEFAULT_INFO_FIELDS = ("Experiment Date", "Experiment ID", "Notebook ID", "Project", "Experimenter", "Protocol")
 _INVALID_TEXT = re.compile(r"[\x00\ud800-\udfff]")
 
@@ -61,6 +62,34 @@ def _note_styles(styles, text_length):
 
 
 @dataclass(frozen=True)
+class NoteAppearance:
+    position: tuple[float, float] | None = None
+    collapsed_position: tuple[float, float] | None = None
+    size: tuple[int, int] | None = None
+    color: str | None = None
+    collapsed: bool = False
+
+    def __post_init__(self):
+        for field_name in ("position", "collapsed_position"):
+            point = getattr(self, field_name)
+            if point is None:
+                continue
+            if (not isinstance(point, (list, tuple)) or len(point) != 2
+                    or any(type(value) not in (int, float) or not 0 <= value <= 1 for value in point)):
+                raise ValueError("Invalid floating note position.")
+            object.__setattr__(self, field_name, tuple(point))
+        if self.size is not None:
+            if (not isinstance(self.size, (list, tuple)) or len(self.size) != 2
+                    or any(type(value) is not int or not 1 <= value <= 32768 for value in self.size)):
+                raise ValueError("Invalid floating note size.")
+            object.__setattr__(self, "size", tuple(self.size))
+        if self.color is not None and (not isinstance(self.color, str) or self.color not in NOTE_COLORS):
+            raise ValueError("Invalid floating note color.")
+        if type(self.collapsed) is not bool:
+            raise ValueError("Invalid floating note state.")
+
+
+@dataclass(frozen=True)
 class InfoSheet:
     title: str
     fields: tuple[tuple[str, str], ...] = ()
@@ -71,6 +100,7 @@ class InfoSheet:
     floating: bool = False
     use_constants: bool = True
     worksheet: str | None = None
+    note_appearance: NoteAppearance | None = None
 
     def __post_init__(self):
         if not _text(self.title, MAX_INFO_NAME) or not self.title.strip() or any(c in self.title for c in "\r\n"):
@@ -81,6 +111,8 @@ class InfoSheet:
             raise ValueError("Invalid linked data table.")
         if type(self.floating) is not bool or type(self.use_constants) is not bool:
             raise ValueError("Invalid Info sheet options.")
+        if self.note_appearance is not None and (not self.floating or not isinstance(self.note_appearance, NoteAppearance)):
+            raise ValueError("Invalid floating note appearance.")
         if self.worksheet is not None:
             if not isinstance(self.worksheet, str):
                 raise ValueError("Invalid linked worksheet.")

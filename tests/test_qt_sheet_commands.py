@@ -251,6 +251,50 @@ class NavigatorSheetActions(unittest.TestCase):
             self.assertEqual(note.notes, "Rechecked at visit 3")
             self.assertEqual(note.worksheet, reopened.sheet_key(("graph", 0)))
 
+    def test_graph_note_restores_its_color_window_and_collapsed_state(self):
+        from test_legacy_zip_sparse_xy import _write
+        from trama_qt import theme
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "notes.pzt"
+            _write(path, graph_notes=True, note_appearance={
+                "isAuto": False, "isCollapsed": True, "color": "blue",
+                "position": "600;400", "positionCollapsed": "150;90",
+                "size": {"width": 900, "height": 450},
+                "screenWidth": {"width": 1500, "height": 900}, "screenDPI": 144,
+            })
+            w = self.window
+            w.project.load(path)
+            w.show_sheet("data", "Signals")
+            self.assertIsNone(w.worksheet_notes)
+            w.show_sheet("graph", 0)
+            notes = w.worksheet_notes
+            self.app.processEvents()
+            self.assertTrue(notes.isVisible())
+            self.assertFalse(notes.details.isVisible())
+            self.assertIn(theme.T["toolbar_blue"], notes.select.styleSheet())
+            self.assertLess(notes.height(), 150)
+            self.assertEqual(notes.editor.sheet.note_appearance.collapsed_position, (0.1, 0.1))
+            self.assertIn(w.actions["help_shortcuts"], notes.actions())
+            notes.collapse.click()
+            self.app.processEvents()
+            self.assertTrue(notes.details.isVisible())
+            self.assertGreaterEqual(notes.height(), 300)
+            self.assertIn(theme.T["toolbar_softblue"], notes.editor.notes.styleSheet())
+            self.assertEqual(notes.editor.notes.toPlainText(), "Check α\nLimits")
+            self.assertEqual(notes.editor.sheet.note_appearance.size, (600, 300))
+            self.assertTrue(notes.screen().availableGeometry().contains(notes.frameGeometry()))
+            notes.close()
+            w.show_sheet("graph", 0)
+            self.assertIsNone(w.worksheet_notes)
+            native = Path(scratch) / "edited.alab"
+            w.project.save(native)
+            reopened = Project()
+            reopened.load(native)
+            note, = [item for item in reopened.info_sheets.values() if item.floating]
+            self.assertFalse(note.note_appearance.collapsed)
+            self.assertEqual(note.note_appearance.position, (0.4, 400 / 900))
+
     def test_freeze_changes_model_editability_and_note_is_floating(self):
         w = self.window
         w.actions["sheet_freeze"].trigger()

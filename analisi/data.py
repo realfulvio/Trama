@@ -21,7 +21,7 @@ from zipfile import ZipFile
 import numpy as np
 import pandas as pd
 
-from .info import InfoSheet, MAX_INFO_SHEETS, info_contexts, validate_info_sheets
+from .info import InfoSheet, MAX_INFO_SHEETS, NoteAppearance, info_contexts, validate_info_sheets
 from .analysis_chain import AnalysisGraph, MAX_ANALYSIS_NODES, ResultSource, valid_analysis_id
 from .analysis_labels import validate_labels
 from .sheet_metadata import validate_sheet_metadata
@@ -1307,9 +1307,12 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         data["sheet_metadata"] = validate_sheet_metadata(sheet_metadata)
     if info_sheets:
         validate_info_sheets(info_sheets, tables)
-        records = []
+        records, appearances = [], {}
         for sheet in info_sheets:
             record = asdict(sheet)
+            appearance = record.pop("note_appearance")
+            if appearance is not None:
+                appearances[sheet.uid] = appearance
             if not sheet.note_styles:
                 del record["note_styles"]
             if not sheet.floating:
@@ -1320,6 +1323,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                 del record["worksheet"]
             records.append(record)
         data["info_sheets"] = records
+        if appearances:
+            data["note_appearances"] = appearances
     contexts = info_contexts(info_sheets)
     for title, dataset in tables.items():
         if uses_import_metadata(dataset.table_format, dataset.analyses):
@@ -1457,10 +1462,18 @@ def load_workspace(path, *, include_info=False):
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])
     if (not isinstance(stored_info, list) or len(stored_info) > MAX_INFO_SHEETS
-            or any(not isinstance(record, dict) or "uid" not in record for record in stored_info)):
+            or any(not isinstance(record, dict) or not isinstance(record.get("uid"), str)
+                   for record in stored_info)):
         raise ValueError("Invalid Info sheet list.")
+    appearances = obj.get("note_appearances", {})
+    if not isinstance(appearances, dict) or set(appearances) - {record["uid"] for record in stored_info}:
+        raise ValueError("Invalid floating note appearance list.")
     try:
-        sheets = [InfoSheet(**record) for record in stored_info]
+        sheets = []
+        for record in stored_info:
+            uid = record["uid"]
+            appearance = NoteAppearance(**appearances[uid]) if uid in appearances else None
+            sheets.append(InfoSheet(**record, note_appearance=appearance))
     except TypeError as error:
         raise ValueError("Invalid saved Info sheet.") from error
     contexts = info_contexts(sheets)

@@ -343,6 +343,8 @@ _TEXT = {
     "qt.sheet_notes": ("Worksheet notes…", "Note del foglio…"),
     "qt.sheet_notes_title": ("Notes · {name}", "Note · {name}"),
     "qt.sheet_note_new": ("New note", "Nuova nota"),
+    "qt.sheet_note_expand": ("Expand note", "Espandi nota"),
+    "qt.sheet_note_collapse": ("Collapse note", "Riduci nota"),
     "qt.sheet_note_rename": ("Rename note…", "Rinomina nota…"),
     "qt.sheet_note_delete": ("Delete note", "Elimina nota"),
     "qt.sheet_note_confirm_delete": ("Delete the note “{name}”?", "Eliminare la nota «{name}»?"),

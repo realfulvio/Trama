@@ -2170,6 +2170,7 @@ class MainWindow(QMainWindow):
                 self.refresh_runs(runs)
 
     def show_sheet(self, kind, key):
+        sheet_changed = self.selected != (kind, key)
         if self.worksheet_notes is not None and self.project.sheet_key((kind, key)) != self.worksheet_notes.sheet_key:
             self.close_worksheet_notes()
         self.plot_tools = None
@@ -2200,6 +2201,8 @@ class MainWindow(QMainWindow):
         self.nav_card.setVisible(self.navigator_open)
         self.statusBar().show()
         self.refresh()
+        if kind == "graph" and sheet_changed:
+            self._show_saved_graph_note()
         if self.sheet is not None:
             self.sheet.setFocus()
             self.cell_changed(self.sheet.currentIndex())
@@ -2523,15 +2526,30 @@ class MainWindow(QMainWindow):
     def open_worksheet_notes(self):
         if self.selected is None or self.gallery is not None or self.busy():
             return
+        dialog = self._worksheet_note_dialog()
+        dialog.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _show_saved_graph_note(self):
+        if self.worksheet_notes is not None:
+            return
+        sheet_key = self.project.sheet_key(self.selected)
+        note = next((note for note in self.project.info_sheets.values()
+                     if note.worksheet == sheet_key and note.note_appearance is not None), None)
+        if note is not None:
+            self._worksheet_note_dialog(note.uid).show()
+
+    def _worksheet_note_dialog(self, uid=None):
         from .worksheet_notes import WorksheetNotes
 
         if self.worksheet_notes is None:
-            dialog = self.worksheet_notes = WorksheetNotes(self, self.selected)
-            dialog.addActions([self.actions["focus_next_pane"], self.actions["focus_previous_pane"]])
+            dialog = self.worksheet_notes = WorksheetNotes(self, self.selected, uid)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, uid is not None)
+            dialog.addActions([self.actions[key] for key in ("focus_next_pane", "focus_previous_pane", "help_shortcuts")])
             dialog.finished.connect(lambda _code: self._notes_closed(dialog))
-        self.worksheet_notes.show()
-        self.worksheet_notes.raise_()
-        self.worksheet_notes.activateWindow()
+        return self.worksheet_notes
 
     def _notes_closed(self, dialog):
         if self.worksheet_notes is dialog:
@@ -5982,7 +6000,10 @@ class MainWindow(QMainWindow):
         if ref is None:
             self.show_home()
         else:
+            same_graph_index = ref == self.selected and ref[0] == "graph"
             self.show_sheet(*ref)  # Never starts a calculation: a tab shows what its project holds.
+            if same_graph_index:
+                self._show_saved_graph_note()
         sheet = self.sheet
         if sheet is not None and "cell" in view:
             row, column = view["cell"]
