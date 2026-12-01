@@ -447,7 +447,8 @@ def _legacy_zip(path, restore=False, info_sheets=None, initial_sheet=None, *, im
                 from .legacy_restore import restore_sheets
 
                 try:
-                    restored_view = restore_sheets(archive, names, sheets, sources, tables, cells, focused=focused)
+                    restored_view = restore_sheets(archive, names, sheets, sources, tables, cells, focused=focused,
+                                                   skipped_notes=skipped)
                     if restored_view is not None:
                         destination = restored_view
                 except (TypeError, ValueError):

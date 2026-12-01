@@ -1230,7 +1230,7 @@ def _link_transformed_fit(sheet, params, label, transforms, curves, fit_views):
     return parent, fit_slot
 
 
-def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=None):
+def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=None, skipped_notes=None):
     """Add non-executable snapshots and supported native analysis recipes."""
     from .i18n import tr
     from .legacy_layout_edit import LEGACY_PANEL_DATA
@@ -1472,6 +1472,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
         else:
             if note_ids:
                 warnings.append(tr("import.analysis_note_without_result", name=label))
+                if skipped_notes is not None:
+                    skipped_notes.append(tr("import.skipped_info_note", name=label))
             continue
         if focused == ("analysis", uid):
             initial_sheet = reference
