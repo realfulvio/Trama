@@ -676,6 +676,39 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.source_stamp = _file_stamp(path)
         return self.add_tables(tables, info_sheets)
 
+    @staticmethod
+    def _bind_imported_xy_sources(datasets, names):
+        """Bind imported multi-sheet XY entries to the project's live table and column identities."""
+        col_ids_by_title = {}
+        for dataset in datasets.values():
+            for slot, (method, options) in enumerate(dataset.analyses):
+                if method != XY_METHOD or not isinstance(options, dict) or SERIES_SOURCES not in options:
+                    continue
+                rebound_entries = []
+                changed = False
+                for entry in options[SERIES_SOURCES]:
+                    target_title = names.get(entry.get("sheet_name"), entry.get("sheet_name"))
+                    if target_title in datasets:
+                        target_ds = datasets[target_title]
+                        if target_title not in col_ids_by_title:
+                            if COLUMN_IDS not in target_ds.raw.attrs:
+                                store_column_ids(target_ds.raw, current_ids(target_ds.raw))
+                            col_ids_by_title[target_title] = current_ids(target_ds.raw, target_ds.formulas)
+                        col_ids = col_ids_by_title[target_title]
+                        rebound = {
+                            **entry,
+                            "sheet_id": target_ds.uid,
+                            "sheet_name": target_title,
+                            "x_id": col_ids.get(entry.get("x_name"), entry.get("x_id")),
+                            "y_id": col_ids.get(entry.get("y_name"), entry.get("y_id")),
+                        }
+                        changed = changed or rebound != entry
+                        rebound_entries.append(rebound)
+                    else:
+                        rebound_entries.append(entry)
+                if changed:
+                    dataset.analyses[slot] = (method, {**options, SERIES_SOURCES: rebound_entries})
+
     def add_tables(self, tables, info_sheets=()):
         if not tables and not info_sheets:
             raise ValueError("No data tables were found.")
@@ -702,8 +735,11 @@ class Project(WorksheetJoinSources, SheetCommands):
             source = frame.reset_index(drop=True)
             source.attrs.pop(WORKSHEET_NOTES, None)
             source.attrs.pop(ROW_SPANS, None)
-            dataset = datasets[title] = Dataset(source, info=contexts.get(title, contexts[None]))
-            imported_runs.extend(self.runs_for(title, dataset))
+            datasets[title] = Dataset(source, info=contexts.get(title, contexts[None]))
+        self._bind_imported_xy_sources(datasets, names)
+        for name, frame in tables.items():
+            title = names[name]
+            imported_runs.extend(self.runs_for(title, datasets[title]))
         self.info_sheets = sheets
         self.tables.update(datasets)
         self.runs.extend(imported_runs)
