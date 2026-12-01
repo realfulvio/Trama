@@ -6771,6 +6771,15 @@ _IT.update(_COCHRAN_IT)
 for _key in ("cochran.method", "cochran.name.conditions", "cochran.name.pairwise"):
     KEY_BY_LABEL.setdefault(_COCHRAN_EN[_key], _key)
 
+# Heterogeneous REML covariances (CSH, ARH1, UN): dialog notes, result sheets, headers, reasons and messages.
+from .mixed_covariance_text import EN as _MIXED_COVARIANCE_EN, IT as _MIXED_COVARIANCE_IT  # noqa: E402
+
+_MIXED_COVARIANCE_CLASH = sorted(_key for _key in _MIXED_COVARIANCE_EN if _key in _EN)
+if _MIXED_COVARIANCE_CLASH:
+    raise RuntimeError("Mixed covariance catalog keys already in use: " + ", ".join(_MIXED_COVARIANCE_CLASH))
+_EN.update(_MIXED_COVARIANCE_EN)
+_IT.update(_MIXED_COVARIANCE_IT)
+
 # Analyze → Data Processing → Reshape long and wide (analisi.reshape_long_wide, 0.96).
 from .reshape_long_wide_text import EN as _RESHAPE_EN, IT as _RESHAPE_IT  # noqa: E402
 

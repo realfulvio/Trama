@@ -1,0 +1,1375 @@
+"caso","modello","quantita","riga","colonna","valore"
+"parziali","CSH","N","","",289
+"parziali","CSH","Soggetti","","",76
+"parziali","CSH","Soggetti parziali","","",15
+"parziali","CSH","Rango","","",8
+"parziali","CSH","Gdl residui","","",281
+"parziali","CSH","Parametri logLik","","",13
+"parziali","CSH","N effettivo BIC","","",281
+"parziali","CSH","LogLik REML","","",-396.347700124816
+"parziali","CSH","AIC REML","","",818.695400249632
+"parziali","CSH","BIC REML","","",865.99401095097
+"parziali","CSH","Rho","","",0.375752448609456
+"parziali","CSH","Covarianza visita","V1","V1",0.486401530126934
+"parziali","CSH","Correlazione visita","V1","V1",1
+"parziali","CSH","Covarianza visita","V1","V2",0.289305886576416
+"parziali","CSH","Correlazione visita","V1","V2",0.375752448609456
+"parziali","CSH","Covarianza visita","V1","V10",0.429413724638467
+"parziali","CSH","Correlazione visita","V1","V10",0.375752448609456
+"parziali","CSH","Covarianza visita","V1","V11",0.234712983033019
+"parziali","CSH","Correlazione visita","V1","V11",0.375752448609456
+"parziali","CSH","Covarianza visita","V2","V1",0.289305886576416
+"parziali","CSH","Correlazione visita","V2","V1",0.375752448609456
+"parziali","CSH","Covarianza visita","V2","V2",1.21875376306244
+"parziali","CSH","Correlazione visita","V2","V2",1
+"parziali","CSH","Covarianza visita","V2","V10",0.679730002405606
+"parziali","CSH","Correlazione visita","V2","V10",0.375752448609456
+"parziali","CSH","Covarianza visita","V2","V11",0.371533202987358
+"parziali","CSH","Correlazione visita","V2","V11",0.375752448609456
+"parziali","CSH","Covarianza visita","V10","V1",0.429413724638467
+"parziali","CSH","Correlazione visita","V10","V1",0.375752448609456
+"parziali","CSH","Covarianza visita","V10","V2",0.679730002405606
+"parziali","CSH","Correlazione visita","V10","V2",0.375752448609456
+"parziali","CSH","Covarianza visita","V10","V10",2.6850555229888
+"parziali","CSH","Correlazione visita","V10","V10",1
+"parziali","CSH","Covarianza visita","V10","V11",0.551462876921173
+"parziali","CSH","Correlazione visita","V10","V11",0.375752448609456
+"parziali","CSH","Covarianza visita","V11","V1",0.234712983033019
+"parziali","CSH","Correlazione visita","V11","V1",0.375752448609456
+"parziali","CSH","Covarianza visita","V11","V2",0.371533202987358
+"parziali","CSH","Correlazione visita","V11","V2",0.375752448609456
+"parziali","CSH","Covarianza visita","V11","V10",0.551462876921173
+"parziali","CSH","Correlazione visita","V11","V10",0.375752448609456
+"parziali","CSH","Covarianza visita","V11","V11",0.8021870650639
+"parziali","CSH","Correlazione visita","V11","V11",1
+"parziali","CSH","Media di cella","A/V1","",3.22341572042728
+"parziali","CSH","SE media di cella","A/V1","",0.11313726294417
+"parziali","CSH","Covarianza medie","A/V1","A/V1",0.0128000402664983
+"parziali","CSH","Covarianza medie","A/V1","A/V2",0.00761331280464251
+"parziali","CSH","Covarianza medie","A/V1","A/V10",0.0113003611746965
+"parziali","CSH","Covarianza medie","A/V1","A/V11",0.00617665744823733
+"parziali","CSH","Covarianza medie","A/V1","B/V1",0
+"parziali","CSH","Covarianza medie","A/V1","B/V2",0
+"parziali","CSH","Covarianza medie","A/V1","B/V10",0
+"parziali","CSH","Covarianza medie","A/V1","B/V11",0
+"parziali","CSH","Media di cella","A/V2","",4.71796336454813
+"parziali","CSH","SE media di cella","A/V2","",0.189098351703965
+"parziali","CSH","Covarianza medie","A/V2","A/V1",0.00761331280464251
+"parziali","CSH","Covarianza medie","A/V2","A/V2",0.0357581866171563
+"parziali","CSH","Covarianza medie","A/V2","A/V10",0.0178224299526291
+"parziali","CSH","Covarianza medie","A/V2","A/V11",0.00977718955229887
+"parziali","CSH","Covarianza medie","A/V2","B/V1",0
+"parziali","CSH","Covarianza medie","A/V2","B/V2",0
+"parziali","CSH","Covarianza medie","A/V2","B/V10",0
+"parziali","CSH","Covarianza medie","A/V2","B/V11",0
+"parziali","CSH","Media di cella","A/V10","",6.34780611735563
+"parziali","CSH","SE media di cella","A/V10","",0.271360854372126
+"parziali","CSH","Covarianza medie","A/V10","A/V1",0.0113003611746965
+"parziali","CSH","Covarianza medie","A/V10","A/V2",0.0178224299526291
+"parziali","CSH","Covarianza medie","A/V10","A/V10",0.07363671328557
+"parziali","CSH","Covarianza medie","A/V10","A/V11",0.0145121809716098
+"parziali","CSH","Covarianza medie","A/V10","B/V1",0
+"parziali","CSH","Covarianza medie","A/V10","B/V2",0
+"parziali","CSH","Covarianza medie","A/V10","B/V10",0
+"parziali","CSH","Covarianza medie","A/V10","B/V11",0
+"parziali","CSH","Media di cella","A/V11","",8.80385313844993
+"parziali","CSH","SE media di cella","A/V11","",0.145293447624916
+"parziali","CSH","Covarianza medie","A/V11","A/V1",0.00617665744823733
+"parziali","CSH","Covarianza medie","A/V11","A/V2",0.00977718955229887
+"parziali","CSH","Covarianza medie","A/V11","A/V10",0.0145121809716098
+"parziali","CSH","Covarianza medie","A/V11","A/V11",0.0211101859227342
+"parziali","CSH","Covarianza medie","A/V11","B/V1",0
+"parziali","CSH","Covarianza medie","A/V11","B/V2",0
+"parziali","CSH","Covarianza medie","A/V11","B/V10",0
+"parziali","CSH","Covarianza medie","A/V11","B/V11",0
+"parziali","CSH","Media di cella","B/V1","",3.31918375878427
+"parziali","CSH","SE media di cella","B/V1","",0.11313726294417
+"parziali","CSH","Covarianza medie","B/V1","A/V1",0
+"parziali","CSH","Covarianza medie","B/V1","A/V2",0
+"parziali","CSH","Covarianza medie","B/V1","A/V10",0
+"parziali","CSH","Covarianza medie","B/V1","A/V11",0
+"parziali","CSH","Covarianza medie","B/V1","B/V1",0.0128000402664982
+"parziali","CSH","Covarianza medie","B/V1","B/V2",0.00761331280464252
+"parziali","CSH","Covarianza medie","B/V1","B/V10",0.0113003611746965
+"parziali","CSH","Covarianza medie","B/V1","B/V11",0.00617665744823734
+"parziali","CSH","Media di cella","B/V2","",5.11027014932905
+"parziali","CSH","SE media di cella","B/V2","",0.189100402449854
+"parziali","CSH","Covarianza medie","B/V2","A/V1",0
+"parziali","CSH","Covarianza medie","B/V2","A/V2",0
+"parziali","CSH","Covarianza medie","B/V2","A/V10",0
+"parziali","CSH","Covarianza medie","B/V2","A/V11",0
+"parziali","CSH","Covarianza medie","B/V2","B/V1",0.00761331280464252
+"parziali","CSH","Covarianza medie","B/V2","B/V2",0.0357589622066969
+"parziali","CSH","Covarianza medie","B/V2","B/V10",0.0177870135809866
+"parziali","CSH","Covarianza medie","B/V2","B/V11",0.00977718955229889
+"parziali","CSH","Media di cella","B/V10","",6.58168736427346
+"parziali","CSH","SE media di cella","B/V10","",0.274324551708541
+"parziali","CSH","Covarianza medie","B/V10","A/V1",0
+"parziali","CSH","Covarianza medie","B/V10","A/V2",0
+"parziali","CSH","Covarianza medie","B/V10","A/V10",0
+"parziali","CSH","Covarianza medie","B/V10","A/V11",0
+"parziali","CSH","Covarianza medie","B/V10","B/V1",0.0113003611746965
+"parziali","CSH","Covarianza medie","B/V10","B/V2",0.0177870135809866
+"parziali","CSH","Covarianza medie","B/V10","B/V10",0.0752539596700918
+"parziali","CSH","Covarianza medie","B/V10","B/V11",0.0145121809716098
+"parziali","CSH","Media di cella","B/V11","",10.0204966421642
+"parziali","CSH","SE media di cella","B/V11","",0.145293447624916
+"parziali","CSH","Covarianza medie","B/V11","A/V1",0
+"parziali","CSH","Covarianza medie","B/V11","A/V2",0
+"parziali","CSH","Covarianza medie","B/V11","A/V10",0
+"parziali","CSH","Covarianza medie","B/V11","A/V11",0
+"parziali","CSH","Covarianza medie","B/V11","B/V1",0.00617665744823734
+"parziali","CSH","Covarianza medie","B/V11","B/V2",0.00977718955229889
+"parziali","CSH","Covarianza medie","B/V11","B/V10",0.0145121809716098
+"parziali","CSH","Covarianza medie","B/V11","B/V11",0.0211101859227342
+"parziali","CSH","Contrasto B-A","V1","",0.0957680383569839
+"parziali","CSH","SE contrasto","V1","",0.160000251665416
+"parziali","CSH","t contrasto","V1","",0.59854929826766
+"parziali","CSH","p contrasto","V1","",0.549955642223197
+"parziali","CSH","IC inferiore contrasto","V1","",-0.219183191725267
+"parziali","CSH","IC superiore contrasto","V1","",0.410719268439235
+"parziali","CSH","Contrasto B-A","V2","",0.392306784780928
+"parziali","CSH","SE contrasto","V2","",0.267426903702401
+"parziali","CSH","t contrasto","V2","",1.46696827936765
+"parziali","CSH","p contrasto","V2","",0.143502954442702
+"parziali","CSH","IC inferiore contrasto","V2","",-0.134107588955738
+"parziali","CSH","IC superiore contrasto","V2","",0.918721158517593
+"parziali","CSH","Contrasto B-A","V10","",0.233881246917837
+"parziali","CSH","SE contrasto","V10","",0.385863541884514
+"parziali","CSH","t contrasto","V10","",0.606124242201238
+"parziali","CSH","p contrasto","V10","",0.544921563854017
+"parziali","CSH","IC inferiore contrasto","V10","",-0.525668790631823
+"parziali","CSH","IC superiore contrasto","V10","",0.993431284467497
+"parziali","CSH","Contrasto B-A","V11","",1.21664350371426
+"parziali","CSH","SE contrasto","V11","",0.205475964155101
+"parziali","CSH","t contrasto","V11","",5.92109889211127
+"parziali","CSH","p contrasto","V11","",9.30846489012407e-09
+"parziali","CSH","IC inferiore contrasto","V11","",0.812175967011172
+"parziali","CSH","IC superiore contrasto","V11","",1.62111104041736
+"parziali","CSH","Contrasto B-A","Media delle visite","",0.484649893442503
+"parziali","CSH","SE contrasto","Media delle visite","",0.186575381721295
+"parziali","CSH","t contrasto","Media delle visite","",2.59760901449726
+"parziali","CSH","p contrasto","Media delle visite","",0.00988223641182307
+"parziali","CSH","IC inferiore contrasto","Media delle visite","",0.117387058762295
+"parziali","CSH","IC superiore contrasto","Media delle visite","",0.851912728122712
+"parziali","ARH1","N","","",289
+"parziali","ARH1","Soggetti","","",76
+"parziali","ARH1","Soggetti parziali","","",15
+"parziali","ARH1","Rango","","",8
+"parziali","ARH1","Gdl residui","","",281
+"parziali","ARH1","Parametri logLik","","",13
+"parziali","ARH1","N effettivo BIC","","",281
+"parziali","ARH1","LogLik REML","","",-387.151693918415
+"parziali","ARH1","AIC REML","","",800.30338783683
+"parziali","ARH1","BIC REML","","",847.601998538169
+"parziali","ARH1","Rho","","",0.521398787499232
+"parziali","ARH1","Covarianza visita","V1","V1",0.459557407804784
+"parziali","ARH1","Correlazione visita","V1","V1",1
+"parziali","ARH1","Covarianza visita","V1","V2",0.397173171862595
+"parziali","ARH1","Correlazione visita","V1","V2",0.521398787499232
+"parziali","ARH1","Covarianza visita","V1","V10",0.307769746594465
+"parziali","ARH1","Correlazione visita","V1","V10",0.271856695605669
+"parziali","ARH1","Covarianza visita","V1","V11",0.0851359505819783
+"parziali","ARH1","Correlazione visita","V1","V11",0.141745751462343
+"parziali","ARH1","Covarianza visita","V2","V1",0.397173171862595
+"parziali","ARH1","Correlazione visita","V2","V1",0.521398787499232
+"parziali","ARH1","Covarianza visita","V2","V2",1.26264134337988
+"parziali","ARH1","Correlazione visita","V2","V2",1
+"parziali","ARH1","Covarianza visita","V2","V10",0.97842158993096
+"parziali","ARH1","Correlazione visita","V2","V10",0.521398787499232
+"parziali","ARH1","Covarianza visita","V2","V11",0.270653152398576
+"parziali","ARH1","Correlazione visita","V2","V11",0.271856695605669
+"parziali","ARH1","Covarianza visita","V10","V1",0.307769746594465
+"parziali","ARH1","Correlazione visita","V10","V1",0.271856695605669
+"parziali","ARH1","Covarianza visita","V10","V2",0.97842158993096
+"parziali","ARH1","Correlazione visita","V10","V2",0.521398787499232
+"parziali","ARH1","Covarianza visita","V10","V10",2.78889404691926
+"parziali","ARH1","Correlazione visita","V10","V10",1
+"parziali","ARH1","Covarianza visita","V10","V11",0.771470062877069
+"parziali","ARH1","Correlazione visita","V10","V11",0.521398787499232
+"parziali","ARH1","Covarianza visita","V11","V1",0.0851359505819783
+"parziali","ARH1","Correlazione visita","V11","V1",0.141745751462344
+"parziali","ARH1","Covarianza visita","V11","V2",0.270653152398576
+"parziali","ARH1","Correlazione visita","V11","V2",0.271856695605669
+"parziali","ARH1","Covarianza visita","V11","V10",0.771470062877069
+"parziali","ARH1","Correlazione visita","V11","V10",0.521398787499232
+"parziali","ARH1","Covarianza visita","V11","V11",0.784993582949276
+"parziali","ARH1","Correlazione visita","V11","V11",1
+"parziali","ARH1","Media di cella","A/V1","",3.22341572042729
+"parziali","ARH1","SE media di cella","A/V1","",0.109970977966292
+"parziali","ARH1","Covarianza medie","A/V1","A/V1",0.0120936159948627
+"parziali","ARH1","Covarianza medie","A/V1","A/V2",0.0104519255753314
+"parziali","ARH1","Covarianza medie","A/V1","A/V10",0.0080992038577491
+"parziali","ARH1","Covarianza medie","A/V1","A/V11",0.00224041975215733
+"parziali","ARH1","Covarianza medie","A/V1","B/V1",0
+"parziali","ARH1","Covarianza medie","A/V1","B/V2",0
+"parziali","ARH1","Covarianza medie","A/V1","B/V10",0
+"parziali","ARH1","Covarianza medie","A/V1","B/V11",0
+"parziali","ARH1","Media di cella","A/V2","",4.70826056854774
+"parziali","ARH1","SE media di cella","A/V2","",0.190036137667431
+"parziali","ARH1","Covarianza medie","A/V2","A/V1",0.0104519255753314
+"parziali","ARH1","Covarianza medie","A/V2","A/V2",0.0361137336195546
+"parziali","ARH1","Covarianza medie","A/V2","A/V10",0.0256502395617683
+"parziali","ARH1","Covarianza medie","A/V2","A/V11",0.0071224513789099
+"parziali","ARH1","Covarianza medie","A/V2","B/V1",0
+"parziali","ARH1","Covarianza medie","A/V2","B/V2",0
+"parziali","ARH1","Covarianza medie","A/V2","B/V10",0
+"parziali","ARH1","Covarianza medie","A/V2","B/V11",0
+"parziali","ARH1","Media di cella","A/V10","",6.33868444806427
+"parziali","ARH1","SE media di cella","A/V10","",0.275190014911165
+"parziali","ARH1","Covarianza medie","A/V10","A/V1",0.0080992038577491
+"parziali","ARH1","Covarianza medie","A/V10","A/V2",0.0256502395617683
+"parziali","ARH1","Covarianza medie","A/V10","A/V10",0.075729544306807
+"parziali","ARH1","Covarianza medie","A/V10","A/V11",0.0203018437599229
+"parziali","ARH1","Covarianza medie","A/V10","B/V1",0
+"parziali","ARH1","Covarianza medie","A/V10","B/V2",0
+"parziali","ARH1","Covarianza medie","A/V10","B/V10",0
+"parziali","ARH1","Covarianza medie","A/V10","B/V11",0
+"parziali","ARH1","Media di cella","A/V11","",8.80385313844994
+"parziali","ARH1","SE media di cella","A/V11","",0.143727957847756
+"parziali","ARH1","Covarianza medie","A/V11","A/V1",0.00224041975215733
+"parziali","ARH1","Covarianza medie","A/V11","A/V2",0.0071224513789099
+"parziali","ARH1","Covarianza medie","A/V11","A/V10",0.0203018437599229
+"parziali","ARH1","Covarianza medie","A/V11","A/V11",0.0206577258670862
+"parziali","ARH1","Covarianza medie","A/V11","B/V1",0
+"parziali","ARH1","Covarianza medie","A/V11","B/V2",0
+"parziali","ARH1","Covarianza medie","A/V11","B/V10",0
+"parziali","ARH1","Covarianza medie","A/V11","B/V11",0
+"parziali","ARH1","Media di cella","B/V1","",3.31918375878426
+"parziali","ARH1","SE media di cella","B/V1","",0.109970977966292
+"parziali","ARH1","Covarianza medie","B/V1","A/V1",0
+"parziali","ARH1","Covarianza medie","B/V1","A/V2",0
+"parziali","ARH1","Covarianza medie","B/V1","A/V10",0
+"parziali","ARH1","Covarianza medie","B/V1","A/V11",0
+"parziali","ARH1","Covarianza medie","B/V1","B/V1",0.0120936159948627
+"parziali","ARH1","Covarianza medie","B/V1","B/V2",0.0104519255753314
+"parziali","ARH1","Covarianza medie","B/V1","B/V10",0.00809920385774909
+"parziali","ARH1","Covarianza medie","B/V1","B/V11",0.00224041975215733
+"parziali","ARH1","Media di cella","B/V2","",5.15791542000015
+"parziali","ARH1","SE media di cella","B/V2","",0.190041982267569
+"parziali","ARH1","Covarianza medie","B/V2","A/V1",0
+"parziali","ARH1","Covarianza medie","B/V2","A/V2",0
+"parziali","ARH1","Covarianza medie","B/V2","A/V10",0
+"parziali","ARH1","Covarianza medie","B/V2","A/V11",0
+"parziali","ARH1","Covarianza medie","B/V2","B/V1",0.0104519255753314
+"parziali","ARH1","Covarianza medie","B/V2","B/V2",0.0361159550241869
+"parziali","ARH1","Covarianza medie","B/V2","B/V10",0.0255970880309333
+"parziali","ARH1","Covarianza medie","B/V2","B/V11",0.00712245137890989
+"parziali","ARH1","Media di cella","B/V10","",6.56556158940252
+"parziali","ARH1","SE media di cella","B/V10","",0.277491081945276
+"parziali","ARH1","Covarianza medie","B/V10","A/V1",0
+"parziali","ARH1","Covarianza medie","B/V10","A/V2",0
+"parziali","ARH1","Covarianza medie","B/V10","A/V10",0
+"parziali","ARH1","Covarianza medie","B/V10","A/V11",0
+"parziali","ARH1","Covarianza medie","B/V10","B/V1",0.00809920385774909
+"parziali","ARH1","Covarianza medie","B/V10","B/V2",0.0255970880309333
+"parziali","ARH1","Covarianza medie","B/V10","B/V10",0.0770013005591597
+"parziali","ARH1","Covarianza medie","B/V10","B/V11",0.0203018437599229
+"parziali","ARH1","Media di cella","B/V11","",10.0204966421642
+"parziali","ARH1","SE media di cella","B/V11","",0.143727957847756
+"parziali","ARH1","Covarianza medie","B/V11","A/V1",0
+"parziali","ARH1","Covarianza medie","B/V11","A/V2",0
+"parziali","ARH1","Covarianza medie","B/V11","A/V10",0
+"parziali","ARH1","Covarianza medie","B/V11","A/V11",0
+"parziali","ARH1","Covarianza medie","B/V11","B/V1",0.00224041975215733
+"parziali","ARH1","Covarianza medie","B/V11","B/V2",0.00712245137890989
+"parziali","ARH1","Covarianza medie","B/V11","B/V10",0.0203018437599229
+"parziali","ARH1","Covarianza medie","B/V11","B/V11",0.0206577258670862
+"parziali","ARH1","Contrasto B-A","V1","",0.0957680383569772
+"parziali","ARH1","SE contrasto","V1","",0.155522448507363
+"parziali","ARH1","t contrasto","V1","",0.615782732821642
+"parziali","ARH1","p contrasto","V1","",0.538536369291872
+"parziali","ARH1","IC inferiore contrasto","V1","",-0.210368895510015
+"parziali","ARH1","IC superiore contrasto","V1","",0.40190497222397
+"parziali","ARH1","Contrasto B-A","V2","",0.449654851452403
+"parziali","ARH1","SE contrasto","V2","",0.268755816018447
+"parziali","ARH1","t contrasto","V2","",1.67309812347108
+"parziali","ARH1","p contrasto","V2","",0.0954208339723697
+"parziali","ARH1","IC inferiore contrasto","V2","",-0.0793754092235255
+"parziali","ARH1","IC superiore contrasto","V2","",0.978685112128331
+"parziali","ARH1","Contrasto B-A","V10","",0.226877141338252
+"parziali","ARH1","SE contrasto","V10","",0.390807938591281
+"parziali","ARH1","t contrasto","V10","",0.580533604706345
+"parziali","ARH1","p contrasto","V10","",0.562020093086308
+"parziali","ARH1","IC inferiore contrasto","V10","",-0.542405654807735
+"parziali","ARH1","IC superiore contrasto","V10","",0.996159937484239
+"parziali","ARH1","Contrasto B-A","V11","",1.21664350371425
+"parziali","ARH1","SE contrasto","V11","",0.203262027280485
+"parziali","ARH1","t contrasto","V11","",5.98559170147104
+"parziali","ARH1","p contrasto","V11","",6.55938558847094e-09
+"parziali","ARH1","IC inferiore contrasto","V11","",0.816533973543815
+"parziali","ARH1","IC superiore contrasto","V11","",1.61675303388468
+"parziali","ARH1","Contrasto B-A","Media delle visite","",0.49723588371547
+"parziali","ARH1","SE contrasto","Media delle visite","",0.191347401621255
+"parziali","ARH1","t contrasto","Media delle visite","",2.59860274820809
+"parziali","ARH1","p contrasto","Media delle visite","",0.00985436106724457
+"parziali","ARH1","IC inferiore contrasto","Media delle visite","",0.120579604201111
+"parziali","ARH1","IC superiore contrasto","Media delle visite","",0.873892163229829
+"parziali","UN","N","","",289
+"parziali","UN","Soggetti","","",76
+"parziali","UN","Soggetti parziali","","",15
+"parziali","UN","Rango","","",8
+"parziali","UN","Gdl residui","","",281
+"parziali","UN","Parametri logLik","","",18
+"parziali","UN","N effettivo BIC","","",281
+"parziali","UN","LogLik REML","","",-386.952400583017
+"parziali","UN","AIC REML","","",809.904801166033
+"parziali","UN","BIC REML","","",875.395185214041
+"parziali","UN","Covarianza visita","V1","V1",0.461464274618743
+"parziali","UN","Correlazione visita","V1","V1",1
+"parziali","UN","Covarianza visita","V1","V2",0.402747717493835
+"parziali","UN","Correlazione visita","V1","V2",0.524310247320924
+"parziali","UN","Covarianza visita","V1","V10",0.286896549889347
+"parziali","UN","Correlazione visita","V1","V10",0.253320244280072
+"parziali","UN","Covarianza visita","V1","V11",0.0947779176176769
+"parziali","UN","Correlazione visita","V1","V11",0.158436571115959
+"parziali","UN","Covarianza visita","V2","V1",0.402747717493835
+"parziali","UN","Correlazione visita","V2","V1",0.524310247320924
+"parziali","UN","Covarianza visita","V2","V2",1.27864916477493
+"parziali","UN","Correlazione visita","V2","V2",1
+"parziali","UN","Covarianza visita","V2","V10",1.02610890351978
+"parziali","UN","Correlazione visita","V2","V10",0.544291273255649
+"parziali","UN","Covarianza visita","V2","V11",0.297196398066313
+"parziali","UN","Correlazione visita","V2","V11",0.298459327876618
+"parziali","UN","Covarianza visita","V10","V1",0.286896549889347
+"parziali","UN","Correlazione visita","V10","V1",0.253320244280072
+"parziali","UN","Covarianza visita","V10","V2",1.02610890351978
+"parziali","UN","Correlazione visita","V10","V2",0.544291273255649
+"parziali","UN","Covarianza visita","V10","V10",2.77953898835042
+"parziali","UN","Correlazione visita","V10","V10",1
+"parziali","UN","Covarianza visita","V10","V11",0.732682476250632
+"parziali","UN","Correlazione visita","V10","V11",0.499053072911834
+"parziali","UN","Covarianza visita","V11","V1",0.0947779176176769
+"parziali","UN","Correlazione visita","V11","V1",0.158436571115959
+"parziali","UN","Covarianza visita","V11","V2",0.297196398066313
+"parziali","UN","Correlazione visita","V11","V2",0.298459327876618
+"parziali","UN","Covarianza visita","V11","V10",0.732682476250632
+"parziali","UN","Correlazione visita","V11","V10",0.499053072911834
+"parziali","UN","Covarianza visita","V11","V11",0.775470659571067
+"parziali","UN","Correlazione visita","V11","V11",1
+"parziali","UN","Media di cella","A/V1","",3.22341572042728
+"parziali","UN","SE media di cella","A/V1","",0.110198896094712
+"parziali","UN","Covarianza medie","A/V1","A/V1",0.0121437967004932
+"parziali","UN","Covarianza medie","A/V1","A/V2",0.0105986241445746
+"parziali","UN","Covarianza medie","A/V1","A/V10",0.00754990920761437
+"parziali","UN","Covarianza medie","A/V1","A/V11",0.00249415572678097
+"parziali","UN","Covarianza medie","A/V1","B/V1",0
+"parziali","UN","Covarianza medie","A/V1","B/V2",0
+"parziali","UN","Covarianza medie","A/V1","B/V10",0
+"parziali","UN","Covarianza medie","A/V1","B/V11",0
+"parziali","UN","Media di cella","A/V2","",4.70814712726179
+"parziali","UN","SE media di cella","A/V2","",0.190856991422142
+"parziali","UN","Covarianza medie","A/V2","A/V1",0.0105986241445746
+"parziali","UN","Covarianza medie","A/V2","A/V2",0.0364263911747116
+"parziali","UN","Covarianza medie","A/V2","A/V10",0.0268987331154885
+"parziali","UN","Covarianza medie","A/V2","A/V11",0.00782095784385034
+"parziali","UN","Covarianza medie","A/V2","B/V1",0
+"parziali","UN","Covarianza medie","A/V2","B/V2",0
+"parziali","UN","Covarianza medie","A/V2","B/V10",0
+"parziali","UN","Covarianza medie","A/V2","B/V11",0
+"parziali","UN","Media di cella","A/V10","",6.33412109841239
+"parziali","UN","SE media di cella","A/V10","",0.274768963576355
+"parziali","UN","Covarianza medie","A/V10","A/V1",0.00754990920761437
+"parziali","UN","Covarianza medie","A/V10","A/V2",0.0268987331154885
+"parziali","UN","Covarianza medie","A/V10","A/V10",0.075497983344824
+"parziali","UN","Covarianza medie","A/V10","A/V11",0.0192811177960692
+"parziali","UN","Covarianza medie","A/V10","B/V1",0
+"parziali","UN","Covarianza medie","A/V10","B/V2",0
+"parziali","UN","Covarianza medie","A/V10","B/V10",0
+"parziali","UN","Covarianza medie","A/V10","B/V11",0
+"parziali","UN","Media di cella","A/V11","",8.80385313844992
+"parziali","UN","SE media di cella","A/V11","",0.142853500553158
+"parziali","UN","Covarianza medie","A/V11","A/V1",0.00249415572678097
+"parziali","UN","Covarianza medie","A/V11","A/V2",0.00782095784385034
+"parziali","UN","Covarianza medie","A/V11","A/V10",0.0192811177960692
+"parziali","UN","Covarianza medie","A/V11","A/V11",0.0204071226202912
+"parziali","UN","Covarianza medie","A/V11","B/V1",0
+"parziali","UN","Covarianza medie","A/V11","B/V2",0
+"parziali","UN","Covarianza medie","A/V11","B/V10",0
+"parziali","UN","Covarianza medie","A/V11","B/V11",0
+"parziali","UN","Media di cella","B/V1","",3.31918375878426
+"parziali","UN","SE media di cella","B/V1","",0.110198896094712
+"parziali","UN","Covarianza medie","B/V1","A/V1",0
+"parziali","UN","Covarianza medie","B/V1","A/V2",0
+"parziali","UN","Covarianza medie","B/V1","A/V10",0
+"parziali","UN","Covarianza medie","B/V1","A/V11",0
+"parziali","UN","Covarianza medie","B/V1","B/V1",0.0121437967004932
+"parziali","UN","Covarianza medie","B/V1","B/V2",0.0105986241445746
+"parziali","UN","Covarianza medie","B/V1","B/V10",0.00754990920761436
+"parziali","UN","Covarianza medie","B/V1","B/V11",0.00249415572678096
+"parziali","UN","Media di cella","B/V2","",5.15784773852655
+"parziali","UN","SE media di cella","B/V2","",0.190863564219621
+"parziali","UN","Covarianza medie","B/V2","A/V1",0
+"parziali","UN","Covarianza medie","B/V2","A/V2",0
+"parziali","UN","Covarianza medie","B/V2","A/V10",0
+"parziali","UN","Covarianza medie","B/V2","A/V11",0
+"parziali","UN","Covarianza medie","B/V2","B/V1",0.0105986241445746
+"parziali","UN","Covarianza medie","B/V2","B/V2",0.0364289001466175
+"parziali","UN","Covarianza medie","B/V2","B/V10",0.0268420587820726
+"parziali","UN","Covarianza medie","B/V2","B/V11",0.00782095784385032
+"parziali","UN","Media di cella","B/V10","",6.56910299014454
+"parziali","UN","SE media di cella","B/V10","",0.277088760231812
+"parziali","UN","Covarianza medie","B/V10","A/V1",0
+"parziali","UN","Covarianza medie","B/V10","A/V2",0
+"parziali","UN","Covarianza medie","B/V10","A/V10",0
+"parziali","UN","Covarianza medie","B/V10","A/V11",0
+"parziali","UN","Covarianza medie","B/V10","B/V1",0.00754990920761436
+"parziali","UN","Covarianza medie","B/V10","B/V2",0.0268420587820726
+"parziali","UN","Covarianza medie","B/V10","B/V10",0.0767781810468024
+"parziali","UN","Covarianza medie","B/V10","B/V11",0.0192811177960692
+"parziali","UN","Media di cella","B/V11","",10.0204966421642
+"parziali","UN","SE media di cella","B/V11","",0.142853500553158
+"parziali","UN","Covarianza medie","B/V11","A/V1",0
+"parziali","UN","Covarianza medie","B/V11","A/V2",0
+"parziali","UN","Covarianza medie","B/V11","A/V10",0
+"parziali","UN","Covarianza medie","B/V11","A/V11",0
+"parziali","UN","Covarianza medie","B/V11","B/V1",0.00249415572678096
+"parziali","UN","Covarianza medie","B/V11","B/V2",0.00782095784385032
+"parziali","UN","Covarianza medie","B/V11","B/V10",0.0192811177960692
+"parziali","UN","Covarianza medie","B/V11","B/V11",0.0204071226202912
+"parziali","UN","Contrasto B-A","V1","",0.0957680383569786
+"parziali","UN","SE contrasto","V1","",0.155844773415686
+"parziali","UN","t contrasto","V1","",0.614509144310768
+"parziali","UN","p contrasto","V1","",0.539376170219736
+"parziali","UN","IC inferiore contrasto","V1","",-0.211003373426803
+"parziali","UN","IC superiore contrasto","V1","",0.40253945014076
+"parziali","UN","Contrasto B-A","V2","",0.449700611264768
+"parziali","UN","SE contrasto","V2","",0.269917193452602
+"parziali","UN","t contrasto","V2","",1.66606878766223
+"parziali","UN","p contrasto","V2","",0.0968140189390724
+"parziali","UN","IC inferiore contrasto","V2","",-0.081615753637056
+"parziali","UN","IC superiore contrasto","V2","",0.981016976166591
+"parziali","UN","Contrasto B-A","V10","",0.234981891732144
+"parziali","UN","SE contrasto","V10","",0.39022578642579
+"parziali","UN","t contrasto","V10","",0.602169051626296
+"parziali","UN","p contrasto","V10","",0.547547191958455
+"parziali","UN","IC inferiore contrasto","V10","",-0.533154971587439
+"parziali","UN","IC superiore contrasto","V10","",1.00311875505173
+"parziali","UN","Contrasto B-A","V11","",1.21664350371424
+"parziali","UN","SE contrasto","V11","",0.202025357914749
+"parziali","UN","t contrasto","V11","",6.02223164592855
+"parziali","UN","p contrasto","V11","",5.36992603087764e-09
+"parziali","UN","IC inferiore contrasto","V11","",0.818968285577006
+"parziali","UN","IC superiore contrasto","V11","",1.61431872185148
+"parziali","UN","Contrasto B-A","Media delle visite","",0.499273511267033
+"parziali","UN","SE contrasto","Media delle visite","",0.191815982295729
+"parziali","UN","t contrasto","Media delle visite","",2.602877535498
+"parziali","UN","p contrasto","Media delle visite","",0.00973525000132187
+"parziali","UN","IC inferiore contrasto","Media delle visite","",0.12169485782962
+"parziali","UN","IC superiore contrasto","Media delle visite","",0.876852164704447
+"negative","CSH","N","","",311
+"negative","CSH","Soggetti","","",82
+"negative","CSH","Soggetti parziali","","",17
+"negative","CSH","Rango","","",8
+"negative","CSH","Gdl residui","","",303
+"negative","CSH","Parametri logLik","","",13
+"negative","CSH","N effettivo BIC","","",303
+"negative","CSH","LogLik REML","","",-467.03592558004
+"negative","CSH","AIC REML","","",960.071851160079
+"negative","CSH","BIC REML","","",1008.3503776317
+"negative","CSH","Rho","","",-0.189082176674076
+"negative","CSH","Covarianza visita","V1","V1",0.500424976635748
+"negative","CSH","Correlazione visita","V1","V1",1
+"negative","CSH","Covarianza visita","V1","V2",-0.17230460905072
+"negative","CSH","Correlazione visita","V1","V2",-0.189082176674076
+"negative","CSH","Covarianza visita","V1","V10",-0.272461761922085
+"negative","CSH","Correlazione visita","V1","V10",-0.189082176674076
+"negative","CSH","Covarianza visita","V1","V11",-0.119746392188273
+"negative","CSH","Correlazione visita","V1","V11",-0.189082176674076
+"negative","CSH","Covarianza visita","V2","V1",-0.17230460905072
+"negative","CSH","Correlazione visita","V2","V1",-0.189082176674076
+"negative","CSH","Covarianza visita","V2","V2",1.65940970442657
+"negative","CSH","Correlazione visita","V2","V2",1
+"negative","CSH","Covarianza visita","V2","V10",-0.496149873240951
+"negative","CSH","Correlazione visita","V2","V10",-0.189082176674076
+"negative","CSH","Covarianza visita","V2","V11",-0.218056863782092
+"negative","CSH","Correlazione visita","V2","V11",-0.189082176674076
+"negative","CSH","Covarianza visita","V10","V1",-0.272461761922085
+"negative","CSH","Correlazione visita","V10","V1",-0.189082176674076
+"negative","CSH","Covarianza visita","V10","V2",-0.496149873240951
+"negative","CSH","Correlazione visita","V10","V2",-0.189082176674076
+"negative","CSH","Covarianza visita","V10","V10",4.14926294479277
+"negative","CSH","Correlazione visita","V10","V10",1
+"negative","CSH","Covarianza visita","V10","V11",-0.344808868622802
+"negative","CSH","Correlazione visita","V10","V11",-0.189082176674076
+"negative","CSH","Covarianza visita","V11","V1",-0.119746392188273
+"negative","CSH","Correlazione visita","V11","V1",-0.189082176674076
+"negative","CSH","Covarianza visita","V11","V2",-0.218056863782092
+"negative","CSH","Correlazione visita","V11","V2",-0.189082176674076
+"negative","CSH","Covarianza visita","V11","V10",-0.344808868622802
+"negative","CSH","Correlazione visita","V11","V10",-0.189082176674076
+"negative","CSH","Covarianza visita","V11","V11",0.801465276255809
+"negative","CSH","Correlazione visita","V11","V11",1
+"negative","CSH","Media di cella","A/V1","",3.35629129850308
+"negative","CSH","SE media di cella","A/V1","",0.110478446925263
+"negative","CSH","Covarianza medie","A/V1","A/V1",0.0122054872350183
+"negative","CSH","Covarianza medie","A/V1","A/V2",-0.00420255144026149
+"negative","CSH","Covarianza medie","A/V1","A/V10",-0.00664540882736791
+"negative","CSH","Covarianza medie","A/V1","A/V11",-0.0029206437119091
+"negative","CSH","Covarianza medie","A/V1","B/V1",0
+"negative","CSH","Covarianza medie","A/V1","B/V2",0
+"negative","CSH","Covarianza medie","A/V1","B/V10",0
+"negative","CSH","Covarianza medie","A/V1","B/V11",0
+"negative","CSH","Media di cella","A/V2","",3.79487343607658
+"negative","CSH","SE media di cella","A/V2","",0.212437882078022
+"negative","CSH","Covarianza medie","A/V2","A/V1",-0.00420255144026149
+"negative","CSH","Covarianza medie","A/V2","A/V2",0.0451298537417954
+"negative","CSH","Covarianza medie","A/V2","A/V10",-0.0119244597129444
+"negative","CSH","Covarianza medie","A/V2","A/V11",-0.00531846009224616
+"negative","CSH","Covarianza medie","A/V2","B/V1",0
+"negative","CSH","Covarianza medie","A/V2","B/V2",0
+"negative","CSH","Covarianza medie","A/V2","B/V10",0
+"negative","CSH","Covarianza medie","A/V2","B/V11",0
+"negative","CSH","Media di cella","A/V10","",6.16570082466206
+"negative","CSH","SE media di cella","A/V10","",0.328359206906026
+"negative","CSH","Covarianza medie","A/V10","A/V1",-0.00664540882736791
+"negative","CSH","Covarianza medie","A/V10","A/V2",-0.0119244597129444
+"negative","CSH","Covarianza medie","A/V10","A/V10",0.107819768759954
+"negative","CSH","Covarianza medie","A/V10","A/V11",-0.0084099724054342
+"negative","CSH","Covarianza medie","A/V10","B/V1",0
+"negative","CSH","Covarianza medie","A/V10","B/V2",0
+"negative","CSH","Covarianza medie","A/V10","B/V10",0
+"negative","CSH","Covarianza medie","A/V10","B/V11",0
+"negative","CSH","Media di cella","A/V11","",8.87765298566484
+"negative","CSH","SE media di cella","A/V11","",0.139813924797263
+"negative","CSH","Covarianza medie","A/V11","A/V1",-0.0029206437119091
+"negative","CSH","Covarianza medie","A/V11","A/V2",-0.00531846009224616
+"negative","CSH","Covarianza medie","A/V11","A/V10",-0.0084099724054342
+"negative","CSH","Covarianza medie","A/V11","A/V11",0.0195479335672148
+"negative","CSH","Covarianza medie","A/V11","B/V1",0
+"negative","CSH","Covarianza medie","A/V11","B/V2",0
+"negative","CSH","Covarianza medie","A/V11","B/V10",0
+"negative","CSH","Covarianza medie","A/V11","B/V11",0
+"negative","CSH","Media di cella","B/V1","",3.43037196191399
+"negative","CSH","SE media di cella","B/V1","",0.110478446925263
+"negative","CSH","Covarianza medie","B/V1","A/V1",0
+"negative","CSH","Covarianza medie","B/V1","A/V2",0
+"negative","CSH","Covarianza medie","B/V1","A/V10",0
+"negative","CSH","Covarianza medie","B/V1","A/V11",0
+"negative","CSH","Covarianza medie","B/V1","B/V1",0.0122054872350182
+"negative","CSH","Covarianza medie","B/V1","B/V2",-0.00420255144026146
+"negative","CSH","Covarianza medie","B/V1","B/V10",-0.00664540882736794
+"negative","CSH","Covarianza medie","B/V1","B/V11",-0.00292064371190911
+"negative","CSH","Media di cella","B/V2","",5.41381662381085
+"negative","CSH","SE media di cella","B/V2","",0.214993393909588
+"negative","CSH","Covarianza medie","B/V2","A/V1",0
+"negative","CSH","Covarianza medie","B/V2","A/V2",0
+"negative","CSH","Covarianza medie","B/V2","A/V10",0
+"negative","CSH","Covarianza medie","B/V2","A/V11",0
+"negative","CSH","Covarianza medie","B/V2","B/V1",-0.00420255144026146
+"negative","CSH","Covarianza medie","B/V2","B/V2",0.0462221594247633
+"negative","CSH","Covarianza medie","B/V2","B/V10",-0.0118829962571147
+"negative","CSH","Covarianza medie","B/V2","B/V11",-0.00531846009224615
+"negative","CSH","Media di cella","B/V10","",5.41421357928004
+"negative","CSH","SE media di cella","B/V10","",0.328361603563778
+"negative","CSH","Covarianza medie","B/V10","A/V1",0
+"negative","CSH","Covarianza medie","B/V10","A/V2",0
+"negative","CSH","Covarianza medie","B/V10","A/V10",0
+"negative","CSH","Covarianza medie","B/V10","A/V11",0
+"negative","CSH","Covarianza medie","B/V10","B/V1",-0.00664540882736794
+"negative","CSH","Covarianza medie","B/V10","B/V2",-0.0118829962571147
+"negative","CSH","Covarianza medie","B/V10","B/V10",0.107821342694976
+"negative","CSH","Covarianza medie","B/V10","B/V11",-0.00840997240543419
+"negative","CSH","Media di cella","B/V11","",10.1413751816862
+"negative","CSH","SE media di cella","B/V11","",0.139813924797264
+"negative","CSH","Covarianza medie","B/V11","A/V1",0
+"negative","CSH","Covarianza medie","B/V11","A/V2",0
+"negative","CSH","Covarianza medie","B/V11","A/V10",0
+"negative","CSH","Covarianza medie","B/V11","A/V11",0
+"negative","CSH","Covarianza medie","B/V11","B/V1",-0.00292064371190911
+"negative","CSH","Covarianza medie","B/V11","B/V2",-0.00531846009224615
+"negative","CSH","Covarianza medie","B/V11","B/V10",-0.00840997240543419
+"negative","CSH","Covarianza medie","B/V11","B/V11",0.0195479335672149
+"negative","CSH","Contrasto B-A","V1","",0.0740806634109172
+"negative","CSH","SE contrasto","V1","",0.156240117991624
+"negative","CSH","t contrasto","V1","",0.474146233138974
+"negative","CSH","p contrasto","V1","",0.635737126971854
+"negative","CSH","IC inferiore contrasto","V1","",-0.233372405808629
+"negative","CSH","IC superiore contrasto","V1","",0.381533732630464
+"negative","CSH","Contrasto B-A","V2","",1.61894318773428
+"negative","CSH","SE contrasto","V2","",0.302244955568424
+"negative","CSH","t contrasto","V2","",5.35639440099032
+"negative","CSH","p contrasto","V2","",1.68206981602629e-07
+"negative","CSH","IC inferiore contrasto","V2","",1.02417828074272
+"negative","CSH","IC superiore contrasto","V2","",2.21370809472583
+"negative","CSH","Contrasto B-A","V10","",-0.751487245382025
+"negative","CSH","SE contrasto","V10","",0.464371738432616
+"negative","CSH","t contrasto","V10","",-1.61828807222098
+"negative","CSH","p contrasto","V10","",0.106640969501861
+"negative","CSH","IC inferiore contrasto","V10","",-1.66528914258476
+"negative","CSH","IC superiore contrasto","V10","",0.162314651820706
+"negative","CSH","Contrasto B-A","V11","",1.26372219602134
+"negative","CSH","SE contrasto","V11","",0.197726748656902
+"negative","CSH","t contrasto","V11","",6.39125563235839
+"negative","CSH","p contrasto","V11","",6.20115286900706e-10
+"negative","CSH","IC inferiore contrasto","V11","",0.874630735244116
+"negative","CSH","IC superiore contrasto","V11","",1.65281365679856
+"negative","CSH","Contrasto B-A","Media delle visite","",0.551314700446126
+"negative","CSH","SE contrasto","Media delle visite","",0.115351882401459
+"negative","CSH","t contrasto","Media delle visite","",4.77941659007683
+"negative","CSH","p contrasto","Media delle visite","",2.74553209029534e-06
+"negative","CSH","IC inferiore contrasto","Media delle visite","",0.32432248653547
+"negative","CSH","IC superiore contrasto","Media delle visite","",0.778306914356783
+"negative","ARH1","N","","",311
+"negative","ARH1","Soggetti","","",82
+"negative","ARH1","Soggetti parziali","","",17
+"negative","ARH1","Rango","","",8
+"negative","ARH1","Gdl residui","","",303
+"negative","ARH1","Parametri logLik","","",13
+"negative","ARH1","N effettivo BIC","","",303
+"negative","ARH1","LogLik REML","","",-448.654617186298
+"negative","ARH1","AIC REML","","",923.309234372595
+"negative","ARH1","BIC REML","","",971.587760844217
+"negative","ARH1","Rho","","",-0.487781725236606
+"negative","ARH1","Covarianza visita","V1","V1",0.471042890864667
+"negative","ARH1","Correlazione visita","V1","V1",1
+"negative","ARH1","Covarianza visita","V1","V2",-0.436456029685719
+"negative","ARH1","Correlazione visita","V1","V2",-0.487781725236605
+"negative","ARH1","Covarianza visita","V1","V10",0.33798192296685
+"negative","ARH1","Correlazione visita","V1","V10",0.237931011474799
+"negative","ARH1","Covarianza visita","V1","V11",-0.0707787761190565
+"negative","ARH1","Correlazione visita","V1","V11",-0.116058399264468
+"negative","ARH1","Covarianza visita","V2","V1",-0.436456029685719
+"negative","ARH1","Correlazione visita","V2","V1",-0.487781725236605
+"negative","ARH1","Covarianza visita","V2","V2",1.69968910612321
+"negative","ARH1","Correlazione visita","V2","V2",1
+"negative","ARH1","Covarianza visita","V2","V10",-1.31620175564303
+"negative","ARH1","Correlazione visita","V2","V10",-0.487781725236606
+"negative","ARH1","Covarianza visita","V2","V11",0.275633526705818
+"negative","ARH1","Correlazione visita","V2","V11",0.237931011474799
+"negative","ARH1","Covarianza visita","V10","V1",0.33798192296685
+"negative","ARH1","Correlazione visita","V10","V1",0.237931011474799
+"negative","ARH1","Covarianza visita","V10","V2",-1.31620175564303
+"negative","ARH1","Correlazione visita","V10","V2",-0.487781725236605
+"negative","ARH1","Covarianza visita","V10","V10",4.28375268639612
+"negative","ARH1","Correlazione visita","V10","V10",1
+"negative","ARH1","Covarianza visita","V10","V11",-0.897085766239566
+"negative","ARH1","Correlazione visita","V10","V11",-0.487781725236605
+"negative","ARH1","Covarianza visita","V11","V1",-0.0707787761190565
+"negative","ARH1","Correlazione visita","V11","V1",-0.116058399264468
+"negative","ARH1","Covarianza visita","V11","V2",0.275633526705818
+"negative","ARH1","Correlazione visita","V11","V2",0.237931011474799
+"negative","ARH1","Covarianza visita","V11","V10",-0.897085766239566
+"negative","ARH1","Correlazione visita","V11","V10",-0.487781725236606
+"negative","ARH1","Covarianza visita","V11","V11",0.789573367803389
+"negative","ARH1","Correlazione visita","V11","V11",1
+"negative","ARH1","Media di cella","A/V1","",3.35629129850308
+"negative","ARH1","SE media di cella","A/V1","",0.107186057846621
+"negative","ARH1","Covarianza medie","A/V1","A/V1",0.0114888509966992
+"negative","ARH1","Covarianza medie","A/V1","A/V2",-0.0106452690167248
+"negative","ARH1","Covarianza medie","A/V1","A/V10",0.00824346153577681
+"negative","ARH1","Covarianza medie","A/V1","A/V11",-0.00172631161265991
+"negative","ARH1","Covarianza medie","A/V1","B/V1",0
+"negative","ARH1","Covarianza medie","A/V1","B/V2",0
+"negative","ARH1","Covarianza medie","A/V1","B/V10",0
+"negative","ARH1","Covarianza medie","A/V1","B/V11",0
+"negative","ARH1","Media di cella","A/V2","",3.7940666086164
+"negative","ARH1","SE media di cella","A/V2","",0.21214698596291
+"negative","ARH1","Covarianza medie","A/V2","A/V1",-0.0106452690167248
+"negative","ARH1","Covarianza medie","A/V2","A/V2",0.0450063436531472
+"negative","ARH1","Covarianza medie","A/V2","A/V10",-0.0319271401702214
+"negative","ARH1","Covarianza medie","A/V2","A/V11",0.00672276894404434
+"negative","ARH1","Covarianza medie","A/V2","B/V1",0
+"negative","ARH1","Covarianza medie","A/V2","B/V2",0
+"negative","ARH1","Covarianza medie","A/V2","B/V10",0
+"negative","ARH1","Covarianza medie","A/V2","B/V11",0
+"negative","ARH1","Media di cella","A/V10","",6.16152428240598
+"negative","ARH1","SE media di cella","A/V10","",0.331010932277608
+"negative","ARH1","Covarianza medie","A/V10","A/V1",0.00824346153577681
+"negative","ARH1","Covarianza medie","A/V10","A/V2",-0.0319271401702214
+"negative","ARH1","Covarianza medie","A/V10","A/V10",0.109568237287291
+"negative","ARH1","Covarianza medie","A/V10","A/V11",-0.0218801406399893
+"negative","ARH1","Covarianza medie","A/V10","B/V1",0
+"negative","ARH1","Covarianza medie","A/V10","B/V2",0
+"negative","ARH1","Covarianza medie","A/V10","B/V10",0
+"negative","ARH1","Covarianza medie","A/V10","B/V11",0
+"negative","ARH1","Media di cella","A/V11","",8.87765298566484
+"negative","ARH1","SE media di cella","A/V11","",0.138772789190082
+"negative","ARH1","Covarianza medie","A/V11","A/V1",-0.00172631161265991
+"negative","ARH1","Covarianza medie","A/V11","A/V2",0.00672276894404434
+"negative","ARH1","Covarianza medie","A/V11","A/V10",-0.0218801406399893
+"negative","ARH1","Covarianza medie","A/V11","A/V11",0.0192578870195948
+"negative","ARH1","Covarianza medie","A/V11","B/V1",0
+"negative","ARH1","Covarianza medie","A/V11","B/V2",0
+"negative","ARH1","Covarianza medie","A/V11","B/V10",0
+"negative","ARH1","Covarianza medie","A/V11","B/V11",0
+"negative","ARH1","Media di cella","B/V1","",3.43037196191399
+"negative","ARH1","SE media di cella","B/V1","",0.107186057846621
+"negative","ARH1","Covarianza medie","B/V1","A/V1",0
+"negative","ARH1","Covarianza medie","B/V1","A/V2",0
+"negative","ARH1","Covarianza medie","B/V1","A/V10",0
+"negative","ARH1","Covarianza medie","B/V1","A/V11",0
+"negative","ARH1","Covarianza medie","B/V1","B/V1",0.0114888509966992
+"negative","ARH1","Covarianza medie","B/V1","B/V2",-0.0106452690167248
+"negative","ARH1","Covarianza medie","B/V1","B/V10",0.00824346153577682
+"negative","ARH1","Covarianza medie","B/V1","B/V11",-0.00172631161265992
+"negative","ARH1","Media di cella","B/V2","",5.39459300100855
+"negative","ARH1","SE media di cella","B/V2","",0.214102614236308
+"negative","ARH1","Covarianza medie","B/V2","A/V1",0
+"negative","ARH1","Covarianza medie","B/V2","A/V2",0
+"negative","ARH1","Covarianza medie","B/V2","A/V10",0
+"negative","ARH1","Covarianza medie","B/V2","A/V11",0
+"negative","ARH1","Covarianza medie","B/V2","B/V1",-0.0106452690167248
+"negative","ARH1","Covarianza medie","B/V2","B/V2",0.0458399294228213
+"negative","ARH1","Covarianza medie","B/V2","B/V10",-0.0318859736192383
+"negative","ARH1","Covarianza medie","B/V2","B/V11",0.00672276894404437
+"negative","ARH1","Media di cella","B/V10","",5.36059220543893
+"negative","ARH1","SE media di cella","B/V10","",0.331014003168068
+"negative","ARH1","Covarianza medie","B/V10","A/V1",0
+"negative","ARH1","Covarianza medie","B/V10","A/V2",0
+"negative","ARH1","Covarianza medie","B/V10","A/V10",0
+"negative","ARH1","Covarianza medie","B/V10","A/V11",0
+"negative","ARH1","Covarianza medie","B/V10","B/V1",0.00824346153577682
+"negative","ARH1","Covarianza medie","B/V10","B/V2",-0.0318859736192383
+"negative","ARH1","Covarianza medie","B/V10","B/V10",0.109570270293349
+"negative","ARH1","Covarianza medie","B/V10","B/V11",-0.0218801406399895
+"negative","ARH1","Media di cella","B/V11","",10.1413751816862
+"negative","ARH1","SE media di cella","B/V11","",0.138772789190082
+"negative","ARH1","Covarianza medie","B/V11","A/V1",0
+"negative","ARH1","Covarianza medie","B/V11","A/V2",0
+"negative","ARH1","Covarianza medie","B/V11","A/V10",0
+"negative","ARH1","Covarianza medie","B/V11","A/V11",0
+"negative","ARH1","Covarianza medie","B/V11","B/V1",-0.00172631161265992
+"negative","ARH1","Covarianza medie","B/V11","B/V2",0.00672276894404437
+"negative","ARH1","Covarianza medie","B/V11","B/V10",-0.0218801406399895
+"negative","ARH1","Covarianza medie","B/V11","B/V11",0.0192578870195949
+"negative","ARH1","Contrasto B-A","V1","",0.074080663410911
+"negative","ARH1","SE contrasto","V1","",0.151583976703999
+"negative","ARH1","t contrasto","V1","",0.488710383654666
+"negative","ARH1","p contrasto","V1","",0.625400276592122
+"negative","ARH1","IC inferiore contrasto","V1","",-0.224209938780308
+"negative","ARH1","IC superiore contrasto","V1","",0.37237126560213
+"negative","ARH1","Contrasto B-A","V2","",1.60052639239215
+"negative","ARH1","SE contrasto","V2","",0.301407154984696
+"negative","ARH1","t contrasto","V2","",5.31018048484423
+"negative","ARH1","p contrasto","V2","",2.12282093068391e-07
+"negative","ARH1","IC inferiore contrasto","V2","",1.00741012957837
+"negative","ARH1","IC superiore contrasto","V2","",2.19364265520594
+"negative","ARH1","Contrasto B-A","V10","",-0.800932076967051
+"negative","ARH1","SE contrasto","V10","",0.46812232117326
+"negative","ARH1","t contrasto","V10","",-1.71094613681242
+"negative","ARH1","p contrasto","V10","",0.0881145149105007
+"negative","ARH1","IC inferiore contrasto","V10","",-1.72211446126743
+"negative","ARH1","IC superiore contrasto","V10","",0.120250307333331
+"negative","ARH1","Contrasto B-A","V11","",1.26372219602134
+"negative","ARH1","SE contrasto","V11","",0.196254360560956
+"negative","ARH1","t contrasto","V11","",6.4392056941269
+"negative","ARH1","p contrasto","V11","",4.70042643342276e-10
+"negative","ARH1","IC inferiore contrasto","V11","",0.877528136020565
+"negative","ARH1","IC superiore contrasto","V11","",1.64991625602212
+"negative","ARH1","Contrasto B-A","Media delle visite","",0.534349293714339
+"negative","ARH1","SE contrasto","Media delle visite","",0.10207536001408
+"negative","ARH1","t contrasto","Media delle visite","",5.23485093406117
+"negative","ARH1","p contrasto","Media delle visite","",3.09180161673243e-07
+"negative","ARH1","IC inferiore contrasto","Media delle visite","",0.333482940491912
+"negative","ARH1","IC superiore contrasto","Media delle visite","",0.735215646936766
+"negative","UN","N","","",311
+"negative","UN","Soggetti","","",82
+"negative","UN","Soggetti parziali","","",17
+"negative","UN","Rango","","",8
+"negative","UN","Gdl residui","","",303
+"negative","UN","Parametri logLik","","",18
+"negative","UN","N effettivo BIC","","",303
+"negative","UN","LogLik REML","","",-447.453645317348
+"negative","UN","AIC REML","","",930.907290634697
+"negative","UN","BIC REML","","",997.754481133865
+"negative","UN","Covarianza visita","V1","V1",0.483025252489969
+"negative","UN","Correlazione visita","V1","V1",1
+"negative","UN","Covarianza visita","V1","V2",-0.484120859648591
+"negative","UN","Correlazione visita","V1","V2",-0.529018919970084
+"negative","UN","Covarianza visita","V1","V10",0.452455828932367
+"negative","UN","Correlazione visita","V1","V10",0.318333224359469
+"negative","UN","Covarianza visita","V1","V11",-0.15317331604775
+"negative","UN","Correlazione visita","V1","V11",-0.251143615122758
+"negative","UN","Covarianza visita","V2","V1",-0.484120859648591
+"negative","UN","Correlazione visita","V2","V1",-0.529018919970084
+"negative","UN","Covarianza visita","V2","V2",1.73378541926223
+"negative","UN","Correlazione visita","V2","V2",1
+"negative","UN","Covarianza visita","V2","V10",-1.30301359368203
+"negative","UN","Correlazione visita","V2","V10",-0.483884791112867
+"negative","UN","Covarianza visita","V2","V11",0.294048731959123
+"negative","UN","Correlazione visita","V2","V11",0.254475269418067
+"negative","UN","Covarianza visita","V10","V1",0.452455828932367
+"negative","UN","Correlazione visita","V10","V1",0.318333224359469
+"negative","UN","Covarianza visita","V10","V2",-1.30301359368203
+"negative","UN","Correlazione visita","V10","V2",-0.483884791112867
+"negative","UN","Covarianza visita","V10","V10",4.18233294077399
+"negative","UN","Correlazione visita","V10","V10",1
+"negative","UN","Covarianza visita","V10","V11",-0.793838971555714
+"negative","UN","Correlazione visita","V10","V11",-0.442330676438607
+"negative","UN","Covarianza visita","V11","V1",-0.15317331604775
+"negative","UN","Correlazione visita","V11","V1",-0.251143615122758
+"negative","UN","Covarianza visita","V11","V2",0.294048731959123
+"negative","UN","Correlazione visita","V11","V2",0.254475269418067
+"negative","UN","Covarianza visita","V11","V10",-0.793838971555714
+"negative","UN","Correlazione visita","V11","V10",-0.442330676438607
+"negative","UN","Covarianza visita","V11","V11",0.770108842133755
+"negative","UN","Correlazione visita","V11","V11",1
+"negative","UN","Media di cella","A/V1","",3.35629129850308
+"negative","UN","SE media di cella","A/V1","",0.108540792881145
+"negative","UN","Covarianza medie","A/V1","A/V1",0.0117811037192676
+"negative","UN","Covarianza medie","A/V1","A/V2",-0.0118078258450876
+"negative","UN","Covarianza medie","A/V1","A/V10",0.0110355080227407
+"negative","UN","Covarianza medie","A/V1","A/V11",-0.00373593453775001
+"negative","UN","Covarianza medie","A/V1","B/V1",0
+"negative","UN","Covarianza medie","A/V1","B/V2",0
+"negative","UN","Covarianza medie","A/V1","B/V10",0
+"negative","UN","Covarianza medie","A/V1","B/V11",0
+"negative","UN","Media di cella","A/V2","",3.79437865048495
+"negative","UN","SE media di cella","A/V2","",0.214176584169964
+"negative","UN","Covarianza medie","A/V2","A/V1",-0.0118078258450876
+"negative","UN","Covarianza medie","A/V2","A/V2",0.0458716092067136
+"negative","UN","Covarianza medie","A/V2","A/V10",-0.0316133261879053
+"negative","UN","Covarianza medie","A/V2","A/V11",0.00717192029168594
+"negative","UN","Covarianza medie","A/V2","B/V1",0
+"negative","UN","Covarianza medie","A/V2","B/V2",0
+"negative","UN","Covarianza medie","A/V2","B/V10",0
+"negative","UN","Covarianza medie","A/V2","B/V11",0
+"negative","UN","Media di cella","A/V10","",6.15677050117193
+"negative","UN","SE media di cella","A/V10","",0.327567477692524
+"negative","UN","Covarianza medie","A/V10","A/V1",0.0110355080227407
+"negative","UN","Covarianza medie","A/V10","A/V2",-0.0316133261879053
+"negative","UN","Covarianza medie","A/V10","A/V10",0.107300452441842
+"negative","UN","Covarianza medie","A/V10","A/V11",-0.0193619261355052
+"negative","UN","Covarianza medie","A/V10","B/V1",0
+"negative","UN","Covarianza medie","A/V10","B/V2",0
+"negative","UN","Covarianza medie","A/V10","B/V10",0
+"negative","UN","Covarianza medie","A/V10","B/V11",0
+"negative","UN","Media di cella","A/V11","",8.87765298566485
+"negative","UN","SE media di cella","A/V11","",0.137051605211567
+"negative","UN","Covarianza medie","A/V11","A/V1",-0.00373593453775001
+"negative","UN","Covarianza medie","A/V11","A/V2",0.00717192029168594
+"negative","UN","Covarianza medie","A/V11","A/V10",-0.0193619261355052
+"negative","UN","Covarianza medie","A/V11","A/V11",0.0187831424910672
+"negative","UN","Covarianza medie","A/V11","B/V1",0
+"negative","UN","Covarianza medie","A/V11","B/V2",0
+"negative","UN","Covarianza medie","A/V11","B/V10",0
+"negative","UN","Covarianza medie","A/V11","B/V11",0
+"negative","UN","Media di cella","B/V1","",3.430371961914
+"negative","UN","SE media di cella","B/V1","",0.108540792881145
+"negative","UN","Covarianza medie","B/V1","A/V1",0
+"negative","UN","Covarianza medie","B/V1","A/V2",0
+"negative","UN","Covarianza medie","B/V1","A/V10",0
+"negative","UN","Covarianza medie","B/V1","A/V11",0
+"negative","UN","Covarianza medie","B/V1","B/V1",0.0117811037192676
+"negative","UN","Covarianza medie","B/V1","B/V2",-0.0118078258450876
+"negative","UN","Covarianza medie","B/V1","B/V10",0.0110355080227407
+"negative","UN","Covarianza medie","B/V1","B/V11",-0.00373593453775
+"negative","UN","Media di cella","B/V2","",5.3938011870196
+"negative","UN","SE media di cella","B/V2","",0.216131585769576
+"negative","UN","Covarianza medie","B/V2","A/V1",0
+"negative","UN","Covarianza medie","B/V2","A/V2",0
+"negative","UN","Covarianza medie","B/V2","A/V10",0
+"negative","UN","Covarianza medie","B/V2","A/V11",0
+"negative","UN","Covarianza medie","B/V2","B/V1",-0.0118078258450876
+"negative","UN","Covarianza medie","B/V2","B/V2",0.0467128623672718
+"negative","UN","Covarianza medie","B/V2","B/V10",-0.0315740131660228
+"negative","UN","Covarianza medie","B/V2","B/V11",0.00717192029168592
+"negative","UN","Media di cella","B/V10","",5.36563069901448
+"negative","UN","SE media di cella","B/V10","",0.327570281921782
+"negative","UN","Covarianza medie","B/V10","A/V1",0
+"negative","UN","Covarianza medie","B/V10","A/V2",0
+"negative","UN","Covarianza medie","B/V10","A/V10",0
+"negative","UN","Covarianza medie","B/V10","A/V11",0
+"negative","UN","Covarianza medie","B/V10","B/V1",0.0110355080227407
+"negative","UN","Covarianza medie","B/V10","B/V2",-0.0315740131660228
+"negative","UN","Covarianza medie","B/V10","B/V10",0.107302289598315
+"negative","UN","Covarianza medie","B/V10","B/V11",-0.0193619261355052
+"negative","UN","Media di cella","B/V11","",10.1413751816862
+"negative","UN","SE media di cella","B/V11","",0.137051605211567
+"negative","UN","Covarianza medie","B/V11","A/V1",0
+"negative","UN","Covarianza medie","B/V11","A/V2",0
+"negative","UN","Covarianza medie","B/V11","A/V10",0
+"negative","UN","Covarianza medie","B/V11","A/V11",0
+"negative","UN","Covarianza medie","B/V11","B/V1",-0.00373593453775
+"negative","UN","Covarianza medie","B/V11","B/V2",0.00717192029168592
+"negative","UN","Covarianza medie","B/V11","B/V10",-0.0193619261355052
+"negative","UN","Covarianza medie","B/V11","B/V11",0.0187831424910672
+"negative","UN","Contrasto B-A","V1","",0.074080663410923
+"negative","UN","SE contrasto","V1","",0.153499861363244
+"negative","UN","t contrasto","V1","",0.482610620967387
+"negative","UN","p contrasto","V1","",0.629720711188744
+"negative","UN","IC inferiore contrasto","V1","",-0.227980062781273
+"negative","UN","IC superiore contrasto","V1","",0.376141389603119
+"negative","UN","Contrasto B-A","V2","",1.59942253653465
+"negative","UN","SE contrasto","V2","",0.304276965237241
+"negative","UN","t contrasto","V2","",5.25646933308801
+"negative","UN","p contrasto","V2","",2.7767170192509e-07
+"negative","UN","IC inferiore contrasto","V2","",1.00065899194993
+"negative","UN","IC superiore contrasto","V2","",2.19818608111936
+"negative","UN","Contrasto B-A","V10","",-0.791139802157451
+"negative","UN","SE contrasto","V10","",0.463252352438882
+"negative","UN","t contrasto","V10","",-1.70779446233212
+"negative","UN","p contrasto","V10","",0.0886987485256572
+"negative","UN","IC inferiore contrasto","V10","",-1.70273894462702
+"negative","UN","IC superiore contrasto","V10","",0.120459340312123
+"negative","UN","Contrasto B-A","V11","",1.26372219602131
+"negative","UN","SE contrasto","V11","",0.193820238835201
+"negative","UN","t contrasto","V11","",6.52007346402981
+"negative","UN","p contrasto","V11","",2.9358652098392e-10
+"negative","UN","IC inferiore contrasto","V11","",0.882318059409341
+"negative","UN","IC superiore contrasto","V11","",1.64512633263329
+"negative","UN","Contrasto B-A","Media delle visite","",0.536521398452358
+"negative","UN","SE contrasto","Media delle visite","",0.104626715789782
+"negative","UN","t contrasto","Media delle visite","",5.12795794460709
+"negative","UN","p contrasto","Media delle visite","",5.23399265325712e-07
+"negative","UN","IC inferiore contrasto","Media delle visite","",0.330634425852567
+"negative","UN","IC superiore contrasto","Media delle visite","",0.742408371052149
+"affini","CSH","N","","",289
+"affini","CSH","Soggetti","","",76
+"affini","CSH","Soggetti parziali","","",15
+"affini","CSH","Rango","","",8
+"affini","CSH","Gdl residui","","",281
+"affini","CSH","Parametri logLik","","",13
+"affini","CSH","N effettivo BIC","","",281
+"affini","CSH","LogLik REML","","",-727.54975409681
+"affini","CSH","AIC REML","","",1481.09950819362
+"affini","CSH","BIC REML","","",1528.39811889496
+"affini","CSH","Rho","","",0.375752448576939
+"affini","CSH","Covarianza visita","V1","V1",5.13761616255255
+"affini","CSH","Correlazione visita","V1","V1",1
+"affini","CSH","Covarianza visita","V1","V2",3.05579342647032
+"affini","CSH","Correlazione visita","V1","V2",0.375752448576939
+"affini","CSH","Covarianza visita","V1","V10",4.5356824660861
+"affini","CSH","Correlazione visita","V1","V10",0.375752448576939
+"affini","CSH","Covarianza visita","V1","V11",2.47915588336812
+"affini","CSH","Correlazione visita","V1","V11",0.375752448576939
+"affini","CSH","Covarianza visita","V2","V1",3.05579342647032
+"affini","CSH","Correlazione visita","V2","V1",0.375752448576939
+"affini","CSH","Covarianza visita","V2","V2",12.8730866189504
+"affini","CSH","Correlazione visita","V2","V2",1
+"affini","CSH","Covarianza visita","V2","V10",7.17964814840663
+"affini","CSH","Correlazione visita","V2","V10",0.375752448576939
+"affini","CSH","Covarianza visita","V2","V11",3.9243194559417
+"affini","CSH","Correlazione visita","V2","V11",0.375752448576939
+"affini","CSH","Covarianza visita","V10","V1",4.5356824660861
+"affini","CSH","Correlazione visita","V10","V1",0.375752448576939
+"affini","CSH","Covarianza visita","V10","V2",7.17964814840663
+"affini","CSH","Correlazione visita","V10","V2",0.375752448576939
+"affini","CSH","Covarianza visita","V10","V10",28.3608989581399
+"affini","CSH","Correlazione visita","V10","V10",1
+"affini","CSH","Covarianza visita","V10","V11",5.82482663698741
+"affini","CSH","Correlazione visita","V10","V11",0.375752448576939
+"affini","CSH","Covarianza visita","V11","V1",2.47915588336812
+"affini","CSH","Correlazione visita","V11","V1",0.375752448576939
+"affini","CSH","Covarianza visita","V11","V2",3.9243194559417
+"affini","CSH","Correlazione visita","V11","V2",0.375752448576939
+"affini","CSH","Covarianza visita","V11","V10",5.82482663698741
+"affini","CSH","Correlazione visita","V11","V10",0.375752448576939
+"affini","CSH","Covarianza visita","V11","V11",8.47310087579572
+"affini","CSH","Correlazione visita","V11","V11",1
+"affini","CSH","Media di cella","A/V1","",1010.47610109139
+"affini","CSH","SE media di cella","A/V1","",0.367696104589552
+"affini","CSH","Covarianza medie","A/V1","A/V1",0.13520042533033
+"affini","CSH","Covarianza medie","A/V1","A/V2",0.080415616486061
+"affini","CSH","Covarianza medie","A/V1","A/V10",0.119360064897003
+"affini","CSH","Covarianza medie","A/V1","A/V11",0.0652409442991612
+"affini","CSH","Covarianza medie","A/V1","B/V1",0
+"affini","CSH","Covarianza medie","A/V1","B/V2",0
+"affini","CSH","Covarianza medie","A/V1","B/V10",0
+"affini","CSH","Covarianza medie","A/V1","B/V11",0
+"affini","CSH","Media di cella","A/V2","",1015.33338093479
+"affini","CSH","SE media di cella","A/V2","",0.614569642958179
+"affini","CSH","Covarianza medie","A/V2","A/V1",0.080415616486061
+"affini","CSH","Covarianza medie","A/V2","A/V2",0.377695846045743
+"affini","CSH","Covarianza medie","A/V2","A/V10",0.188249416322081
+"affini","CSH","Covarianza medie","A/V2","A/V11",0.103271564630045
+"affini","CSH","Covarianza medie","A/V2","B/V1",0
+"affini","CSH","Covarianza medie","A/V2","B/V2",0
+"affini","CSH","Covarianza medie","A/V2","B/V10",0
+"affini","CSH","Covarianza medie","A/V2","B/V11",0
+"affini","CSH","Media di cella","A/V10","",1020.6303698814
+"affini","CSH","SE media di cella","A/V10","",0.88192277665686
+"affini","CSH","Covarianza medie","A/V10","A/V1",0.119360064897003
+"affini","CSH","Covarianza medie","A/V10","A/V2",0.188249416322081
+"affini","CSH","Covarianza medie","A/V10","A/V10",0.777787783986146
+"affini","CSH","Covarianza medie","A/V10","A/V11",0.153284911499668
+"affini","CSH","Covarianza medie","A/V10","B/V1",0
+"affini","CSH","Covarianza medie","A/V10","B/V2",0
+"affini","CSH","Covarianza medie","A/V10","B/V10",0
+"affini","CSH","Covarianza medie","A/V10","B/V11",0
+"affini","CSH","Media di cella","A/V11","",1028.61252269996
+"affini","CSH","SE media di cella","A/V11","",0.472203704810466
+"affini","CSH","Covarianza medie","A/V11","A/V1",0.0652409442991612
+"affini","CSH","Covarianza medie","A/V11","A/V2",0.103271564630045
+"affini","CSH","Covarianza medie","A/V11","A/V10",0.153284911499668
+"affini","CSH","Covarianza medie","A/V11","A/V11",0.22297633883673
+"affini","CSH","Covarianza medie","A/V11","B/V1",0
+"affini","CSH","Covarianza medie","A/V11","B/V2",0
+"affini","CSH","Covarianza medie","A/V11","B/V10",0
+"affini","CSH","Covarianza medie","A/V11","B/V11",0
+"affini","CSH","Media di cella","B/V1","",1010.78734721605
+"affini","CSH","SE media di cella","B/V1","",0.367696104589552
+"affini","CSH","Covarianza medie","B/V1","A/V1",0
+"affini","CSH","Covarianza medie","B/V1","A/V2",0
+"affini","CSH","Covarianza medie","B/V1","A/V10",0
+"affini","CSH","Covarianza medie","B/V1","A/V11",0
+"affini","CSH","Covarianza medie","B/V1","B/V1",0.13520042533033
+"affini","CSH","Covarianza medie","B/V1","B/V2",0.080415616486061
+"affini","CSH","Covarianza medie","B/V1","B/V10",0.119360064897003
+"affini","CSH","Covarianza medie","B/V1","B/V11",0.065240944299161
+"affini","CSH","Media di cella","B/V2","",1016.6083779853
+"affini","CSH","SE media di cella","B/V2","",0.614576307882319
+"affini","CSH","Covarianza medie","B/V2","A/V1",0
+"affini","CSH","Covarianza medie","B/V2","A/V2",0
+"affini","CSH","Covarianza medie","B/V2","A/V10",0
+"affini","CSH","Covarianza medie","B/V2","A/V11",0
+"affini","CSH","Covarianza medie","B/V2","B/V1",0.080415616486061
+"affini","CSH","Covarianza medie","B/V2","B/V2",0.377704038210263
+"affini","CSH","Covarianza medie","B/V2","B/V10",0.187875330896682
+"affini","CSH","Covarianza medie","B/V2","B/V11",0.103271564630045
+"affini","CSH","Media di cella","B/V10","",1021.39048393391
+"affini","CSH","SE media di cella","B/V10","",0.891554793000033
+"affini","CSH","Covarianza medie","B/V10","A/V1",0
+"affini","CSH","Covarianza medie","B/V10","A/V2",0
+"affini","CSH","Covarianza medie","B/V10","A/V10",0
+"affini","CSH","Covarianza medie","B/V10","A/V11",0
+"affini","CSH","Covarianza medie","B/V10","B/V1",0.119360064897003
+"affini","CSH","Covarianza medie","B/V10","B/V2",0.187875330896682
+"affini","CSH","Covarianza medie","B/V10","B/V10",0.794869948921333
+"affini","CSH","Covarianza medie","B/V10","B/V11",0.153284911499668
+"affini","CSH","Media di cella","B/V11","",1032.56661408703
+"affini","CSH","SE media di cella","B/V11","",0.472203704810466
+"affini","CSH","Covarianza medie","B/V11","A/V1",0
+"affini","CSH","Covarianza medie","B/V11","A/V2",0
+"affini","CSH","Covarianza medie","B/V11","A/V10",0
+"affini","CSH","Covarianza medie","B/V11","A/V11",0
+"affini","CSH","Covarianza medie","B/V11","B/V1",0.065240944299161
+"affini","CSH","Covarianza medie","B/V11","B/V2",0.103271564630045
+"affini","CSH","Covarianza medie","B/V11","B/V10",0.153284911499668
+"affini","CSH","Covarianza medie","B/V11","B/V11",0.222976338836729
+"affini","CSH","Contrasto B-A","V1","",0.311246124660329
+"affini","CSH","SE contrasto","V1","",0.5200008179423
+"affini","CSH","t contrasto","V1","",0.598549298233729
+"affini","CSH","p contrasto","V1","",0.549955642245798
+"affini","CSH","IC inferiore contrasto","V1","",-0.712345373165446
+"affini","CSH","IC superiore contrasto","V1","",1.3348376224861
+"affini","CSH","Contrasto B-A","V2","",1.27499705050775
+"affini","CSH","SE contrasto","V2","",0.86913743692008
+"affini","CSH","t contrasto","V2","",1.46696827952308
+"affini","CSH","p contrasto","V2","",0.143502954400443
+"affini","CSH","IC inferiore contrasto","V2","",-0.435849663914526
+"affini","CSH","IC superiore contrasto","V2","",2.98584376493003
+"affini","CSH","Contrasto B-A","V10","",0.760114052509834
+"affini","CSH","SE contrasto","V10","",1.25405651105023
+"affini","CSH","t contrasto","V10","",0.606124242258639
+"affini","CSH","p contrasto","V10","",0.544921563815957
+"affini","CSH","IC inferiore contrasto","V10","",-1.70842356938003
+"affini","CSH","IC superiore contrasto","V10","",3.2286516743997
+"affini","CSH","Contrasto B-A","V11","",3.9540913870685
+"affini","CSH","SE contrasto","V11","",0.667796883545782
+"affini","CSH","t contrasto","V11","",5.92109889173722
+"affini","CSH","p contrasto","V11","",9.30846490894676e-09
+"affini","CSH","IC inferiore contrasto","V11","",2.63957189270136
+"affini","CSH","IC superiore contrasto","V11","",5.26861088143564
+"affini","CSH","Contrasto B-A","Media delle visite","",1.5751121536866
+"affini","CSH","SE contrasto","Media delle visite","",0.606369990557688
+"affini","CSH","t contrasto","Media delle visite","",2.59760901465119
+"affini","CSH","p contrasto","Media delle visite","",0.00988223640749982
+"affini","CSH","IC inferiore contrasto","Media delle visite","",0.381507941047816
+"affini","CSH","IC superiore contrasto","Media delle visite","",2.76871636632539
+"affini","ARH1","N","","",289
+"affini","ARH1","Soggetti","","",76
+"affini","ARH1","Soggetti parziali","","",15
+"affini","ARH1","Rango","","",8
+"affini","ARH1","Gdl residui","","",281
+"affini","ARH1","Parametri logLik","","",13
+"affini","ARH1","N effettivo BIC","","",281
+"affini","ARH1","LogLik REML","","",-718.353747890416
+"affini","ARH1","AIC REML","","",1462.70749578083
+"affini","ARH1","BIC REML","","",1510.00610648217
+"affini","ARH1","Rho","","",0.521398855551976
+"affini","ARH1","Covarianza visita","V1","V1",4.85407584654466
+"affini","ARH1","Correlazione visita","V1","V1",1
+"affini","ARH1","Covarianza visita","V1","V2",4.19514260123383
+"affini","ARH1","Correlazione visita","V1","V2",0.521398855551976
+"affini","ARH1","Covarianza visita","V1","V10",3.25081955073383
+"affini","ARH1","Correlazione visita","V1","V10",0.27185676657091
+"affini","ARH1","Covarianza visita","V1","V11",0.899248795226495
+"affini","ARH1","Correlazione visita","V1","V11",0.141745806964133
+"affini","ARH1","Covarianza visita","V2","V1",4.19514260123383
+"affini","ARH1","Correlazione visita","V2","V1",0.521398855551976
+"affini","ARH1","Covarianza visita","V2","V2",13.3366499009362
+"affini","ARH1","Correlazione visita","V2","V2",1
+"affini","ARH1","Covarianza visita","V2","V10",10.3345812908731
+"affini","ARH1","Correlazione visita","V2","V10",0.521398855551976
+"affini","ARH1","Covarianza visita","V2","V11",2.85877441978902
+"affini","ARH1","Correlazione visita","V2","V11",0.27185676657091
+"affini","ARH1","Covarianza visita","V10","V1",3.25081955073383
+"affini","ARH1","Correlazione visita","V10","V1",0.27185676657091
+"affini","ARH1","Covarianza visita","V10","V2",10.3345812908731
+"affini","ARH1","Correlazione visita","V10","V2",0.521398855551976
+"affini","ARH1","Covarianza visita","V10","V10",29.4577026212594
+"affini","ARH1","Correlazione visita","V10","V10",1
+"affini","ARH1","Covarianza visita","V10","V11",8.14865395599339
+"affini","ARH1","Correlazione visita","V10","V11",0.521398855551976
+"affini","ARH1","Covarianza visita","V11","V1",0.899248795226495
+"affini","ARH1","Correlazione visita","V11","V1",0.141745806964133
+"affini","ARH1","Covarianza visita","V11","V2",2.85877441978902
+"affini","ARH1","Correlazione visita","V11","V2",0.27185676657091
+"affini","ARH1","Covarianza visita","V11","V10",8.14865395599339
+"affini","ARH1","Correlazione visita","V11","V10",0.521398855551976
+"affini","ARH1","Covarianza visita","V11","V11",8.29149283508067
+"affini","ARH1","Correlazione visita","V11","V11",1
+"affini","ARH1","Media di cella","A/V1","",1010.47610109139
+"affini","ARH1","SE media di cella","A/V1","",0.357405705140482
+"affini","ARH1","Covarianza medie","A/V1","A/V1",0.127738838066965
+"affini","ARH1","Covarianza medie","A/V1","A/V2",0.110398489506153
+"affini","ARH1","Covarianza medie","A/V1","A/V10",0.0855478829140481
+"affini","ARH1","Covarianza medie","A/V1","A/V11",0.0236644419796446
+"affini","ARH1","Covarianza medie","A/V1","B/V1",0
+"affini","ARH1","Covarianza medie","A/V1","B/V2",0
+"affini","ARH1","Covarianza medie","A/V1","B/V10",0
+"affini","ARH1","Covarianza medie","A/V1","B/V11",0
+"affini","ARH1","Media di cella","A/V2","",1015.30184684373
+"affini","ARH1","SE media di cella","A/V2","",0.61761746011622
+"affini","ARH1","Covarianza medie","A/V2","A/V1",0.110398489506153
+"affini","ARH1","Covarianza medie","A/V2","A/V2",0.381451327040411
+"affini","ARH1","Covarianza medie","A/V2","A/V10",0.270930740715796
+"affini","ARH1","Covarianza medie","A/V2","A/V11",0.0752309057839215
+"affini","ARH1","Covarianza medie","A/V2","B/V1",0
+"affini","ARH1","Covarianza medie","A/V2","B/V2",0
+"affini","ARH1","Covarianza medie","A/V2","B/V10",0
+"affini","ARH1","Covarianza medie","A/V2","B/V11",0
+"affini","ARH1","Media di cella","A/V10","",1020.60072446433
+"affini","ARH1","SE media di cella","A/V10","",0.894367686778969
+"affini","ARH1","Covarianza medie","A/V10","A/V1",0.0855478829140481
+"affini","ARH1","Covarianza medie","A/V10","A/V2",0.270930740715796
+"affini","ARH1","Covarianza medie","A/V10","A/V10",0.799893559154364
+"affini","ARH1","Covarianza medie","A/V10","A/V11",0.214438261999826
+"affini","ARH1","Covarianza medie","A/V10","B/V1",0
+"affini","ARH1","Covarianza medie","A/V10","B/V2",0
+"affini","ARH1","Covarianza medie","A/V10","B/V10",0
+"affini","ARH1","Covarianza medie","A/V10","B/V11",0
+"affini","ARH1","Media di cella","A/V11","",1028.61252269996
+"affini","ARH1","SE media di cella","A/V11","",0.467115809912857
+"affini","ARH1","Covarianza medie","A/V11","A/V1",0.0236644419796446
+"affini","ARH1","Covarianza medie","A/V11","A/V2",0.0752309057839215
+"affini","ARH1","Covarianza medie","A/V11","A/V10",0.214438261999826
+"affini","ARH1","Covarianza medie","A/V11","A/V11",0.218197179870544
+"affini","ARH1","Covarianza medie","A/V11","B/V1",0
+"affini","ARH1","Covarianza medie","A/V11","B/V2",0
+"affini","ARH1","Covarianza medie","A/V11","B/V10",0
+"affini","ARH1","Covarianza medie","A/V11","B/V11",0
+"affini","ARH1","Media di cella","B/V1","",1010.78734721605
+"affini","ARH1","SE media di cella","B/V1","",0.357405705140482
+"affini","ARH1","Covarianza medie","B/V1","A/V1",0
+"affini","ARH1","Covarianza medie","B/V1","A/V2",0
+"affini","ARH1","Covarianza medie","B/V1","A/V10",0
+"affini","ARH1","Covarianza medie","B/V1","A/V11",0
+"affini","ARH1","Covarianza medie","B/V1","B/V1",0.127738838066965
+"affini","ARH1","Covarianza medie","B/V1","B/V2",0.110398489506153
+"affini","ARH1","Covarianza medie","B/V1","B/V10",0.0855478829140483
+"affini","ARH1","Covarianza medie","B/V1","B/V11",0.0236644419796446
+"affini","ARH1","Media di cella","B/V2","",1016.76322512101
+"affini","ARH1","SE media di cella","B/V2","",0.61763645506723
+"affini","ARH1","Covarianza medie","B/V2","A/V1",0
+"affini","ARH1","Covarianza medie","B/V2","A/V2",0
+"affini","ARH1","Covarianza medie","B/V2","A/V10",0
+"affini","ARH1","Covarianza medie","B/V2","A/V11",0
+"affini","ARH1","Covarianza medie","B/V2","B/V1",0.110398489506153
+"affini","ARH1","Covarianza medie","B/V2","B/V2",0.381474790628015
+"affini","ARH1","Covarianza medie","B/V2","B/V10",0.270369327612014
+"affini","ARH1","Covarianza medie","B/V2","B/V11",0.0752309057839216
+"affini","ARH1","Media di cella","B/V10","",1021.33807510749
+"affini","ARH1","SE media di cella","B/V10","",0.901846154694224
+"affini","ARH1","Covarianza medie","B/V10","A/V1",0
+"affini","ARH1","Covarianza medie","B/V10","A/V2",0
+"affini","ARH1","Covarianza medie","B/V10","A/V10",0
+"affini","ARH1","Covarianza medie","B/V10","A/V11",0
+"affini","ARH1","Covarianza medie","B/V10","B/V1",0.0855478829140483
+"affini","ARH1","Covarianza medie","B/V10","B/V2",0.270369327612014
+"affini","ARH1","Covarianza medie","B/V10","B/V10",0.813326486736759
+"affini","ARH1","Covarianza medie","B/V10","B/V11",0.214438261999826
+"affini","ARH1","Media di cella","B/V11","",1032.56661408703
+"affini","ARH1","SE media di cella","B/V11","",0.467115809912857
+"affini","ARH1","Covarianza medie","B/V11","A/V1",0
+"affini","ARH1","Covarianza medie","B/V11","A/V2",0
+"affini","ARH1","Covarianza medie","B/V11","A/V10",0
+"affini","ARH1","Covarianza medie","B/V11","A/V11",0
+"affini","ARH1","Covarianza medie","B/V11","B/V1",0.0236644419796446
+"affini","ARH1","Covarianza medie","B/V11","B/V2",0.0752309057839216
+"affini","ARH1","Covarianza medie","B/V11","B/V10",0.214438261999826
+"affini","ARH1","Covarianza medie","B/V11","B/V11",0.218197179870544
+"affini","ARH1","Contrasto B-A","V1","",0.311246124660556
+"affini","ARH1","SE contrasto","V1","",0.505447995479189
+"affini","ARH1","t contrasto","V1","",0.615782686734132
+"affini","ARH1","p contrasto","V1","",0.538536399669922
+"affini","ARH1","IC inferiore contrasto","V1","",-0.683698984873842
+"affini","ARH1","IC superiore contrasto","V1","",1.30619123419495
+"affini","ARH1","Contrasto B-A","V2","",1.46137827728467
+"affini","ARH1","SE contrasto","V2","",0.873456420016721
+"affini","ARH1","t contrasto","V2","",1.6730981005975
+"affini","ARH1","p contrasto","V2","",0.0954208384794162
+"affini","ARH1","IC inferiore contrasto","V2","",-0.257970105258956
+"affini","ARH1","IC superiore contrasto","V2","",3.18072665982829
+"affini","ARH1","Contrasto B-A","V10","",0.737350643154286
+"affini","ARH1","SE contrasto","V10","",1.27012599606934
+"affini","ARH1","t contrasto","V10","",0.580533463165204
+"affini","ARH1","p contrasto","V10","",0.562020188374076
+"affini","ARH1","IC inferiore contrasto","V10","",-1.76281882944129
+"affini","ARH1","IC superiore contrasto","V10","",3.23752011574986
+"affini","ARH1","Contrasto B-A","V11","",3.95409138707078
+"affini","ARH1","SE contrasto","V11","",0.660601513577655
+"affini","ARH1","t contrasto","V11","",5.98559238179215
+"affini","ARH1","p contrasto","V11","",6.55936127369233e-09
+"affini","ARH1","IC inferiore contrasto","V11","",2.65373556181522
+"affini","ARH1","IC superiore contrasto","V11","",5.25444721232634
+"affini","ARH1","Contrasto B-A","Media delle visite","",1.61601660804257
+"affini","ARH1","SE contrasto","Media delle visite","",0.621879121334311
+"affini","ARH1","t contrasto","Media delle visite","",2.59860244958092
+"affini","ARH1","p contrasto","Media delle visite","",0.0098543694334809
+"affini","ARH1","IC inferiore contrasto","Media delle visite","",0.391883569575318
+"affini","ARH1","IC superiore contrasto","Media delle visite","",2.84014964650982
+"affini","UN","N","","",289
+"affini","UN","Soggetti","","",76
+"affini","UN","Soggetti parziali","","",15
+"affini","UN","Rango","","",8
+"affini","UN","Gdl residui","","",281
+"affini","UN","Parametri logLik","","",18
+"affini","UN","N effettivo BIC","","",281
+"affini","UN","LogLik REML","","",-718.154454555008
+"affini","UN","AIC REML","","",1472.30890911002
+"affini","UN","BIC REML","","",1537.79929315802
+"affini","UN","Covarianza visita","V1","V1",4.87421640056016
+"affini","UN","Correlazione visita","V1","V1",1
+"affini","UN","Covarianza visita","V1","V2",4.25402276652411
+"affini","UN","Correlazione visita","V1","V2",0.524310247372102
+"affini","UN","Covarianza visita","V1","V10",3.03034480769612
+"affini","UN","Correlazione visita","V1","V10",0.253320244251854
+"affini","UN","Covarianza visita","V1","V11",1.00109175536072
+"affini","UN","Correlazione visita","V1","V11",0.158436571191906
+"affini","UN","Covarianza visita","V2","V1",4.25402276652411
+"affini","UN","Correlazione visita","V2","V1",0.524310247372102
+"affini","UN","Covarianza visita","V2","V2",13.5057318037227
+"affini","UN","Correlazione visita","V2","V2",1
+"affini","UN","Covarianza visita","V2","V10",10.8382752912646
+"affini","UN","Correlazione visita","V2","V10",0.544291273156543
+"affini","UN","Covarianza visita","V2","V11",3.13913695491153
+"affini","UN","Correlazione visita","V2","V11",0.298459327883641
+"affini","UN","Covarianza visita","V10","V1",3.03034480769612
+"affini","UN","Correlazione visita","V10","V1",0.253320244251854
+"affini","UN","Covarianza visita","V10","V2",10.8382752912646
+"affini","UN","Correlazione visita","V10","V2",0.544291273156543
+"affini","UN","Covarianza visita","V10","V10",29.3588805617122
+"affini","UN","Correlazione visita","V10","V10",1
+"affini","UN","Covarianza visita","V10","V11",7.73895865679347
+"affini","UN","Correlazione visita","V10","V11",0.499053072998008
+"affini","UN","Covarianza visita","V11","V1",1.00109175536072
+"affini","UN","Correlazione visita","V11","V1",0.158436571191906
+"affini","UN","Covarianza visita","V11","V2",3.13913695491153
+"affini","UN","Correlazione visita","V11","V2",0.298459327883641
+"affini","UN","Covarianza visita","V11","V10",7.73895865679347
+"affini","UN","Correlazione visita","V11","V10",0.499053072998008
+"affini","UN","Covarianza visita","V11","V11",8.19090884261029
+"affini","UN","Correlazione visita","V11","V11",1
+"affini","UN","Media di cella","A/V1","",1010.47610109139
+"affini","UN","SE media di cella","A/V1","",0.35814641230413
+"affini","UN","Covarianza medie","A/V1","A/V1",0.12826885264632
+"affini","UN","Covarianza medie","A/V1","A/V2",0.111947967540108
+"affini","UN","Covarianza medie","A/V1","A/V10",0.0797459159920027
+"affini","UN","Covarianza medie","A/V1","A/V11",0.0263445198779137
+"affini","UN","Covarianza medie","A/V1","B/V1",0
+"affini","UN","Covarianza medie","A/V1","B/V2",0
+"affini","UN","Covarianza medie","A/V1","B/V10",0
+"affini","UN","Covarianza medie","A/V1","B/V11",0
+"affini","UN","Media di cella","A/V2","",1015.30147816357
+"affini","UN","SE media di cella","A/V2","",0.620285222141565
+"affini","UN","Covarianza medie","A/V2","A/V1",0.111947967540108
+"affini","UN","Covarianza medie","A/V2","A/V2",0.38475375680721
+"affini","UN","Covarianza medie","A/V2","A/V10",0.284117868475654
+"affini","UN","Covarianza medie","A/V2","A/V11",0.0826088672345136
+"affini","UN","Covarianza medie","A/V2","B/V1",0
+"affini","UN","Covarianza medie","A/V2","B/V2",0
+"affini","UN","Covarianza medie","A/V2","B/V10",0
+"affini","UN","Covarianza medie","A/V2","B/V11",0
+"affini","UN","Media di cella","A/V10","",1020.58589356985
+"affini","UN","SE media di cella","A/V10","",0.892999131582016
+"affini","UN","Covarianza medie","A/V10","A/V1",0.0797459159920027
+"affini","UN","Covarianza medie","A/V10","A/V2",0.284117868475654
+"affini","UN","Covarianza medie","A/V10","A/V10",0.797447449006236
+"affini","UN","Covarianza medie","A/V10","A/V11",0.203656806757722
+"affini","UN","Covarianza medie","A/V10","B/V1",0
+"affini","UN","Covarianza medie","A/V10","B/V2",0
+"affini","UN","Covarianza medie","A/V10","B/V10",0
+"affini","UN","Covarianza medie","A/V10","B/V11",0
+"affini","UN","Media di cella","A/V11","",1028.61252269996
+"affini","UN","SE media di cella","A/V11","",0.464273876823014
+"affini","UN","Covarianza medie","A/V11","A/V1",0.0263445198779137
+"affini","UN","Covarianza medie","A/V11","A/V2",0.0826088672345136
+"affini","UN","Covarianza medie","A/V11","A/V10",0.203656806757722
+"affini","UN","Covarianza medie","A/V11","A/V11",0.215550232700271
+"affini","UN","Covarianza medie","A/V11","B/V1",0
+"affini","UN","Covarianza medie","A/V11","B/V2",0
+"affini","UN","Covarianza medie","A/V11","B/V10",0
+"affini","UN","Covarianza medie","A/V11","B/V11",0
+"affini","UN","Media di cella","B/V1","",1010.78734721605
+"affini","UN","SE media di cella","B/V1","",0.35814641230413
+"affini","UN","Covarianza medie","B/V1","A/V1",0
+"affini","UN","Covarianza medie","B/V1","A/V2",0
+"affini","UN","Covarianza medie","B/V1","A/V10",0
+"affini","UN","Covarianza medie","B/V1","A/V11",0
+"affini","UN","Covarianza medie","B/V1","B/V1",0.12826885264632
+"affini","UN","Covarianza medie","B/V1","B/V2",0.111947967540108
+"affini","UN","Covarianza medie","B/V1","B/V10",0.079745915992003
+"affini","UN","Covarianza medie","B/V1","B/V11",0.0263445198779138
+"affini","UN","Media di cella","B/V2","",1016.76300515026
+"affini","UN","SE media di cella","B/V2","",0.620306583733363
+"affini","UN","Covarianza medie","B/V2","A/V1",0
+"affini","UN","Covarianza medie","B/V2","A/V2",0
+"affini","UN","Covarianza medie","B/V2","A/V10",0
+"affini","UN","Covarianza medie","B/V2","A/V11",0
+"affini","UN","Covarianza medie","B/V2","B/V1",0.111947967540108
+"affini","UN","Covarianza medie","B/V2","B/V2",0.384780257822956
+"affini","UN","Covarianza medie","B/V2","B/V10",0.283519245829076
+"affini","UN","Covarianza medie","B/V2","B/V11",0.0826088672345137
+"affini","UN","Media di cella","B/V10","",1021.34958471798
+"affini","UN","SE media di cella","B/V10","",0.90053847071217
+"affini","UN","Covarianza medie","B/V10","A/V1",0
+"affini","UN","Covarianza medie","B/V10","A/V2",0
+"affini","UN","Covarianza medie","B/V10","A/V10",0
+"affini","UN","Covarianza medie","B/V10","A/V11",0
+"affini","UN","Covarianza medie","B/V10","B/V1",0.079745915992003
+"affini","UN","Covarianza medie","B/V10","B/V2",0.283519245829076
+"affini","UN","Covarianza medie","B/V10","B/V10",0.810969537232614
+"affini","UN","Covarianza medie","B/V10","B/V11",0.203656806757723
+"affini","UN","Media di cella","B/V11","",1032.56661408703
+"affini","UN","SE media di cella","B/V11","",0.464273876823013
+"affini","UN","Covarianza medie","B/V11","A/V1",0
+"affini","UN","Covarianza medie","B/V11","A/V2",0
+"affini","UN","Covarianza medie","B/V11","A/V10",0
+"affini","UN","Covarianza medie","B/V11","A/V11",0
+"affini","UN","Covarianza medie","B/V11","B/V1",0.0263445198779138
+"affini","UN","Covarianza medie","B/V11","B/V2",0.0826088672345137
+"affini","UN","Covarianza medie","B/V11","B/V10",0.203656806757723
+"affini","UN","Covarianza medie","B/V11","B/V11",0.215550232700271
+"affini","UN","Contrasto B-A","V1","",0.311246124660329
+"affini","UN","SE contrasto","V1","",0.506495513595767
+"affini","UN","t contrasto","V1","",0.614509144317384
+"affini","UN","p contrasto","V1","",0.539376170215371
+"affini","UN","IC inferiore contrasto","V1","",-0.685760963626702
+"affini","UN","IC superiore contrasto","V1","",1.30825321294736
+"affini","UN","Contrasto B-A","V2","",1.46152698669175
+"affini","UN","SE contrasto","V2","",0.877230878748671
+"affini","UN","t contrasto","V2","",1.66606878770222
+"affini","UN","p contrasto","V2","",0.0968140189311006
+"affini","UN","IC inferiore contrasto","V2","",-0.265251199293734
+"affini","UN","IC superiore contrasto","V2","",3.18830517267724
+"affini","UN","Contrasto B-A","V10","",0.76369114813383
+"affini","UN","SE contrasto","V10","",1.26823380582559
+"affini","UN","t contrasto","V10","",0.602169051657386
+"affini","UN","p contrasto","V10","",0.547547191937792
+"affini","UN","IC inferiore contrasto","V10","",-1.73275365754019
+"affini","UN","IC superiore contrasto","V10","",3.26013595380785
+"affini","UN","Contrasto B-A","V11","",3.95409138707078
+"affini","UN","SE contrasto","V11","",0.656582413258642
+"affini","UN","t contrasto","V11","",6.02223164560025
+"affini","UN","p contrasto","V11","",5.36992604052587e-09
+"affini","UN","IC inferiore contrasto","V11","",2.66164692805447
+"affini","UN","IC superiore contrasto","V11","",5.24653584608709
+"affini","UN","Contrasto B-A","Media delle visite","",1.62263891163917
+"affini","UN","SE contrasto","Media delle visite","",0.623401942458711
+"affini","UN","t contrasto","Media delle visite","",2.60287753554223
+"affini","UN","p contrasto","Media delle visite","",0.00973525000009589
+"affini","UN","IC inferiore contrasto","Media delle visite","",0.395508287972316
+"affini","UN","IC superiore contrasto","Media delle visite","",2.84976953530603

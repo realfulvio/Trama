@@ -24,7 +24,7 @@ ORDER_REQUIRED = "Confirm the full visit order. List each observed visit once."
 ORDER_REPEATED = "Visit order lists a visit more than once."
 ORDER_MISMATCH = "Visit order must list each observed visit once."
 NO_CORRELATION = "These data have no information to estimate the within-subject correlation."
-UNKNOWN_STRUCTURE = "Choose subject random effects or AR(1) for ordered visits."
+UNKNOWN_STRUCTURE = "Choose a covariance structure from the list."
 
 REASON_LIMIT = "The correlation is at a limit and is not estimable."
 REASON_VARIANCE = "No measurable residual variation for the mixed model."

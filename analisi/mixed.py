@@ -17,6 +17,7 @@ from .ar1 import (
     NO_CORRELATION,
     ONE_WITHIN,
     SUBJECT_EFFECTS,
+    UNKNOWN_STRUCTURE,
     WALD_DF,
     MixedModelCancelled,
     align_visit_order,
@@ -25,6 +26,8 @@ from .ar1 import (
 )
 from .field_error import FieldError
 from .kenward_roger import _KenwardRoger
+from .marginal_covariance import STRUCTURES as MARGINAL_STRUCTURES
+from .mixed_marginal import ONE_WITHIN as ONE_WITHIN_MARGINAL, check_duplicates, marginal_analysis
 from .stats import complete
 
 
@@ -619,12 +622,16 @@ def mixed_effects_anova(frame, response, factors, subject, *, within=None, posth
     if not within or len(set(within)) != len(within) or set(within) - set(factors):
         raise ValueError("Select at least one distinct within-subject factor from the model.")
     structure = SUBJECT_EFFECTS if covariance in (None, "") else covariance
+    marginal = structure in MARGINAL_STRUCTURES
     if structure == AR1:
         if len(within) != 1:
             raise FieldError(COVARIANCE, ONE_WITHIN)
+    elif marginal:
+        if len(within) != 1:
+            raise FieldError(COVARIANCE, ONE_WITHIN_MARGINAL)
     elif structure != SUBJECT_EFFECTS:
         raise FieldError(COVARIANCE, UNKNOWN_STRUCTURE)
-    if structure != AR1 and inference not in _INFERENCE_METHODS:
+    if structure != AR1 and not marginal and inference not in _INFERENCE_METHODS:
         raise ValueError("Unknown inference method for mixed-model analysis.")
     if posthoc not in {None, *_ADJUSTMENTS}:
         raise ValueError("Unknown adjustment for mixed-model comparisons.")
@@ -638,6 +645,8 @@ def mixed_effects_anova(frame, response, factors, subject, *, within=None, posth
             or set(condition) - set(factors))):
         raise ValueError("Select distinct comparison and conditioning factors from the model.")
 
+    if marginal:
+        check_duplicates(frame, response, subject, within[0])
     y, cell, subjects, levels, counts = _design(frame, response, factors, subject, within)
     shape = tuple(map(len, levels))
     if posthoc is not None:
@@ -646,6 +655,10 @@ def mixed_effects_anova(frame, response, factors, subject, *, within=None, posth
                  comb(by_factor[compare], 2) * prod(by_factor[factor] for factor in condition))
         if pairs > 1000:
             raise ValueError("The mixed model supports up to 1000 pairwise comparisons.")
+    if marginal:
+        tables, _fit = marginal_analysis((y, cell, subjects, levels, counts), factors, within, structure,
+                                         visit_order, posthoc, compare, condition, family, cancel)
+        return tables
     if structure == AR1:
         return _ar1_analysis(y, cell, subjects, levels, counts, factors, within, visit_order,
                              posthoc, compare, condition, family, cancel)

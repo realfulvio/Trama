@@ -22,6 +22,16 @@ from .ar1 import (
     align_visit_order,
 )
 from .field_error import FieldError
+from .marginal_covariance import ARH1, CSH, STRUCTURES as MARGINAL, UN, Patterns
+from .mixed_marginal import (
+    CORRELATION_GRAPH,
+    GRAPH,
+    GRAPHS,
+    ONE_WITHIN as ONE_WITHIN_MARGINAL,
+    check_duplicates,
+    status_text,
+    visit_levels,
+)
 from .repeated_input import SAVED_REPLICATE_DISPLAY, _series_name, curve_input, decode_series_constraints, mixed_input
 from .reporting import Result, _plot, _report
 from .stats import complete
@@ -34,8 +44,9 @@ METHODS = {
         "Measurement columns": "Multiple (optional)", "Row labels": "Optional",
         "Repeat across": ("Columns only", "Rows only", "Rows and columns"),
         "Subject IDs": ("Unique across groups", "Restart within between groups"),
-        COVARIANCE: (SUBJECT_EFFECTS, AR1),
+        COVARIANCE: (SUBJECT_EFFECTS, AR1, CSH, ARH1, UN),
         VISIT_ORDER: "Text",
+        GRAPH: GRAPHS,
         "Denominator method": ("Satterthwaite", "Kenward–Roger"),
         "Post-hoc": ("None", "Holm", "Šídák", "Bonferroni", "Unadjusted"),
         "Comparison factor": "Optional", "Condition on factors": "Multiple (optional)",
@@ -73,38 +84,79 @@ def _prepared_mixed(frame, options):
     return within, prepared
 
 
+def _single_within(options, structure):
+    message = ONE_WITHIN if structure == AR1 else ONE_WITHIN_MARGINAL
+    if options.get("Input format", "Long table") == "Long table" and len(options.get("Within factors") or []) != 1:
+        raise FieldError(COVARIANCE, message)
+    return message
+
+
 def check_mixed_options(frame, options):
-    """Refuse an AR(1) recipe the dialog can already see, without fitting rho."""
+    """Refuse a covariance recipe the dialog can already see, without fitting the covariance."""
     structure = options.get(COVARIANCE) or SUBJECT_EFFECTS
     if structure == SUBJECT_EFFECTS:
         return
-    if structure != AR1:
+    if structure != AR1 and structure not in MARGINAL:
         raise FieldError(COVARIANCE, UNKNOWN_STRUCTURE)
-    if options.get("Input format", "Long table") == "Long table" and len(options.get("Within factors") or []) != 1:
-        raise FieldError(COVARIANCE, ONE_WITHIN)
+    message = _single_within(options, structure)
+    if structure in MARGINAL:
+        data, response, within, _between, subject = mixed_input(frame, options)
+        if len(within) != 1:
+            raise FieldError(COVARIANCE, message)
+        check_duplicates(data, response, subject, within[0])
     within, (y, _cell, subjects, levels, _counts) = _prepared_mixed(frame, options)
     if len(within) != 1:
-        raise FieldError(COVARIANCE, ONE_WITHIN)
-    align_visit_order(options.get(VISIT_ORDER), levels[0])
+        raise FieldError(COVARIANCE, message)
+    if structure == AR1:
+        align_visit_order(options.get(VISIT_ORDER), levels[0])
+    else:
+        visit_levels(options.get(VISIT_ORDER), levels[0], structure)
     if len(y) == 0 or int(np.bincount(subjects).max()) < 2:
         raise FieldError(COVARIANCE, NO_CORRELATION)
 
 
 def mixed_coverage(frame, options):
-    """Partial subjects and omitted responses for the visit-order note, or None when the roles are incomplete."""
+    """Partial subjects, omitted responses and visit pairs for the visit-order note, or None when the roles
+    are incomplete. ``duplicates`` is (count, subject, visit) when a subject repeats a visit."""
+    structure = options.get(COVARIANCE) or SUBJECT_EFFECTS
+    duplicates = None
     try:
-        within, (_y, _cell, _subjects, levels, counts) = _prepared_mixed(frame, options)
+        data, response, within, _between, subject = mixed_input(frame, options)
         if len(within) != 1:
             return None
+        if structure in MARGINAL:
+            from .mixed_marginal import duplicate_visits
+
+            rows = data.loc[:, [response, subject, within[0]]].dropna(how="all").dropna(subset=[subject, within[0]])
+            duplicates = duplicate_visits(rows, subject, within[0])
+            if duplicates is not None:
+                levels = list(dict.fromkeys(rows[within[0]].tolist()))
+                return {"partial": 0, "excluded": 0, "levels": levels, "duplicates": duplicates,
+                        "pairs": [], "df": None}
+        within, (y, cell, subjects, levels, counts) = _prepared_mixed(frame, options)
     except (ValueError, KeyError, TypeError, IndexError):
         return None
     used = counts["Observations used"] > 0
     incomplete = counts["Cells missing"] > 0
-    return {
+    coverage = {
         "partial": int((used & incomplete).sum()),
         "excluded": int(counts["Response rows omitted"].sum()),
         "levels": list(levels[0]),
+        "duplicates": None,
+        "pairs": [],
+        "df": int(len(y) - int(np.prod([len(values) for values in levels]))),
     }
+    if structure in MARGINAL and len(y):
+        try:
+            order = visit_levels(options.get(VISIT_ORDER), levels[0], structure)
+        except FieldError:
+            order = list(levels[0])
+        shape = tuple(map(len, levels))
+        codes = np.unravel_index(np.asarray(cell, dtype=int), shape)[0]
+        lookup = np.array([order.index(value) for value in levels[0]], dtype=int)
+        patterns = Patterns(np.zeros(len(y)), np.zeros(len(y), dtype=int), subjects, lookup[codes], len(order))
+        coverage["pairs"] = [(order[i], order[j], ) for i, j in patterns.missing_pairs()]
+    return coverage
 
 
 def check_global_weighting(frame, options):
@@ -138,6 +190,8 @@ def mixed_analysis(frame, options, cancel=None):
                                  within=within, posthoc=posthoc, inference=inference,
                                  covariance=structure, visit_order=options.get(VISIT_ORDER),
                                  cancel=cancel, **comparison)
+    if structure in MARGINAL:
+        return Result(tables, _marginal_figure(tables, structure, response, options.get(GRAPH)))
     means = tables["Estimated marginal means"]
     figure, axes = _plot("Mixed-effects estimated marginal means", "", response)
     ticks = np.arange(len(means))
@@ -152,6 +206,74 @@ def mixed_analysis(frame, options, cancel=None):
     axes.set_xticks(ticks, [f"{factor}: {level}" for factor, level in zip(means["Factor"], means["Level"], strict=True)],
                     rotation=30, ha="right")
     return Result(tables, figure)
+
+
+def _means_axes(axes, means):
+    ticks = np.arange(len(means))
+    estimates = means["Estimate"].to_numpy(dtype=float)
+    low, high = (means[column].to_numpy(dtype=float) for column in ("CI 95% low", "CI 95% high"))
+    bounded = np.isfinite(low) & np.isfinite(high)
+    axes.plot(ticks, estimates, "o", color="#2866ae")
+    if bounded.any():
+        limits = np.vstack([estimates[bounded] - low[bounded], high[bounded] - estimates[bounded]])
+        axes.errorbar(ticks[bounded], estimates[bounded], yerr=np.maximum(limits, 0),
+                      fmt="none", ecolor="#2866ae", capsize=3)
+    axes.set_xticks(ticks, [f"{factor}: {level}" for factor, level in zip(means["Factor"], means["Level"], strict=True)],
+                    rotation=30, ha="right")
+
+
+def _marginal_figure(tables, structure, response, graph):
+    """The marginal-means graph or the visit correlation matrix of the same fit, with the report's status."""
+    from .i18n import tr
+    from .marginal_covariance import SHORT
+    from .mixed_covariance_text import REASON_PREFIX, PATTERNS, PATTERN_PREFIX
+    from .mixed_marginal import VISIT_CORRELATION
+
+    short = SHORT[structure]
+    status = status_text(tables)
+    if graph == CORRELATION_GRAPH:
+        correlation = tables[VISIT_CORRELATION]
+        visits = [str(name) for name in correlation.index]
+        figure, axes = _plot(tr("mixedcov.graph.correlation", structure=short),
+                             tr("mixedcov.graph.visit"), tr("mixedcov.graph.visit"))
+        axes.spines[["right", "top"]].set_visible(True)
+        values = correlation.to_numpy(dtype=float)
+        image = axes.imshow(np.ma.masked_invalid(values), cmap="RdBu_r", vmin=-1, vmax=1, aspect="equal",
+                            interpolation="nearest")
+        image.set_gid("visit-correlation")
+        axes.set_xticks(np.arange(len(visits)), visits)
+        axes.set_yticks(np.arange(len(visits)), visits)
+        bar = figure.colorbar(image, ax=axes, shrink=.85)
+        bar.set_label(tr("mixedcov.graph.colorbar"))
+        if len(visits) <= 6 and np.isfinite(values).any():
+            size = 9 if len(visits) <= 4 else 7
+            for i in range(len(visits)):
+                for j in range(len(visits)):
+                    value = values[i, j]
+                    if np.isfinite(value):
+                        # The same ten significant digits as the result table.
+                        axes.text(j, i, f"{value:.10g}", ha="center", va="center", fontsize=size,
+                                  color="white" if abs(value) > .6 else "black")
+    else:
+        figure, axes = _plot(tr("mixedcov.graph.means", structure=short), "", response)
+        _means_axes(axes, tables["Estimated marginal means"])
+    if status is not None:
+        text = tr(REASON_PREFIX + status)
+        if text == REASON_PREFIX + status:
+            text = status
+            for key, (english, _italian) in PATTERNS.items():
+                head = english.split("{")[0]
+                if status.startswith(head):
+                    from .i18n import translate_message
+                    text = translate_message(status, PATTERN_PREFIX)
+                    break
+        import textwrap
+
+        axes.set_yticks([])
+        axes.text(.5, .5, textwrap.fill(tr("mixedcov.graph.unavailable", reason=text), 64), transform=axes.transAxes,
+                  ha="center", va="center", fontsize=10, color="#9c2b2b", gid="fit-status",
+                  bbox={"boxstyle": "square,pad=0.6", "facecolor": "white", "edgecolor": "#9c2b2b"})
+    return figure
 
 
 def _labels(index):
