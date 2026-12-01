@@ -5106,6 +5106,10 @@ _IT.update(_ANOVA_MEANS_IT)
 # The recipe keeps the English choice names; these texts only change what the dialog shows.
 _RM_SPHERICITY_EN = {
     "rm.sphericity.choice.legacy": "Geisser–Greenhouse (one-way, saved recipe)",
+    "rm.sphericity.error.denominator": "Choose Kenward–Roger or Satterthwaite degrees of freedom.",
+    "rm.sphericity.error.method": "Choose a repeated measures method from the list.",
+    "rm.sphericity.note.auto": "Complete observations use Geisser–Greenhouse ANOVA. A missing measurement switches the fit to REML with Kenward–Roger degrees of freedom.",
+    "rm.sphericity.note.mixed": "Fit by REML using all available measurements from each subject.",
     "rm.sphericity.note.none": "No correction: the F tests use the unadjusted degrees of freedom and assume sphericity.",
     "rm.sphericity.note.gg": "Each effect gets its own Greenhouse–Geisser epsilon from the contrast scores of that effect. "
                              "Epsilon shrinks the degrees of freedom of its F test, so they can be fractional. "
@@ -5169,6 +5173,10 @@ _RM_SPHERICITY_EN = {
 }
 _RM_SPHERICITY_IT = {
     "rm.sphericity.choice.legacy": "Geisser–Greenhouse (una via, ricetta salvata)",
+    "rm.sphericity.error.denominator": "Scegli i gradi di libertà Kenward–Roger o Satterthwaite.",
+    "rm.sphericity.error.method": "Scegli un metodo per misure ripetute dall’elenco.",
+    "rm.sphericity.note.auto": "Con misure complete si usa l’ANOVA con correzione Geisser–Greenhouse. Se manca una misura si passa al modello misto REML con gradi di libertà Kenward–Roger.",
+    "rm.sphericity.note.mixed": "Il modello misto REML usa tutte le misure disponibili per ciascun soggetto.",
     "rm.sphericity.note.none": "Nessuna correzione: i test F usano i gradi di libertà non corretti e presuppongono "
                                "la sfericità.",
     "rm.sphericity.note.gg": "Ogni effetto ha un proprio epsilon di Greenhouse–Geisser, calcolato dai punteggi dei "

@@ -109,9 +109,13 @@ Both screenshots come from the Qt smoke script on a Windows 10 desktop at 96 DPI
 
 ## GLM correction or mixed model
 
-This is a **correction of the univariate repeated-measures GLM**. It keeps the design of the classical analysis: every subject has one measurement in every cell, the error terms are the subject-by-effect terms, and the only change is how many degrees of freedom the F test gets.
+In Classica Qt, open **Group Comparison → Repeated measures ANOVA → Options** and choose the repeated measures method.
 
-It is not a mixed model and does not give the same p values as **Mixed-effects model (REML)**, which models the covariance of the repeated measurements directly, accepts subjects with missing cells, takes between-subject factors and offers Satterthwaite and Kenward–Roger degrees of freedom. If the design is incomplete, or has between-subject factors, use the mixed model. The dialog's note says so, and the incomplete-design error repeats it.
+- **Repeated measures ANOVA** uses the sphericity correction you select and the subject-by-effect error terms. Earlier recipes keep this behaviour.
+- **Mixed-effects model (REML)** fits all available observations, including partial subjects. Select Kenward–Roger or Satterthwaite for the denominator degrees of freedom.
+- **Choose from completeness of repeated measurements** uses Geisser–Greenhouse with a complete design. A blank response or an absent subject-by-visit combination switches the fit to REML with Kenward–Roger. The choice is reevaluated after edits and exclusions. Duplicate measurements and invalid responses produce an error.
+
+The factors selected here are within-subject factors. For a design with between-subject factors, use the separate **Mixed-effects model (REML)** command. Projects using the mixed or automatic choice in the repeated-measures dialog require ALAB format 35.
 
 ## Result sheets
 

@@ -69,6 +69,25 @@ class SphericityDialogTests(unittest.TestCase):
         self.app.processEvents()
         return dialog
 
+    def test_repeated_method_switches_controls_and_accepts_a_partial_design(self):
+        for language in ("it", "en"):
+            set_language(language)
+            dialog = self.dialog(FRAME.drop(index=1), current=(METHOD, recipe("Lower bound")))
+            dialog.tabs.setCurrentIndex(dialog.tabs.count() - 1)
+            correction = dialog.controls[FIELD][1]
+            denominator = dialog.controls[rm_sphericity.DENOMINATOR][1]
+            choose(dialog, rm_sphericity.ROUTE_FIELD, rm_sphericity.AUTO)
+            self.assertTrue(correction.isHidden())
+            self.assertTrue(denominator.isHidden())
+            self.assertIn("Kenward", dialog.sphericity.note.text())
+            dialog.accept()
+            self.assertEqual(dialog.result[1][rm_sphericity.ROUTE_FIELD], rm_sphericity.AUTO)
+            choose(dialog, rm_sphericity.ROUTE_FIELD, rm_sphericity.REML)
+            self.assertFalse(denominator.isHidden())
+            choose(dialog, rm_sphericity.ROUTE_FIELD, rm_sphericity.ANOVA)
+            self.assertFalse(correction.isHidden())
+            self.assertEqual(correction.currentData(), "Lower bound")
+
     def test_four_choices_with_none_first_and_the_recipe_keeps_the_english_value(self):
         dialog = self.dialog(current=(METHOD, recipe("None")))
         control = dialog.controls[FIELD][1]

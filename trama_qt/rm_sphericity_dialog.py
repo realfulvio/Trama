@@ -33,17 +33,33 @@ class SphericityBinding:
         self.note.setWordWrap(True)
         row, _role = form.getWidgetPosition(self.choice)
         form.insertRow(row + 1, self.note)
+        self.method = dialog.controls[rm_sphericity.ROUTE_FIELD][1]
+        self.method.currentIndexChanged.connect(self.update)
         self.choice.currentIndexChanged.connect(self.update)
         self.update()
 
     def update(self, *_):
-        self.note.setText(tr(NOTES.get(self.choice.currentData(), NOTES[rm_sphericity.CANONICAL])))
+        method = self.method.currentData()
+        ordinary = method == rm_sphericity.ANOVA
+        self.dialog.rows[rm_sphericity.FIELD][0].setVisible(ordinary)
+        self.choice.setVisible(ordinary)
+        caption, denominator, _form = self.dialog.rows[rm_sphericity.DENOMINATOR]
+        caption.setVisible(method == rm_sphericity.REML)
+        denominator.setVisible(method == rm_sphericity.REML)
+        if ordinary:
+            note = NOTES.get(self.choice.currentData(), NOTES[rm_sphericity.CANONICAL])
+        else:
+            note = "rm.sphericity.note.auto" if method == rm_sphericity.AUTO else "rm.sphericity.note.mixed"
+        self.note.setText(tr(note))
 
     def check(self, options):
         """Raise the engine's ``FieldError`` for recipe and worksheet; nothing is fitted here.
 
         The corrections that need a complete design check it now. None keeps the engine's plain value errors.
         """
+        if options.get(rm_sphericity.ROUTE_FIELD, rm_sphericity.ANOVA) != rm_sphericity.ANOVA:
+            rm_sphericity.analysis_method(self.dialog.data, options)
+            return
         token = rm_sphericity.correction(options, len(options.get(rm_sphericity.FACTORS, ())))
         if token in rm_sphericity.STRICT:
             rm_sphericity.check_design(self.dialog.data, options[rm_sphericity.RESPONSE],

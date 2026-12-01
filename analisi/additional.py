@@ -40,6 +40,8 @@ EXTRA_METHODS = {
                       variance_assumptions.BROWN: False, variance_assumptions.BARTLETT: False,
                       variance_assumptions.ALPHA: variance_assumptions.DEFAULT_ALPHA},
     "Repeated measures ANOVA": {"Response": None, "Factors": MULTIPLE, "Subject": None,
+                                rm_sphericity.ROUTE_FIELD: rm_sphericity.ROUTES,
+                                rm_sphericity.DENOMINATOR: (rm_sphericity.KR, "Satterthwaite"),
                                 rm_sphericity.FIELD: rm_sphericity.CHOICES},
     "Friedman": {"Response": None, "Group": None, "Subject": None,
                  inference.FRIEDMAN_P: inference.KRUSKAL_P_METHODS, **inference.DUNN_OPTIONS},
@@ -491,7 +493,14 @@ def extra_analysis(method, frame, o, cancel=None):
         return Result(tables)
     if method == "Repeated measures ANOVA":
         lognormal_anova.reject_repeated(o)
-        correction = rm_sphericity.correction(o, len(o["Factors"]))
+        route = rm_sphericity.analysis_method(frame, o)
+        if route == rm_sphericity.REML:
+            from .mixed import mixed_effects_anova
+
+            return Result(mixed_effects_anova(frame, o["Response"], o["Factors"], o["Subject"],
+                                              inference=rm_sphericity.denominator_method(o), cancel=cancel))
+        correction = (rm_sphericity.GG if o.get(rm_sphericity.ROUTE_FIELD) == rm_sphericity.AUTO
+                      else rm_sphericity.correction(o, len(o["Factors"])))
         return Result(inference.repeated_measures_anova(frame, o["Response"], o["Factors"], o["Subject"],
                                                         correction=correction))
     if method == "Friedman":

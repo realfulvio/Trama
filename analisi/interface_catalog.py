@@ -674,6 +674,8 @@ Divide by|Dividi per
 Show as|Mostra come
 Confidence interval|Intervallo di confidenza
 Comparison family|Famiglia di confronti
+Repeated measures method|Metodo per misure ripetute
+Choose from completeness of repeated measurements|Automatico in base alla completezza delle misure
 Sphericity correction|Correzione della sfericità
 Huynh-Feldt|Huynh–Feldt
 Lower bound|Limite inferiore

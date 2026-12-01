@@ -24,6 +24,13 @@ from .field_error import FieldError
 from .i18n import translate_message, ui
 
 METHOD = "Repeated measures ANOVA"
+ROUTE_FIELD = "Repeated measures method"
+ANOVA = "Repeated measures ANOVA"
+REML = "Mixed-effects model (REML)"
+DENOMINATOR = "Denominator method"
+KR = "Kenward–Roger"
+AUTO = "Choose from completeness of repeated measurements"
+ROUTES = (ANOVA, REML, AUTO)
 FIELD = "Sphericity correction"
 NONE, CANONICAL, LEGACY = "None", "Geisser–Greenhouse", "Geisser–Greenhouse (one-way)"
 HF, LOWER = "Huynh-Feldt", "Lower bound"
@@ -45,10 +52,12 @@ _SINGULAR = 64 * float(np.finfo(float).eps)
 # A raw estimate this close to a limit is rounding, not a limited estimate worth a note.
 _LIMIT_TOLERANCE = 1e-12
 RESPONSE, FACTORS, SUBJECT = "Response", "Factors", "Subject"
-ERROR_FIELDS = (FIELD, RESPONSE, FACTORS, SUBJECT)
+ERROR_FIELDS = (ROUTE_FIELD, DENOMINATOR, FIELD, RESPONSE, FACTORS, SUBJECT)
 
 # English sentences raised by this module. i18n registers translations under "rm.sphericity.error.".
 ERRORS = {
+    "denominator": "Choose Kenward–Roger or Satterthwaite degrees of freedom.",
+    "method": "Choose a repeated measures method from the list.",
     "choice": "Choose None, Geisser–Greenhouse, Huynh-Feldt or Lower bound.",
     "legacy_two": "The one-way Geisser–Greenhouse choice applies to a single Factor. "
                   "Choose Geisser–Greenhouse to correct two Factors.",
@@ -126,8 +135,8 @@ def _cell(factors, levels):
     return "; ".join(f"{name} = {level}" for name, level in zip(factors, levels, strict=True))
 
 
-def check_design(frame, response, factors, subject):
-    """Check a complete one- or two-factor within-subject design before the fit; field errors only.
+def check_design(frame, response, factors, subject, *, allow_missing=False):
+    """Validate the roles and design. With allow_missing, return whether this design is incomplete.
 
     Every subject needs exactly one numeric, finite Response in every combination of the factor levels. Nothing
     is excluded pairwise or imputed. The array itself is built by the caller, so both sides see one layout.
@@ -168,7 +177,7 @@ def check_design(frame, response, factors, subject):
     cells = prod(len(group) for group in levels)
     where = {"cells": cells, "factors": " × ".join(factors)}
     missing = numbers.isna().to_numpy()
-    if missing.any():
+    if not allow_missing and missing.any():
         first = rows.iloc[int(np.flatnonzero(missing)[0])]
         raise FieldError(RESPONSE, ERRORS["blank"].format(
             subject=first[subject], cell=_cell(factors, [first[name] for name in factors]),
@@ -189,6 +198,8 @@ def check_design(frame, response, factors, subject):
             subject=key[0], cell=_cell(factors, key[1:]), count=int(repeated.iloc[0]), **where))
     per_subject = sizes.groupby(level=0, sort=False, observed=True).size()
     short = per_subject[per_subject < cells]
+    if allow_missing:
+        return bool(missing.any() or len(short))
     if len(short):
         owner = short.index[0]
         present = set(rows.loc[(rows[subject] == owner).to_numpy(), factors].itertuples(index=False, name=None))
@@ -196,6 +207,28 @@ def check_design(frame, response, factors, subject):
         if len(short) == len(per_subject):
             raise FieldError(FACTORS, ERRORS["structure"].format(subject=owner, cell=absent, **where))
         raise FieldError(SUBJECT, ERRORS["incomplete"].format(subject=owner, cell=absent, count=len(short), **where))
+
+
+def analysis_method(frame, options):
+    """Resolve the saved choice against the current observations before selecting the fit."""
+    method = options.get(ROUTE_FIELD, ANOVA)
+    if method == ANOVA:
+        return ANOVA
+    if method not in ROUTES:
+        raise FieldError(ROUTE_FIELD, ERRORS["method"])
+    incomplete = check_design(frame, options[RESPONSE], options[FACTORS], options[SUBJECT], allow_missing=True)
+    return REML if method == REML or incomplete else ANOVA
+
+
+def denominator_method(options):
+    if options.get(ROUTE_FIELD) == AUTO:
+        return "kenward-roger"
+    method = options.get(DENOMINATOR, KR)
+    if method == KR:
+        return "kenward-roger"
+    if method == "Satterthwaite":
+        return "satterthwaite"
+    raise FieldError(DENOMINATOR, ERRORS["denominator"])
 
 
 def check_scale(values):

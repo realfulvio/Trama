@@ -63,6 +63,58 @@ def reference(frame, factors=(VISIT, CONDITION)):
     return out
 
 
+class RepeatedMethodTests(unittest.TestCase):
+    def setUp(self):
+        import random
+        rng = random.Random(310)
+        values = [(i + 1, f"V{v + 1}", round(i * .3 + v * 1.1 + rng.gauss(0, 1.3), 3))
+                  for i in range(13) for v in range(4)]
+        self.frame = pd.DataFrame(values, columns=["Subject", "Visit", "Response"])
+        self.recipe = {"Subject": "Subject", "Response": "Response", "Factors": ["Visit"],
+                       rm_sphericity.ROUTE_FIELD: rm_sphericity.AUTO}
+
+    def test_auto_reselects_the_fit_after_losing_and_restoring_a_visit(self):
+        complete = analyse(METHOD, self.frame, self.recipe).tables["ANOVA"]
+        test = complete.loc["Visit"]
+        self.assertAlmostEqual(test["GG ε"], .8800, places=4)
+        self.assertAlmostEqual(test["F"], 15.34, delta=.005)
+        partial = self.frame.copy()
+        partial.loc[9, "Response"] = np.nan
+        for data in (partial, partial.drop(index=9)):
+            result = analyse(METHOD, data, self.recipe).tables
+            self.assertEqual(result["Model"].iloc[0]["Denominator df"], "Kenward–Roger")
+            self.assertEqual(result["Model"].iloc[0]["Observations used"], 51)
+            test = result["Fixed effects"].loc["Visit"]
+            self.assertAlmostEqual(test["F"], 15.93, delta=.005)
+            self.assertAlmostEqual(test["F df2"], 35.10, delta=.005)
+        partial.loc[9, "Response"] = self.frame.loc[9, "Response"]
+        pd.testing.assert_frame_equal(analyse(METHOD, partial, self.recipe).tables["ANOVA"], complete)
+
+    def test_manual_mixed_honours_the_denominator_even_with_complete_data(self):
+        opts = {**self.recipe, rm_sphericity.ROUTE_FIELD: rm_sphericity.REML,
+                rm_sphericity.DENOMINATOR: "Satterthwaite"}
+        result = analyse(METHOD, self.frame, opts).tables
+        self.assertEqual(result["Model"].iloc[0]["Denominator df"], "Satterthwaite")
+
+    def test_auto_rejects_bad_data_even_if_another_visit_is_missing(self):
+        missing = self.frame.drop(index=1)
+        for data in (pd.concat([missing, missing.iloc[:1]]),
+                     missing.assign(Response=missing.Response.astype(object).mask(missing.index == 2, "wrong"))):
+            with self.assertRaises(FieldError):
+                analyse(METHOD, data, self.recipe)
+
+    def test_only_new_recipes_need_the_new_project_version(self):
+        from analisi.data import Dataset, REPEATED_METHOD_VERSION, project_document
+
+        sheet = Dataset(self.frame, analyses=[(METHOD, self.recipe.copy())])
+        self.assertEqual(project_document({"Visits": sheet})["version"], REPEATED_METHOD_VERSION)
+        del sheet.analyses[0][1][rm_sphericity.ROUTE_FIELD]
+        previous = project_document({"Visits": sheet})["version"]
+        self.assertLess(previous, REPEATED_METHOD_VERSION)
+        sheet.analyses[0][1][rm_sphericity.ROUTE_FIELD] = rm_sphericity.ANOVA
+        self.assertEqual(project_document({"Visits": sheet})["version"], previous)
+
+
 class CorrectedTables(unittest.TestCase):
     def test_three_effects_match_an_independent_helmert_calculation(self):
         frame = long()
