@@ -228,6 +228,29 @@ class NavigatorSheetActions(unittest.TestCase):
         self.assertEqual(w.selected, ("data", "Measurements"))
         menu.close()
 
+    def test_imported_graph_note_is_editable_from_the_sheet_action(self):
+        from test_legacy_zip_sparse_xy import _write
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "notes.pzt"
+            _write(path, graph_notes=True)
+            w = self.window
+            w.project.load(path)
+            w.show_sheet("graph", 0)
+            w.actions["sheet_notes"].trigger()
+            notes = w.worksheet_notes
+            self.assertEqual(notes.editor.notes.toPlainText(), "Check α\nLimits")
+            notes.editor.notes.setPlainText("Rechecked at visit 3")
+            w.show_sheet("data", "Signals")
+            self.assertIsNone(w.worksheet_notes)
+            native = Path(scratch) / "edited.alab"
+            w.project.save(native)
+            reopened = Project()
+            reopened.load(native)
+            note, = [item for item in reopened.info_sheets.values() if item.floating]
+            self.assertEqual(note.notes, "Rechecked at visit 3")
+            self.assertEqual(note.worksheet, reopened.sheet_key(("graph", 0)))
+
     def test_freeze_changes_model_editability_and_note_is_floating(self):
         w = self.window
         w.actions["sheet_freeze"].trigger()

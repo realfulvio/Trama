@@ -158,7 +158,7 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
            second_source=False, replicates=False, saved_extents=None, opening=None, intervals=None,
            detail_intervals=None, extended_page=False, empty_slot=None, media=None, resaved_page=False,
            retained_empty=(), panel_bounds=_PANEL_BOUNDS, grouped=False, locked_panels=(),
-           grouped_connector=None, layout_text=None, layout_fonts=()):
+           grouped_connector=None, layout_text=None, layout_fonts=(), graph_notes=False):
     replicates = replicates or intervals is not None
     table = {"format": "xy", "dataFormat": "y_replicates" if replicates else "y_single", "uid": "raw",
              "xDataSet": "x", "dataSets": ["first", "second"]}
@@ -175,6 +175,16 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
         "graphs/chart/sheet.json": {"uid": "chart", "fenID": 8, "title": "Signals by date",
                                     "inputDataSets": ["first", "second"]},
     }
+    if graph_notes:
+        members["graphs/chart/sheet.json"]["floatingNotes"] = ["check", "missing", "check", "auto"]
+        members["graphs/chart/floating_notes/check.json"] = {
+            "@class": "FloatingNote", "uid": "check",
+            "text": {"string": "Check α\r\nLimits", "formatting": [
+                {"range": "0~4", "attributes": {"fontWeight": "bold"}}]},
+        }
+        members["graphs/chart/floating_notes/auto.json"] = {
+            "@class": "FloatingNote", "uid": "auto", "isCompatibilityNote": True, "text": {"string": "Status"},
+        }
     if opening is not None:
         members["document.json"]["uiSettings"] = opening
         members["document.json"]["sheets"]["info"] = ["notes"]
@@ -235,6 +245,34 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
 
 
 class LegacyZipSparseXYTests(unittest.TestCase):
+    def test_graph_note_stays_with_its_graph_when_another_sheet_was_active(self):
+        from analisi.info import NOTE_BOLD
+        from trama_qt.project import Project
+
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "notes.pzt"
+            focused = {"viewMode": "sheet", "currentSheetType": "Data", "currentSheets": {"data": "source"}}
+            _write(path, opening=focused, graph_notes=True)
+            project = Project()
+            opening = []
+            project.load(path, initial_sheet=opening)
+            self.assertEqual(opening, [("data", "Signals")])
+            note, = [item for item in project.info_sheets.values() if item.floating]
+            self.assertEqual(note.notes, "Check α\nLimits")
+            self.assertEqual(note.note_styles, ((0, 5, NOTE_BOLD),))
+            self.assertFalse(note.use_constants)
+            self.assertIsNone(note.table)
+            self.assertEqual(note.worksheet, project.sheet_key(("graph", 0)))
+
+            project.load(path)
+            native = Path(scratch) / "twice.alab"
+            project.save(native)
+            project = Project()
+            project.load(native)
+            owners = [item.worksheet for item in project.info_sheets.values() if item.floating]
+            self.assertEqual(len(set(owners)), 2)
+            self.assertEqual(owners, [project.sheet_key(("graph", i)) for i in (0, 1)])
+
     def test_saved_intervals_follow_replicate_rows_in_the_linked_graph(self):
         from trama_qt.project import Project
 

@@ -5,6 +5,7 @@ import re
 from .info import MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, _text
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
+GRAPH_NOTES = "legacy_graph_notes_by_slot"
 _RANGE = re.compile(r"(0|[1-9][0-9]{0,5})(?:~(0|[1-9][0-9]{0,5}))?")
 _INLINE = {"B": NOTE_BOLD, "I": NOTE_ITALIC, "U": NOTE_UNDERLINE}
 

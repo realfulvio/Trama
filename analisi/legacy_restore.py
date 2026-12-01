@@ -26,7 +26,9 @@ from .paired_graphs import shows_paired_estimation
 from .pca_graphs import COLOR_GROUPS, SAVED_DIRECTIONS, SAVED_VIEWPORT
 from .pca_overlays import KIND as PCA_OVERLAY, SAVED_APPEARANCE as PCA_OVERLAY_APPEARANCE
 from .pca_parallel_archive import ARCHIVE as PCA_PARALLEL_ARCHIVE
-from .legacy_import import _identifier, _json_object, _store_table, _zip_table
+from .info import MAX_INFO_SHEETS
+from .legacy_import import _identifier, _json_object, _store_table, _zip_sheet_notes, _zip_table
+from .legacy_notes import GRAPH_NOTES
 from .legacy_project_metadata import XML_ERROR_BARS
 from .legacy_fit_graph import FIT_GRAPH, FIT_GRAPH_POINTS, FIT_GRAPH_SPEC, FIT_GRAPH_TICKS, fit_graph_spec, saved_samples
 from .nonlinear_calibration import PADE_DRAWING
@@ -1438,6 +1440,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
         except (KeyError, TypeError, ValueError, AttributeError):
             pass
         warnings.append(f"Recalculation unavailable for {label}.")
+    remaining_notes = MAX_INFO_SHEETS
     for entry in _list(sheets.get("graphs", [])):
         label = str(entry)
         prior = None
@@ -1449,7 +1452,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
             label = graph.get("title") or uid
             if not isinstance(label, str):
                 raise ValueError("Invalid graph title.")
-            if focused == ("graph", uid) and graph.get("uid") == uid:
+            note_ids = graph.get("floatingNotes")
+            if graph.get("uid") == uid and (focused == ("graph", uid) or (note_ids and remaining_notes)):
                 prior = {name: len(frame.attrs.get("legacy_recipes", ())) for name, frame in tables.items()}
             if (paired_estimation_views and graph.get("uid") == uid and type(graph.get("fenID")) is int
                     and (graph["fenID"], tuple(graph.get("inputDataSets", ()))) in paired_estimation_views):
@@ -1608,7 +1612,14 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                 added = [(name, index) for name, frame in tables.items()
                          for index in range(prior.get(name, 0), len(frame.attrs.get("legacy_recipes", ())))]
                 if len(added) == 1:
-                    initial_run = added[0]
+                    name, slot = added[0]
+                    if focused == ("graph", uid):
+                        initial_run = name, slot
+                    if note_ids and remaining_notes:
+                        notes = _zip_sheet_notes(archive, f"graphs/{uid}", note_ids, limit=remaining_notes)
+                        if notes:
+                            tables[name].attrs.setdefault(GRAPH_NOTES, {})[slot] = notes
+                            remaining_notes -= len(notes)
     for entry in _list(sheets.get("layouts", [])):
         label = str(entry)
         try:

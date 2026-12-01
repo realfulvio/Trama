@@ -322,17 +322,19 @@ def _zip_info_text(value):
     return value
 
 
-def _zip_worksheet_notes(archive, sheet_id, ids):
+def _zip_sheet_notes(archive, sheet_path, ids, *, limit=MAX_INFO_SHEETS):
     if not isinstance(ids, list) or len(ids) > MAX_INFO_SHEETS:
         return ()
     notes, seen = [], set()
     for entry in ids:
+        if len(notes) >= limit:
+            break
         try:
             uid = _identifier(entry)
             if uid in seen:
                 continue
             seen.add(uid)
-            note = _json_object(archive, f"data/sheets/{sheet_id}/floating_notes/{uid}.json")
+            note = _json_object(archive, f"{sheet_path}/floating_notes/{uid}.json")
             if note.get("@class") != "FloatingNote" or note.get("uid") != uid:
                 continue
             if note.get("isCompatibilityNote") is True or (note.get("isAuto") is True and note.get("isReadOnly") is True):
@@ -434,7 +436,7 @@ def _legacy_zip(path, restore=False, info_sheets=None, initial_sheet=None, *, im
                 if frame is None:
                     skipped.append(title)
                     continue
-                if restore and (notes := _zip_worksheet_notes(archive, uid, sheet.get("floatingNotes", []))):
+                if restore and (notes := _zip_sheet_notes(archive, f"data/sheets/{uid}", sheet.get("floatingNotes", []))):
                     frame.attrs[WORKSHEET_NOTES] = notes
                 cells += frame.size
                 name = _store_table(tables, title, frame)
