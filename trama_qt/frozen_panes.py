@@ -8,6 +8,8 @@ boundary. The wish is kept per sheet for the open session only; a project never 
 """
 import weakref
 
+import numpy as np
+
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QDialog, QDialogButtonBox, QFormLayout,
@@ -113,6 +115,7 @@ class FrozenPane(QTableView):
         self.main = main
         self.fixed_rows = rows
         self.fixed_columns = columns
+        self._hidden_mask = None
         self.setObjectName(main.objectName())
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # Keys always reach the main view.
         self.setFrameShape(QTableView.Shape.NoFrame)
@@ -206,8 +209,20 @@ class FrozenPane(QTableView):
         if step is None or not current.isValid():
             return
         model = self.main.model()
-        row = min(max(0, current.row() + step[0]), model.rowCount() - 1)
-        column = min(max(0, current.column() + step[1]), model.columnCount() - 1)
+        row = current.row() + step[0]
+        while 0 <= row < model.rowCount() and self.main.isRowHidden(row):
+            if step[0] == 0:
+                break
+            row += step[0]
+        if not 0 <= row < model.rowCount():
+            row = current.row()
+        column = current.column() + step[1]
+        while 0 <= column < model.columnCount() and self.main.isColumnHidden(column):
+            if step[1] == 0:
+                break
+            column += step[1]
+        if not 0 <= column < model.columnCount():
+            column = current.column()
         self.main.setCurrentIndex(model.index(row, column))
         if step[1]:
             self.main.edit(self.main.currentIndex())
@@ -356,11 +371,17 @@ class FrozenPanes(QObject):
         return False
 
     def _fitting(self, header, asked, room, boundaries=None):
-        """The largest count up to ``asked`` that still leaves one whole scrolling section in ``room`` pixels."""
+        """The largest count up to ``asked`` that still leaves one whole visible scrolling section in ``room`` pixels."""
         count = header.count()
         candidates = [value for value in (boundaries or range(asked + 1)) if 0 < value <= asked and value < count]
         for value in sorted(candidates, reverse=True):
-            following = header.logicalIndex(value)
+            probe = value
+            following = header.logicalIndex(probe)
+            while probe + 1 < count and header.isSectionHidden(following):
+                probe += 1
+                following = header.logicalIndex(probe)
+            if header.isSectionHidden(following):
+                continue
             if header.sectionPosition(following) + header.sectionSize(following) <= room:
                 return value
         return 0
@@ -372,6 +393,56 @@ class FrozenPanes(QObject):
         if count >= header.count():
             return header.length()
         return header.sectionPosition(header.logicalIndex(count))
+
+    def sync_hidden_rows(self):
+        """Mirror the main view's filtered row visibility into frozen panes and re-sync extents."""
+        if not (self.rows or self.columns or self.parts):
+            return
+        self._syncing = True
+        try:
+            for part in self.parts.values():
+                self._sync_part_hidden_rows(part)
+        finally:
+            self._syncing = False
+        self.sync()
+
+    def _sync_part_hidden_rows(self, part):
+        view = self.view
+        target = getattr(view, "_hidden_mask", None)
+        current = part._hidden_mask
+        vertical = view.verticalHeader()
+        count = vertical.count()
+        part_vh = part.verticalHeader()
+        part.setUpdatesEnabled(False)
+        part_vh.blockSignals(True)
+        try:
+            if target is None:
+                if current is not None:
+                    for row in np.flatnonzero(current[:count]):
+                        part.setRowHidden(int(row), False)
+                    part._hidden_mask = None
+            elif current is None:
+                limit = min(count, len(target))
+                for row in np.flatnonzero(target[:limit]):
+                    part.setRowHidden(int(row), True)
+                part._hidden_mask = target[:limit].copy()
+            else:
+                limit = min(count, len(target), len(current))
+                diff = target[:limit] ^ current[:limit]
+                for row in np.flatnonzero(diff):
+                    idx = int(row)
+                    part.setRowHidden(idx, bool(target[idx]))
+                if len(current) > limit:
+                    for row in np.flatnonzero(current[limit:count]):
+                        part.setRowHidden(int(row) + limit, False)
+                elif len(target) > limit:
+                    tail_limit = min(count, len(target))
+                    for row in np.flatnonzero(target[limit:tail_limit]):
+                        part.setRowHidden(int(row) + limit, True)
+                part._hidden_mask = target[:min(count, len(target))].copy()
+        finally:
+            part_vh.blockSignals(False)
+            part.setUpdatesEnabled(True)
 
     def sync(self):
         if self._syncing:
@@ -389,9 +460,13 @@ class FrozenPanes(QObject):
         rows = self._fitting(vertical, self.rows, view.viewport().height() + height)
         columns = self._fitting(horizontal, self.columns, view.viewport().width() + width,
                                 column_boundaries(view.model()))
+        top_span = self._span(vertical, rows)
+        if rows and top_span == 0:
+            rows = 0
         fixed = (rows, columns)
         if fixed != self.fixed:
-            reduced = fixed != (self.rows, self.columns)
+            reduced = (self.rows > 0 and rows != self.rows and top_span > 0) or (
+                self.columns > 0 and columns != self.columns)
             self.fixed = fixed
             if not reduced:
                 self._told = None
@@ -399,7 +474,7 @@ class FrozenPanes(QObject):
                 self._told = fixed
                 self.notify(t("The window is narrow: for now fixed rows {rows}, fixed columns {columns}; the rest "
                               "comes back when there is room.", rows=rows, columns=columns))
-        self._apply_headers(self._span(horizontal, columns), self._span(vertical, rows))
+        self._apply_headers(self._span(horizontal, columns), top_span)
         wanted = {}
         if rows or columns:
             wanted["corner"] = (True, True)
@@ -493,6 +568,7 @@ class FrozenPanes(QObject):
             if row < vertical.count():
                 part.verticalHeader().resizeSection(row, vertical.sectionSize(row))
         self._custom_rows = custom
+        self._sync_part_hidden_rows(part)
 
     def _section_resized(self, index, _old, size):
         if self._syncing:

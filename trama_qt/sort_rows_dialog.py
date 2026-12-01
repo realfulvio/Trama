@@ -29,7 +29,7 @@ from .project import reorder_rows_allowed
 class SortRowsDialog(QDialog):
     """Choose the source key column and sort direction with upfront scope and live validation."""
 
-    def __init__(self, parent, project, title, dataset, *, initial_column=None):
+    def __init__(self, parent, project, title, dataset, *, initial_column=None, hidden_rows=0):
         super().__init__(parent)
         self.project = project
         self.sheet_title = title
@@ -77,6 +77,18 @@ class SortRowsDialog(QDialog):
         form.addRow(sort_text("direction"), direction_row)
 
         layout.addLayout(form)
+
+        if hidden_rows > 0:
+            from analisi.row_filter import filter_text
+
+            self.filter_warning = QLabel(
+                filter_text("sort_hidden_warning", hidden=int(hidden_rows), total=len(dataset.raw))
+            )
+            self.filter_warning.setObjectName("infoBanner")
+            self.filter_warning.setWordWrap(True)
+            layout.addWidget(self.filter_warning)
+        else:
+            self.filter_warning = None
 
         self.missing_note = QLabel(sort_text("missing_note"))
         self.missing_note.setWordWrap(True)

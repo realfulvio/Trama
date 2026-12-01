@@ -140,7 +140,13 @@ def extend_filled_selection(view, current, row_step, column_step):
         start = bottom if row_step > 0 else top
         values = (frame.index.to_numpy(copy=False) if column < first_data_column
                   else frame.iloc[:, column - first_data_column].to_numpy(copy=False))
-        end = last_filled(values, start, row_step)
+        if view.verticalHeader().hiddenSectionCount():
+            visible = [index for index in range(len(values)) if not view.isRowHidden(index)]
+            if start not in visible:
+                return
+            end = visible[last_filled(values[visible], visible.index(start), row_step)]
+        else:
+            end = last_filled(values, start, row_step)
         if end == start:
             return
         top, bottom = min(top, end), max(bottom, end)
@@ -446,9 +452,18 @@ class WorksheetRowHeader(QHeaderView):
         if data_rows <= 0:
             return None
         row_at = self.logicalIndexAt(y)
-        candidates = (row_at - 1, row_at) if 0 <= row_at < data_rows else (data_rows - 1,)
+        if 0 <= row_at < data_rows:
+            prev = row_at - 1
+            while prev >= 0 and self.isSectionHidden(prev):
+                prev -= 1
+            candidates = (prev, row_at) if prev >= 0 else (row_at,)
+        else:
+            last = data_rows - 1
+            while last >= 0 and self.isSectionHidden(last):
+                last -= 1
+            candidates = (last,) if last >= 0 else ()
         for row in candidates:
-            if 0 <= row < data_rows:
+            if 0 <= row < data_rows and not self.isSectionHidden(row):
                 bottom = self.sectionViewportPosition(row) + self.sectionSize(row)
                 if abs(y - bottom) <= self.GRIP_MARGIN:
                     return row
@@ -684,6 +699,8 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         self.formula_columns = ()
         self.formula_target = None
         self._custom_height_rows = set()
+        self._hidden_mask = None
+        self._row_filter_generation = 0
         heading = WorksheetHeading(self)
         self.setHorizontalHeader(heading)
         self.setVerticalHeader(WorksheetRowHeader(self))
@@ -781,6 +798,92 @@ class WorksheetView(FrozenPaneHooks, QTableView):
 
     def box(self):
         return selection_box(self)
+
+    def set_row_filter_mask(self, visible_mask, data_rows):
+        """Show/hide only physical data rows ``0..data_rows-1`` using minimal Qt header updates."""
+        total_model_rows = self.model().rowCount()
+        new_hidden = None if visible_mask is None else np.asarray(~np.asarray(visible_mask, dtype=bool), dtype=bool)
+        if new_hidden is not None and len(new_hidden) != data_rows:
+            new_hidden = new_hidden[:data_rows]
+        prev = self._hidden_mask
+        vh = self.verticalHeader()
+        self.setUpdatesEnabled(False)
+        vh.blockSignals(True)
+        try:
+            if new_hidden is None:
+                if prev is not None:
+                    for row in np.flatnonzero(prev[:total_model_rows]):
+                        self.setRowHidden(int(row), False)
+                elif vh.hiddenSectionCount():
+                    for row in range(total_model_rows):
+                        if self.isRowHidden(row):
+                            self.setRowHidden(row, False)
+                self._hidden_mask = None
+            elif prev is None:
+                for row in np.flatnonzero(new_hidden):
+                    self.setRowHidden(int(row), True)
+                self._hidden_mask = new_hidden.copy()
+            else:
+                common = min(len(prev), data_rows)
+                diff = prev[:common] ^ new_hidden[:common]
+                for row in np.flatnonzero(diff):
+                    idx = int(row)
+                    self.setRowHidden(idx, bool(new_hidden[idx]))
+                if len(prev) > data_rows:
+                    for row in np.flatnonzero(prev[data_rows:total_model_rows]):
+                        self.setRowHidden(int(row) + data_rows, False)
+                elif len(prev) < data_rows:
+                    for row in np.flatnonzero(new_hidden[common:data_rows]):
+                        self.setRowHidden(int(row) + common, True)
+                self._hidden_mask = new_hidden.copy()
+        finally:
+            vh.blockSignals(False)
+            self.setUpdatesEnabled(True)
+        self._row_filter_generation += 1
+        vh.updateGeometry()
+        self.updateGeometries()
+        if self.frozen_panes is not None:
+            self.frozen_panes.sync_hidden_rows()
+
+    def visible_rows_in_range(self, top, bottom):
+        if self._hidden_mask is None and not self.verticalHeader().hiddenSectionCount():
+            return None
+        return [row for row in range(top, bottom + 1) if not self.isRowHidden(row)]
+
+    def nearest_visible_row(self, row, *, data_rows=None):
+        model = self.model()
+        if model is None:
+            return None
+        total = model.rowCount()
+        limit = total if data_rows is None else min(total, max(0, data_rows))
+        if limit > 0:
+            start = max(0, min(row, limit - 1))
+            for cand in range(start, limit):
+                if not self.isRowHidden(cand):
+                    return cand
+            for cand in range(start - 1, -1, -1):
+                if not self.isRowHidden(cand):
+                    return cand
+        for cand in range(limit, total):
+            if not self.isRowHidden(cand):
+                return cand
+        return None
+
+    def visible_destination_rows(self, start_row, count):
+        if count <= 0:
+            return []
+        model = self.model()
+        total = model.rowCount()
+        rows = []
+        cursor = max(0, start_row)
+        while cursor < total and len(rows) < count:
+            if not self.isRowHidden(cursor):
+                rows.append(cursor)
+            cursor += 1
+        while len(rows) < count:
+            rows.append(cursor)
+            cursor += 1
+        return rows
 
     def apply_heading_format(self):
         model = self.model()
@@ -904,8 +1007,12 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         else:
             row += step
             column = first if step > 0 else end - 1
+        while 0 <= row < model.rowCount() and self.isRowHidden(row):
+            row += step
+        while 0 <= column < model.columnCount() and self.isColumnHidden(column):
+            column += step
         target = model.index(row, column)
-        if target.isValid():
+        if target.isValid() and not self.isRowHidden(row) and not self.isColumnHidden(column):
             self.setCurrentIndex(target)
 
     def closeEditor(self, editor, hint):
@@ -925,9 +1032,12 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         right = min(right, len(model.frame.columns) - 1)
         if right < left:
             return False
+        visible_rows = self.visible_rows_in_range(top, bottom)
+        if visible_rows is not None and not visible_rows:
+            return False
         try:
             text = copy_block(model.frame, (top, left, bottom, right), model.excluded,
-                              decimal_mark=clipboard_decimal_mark())
+                              decimal_mark=clipboard_decimal_mark(), visible_rows=visible_rows)
         except ValueError as error:
             self.host.error(error)
             return False
@@ -960,9 +1070,22 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         except ValueError as error:
             self.host.error(error)
             return
+        hidden_active = bool(self.verticalHeader().hiddenSectionCount())
+        start_row, start_col = current.row(), current.column()
+        if hidden_active:
+            box = self.box()
+            if box is not None and (box[0] != box[2] or box[1] != box[3]):
+                sel_visible = self.visible_rows_in_range(box[0], box[2]) or []
+                if len(sel_visible) >= 1 and len(rows) > 1:
+                    start_row, start_col = sel_visible[0], box[1]
+            if self.isRowHidden(start_row):
+                nearest = self.nearest_visible_row(start_row, data_rows=len(self.model().frame))
+                if nearest is None:
+                    return
+                start_row = nearest
         if special:
-            header = self.model().headerData(current.column(), Qt.Orientation.Horizontal)
-            dialog = PasteSpecialDialog(self, rows, f"{header} · {current.row() + 1}")
+            header = self.model().headerData(start_col, Qt.Orientation.Horizontal)
+            dialog = PasteSpecialDialog(self, rows, f"{header} · {start_row + 1}")
             try:
                 if dialog.exec() != QDialog.DialogCode.Accepted:
                     return
@@ -970,12 +1093,20 @@ class WorksheetView(FrozenPaneHooks, QTableView):
             finally:
                 dialog.deleteLater()
         label = "Paste special" if special else "Paste transpose" if transpose else "Paste"
-        self.host.paste_cells(current.row(), current.column(), rows, label=label)
+        target_rows = self.visible_destination_rows(start_row, len(rows)) if hidden_active else None
+        self.host.paste_cells(start_row, start_col, rows, label=label, target_rows=target_rows)
 
     def clear(self):
         box = self.box()
-        if box is not None:
-            self.host.clear_cells(box)
+        if box is None:
+            return
+        target_rows = None
+        if self.verticalHeader().hiddenSectionCount():
+            data_bottom = min(box[2], len(self.model().frame) - 1)
+            target_rows = [row for row in range(box[0], data_bottom + 1) if not self.isRowHidden(row)]
+            if not target_rows:
+                return
+        self.host.clear_cells(box, target_rows=target_rows)
 
     def _add_freeze_action(self, menu, column):
         model = self.model()
@@ -1019,6 +1150,12 @@ class WorksheetView(FrozenPaneHooks, QTableView):
                            lambda: self.host.create_numeric_series(column=column, start_row=0, full_column=True))
         if self._can_sort_column(column):
             menu.addAction(qt("qt.sort_rows"), lambda: self.host.sort_rows(column=column))
+        if 0 <= column < len(model.frame.columns) and getattr(self.host, "row_filter", None) is not None:
+            if not menu.isEmpty():
+                menu.addSeparator()
+            menu.addAction(qt("qt.filter_rows"), lambda: self.host.filter_rows(column=column))
+            if self.host.row_filter.has_active_filter():
+                menu.addAction(self.host.actions["clear_row_filter"])
         self._add_freeze_action(menu, column)
         if not menu.isEmpty():
             menu.exec(heading.viewport().mapToGlobal(position))

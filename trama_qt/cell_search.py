@@ -262,7 +262,12 @@ class CellSearchPanel(QDialog):
         if ranges is not None and not ranges:
             self.position.setText(qt("qt.find_no_selection"))
             return
-        wanted = (target.key, options, tuple(ranges) if ranges is not None else None)
+        wanted = (
+            target.key,
+            options,
+            tuple(ranges) if ranges is not None else None,
+            getattr(target.view, "_row_filter_generation", 0),
+        )
         if self.matches is not None and self.scanned == wanted:
             then(target)
             return
@@ -302,7 +307,12 @@ class CellSearchPanel(QDialog):
         self.scan = None
         self.progress.hide()
         self.stop_button.hide()
-        self.matches, self.scanned = scan.matches, self._scan_wanted
+        view = self._scan_target.view
+        if view.verticalHeader().hiddenSectionCount():
+            matches = [cell for cell in scan.matches if not view.isRowHidden(cell[0])]
+        else:
+            matches = scan.matches
+        self.matches, self.scanned = matches, self._scan_wanted
         then, self._then = self._then, None
         if then is not None:
             then(self._scan_target)

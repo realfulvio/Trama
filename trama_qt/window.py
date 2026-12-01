@@ -1017,6 +1017,9 @@ class MainWindow(QMainWindow):
         from .frozen_panes import PaneCommands
         self.frozen_panes = PaneCommands(self)  # Fixed rows and columns: a view setting of this session only.
         self.frozen_panes.create_actions()
+        from .row_filter import RowFilterController
+        self.row_filter = RowFilterController(self)
+        self.row_filter.create_actions()
         self.command_menus = build_menus(self)
         self.search_dialog = None
 
@@ -1399,6 +1402,7 @@ class MainWindow(QMainWindow):
         for key in ("sheet_zoom_in", "sheet_zoom_out", "sheet_zoom_reset", *SELECTION_COMMANDS):
             self.actions[key].setEnabled(has_table)
         self.frozen_panes.update(has_table)
+        self.row_filter.update()
         for key in ("cell_background", "clear_cell_background", "number_format"):
             self.actions[key].setEnabled(has_table and idle and not locked)
         self.actions["conditional_formatting"].setEnabled(editable and self.sheet is not None and idle)
@@ -2209,6 +2213,7 @@ class MainWindow(QMainWindow):
             self.sheet.refresh_text(self.project.tables[self.selected[1]].text_styles)
             if current.isValid():
                 self.sheet.setCurrentIndex(self.sheet.model().index(current.row(), current.column()))
+            self.row_filter.refresh_active_view()
             if self.formula_editor is not None:
                 self._highlight_formula_references()
             self.refresh()
@@ -2216,6 +2221,7 @@ class MainWindow(QMainWindow):
             self.show_sheet(*self.selected)
 
     def _data_page(self, title):
+        from .row_filter import RowFilterBanner
         from .worksheet_preview import WorksheetPreview
 
         dataset = self.project.tables[title]
@@ -2237,6 +2243,7 @@ class MainWindow(QMainWindow):
             set_table_appearance(self.sheet, self.table_font, self.table_zoom)
         else:
             self.sheet.apply_row_heights(self.table_zoom)
+        page.filter_banner = page.add(RowFilterBanner(self.filter_rows, self.row_filter.clear_filter), 0)
         page.worksheet_split = page.add(QSplitter(Qt.Orientation.Horizontal))
         page.worksheet_split.setChildrenCollapsible(False)
         page.worksheet_preview = WorksheetPreview(self, title, self.sheet)
@@ -2244,6 +2251,7 @@ class MainWindow(QMainWindow):
         page.worksheet_split.setStretchFactor(0, 1)
         first = next((c for c in range(model.columnCount()) if not self.sheet.isColumnHidden(c)), 0)
         self.sheet.setCurrentIndex(model.index(0, first))
+        self.row_filter.attach(self.sheet, page, ("data", title))
         self.frozen_panes.attach(self.sheet, ("data", title))
         return page
 
@@ -3197,7 +3205,11 @@ class MainWindow(QMainWindow):
             if box:
                 top, left, bottom, right = box
                 if top != bottom or left != right:
-                    text += "   " + qt("qt.selection_size", rows=bottom - top + 1, cols=right - left + 1)
+                    if self.sheet.verticalHeader().hiddenSectionCount():
+                        selected_rows = sum(1 for r in range(top, bottom + 1) if not self.sheet.isRowHidden(r))
+                    else:
+                        selected_rows = bottom - top + 1
+                    text += "   " + qt("qt.selection_size", rows=selected_rows, cols=right - left + 1)
         self.cell_label.setText(text)
 
     def _active_table(self):
@@ -3238,12 +3250,20 @@ class MainWindow(QMainWindow):
         self._apply_edit(title, lambda: self.project.edit_cell(title, row, column, text))
         return True
 
-    def paste_cells(self, row, column, rows, *, label="Paste"):
+    def paste_cells(self, row, column, rows, *, label="Paste", target_rows=None):
         title = self._active_table()
-        if title is not None:
-            self._apply_edit(title, lambda: self.project.paste(title, row, column, rows, label))
+        if title is None:
+            return
+        before_revision = self.project.revision
+        self._apply_edit(title, lambda: self.project.paste(title, row, column, rows, label, target_rows=target_rows))
+        if (target_rows is not None and len(target_rows) > 1
+                and any(b - a > 1 for a, b in zip(target_rows, target_rows[1:]))
+                and self.project.revision != before_revision and self.job is None):
+            from analisi.row_filter import filter_text
 
-    def clear_cells(self, box):
+            self.status(filter_text("status.pasted_visible", count=len(target_rows)))
+
+    def clear_cells(self, box, *, target_rows=None):
         title = self._active_table()
         if title is None:
             return
@@ -3254,7 +3274,7 @@ class MainWindow(QMainWindow):
             right = min(right, model.source_columns - 1)
         if bottom < top or right < left:
             return
-        self._apply_edit(title, lambda: self.project.clear(title, (top, left, bottom, right)))
+        self._apply_edit(title, lambda: self.project.clear(title, (top, left, bottom, right), target_rows=target_rows))
 
     def insert_row(self):
         title = self._active_table()
@@ -3267,9 +3287,13 @@ class MainWindow(QMainWindow):
         if title is None:
             return
         top, _, bottom, _ = self.sheet.box() or (0, 0, -1, 0)
-        rows = [row for row in range(top, bottom + 1) if row < len(self.sheet.model().frame)]
+        rows = [row for row in range(top, bottom + 1)
+                if row < len(self.sheet.model().frame) and not self.sheet.isRowHidden(row)]
         if rows:
             self._apply_edit(title, lambda: self.project.delete_rows(title, rows))
+
+    def filter_rows(self, column=None):
+        self.row_filter.open_dialog(column=column)
 
     def can_reorder_active_rows(self):
         return bool(self.selected and self.selected[0] == "data" and self.job is None
@@ -3309,7 +3333,8 @@ class MainWindow(QMainWindow):
         if column is None:
             current = self.sheet.currentIndex()
             column = current.column() if current.isValid() else None
-        dialog = SortRowsDialog(self, self.project, title, dataset, initial_column=column)
+        dialog = SortRowsDialog(self, self.project, title, dataset, initial_column=column,
+                                hidden_rows=self.row_filter.hidden_count())
         initial_revision = dialog.initial_revision
         initial_raw = dialog.initial_raw
         try:
@@ -3712,7 +3737,12 @@ class MainWindow(QMainWindow):
         if box is None:
             return
         top, left, bottom, right = box
-        cells = [(row, column) for row in range(top, bottom + 1) for column in range(left, right + 1)]
+        hidden_active = bool(self.sheet.verticalHeader().hiddenSectionCount())
+        cells = [(row, column) for row in range(top, bottom + 1)
+                 if not hidden_active or not self.sheet.isRowHidden(row)
+                 for column in range(left, right + 1)]
+        if not cells:
+            return
         self._apply_edit(title, lambda: self.project.toggle_exclusion(title, cells))
 
     def _history_target(self, *, redo=False):
@@ -3805,6 +3835,7 @@ class MainWindow(QMainWindow):
             self.sheet.apply_heading_format()
             self.cell_changed(self.sheet.currentIndex())
             self.sheet.refresh_text(self.project.tables[title].text_styles)
+            self.row_filter.refresh_active_view()
             self.update_title()
             self.update_actions()
             return

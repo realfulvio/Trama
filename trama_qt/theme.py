@@ -385,6 +385,11 @@ def stylesheet():
     QToolButton#pageAction:disabled {{ background: {t['panel2']}; border-color: {t['border']}; color: {t['icon_off']}; }}
     QLabel#infoBanner {{ background: {t['tint']}; color: {t['accent_dark']}; border-left: 3px solid {t['accent']};
         padding: 8px 12px; }}
+    QFrame#rowFilterBanner {{ background: {t['tint']}; border-left: 3px solid {t['accent']};
+        border-bottom: 1px solid {t['border']}; padding: 4px 10px; border-radius: 0px; }}
+    QFrame#rowFilterBanner QLabel {{ color: {t['accent_dark']}; }}
+    QFrame#rowFilterBanner[emptyMatch="true"] {{ background: {t['warning_bg']}; border-left: 3px solid {t['warning']}; }}
+    QFrame#rowFilterBanner[emptyMatch="true"] QLabel {{ color: {t['warning']}; }}
     QToolButton:focus {{ border-color: {t['accent']}; }}
     QFrame#classicNavigator, QFrame#classicSheet {{ background: {t['panel']}; }}
     QFrame#setupSidebar {{ background: #102f3a; }}

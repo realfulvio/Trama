@@ -728,6 +728,8 @@ _TEXT = {
     "qt.conditional_formatting_tip": ("Highlight worksheet cells automatically based on rules for column values.",
                                         "Evidenzia automaticamente le celle del foglio in base a regole sui valori delle colonne."),
     "qt.conditional_formatting_applied": ("Conditional formatting updated.", "Formattazione condizionale aggiornata."),
+    "qt.filter_rows": ("Filter rows…", "Filtra righe…"),
+    "qt.clear_row_filter": ("Clear row filter", "Rimuovi filtro"),
 }
 
 
