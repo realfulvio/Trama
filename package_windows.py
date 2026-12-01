@@ -37,7 +37,8 @@ def main():
                  "release-120.md", "release-119.md", "release-118.md", "cell-search.md", "worksheet-row-filters.md", "scatter-matrix.md", "covariate-anova.md", "partial-correlation.md",
                  "release-117.md", "coefficient-links.md", "weighted-logrank.md",
                  "release-116.md", "replicate-lack-of-fit.md",
-                 "release-115.md", "release-114.md", "release-113.md", "release-112.md", "source-link.md", "source-link-xlsx.md", "passing-bablok.md", "validation-passing-bablok.md",
+                 "release-115.md", "release-114.md", "release-113.md", "release-112.md", "source-link.md", "source-link-xlsx.md", "source-link-batch.md",
+                 "source-link-batch.it.md", "passing-bablok.md", "validation-passing-bablok.md",
                  "rank-graphs.md", "release-111.md", "release-110.md", "release-109-1.md", "release-109.md", "release-108.md",
                  "release-107.md", "worksheet-sort-rows.md", "deming-paired.md",
                  "validation-deming-paired.md",
@@ -125,10 +126,14 @@ def main():
             shutil.copy2(example, bundle / "docs" / "examples" / example.name)
     examples = bundle / "docs" / "examples"
     examples.mkdir(parents=True, exist_ok=True)
-    workbook_example = Path("source-link-xlsx")
-    (examples / workbook_example).mkdir(exist_ok=True)
-    for name in ("Excel-collegato.alab", "misure.xlsx"):
-        shutil.copy2(root / "docs" / "examples" / workbook_example / name, examples / workbook_example / name)
+    for folder, files in (
+        ("source-link-xlsx", ("Excel-collegato.alab", "misure.xlsx")),
+        ("source-link-batch", ("Collegamenti-sincronizzati.alab", "Origini/misure.csv", "Origini/visite.xlsx")),
+    ):
+        for name in files:
+            target = examples / folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(root / "docs" / "examples" / folder / name, target)
     for folder, name in (("weighted-logrank", "sopravvivenza-pesata.alab"),
                          ("replicate-lack-of-fit", "repliche.alab"),
                          ("qt_linked_table_move", "tabelle-in-figura.alab")):
