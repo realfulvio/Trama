@@ -1,2 +1,2 @@
-VERSION = "0.120.0"
+VERSION = "0.121.0"
 RELEASE_CHANNEL = "beta"
