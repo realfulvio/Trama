@@ -5627,6 +5627,43 @@ class QtShellTests(unittest.TestCase):
         window.undo()
         self.assertEqual(data.raw["Output"].tolist(), [9., 7.])
 
+    def test_new_formula_can_be_entered_without_naming_or_overwriting_a_variable(self):
+        from PySide6.QtTest import QTest
+
+        window = self.window
+        title, = window.project.add_tables({"Study": pd.DataFrame({
+            "Column 4": [3., 1.], "East": [0., 1.], "North": [0., 2.]})})
+        window.open_sheet(("data", title))
+        window.activateWindow()
+        self.app.processEvents()
+        data = window.project.tables[title]
+        window.sheet.setCurrentIndex(window.sheet.model().index(0, 3))
+        QTest.keyClick(window.sheet, Qt.Key.Key_Equal)
+        panel = window.formula_editor
+        self.assertIs(panel.focusWidget(), panel.expression)
+        self.assertEqual(panel.name.text(), "")
+        default = panel.name.placeholderText()
+        self.assertNotIn(default, data.columns)
+        self.assertTrue(default.startswith("Column 4"))
+        QTest.keyClicks(panel.expression, "d+b")
+        QTest.keyClick(panel.expression, Qt.Key.Key_Return)
+        self.assertIs(window.formula_editor, panel)
+        self.assertTrue(panel.problem.isVisible())
+        self.assertFalse(data.formulas)
+        panel.expression.selectAll()
+        QTest.keyClicks(panel.expression, "b+c")
+        QTest.keyClick(panel.expression, Qt.Key.Key_Return)
+        self.assertIsNone(window.formula_editor)
+        self.assertEqual(data.frame()[default].tolist(), [0., 3.])
+        self.assertEqual(data.raw["Column 4"].tolist(), [3., 1.])
+        window.undo()
+        self.assertNotIn(default, data.columns)
+        window.undo(redo=True)
+        path = self.folder / "automatic-formula.alab"
+        window.project.save(path)
+        self.reopen(path)
+        self.assertEqual(window.project.tables[title].frame()[default].tolist(), [0., 3.])
+
     def test_equals_in_the_append_column_opens_a_named_formula_without_writing_a_cell(self):
         from PySide6.QtTest import QTest
 

@@ -14,6 +14,14 @@ def column_label(index):
     return label
 
 
+def new_variable_name(index, used_names):
+    """Return an unused default heading for a variable at a zero-based worksheet position."""
+    name = f"Column {index + 1}"
+    while name in used_names:
+        name += " (new)"
+    return name
+
+
 NATIVE_XY_FORMATS = frozenset({"xy", "xy with replicates", "xy with precomputed error"})
 
 

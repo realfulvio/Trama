@@ -38,7 +38,7 @@ from analisi import linked_tables
 from analisi.linked_tables import TABLES, FrameSource, Problem, TableSpec
 from analisi.worksheet_number_format import Renderer, automatic_text
 from analisi.cell_search import apply_replace, stale_cells
-from analisi.grid_headings import xy_replicate_groups, xy_source_roles
+from analisi.grid_headings import new_variable_name, xy_replicate_groups, xy_source_roles
 from analisi.grid_data import clear_block, edit_cell_value, grow_rows, paste_block
 from analisi.category_levels import (LevelEditError, apply_level_plan, can_rename_levels, find_blocking_recipes,
                                      format_recipe_blockers)
@@ -2480,9 +2480,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         used = set(columns)
         names = []
         for position in range(column, total):
-            name = f"Column {position + 1}"
-            while name in used:
-                name += " (new)"
+            name = new_variable_name(position, used)
             used.add(name)
             names.append(name)
         raw = dataset.raw

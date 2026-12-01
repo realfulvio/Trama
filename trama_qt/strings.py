@@ -274,6 +274,7 @@ _TEXT = {
     "qt.toolbar_parameters": ("Parameters", "Parametri"),
     "qt.toolbar_format": ("Format", "Formato"),
     "qt.toolbar_formula": ("Formula", "Formula"),
+    "qt.formula_new_variable": ("New variable {letter}", "Nuova variabile {letter}"),
     "qt.formula_insert_column": ("Insert the selected column", "Inserisci la colonna selezionata"),
     "qt.formula_insert_function": ("Insert the selected function", "Inserisci la funzione selezionata"),
     "qt.formula_edit_keys": ("Enter applies the formula. Shift+Enter starts a new line.",

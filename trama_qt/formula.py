@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
 
 from analisi.data import bind_worksheet_letters, formula_column_references
 from analisi.formula_reference import function_references, matching_references, variable_references
-from analisi.grid_headings import column_label
+from analisi.grid_headings import column_label, new_variable_name
 from analisi.i18n import active_language, tr, translate_message, ui
 
 from .formula_help import FUNCTION_EXAMPLES
@@ -161,7 +161,10 @@ class FormulaEditor(QWidget):
         self.scroll.setWidget(contents)
         layout.addWidget(self.scroll, 1)
         self.name = QLineEdit(name, self)
-        self.name.setPlaceholderText(ui("New or existing calculated column name"))
+        self.default_name = ""
+        if column is None and not name and dataset.table_format == "multivariable":
+            self.default_name = new_variable_name(len(self.columns), self.columns)
+        self.name.setPlaceholderText(self.default_name or ui("New or existing calculated column name"))
         if column is not None:
             position = QLabel(tr("worksheet.formula.position", letter=column_label(column), name=name))
             position.setTextFormat(Qt.TextFormat.PlainText)
@@ -169,7 +172,9 @@ class FormulaEditor(QWidget):
             form.addWidget(position)
             self.name.hide()
         else:
-            name_label = QLabel(ui("Calculated column"))
+            caption = (qt("qt.formula_new_variable", letter=column_label(len(self.columns)))
+                       if self.default_name else ui("Calculated column"))
+            name_label = QLabel(caption)
             name_label.setBuddy(self.name)
             form.addWidget(name_label)
             form.addWidget(self.name)
@@ -229,7 +234,10 @@ class FormulaEditor(QWidget):
         self.name.textEdited.connect(self.load_existing)
 
     def focus_input(self):
-        (self.expression if self.column is not None or self.name.text() else self.name).setFocus()
+        (self.expression if self.column is not None or self.target_name() else self.name).setFocus()
+
+    def target_name(self):
+        return self.name.text().strip() or self.default_name
 
     def eventFilter(self, watched, event):
         if (event.type() == QEvent.Type.KeyPress and watched in (self.expression, self.apply_button)
@@ -266,7 +274,7 @@ class FormulaEditor(QWidget):
     def _worksheet_columns(self):
         if self.dataset.table_format != "multivariable":
             return None
-        name = self.name.text().strip()
+        name = self.target_name()
         return (*self.columns, name) if name and name not in self.columns else self.columns
 
     def referenced_columns(self):
@@ -284,7 +292,7 @@ class FormulaEditor(QWidget):
         if self.dataset.columns != self.columns:
             self.show_problem(t("The worksheet columns changed. Close the editor and reopen the formula."))
             return None
-        name, expression = self.name.text().strip(), self.expression.toPlainText().strip()
+        name, expression = self.target_name(), self.expression.toPlainText().strip()
         if not name:
             self.show_problem(t("Choose a new column name."))
             self.name.setFocus()
