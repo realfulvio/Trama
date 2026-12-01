@@ -1,13 +1,20 @@
-"""Create a portable Windows archive from the PyInstaller build."""
+"""Package the Qt Windows build as a ZIP and optionally an Inno Setup installer."""
+import argparse
+import hashlib
 from importlib.metadata import distributions
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 from analisi._version import VERSION
+from analisi.windows_release import INSTALLER_APP_ID, windows_asset_name
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--iscc", type=Path, help="Path to ISCC.exe for building the installer")
+    args = parser.parse_args()
     root = Path(__file__).resolve().parent
     bundle = root / "dist" / "Trama"
     if not (bundle / "Trama.exe").is_file():
@@ -149,9 +156,28 @@ def main():
     if python_license.is_file():
         (notices / "Python").mkdir(parents=True, exist_ok=True)
         shutil.copy2(python_license, notices / "Python" / python_license.name)
-    path = shutil.make_archive(str(bundle.parent / f"Trama-{VERSION}-Windows-x64"),
-                               "zip", root_dir=bundle.parent, base_dir=bundle.name)
-    print(path)
+    portable = bundle.parent / windows_asset_name(VERSION)
+    shutil.make_archive(str(portable.with_suffix("")), "zip", root_dir=bundle.parent, base_dir=bundle.name)
+    packages = [portable]
+    if args.iscc:
+        installer = bundle.parent / windows_asset_name(VERSION, installed=True)
+        subprocess.run(
+            [str(args.iscc.resolve()), f"/DTramaVersion={VERSION}", "/DTramaAppId={" + INSTALLER_APP_ID,
+             f"/DPayloadDir={bundle}", f"/DOutputFolder={bundle.parent}", f"/DSetupName={installer.stem}",
+             str(root / "installer" / "trama.iss")],
+            check=True,
+        )
+        if not installer.is_file():
+            raise SystemExit("The installer compiler did not produce the expected EXE.")
+        packages.append(installer)
+
+    checksums = []
+    for package in packages:
+        with package.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        checksums.append(f"{digest}  {package.name}\n")
+        print(package)
+    (bundle.parent / "SHA256SUMS.txt").write_text("".join(checksums), encoding="ascii", newline="\n")
 
 
 if __name__ == "__main__":

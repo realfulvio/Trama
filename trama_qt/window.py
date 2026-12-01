@@ -794,6 +794,7 @@ class MainWindow(QMainWindow):
         a("export_excel", excel_text("Export Excel workbook…"), self.export_excel_workbook, icon="sheet")
         a("language", tr("command.language"), self.choose_language, icon="type")
         a("processes", tr("processes.command"), self.choose_processes, icon="sliders-horizontal")
+        a("check_updates", qt("qt.check_updates"), self.check_updates, icon="download")
         a("about", qt("qt.about"), self.about, icon="info")
         a("help_shortcuts", qt("qt.shortcuts"), self.show_shortcuts, shortcut="F1")
         a("focus_next_pane", qt("qt.focus_next_pane"), lambda: self.focus_workspace_pane(1), shortcut="F6")
@@ -6600,6 +6601,12 @@ class MainWindow(QMainWindow):
             window.activateWindow()
         reason = Qt.FocusReason.TabFocusReason if step > 0 else Qt.FocusReason.BacktabFocusReason
         destination.setFocus(reason)
+
+    def check_updates(self):
+        from .updates import UpdatesDialog
+        dialog = UpdatesDialog(self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def about(self):
         QMessageBox.about(self, qt("qt.about"), qt("qt.about_text", version=VERSION, qt=PYSIDE_VERSION))

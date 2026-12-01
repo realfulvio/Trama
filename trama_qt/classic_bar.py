@@ -82,7 +82,7 @@ MENUS = (
                 "duplicate_family", "save_family")),
     ("Tools", ("power", "paired_power", "simulate", "monte_carlo", "transpose_xy", "plot_function", "|", "search")),
     ("Settings", ("language", "table_font", "processes", "recovery_settings")),
-    ("Help", ("help_shortcuts", "search", "|", "about")),
+    ("Help", ("help_shortcuts", "search", "|", "check_updates", "about")),
 )
 
 # In reading order. Compact groups show icons before moving into More.

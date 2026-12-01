@@ -10,15 +10,17 @@ Trama brings worksheets, statistical analyses and publication-ready graphs toget
 
 **[Download for Windows x64](https://github.com/realfulvio/Trama/releases/latest)** · [Website](https://tramastat.org/en/) · [Features](https://tramastat.org/en/features/) · [What's new](https://tramastat.org/en/whats-new/) · [Italiano](README.md)
 
-Windows 10/11 x64 · Portable, no installation · Italian and English interface
+Windows 10/11 x64 · Installer and portable ZIP · Italian and English interface
 
 ## Try it in three steps
 
-1. **Download** the `Trama-x.y.z-Windows-x64.zip` file from the [releases page](https://github.com/realfulvio/Trama/releases/latest) (not the source archive).
-2. **Extract the entire folder**, keep `_internal` next to the executable and run `Trama.exe`. Python is not required.
+1. **Download** the `Trama-x.y.z-Windows-x64-Setup.exe` installer or the `Trama-x.y.z-Windows-x64.zip` file from the [releases page](https://github.com/realfulvio/Trama/releases).
+2. **Open Trama.** With the installer, find Trama in the Start menu. For the ZIP, extract the entire folder and run `Trama.exe`.
 3. **Work.** Paste your data or import CSV, TSV, TXT and XLSX, choose an analysis, save the `.alab` project and export tables as CSV and figures as SVG, PDF, PNG or TIFF.
 
-Getting started: [docs/getting-started.md](docs/getting-started.md).
+**Help → Check for updates…** opens the download in your browser when a new release is available. The installer upgrades the existing installation. For the portable edition, extract the new ZIP to a folder of your choice.
+
+[Getting started](docs/getting-started.md).
 
 ## What it looks like
 

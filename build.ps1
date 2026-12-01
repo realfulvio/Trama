@@ -1,6 +1,18 @@
+param([string]$Iscc)
+
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
+    if (-not $Iscc) {
+        $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+        $Iscc = @($compiler.Source
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+            Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    }
+    if (-not $Iscc -or -not (Test-Path -LiteralPath $Iscc -PathType Leaf)) {
+        throw 'Inno Setup 6 (6.3 or later) is required. Install it or pass -Iscc with the path to ISCC.exe.'
+    }
     $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
     if (-not (Test-Path $python)) {
         python -m venv .venv
@@ -12,7 +24,7 @@ try {
     if ($LASTEXITCODE) { throw 'Tests failed' }
     & $python -m PyInstaller --noconfirm --clean --windowed --onedir --noupx --name Trama --icon assets\trama.ico --manifest assets\trama.manifest --add-data 'assets;assets' --add-data 'tests/data;tests/data' --collect-data pypdfium2 --collect-all pypdfium2_raw --paths . --exclude-module tkinter --exclude-module _tkinter --exclude-module matplotlib.backends.backend_tkagg --hidden-import openpyxl --hidden-import matplotlib.backends.backend_pdf --hidden-import matplotlib.backends.backend_svg --hidden-import matplotlib.backends.backend_qtagg trama_qt/__main__.py
     if ($LASTEXITCODE) { throw 'Build failed' }
-    & $python package_windows.py
+    & $python package_windows.py --iscc $Iscc
     if ($LASTEXITCODE) { throw 'Packaging failed' }
 } finally {
     Pop-Location

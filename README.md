@@ -10,15 +10,17 @@ Trama riunisce fogli dati, analisi statistiche e grafici per pubblicazione. Inco
 
 **[Scarica per Windows x64](https://github.com/realfulvio/Trama/releases/latest)** · [Sito web](https://tramastat.org) · [Funzionalità](https://tramastat.org/funzionalita/) · [Novità](https://tramastat.org/novita/) · [English](README.en.md)
 
-Windows 10/11 a 64 bit · Versione portabile, senza installazione · Interfaccia in italiano e inglese
+Windows 10/11 a 64 bit · Installer e ZIP portabile · Interfaccia in italiano e inglese
 
 ## Provalo in tre passi
 
-1. **Scarica** lo ZIP `Trama-x.y.z-Windows-x64.zip` dalla pagina delle [versioni](https://github.com/realfulvio/Trama/releases/latest) (non l'archivio del sorgente).
-2. **Estrai tutta la cartella**, lascia `_internal` accanto all'eseguibile e apri `Trama.exe`. Python non serve.
+1. **Scarica** l’installer `Trama-x.y.z-Windows-x64-Setup.exe` o lo ZIP `Trama-x.y.z-Windows-x64.zip` dalla pagina delle [versioni](https://github.com/realfulvio/Trama/releases).
+2. **Avvia Trama.** Con l’installer trovi Trama nel menu Start. Per lo ZIP, estrai tutta la cartella e apri `Trama.exe`.
 3. **Lavora.** Incolla i tuoi dati o importa CSV, TSV, TXT e XLSX, scegli un'analisi, salva il progetto `.alab` ed esporta tabelle in CSV e figure in SVG, PDF, PNG o TIFF.
 
-Guida rapida: [docs/getting-started.md](docs/getting-started.md).
+**Aiuto → Controlla aggiornamenti…** apre il download nel browser quando è disponibile una nuova versione. L’installer aggiorna la stessa installazione. Per il portabile, estrai il nuovo ZIP in una cartella a tua scelta.
+
+[Guida rapida](docs/getting-started.md).
 
 ## Come si presenta
 

@@ -30,13 +30,15 @@ Il confronto con campioni esterni richiede i relativi file: la loro assenza non 
 
 Per uno smoke isolato usa una directory di preferenze dedicata (`APPDATA` su Windows, `HOME` su Linux) e una cartella `MPLCONFIGDIR` separata. Le prove non devono alterare progetti o configurazioni dell'utente.
 
-## Pacchetto Windows
+## Pacchetti Windows
+
+Per produrre l’installer serve [Inno Setup](https://jrsoftware.org/isinfo.php), versione 6.3 o successiva. Se il compilatore si trova in una cartella diversa da quelle standard, passa `-Iscc 'C:\percorso\ISCC.exe'` a `build.ps1`.
 
 ```powershell
 .\build.ps1
 ```
 
-Il processo crea un pacchetto portabile con l'eseguibile e le dipendenze. `package_windows.py` include la licenza del progetto e raccoglie le licenze delle dipendenze in **Third-party licenses**. Una modifica al marchio nel sorgente compare negli eseguibili solo dopo una nuova compilazione; non cambia i file già pubblicati.
+La build crea lo ZIP portabile, l’installer `Trama-x.y.z-Windows-x64-Setup.exe` e `SHA256SUMS.txt` in `dist`. I due pacchetti contengono la stessa build Qt e le relative licenze. Carica entrambi i pacchetti e le impronte nella release pubblica `vX.Y.Z`. **Aiuto → Controlla aggiornamenti…** legge le release pubbliche e indica il download adatto all’edizione in uso.
 
 Prima di distribuire una build verifica test, avvio del portabile estratto, flussi GUI pertinenti, salvataggio e riapertura, export e corrispondenza fra sorgente e archivio. I digest pubblicati servono a controllare l'integrità del download, non sono una certificazione del software.
 
