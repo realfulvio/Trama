@@ -39,6 +39,11 @@ def main(argv=None):
     argv = list(sys.argv if argv is None else argv)
     scenario = _option(argv, "--scenario")
     only = _option(argv, "--only")
+    if "--smoke" in argv:
+        selectors = [value for flag, value in (("--scenario", scenario), ("--only", only)) if flag in argv]
+        if len(selectors) > 1 or any(not value or value.startswith("--") for value in selectors):
+            print("Usage: python -m trama_qt --smoke FOLDER [--scenario NAME | --only NAME]")
+            return 2
     if "--smoke" in argv and (scenario is not None or only is not None):
         # A dedicated smoke never reads the user's preferences.
         folder = _option(argv, "--smoke")
@@ -215,6 +220,7 @@ def main(argv=None):
             status = weighted_logrank_smoke(folder)
         else:
             from .smoke import SCENARIOS, run
+            scenario = scenario or only
             if scenario is not None and scenario not in SCENARIOS:
                 print(f"Unknown scenario {scenario}. Choose: {', '.join(SCENARIOS)}")
                 return 2
