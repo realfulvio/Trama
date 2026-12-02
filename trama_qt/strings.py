@@ -357,6 +357,8 @@ _TEXT = {
                                "Inserisci un nome del foglio su una riga, fino a 160 caratteri."),
 
     "qt.profile_name": ("Profile name", "Nome del profilo"),
+    "qt.sheet_picker_help": ("Click the name to rename the sheet. Use the arrow to switch sheets.",
+                             "Fai clic sul nome per rinominare il foglio. Usa la freccia per cambiare foglio."),
     "qt.sheet_picker": ("Project sheet", "Foglio del progetto"),
     "qt.xy_series_values": ("Series values", "Valori delle serie"),
     "qt.result_table": ("Result table", "Tabella dei risultati"),

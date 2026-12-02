@@ -183,7 +183,7 @@ class WorksheetTitlesTest(unittest.TestCase):
         self.view.select_block(0, 2, 1, 3, current_row=1, current_col=3)
         self.assertIn("Selection 2 × 2", self.window.cell_label.text())
         self.assertTrue(self.window.section_buttons["data"].isChecked())
-        self.assertEqual(self.window.sheet_picker.toolTip(), "Time")
+        self.assertEqual(self.window.sheet_picker.toolTip().splitlines()[0], "Time")
         self.assertTrue(self.window.zoom_bar.isVisible())
         self.window.zoom_slider.setValue(self.window.zoom_slider.value() + 1)
         self.assertEqual(self.window.table_zoom, 110)

@@ -1,0 +1,76 @@
+"""Sheet navigation with direct editing of the current caption."""
+from typing import NamedTuple
+
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtWidgets import QComboBox, QLineEdit, QStyle, QStyleOptionComboBox
+
+
+class SheetNameTarget(NamedTuple):
+    session: str
+    sheet: tuple
+    title: str
+
+
+class SheetPicker(QComboBox):
+    renameRequested = Signal(object, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._context = None
+        self.editor = QLineEdit(self)
+        self.editor.setStyleSheet("padding: 0px 2px;")
+        self.editor.hide()
+        self.editor.installEventFilter(self)
+
+    def set_context(self, context):
+        if context != self._context:
+            self._context = context
+            self.editor.hide()
+
+    def _field_rect(self):
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        return self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                           QStyle.SubControl.SC_ComboBoxEditField, self)
+
+    def mousePressEvent(self, event):
+        position = event.position().toPoint()
+        field = self._field_rect()
+        if (event.button() == Qt.MouseButton.LeftButton and self._context is not None
+                and self.currentIndex() >= 0 and field.contains(position)):
+            self.editor.setGeometry(field)
+            self.editor.setAccessibleName(self.accessibleName())
+            self.editor.setText(self._context.title)
+            self.editor.show()
+            self.editor.setFocus(Qt.FocusReason.MouseFocusReason)
+            self.editor.setCursorPosition(self.editor.cursorPositionAt(position - field.topLeft()))
+            event.accept()
+            return
+        if not self.editor.isHidden():
+            self._finish_edit()
+        super().mousePressEvent(event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not self.editor.isHidden():
+            self.editor.setGeometry(self._field_rect())
+
+    def _finish_edit(self, *, return_focus=False):
+        context = self._context
+        title = self.editor.text()
+        self.editor.hide()
+        if return_focus:
+            self.setFocus()
+        if context is not None and title != context.title:
+            self.renameRequested.emit(context, title)
+
+    def eventFilter(self, obj, event):
+        if obj is self.editor and not self.editor.isHidden():
+            if event.type() == QEvent.Type.KeyPress:
+                key = event.key()
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                    self._finish_edit(return_focus=True)
+                    return True
+            elif event.type() == QEvent.Type.FocusOut and event.reason() != Qt.FocusReason.PopupFocusReason:
+                self._finish_edit()
+        return super().eventFilter(obj, event)

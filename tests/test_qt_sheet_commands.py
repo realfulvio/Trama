@@ -233,6 +233,76 @@ class NavigatorSheetActions(unittest.TestCase):
         self.window.close()
         self.app.processEvents()
 
+    def test_picker_title_commits_and_arrow_keeps_navigation(self):
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
+
+        w = self.window
+        picker = w.sheet_picker
+        QTest.mouseClick(picker, Qt.MouseButton.LeftButton, pos=picker.rect().center())
+        self.assertTrue(picker.editor.isVisible())
+        picker.editor.selectAll()
+        QTest.keyClicks(picker.editor, "Run seven")
+        w.refresh()
+        self.assertEqual(picker.editor.text(), "Run seven")
+        QTest.keyClick(picker.editor, Qt.Key.Key_Return)
+        self.assertEqual(w.selected, ("data", "Run seven"))
+        self.assertEqual(w.navigator.currentItem().text(0), "Run seven")
+        self.assertFalse(picker.editor.isVisible())
+
+        option = QStyleOptionComboBox()
+        picker.initStyleOption(option)
+        arrow = picker.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                               QStyle.SubControl.SC_ComboBoxArrow, picker)
+        QTest.mouseClick(picker, Qt.MouseButton.LeftButton, pos=arrow.center())
+        self.assertTrue(picker.view().isVisible())
+        self.assertFalse(picker.editor.isVisible())
+        QTest.keyClick(picker.view(), Qt.Key.Key_End)
+        QTest.keyClick(picker.view(), Qt.Key.Key_Return)
+        self.assertEqual(w.selected, ("data", "Other"))
+
+    def test_picker_leaving_the_name_updates_only_the_graph_with_one_undo(self):
+        from PySide6.QtTest import QTest
+
+        w = self.window
+        p = w.project
+        run = p.candidate("Measurements", "Linear regression", {})
+        p.add_result(run, result_graph())
+        w.show_sheet("graph", 0)
+        ref = ("graph", 0)
+        generated = p.sheet_title(ref)
+        picker = w.sheet_picker
+        QTest.mouseClick(picker, Qt.MouseButton.LeftButton, pos=picker.rect().center())
+        picker.editor.selectAll()
+        QTest.keyClicks(picker.editor, "Edited graph")
+        w.navigator.setFocus()
+        self.app.processEvents()
+        self.assertEqual(p.sheet_title(ref), "Edited graph")
+        self.assertEqual(p.sheet_title(("result", 0)), generated)
+        w.actions["undo"].trigger()
+        self.assertEqual(p.sheet_title(ref), generated)
+        w.actions["redo"].trigger()
+        self.assertEqual(picker.currentText(), "Edited graph")
+
+    def test_picker_rejects_duplicate_and_never_renames_a_different_sheet(self):
+        from PySide6.QtTest import QTest
+
+        w = self.window
+        picker = w.sheet_picker
+        QTest.mouseClick(picker, Qt.MouseButton.LeftButton, pos=picker.rect().center())
+        picker.editor.setText("Other")
+        with patch.object(w, "error") as warning:
+            QTest.keyClick(picker.editor, Qt.Key.Key_Return)
+            warning.assert_called_once()
+        self.assertEqual(picker.currentText(), "Measurements")
+        QTest.mouseClick(picker, Qt.MouseButton.LeftButton, pos=picker.rect().center())
+        picker.editor.setText("Unconfirmed")
+        w.show_sheet("data", "Other")
+        self.app.processEvents()
+        self.assertEqual(set(w.project.tables), {"Measurements", "Other"})
+        self.assertEqual(picker.currentText(), "Other")
+        self.assertFalse(picker.editor.isVisible())
+
     def test_undo_redo_run_sheet_names_from_the_navigator(self):
         from PySide6.QtWidgets import QLabel
         from trama_qt.strings import qt

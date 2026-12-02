@@ -85,6 +85,7 @@ from analisi.paired_graphs import paired_plot_options
 from analisi.rank_graphs import RANK_PLOT, rank_plot_options
 from analisi.rank_tests import MANN_WHITNEY, WILCOXON
 
+from .sheet_picker import SheetNameTarget, SheetPicker
 from .layout_drop import GraphNavigator, LayoutDrop
 from .layout_selection import LayoutSelection
 from .layout_view import LayoutView
@@ -1088,12 +1089,13 @@ class MainWindow(QMainWindow):
         status.setSizeGripEnabled(True)
         self.sheet_previous = QToolButton()
         self.sheet_next = QToolButton()
-        self.sheet_picker = QComboBox()
+        self.sheet_picker = SheetPicker()
         self.sheet_picker.setAccessibleName(qt("qt.sheet_picker"))
         self.sheet_picker.setMinimumContentsLength(18)
         self.sheet_picker.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.sheet_picker.setMaximumWidth(265)
         self.sheet_picker.activated.connect(self._pick_sheet)
+        self.sheet_picker.renameRequested.connect(self._rename_picked_sheet)
         self.gallery_button = QToolButton()
         for button, key, icon in ((QToolButton(), "navigator", "navigator"),
                                   (self.sheet_previous, "previous_sheet", "prev"), (self.sheet_next, "next_sheet", "next"),
@@ -1836,7 +1838,22 @@ class MainWindow(QMainWindow):
                 self.sheet_refs[self._sheet_identity(ref)] = ref
                 self.sheet_picker.addItem(theme.classic_icon(icon), title, ref)
             self.sheet_picker.setCurrentIndex(selected)
-            self.sheet_picker.setToolTip(self.sheet_picker.currentText() or qt("qt.sheet_picker"))
+            self.sheet_picker.set_context(self._picker_context() if selected >= 0 else None)
+            tip = self.sheet_picker.currentText() or qt("qt.sheet_picker")
+            if selected >= 0 and self.gallery is None:
+                tip += "\n" + qt("qt.sheet_picker_help")
+            self.sheet_picker.setToolTip(tip)
+            self.sheet_picker.setAccessibleDescription(tip)
+
+    def _picker_context(self):
+        if self.gallery is None and self.selected and self._has_sheet(self.selected):
+            return SheetNameTarget(self.sessions.active.key, self._sheet_identity(self.selected),
+                                  self.project.sheet_title(self.selected))
+        return None
+
+    def _rename_picked_sheet(self, context, title):
+        if context == self._picker_context() and self.actions["sheet_rename"].isEnabled():
+            self._worksheet_command(self.selected, "rename", title)
 
     def _pick_sheet(self, index):
         if not 0 <= index < self.sheet_picker.count() or self.busy():
@@ -1931,10 +1948,12 @@ class MainWindow(QMainWindow):
                 self.open_sheet(project.duplicate_sheet(ref))
                 return
             if command == "rename":
-                title, ok = QInputDialog.getText(self, qt("qt.sheet_rename"), qt("qt.sheet_name"),
-                                                 text=project.sheet_title(ref))
-                if not ok:
-                    return
+                title = argument
+                if title is None:
+                    title, ok = QInputDialog.getText(self, qt("qt.sheet_rename"), qt("qt.sheet_name"),
+                                                     text=project.sheet_title(ref))
+                    if not ok:
+                        return
                 try:
                     title = validate_sheet_title(title)
                 except ValueError as error:
