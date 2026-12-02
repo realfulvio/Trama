@@ -41,7 +41,7 @@ def write_fixture(path, **variations):
 def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_position=False,
                 wrong_relation=False, wrong_detail=False, reversed_links=False,
                 directions=(0, 0, 0, 0), intervals=(2, 2, 2, 2), sides=(1, 1, 1, 1),
-                center_codes=(0, 0, 0, 0), geometric=(False, False, False, False),
+                cap_styles=None, center_codes=(0, 0, 0, 0), geometric=(False, False, False, False),
                 right_caption=None, left_visible=True, adjacent=False, graph_order=(0, 1, 2, 3), empty_group=False,
                 separate_overlay=False, compact_stack=False):
     chart = bytearray(48)
@@ -126,6 +126,10 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
             pack_into("<I", detail, 313, dataset + int(wrong_detail))
         if recent_binary:
             pack_into("<2H", detail, 32, relation, 3)
+            if cap_styles is not None:
+                mode, cap = cap_styles[index]
+                pack_into("<H", saved, 10, mode)
+                pack_into("<I", detail, 71, cap)
             fill = bytes.fromhex(("175573", "91c7c2", "808080", "ffffff")[index])
             border = bytes.fromhex("202124")
             pattern = bytes.fromhex("ffffff")

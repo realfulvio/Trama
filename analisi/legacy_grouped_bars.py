@@ -62,6 +62,18 @@ def _series_style(series, detail):
     if pattern := _BAR_PATTERNS.get((compact_pattern, extended_pattern)):
         appearance["pattern"] = pattern
     style = {BAR_APPEARANCE: appearance} if appearance else {}
+    cap, = unpack_from("<I", detail, 71)
+    mode, = unpack_from("<H", series, 10)
+    if mode == 2:
+        _require(cap == 2)
+        style["interval_caps"] = 0.
+    elif cap in (1, 5):
+        bar_width, = unpack_from("<H", series, 98)
+        # The drawing rounds each half-cap down to an integer coordinate.
+        half_width = bar_width // (4 if cap == 1 else 8)
+        length = round(2 * half_width * _GRAPH_UNIT_IN_POINTS, 2)
+        if bar_width and length <= 72:
+            style["interval_caps"] = length
     width, = unpack_from("<f", detail, 269)
     if 0.1 <= width * _GRAPH_UNIT_IN_POINTS <= 72:
         style["interval_width"] = width * _GRAPH_UNIT_IN_POINTS
@@ -216,7 +228,8 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         style = _one(body, 0x8028)
         key, family, dataset, side, direction, mode, interval, profile = unpack_from("<8H", style)
         _require(len(style) == 144 and key not in series and not flags & 0x200
-                 and (family, mode, profile) == (1, 1, 2) and side in (1, 2)
+                 and (family, profile) == (1, 2) and (mode == 1 or (recent_binary and mode == 2))
+                 and side in (1, 2)
                  and direction in _BAR_DIRECTIONS and style[58] == 14)
         if recent_binary:
             statistic = _BAR_SUMMARIES.get((style[59], bool(style[112] & 0x20), interval))

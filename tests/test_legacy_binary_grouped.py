@@ -134,6 +134,29 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             self.assertEqual(changed._tramastat_grouped_series["errorbar"].lines[2][0]
                              .get_segments()[0][:, 1].tolist(), [10., 11.])
 
+    def test_regular_short_and_uncapped_intervals_survive_import_and_reopen(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "caps.pzf"
+            write_binary_fixture(source, recent_binary=True, asymmetric_replicates=True, intervals=(4,) * 4,
+                                 directions=(1, 2, 0, 2), cap_styles=((2, 2), (1, 5), (1, 1), (1, 1)))
+            dataset = Dataset(load_tables(source, restore_legacy=True)["Visits"])
+            path = Path(directory) / "caps.alab"
+            save_project(path, {"Visits": dataset})
+            for sheet in (dataset, load_project(path)["Visits"]):
+                (method, options), = sheet.analyses
+                figure = analyse(method, sheet.frame(), options).figure
+                apply_style(figure, sheet.graph_styles[0])
+                bars = figure.axes[0]._tramastat_grouped["handles"]
+                for name, length in zip("ABCD", (0., 6., 12., 12.), strict=True):
+                    _, caps, stems = bars[name]._tramastat_grouped_series["errorbar"].lines
+                    self.assertTrue(stems[0].get_visible())
+                    self.assertTrue(caps)
+                    for cap in caps:
+                        self.assertEqual(cap.get_visible(), length > 0)
+                        self.assertAlmostEqual(cap.get_markersize(), length)
+            write_binary_fixture(source, recent_binary=True, cap_styles=((2, 5), (1, 5), (1, 1), (1, 1)))
+            self.assertFalse(Dataset(load_tables(source, restore_legacy=True)["Visits"]).analyses)
+
     def test_recent_binary_restores_directions_and_range_before_recalculation(self):
         with TemporaryDirectory() as scratch:
             file = Path(scratch) / "mixed.pzf"
