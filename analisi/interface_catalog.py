@@ -642,6 +642,8 @@ X minimum|X minimo
 X maximum|X massimo
 Intercept|Intercetta
 Slope|Pendenza
+X-intercept|Intersezione con l’asse X
+Reciprocal slope|Reciproco della pendenza
 Intercept SE|Errore standard dell’intercetta
 Intercept CI 95% low|Limite inferiore dell’IC al 95% dell’intercetta
 Intercept CI 95% high|Limite superiore dell’IC al 95% dell’intercetta

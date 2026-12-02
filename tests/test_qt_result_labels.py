@@ -75,6 +75,11 @@ class ResultLabelTests(unittest.TestCase):
                 self.assertEqual(model.display_text(1, 0), "Pendenza" if it else "Slope")
                 self.assertEqual(model.display_text(2, 0), "Intercetta" if it else "Intercept")
                 self.assertEqual(model.display_text(1, 1), "-2")
+                rows = result.tables["Regression"].index
+                self.assertEqual(model.display_text(rows.get_loc("X-intercept"), 0),
+                                 "Intersezione con l’asse X" if it else "X-intercept")
+                self.assertEqual(model.display_text(rows.get_loc("Reciprocal slope"), 0),
+                                 "Reciproco della pendenza" if it else "Reciprocal slope")
                 view.selectAll()
                 view.copy()
                 self.assertIn("Slope\t-2\n", self.app.clipboard().text())

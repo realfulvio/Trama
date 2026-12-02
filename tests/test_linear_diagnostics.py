@@ -7,6 +7,7 @@ import pandas as pd
 import statsmodels.api as sm
 from matplotlib.collections import PathCollection, PolyCollection
 
+from analisi import linear_diagnostics as diag
 from analisi.processing import FieldError
 from analisi.stats import linear
 from analisi.workbench import analyse
@@ -58,6 +59,16 @@ class LinearDiagnosticsTests(unittest.TestCase):
         domain = np.array([frame["X"].min(), frame["X"].max()])
         np.testing.assert_allclose(axes.lines[0].get_xdata(), domain)
         np.testing.assert_allclose(axes.lines[0].get_ydata(), expected["Intercept"] + expected["Slope"] * domain)
+
+    def test_axis_crossing_and_reciprocal_use_each_fitted_line(self):
+        for frame, options, expected in (
+                (_frame(X, 7 - 2*X), {}, (3.5, -.5)),
+                (_frame([1, 2, 3, 4], [3, 0, 0, 3]), {}, (np.nan, np.nan)),
+                (_frame([1, 2, 3, 4], [4, 8, 9, 13]),
+                 {diag.FIX_POINT: True, diag.POINT_X: 2, diag.POINT_Y: 5}, (4/7, 2/7))):
+            summary = _run(frame, **options).tables["Regression"]["Value"]
+            np.testing.assert_allclose(summary[["X-intercept", "Reciprocal slope"]].astype(float),
+                                       expected, equal_nan=True)
 
     def test_intercept_uncertainty_uses_fitted_rows_and_fixed_interval(self):
         frame = _frame()

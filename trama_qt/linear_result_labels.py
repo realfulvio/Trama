@@ -15,7 +15,7 @@ _COLUMNS = {
     est.SHEET: est.COLUMNS,
 }
 _METRICS = (*linear_departure.METRICS, linear_replicates.MODE, "Slope", "Intercept", "Slope SE", "Slope CI 95% low", "Slope CI 95% high",
-            "Intercept SE", "Intercept CI 95% low", "Intercept CI 95% high", "Residual SD (Sy.x)",
+            "X-intercept", "Reciprocal slope", "Intercept SE", "Intercept CI 95% low", "Intercept CI 95% high", "Residual SD (Sy.x)",
             diag.POINT_X, diag.POINT_Y, "Residual df", ranges.FIT_MIN, ranges.FIT_MAX, diag.NOTE_KEY)
 _DIAGNOSTIC_NOTE = ("Internally studentized residuals and Cook's distance are blank where the "
                     "residual standard deviation is zero or leverage is one.")
