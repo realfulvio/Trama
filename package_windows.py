@@ -45,7 +45,7 @@ def main():
                  "validation-deming-paired.md",
                  "cluster-silhouette-092.md", "paired-proportions.md", "cochran-q.md", "cochran-q.it.md", "power-from-summary.md", "mcnemar-power.md",
                  "qt-batch-figure-styles.md", "ecdf-graph.md", "ecdf-graph.en.md", "interaction-plot.md", "raincloud-plot.md",
-                 "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md", "pareto-plot.md",
+                 "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md", "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md",
                  "ols-model-comparison.md",
                  "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
@@ -121,7 +121,7 @@ def main():
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
                  "Filtri-e-dispersione.alab", "Profilo-dati-mancanti.alab", "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab",
-                 "Fine-Gray.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab"):
+                 "Fine-Gray.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab", "Coordinate-parallele.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)
