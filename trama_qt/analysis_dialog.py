@@ -11,7 +11,7 @@ from unicodedata import combining, normalize
 import numpy as np
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                                QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget, QHeaderView, QAbstractItemView)
@@ -80,7 +80,7 @@ from analisi import weibull_aft_workbench as weibull_form
 from analisi.grid_headings import xy_source_roles
 from analisi import bubble as bubble_engine
 from analisi import bubble_style as bubble_style_engine
-from analisi.i18n import active_language, tr, translate_message, ui
+from analisi.i18n import active_language, config_path, load_preferences, save_preferences, tr, translate_message, ui
 from analisi import partial_correlation
 from analisi.correlation_matrix import CORRELATION_MATRIX
 from analisi.scatter_matrix import GRAPH_FIELD, GRAPH_HEATMAP, GRAPH_NONE, GRAPH_SCATTER, validate_scatter_variables
@@ -515,6 +515,8 @@ class AnalysisDialog(QDialog):
             page_specs = (("variables", ui("Data")), ("options", qt("qt.options")),
                           ("Output", ui("Output")), ("Graph", tr("nav.graphs")))
         kmeans_method = self.method in kmeans_options.METHODS
+        if self.method == kmeans_options.SELECTION:
+            page_specs += (("Graph", tr("nav.graphs")),)
         if kmeans_method:
             page_specs += (("Output", ui("Output")),)
         if self.method in regression_range.METHODS:
@@ -727,7 +729,11 @@ class AnalysisDialog(QDialog):
         display_fields = result_display.fields(self.method)
         if display_fields:
             fields = {**fields, **display_fields}
+        if self.method == kmeans_options.SELECTION:
+            self._configure_kmeans_plots(pages["Graph"], saved)
         for label, kind in fields.items():
+            if self.method == kmeans_options.SELECTION and label in kmeans_options.PLOTS:
+                continue
             if kind == CONTRAST_FACTOR_LIST or (kind != CONTRAST_LIST and label in PLANNED_PANEL_FIELDS
                                                 and CONTRAST_LIST in METHODS[self.method].values()):
                 continue  # the Planned contrasts… editor holds these fields
@@ -1388,6 +1394,29 @@ class AnalysisDialog(QDialog):
             lists[0][1].itemChanged.connect(lambda: filter_columns(search.text()) if search.text() else None)
         for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             QShortcut(QKeySequence(key), search, focus_first_match, Qt.ShortcutContext.WidgetShortcut)
+
+    def _configure_kmeans_plots(self, form, saved):
+        choices = saved
+        if not self.current or self.current[0] != self.method:
+            defaults = load_preferences(config_path()).get("kmeans_evaluation_plots")
+            if isinstance(defaults, list):
+                choices = {field: field in defaults for field in kmeans_options.PLOTS}
+        group = QGroupBox(qt("qt.kmeans_plot_group"))
+        row = QHBoxLayout(group)
+        labels = {kmeans_options.WSS_PLOT: "qt.kmeans_elbow_plot",
+                  kmeans_options.SILHOUETTE_PLOT: "qt.kmeans_silhouette_plot",
+                  kmeans_options.GAP_PLOT: "qt.kmeans_gap_plot"}
+        for field, label in labels.items():
+            box = QCheckBox(qt(label))
+            box.setChecked(bool(choices.get(field, False)))
+            box.setToolTip(field_label(field))
+            row.addWidget(box)
+            self.controls[field] = (False, box)
+            self.rows[field] = (box, box, form)
+        row.addStretch()
+        form.addRow(group)
+        self.remember_kmeans_plots = QCheckBox(qt("qt.kmeans_plot_defaults"))
+        form.addRow(self.remember_kmeans_plots)
 
     def _sync_kmeans_options(self):
         algorithm = self.controls[kmeans_options.ALGORITHM][1].currentData()
@@ -2119,6 +2148,15 @@ class AnalysisDialog(QDialog):
                         options[SERIES_PLACEMENT] = {
                             name: mode for name, mode in saved_placements.items() if mode not in BAR_BLOCK_PLACEMENTS
                         } if bar_placement else deepcopy(saved_placements)
+        if self.method == kmeans_options.SELECTION and self.remember_kmeans_plots.isChecked():
+            selected = [field for field in kmeans_options.PLOTS if options[field]]
+            try:
+                save_preferences(config_path(), kmeans_evaluation_plots=selected)
+            except OSError as error:
+                self.show_error(qt("qt.kmeans_plot_save_error", error=str(error)))
+                self.focus_field(kmeans_options.WSS_PLOT)
+                self.remember_kmeans_plots.setFocus()
+                return
         self.result = (self.method, options)
         super().accept()
 

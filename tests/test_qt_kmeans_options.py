@@ -2,6 +2,7 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -35,6 +36,51 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.addCleanup(dialog.deleteLater)
         self.addCleanup(dialog.reject)
         return dialog
+
+    def test_evaluation_plots_share_a_page_and_defaults_apply_only_to_new_recipes(self):
+        from analisi.i18n import load_preferences, save_preferences
+        from trama_qt.analysis_dialog import AnalysisDialog
+        with TemporaryDirectory() as root:
+            path = Path(root) / "preferences.json"
+            save_preferences(path, language="it")
+            with patch("trama_qt.analysis_dialog.config_path", return_value=path):
+                dialog = self.dialog(km.SELECTION, {"Variables": ["Signal"], "Maximum k": 3})
+                plots = [dialog.controls[field][1] for field in km.PLOTS]
+                self.assertEqual([box.text() for box in plots],
+                                 ["Grafico a gomito", "Grafico della silhouette", "Grafico Gap"])
+                self.assertTrue(dialog.focus_field(km.GAP_PLOT))
+                self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()), "Grafici")
+                self.assertTrue(all(box.isVisible() for box in plots))
+                plots[2].setChecked(True)
+                dialog.remember_kmeans_plots.setChecked(True)
+                dialog.accept()
+                self.assertTrue(dialog.result[1][km.GAP_PLOT])
+                self.assertEqual(load_preferences(path),
+                                 {"language": "it", "kmeans_evaluation_plots": [km.GAP_PLOT]})
+                new = AnalysisDialog(None, self.frame, only=km.SELECTION)
+                self.addCleanup(new.deleteLater)
+                self.assertTrue(new.controls[km.GAP_PLOT][1].isChecked())
+                new.controls[km.GAP_PLOT][1].setChecked(False)
+                new.remember_kmeans_plots.setChecked(True)
+                new.reject()
+                self.assertEqual(load_preferences(path)["kmeans_evaluation_plots"], [km.GAP_PLOT])
+                old = self.dialog(km.SELECTION, {"Variables": ["Signal"]})
+                self.assertFalse(any(old.controls[field][1].isChecked() for field in km.PLOTS))
+
+    def test_failed_graph_preference_save_can_be_retried_without_changing_the_recipe(self):
+        set_language("en")
+        dialog = self.dialog(km.SELECTION, {"Variables": ["Signal"], "Maximum k": 3,
+                                            km.SILHOUETTE_PLOT: True})
+        dialog.remember_kmeans_plots.setChecked(True)
+        with patch("trama_qt.analysis_dialog.save_preferences", side_effect=PermissionError("read-only")):
+            dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertTrue(dialog.banner.isVisible())
+        self.assertIn("read-only", dialog.banner.text())
+        self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()), "Graphs")
+        dialog.remember_kmeans_plots.setChecked(False)
+        dialog.accept()
+        self.assertTrue(dialog.result[1][km.SILHOUETTE_PLOT])
 
     def test_angular_distances_are_selectable_and_keep_recipe_values(self):
         for distance, label in (("Cosine", "Coseno"), ("Pearson correlation", "Correlazione di Pearson")):
