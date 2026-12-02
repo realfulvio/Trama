@@ -1,13 +1,13 @@
-"""Visible, mutually exclusive fitting choices on the K-means Options page."""
+"""Radio-button fields for clustering recipes."""
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QButtonGroup, QGridLayout, QLabel, QRadioButton, QWidget
+from PySide6.QtWidgets import QButtonGroup, QGridLayout, QLabel, QRadioButton, QSizePolicy, QWidget
 
 from analisi import kmeans_options as km
 from .labels import choice_label
 from .strings import qt
 
 # The extra Lloyd method remains available for new analyses and existing recipes.
-CHOICE_ROWS = {
+KMEANS_ROWS = {
     km.SCALE: ((km.UNSCALED,), (km.STANDARDIZED,), (km.CENTERED,)),
     km.DISTANCE: ((km.EUCLIDEAN, km.PEARSON), (km.MANHATTAN, km.COSINE)),
     km.ALGORITHM: ((km.HARTIGAN,), (km.FORGY_LLOYD,), (km.MACQUEEN,), (km.LLOYD,)),
@@ -20,19 +20,28 @@ SCALE_DETAILS = {
 }
 
 
-class FitChoices(QWidget):
+HIERARCHY_ROWS = {
+    "Direction": (("Rows",), ("Columns",), ("Rows and columns",)),
+    "Distance": (("euclidean", "cityblock", "correlation", "cosine"), ("chebyshev",)),
+    "Linkage": (("complete", "single", "weighted", "centroid-linear"),
+                ("median-linear", "average", "ward-linear"),
+                ("centroid", "median", "ward")),
+}
+
+
+class ClusterChoices(QWidget):
     currentIndexChanged = Signal(int)
 
-    def __init__(self, field, choices, selected, title):
+    def __init__(self, choices, selected, title, *, rows, details=None, label_prefix=None):
         super().__init__()
         self.setAccessibleName(title)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.group = QButtonGroup(self)
         self.values = []
         grid = QGridLayout(self)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(14)
         grid.setVerticalSpacing(2)
-        rows = CHOICE_ROWS[field]
         shown = {value for row in rows for value in row}
         extra_rows = [(value,) for value in choices if value not in shown]
         # Keep unsupported saved values visible so validation can identify the field.
@@ -40,13 +49,16 @@ class FitChoices(QWidget):
             extra_rows.append((selected,))
         for row, values in enumerate([*rows, *extra_rows]):
             for column, value in enumerate(values):
-                button = QRadioButton(choice_label(str(value)))
-                button.setObjectName("kmeansFitChoice")
+                caption = choice_label(str(value))
+                if label_prefix and value in choices:
+                    caption = qt(label_prefix + str(value))
+                button = QRadioButton(caption)
+                button.setObjectName("clusterChoice")
                 self.group.addButton(button, len(self.values))
                 self.values.append(value)
                 grid.addWidget(button, row, column)
-                if field == km.SCALE and str(value) in SCALE_DETAILS:
-                    description = qt(SCALE_DETAILS[str(value)])
+                if details and value in details:
+                    description = qt(details[value])
                     note = QLabel(description)
                     note.setObjectName("muted")
                     note.setWordWrap(True)

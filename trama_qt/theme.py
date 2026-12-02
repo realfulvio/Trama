@@ -489,7 +489,7 @@ def stylesheet():
     QRadioButton::indicator:checked {{ border: 5px solid {t['accent']}; width: 6px; height: 6px;
         background: {t['panel']}; }}
     QRadioButton::indicator:disabled {{ background: {t['panel2']}; border-color: {t['field']}; }}
-    QRadioButton#setupMode::indicator, QRadioButton#kmeansFitChoice::indicator {{ border-radius: 8px; }}
+    QRadioButton#setupMode::indicator, QRadioButton#clusterChoice::indicator {{ border-radius: 8px; }}
 
     QGroupBox {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 0px;
         margin-top: 20px; padding: 6px 0 0 0; }}

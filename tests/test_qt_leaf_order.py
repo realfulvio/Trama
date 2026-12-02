@@ -98,12 +98,13 @@ class LeafOrderDialogTests(unittest.TestCase):
         self.assertEqual(control.currentData(), "Optimal")
         QTest.keyClick(control, Qt.Key.Key_Up)
         self.assertEqual(control.currentData(), "Default")
-        # The control sits in the tab chain right after Distance.
-        chain, widget = [], dialog.controls["Distance"][1]
-        for _ in range(4):
-            widget = widget.nextInFocusChain()
-            chain.append(widget)
-        self.assertIn(control, chain)
+        self.assertTrue(dialog.focus_field("Distance"))
+        distance = dialog.controls["Distance"][1]
+        QTest.keyClick(distance.focusProxy(), Qt.Key.Key_Tab)
+        linkage = dialog.controls["Linkage"][1]
+        self.assertIs(self.app.focusWidget(), linkage.focusProxy())
+        QTest.keyClick(linkage.focusProxy(), Qt.Key.Key_Tab)
+        self.assertIs(self.app.focusWidget(), control)
 
     def test_too_many_leaves_are_refused_on_the_field_before_any_worker(self):
         rows = pd.DataFrame(np.random.default_rng(4).normal(size=(2100, 2)), columns=["A", "B"])

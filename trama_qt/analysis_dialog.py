@@ -51,7 +51,7 @@ from analisi.field_error import FieldError
 from analisi.parameter_intervals import REPORT_LOG_IC50, has_ic50
 from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
 from analisi.hierarchical_gap import GAP_DATA, GAP_OPTIONS, GAP_PLOT
-from analisi.hierarchical_linkage import HEIGHT_CUT_RULE, LINEAR_LINKAGES
+from analisi.hierarchical_linkage import HEIGHT_CUT_RULE
 from analisi.hierarchical_workbench import (DIRECTIONS as HIERARCHY_DIRECTIONS, DISTANCE_MAPS, HIERARCHICAL_TABS,
                                            GROUP_NUMBERING, HIERARCHY_GRAPH, LINKED_GRAPHS as HIERARCHY_LINKED,
                                            LINKED_GRAPH_TYPES, MERGE_ORDER, NUMBERED_ROWS, SCALE_AVAILABLE, TREE_AXIS,
@@ -62,7 +62,7 @@ from analisi import nonlinear_calibration as calibration
 from analisi import ordinal_logit as ordinal
 from analisi import paired_proportions as paired
 from analisi import cochran_q as cochran
-from .kmeans_fit_choices import CHOICE_ROWS, FitChoices
+from .cluster_choices import KMEANS_ROWS, HIERARCHY_ROWS, SCALE_DETAILS, ClusterChoices
 from .kmeans_plot_choice import PlotExample
 from .kmeans_seed import SeedEditor
 from . import kmeans_preferences
@@ -620,7 +620,6 @@ class AnalysisDialog(QDialog):
         labels = paired.LABEL_KEYS if paired_method else tolerance.LABEL_KEYS if tolerance_method else {}
         captions = paired.CHOICE_KEYS if paired_method else tolerance.CHOICE_KEYS if tolerance_method else {}
         if hierarchy_method:
-            captions = {key: f"hierarchy.linkage.{key}" for key in LINEAR_LINKAGES}
             if not self.current or self.current[0] != self.method:
                 saved = {**saved, "Linkage": "complete", "Row cut": "No cut", "Column cut": "No cut",
                          NUMBERED_ROWS: True, SCALE_AVAILABLE: True, GROUP_NUMBERING: MERGE_ORDER}
@@ -736,7 +735,9 @@ class AnalysisDialog(QDialog):
                                            fine_gray_dialog.engine.METHOD} else METHODS[self.method]
         if hierarchy_method:
             fields = {"Variables": fields["Variables"], "Direction": fields["Direction"],
-                      "Observation labels": fields["Observation labels"], **fields}
+                      "Observation labels": fields["Observation labels"], "Scale columns": fields["Scale columns"],
+                      "Scale rows": fields["Scale rows"], "Distance": fields["Distance"],
+                      "Linkage": fields["Linkage"], **fields}
         if self.method == "Repeated measures ANOVA":
             fields = {**fields, REPEATED_SUMMARY: False}
         if self.method == "t-test":
@@ -931,8 +932,14 @@ class AnalysisDialog(QDialog):
             elif self.method == bubble_engine.BUBBLE and label == bubble_engine.SHAPE_MAP:
                 from .bubble_style import MappingFieldWidget
                 widget = MappingFieldWidget("bubble.style.symbols_button")
-            elif kmeans_method and label in CHOICE_ROWS:
-                widget = FitChoices(label, kind, saved.get(label) or kind[0], caption.text())
+            elif kmeans_method and label in KMEANS_ROWS:
+                widget = ClusterChoices(kind, saved.get(label) or kind[0], caption.text(),
+                                        rows=KMEANS_ROWS[label], details=SCALE_DETAILS if label == kmeans_options.SCALE else None)
+                caption.setBuddy(widget)
+            elif hierarchy_method and label in HIERARCHY_ROWS:
+                widget = ClusterChoices(kind, saved.get(label) or kind[0], caption.text(),
+                                        rows=HIERARCHY_ROWS[label],
+                                        label_prefix=f"qt.hierarchy.{label.lower()}." if label != "Direction" else None)
                 caption.setBuddy(widget)
             elif kmeans_method and label == "Seed":
                 editing = self.current is not None and self.current[0] == self.method
@@ -1075,6 +1082,13 @@ class AnalysisDialog(QDialog):
                 form.addRow(caption, widget)
             self.controls[label] = (kind, widget)
             self.rows[label] = (widget if bare else caption, widget, form)
+            if hierarchy_method and label == "Scale rows":
+                hint = QLabel(qt("qt.hierarchy.scaling_order"))
+                hint.setObjectName("contextHint")
+                hint.setWordWrap(True)
+                form.addRow(hint)
+                for field in ("Scale columns", "Scale rows"):
+                    self.controls[field][1].setAccessibleDescription(hint.text())
         if kmeans_method:
             self.remember_kmeans_fit = QCheckBox(qt("qt.kmeans_fit_defaults"))
             options.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
@@ -1121,6 +1135,7 @@ class AnalysisDialog(QDialog):
             plot = self.controls["Graph output"][1]
             report_gap = self.controls[GAP_DATA][1]
             self._configure_hierarchy_variables()
+            variables.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
             self._configure_linked_hierarchy_graphs(saved)
 
             def sync_gap():

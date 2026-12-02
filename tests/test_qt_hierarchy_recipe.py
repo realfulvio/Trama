@@ -185,6 +185,53 @@ class SavedHierarchyTests(unittest.TestCase):
         actual = analyse(method, self.frame, options)
         pd.testing.assert_frame_equal(actual.tables["Merges"], expected.tables["Merges"])
 
+    def test_radio_direction_restores_the_recipe_and_switches_cut_fields_from_the_keyboard(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLabel, QRadioButton
+
+        dialog = self.edit({"Variables": ["Depth", "Length"], "Direction": "Columns"})
+        dialog.show()
+        self.app.processEvents()
+        direction = dialog.controls["Direction"][1]
+        buttons = direction.findChildren(QRadioButton)
+        self.assertEqual(len(buttons), 3)
+        self.assertTrue(all(button.isVisible() for button in buttons))
+        self.assertTrue(buttons[1].isChecked())
+        self.assertIn("Row cut", dialog.hidden)
+        self.assertNotIn("Column cut", dialog.hidden)
+        buttons[1].setFocus()
+        QTest.keyClick(buttons[1], Qt.Key.Key_Down)
+        self.assertTrue(buttons[2].isChecked())
+        self.assertEqual(dialog.options()["Direction"], "Rows and columns")
+        self.assertNotIn("Row cut", dialog.hidden)
+        self.assertNotIn("Column cut", dialog.hidden)
+
+        form = dialog.rows["Scale rows"][2]
+        hint = form.parentWidget().findChild(QLabel, "contextHint")
+        self.assertIsNotNone(hint)
+        self.assertEqual(form.getWidgetPosition(hint)[0], form.getWidgetPosition(dialog.controls["Scale rows"][1])[0] + 1)
+        for field in ("Scale columns", "Scale rows"):
+            self.assertEqual(dialog.controls[field][1].accessibleDescription(), hint.text())
+
+    def test_linkage_buttons_keep_linear_and_euclidean_recipes_distinct(self):
+        from analisi.hierarchical_workbench import HIERARCHICAL_OPTIONS
+
+        dialog = self.edit({"Variables": ["Width", "Depth"], "Distance": "cityblock", "Linkage": "ward-linear"})
+        for field in ("Distance", "Linkage"):
+            widget = dialog.controls[field][1]
+            self.assertCountEqual(widget.values, HIERARCHICAL_OPTIONS[field])
+            self.assertEqual(len(widget.group.buttons()), len(widget.values))
+        linkage = dialog.controls["Linkage"][1]
+        linear = linkage.group.button(linkage.findData("ward-linear"))
+        euclidean = linkage.group.button(linkage.findData("ward"))
+        self.assertNotEqual(linear.text(), euclidean.text())
+        self.assertTrue(linear.isChecked())
+        euclidean.click()
+        self.assertEqual(dialog.options()["Linkage"], "ward")
+        linear.click()
+        self.assertEqual(dialog.options()["Linkage"], "ward-linear")
+
     def test_only_controls_for_the_selected_directions_and_cut_modes_are_active(self):
         dialog = self.edit({"Variables": ["Depth", "Length"], "Direction": "Rows and columns",
                             "Row cut": "Cut height", "Column cut": "Count"})
