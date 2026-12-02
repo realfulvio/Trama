@@ -576,7 +576,7 @@ class BatchExportWindowTests(unittest.TestCase):
         self.open_fixture()
         self.assertEqual(text("command"), "Esporta più figure…")
         rows = batch_rows(self.window.project, ())
-        self.assertEqual(rows[0].label, "Grafico · XY series of Calibrazione $ A")
+        self.assertEqual(rows[0].label, "Grafico · Serie XY · Calibrazione $ A")
         dialog = BatchExportDialog(self.window, self.window.project, rows)
         self.assertEqual(dialog.windowTitle(), "Esporta più figure")
         self.assertEqual(dialog.export_button.text(), "Esporta")
