@@ -1290,8 +1290,9 @@ class Project(WorksheetJoinSources, SheetCommands):
         return found
 
     # -- recalculation --------------------------------------------------------------------------
-    def plan_refresh(self, seeds):
+    def plan_refresh(self, seeds, *, row_filter_masks=None):
         """Everything a worker needs to recalculate ``seeds`` and every analysis that reads them."""
+        from analisi.missing_patterns import METHOD as MISSING_PATTERNS
         graph = self.analysis_graph()
         live = {run.uid: run for run in self.runs}
         unavailable = {run.uid for run in self.runs if run.result is None or run.calculation_error}
@@ -1311,7 +1312,12 @@ class Project(WorksheetJoinSources, SheetCommands):
             if run.source is None:
                 if run.title not in frames:
                     frames[run.title] = self.tables[run.title].frame(mask_excluded=True)
-                roots[identifier] = frames[run.title]
+                root_frame = frames[run.title]
+                if (run.method == MISSING_PATTERNS and row_filter_masks
+                        and run.title in row_filter_masks):
+                    root_frame = root_frame.copy(deep=False)
+                    root_frame.attrs = {**root_frame.attrs, "row_filter_mask": row_filter_masks[run.title]}
+                roots[identifier] = root_frame
             if run.method == XY_METHOD and isinstance(run.options, dict) and SERIES_SOURCES in run.options:
                 xy_sources[identifier] = self.xy_sources_snapshot(run, frame_cache=frames)
         return RefreshJob(graph, selected, roots, cached, clones, pairwise, layout_data, CalculationControl(),

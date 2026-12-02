@@ -535,6 +535,34 @@ class RowFilterController(QObject):
     def has_active_filter(self) -> bool:
         return self.get_filter() is not None
 
+    def active_mask(self, project, dataset) -> np.ndarray | None:
+        """Evaluate the active session row filter for ``dataset`` as a boolean mask, or None if unfiltered."""
+        if project is None or dataset is None:
+            return None
+        spec = self.get_filter(project, dataset)
+        if spec is None:
+            return None
+        synced, _dropped = sync_filter_columns(spec, dataset.raw, dataset.formulas)
+        if synced is None:
+            return None
+        frame, tokens, errors = filter_source_frame(dataset)
+        return evaluate_row_filter(synced, frame, tokens, formula_errors=errors)
+
+    def active_masks(self, project) -> dict[str, np.ndarray]:
+        """Return ``{table_title: bool_mask}`` for every worksheet in ``project`` with an active row filter."""
+        if project is None:
+            return {}
+        store = self.filters.get(project)
+        if not store:
+            return {}
+        masks: dict[str, np.ndarray] = {}
+        for title, dataset in project.tables.items():
+            if dataset.uid in store:
+                mask = self.active_mask(project, dataset)
+                if mask is not None:
+                    masks[title] = mask
+        return masks
+
     def hidden_count(self) -> int:
         _project, _title, dataset, view = self._active_data_context()
         if dataset is None or view is None:
@@ -674,6 +702,13 @@ class RowFilterController(QObject):
             self.window.status(filter_text("status.cleared", total=total))
         else:
             self.window.status(filter_text("status.applied", visible=visible, total=total))
+        from analisi.missing_patterns import METHOD as MISSING_PATTERNS
+        mp_runs = [
+            run for run in project.runs
+            if run.method == MISSING_PATTERNS and run.source is None and run.title == _title and run.result is not None
+        ]
+        if mp_runs and self.window.job is None:
+            self.window.refresh_runs(mp_runs)
         return visible, total
 
     def clear_filter(self):

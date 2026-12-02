@@ -123,6 +123,8 @@ from .parameter_intervals import (OPTIONS as PARAMETER_CI_OPTIONS, WALD, setting
 from .normality import NORMALITY, OPTIONS as NORMALITY_OPTIONS, is_legacy as legacy_normality, normality
 from .paired_proportions import OPTIONS as PAIRED_PROPORTIONS_OPTIONS, PAIRED_PROPORTIONS, paired_proportions
 from .cochran_q import METHOD as COCHRAN_Q, OPTIONS as COCHRAN_Q_OPTIONS, cochran_q
+from .missing_patterns import (METHOD as MISSING_PATTERNS, OPTIONS as MISSING_PATTERNS_OPTIONS,
+                               missing_data_patterns)
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
@@ -296,6 +298,7 @@ def check_survival_options(frame, options):
 METHODS = {
     "Descriptive statistics": {"Variables": MULTIPLE, engine.SUMMARY_FORMAT: (engine.FULL_REPORT, engine.GEOMETRIC_REPORT),
                                GEOMETRIC_MEAN: False, engine.SUMMARY_CONFIDENCE: 95., engine.SUMMARY_SUM: True},
+    MISSING_PATTERNS: MISSING_PATTERNS_OPTIONS,
     TOLERANCE: TOLERANCE_OPTIONS,
     NORMALITY: NORMALITY_OPTIONS,
     "t-test": {"Design": ("Welch", "Student", "Paired", "One-sample"), **ttest_options.OPTIONS,
@@ -488,7 +491,7 @@ GROUPS = {
                         "Remove baseline and column math", "Fraction of total", EXTRACT_REARRANGE, SELECT_TRANSFORM,
                         "Reshape replicates", RESHAPE_LONG_WIDE, TRANSPOSE_XY, WORKSHEET_JOIN,
                         "Outlier test (Grubbs)", OUTLIERS),
-    "Data Exploration and Summary": ("Descriptive statistics", TOLERANCE, "Row statistics", NORMALITY,
+    "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
                                     RMCORR, PARTIAL_CORRELATION,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
@@ -532,7 +535,7 @@ GRAPH_METHODS = frozenset({
     "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC, precision_recall.METHOD, LOGISTIC_VALIDATION,
     "Smooth / differentiate / integrate", SPLINE_FIT,
     *NESTED_METHODS,
-    REFERENCE_NORMALIZATION, SUMMARY_ANOVA, SUMMARY_TTEST, RMST,
+    REFERENCE_NORMALIZATION, SUMMARY_ANOVA, SUMMARY_TTEST, RMST, MISSING_PATTERNS,
 })
 
 
@@ -1518,6 +1521,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         summary = engine.describe(frame, o["Variables"], geometric=bool(o.get(GEOMETRIC_MEAN)))
         tables = qc_summary(frame, summary, o[QC_REFERENCE]) if QC_REFERENCE in o else {"Summary": summary}
         return Result(tables)
+    if method == MISSING_PATTERNS:
+        return missing_data_patterns(frame, o)
     if method == TOLERANCE:
         return tolerance_intervals(frame, o)
     if method == NORMALITY:
