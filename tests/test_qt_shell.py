@@ -3184,6 +3184,63 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(self.window.info_editor.read_notes(), expected)
         self.assertEqual(source.read_bytes(), original)
 
+    def test_info_selection_import_save_and_copy_immediately_after_reopen(self):
+        import json
+        from unittest.mock import patch
+        from zipfile import ZipFile
+        from PySide6.QtTest import QTest
+        from analisi.info import InfoSelection
+
+        source = self.folder / "selection.pzf"
+        with ZipFile(source, "w") as archive:
+            archive.writestr("document.json", json.dumps({"sheets": {"info": ["study"]}}))
+            archive.writestr("info/study/sheet.json", json.dumps({
+                "@class": "InfoSheet", "uid": "study", "title": "Study",
+                "constants": [{"name": "First", "value": "007"}, {"name": "Site", "value": "Nord"}],
+                "selectedCellsRange": {"startCell": {"row": 0, "column": 0},
+                                       "endCell": {"row": 1, "column": 1}}}))
+
+        window = self.window
+        window.show()
+        window.activateWindow()
+        window.open_path(source)
+        self.app.processEvents()
+
+        def copied():
+            focus = self.app.focusWidget()
+            self.assertIs(focus, window.info_editor.table)
+            self.app.clipboard().setText("sentinel")
+            QTest.keyClick(focus, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+            return self.app.clipboard().text().splitlines()
+
+        self.assertEqual(copied(), ["First\t007", "Site\tNord"])
+        table = window.info_editor.table
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton,
+                         pos=table.visualItemRect(table.item(0, 1)).center())
+        QTest.keyClick(table, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(copied(), ["007", "Nord"])
+        saved = self.folder / "selection.alab"
+        with patch("trama_qt.window.QFileDialog.getSaveFileName", return_value=(str(saved), "")):
+            self.assertTrue(window.save(as_new=True))
+        self.reopen(saved)
+        self.assertEqual(copied(), ["007", "Nord"])
+        self.assertEqual(window.info_editor.sheet.selection, InfoSelection(0, 1, 1, 1))
+        table = window.info_editor.table
+        QTest.keyClick(table, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(window.info_editor.constant_selection(), InfoSelection(0, 1, 2, 1))
+        copied()
+        self.assertEqual(self.app.clipboard().text(), "007\r\nNord\r\n")
+        QTest.keyClick(table, Qt.Key.Key_Up, Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(copied(), ["007", "Nord"])
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton,
+                         pos=table.visualItemRect(table.item(0, 0)).center())
+        self.assertEqual(copied(), ["First"])
+        window.flush_info()
+        self.assertFalse(window.project.dirty)
+        self.assertTrue(window.save())
+        self.reopen(saved)
+        self.assertEqual(copied(), ["First"])
+
     def test_info_widths_survive_drag_resize_and_reopen(self):
         import json
         from zipfile import ZipFile

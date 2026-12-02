@@ -48,6 +48,20 @@ class InfoConstantEntryTests(unittest.TestCase):
         editor.clipboard_action("paste")
         self.assertEqual(len(self.changes), 3)
 
+    def test_trailing_empty_value_and_external_line_terminator(self):
+        from PySide6.QtWidgets import QTableWidgetSelectionRange
+
+        editor = self.editor((("One", "008"), ("Two", ""), ("Three", "x"), ("Four", "y")))
+        table = editor.table
+        table.setRangeSelected(QTableWidgetSelectionRange(0, 1, 1, 1), True)
+        editor.clipboard_action("copy")
+        self.assertEqual(self.app.clipboard().text(), "008\r\n")
+        self.app.clipboard().setText("NewValue\r\n")
+        table.clearSelection()
+        table.setCurrentCell(2, 1)
+        editor.clipboard_action("paste")
+        self.assertEqual(editor.sheet.fields[2:], (("Three", "NewValue"), ("Four", "y")))
+
     def test_fragmented_selection_copies_and_clears_the_entire_rectangle(self):
         from PySide6.QtWidgets import QTableWidgetSelectionRange
 

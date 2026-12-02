@@ -183,6 +183,29 @@ class InfoSheetTests(unittest.TestCase):
             self.assertEqual(result[0].notes, "Temperature 37 °C")
             self.assertEqual(result[0].note_styles, ((0, 11, NOTE_BOLD),))
 
+    def test_info_selection_header_and_unusable_view_metadata(self):
+        from analisi.info import InfoSelection
+
+        start = {"row": -1, "column": 0}
+        end = {"row": 1, "column": 1}
+        for first, last, expected in ((start, end, InfoSelection(0, 0, 1, 1)),
+                                      (end, start, InfoSelection(0, 0, 1, 1)),
+                                      (start, {"row": 3, "column": 9}, None),
+                                      ({"row": False, "column": 0}, end, None),
+                                      (None, end, None)):
+            with self.subTest(first=first, last=last), TemporaryDirectory() as directory:
+                path = Path(directory) / "view.pzf"
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("document.json", json.dumps({"sheets": {"info": ["study"]}}))
+                    archive.writestr("info/study/sheet.json", json.dumps({
+                        "@class": "InfoSheet", "uid": "study", "title": "Study",
+                        "constants": [{"name": "Lot", "value": "001"}],
+                        "selectedCellsRange": {"startCell": first, "endCell": last}}))
+                sheets = []
+                load_tables(path, info_sheets=sheets)
+                self.assertEqual(sheets[0].fields, (("Lot", "001"),))
+                self.assertEqual(sheets[0].selection, expected)
+
     def test_zip_info_accepts_single_characters_and_counts_unicode_characters(self):
         from analisi.info import NOTE_ITALIC, NOTE_UNDERLINE
 

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 
 from analisi.grid_data import clipboard_rows
 from analisi.i18n import active_language, tr, ui
-from analisi.info import MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSheet, read_note_append
+from analisi.info import MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSelection, InfoSheet, read_note_append
 
 from .flow import FlowLayout
 
@@ -284,6 +284,13 @@ class InfoEditor(QWidget):
         self.timer.timeout.connect(self._flush_notes)
         self.notes.textChanged.connect(self._notes_changed)
         self._fill_table()
+        selection = sheet.selection
+        if not notes_only and selection and selection.top < self.table.rowCount():
+            bottom = min(selection.bottom, self.table.rowCount() - 1)
+            self.table.setCurrentCell(selection.top, selection.left)
+            self.table.setCurrentCell(bottom, selection.right, QItemSelectionModel.SelectionFlag.NoUpdate)
+            self.table.setRangeSelected(QTableWidgetSelectionRange(
+                selection.top, selection.left, bottom, selection.right), True)
         self._render_notes()
 
     def _panel_moved(self, _position, _index):
@@ -362,6 +369,12 @@ class InfoEditor(QWidget):
         cells = sum(r.rowCount() * r.columnCount() for r in ranges)
         return block if cells == block.rowCount() * block.columnCount() else None
 
+    def constant_selection(self):
+        block = self._selected_block()
+        if block is None:
+            return None
+        return InfoSelection(block.topRow(), block.leftColumn(), block.bottomRow(), block.rightColumn())
+
     def clear_selected_constants(self):
         block = self._selected_block()
         if self.notes_active or block is None:
@@ -395,14 +408,17 @@ class InfoEditor(QWidget):
             text = StringIO(newline="")
             writer = csv.writer(text, dialect="excel-tab")
             for row in range(top, block.bottomRow() + 1):
-                writer.writerow(self.table.item(row, col).text()
-                                for col in range(left, block.rightColumn() + 1))
+                values = [self.table.item(row, col).text() for col in range(left, block.rightColumn() + 1)]
+                writer.writerow([] if values == [""] else values)
             clipboard.setText(text.getvalue()[:-2])
             return
-        if operation != "paste" or not clipboard.text():
+        if operation != "paste":
+            return
+        text = clipboard.text()
+        if not text:
             return
         try:
-            rows = clipboard_rows(clipboard.text(), max_columns=2 - left, max_rows=MAX_INFO_FIELDS - top)
+            rows = clipboard_rows(text, max_columns=2 - left, max_rows=MAX_INFO_FIELDS - top)
         except ValueError as exc:
             self.error(ui(str(exc)))
             return

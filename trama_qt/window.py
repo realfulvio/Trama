@@ -2228,6 +2228,8 @@ class MainWindow(QMainWindow):
         if self.sheet is not None:
             self.sheet.setFocus()
             self.cell_changed(self.sheet.currentIndex())
+        elif kind == "info" and self.info_editor.sheet.selection is not None:
+            self.info_editor.table.setFocus()
 
     def reshow(self):
         if self.selected is None:
@@ -2592,6 +2594,13 @@ class MainWindow(QMainWindow):
         if getattr(self, "info_editor", None) is not None:
             editor, self.info_editor = self.info_editor, None
             editor.flush()
+            # A view selection accompanies the next save without dirtying the project or updating formulas.
+            current = self.project.info_sheets.get(editor.sheet.uid)
+            if current is editor.sheet:
+                selection = editor.constant_selection()
+                if current.selection != selection:
+                    editor.sheet = replace(current, selection=selection)
+                    self.project.info_sheets[current.uid] = editor.sheet
             self.info_editor = editor
 
     def change_info(self, sheet):

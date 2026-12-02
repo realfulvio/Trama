@@ -103,6 +103,20 @@ class InfoWidths:
 
 
 @dataclass(frozen=True)
+class InfoSelection:
+    top: int
+    left: int
+    bottom: int
+    right: int
+
+    def __post_init__(self):
+        if (any(type(n) is not int for n in (self.top, self.left, self.bottom, self.right))
+                or not 0 <= self.top <= self.bottom < MAX_INFO_FIELDS
+                or not 0 <= self.left <= self.right <= 1):
+            raise ValueError("Invalid Info sheet selection.")
+
+
+@dataclass(frozen=True)
 class InfoSheet:
     title: str
     fields: tuple[tuple[str, str], ...] = ()
@@ -115,8 +129,11 @@ class InfoSheet:
     worksheet: str | None = None
     note_appearance: NoteAppearance | None = None
     widths: InfoWidths = field(default_factory=InfoWidths)
+    selection: InfoSelection | None = None
 
     def __post_init__(self):
+        if self.selection is not None and not isinstance(self.selection, InfoSelection):
+            raise ValueError("Invalid Info sheet selection.")
         if not isinstance(self.widths, InfoWidths):
             raise ValueError("Invalid Info sheet widths.")
         if not _text(self.title, MAX_INFO_NAME) or not self.title.strip() or any(c in self.title for c in "\r\n"):
