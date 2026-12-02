@@ -298,7 +298,7 @@ def _build_pattern_figure(
         color=_INK,
         parse_math=False,
     )
-    ax_mat.xaxis.tick_top()
+    ax_mat.xaxis.tick_bottom()
     ax_mat.set_xticks(np.arange(-0.5, k, 1), minor=True)
     ax_mat.set_yticks(np.arange(plotted))
     row_labels = [
@@ -376,16 +376,15 @@ def _build_pattern_figure(
                 fontsize=8.5, color=_MUTED_INK, parse_math=False)
     figure.legend(
         handles=legend_handles,
-        loc="lower center",
+        loc="upper center",
         ncol=2,
         frameon=False,
         fontsize=8.5,
-        bbox_to_anchor=(0.5, 0.01),
+        bbox_to_anchor=(0.5, 0.845 if omitted == 0 else 0.805),
     )
     top_margin = 0.74 if omitted > 0 else 0.78
-    if k > 6 or any(len(v) > 8 for v in variables):
-        top_margin -= 0.05
-    figure.subplots_adjust(left=0.16, right=0.96, top=top_margin, bottom=0.16)
+    bottom_margin = 0.22 if (k > 6 or any(len(v) > 8 for v in variables)) else 0.14
+    figure.subplots_adjust(left=0.16, right=0.96, top=top_margin, bottom=bottom_margin)
     figure._trama_missing_data = meta
     return figure
 
