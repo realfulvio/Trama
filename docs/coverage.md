@@ -57,6 +57,8 @@ limitations are documented in the feature and validation records linked below.
 - [Q–Q panels and summary-data ANOVA](validation/pr-101-102-104.md).
 - [Lognormal and unequal-variance summary ANOVA](validation/pr-103-105.md).
 
+[Windows desktop checks for worksheet navigation, result titles and starting an analysis while editing a cell](validation/qt-analysis-sheet-titles.md).
+
 General editable import for every external drawing and recipe, additional statistical
 options, complete Italian translation, further graph formats and additional native
 workflow coverage remain open. Keep original files when importing data; some content

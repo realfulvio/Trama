@@ -57,3 +57,11 @@ Su Windows 11 il percorso è passato in italiano e inglese a entrambe le scale n
 Con X = (1, 2, 3) e Y = (2, 4, 6), la regressione lineare ha pendenza +2. Sul sorgente `6e4b497` il test ha sostituito il primo Y con 10 e premuto Ctrl+Maiusc+A direttamente nella cella. Il dialogo ha letto 10 e la regressione ha restituito −2. Ripetendo il comando dopo aver digitato 14, sia il risultato già collegato sia la nuova regressione hanno dato −4. I quattro progetti ALAB salvati nelle prove hanno restituito entrambe le pendenze di −4 anche al ricalcolo dopo la riapertura.
 
 Il collaudo è passato sul desktop della VM Windows 11 al 100% e al 150% nativi, in italiano con tema chiaro e in inglese con tema scuro. A ogni scala sono passati 55 test sui fogli, le scorciatoie e il profilo dei dati mancanti. Su Linux sono passati 278 test sui comandi dei fogli e sulla finestra di Classica Qt.
+
+### Verifica del portabile e dell’installer
+
+Nel candidato Windows `570fb78` il test ha aperto lo stesso progetto con Trama installata e con il portabile estratto dallo ZIP. Digitando 20 al posto di 12 e premendo Ctrl+Maiusc+A, in tutte e quattro le prove la regressione ha mostrato una pendenza di −2. I progetti salvati contengono le coppie (1, 20), (2, 14), (3, 16) e le colonne X e Y scelte per la regressione.
+
+Entrambe le distribuzioni sono state provate in italiano al 100% e in inglese al 150% nativi. Nella schermata italiana alcune etichette della tabella dei risultati sono ancora in inglese, fra cui «Slope» e «Intercept». I 2.701 file comuni alle due distribuzioni hanno la stessa impronta. La disinstallazione ha conservato il progetto di prova e l’associazione predefinita dei file ALAB.
+
+[Regressione eseguita dalla cella con Trama installata, Windows al 100%](../media/qt-regression-from-active-editor-it.png)
