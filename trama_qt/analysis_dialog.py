@@ -39,6 +39,7 @@ from analisi import (
     cox_outputs,
     interaction_plot_catalog,
     raincloud_plot_catalog,
+    waterfall_plot_catalog,
 )
 from analisi import cohen_kappa_options as kappa_text, cohen_kappa_workbench as kappa_form
 from analisi import extract_rearrange as extraction
@@ -120,6 +121,7 @@ from . import interaction_plot as interaction_binding
 from . import precision_recall as precision_options
 from . import raincloud_plot as raincloud_binding
 from . import pareto_plot as pareto_binding
+from . import waterfall_plot as waterfall_binding
 from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
@@ -285,6 +287,7 @@ class AnalysisDialog(QDialog):
         self.precision = None  # Precision–recall curve (trama_qt.precision_recall)
         self.raincloud = None  # Raincloud plot (trama_qt.raincloud_plot)
         self.pareto = None  # Pareto plot (trama_qt.pareto_plot)
+        self.waterfall = None  # Individual response waterfall (trama_qt.waterfall_plot)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
         self.reshape = None  # Reshape long and wide editor (trama_qt.reshape_long_wide)
         method = current[0] if current and (current[0] in METHODS or current[0] == anova_grouped.METHOD) else None
@@ -365,6 +368,8 @@ class AnalysisDialog(QDialog):
             self.banner.setText(self.raincloud.message(error))
         if error and self.pareto is not None:
             self.banner.setText(self.pareto.message(error))
+        if error and self.waterfall is not None:
+            self.banner.setText(self.waterfall.message(error))
         if error and self.calibration is not None:
             self.banner.setText(self.calibration.message(error))
         if error_field:
@@ -483,6 +488,7 @@ class AnalysisDialog(QDialog):
         self.precision = None
         self.raincloud = None
         self.pareto = None
+        self.waterfall = None
         self.calibration = None
         self.reshape = None
         self.join = None
@@ -685,6 +691,8 @@ class AnalysisDialog(QDialog):
                 saved = {**saved, interaction_binding.ERROR_BARS: interaction_binding.DEFAULT_ERROR_BARS}
         if self.method == raincloud_binding.METHOD:
             captions = raincloud_plot_catalog.CHOICE_KEYS
+        if self.method == waterfall_binding.METHOD:
+            captions = waterfall_plot_catalog.CHOICE_KEYS
         if self.method == XY_METHOD and not saved and self.graph_type_source is None:
             roles = xy_source_roles(self.data, self.data.attrs.get("table_format", ""))
             if roles and len(roles["x"]) == 2:
@@ -819,6 +827,8 @@ class AnalysisDialog(QDialog):
             if self.method == "t-test" and label in ("Design", ttest_options.INPUT):
                 variable = True
             if self.method == ecdf_binding.METHOD and label == ecdf_binding.INPUT:
+                variable = True
+            if self.method == waterfall_binding.METHOD and label == waterfall_binding.VALUE_MODE:
                 variable = True
             if self.method == bubble_engine.BUBBLE and label in (
                 bubble_engine.SIZE_MODE, bubble_engine.FILL_MODE, bubble_engine.SHAPE_MODE,
@@ -1374,6 +1384,7 @@ class AnalysisDialog(QDialog):
         self.precision = precision_options.attach(self)
         self.raincloud = raincloud_binding.attach(self, saved)
         self.pareto = pareto_binding.attach(self, saved)
+        self.waterfall = waterfall_binding.attach(self, saved)
         self.calibration = calibration_options.attach(self)
         self.reshape = reshape_editor.attach(self, pages, saved)
         select_editor.attach(self, pages, saved)
@@ -2017,6 +2028,8 @@ class AnalysisDialog(QDialog):
             options = self.ecdf.ordered(options)  # series in the order they were ticked
         if self.pareto is not None:
             options = self.pareto.canonical(options)
+        if self.waterfall is not None:
+            options = self.waterfall.canonical(options)
         if self.method == CORRELATION_MATRIX and options.get(GRAPH_FIELD) == GRAPH_SCATTER:
             validate_scatter_variables(options.get("Variables", ()))
         display_fields = result_display.fields(self.method)
@@ -2119,6 +2132,8 @@ class AnalysisDialog(QDialog):
                 self.raincloud.check(options)
             if self.pareto is not None:
                 self.pareto.check(options)
+            if self.waterfall is not None:
+                self.waterfall.check(options)
             if self.method == mean_permutation.METHOD:
                 mean_permutation.check_options(self.data, options)
             if self.method == yuen.METHOD:
@@ -2346,6 +2361,8 @@ class AnalysisDialog(QDialog):
             return self.raincloud.message(error)
         if self.pareto is not None:
             return self.pareto.message(error)
+        if self.waterfall is not None:
+            return self.waterfall.message(error)
         if self.method == calibration_options.METHOD:
             return calibration_options.translate_error(error)
         if self.method == reshape_editor.METHOD:

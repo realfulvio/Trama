@@ -32,6 +32,7 @@ from analisi.ecdf_graph import METHOD as ECDF_GRAPH, style_after_parameter_chang
 from analisi.frequency import FREQUENCY, style_after_parameter_change as frequency_style
 from analisi.interaction_plot import METHOD as INTERACTION_PLOT, style_after_parameter_change as interaction_style
 from analisi.raincloud_plot import METHOD as RAINCLOUD_PLOT, style_after_parameter_change as raincloud_style
+from analisi.waterfall_plot import METHOD as WATERFALL_PLOT, style_after_parameter_change as waterfall_style
 from analisi.graph_annotations import ANNOTATIONS
 from analisi.graph_shapes import SHAPES
 from analisi import linked_tables
@@ -1479,6 +1480,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             style = interaction_style(style, run.options, options)
         elif method == run.method == RAINCLOUD_PLOT:
             style = raincloud_style(style, run.options, options)
+        elif method == run.method == WATERFALL_PLOT:
+            style = waterfall_style(style, run.options, options)
         elif method == run.method == "Kaplan–Meier survival":
             style = survival_style(style, run.options, options)
         elif method == run.method == GROUPED_GRAPH:
