@@ -13,7 +13,7 @@ from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
-                               QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
+                               QScrollArea, QSizePolicy, QSpacerItem, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget, QHeaderView, QAbstractItemView)
 
 from analisi.rm_sphericity import MATCHING, SUMMARY as REPEATED_SUMMARY
@@ -1415,6 +1415,7 @@ class AnalysisDialog(QDialog):
             self.rows[field] = (box, box, form)
         row.addStretch()
         form.addRow(group)
+        form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
         self.remember_kmeans_plots = QCheckBox(qt("qt.kmeans_plot_defaults"))
         form.addRow(self.remember_kmeans_plots)
 
