@@ -563,6 +563,7 @@ _TEXT = {
     "qt.kmeans_gap_plot": ("Gap plot", "Grafico Gap"),
     "qt.kmeans_save_error": ("Could not save your K-means preferences. {error}",
                              "Impossibile salvare le preferenze K-means. {error}"),
+    "qt.kmeans_recommend_count": ("Determine the optimal number of clusters", "Determina il numero ottimale di gruppi"),
     "qt.kmeans_count_range": ("Choose cluster counts from 1 to 30. The minimum must be at most the maximum.",
                               "Scegli un intervallo da 1 a 30 gruppi. Il minimo deve essere minore o uguale al massimo."),
     "qt.kmeans_min_count": ("Choose at least one cluster.", "Scegli almeno un gruppo."),

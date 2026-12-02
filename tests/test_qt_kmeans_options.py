@@ -311,7 +311,8 @@ class QtKmeansOptionsTests(unittest.TestCase):
                                             "Minimum k": 2, "Maximum k": 4, "Gap simulations": 17,
                                             km.GAP_REFERENCE: km.GAP_PRINCIPAL_AXES})
         criterion = dialog.controls["Criterion"][1]
-        self.assertEqual(criterion.currentText(), "Confronta senza raccomandazione")
+        self.assertFalse(dialog.recommend_kmeans.isChecked())
+        self.assertFalse(criterion.isEnabled())
         self.assertIn("Gap simulations", dialog.hidden)
         self.assertIn(km.GAP_REFERENCE, dialog.hidden)
         self.assertIn("Krzanowski–Lai scaling", dialog.hidden)
@@ -323,6 +324,32 @@ class QtKmeansOptionsTests(unittest.TestCase):
         options = dialog.options()
         self.assertEqual(options["Criterion"], "Compare without recommendation")
         self.assertEqual([options["Minimum k"], options["Maximum k"]], [2, 4])
+
+    def test_switching_recommendation_retains_the_chosen_criterion_and_range(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        for language in ("it", "en"):
+            with self.subTest(language=language):
+                set_language(language)
+                dialog = self.dialog(km.SELECTION, {"Criterion": "Elbow", "Minimum k": 2, "Maximum k": 4})
+                dialog.resize(780, 500)
+                dialog.focus_field("Minimum k")
+                self.app.processEvents()
+                first, last = (dialog.controls[key][1] for key in ("Minimum k", "Maximum k"))
+                left, right = (widget.mapTo(dialog, QPoint(0, 0)) for widget in (first, last))
+                self.assertEqual(left.y(), right.y())
+                self.assertLess(left.x() + first.width(), right.x())
+                self.assertIs(dialog.rows["Maximum k"][0].buddy(), last)
+                toggle, criterion = dialog.recommend_kmeans, dialog.controls["Criterion"][1]
+                self.assertTrue(toggle.isChecked())
+                toggle.setFocus()
+                QTest.keyClick(toggle, Qt.Key.Key_Space)
+                self.assertFalse(criterion.isEnabled())
+                self.assertEqual(dialog.options()["Criterion"], km.MANUAL_COMPARISON)
+                QTest.keyClick(toggle, Qt.Key.Key_Space)
+                self.assertTrue(criterion.isEnabled())
+                self.assertEqual(dialog.options()["Criterion"], "Elbow")
+                self.assertEqual([dialog.options()[key] for key in ("Minimum k", "Maximum k")], [2, 4])
 
     def test_farthest_start_is_editable_in_macqueen_and_forgy_lloyd(self):
         for algorithm in (km.MACQUEEN, km.FORGY_LLOYD):

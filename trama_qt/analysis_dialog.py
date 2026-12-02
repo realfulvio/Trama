@@ -846,6 +846,11 @@ class AnalysisDialog(QDialog):
             caption.setMaximumWidth(230)
             widget = None
             bare = False
+            selection_criterion = self.method == kmeans_options.SELECTION and label == "Criterion"
+            if selection_criterion:
+                self.recommend_kmeans = QCheckBox(qt("qt.kmeans_recommend_count"))
+                self.recommend_kmeans.setChecked(saved.get(label) != kmeans_options.MANUAL_COMPARISON)
+                form.addRow(self.recommend_kmeans)
             if kind == cochran.ORDERED_COLUMNS:
                 widget = cochran_q_dialog.ConditionOrder(columns, saved.get(label, ()))
             elif kind == missing_patterns.ORDERED_COLUMNS:
@@ -983,6 +988,8 @@ class AnalysisDialog(QDialog):
                     choices = (pairwise_corrections(saved) if survival_method and label == PAIRWISE_CORRECTION
                                else [rank_graphs.LEGACY_P_METHOD, *kind] if rank_legacy and label == rank_tests.P_VALUE
                                else list(kind))
+                    if selection_criterion:
+                        choices.remove(kmeans_options.MANUAL_COMPARISON)
                     for choice in choices:
                         choice_caption = str(choice)
                         if self.method == kmeans_options.SELECTION and label == "Criterion" and choice == "Gap":
@@ -1015,6 +1022,8 @@ class AnalysisDialog(QDialog):
                     else:
                         default = "" if kind == OPTIONAL else (columns[0] if columns else "")
                 value = saved.get(label) or default
+                if selection_criterion and value == kmeans_options.MANUAL_COMPARISON:
+                    value = default
                 position = widget.findData(value)
                 if position < 0 and value not in (None, ""):
                     widget.addItem(str(value), value)
@@ -1038,7 +1047,22 @@ class AnalysisDialog(QDialog):
                                                  missing_patterns_dialog.OrderedColumnPicker,
                                                  FunctionCurves, TransposeSets, ols_compare_panel.InteractionList,
                                                  coefficient_links.SingleParameterEditor)))
-            if bare:
+            if self.method == kmeans_options.SELECTION and label in ("Minimum k", "Maximum k"):
+                caption.setBuddy(widget)
+                widget.setAccessibleName(caption.text())
+                widget.setMaximumWidth(72)
+                if label == "Minimum k":
+                    count_range = QHBoxLayout()
+                    count_range.setSpacing(12)
+                    form.addRow(caption, count_range)
+                else:
+                    caption.setMinimumWidth(0)
+                    caption.setWordWrap(False)
+                    count_range.addWidget(caption)
+                count_range.addWidget(widget)
+                if label == "Maximum k":
+                    count_range.addStretch()
+            elif bare:
                 form.addRow(widget)  # the panel carries its own caption, so the form label is not repeated
             elif full_width:
                 form.addRow(caption)
@@ -1295,7 +1319,7 @@ class AnalysisDialog(QDialog):
             algorithm.currentIndexChanged.connect(self._sync_kmeans_options)
             self.controls[kmeans_options.SCALE][1].currentIndexChanged.connect(self._sync_kmeans_options)
             if self.method == kmeans_options.SELECTION:
-                self.controls["Criterion"][1].currentIndexChanged.connect(self._sync_kmeans_options)
+                self.recommend_kmeans.toggled.connect(self._sync_kmeans_options)
                 self.controls[kmeans_options.GAP_PLOT][1].toggled.connect(self._sync_kmeans_options)
             self._sync_kmeans_options()
         self.stability = stability_options.attach(self)
@@ -1470,7 +1494,9 @@ class AnalysisDialog(QDialog):
         if self.method == kmeans_options.CLUSTERING:
             fields[kmeans_options.INITIAL_ROWS] = algorithm in kmeans_options.ITERATION_FIELDS
         else:
-            manual = self.controls["Criterion"][1].currentData() == kmeans_options.MANUAL_COMPARISON
+            manual = not self.recommend_kmeans.isChecked()
+            self.controls["Criterion"][1].setEnabled(not manual)
+            self.rows["Criterion"][0].setEnabled(not manual)
             gap = self.controls[kmeans_options.GAP_PLOT][1].isChecked()
             fields.update(dict.fromkeys(("Gap simulations", kmeans_options.GAP_REFERENCE, kmeans_reports.GAP),
                                         not manual or gap))
@@ -1926,6 +1952,8 @@ class AnalysisDialog(QDialog):
                     raise FieldError(name, qt("qt.choose_column", name=field_label(name)))
                 options[name] = value
         if self.method == kmeans_options.SELECTION:
+            if not self.recommend_kmeans.isChecked():
+                options["Criterion"] = kmeans_options.MANUAL_COMPARISON
             saved = self._saved()
             for name in ("Gap simulations", kmeans_options.GAP_REFERENCE, kmeans_reports.GAP, KL_SCALING):
                 if name in self.hidden and name in saved:
