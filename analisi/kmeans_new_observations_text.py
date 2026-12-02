@@ -29,6 +29,7 @@ REASONS = {
     "excluded": 'Excluded value in "{name}" (column "{column}")',
     "number": 'Not a number in "{name}" (column "{column}"): {value}',
     "range": "Out of the numeric range after scaling",
+    "distance_range": "Distance to a cluster exceeds the numeric range",
     "zero": "Zero vector: no direction for the cosine distance",
     "constant": "Constant row: no Pearson correlation",
 }
@@ -191,6 +192,7 @@ IT = {
     "kmeans.new.reason.missing": "Valore mancante in \"{name}\" (colonna \"{column}\")",
     "kmeans.new.reason.excluded": "Valore escluso in \"{name}\" (colonna \"{column}\")",
     "kmeans.new.reason.number": "Non è un numero in \"{name}\" (colonna \"{column}\"): {value}",
+    "kmeans.new.reason.distance_range": "La distanza da un gruppo supera l’intervallo numerico",
     "kmeans.new.reason.range": "Fuori dall'intervallo numerico dopo la scala",
     "kmeans.new.reason.zero": "Vettore nullo: nessuna direzione per la distanza coseno",
     "kmeans.new.reason.constant": "Riga costante: nessuna correlazione di Pearson",

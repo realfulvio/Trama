@@ -334,7 +334,17 @@ def _local_problems(scaled, metric, reasons):
 
 def distances(points, centers, metric):
     """Distance from every row of ``points`` to every center, in the metric of the fit (Euclidean not squared)."""
-    return kmeans_geometry.between(points, centers, metric)
+    block = kmeans_geometry.between(points, centers, metric)
+    if metric == "euclidean":
+        # Squaring a finite coordinate can overflow or underflow before taking the square root.
+        rows, groups = np.nonzero(~np.isfinite(block) | (block < np.sqrt(np.finfo(float).tiny)))
+        if len(rows):
+            norm = np.zeros(len(rows))
+            with np.errstate(over="ignore"):
+                for col in range(points.shape[1]):
+                    np.hypot(norm, points[rows, col] - centers[groups, col], out=norm)
+            block[rows, groups] = norm
+    return block
 
 
 def assign(request, sheet, variables, shift, divisor, centers, metric, cancel=None):
@@ -359,6 +369,10 @@ def assign(request, sheet, variables, shift, divisor, centers, metric, cancel=No
     for start in range(0, len(good), step):
         rows = good[start:start + step]
         block = distances(scaled[rows], centers, metric)
+        finite = np.isfinite(block).all(axis=1)
+        if not finite.all():
+            reasons[rows[~finite]] = REASONS["distance_range"]
+            rows, block = rows[finite], block[finite]
         order = np.argmin(block, axis=1)  # the first minimum: the earlier cluster wins a tie
         picked = block[np.arange(len(rows)), order]
         first[rows] = order + 1
@@ -436,8 +450,14 @@ def apply(request, sheet, fit, variables, scale, metric, algorithm, cancel=None)
     assignment = assign(request, sheet, variables, shift, divisor, centers, metric, cancel)
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         training = (raw - shift) / divisor
-    nearest = distances(training, centers, metric).argmin(axis=1) + 1
-    moved = int(np.count_nonzero(nearest != fit.labels.to_numpy()))
+    labels = fit.labels.to_numpy()
+    step = max(1, BLOCK_CELLS // len(centers))
+    moved = 0
+    for start in range(0, len(training), step):
+        _cancelled(cancel)
+        rows = slice(start, start + step)
+        nearest = distances(training[rows], centers, metric).argmin(axis=1) + 1
+        moved += int(np.count_nonzero(nearest != labels[rows]))
     good = assignment.good
     rule = {"Assignment rule": RULE_TEXT, "Distance": DISTANCE_NAMES[metric], "Column scaling": SCALE_NAMES[scale],
             "Ties": TIE_TEXT, "Probabilities": PROBABILITY_TEXT}

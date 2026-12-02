@@ -85,6 +85,19 @@ class OracleTests(unittest.TestCase):
                         self.assertTrue(np.isclose(got[mine], float(row[theirs]), rtol=1e-10, atol=1e-10),
                                         (scale, index, mine, got[mine], row[theirs]))
 
+    def test_extreme_rows_report_finite_distances_or_a_local_diagnosis(self):
+        sheet = new_rows().iloc[:3].copy()
+        sheet["misura_x"] = [3e200, 1.6e308, 2.]
+        sheet["misura_y"] = [4e200, 1.6e308, 100.]
+        result = run(recipe(**{new.DETAIL: True}), sheet)
+        table = result.tables[new.ASSIGNMENTS_SHEET]
+        self.assertAlmostEqual(table.loc[1, "Distance"] / 1e200, 5.)
+        self.assertNotEqual(table.loc[1, "Cluster"], table.loc[1, "Second cluster"])
+        self.assertTrue(pd.isna(table.loc[2, "Cluster"]))
+        self.assertTrue(pd.isna(table.loc[2, "Distance"]))
+        self.assertTrue(pd.isna(result.tables[new.DISTANCES_SHEET].loc[2, "Distance to cluster 1"]))
+        self.assertEqual(table.loc[3, "Distance"], 0.)
+
     def test_scale_row_changes_cluster_with_standardization_and_duplicates_stay_two_rows(self):
         plain = run(recipe("Unscaled")).tables[new.ASSIGNMENTS_SHEET]
         scaled = run(recipe("Standardized")).tables[new.ASSIGNMENTS_SHEET]
