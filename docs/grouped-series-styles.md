@@ -12,6 +12,14 @@ Nei grafici raggruppati (**Grouped graph**) puoi scegliere un tipo di disegno sp
    - **Linea e simboli** (*Line and symbols*): collega i centri della serie nell’esatta posizione orizzontale della serie (compreso lo scostamento in modalità *Affiancati*); le categorie prive di stima creano una lacuna che interrompe la linea senza spostare le altre categorie, mentre eventuali punti isolati restano disegnati con il proprio marcatore e intervallo.
 3. Usa **Anteprima** (*Preview*) per aggiornare la vista in tempo reale senza confermare, **Applica** (*Apply*) per confermare o **Annulla** (*Cancel* / `Esc`) per scartare. Ogni conferma è reversibile con **Annulla** (`Ctrl+Z`) e **Ripeti** (`Ctrl+Y`).
 
+## Modificare più serie insieme
+
+In **Aspetto → Globale → Seleziona serie…** scegli quali serie modificare. I campioni accanto ai nomi mostrano il riempimento, il motivo e il bordo delle barre. **Pari** seleziona la seconda, la quarta e così via. Conferma con **OK**, cambia il campo desiderato e premi **Applica**. Per esempio, puoi accorciare i terminali delle barre d’errore delle serie pari conservando il colore di ciascuna.
+
+![Selezione della seconda e della quarta serie su Windows al 150%](media/grouped-scope-it.png)
+
+In English, open **Appearance → Global → Select data sets…**. Choose **Even** to select the second and fourth data sets in this example. Click **OK**, change the cap style, then click **Apply**. [English dialog on Windows](media/grouped-scope-en.png)
+
 ## Disposizione mista
 
 Nei grafici raggruppati affiancati e sovrapposti, **Disposizione** imposta la posizione rispetto alla serie precedente nell’elenco. La prima serie apre il gruppo. Scegli **Come il grafico**, **Affianca**, **Sovrapponi**, **Impila** o **Distanzia**. La distanza lascia un margine aggiuntivo tra le barre. Una pila può essere affiancata a una barra indipendente o a un’altra pila.
