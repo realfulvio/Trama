@@ -612,6 +612,10 @@ X minimum|X minimo
 X maximum|X massimo
 Intercept|Intercetta
 Slope|Pendenza
+Intercept SE|Errore standard dell’intercetta
+Intercept CI 95% low|Limite inferiore dell’IC al 95% dell’intercetta
+Intercept CI 95% high|Limite superiore dell’IC al 95% dell’intercetta
+Residual SD (Sy.x)|Deviazione standard residua (Sy.x)
 Slope SE|Errore standard della pendenza
 Slope CI 95% low|Limite inferiore dell’IC al 95% della pendenza
 Slope CI 95% high|Limite superiore dell’IC al 95% della pendenza

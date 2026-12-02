@@ -43,7 +43,7 @@ class LinearDiagnosticsTests(unittest.TestCase):
         self.assertEqual(list(result.tables), ["Regression"])
         expected = linear(frame, "X", "Y")
         sheet = result.tables["Regression"]["Value"]
-        self.assertEqual(list(sheet.index), list(expected))
+        self.assertEqual(list(sheet.index[:len(expected)]), list(expected))
         for key, value in expected.items():
             self.assertEqual(sheet[key], value)
         self.assertNotIn("Diagnostics note", sheet.index)
@@ -58,6 +58,29 @@ class LinearDiagnosticsTests(unittest.TestCase):
         domain = np.array([frame["X"].min(), frame["X"].max()])
         np.testing.assert_allclose(axes.lines[0].get_xdata(), domain)
         np.testing.assert_allclose(axes.lines[0].get_ydata(), expected["Intercept"] + expected["Slope"] * domain)
+
+    def test_intercept_uncertainty_uses_fitted_rows_and_fixed_interval(self):
+        frame = _frame()
+        model = sm.OLS(Y[1:], sm.add_constant(X[1:])).fit()
+        report = _run(frame, **{"Fit X minimum": 1, "Band": "Confidence (mean)",
+                                "Confidence level (%)": 80}).tables["Regression"]["Value"]
+        self.assertEqual(list(report.index)[-5], "Fit X minimum")
+        np.testing.assert_allclose(
+            report.iloc[-4:].to_numpy(dtype=float),
+            [model.bse[0], *model.conf_int(alpha=.05)[0], np.sqrt(model.scale)], rtol=1e-12)
+
+    def test_intercept_uncertainty_with_shifted_x_tiny_units_and_a_perfect_line(self):
+        for x, y in ((X + 1e5, Y), (X * 1e-50, Y * 1e-180)):
+            with self.subTest(x=x[0], y=y[0]):
+                result = _run(_frame(x, y)).tables["Regression"]["Value"]
+                expected_sd = np.sqrt(1.2) * (y[0] / Y[0])
+                expected_se = expected_sd * np.hypot(1 / np.sqrt(len(x)),
+                                                      x.mean() / np.linalg.norm(x - x.mean()))
+                np.testing.assert_allclose(result["Residual SD (Sy.x)"], expected_sd, rtol=1e-12, atol=0)
+                np.testing.assert_allclose(result["Intercept SE"], expected_se, rtol=1e-12, atol=0)
+        for y in (2 + 3 * X, np.full_like(X, 2)):
+            report = _run(_frame(X, y)).tables["Regression"]["Value"]
+            np.testing.assert_array_equal(report.iloc[-4:].to_numpy(dtype=float), [0, 2, 2, 0])
 
     def test_level_is_not_required_when_the_band_is_off(self):
         result = _run(_frame(), Band="None", **{"Confidence level (%)": 0, "Graph": "Fit"})

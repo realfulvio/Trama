@@ -37,3 +37,7 @@ Un successivo collaudo dedicato ha impostato realmente la VM Windows a **1024×7
 
 ![UI A e risultati sul desktop Windows realmente a 1024×768](media/linear-point-estimates/window-linear-estimates-results-1024.png)
 
+
+Il riepilogo della regressione riporta anche l’errore standard dell’intercetta Y, i limiti del suo intervallo al 95% e la deviazione standard residua (Sy.x). Questi valori usano le righe incluse nel fit e N − 2 gradi di libertà. Il livello scelto per le bande e le stime puntuali è indipendente dall’intervallo al 95% del riepilogo.
+
+The regression summary also reports the Y-intercept standard error and its 95% confidence limits, along with the residual standard deviation (Sy.x). These use the observations included in the fit and N − 2 degrees of freedom. Changing the confidence level for bands or point estimates leaves the summary interval at 95%.

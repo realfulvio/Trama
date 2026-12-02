@@ -108,16 +108,33 @@ def _product_ratio(numerators, denominators):
         return np.ldexp(mantissa, exponent)
 
 
+def regression_scales(fit):
+    """X spread and residual SD, without squaring in the original units."""
+    centered = np.asarray(fit.x, dtype=np.longdouble) - fit.mean_x
+    residuals = np.asarray(fit.residual, dtype=np.longdouble)
+    return (np.hypot.reduce(centered),
+            np.hypot.reduce(residuals / np.sqrt(np.longdouble(fit.df))))
+
+
+def intercept_uncertainty(fit):
+    sx, error = regression_scales(fit)
+    se = np.hypot(error / np.sqrt(np.longdouble(fit.n)),
+                  _product_ratio((error, fit.mean_x), (sx,)))
+    half = stats.t.isf(.025, fit.df) * se
+    intercept = fit.summary["Intercept"]
+    values = {"Intercept SE": se, "Intercept CI 95% low": intercept - half,
+              "Intercept CI 95% high": intercept + half, "Residual SD (Sy.x)": error}
+    return {key: float(value) if abs(value) <= np.finfo(float).max else np.nan
+            for key, value in values.items()}
+
+
 def estimate_table(fit, options, level):
     values = check_options(options)
     critical = np.longdouble(stats.t.isf((100.0-level)/200.0, fit.df))
     mean_x = np.longdouble(fit.mean_x)
     mean_y = np.mean(np.asarray(fit.y, dtype=np.longdouble))
     slope = np.longdouble(fit.summary["Slope"])
-    sx = np.hypot.reduce(np.asarray(fit.x, dtype=np.longdouble)-mean_x)
-    # Windows longdouble is float64. A hypot norm avoids under/overflow there
-    # too; squaring tiny residuals before normalising would erase uncertainty.
-    error = np.hypot.reduce(np.asarray(fit.residual, dtype=np.longdouble))/np.sqrt(np.longdouble(fit.df))
+    sx, error = regression_scales(fit)
     rows = []
     if X_VALUE in values:
         query = values[X_VALUE]

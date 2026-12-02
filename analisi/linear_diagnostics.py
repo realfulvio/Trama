@@ -218,6 +218,7 @@ def linear_result(frame, options):
         if note:
             summary[NOTE_KEY] = note
         tables[RESIDUALS_SHEET] = residuals
+    summary.update(linear_estimates.intercept_uncertainty(fit))
     limits = None
     grid = regression_range.drawing_grid(fit.x, ranges)
     curve = None
