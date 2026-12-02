@@ -31,9 +31,9 @@ from .axis_guides import (AXIS_BANDS, AXIS_GUIDES, apply_axis_guides_and_bands, 
 from .probability_scale import PROBABILITY_SCALES
 from .qq_panels import (PANEL_KEY, POINTS_ATTR, POINTS_KEY, REFERENCE_ATTR, REFERENCE_KEY,
                         normalize_panel_styles, panel_axes)
-from .axis_breaks import (AXIS_BREAKS, GID_PREFIX as BREAK_GID_PREFIX, apply_axis_breaks, clear_axis_breaks,
-                          normalise_axis_breaks, panel_guides, plot_fraction_problem, refresh_legend, segment_axes,
-                          tag_new_artists)
+from .axis_breaks import (AXIS_BREAKS, GID_PREFIX as BREAK_GID_PREFIX, apply_axis_breaks, axis_breaks_problem,
+                          clear_axis_breaks, normalise_axis_breaks, panel_guides, plot_fraction_problem, refresh_legend,
+                          segment_axes, tag_new_artists)
 from .graph_annotations import ANNOTATIONS, draw_annotations, validate_annotations
 from .linked_axes import (LINKED_AXES, apply_linked_axes, clear_linked_axes, log_offset_problem,
                           normalise_linked_axes, range_problem)
@@ -372,7 +372,7 @@ def active_series_fields(axes, series, draw_style=None):
         return set()
     if series.key.startswith(GROUPED_PREFIX):
         meta = getattr(series.artist, "_tramastat_grouped_series", None) or {}
-        grouped_info = getattr(axes, "_tramastat_grouped", None) or {}
+        grouped_info = getattr(axes, "_tramastat_grouped", None) or getattr(axes, "_tramastat_grouped_context", None) or {}
         interval = INTERVAL_STYLE_FIELDS if meta.get("errorbar") is not None else set()
         kind = draw_style if (draw_style is not None and draw_style != "As graph") else (
             grouped_info.get("global_style") if draw_style == "As graph" else meta.get("draw_style")
@@ -453,6 +453,10 @@ def _series(axes):
     xy_lines = xy_artists(axes)
     xy_ids = {id(artist) for artist in xy_lines}
     grouped_meta = getattr(axes, "_tramastat_grouped", None)
+    if grouped_meta is None:
+        ctx = getattr(axes, "_tramastat_grouped_context", None)
+        if ctx and ctx.get("global_style") in {"Bars", "Center and interval"}:
+            grouped_meta = ctx
     grouped_primary_ids = set()
     if grouped_meta:
         handles = grouped_meta.get("handles", {})
@@ -1422,10 +1426,13 @@ def apply_style(figure, style):
     series = [item for item, _ in defaults["series"].values()]
     if XY_SERIES_ORDER in style or XY_SERIES_ORDER in previous:
         apply_xy_layers(figure, series, style.get(XY_SERIES_ORDER, []))
+    breaks_active = bool(style.get(AXIS_BREAKS)) and (
+        axis_breaks_problem(axes, style[AXIS_BREAKS], scales=_primary_scales(axes, style, defaults)) is None
+    )
     apply_point_styles(figure, series, style.get(POINTS, []),
-                       breaks=bool(style.get(AXIS_BREAKS)))
+                       breaks=breaks_active)
     apply_observation_labels(figure, series, style.get(LABELS, []),
-                             breaks=bool(style.get(AXIS_BREAKS)), font_family=style.get("font_family"))
+                             breaks=breaks_active, font_family=style.get("font_family"))
     before_legend = getattr(axes, "_tramastat_before_legend", None)
     if before_legend is not None:
         before_legend(axes)

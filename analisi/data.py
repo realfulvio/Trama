@@ -1180,6 +1180,7 @@ REPEATED_MATCHING_VERSION = 36
 REPEATED_SUMMARY_VERSION = 37
 BAR_PATTERN_VERSION = 38
 INTERVAL_VISIBILITY_VERSION = 39
+GROUPED_ROW_TITLE_LABELS_VERSION = 40
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1343,6 +1344,10 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     if any("interval_visible" in options for table in tables.values() for style in table.graph_styles.values()
            for options in (style or {}).get("series", {}).values()):
         version = INTERVAL_VISIBILITY_VERSION
+    if any(isinstance(record, dict) and str(record.get("series", "")).startswith("grouped:")
+           for table in tables.values() for style in table.graph_styles.values()
+           for record in (style or {}).get("observation_labels", ())):
+        version = GROUPED_ROW_TITLE_LABELS_VERSION
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
@@ -1517,7 +1522,8 @@ def load_workspace(path, *, include_info=False):
                 GROUPED_RIGHT_AXIS_VERSION, GROUPED_RIGHT_LOG_AXIS_VERSION, GROUPED_SINGLE_BAR_VERSION,
                 BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION, LAYOUT_COMMON_LEGEND_VERSION,
                 GROUPED_SERIES_SUMMARY_VERSION, GROUPED_BAR_BLOCK_VERSION, GROUPED_AXIS_STACK_VERSION, REPEATED_METHOD_VERSION,
-                REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION)
+                REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION,
+                GROUPED_ROW_TITLE_LABELS_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])
