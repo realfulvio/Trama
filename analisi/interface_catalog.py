@@ -15,6 +15,12 @@ Kolmogorov–Smirnov|Kolmogorov–Smirnov
 Analyze Data|Analizza dati
 Find an analysis|Cerca un’analisi
 Run Analysis|Esegui analisi
+Force line through a point|Vincola la retta a passare per un punto
+Fixed point X|X del punto fisso
+Fixed point Y|Y del punto fisso
+Residual df|Gradi di libertà residui
+Enter a finite coordinate for the fixed point.|Inserisci una coordinata finita per il punto fisso.
+The fit needs two observations and at least one X different from the fixed point.|Servono due osservazioni e almeno un valore X diverso da quello del punto fisso.
 Fit and curve range|Intervalli X
 Show observations outside fit|Mostra osservazioni fuori dal fit
 Fit X minimum|X minimo per il fit

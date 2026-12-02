@@ -1,8 +1,7 @@
 """Residual diagnostics and pointwise bands for simple linear regression.
 
-The intercept, slope and fixed 95% slope interval come from ``analisi.stats.linear``.
-Mean and prediction bands use a two-sided t critical value on n − 2 degrees of
-freedom. They are pointwise, not simultaneous.
+Free fits estimate two coefficients. A line through a fixed point estimates
+only its slope. Pointwise bands use the residual degrees of freedom of the fit.
 """
 from dataclasses import dataclass
 
@@ -12,7 +11,7 @@ from scipy import stats
 
 from .processing import FieldError
 from .reporting import Result, _plot, _report
-from .stats import complete, linear
+from .stats import complete, linear, _linear_rescale
 from . import linear_estimates, regression_range
 
 RESIDUAL_DIAGNOSTICS = "Residual diagnostics"
@@ -26,6 +25,9 @@ GRAPH = "Graph"
 GRAPH_FIT = "Fit"
 GRAPH_RESIDUALS = "Residuals vs fitted"
 GRAPHS = (GRAPH_FIT, GRAPH_RESIDUALS)
+FIX_POINT = "Force line through a point"
+POINT_X, POINT_Y = "Fixed point X", "Fixed point Y"
+CONSTRAINT_OPTIONS = {FIX_POINT: False, POINT_X: 0.0, POINT_Y: 0.0}
 LINEAR_OPTIONS = {
     RESIDUAL_DIAGNOSTICS: False,
     BAND: BANDS,
@@ -53,9 +55,18 @@ class _Fit:
     fitted: np.ndarray
     residual: np.ndarray
     leverage: np.ndarray
-    s2: float
-    mean_x: float
-    sxx: float
+    residual_sd: float
+    origin_x: float
+    origin_y: float
+    x_norm: float
+    parameters: int = 2
+
+    @property
+    def origin_variance(self):
+        return 1.0 / self.n if self.parameters == 2 else 0.0
+
+    def predict(self, xs):
+        return self.origin_y + self.summary["Slope"] * (xs - self.origin_x)
 
     @property
     def n(self):
@@ -63,7 +74,7 @@ class _Fit:
 
     @property
     def df(self):
-        return self.n - 2
+        return self.n - self.parameters
 
 
 def linear_confidence_level(options):
@@ -92,42 +103,85 @@ def _selection(options):
     return band, graph, diagnostics, level
 
 
+def _fixed_fit(frame, x_name, y_name, options):
+    point = []
+    for field in (POINT_X, POINT_Y):
+        try:
+            value = float(options.get(field, 0.0))
+        except (ValueError, TypeError, OverflowError):
+            value = np.nan
+        if not np.isfinite(value):
+            raise FieldError(field, "Enter a finite coordinate for the fixed point.")
+        point.append(value)
+    x0, y0 = point
+    data = complete(frame, [x_name, y_name])
+    x, y = data.to_numpy(dtype=float).T
+    with np.errstate(over="ignore"):
+        dx, dy = x - x0, y - y0
+    if not np.isfinite(dx).all() or not np.isfinite(dy).all():
+        raise ValueError("Linear regression exceeds the supported numeric range.")
+    if len(x) < 2 or not np.any(dx):
+        raise FieldError(POINT_X, "The fit needs two observations and at least one X different from the fixed point.")
+    # Fit one coefficient on scaled differences, without forming a normal matrix.
+    x_scale = float(np.max(np.abs(dx)))
+    y_scale = float(np.max(np.abs(dy))) or 1.0
+    u, v = dx / x_scale, dy / y_scale
+    sum_u2 = np.dot(u, u)
+    coefficient = np.dot(u, v) / sum_u2
+    slope = _linear_rescale(coefficient, y_scale, x_scale)
+    fitted = y0 + (coefficient * u) * y_scale
+    residual = dy - (coefficient * u) * y_scale
+    df = len(x) - 1
+    sd = np.hypot.reduce(residual / np.sqrt(df))
+    se = _linear_rescale(sd / np.sqrt(sum_u2), 1.0, x_scale)
+    p = 2 * stats.t.sf(abs(slope / se), df) if se else (0.0 if slope else np.nan)
+    margin = stats.t.isf(.025, df) * se
+    summary = {"N": len(x), "Slope": slope, "Intercept": y0 - slope * x0,
+               "p": p, "Slope SE": se, "Slope CI 95% low": slope - margin,
+               "Slope CI 95% high": slope + margin, POINT_X: x0, POINT_Y: y0, "Residual df": df}
+    if not np.isfinite([summary["Intercept"], slope - margin, slope + margin]).all():
+        raise ValueError("Linear regression exceeds the supported numeric range.")
+    return _Fit(summary, data.index, x, y, fitted, residual, u**2 / sum_u2,
+                sd, x0, y0, np.hypot.reduce(dx), parameters=1)
+
+
 def _fit(frame, x_name, y_name):
     summary = linear(frame, x_name, y_name)
     data = complete(frame, [x_name, y_name])
     x = data[x_name].to_numpy(dtype=float)
     y = data[y_name].to_numpy(dtype=float)
-    # Center before Sxx. Σx² − n·mean² cancels when X sits far from zero.
+    # Center before computing leverage when X sits far from zero.
     mean_x = float(np.mean(x))
     center = x - mean_x
-    sxx = float(np.dot(center, center))
+    x_norm = np.hypot.reduce(center)
     slope = float(summary["Slope"])
     # Same OLS line as intercept + slope·x, evaluated without a large offset.
-    fitted = float(np.mean(y)) + slope * center
+    mean_y = float(np.mean(y))
+    fitted = mean_y + slope * center
     residual = y - fitted
-    sse = float(np.dot(residual, residual))
-    s2 = 0.0 if sse <= 0 else sse / (len(x) - 2)
-    leverage = 1.0 / len(x) + center * center / sxx
-    return _Fit(summary, data.index, x, y, fitted, residual, leverage, s2, mean_x, sxx)
+    residual_sd = np.hypot.reduce(residual / np.sqrt(len(x) - 2))
+    leverage = 1.0 / len(x) + (center / x_norm)**2
+    return _Fit(summary, data.index, x, y, fitted, residual, leverage, residual_sd,
+                mean_x, mean_y, x_norm)
 
 
-def _undefined(leverage, s2):
+def _undefined(leverage, sd):
     """Studentized residual and Cook's distance need s > 0 and h < 1."""
-    if not np.isfinite(s2) or s2 <= 0:
+    if not np.isfinite(sd) or sd <= 0:
         return np.ones(len(leverage), dtype=bool)
     return (1.0 - leverage) <= _LEVERAGE_TOLERANCE
 
 
 def residual_table(fit):
-    undefined = _undefined(fit.leverage, fit.s2)
+    undefined = _undefined(fit.leverage, fit.residual_sd)
     student = np.full(fit.n, np.nan)
     cook = np.full(fit.n, np.nan)
     defined = ~undefined
     if defined.any():
-        scale = np.sqrt(fit.s2)
+        scale = fit.residual_sd
         gap = 1.0 - fit.leverage[defined]
         student[defined] = fit.residual[defined] / (scale * np.sqrt(gap))
-        cook[defined] = fit.residual[defined]**2 * fit.leverage[defined] / (2.0 * fit.s2 * gap**2)
+        cook[defined] = student[defined]**2 * fit.leverage[defined] / (fit.parameters * gap)
     return pd.DataFrame({
         "Source row": fit.index.to_numpy(),
         "X": fit.x,
@@ -158,13 +212,13 @@ def _critical(level, df):
 def band_table(fit, level, band, grid=None):
     """Pointwise limits at the sorted unique observed X values."""
     xs = np.unique(fit.x) if grid is None else grid
-    center = xs - fit.mean_x
+    center = xs - fit.origin_x
     extra = 0.0 if band == BAND_MEAN else 1.0
-    spread = extra + 1.0 / fit.n + center * center / fit.sxx
-    se = np.sqrt(fit.s2) * np.sqrt(spread)
+    spread = extra + fit.origin_variance + (center / fit.x_norm)**2
+    se = fit.residual_sd * np.sqrt(spread)
     half = _critical(level, fit.df) * se
     # Intercept + slope·x, evaluated on centered X so a location shift stays harmless.
-    fitted = float(np.mean(fit.y)) + float(fit.summary["Slope"]) * center
+    fitted = fit.predict(xs)
     sampling = "observed X" if grid is None else "the curve coordinates"
     if band == BAND_MEAN:
         name = MEAN_BAND_SHEET
@@ -194,7 +248,7 @@ def _figure(fit, graph, x_name, y_name, limits, curve=None, observations=None):
     axes.scatter(x, y)
     if curve is None:
         domain = np.array([fit.x.min(), fit.x.max()])
-        axes.plot(domain, fit.summary["Intercept"] + fit.summary["Slope"] * domain, color=_LINE_COLOR)
+        axes.plot(domain, fit.predict(domain), color=_LINE_COLOR)
     else:
         axes.plot(curve["X"], curve["Predicted"], color=_LINE_COLOR)
     if limits is not None:
@@ -208,7 +262,8 @@ def linear_result(frame, options):
     x_name, y_name = options["X"], options["Y"]
     band, graph, diagnostics, level = _selection(options)
     ranges = regression_range.ranges(options)
-    fit = _fit(regression_range.fitting_rows(frame, x_name, ranges), x_name, y_name)
+    data = regression_range.fitting_rows(frame, x_name, ranges)
+    fit = _fixed_fit(data, x_name, y_name, options) if options.get(FIX_POINT) else _fit(data, x_name, y_name)
     summary = dict(fit.summary)
     summary.update({field: ranges[field] for field in regression_range.FIT_FIELDS if field in ranges})
     tables = {}
@@ -224,11 +279,16 @@ def linear_result(frame, options):
     curve = None
     if grid is not None:
         with np.errstate(over="ignore", invalid="ignore"):
-            predicted = fit.y.mean() + fit.summary["Slope"] * (grid - fit.mean_x)
+            predicted = fit.predict(grid)
         curve = tables[regression_range.CURVE_SHEET] = regression_range.coordinate_table(grid, predicted, fit.x)
     if band != BAND_NONE:
         sheet, limits = band_table(fit, level, band, grid)
         tables[sheet] = limits
+        if fit.parameters == 1 and limits["X"].min() < fit.origin_x < limits["X"].max():
+            # A band drawn only between observed X values can miss its pinch point.
+            xs = limits["X"].to_numpy()
+            if fit.origin_x not in xs:
+                _, limits = band_table(fit, level, band, np.sort(np.append(xs, fit.origin_x)))
     if linear_estimates.requested(options):
         tables[linear_estimates.SHEET] = linear_estimates.estimate_table(fit, options, level)
     observations = None

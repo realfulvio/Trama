@@ -110,7 +110,7 @@ def _product_ratio(numerators, denominators):
 
 def regression_scales(fit):
     """X spread and residual SD, without squaring in the original units."""
-    centered = np.asarray(fit.x, dtype=np.longdouble) - fit.mean_x
+    centered = np.asarray(fit.x, dtype=np.longdouble) - fit.origin_x
     residuals = np.asarray(fit.residual, dtype=np.longdouble)
     return (np.hypot.reduce(centered),
             np.hypot.reduce(residuals / np.sqrt(np.longdouble(fit.df))))
@@ -118,8 +118,8 @@ def regression_scales(fit):
 
 def intercept_uncertainty(fit):
     sx, error = regression_scales(fit)
-    se = np.hypot(error / np.sqrt(np.longdouble(fit.n)),
-                  _product_ratio((error, fit.mean_x), (sx,)))
+    se = np.hypot(error * np.sqrt(np.longdouble(fit.origin_variance)),
+                  _product_ratio((error, fit.origin_x), (sx,)))
     half = stats.t.isf(.025, fit.df) * se
     intercept = fit.summary["Intercept"]
     values = {"Intercept SE": se, "Intercept CI 95% low": intercept - half,
@@ -131,8 +131,9 @@ def intercept_uncertainty(fit):
 def estimate_table(fit, options, level):
     values = check_options(options)
     critical = np.longdouble(stats.t.isf((100.0-level)/200.0, fit.df))
-    mean_x = np.longdouble(fit.mean_x)
-    mean_y = np.mean(np.asarray(fit.y, dtype=np.longdouble))
+    mean_x = np.longdouble(fit.origin_x)
+    mean_y = (np.mean(np.asarray(fit.y, dtype=np.longdouble)) if fit.parameters == 2
+              else np.longdouble(fit.origin_y))
     slope = np.longdouble(fit.summary["Slope"])
     sx, error = regression_scales(fit)
     rows = []
@@ -142,7 +143,7 @@ def estimate_table(fit, options, level):
         estimate = mean_y+slope*offset
         # Apply the residual scale before a potentially enormous X/Sx ratio.
         # On Windows that ratio may overflow even with finite final limits.
-        half = np.hypot(_product_ratio((critical, error), (np.sqrt(np.longdouble(fit.n)),)),
+        half = np.hypot(_product_ratio((critical, error, np.sqrt(fit.origin_variance)), ()),
                         _product_ratio((critical, error, offset), (sx,)))
         note = "Pointwise confidence interval for mean Y; not a prediction interval."
         if query < np.min(fit.x) or query > np.max(fit.x):
@@ -167,7 +168,7 @@ def estimate_table(fit, options, level):
         else:
             d = b = noise = slope_noise = np.longdouble(0)
         try:
-            components, kind = quadratic_confidence_set(b*b-slope_noise**2, -2*d*b, d*d-noise**2/fit.n)
+            components, kind = quadratic_confidence_set(b*b-slope_noise**2, -2*d*b, d*d-noise**2*fit.origin_variance)
         except OverflowError:
             raise FieldError(Y_VALUE, tr("analysis.linear.estimates.range")) from None
         note = "Inverse pointwise mean-response confidence set; not clipped to observed X."

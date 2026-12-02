@@ -16,7 +16,7 @@ _COLUMNS = {
 }
 _METRICS = ("Slope", "Intercept", "Slope SE", "Slope CI 95% low", "Slope CI 95% high",
             "Intercept SE", "Intercept CI 95% low", "Intercept CI 95% high", "Residual SD (Sy.x)",
-            ranges.FIT_MIN, ranges.FIT_MAX, diag.NOTE_KEY)
+            diag.POINT_X, diag.POINT_Y, "Residual df", ranges.FIT_MIN, ranges.FIT_MAX, diag.NOTE_KEY)
 _DIAGNOSTIC_NOTE = ("Internally studentized residuals and Cook's distance are blank where the "
                     "residual standard deviation is zero or leverage is one.")
 _BAND = re.compile(r"Pointwise ([\d.eE+\-]+)% (confidence band for the mean|prediction band for a new observation)"

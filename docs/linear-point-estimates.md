@@ -41,3 +41,11 @@ Un successivo collaudo dedicato ha impostato realmente la VM Windows a **1024×7
 Il riepilogo della regressione riporta anche l’errore standard dell’intercetta Y, i limiti del suo intervallo al 95% e la deviazione standard residua (Sy.x). Questi valori usano le righe incluse nel fit e N − 2 gradi di libertà. Il livello scelto per le bande e le stime puntuali è indipendente dall’intervallo al 95% del riepilogo.
 
 The regression summary also reports the Y-intercept standard error and its 95% confidence limits, along with the residual standard deviation (Sy.x). These use the observations included in the fit and N − 2 degrees of freedom. Changing the confidence level for bands or point estimates leaves the summary interval at 95%.
+
+## Retta vincolata a un punto
+
+In **Analizza → Regressione lineare**, attiva **Vincola la retta a passare per un punto** e indica X e Y. Il valore iniziale di entrambe le coordinate è zero. La retta segue il modello Y = Y₀ + pendenza × (X − X₀). Il punto fisso non aggiunge una riga di dati. Si stima un solo parametro, con N − 1 gradi di libertà residui. R² è omesso perché il risultato dipenderebbe dalla scelta della retta orizzontale di confronto. Al punto fisso la banda per la media si chiude su Y₀, mentre quella di predizione include la dispersione delle osservazioni.
+
+## Fitting a line through a fixed point
+
+In **Analyze → Linear regression**, turn on **Force line through a point** and enter its X and Y coordinates. Both default to zero. The model is Y = Y₀ + slope × (X − X₀). The fixed point contributes no additional observation. The fit estimates one parameter with N − 1 residual degrees of freedom. The summary omits R² because it depends on the choice of horizontal reference line. At the fixed point, the mean-response band collapses to Y₀ and the prediction band includes residual variation.

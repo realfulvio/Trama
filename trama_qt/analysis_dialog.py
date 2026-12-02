@@ -27,6 +27,7 @@ from analisi import ancova_conditional
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
 from analisi import curve_pipeline, curve_pipeline_dialog, lognormal_tests, regression_range, result_display, ttest_options
+from analisi import linear_diagnostics as linear_fit
 from analisi.custom_fit import CUSTOM_EQUATION, DEFAULT_EQUATION, EQUATION_TEXT, EXAMPLE_PARAMETERS
 from analisi.data import decimal_comma
 from analisi import (
@@ -684,6 +685,8 @@ class AnalysisDialog(QDialog):
         numeric_position = category_position = 0
         if self.method == anova_grouped.METHOD:
             fields = anova_grouped.PLOT_FIELDS
+        elif self.method == "Linear regression":
+            fields = {"X": None, "Y": None, **linear_fit.CONSTRAINT_OPTIONS, **METHODS[self.method]}
         else:
             fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
                                            multinomial_dialog.engine.METHOD} else METHODS[self.method]
@@ -983,6 +986,14 @@ class AnalysisDialog(QDialog):
                 form.addRow(caption, widget)
             self.controls[label] = (kind, widget)
             self.rows[label] = (widget if bare else caption, widget, form)
+        if self.method == "Linear regression":
+            fixed = self.controls[linear_fit.FIX_POINT][1]
+
+            def show_point(enabled):
+                self._set_field_visibility({linear_fit.POINT_X: enabled, linear_fit.POINT_Y: enabled})
+
+            fixed.toggled.connect(show_point)
+            show_point(fixed.isChecked())
         if self.method == partial_correlation.METHOD:
             self._configure_partial(variables)
         if self.method == "Deming regression":
@@ -1701,6 +1712,8 @@ class AnalysisDialog(QDialog):
                 options[name] = fleiss_kappa_dialog.read_option(name, control)
                 continue
             if name in self.hidden:
+                continue
+            if self.method == "Linear regression" and name == linear_fit.FIX_POINT and not control.isChecked():
                 continue
             if name in (MATCHING, REPEATED_SUMMARY) and (not control.isEnabled() or not control.isChecked()):
                 continue
