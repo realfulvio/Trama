@@ -146,8 +146,10 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(model.plain_text(2, 0), "Mancato adattamento")
         note_column = list(table.columns).index("Note") + 1
         self.assertIn("tutti i predittori", model.plain_text(2, note_column))
-        self.assertEqual(model.plain_text(2, 1), "32")
-        self.assertEqual(model.plain_text(2, list(table.columns).index("F") + 1), "16")
+        for name, reference in (("SS", 32), ("F", 16)):
+            stored = table[name].iloc[2]
+            self.assertAlmostEqual(stored, reference)
+            self.assertEqual(float(model.plain_text(2, list(table.columns).index(name) + 1)), stored)
 
 
 if __name__ == "__main__":
