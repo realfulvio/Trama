@@ -98,9 +98,10 @@ class CellSearchEngineTests(unittest.TestCase):
         self.assertEqual(stale_cells(data, plan.changes), plan.changes)
 
     def test_result_search_keeps_full_stored_precision(self):
-        model = FrameModel(pd.DataFrame({"Estimate": [1.234567890123]}))
+        model = FrameModel(pd.DataFrame({"Estimate": [1.234567890123]}),
+                           number_formats={1: {"mode": "significant", "digits": 10}})
         options = SearchOptions("1.234567890123", whole_cell=True)
-        self.assertEqual(model.display_text(0, 1), "1.23456789")
+        self.assertEqual(model.display_text(0, 1).replace(",", "."), "1.23456789")
         scan = CellScan(1, 2, cell_search._result_texts(model), options)
         self.assertEqual(scan.run(), [(0, 1)])
 
