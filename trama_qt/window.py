@@ -100,6 +100,7 @@ from .labels import method_label
 from .report_dialog import text as report_text
 from .result_tabs import ResultTabs, result_cells, result_labels
 from . import rm_sphericity_dialog
+from analisi import missing_patterns
 from .models import WorksheetModel, column_label
 from .printing import FIGURE_KINDS, PrintCommands
 from .recovery import RecoveryDialog, RecoverySettingsDialog, r as recovery_text
@@ -131,6 +132,7 @@ ANALYSIS_GRAPH_OPTIONS = {
     rmst.METHOD: (rmst.SHOW_GRAPH, rmst.DEFAULTS[rmst.SHOW_GRAPH]),
     kappa.METHOD: (kappa.SHOW_GRAPH, kappa.DEFAULTS[kappa.SHOW_GRAPH]),
     mean_permutation.METHOD: (mean_permutation.SHOW_GRAPH, mean_permutation.OPTIONS[mean_permutation.SHOW_GRAPH]),
+    missing_patterns.METHOD: (missing_patterns.GRAPH, True),
 }
 SOURCE_XY = {BINARY_XY_RANGE, XML_ERROR_BARS, XML_BINDING_XY, XML_GENERATED_XY, XML_QC, ZIP_SPARSE_XY, ZIP_COLUMN,
              CLUSTERED_SCATTER, FIT_GRAPH, SAVED_AXES, SURVIVAL_GRAPH}
@@ -1012,6 +1014,7 @@ class MainWindow(QMainWindow):
                              ("survival", "Kaplan–Meier survival"), ("contingency", "Contingency table")):
             a(name, method_label(method), lambda method=method: self.analyze(method=method))
         a("multinomial", method_label(MULTINOMIAL_LOGIT) + "…", lambda: self.analyze(method=MULTINOMIAL_LOGIT))
+        a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
         self.drawing = GraphDrawing(self)  # Pointer tools of the graph canvas: actions before the ribbon.
         self.drawing.create_actions()
         self.table_move = LinkedTableCanvas(self)
@@ -1521,7 +1524,7 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "new_graph", "descriptive", "ttest", "anova", "correlation", "linear", "nonlinear",
+        for key in ("analyze", "new_graph", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "survival", "contingency", "correlation_matrix", "monte_carlo", "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
         for key in ("power", "paired_power", "simulate", "plot_function", "paste_table", "load_example",
@@ -2997,11 +3000,18 @@ class MainWindow(QMainWindow):
 
                 page.scatter_zoom_action = QAction(scatter_text("zoom_action"), page)
                 page.command(page.scatter_zoom_action)
+            if result is not None and result.figure is not None and getattr(result.figure, "_trama_missing_data", None):
+                page.missing_detail_action = QAction(tr("missing_patterns.detail.graph_action"), page)
+                page.command(page.missing_detail_action)
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
             if run.source is None:
                 page.command(self.actions["change_input"])
+            if (run.method == missing_patterns.METHOD and result is not None
+                    and missing_patterns.PATTERNS_SHEET in result.tables):
+                page.missing_detail_action = QAction(tr("missing_patterns.detail.action"), page)
+                page.command(page.missing_detail_action)
         page.finish_actions(graph_inspector=self.actions["inspector"] if kind == "graph" else None)
         if (kind == "saved-layout" and result is not None
                 and editable_positioned_slots(run.options.get(ZIP_LAYOUT), occupied=False)
@@ -3070,6 +3080,8 @@ class MainWindow(QMainWindow):
                     self._sync_result_table_commands()
             results.tabs.currentChanged.connect(result_position)
             result_position()
+            if run.method == missing_patterns.METHOD:
+                self._attach_missing_patterns_result_interactions(page, results, run)
             page.add(results, 1)
         elif result.figure is not None:
             try:
@@ -3092,6 +3104,8 @@ class MainWindow(QMainWindow):
                          placeholders=empty)
             if kind == "graph" and getattr(result.figure, "_trama_scatter_data", None):
                 self._attach_scatter_matrix_interactions(page, canvas, run)
+            if kind == "graph" and getattr(result.figure, "_trama_missing_data", None):
+                self._attach_missing_patterns_graph_interactions(page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:
@@ -3162,6 +3176,130 @@ class MainWindow(QMainWindow):
         def on_key(event):
             if event.key in {"enter", "return"} and active():
                 QTimer.singleShot(0, page, lambda: open_zoom() if active() else None)
+
+        press_cid = canvas.mpl_connect("button_press_event", on_press)
+        key_cid = canvas.mpl_connect("key_press_event", on_key)
+        callbacks = canvas.figure._canvas_callbacks
+        canvas.destroyed.connect(lambda: callbacks.disconnect(press_cid))
+        canvas.destroyed.connect(lambda: callbacks.disconnect(key_cid))
+
+    def _open_missing_pattern_detail(self, run, pattern_index=0):
+        from .missing_patterns_dialog import MissingPatternDetailDialog
+
+        result = run.result
+        if result is None:
+            return
+        meta = None
+        if missing_patterns.PATTERNS_SHEET in result.tables:
+            meta = result.tables[missing_patterns.PATTERNS_SHEET].attrs.get("missing_patterns_meta")
+        if meta is None and result.figure is not None:
+            meta = getattr(result.figure, "_trama_missing_data", None)
+        if not meta:
+            return
+        dialog = MissingPatternDetailDialog(
+            self,
+            meta,
+            pattern_index=pattern_index,
+            project=self.project,
+            source_title=run.title,
+            row_filter_controller=self.row_filter,
+            shortcuts_callback=self.show_shortcuts,
+        )
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+
+    def _attach_missing_patterns_result_interactions(self, page, results, run):
+        result = run.result
+        if result is None or missing_patterns.PATTERNS_SHEET not in result.tables:
+            return
+        meta = result.tables[missing_patterns.PATTERNS_SHEET].attrs.get("missing_patterns_meta")
+        if not meta:
+            return
+        table_keys = list(result.tables)
+        try:
+            patterns_tab_idx = table_keys.index(missing_patterns.PATTERNS_SHEET)
+        except ValueError:
+            return
+        patterns_view = results.tabs.widget(patterns_tab_idx)
+
+        def selected_pattern_index():
+            if patterns_view is not None and results.tabs.currentIndex() == patterns_tab_idx:
+                idx = patterns_view.currentIndex()
+                if idx.isValid() and 0 <= idx.row() < len(meta["patterns"]):
+                    return idx.row()
+            return 0
+
+        if hasattr(page, "missing_detail_action"):
+            page.missing_detail_action.triggered.connect(
+                lambda _checked=False: self._open_missing_pattern_detail(run, selected_pattern_index())
+            )
+            page.missing_detail_action.setEnabled(bool(meta["patterns"]))
+
+        if patterns_view is not None and hasattr(patterns_view, "doubleClicked"):
+            patterns_view.doubleClicked.connect(
+                lambda index: self._open_missing_pattern_detail(run, index.row())
+                if index.isValid() and 0 <= index.row() < len(meta["patterns"]) else None
+            )
+
+    def _attach_missing_patterns_graph_interactions(self, page, canvas, run):
+        figure = canvas.figure
+        meta = getattr(figure, "_trama_missing_data", None)
+        if not meta:
+            return
+        patterns = meta.get("patterns") or ()
+        counts = meta.get("counts")
+        tools = self.plot_tools
+        pattern_combo = QComboBox()
+        pattern_combo.setObjectName("missingPatternSelectCombo")
+        pattern_combo.setAccessibleName(tr("missing_patterns.detail.pattern_label"))
+        combo_cap = max(int(meta.get("plotted_count") or 0), 250)
+        for idx, mask in enumerate(patterns[:combo_cap]):
+            cnt = int(counts[idx]) if counts is not None else 0
+            pattern_combo.addItem(f"#{idx + 1} · {mask} ({cnt:,})", idx)
+        if tools is not None and patterns:
+            tools.addSeparator()
+            tools.addWidget(pattern_combo)
+        page.missing_pattern_combo = pattern_combo
+
+        def active():
+            return (self.page is page and self.selected and self.selected[0] == "graph"
+                    and self.project.runs[self.selected[1]] is run and self.gallery is None
+                    and self.job is None and not self.table_move.active
+                    and (self.plot_tools is None or not self.plot_tools.mode)
+                    and not (self.drawing.controller and self.drawing.controller.mode))
+
+        def open_detail(p_idx=None):
+            if not patterns:
+                return
+            if p_idx is None:
+                selected = pattern_combo.currentData()
+                p_idx = int(selected) if selected is not None else 0
+            else:
+                combo_pos = pattern_combo.findData(int(p_idx))
+                if combo_pos >= 0:
+                    pattern_combo.setCurrentIndex(combo_pos)
+            self._open_missing_pattern_detail(run, int(p_idx))
+            if self.page is page:
+                canvas.setFocus()
+
+        if hasattr(page, "missing_detail_action"):
+            page.missing_detail_action.triggered.connect(lambda _checked=False: open_detail())
+            page.missing_detail_action.setEnabled(bool(patterns))
+
+        plotted = int(meta.get("plotted_count") or 0)
+
+        def on_press(event):
+            if event.button != 1 or not active() or event.inaxes is None or event.ydata is None:
+                return
+            row_idx = int(round(event.ydata))
+            if 0 <= row_idx < plotted:
+                QTimer.singleShot(0, page, lambda idx=row_idx: open_detail(idx) if active() else None)
+
+        def on_key(event):
+            if event.key in {"enter", "return"} and active():
+                QTimer.singleShot(0, page, lambda: open_detail() if active() else None)
 
         press_cid = canvas.mpl_connect("button_press_event", on_press)
         key_cid = canvas.mpl_connect("key_press_event", on_key)
@@ -4063,7 +4201,7 @@ class MainWindow(QMainWindow):
         if self.busy():
             return
         title, frame = self._analysis_input(allow_empty=method in {power_plan.METHOD, mcnemar_power.METHOD,
-                                                                  PLOT_FUNCTION})
+                                                                  PLOT_FUNCTION, missing_patterns.METHOD})
         if frame is None:
             return
         current = (method, {}) if method else None
@@ -5600,7 +5738,14 @@ class MainWindow(QMainWindow):
         extra = {} if join_data is None else {"join_data": join_data}
         if xy_sources is not None:
             extra["xy_sources"] = xy_sources
-        future = self.worker.submit(compute, candidate, frame, control, layout_data, pairwise, **extra)
+        compute_frame = frame
+        if (candidate.method == missing_patterns.METHOD and candidate.source is None
+                and candidate.title in self.project.tables):
+            mask = self.row_filter.active_mask(self.project, self.project.tables[candidate.title])
+            if mask is not None:
+                compute_frame = frame.copy(deep=False)
+                compute_frame.attrs = {**compute_frame.attrs, "row_filter_mask": mask}
+        future = self.worker.submit(compute, candidate, compute_frame, control, layout_data, pairwise, **extra)
         self._start(future, control, done, qt("qt.running", method=method_label(candidate.method)))
 
     def refresh_runs(self, runs, *, reopen_analysis_field_error=False):
@@ -5608,7 +5753,7 @@ class MainWindow(QMainWindow):
         if not runs:
             return
         try:
-            job = self.project.plan_refresh(runs)
+            job = self.project.plan_refresh(runs, row_filter_masks=self.row_filter.active_masks(self.project))
         except ValueError as error:
             self.error(error)
             return

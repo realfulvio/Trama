@@ -6806,6 +6806,14 @@ _IT.update(_COCHRAN_IT)
 for _key in ("cochran.method", "cochran.name.conditions", "cochran.name.pairwise"):
     KEY_BY_LABEL.setdefault(_COCHRAN_EN[_key], _key)
 
+# Missing data patterns (0.121): captions, notes, result words, detail view and exact engine messages.
+from .missing_patterns_text import EN as _MISSING_PATTERNS_EN, IT as _MISSING_PATTERNS_IT  # noqa: E402
+
+_EN.update(_MISSING_PATTERNS_EN)
+_IT.update(_MISSING_PATTERNS_IT)
+for _key in ("missing_patterns.method", "missing_patterns.menu"):
+    KEY_BY_LABEL.setdefault(_MISSING_PATTERNS_EN[_key], _key)
+
 # Heterogeneous REML covariances (CSH, ARH1, UN): dialog notes, result sheets, headers, reasons and messages.
 from .mixed_covariance_text import EN as _MIXED_COVARIANCE_EN, IT as _MIXED_COVARIANCE_IT  # noqa: E402
 

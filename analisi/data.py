@@ -917,6 +917,7 @@ class Dataset:
     def frame(self, mask_excluded=False):
         computed = self.raw.copy()
         computed.attrs["table_format"] = self.table_format
+        computed.attrs["dataset_uid"] = self.uid
         computed.attrs[ROW_SPANS] = current_spans(self.raw)
         computed.attrs[COLUMN_IDS] = current_ids(self.raw, self.formulas)
         masked_columns = {column for _, column in self.excluded} if mask_excluded or self.formulas else set()

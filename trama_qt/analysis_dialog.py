@@ -61,6 +61,8 @@ from analisi import ordinal_logit as ordinal
 from analisi import paired_proportions as paired
 from analisi import cochran_q as cochran
 from . import cochran_q_dialog
+from analisi import missing_patterns
+from . import missing_patterns_dialog
 from analisi.paired_graphs import TTEST_PLOTS
 from analisi import rank_graphs, rank_tests
 from analisi.variance_ratio import SHOW as TTEST_VARIANCE
@@ -488,6 +490,7 @@ class AnalysisDialog(QDialog):
         mood_method = self.method == mood_median.METHOD
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
+        missing_patterns_method = self.method == missing_patterns.METHOD
         page_specs = (("variables", ui("Design")), ("options", ui("Effect")), ("curve", ui("Curve"))) if (
             power_method or paired_power) else (
             ("variables", qt("qt.variables")), *global_fit.pages(self.method),
@@ -605,6 +608,12 @@ class AnalysisDialog(QDialog):
             saved = {**cochran.defaults(self.data), **saved}  # a saved recipe keeps its own columns
             for page, title in (("variables", "Data"), ("options", "Test and graph")):
                 self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(cochran.TAB_KEYS[title]))
+        if missing_patterns_method:
+            labels, captions = missing_patterns.LABEL_KEYS, missing_patterns.CHOICE_KEYS
+            if missing_patterns.VARIABLES not in saved:
+                saved = {**missing_patterns.defaults(self.data), **saved}
+            for page, title in (("variables", "Data"), ("options", "Options")):
+                self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(missing_patterns.TAB_KEYS[title]))
         if self.method == "t-test":
             labels, captions = ttest_options.LABEL_KEYS, ttest_options.CHOICE_KEYS
         rank_method = self.method in (rank_tests.MANN_WHITNEY, rank_tests.WILCOXON)
@@ -714,6 +723,8 @@ class AnalysisDialog(QDialog):
                 variable = label in metareg.DATA_FIELDS
             if cochran_method:
                 variable = label in cochran.DATA_FIELDS
+            if missing_patterns_method:
+                variable = label in missing_patterns.DATA_FIELDS
             if self.method == "t-test" and label in ("Design", ttest_options.INPUT):
                 variable = True
             if self.method == ecdf_binding.METHOD and label == ecdf_binding.INPUT:
@@ -770,6 +781,8 @@ class AnalysisDialog(QDialog):
             bare = False
             if kind == cochran.ORDERED_COLUMNS:
                 widget = cochran_q_dialog.ConditionOrder(columns, saved.get(label, ()))
+            elif kind == missing_patterns.ORDERED_COLUMNS:
+                widget = missing_patterns_dialog.OrderedColumnPicker(columns, saved.get(label, ()))
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
                 widget = _AcceptOnReturn() if self.method == partial_correlation.METHOD else QListWidget()
                 widget.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -946,6 +959,7 @@ class AnalysisDialog(QDialog):
             full_width = (kind in (TERM_LIST, CONTRAST_LIST, global_fit.PARAMETER_LIST, global_fit.SERIES_LIST)
                           or isinstance(widget, (meta_regression_dialog.MultilineText, Profiles, ordinal_options.OrderEditor, kappa_options.CategoryOrder,
                                                  cochran_q_dialog.ConditionOrder,
+                                                 missing_patterns_dialog.OrderedColumnPicker,
                                                  FunctionCurves, TransposeSets, ols_compare_panel.InteractionList,
                                                  coefficient_links.SingleParameterEditor)))
             if bare:
@@ -1216,6 +1230,8 @@ class AnalysisDialog(QDialog):
             permutation_options.attach(self, pages)
         if cochran_method:
             cochran_q_dialog.attach(self, pages)
+        if missing_patterns_method:
+            missing_patterns_dialog.attach(self, pages)
         if paired_method:
             note = QLabel()
             note.setWordWrap(True)
@@ -1694,7 +1710,8 @@ class AnalysisDialog(QDialog):
             elif self.method == cox_outputs.METHOD and name == cox_outputs.GRAPH_TERM:
                 options[name] = control.currentData() or ""
             elif isinstance(control, (Profiles, ordinal_options.OrderEditor, weibull_options.Times, kappa_options.CategoryOrder,
-                                      meta_regression_dialog.MultilineText, cochran_q_dialog.ConditionOrder)):
+                                      meta_regression_dialog.MultilineText, cochran_q_dialog.ConditionOrder,
+                                      missing_patterns_dialog.OrderedColumnPicker)):
                 options[name] = control.values()
             elif type(kind) in (int, float):
                 text = control.text().strip()
@@ -2087,6 +2104,8 @@ class AnalysisDialog(QDialog):
             return translate_message(str(error), "silhouette.error.", convert={"field": field_label})
         if self.method == cochran.METHOD:
             return cochran_q_dialog.message(error)
+        if self.method == missing_patterns.METHOD:
+            return missing_patterns_dialog.message(error)
         if self.method == paired.PAIRED_PROPORTIONS:
             return translate_message(error, paired.ERROR_PREFIX,
                                      convert={"field": lambda name: tr(paired.LABEL_KEYS.get(name, name))})
