@@ -809,7 +809,7 @@ class MainWindow(QMainWindow):
         a("exit", tr("command.exit"), self.close, icon="x", shortcut="Ctrl+Q")
         a("undo", tr("command.undo"), self.undo, icon="undo-2", shortcut="Ctrl+Z")
         a("redo", tr("command.redo"), lambda: self.undo(redo=True), icon="redo-2", shortcut="Ctrl+Y")
-        a("cut", tr("command.cut_cells"), lambda: self._sheet_call("cut"), icon="scissors")
+        a("cut", tr("command.cut_cells"), lambda: self._workspace_clipboard("cut"), icon="scissors")
         a("copy", tr("command.copy_cells"), lambda: self._workspace_clipboard("copy"), icon="copy")
         a("paste", tr("ribbon.paste"), lambda: self._workspace_clipboard("paste"), icon="clipboard-paste")
         a("paste_special", tr("command.paste_special"), lambda: self._sheet_call("paste", special=True),
@@ -821,7 +821,7 @@ class MainWindow(QMainWindow):
             action = a(key, qt("qt." + key), lambda key=key: self._select_grid_cells(key),
                        shortcut=shortcut, tip=qt("qt." + key + "_tip"))
             action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
-        a("clear_cells", tr("command.clear_selected_cells"), lambda: self._sheet_call("clear"), icon="trash-2")
+        a("clear_cells", tr("command.clear_selected_cells"), self._clear_selected_cells, icon="trash-2")
         a("new_table", tr("command.new_table"), self.choose_table, icon="table", shortcut="Ctrl+T")
         a("category_order", tr("command.category_order"), self.edit_category_order, icon="arrow-up-down")
         a("variable_properties", tr("command.variable_properties"), self.edit_variable_properties,
@@ -1311,6 +1311,12 @@ class MainWindow(QMainWindow):
         if isinstance(view, (WorksheetView, FrameView)):
             select_grid_cells(view, command)
 
+    def _clear_selected_cells(self):
+        if self.selected and self.selected[0] == "info" and self.info_editor is not None:
+            self.info_editor.clear_selected_constants()
+        else:
+            self._sheet_call("clear")
+
     def _workspace_clipboard(self, operation):
         if self.selected and self.selected[0] == "info" and self.info_editor is not None:
             self.info_editor.clipboard_action(operation)
@@ -1396,7 +1402,12 @@ class MainWindow(QMainWindow):
         for key in ("focus_next_pane", "focus_previous_pane"):
             self.actions[key].setEnabled(self.selected is not None or self.gallery is not None)
         self.actions["combined_navigator"].setChecked(self.sessions.active.combined_navigator)
-        for key in ("cut", "paste_special", "paste_transpose", "clear_cells", "insert_row",
+        info = self.info_editor if kind == "info" else None
+        self.actions["cut"].setEnabled(idle and (editable or bool(
+            info and info.notes_active and info.notes.textCursor().hasSelection())))
+        self.actions["clear_cells"].setEnabled(idle and (editable or bool(
+            info and not info.notes_active and info.table.selectedRanges())))
+        for key in ("paste_special", "paste_transpose", "insert_row",
                     "insert_column", "create_numeric_series", "delete_rows", "delete_columns",
                     "exclude", "formula", "category_order"):
             self.actions[key].setEnabled(editable and idle)
@@ -2531,6 +2542,8 @@ class MainWindow(QMainWindow):
         self.info_editor = page.add(InfoEditor(
             sheet, lambda revised: self.change_info(revised) if project is self.project else False, self.error))
         self.info_editor.emphasisChanged.connect(self.text_format.update)
+        self.info_editor.notes.copyAvailable.connect(self.update_actions)
+        self.info_editor.table.itemSelectionChanged.connect(self.update_actions)
         self.info_editor.historyChanged.connect(self.update_actions)
         self.info_editor.notes.undoAvailable.connect(self.update_actions)
         self.info_editor.notes.redoAvailable.connect(self.update_actions)

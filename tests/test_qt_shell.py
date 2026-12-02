@@ -3242,6 +3242,54 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(editor.sheet.widths, widths)
         assert_geometry(editor, widths.panel, widths.name, widths.value)
 
+    def test_info_clear_cells_and_cut_note_selection(self):
+        from analisi.info import InfoSheet
+        from PySide6.QtTest import QTest
+
+        self.open_example()
+        sheet = InfoSheet("Study", (("Run", "001"), ("Dose", "2,5"), ("Site", "Nord")), notes="Nord Été")
+        window = self.window
+        window.project.update_info_sheets({sheet.uid: sheet})
+        window.open_sheet(("info", sheet.uid))
+        editor = window.info_editor
+        table = editor.table
+        window.show()
+        window.activateWindow()
+        table.setFocus()
+        self.app.processEvents()
+        table.setCurrentCell(1, 0)
+        QTest.keyClick(table, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+        QTest.keyClick(table, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+        self.app.clipboard().setText("sentinel")
+        self.assertFalse(window.actions["cut"].isEnabled())
+        QTest.keyClick(table, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(self.app.clipboard().text(), "sentinel")
+        self.assertEqual(editor.sheet.fields, sheet.fields)
+        self.assertTrue(window.actions["clear_cells"].isEnabled())
+        QTest.keyClick(table, Qt.Key.Key_Delete)
+        self.assertEqual(editor.sheet.fields, (("Run", "001"), ("", ""), ("", "")))
+        self.assertEqual(table.rowCount(), 4)
+        self.assertEqual(self.app.clipboard().text(), "sentinel")
+        window.actions["undo"].trigger()
+        self.assertEqual(editor.sheet.fields, sheet.fields)
+        table.setCurrentCell(2, 1)
+        window.actions["clear_cells"].trigger()
+        self.assertEqual(editor.sheet.fields[-1], ("Site", ""))
+        editor.notes.setFocus()
+        self.app.processEvents()
+        cursor = editor.notes.textCursor()
+        cursor.setPosition(5)
+        cursor.setPosition(8, cursor.MoveMode.KeepAnchor)
+        editor.notes.setTextCursor(cursor)
+        self.assertTrue(window.actions["cut"].isEnabled())
+        self.assertFalse(window.actions["clear_cells"].isEnabled())
+        window.actions["cut"].trigger()
+        self.assertEqual(self.app.clipboard().text(), "Été")
+        self.assertEqual(editor.notes.toPlainText(), "Nord ")
+        window.actions["undo"].trigger()
+        self.assertEqual(editor.notes.toPlainText(), "Nord Été")
+        self.assertEqual(editor.sheet.fields[-1], ("Site", ""))
+
     def test_info_sheet_editing(self):
         from unittest import mock
         from analisi.info import NOTE_BOLD

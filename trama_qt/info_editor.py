@@ -349,6 +349,25 @@ class InfoEditor(QWidget):
                 self.historyChanged.emit()
         return True
 
+    def clear_selected_constants(self):
+        selected = self.table.selectedRanges()
+        if self.notes_active or not selected:
+            return
+        block = selected[0]
+        fields = list(self.sheet.fields)
+        rows = range(block.topRow(), min(block.bottomRow() + 1, len(fields)))
+        columns = range(block.leftColumn(), block.rightColumn() + 1)
+        for row in rows:
+            pair = list(fields[row])
+            for column in columns:
+                pair[column] = ""
+            fields[row] = tuple(pair)
+        if self.commit(fields=tuple(fields)):
+            with QSignalBlocker(self.table):
+                for row in rows:
+                    for column in columns:
+                        self.table.item(row, column).setText("")
+
     def clipboard_action(self, operation):
         line = self.table.indexWidget(self.table.currentIndex())
         if self.notes_active or isinstance(line, QLineEdit):
@@ -485,6 +504,9 @@ class InfoEditor(QWidget):
 
     def eventFilter(self, obj, event):
         if obj is self.table and event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Delete and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+                self.clear_selected_constants()
+                return True
             for operation, shortcut in (("copy", QKeySequence.StandardKey.Copy),
                                         ("paste", QKeySequence.StandardKey.Paste)):
                 if event.matches(shortcut):
