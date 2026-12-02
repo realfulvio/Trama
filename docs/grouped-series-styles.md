@@ -12,9 +12,9 @@ Nei grafici raggruppati (**Grouped graph**) puoi scegliere un tipo di disegno sp
    - **Linea e simboli** (*Line and symbols*): collega i centri della serie nell’esatta posizione orizzontale della serie (compreso lo scostamento in modalità *Affiancati*); le categorie prive di stima creano una lacuna che interrompe la linea senza spostare le altre categorie, mentre eventuali punti isolati restano disegnati con il proprio marcatore e intervallo.
 3. Usa **Anteprima** (*Preview*) per aggiornare la vista in tempo reale senza confermare, **Applica** (*Apply*) per confermare o **Annulla** (*Cancel* / `Esc`) per scartare. Ogni conferma è reversibile con **Annulla** (`Ctrl+Z`) e **Ripeti** (`Ctrl+Y`).
 
-In **Serie nel grafico**, scegli una serie e usa **Sposta in cima**, **Sposta su**, **Inverti ordine**, **Sposta giù** o **Sposta in fondo**. L’anteprima mostra il nuovo ordine. **Applica** lo salva nel grafico. La casella accanto al nome controlla la visibilità della stessa serie anche dopo uno spostamento.
+In **Serie nel grafico**, scegli una serie e usa **Sposta in cima**, **Sposta su**, **Inverti ordine**, **Sposta giù** o **Sposta in fondo**. L’anteprima mostra il nuovo ordine. **Applica** lo salva nel grafico. La casella accanto al nome controlla la visibilità della stessa serie anche dopo uno spostamento. Con il focus sull’elenco, usa rispettivamente Alt+C, Alt+S, Alt+I, Alt+G e Alt+F.
 
-In **Data sets on graph**, select a data set and use **Move to top**, **Move up**, **Reverse order**, **Move down** or **Move to bottom**. Check the preview and click **Apply** to save the order. The checkbox beside each name controls that data set’s visibility.
+In **Data sets on graph**, select a data set and use **Move to top**, **Move up**, **Reverse order**, **Move down** or **Move to bottom**. Check the preview and click **Apply** to save the order. The checkbox beside each name controls that data set’s visibility. With the list focused, the corresponding shortcuts are Alt+T, Alt+U, Alt+R, Alt+D and Alt+B.
 
 ## Modificare più serie insieme
 

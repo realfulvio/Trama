@@ -6,9 +6,11 @@ import unittest
 
 import pandas as pd
 from PySide6.QtCore import Qt
+from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication
 
 from analisi.category_graphs import BARS, GROUPED_SERIES_ORDER, category_graph
+from analisi.i18n import active_language, set_language
 from trama_qt.graph_format import GraphFormatDialog
 from trama_qt.grouped_data_sets import GroupedDataSets
 from trama_qt.project import Project, Run
@@ -61,6 +63,27 @@ class GroupedDataSetOrderTests(unittest.TestCase):
         self.assertFalse(page.buttons["down"].isEnabled())
         dialog.reject()
         self.assertNotIn(GROUPED_SERIES_ORDER, self.project.runs[0].options)
+
+    def test_order_mnemonics_from_the_list_in_both_languages(self):
+        self.addCleanup(set_language, active_language())
+        for language, letters in (("en", "DBUTR"), ("it", "GFSCI")):
+            with self.subTest(language=language):
+                set_language(language)
+                dialog, page = self.open_editor()
+                dialog.show()
+                dialog.activateWindow()
+                page.list.setFocus()
+                self.assertTrue(QTest.qWaitForWindowActive(dialog))
+                steps = (("down", "BAC"), ("bottom", "BCA"), ("up", "BAC"), ("top", "ABC"), ("reverse", "CBA"))
+                for letter, (command, expected) in zip(letters, steps):
+                    clicked = QSignalSpy(page.buttons[command].clicked)
+                    key = getattr(Qt.Key, "Key_" + letter)
+                    QTest.keyClick(page.list, key, Qt.KeyboardModifier.AltModifier)
+                    self.assertTrue(clicked.count() or clicked.wait(1000), f"Alt+{letter} should move the series")
+                    self.assertEqual(dialog.grouped_order, list(expected))
+                    self.assertEqual(page.list.currentItem().text(), "A")
+                dialog.reject()
+                self.assertNotIn(GROUPED_SERIES_ORDER, self.project.runs[0].options)
 
     def test_visibility_undo_reopen_and_restore_original_order(self):
         dialog, page = self.open_editor()
