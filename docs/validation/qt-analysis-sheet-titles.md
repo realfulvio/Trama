@@ -9,3 +9,13 @@ Nel primo giro a 96 DPI, due esportazioni dello stesso grafico differivano nel n
 Ho verificato anche le due analisi consegnate sul candidato. Nel caso del profilo su otto righe, due sono complete, cinque sono parziali e una è interamente mancante. Per la kappa di Fleiss i giudizi individuali e i conteggi danno entrambi 0,3298429319371728. Nei 38 test mirati sono compresi il confronto con statsmodels e la copia del risultato dalla griglia Qt.
 
 [Schermata del risultato in italiano, Windows al 150%](../media/qt-generated-analysis-title-it.png)
+
+## Rinomina dal Navigatore
+
+Nel Navigatore, **Rinomina foglio** permette di dare nomi distinti al risultato e al grafico della stessa analisi. Con **Ctrl+Z** si ripristina il nome precedente, anche quando è generato nella lingua corrente. **Ctrl+Y** riapplica la rinomina. La pagina e il risultato calcolato restano aperti durante entrambe le operazioni.
+
+Nel collaudo del sorgente `60f0395`, il dialogo di rinomina ha ricevuto il nuovo nome e la conferma con Invio. Il Navigatore ha ricevuto Ctrl+Z e Ctrl+Y per il risultato e per il grafico. Le quattro sessioni hanno coperto entrambe le lingue su Windows 11 al 100% e al 150% nativi. Sono passati 23 test per ciascuna scala e 40 test mirati su Linux. Nella verifica estesa della rinomina su Linux sono passati 196 test. Le prove includono il caso in cui, dopo la rinomina, si elimina un foglio e cambia la posizione degli altri.
+
+Nel dialogo per applicare uno stile a più figure, la verifica ridimensiona la finestra e confronta l’immagine con il massimo rettangolo che entra nell’anteprima alle proporzioni del grafico. Durante il collaudo a 144 DPI, per un grafico da 9,72 × 2,91 pollici, un riquadro di 407 × 202 pixel logici ha mostrato un’immagine di circa 407 × 121 pixel logici.
+
+[Risultato rinominato in italiano, Windows al 150%](../media/qt-renamed-result-it.png)
