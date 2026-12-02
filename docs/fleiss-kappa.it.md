@@ -91,7 +91,7 @@ Modificare o escludere una cella ricalcola l'analisi e un Annulla la riporta all
 
 ## Limiti
 
-100.000 soggetti completi, da 3 a 200 giudizi per soggetto, 50 categorie, 200 colonne di valutatori e 5.000.000 di righe nel foglio. Su un computer Linux a 4 core 50.000 soggetti × 8 giudizi richiedono circa 0,5 s per il calcolo e 0,2 s in più per 1.999 repliche (1,7 s per 20.000). Il tempo delle repliche cresce con il numero di vettori di conteggi distinti, non con il numero di soggetti.
+100.000 soggetti completi, da 3 a 200 giudizi per soggetto, 50 categorie, 200 colonne di valutatori e 5.000.000 di righe nel foglio. Su un computer Linux a 4 core 50.000 soggetti × 8 giudizi richiedono circa 0,5 s per il calcolo e 0,2 s in più per 1.999 repliche (1,4 s in più per 20.000). Il tempo delle repliche cresce con il numero di vettori di conteggi distinti, non con il numero di soggetti.
 
 ## Non incluso
 

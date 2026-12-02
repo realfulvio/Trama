@@ -91,7 +91,7 @@ Editing or excluding a cell recalculates the analysis, and one Undo brings it ba
 
 ## Limits
 
-100,000 complete subjects, 3 to 200 ratings per subject, 50 categories, 200 rater columns and 5,000,000 worksheet rows. On a 4-core Linux computer 50,000 subjects × 8 ratings take about 0.5 s to calculate, 0.2 s more for 1,999 resamples and 1.7 s for 20,000. The resampling time grows with the number of distinct count vectors, not with the number of subjects.
+100,000 complete subjects, 3 to 200 ratings per subject, 50 categories, 200 rater columns and 5,000,000 worksheet rows. On a 4-core Linux computer 50,000 subjects × 8 ratings take about 0.5 s to calculate, 0.2 s more for 1,999 resamples and 1.4 s more for 20,000. The resampling time grows with the number of distinct count vectors, not with the number of subjects.
 
 ## Not included
 
