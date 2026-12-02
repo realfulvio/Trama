@@ -221,8 +221,8 @@ def _build_pattern_figure(
     plotted = min(total_patterns, max_plotted)
     omitted = total_patterns - plotted
 
-    fig_w = max(6.8, min(14.0, 2.8 + 0.55 * k + 2.8))
-    fig_h = max(3.6, min(11.5, 1.9 + 0.34 * max(plotted, 1)))
+    fig_w = max(7.0, min(14.0, 2.8 + 0.55 * k + 3.0))
+    fig_h = max(4.6, min(11.5, 2.5 + 0.38 * max(plotted, 1)))
     figure = Figure(figsize=(fig_w, fig_h), dpi=100)
     figure.patch.set_facecolor("#ffffff")
 
@@ -321,7 +321,7 @@ def _build_pattern_figure(
     y_pos = np.arange(plotted)
     ax_bar.barh(y_pos, top_counts, height=0.68, color=_BAR_FILL, edgecolor=_BAR_EDGE, linewidth=0.6)
     max_count = int(top_counts.max()) if len(top_counts) else 1
-    ax_bar.set_xlim(0, max_count * 1.38 if max_count > 0 else 1.0)
+    ax_bar.set_xlim(0, max_count * 1.48 if max_count > 0 else 1.0)
     ax_bar.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=5))
     ax_bar.tick_params(axis="y", left=False, labelleft=False)
     ax_bar.tick_params(axis="x", labelsize=8.5, colors=_INK)
@@ -371,8 +371,8 @@ def _build_pattern_figure(
     elif total_patterns == 1 and top_patterns[0] == "1" * k:
         subtitle += " · " + tr("missing_patterns.graph.all_missing_note")
 
-    figure.suptitle(title_text, fontsize=11.5, fontweight="bold", color=_INK, y=0.985, parse_math=False)
-    figure.text(0.5, 0.925 if omitted == 0 else 0.912, subtitle, ha="center", va="top",
+    figure.suptitle(title_text, fontsize=11.5, fontweight="bold", color=_INK, y=0.975, parse_math=False)
+    figure.text(0.5, 0.905 if omitted == 0 else 0.895, subtitle, ha="center", va="top",
                 fontsize=8.5, color=_MUTED_INK, parse_math=False)
     figure.legend(
         handles=legend_handles,
@@ -380,9 +380,9 @@ def _build_pattern_figure(
         ncol=2,
         frameon=False,
         fontsize=8.5,
-        bbox_to_anchor=(0.5, 0.005),
+        bbox_to_anchor=(0.5, 0.01),
     )
-    top_margin = 0.80 if omitted > 0 else 0.83
+    top_margin = 0.74 if omitted > 0 else 0.78
     if k > 6 or any(len(v) > 8 for v in variables):
         top_margin -= 0.05
     figure.subplots_adjust(left=0.16, right=0.96, top=top_margin, bottom=0.16)

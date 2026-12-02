@@ -61,6 +61,7 @@ class OrderedColumnPicker(QWidget):
         self.list.setObjectName("missingPatternsColumnList")
         self.list.setAccessibleName(tr("missing_patterns.field.variables"))
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.list.setMinimumWidth(140)
         self.list.setMaximumHeight(max(96, min(200, 24 * max(len(columns), 3) + 8)))
         self.setFocusProxy(self.list)
         for name in [*chosen, *(name for name in columns if name not in chosen)]:
