@@ -100,3 +100,19 @@ Nel riepilogo della regressione, **Intersezione con l’asse X** è il valore di
 The regression summary reports where the fitted line crosses the X-axis and how far X changes along the line for a one-unit increase in Y. For Y = 7 − 2X, these values are 3.5 and −0.5. Both cells are blank for a horizontal line. A value outside the numeric range leaves its own cell blank.
 
 [Italiano, Windows al 150%](media/linear-point-estimates/crossing-144-it.png) · [English, Windows at 100%](media/linear-point-estimates/crossing-96-en.png)
+
+## Conteggi delle osservazioni
+
+Nel foglio **Regressione**, **N** indica quante osservazioni hanno contribuito al fit. **Osservazioni XY possibili** conta i posti disponibili per la serie Y selezionata. **Osservazioni mancanti** è la differenza tra questi due conteggi.
+
+Con le repliche individuali, ogni X presente conta una volta per ogni sottocolonna Y prevista, anche quando una sottocolonna è interamente vuota. Il conteggio parte dall’inizio dei dati e termina con l’ultima riga che contiene un valore nella serie Y. Con le medie per riga si conta un solo posto per X, dalla prima all’ultima riga con almeno una Y presente. Una X vuota non crea posti. I limiti di fit e le esclusioni vengono applicati prima del conteggio.
+
+Per esempio, una serie con 12 posti possibili e 5 coppie XY utilizzabili ha 7 osservazioni mancanti. Se queste 5 coppie occupano 3 delle 4 righe considerate, passando alle medie il foglio mostra 4 posti, N = 3 e una sola osservazione mancante.
+
+## Observation counts
+
+In the **Regression** sheet, **N** is the number of observations used for the fit. **Possible XY observations** counts the slots for the selected Y series. **Missing observations** is the difference between the two counts.
+
+For individual replicates, each available X contributes one slot per configured Y subcolumn, including empty subcolumns. Counting stops at the last row with a value in the selected response series. When fitting row means, each available X contributes one slot between the first and last populated response rows. Blank X cells contribute no slots. Counts use the data remaining after exclusions and fit limits.
+
+[Conteggi in italiano, Windows al 150%](media/linear-point-estimates/counts-144-it.png) · [Counts in English, Windows at 100%](media/linear-point-estimates/counts-96-en.png)
