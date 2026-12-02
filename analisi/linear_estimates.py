@@ -120,7 +120,7 @@ SLOPE_F = "Slope test F"
 SLOPE_DFN = "Slope test numerator df"
 SLOPE_DFD = "Slope test denominator df"
 SLOPE_DECISION = "Slope differs from zero at 5%"
-UNRESOLVED = "Residual variation is zero at the precision of the total sum of squares."
+UNRESOLVED = "No measurable residual variation"
 
 
 def slope_test(fit):
