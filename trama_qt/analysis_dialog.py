@@ -63,6 +63,8 @@ from analisi import cochran_q as cochran
 from . import cochran_q_dialog
 from analisi import missing_patterns
 from . import missing_patterns_dialog
+from analisi import fleiss_kappa as fleiss
+from . import fleiss_kappa_dialog
 from analisi.paired_graphs import TTEST_PLOTS
 from analisi import rank_graphs, rank_tests
 from analisi.variance_ratio import SHOW as TTEST_VARIANCE
@@ -491,6 +493,7 @@ class AnalysisDialog(QDialog):
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
+        fleiss_method = self.method == fleiss.METHOD
         page_specs = (("variables", ui("Design")), ("options", ui("Effect")), ("curve", ui("Curve"))) if (
             power_method or paired_power) else (
             ("variables", qt("qt.variables")), *global_fit.pages(self.method),
@@ -525,6 +528,9 @@ class AnalysisDialog(QDialog):
         if kappa_method:
             page_specs = (("variables", tr(kappa_form.TAB_KEYS["Ratings"])),
                           ("options", tr(kappa_form.TAB_KEYS["Interval and graph"])))
+        if fleiss_method:
+            page_specs = (("variables", tr(fleiss.TAB_KEYS["Ratings"])),
+                          ("options", tr(fleiss.TAB_KEYS["Interval and graph"])))
         if permutation_method:
             page_specs = (("variables", tr(mean_permutation.TAB_KEYS["Data"])),
                           ("options", tr(mean_permutation.TAB_KEYS["Test"])))
@@ -614,6 +620,10 @@ class AnalysisDialog(QDialog):
                 saved = {**missing_patterns.defaults(self.data), **saved}
             for page, title in (("variables", "Data"), ("options", "Options")):
                 self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(missing_patterns.TAB_KEYS[title]))
+        if fleiss_method:
+            labels, captions = fleiss.LABEL_KEYS, fleiss.CHOICE_KEYS
+            if fleiss.RATERS not in saved and fleiss.CATEGORIES not in saved:
+                saved = {**fleiss.defaults(self.data), **saved}  # a new analysis proposes its columns
         if self.method == "t-test":
             labels, captions = ttest_options.LABEL_KEYS, ttest_options.CHOICE_KEYS
         rank_method = self.method in (rank_tests.MANN_WHITNEY, rank_tests.WILCOXON)
@@ -725,6 +735,8 @@ class AnalysisDialog(QDialog):
                 variable = label in cochran.DATA_FIELDS
             if missing_patterns_method:
                 variable = label in missing_patterns.DATA_FIELDS
+            if fleiss_method:
+                variable = label in fleiss.DATA_FIELDS
             if self.method == "t-test" and label in ("Design", ttest_options.INPUT):
                 variable = True
             if self.method == ecdf_binding.METHOD and label == ecdf_binding.INPUT:
@@ -1232,6 +1244,8 @@ class AnalysisDialog(QDialog):
             cochran_q_dialog.attach(self, pages)
         if missing_patterns_method:
             missing_patterns_dialog.attach(self, pages)
+        if fleiss_method:
+            fleiss_kappa_dialog.attach(self, pages)
         if paired_method:
             note = QLabel()
             note.setWordWrap(True)
@@ -1614,8 +1628,10 @@ class AnalysisDialog(QDialog):
 
     def _set_field_visibility(self, fields):
         for name, visible in fields.items():
-            _, control, form = self.rows[name]
+            caption, control, form = self.rows[name]
             form.setRowVisible(control, visible)
+            if caption is not control and form.getWidgetPosition(caption)[0] not in (-1, form.getWidgetPosition(control)[0]):
+                form.setRowVisible(caption, visible)  # a full-width field has its caption on the row above
             if visible:
                 self.hidden.discard(name)
             else:
@@ -1680,6 +1696,9 @@ class AnalysisDialog(QDialog):
         for name, (kind, control) in self.controls.items():
             if self.method == kappa.METHOD and name in kappa_form.TYPED_FIELDS:
                 options[name] = kappa_text.read_typed(control.text())
+                continue
+            if self.method == fleiss.METHOD and name in fleiss_kappa_dialog.KEEP_HIDDEN:
+                options[name] = fleiss_kappa_dialog.read_option(name, control)
                 continue
             if name in self.hidden:
                 continue
@@ -1955,6 +1974,8 @@ class AnalysisDialog(QDialog):
                 kappa.check_options(self.data, options)
             if self.method == cochran.METHOD:
                 cochran.check_options(self.data, options)
+            if self.method == fleiss.METHOD:
+                fleiss.check_options(self.data, options)
             if self.method == SUMMARY_TWOWAY:
                 summary_twoway.check_options(self.data, options)
             if self.method == "Deming regression":
@@ -2106,6 +2127,8 @@ class AnalysisDialog(QDialog):
             return cochran_q_dialog.message(error)
         if self.method == missing_patterns.METHOD:
             return missing_patterns_dialog.message(error)
+        if self.method == fleiss.METHOD:
+            return fleiss_kappa_dialog.message(error)
         if self.method == paired.PAIRED_PROPORTIONS:
             return translate_message(error, paired.ERROR_PREFIX,
                                      convert={"field": lambda name: tr(paired.LABEL_KEYS.get(name, name))})

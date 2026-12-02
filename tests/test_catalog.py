@@ -72,6 +72,7 @@ class CatalogTests(unittest.TestCase):
             "Paired proportions": {"Input format": "Observations", "Before": "Before", "After": "After",
                                    "Negative value": "off", "Positive value": "on", "Graph": False},
             "Cochran's Q for repeated measures": {"Conditions": ["T1", "T2", "T3"], "Graph": False},
+            "Fleiss' kappa": {"Rater columns": ["R1", "R2", "R3"]},
             "Linear regression": {"X": "x", "Y": "y"},
             "Compare regression lines": {"X": "x", "Y": "y", "Group": "Group"},
             "Nonlinear regression": {"X": "x", "Y": "fit", "Model": "One-phase decay"},
@@ -261,6 +262,9 @@ class CatalogTests(unittest.TestCase):
                 if name == "Paired proportions":
                     selected = pd.DataFrame({"Before": ["off", "off", "on", "on", "off"],
                                              "After": ["on", "off", "off", "on", "on"]})
+                if name == "Fleiss' kappa":
+                    selected = pd.DataFrame({"R1": ["a", "b", "a", "c"], "R2": ["a", "b", "b", "c"],
+                                             "R3": ["a", "c", "b", "c"]})
                 if name == "Cochran's Q for repeated measures":
                     selected = pd.DataFrame({"T1": [0, 0, 1, 0], "T2": [1, 0, 1, 1], "T3": [1, 1, 1, 0]})
                 if name in {"Ordinal logistic regression", "Multinomial logistic regression"}:
