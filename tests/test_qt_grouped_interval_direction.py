@@ -10,6 +10,7 @@ from analisi.presentation import apply_style
 from analisi.grouped_summaries import SERIES_SUMMARY
 from analisi.i18n import active_language, set_language
 from trama_qt.graph_format import GraphFormatDialog
+from trama_qt.legend import LegendEditor
 from trama_qt.result_tabs import result_cells, result_labels
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -128,6 +129,32 @@ class GroupedIntervalDirectionDialogTests(unittest.TestCase):
         dialog.reject()
         self.assertEqual(dialog.style, style)
         self.assertEqual([t.get_text() for t in dialog.axes.get_legend().get_texts()], ["Alias B", "Alias A"])
+
+    def test_legend_editor_edits_and_clears_the_right_series_by_name(self):
+        hidden = {"grouped:1:A": {"legend_entry_visible": False}}
+        options = {"reverse": True, "labels": {"grouped:1:A": "Hidden A", "grouped:1:B": "Alias B"}}
+        graph, _ = self.dialog("SEM", options_extra={"Series side": {"B": "Right"}},
+                               style={"series": hidden, LEGEND_OPTIONS_KEY: options})
+        figure = graph.axes.figure
+        key = collect_legend_entries(figure)[0].key
+        self.assertNotEqual(key, "grouped:1:B")
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                initial = {**options, "labels": dict(options["labels"])}
+                if legacy:
+                    initial["labels"][key] = "Legacy B"
+                apply_style(figure, {"series": hidden, LEGEND_OPTIONS_KEY: initial})
+                editor = LegendEditor(graph, figure, initial, entry=key)
+                self.addCleanup(editor.deleteLater)
+                field = editor.labels[key]
+                self.assertEqual(field.text(), "Legacy B" if legacy else "Alias B")
+                field.setText("Renamed B")
+                self.assertEqual(editor.read_options()["labels"], {"grouped:1:A": "Hidden A", "grouped:1:B": "Renamed B"})
+                field.clear()
+                editor.accept()
+                self.assertEqual(editor.result, {"reverse": True, "labels": {"grouped:1:A": "Hidden A"}})
+                apply_style(figure, {LEGEND_OPTIONS_KEY: editor.result})
+                self.assertEqual([text.get_text() for text in graph.axes.get_legend().get_texts()], ["B", "Hidden A"])
 
     def test_restore_saved_positional_alias_after_showing_hidden_right_axis_entry(self):
         options = {"Series side": {"B": "Right"}}

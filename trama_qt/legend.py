@@ -75,9 +75,10 @@ class LegendEditor(QDialog):
             snapshot = getattr(legend, "_tramastat_legend_snapshot", None)
             self.default_title = snapshot.get("title", "") if snapshot is not None else legend.get_title().get_text()
         self.title_overridden = "title" in self.initial
-        keys = {entry.key for entry in self.entries}
+        keys = {key for entry in self.entries for key in (entry.key, entry.caption_key)}
+        initial_labels = self.initial.get("labels", {})
         self.grouped_order = self.initial.get("grouped_order")
-        self.hidden_labels = {key: value for key, value in self.initial.get("labels", {}).items() if key not in keys}
+        self.hidden_labels = {key: value for key, value in initial_labels.items() if key not in keys}
 
         outer = QVBoxLayout(self)
         if self.non_native:
@@ -120,7 +121,8 @@ class LegendEditor(QDialog):
         form = QFormLayout(entries)
         self.labels = {}
         for item in self.entries:
-            field = self.labels[item.key] = QLineEdit(self.initial.get("labels", {}).get(item.key, ""))
+            caption = initial_labels.get(item.key, initial_labels.get(item.caption_key, ""))
+            field = self.labels[item.key] = QLineEdit(caption)
             field.setPlaceholderText(item.label)
             form.addRow(item.display_name, field)
         if not self.entries:
@@ -191,13 +193,13 @@ class LegendEditor(QDialog):
         if self.reverse.isChecked():
             options["reverse"] = True
         labels = dict(self.hidden_labels)
-        for key, field in self.labels.items():
-            value = field.text()
+        for entry in self.entries:
+            value = self.labels[entry.key].text()
             if not value:
                 continue
             if len(value) > MAX_LEGEND_TEXT_LENGTH or value.startswith("_"):
                 raise ValueError(tr("legend_editor.error.entry_label"))
-            labels[key] = value
+            labels[entry.caption_key] = value
         if labels:
             options["labels"] = labels
         return validate_legend_options(options)

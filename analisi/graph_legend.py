@@ -80,6 +80,7 @@ class LegendEntry:
     label: str
     display_name: str
     legend: Legend
+    caption_key: str
 
 
 def typed_group_token(value):
@@ -450,6 +451,15 @@ def _snapshot_legend(figure, scope, axes, legend):
     if len(keys) != len(items):
         keys = [f"entry:{scope}#{idx}" for idx in range(len(items))]
     keys = [_panel_entry_key(scope, key) for key in keys]
+    caption_keys = list(keys)
+    # A combined legend can use positional artist keys for series on different axes.
+    # Keep those keys for hit testing and older projects, but store captions by worksheet series.
+    names = getattr(legend, "_trama_grouped_names", ())
+    if len(names) == len(keys):
+        for index, name in enumerate(names):
+            candidate = "grouped:1:" + name
+            if is_valid_entry_key(candidate):
+                caption_keys[index] = candidate
     frame = legend.get_frame()
     title_artist = legend.get_title()
     snapshot = {
@@ -465,6 +475,7 @@ def _snapshot_legend(figure, scope, axes, legend):
         "entries": [
             {
                 "key": key,
+                "caption_key": caption_key,
                 "label": textbox.get_text(),
                 "parse_math": bool(textbox._text.get_parse_math()),
                 "itembox": itembox,
@@ -473,7 +484,7 @@ def _snapshot_legend(figure, scope, axes, legend):
                 "markerfirst": markerfirst,
                 "proxy": proxy,
             }
-            for key, (itembox, handlebox, textbox, markerfirst, proxy) in zip(keys, items, strict=True)
+            for key, caption_key, (itembox, handlebox, textbox, markerfirst, proxy) in zip(keys, caption_keys, items, strict=True)
         ],
     }
     legend._tramastat_legend_snapshot = snapshot
@@ -568,10 +579,10 @@ def collect_legend_entries(figure):
     for scope, axes, legend in _figure_legends(figure):
         snapshot = _snapshot_legend(figure, scope, axes, legend)
         for entry in snapshot["entries"]:
-            raw_items.append((scope, entry["key"], entry["label"], legend))
+            raw_items.append((scope, entry["key"], entry["label"], legend, entry["caption_key"]))
     labels = [item[2] for item in raw_items]
     scopes = list(dict.fromkeys(item[0] for item in raw_items))
-    for scope, key, label, legend in raw_items:
+    for scope, key, label, legend, caption_key in raw_items:
         display = _disambiguate_label(label, key) if labels.count(label) > 1 else label
         if labels.count(label) > 1 and len({item[0] for item in raw_items if item[2] == label}) > 1:
             from .i18n import tr
@@ -581,7 +592,8 @@ def collect_legend_entries(figure):
             else:
                 panel = tr("legend_editor.legend", number=scopes.index(scope) + 1)
             display = f"{label} ({panel})"
-        collected.append(LegendEntry(scope=scope, key=key, label=label, display_name=display, legend=legend))
+        collected.append(LegendEntry(scope=scope, key=key, label=label, display_name=display, legend=legend,
+                                     caption_key=caption_key))
     return collected
 
 
@@ -628,10 +640,8 @@ def apply_legend_options(figure, options):
         labels_map = canonical.get("labels", {})
         ordered_entries = list(snapshot["entries"])
         names = getattr(legend, "_trama_grouped_names", ())
-        for index, entry in enumerate(ordered_entries):
-            label = labels_map.get(entry["key"])
-            if label is None and names:
-                label = labels_map.get("grouped:1:" + names[index])
+        for entry in ordered_entries:
+            label = labels_map.get(entry["key"], labels_map.get(entry["caption_key"]))
             if label is not None:
                 entry["textbox"].set_text(label)
                 entry["textbox"]._text.set_parse_math(False)
