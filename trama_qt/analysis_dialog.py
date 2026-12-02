@@ -64,6 +64,7 @@ from analisi import paired_proportions as paired
 from analisi import cochran_q as cochran
 from .kmeans_plot_choice import PlotExample
 from .kmeans_seed import SeedEditor
+from . import kmeans_preferences
 from . import cochran_q_dialog
 from analisi import missing_patterns
 from . import missing_patterns_dialog
@@ -588,10 +589,13 @@ class AnalysisDialog(QDialog):
         variables, options = pages["variables"], pages["options"]
         saved = self._saved()
         if kmeans_method:
-            self.kmeans_output_key = ("kmeans_selection_output" if self.method == kmeans_options.SELECTION
-                                      else "kmeans_clustering_output")
+            prefix = "kmeans_selection" if self.method == kmeans_options.SELECTION else "kmeans_clustering"
+            self.kmeans_output_key = prefix + "_output"
+            self.kmeans_fit_key = prefix + "_options"
             if not self.current or self.current[0] != self.method:
-                defaults = load_preferences(config_path()).get(self.kmeans_output_key)
+                preferences = load_preferences(config_path())
+                saved.update(kmeans_preferences.reusable(preferences.get(self.kmeans_fit_key), METHODS[self.method]))
+                defaults = preferences.get(self.kmeans_output_key)
                 if isinstance(defaults, dict):
                     saved.update({key: value for key, value in defaults.items()
                                   if key in kmeans_reports.SCAN and type(value) is bool})
@@ -744,8 +748,8 @@ class AnalysisDialog(QDialog):
         if display_fields:
             fields = {**fields, **display_fields}
         if kmeans_method:
-            fields = fields.copy()
-            fields["Seed"] = fields.pop("Seed")
+            fit_order = (*kmeans_preferences.FIT_FIELDS, kmeans_options.INITIAL_ROWS, "Seed")
+            fields = {**{key: fields[key] for key in fit_order if key in fields}, **fields}
         if self.method == kmeans_options.SELECTION:
             self._configure_kmeans_plots(pages["Graph"], saved)
         for label, kind in fields.items():
@@ -1044,6 +1048,9 @@ class AnalysisDialog(QDialog):
             self.controls[label] = (kind, widget)
             self.rows[label] = (widget if bare else caption, widget, form)
         if kmeans_method:
+            self.remember_kmeans_fit = QCheckBox(qt("qt.kmeans_fit_defaults"))
+            options.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
+            options.addRow(self.remember_kmeans_fit)
             output = pages["Output"]
             output.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
             self.remember_kmeans_output = QCheckBox(qt("qt.kmeans_output_defaults"))
@@ -2061,6 +2068,9 @@ class AnalysisDialog(QDialog):
             if self.method == HIERARCHY_GRAPH:
                 check_hierarchy_view(self.data, options)
             if self.method in kmeans_options.METHODS:
+                if self.remember_kmeans_fit.isChecked():
+                    fit_settings = {key: value for key, value in options.items() if key not in self.hidden}
+                    kmeans_preferences.check_counts(fit_settings)
                 kmeans_options.scale(options)
                 kmeans_options.fit_options(self.method, self.data, options)
             if self.method == kmeans_reports.MODEL_GRAPH:
@@ -2183,6 +2193,8 @@ class AnalysisDialog(QDialog):
                         } if bar_placement else deepcopy(saved_placements)
         if self.method in kmeans_options.METHODS:
             changes = {}
+            if self.remember_kmeans_fit.isChecked():
+                changes[self.kmeans_fit_key] = kmeans_preferences.reusable(fit_settings, METHODS[self.method])
             if self.remember_kmeans_output.isChecked():
                 changes[self.kmeans_output_key] = {field: options[field] for field in
                                                    (*kmeans_reports.SCAN, result_display.DIGITS) if field in options}
@@ -2193,7 +2205,10 @@ class AnalysisDialog(QDialog):
                     save_preferences(config_path(), **changes)
                 except OSError as error:
                     self.show_error(qt("qt.kmeans_save_error", error=str(error)))
-                    if self.remember_kmeans_output.isChecked():
+                    if self.remember_kmeans_fit.isChecked():
+                        self.focus_field("Seed")
+                        self.remember_kmeans_fit.setFocus()
+                    elif self.remember_kmeans_output.isChecked():
                         self.focus_field(kmeans_reports.DETAILS)
                         self.remember_kmeans_output.setFocus()
                     else:

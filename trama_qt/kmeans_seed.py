@@ -14,7 +14,7 @@ class SeedEditor(QWidget):
         mode = saved.get(km.SEED_MODE, km.FIXED_SEED if editing else km.AUTO_SEED)
         seed = saved.get("Seed", 42)
         self.automatic_value = seed if editing and mode == km.AUTO_SEED else None
-        self.allow_saved_zero = editing and seed == 0
+        self.allow_saved_zero = seed == 0 and (editing or mode == km.FIXED_SEED)
         self.automatic = QRadioButton(qt("qt.kmeans_auto_seed"))
         self.fixed = QRadioButton(qt("qt.kmeans_match_seed"))
         self.number = QLineEdit()
@@ -27,7 +27,7 @@ class SeedEditor(QWidget):
         layout.addWidget(self.automatic)
         layout.addLayout(row)
         self.fixed.setChecked(True)
-        self.number.setText(str(seed) if editing else "")
+        self.number.setText(str(seed) if editing or mode == km.FIXED_SEED else "")
         self.automatic.toggled.connect(self._select_mode)
         self.automatic.setChecked(mode == km.AUTO_SEED)
         self.setFocusProxy(self.automatic if self.automatic.isChecked() else self.number)

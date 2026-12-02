@@ -154,6 +154,81 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.assertTrue(old.controls["Seed"][1].fixed.isChecked())
         self.assertEqual(old.options()["Seed"], 0)
 
+    def test_reuse_fitting_options_on_new_sheets_without_copying_rows_or_variables(self):
+        from analisi.i18n import load_preferences
+        from trama_qt.analysis_dialog import AnalysisDialog
+        from trama_qt import kmeans_preferences
+
+        with TemporaryDirectory() as root:
+            path = Path(root) / "settings.json"
+            with patch("trama_qt.analysis_dialog.config_path", return_value=path):
+                saved = {"Variables": ["Signal"], "Clusters": 3, "Seed": 71, km.SCALE: km.CENTERED,
+                         km.ALGORITHM: km.MACQUEEN, km.INITIALIZATION: km.FARTHEST_START,
+                         km.MACQUEEN_ITERATIONS: 21, km.INITIAL_ROWS: "1, 3, 5"}
+                source = self.dialog(km.CLUSTERING, saved)
+                source.remember_kmeans_fit.setChecked(True)
+                source.accept()
+                self.assertIsNotNone(source.result)
+                defaults = load_preferences(path)[source.kmeans_fit_key]
+                self.assertNotIn(km.INITIAL_ROWS, defaults)
+                self.assertNotIn("Variables", defaults)
+                self.assertNotIn(km.MAX_ITERATIONS, defaults)
+                other = AnalysisDialog(None, self.frame.rename(columns={"Signal": "Other"}), only=km.CLUSTERING)
+                self.addCleanup(other.deleteLater)
+                options = other.options()
+                for key in ["Clusters", "Seed", km.SCALE, km.ALGORITHM, km.INITIALIZATION, km.MACQUEEN_ITERATIONS]:
+                    self.assertEqual(options[key], saved[key])
+                self.assertEqual(options["Variables"], ["Other"])
+                self.assertFalse(options.get(km.INITIAL_ROWS))
+                self.assertEqual(options[km.SEED_MODE], km.FIXED_SEED)
+                self.assertEqual(kmeans_preferences.reusable({"Variables": ["wrong"], "Clusters": False,
+                                 km.ALGORITHM: ["bad"]}, {"Clusters": 2, km.ALGORITHM: km.ALGORITHMS}), {})
+                reopened = self.dialog(km.CLUSTERING, {"Variables": ["Signal"], "Seed": 8})
+                self.assertEqual(reopened.options()["Clusters"], 2)
+                self.assertEqual(reopened.options()["Seed"], 8)
+                scan = AnalysisDialog(None, self.frame, only=km.SELECTION)
+                self.addCleanup(scan.deleteLater)
+                self.assertEqual(scan.options()[km.SEED_MODE], km.AUTO_SEED)
+
+    def test_auto_seed_preference_draws_a_fresh_trial_and_saves_all_tabs_together(self):
+        from analisi.i18n import load_preferences, save_preferences
+        from trama_qt.analysis_dialog import AnalysisDialog
+
+        with TemporaryDirectory() as root:
+            path = Path(root) / "prefs.json"
+            with patch("trama_qt.analysis_dialog.config_path", return_value=path):
+                dialog = self.dialog(km.SELECTION, {"Variables": ["Signal"], "Maximum k": 3,
+                                     "Seed": 53273, km.SEED_MODE: km.AUTO_SEED, km.WSS_PLOT: True})
+                for box in (dialog.remember_kmeans_fit, dialog.remember_kmeans_output, dialog.remember_kmeans_plots):
+                    box.setChecked(True)
+                dialog.controls["Minimum k"][1].setText("4")
+                dialog.accept()
+                self.assertIsNone(dialog.result)
+                self.assertFalse(path.exists())
+                self.assertIn("minimo", dialog.banner.text())
+                dialog.controls["Minimum k"][1].setText("1")
+                with patch("trama_qt.analysis_dialog.save_preferences", side_effect=OSError("read-only")):
+                    dialog.accept()
+                self.assertIsNone(dialog.result)
+                self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()), "Opzioni")
+                self.assertFalse(path.exists())
+                with patch("trama_qt.analysis_dialog.save_preferences", wraps=save_preferences) as write:
+                    dialog.accept()
+                    write.assert_called_once()
+                defaults = load_preferences(path)
+                self.assertEqual(defaults[dialog.kmeans_fit_key][km.SEED_MODE], km.AUTO_SEED)
+                self.assertNotIn("Seed", defaults[dialog.kmeans_fit_key])
+                self.assertEqual(defaults["kmeans_evaluation_plots"], [km.WSS_PLOT])
+                with patch("trama_qt.kmeans_seed.randbelow", return_value=80):
+                    other = AnalysisDialog(None, self.frame, only=km.SELECTION)
+                self.addCleanup(other.deleteLater)
+                self.assertEqual(other.options()["Seed"], 81)
+                self.assertEqual(other.options()["Maximum k"], 3)
+                other.controls["Maximum k"][1].setText("4")
+                other.remember_kmeans_fit.setChecked(True)
+                other.reject()
+                self.assertEqual(load_preferences(path), defaults)
+
     def test_graph_examples_toggle_their_own_native_checkbox(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest

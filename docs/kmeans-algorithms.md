@@ -28,6 +28,12 @@ In **Opzioni**, **Automatico** sceglie un seme per la nuova analisi e ne mostra 
 
 I progetti precedenti che contengono solo un seme numerico si riaprono con quel valore. Le ricette importate che specificano anche la modalità conservano entrambe le informazioni.
 
+## Riutilizzare le impostazioni
+
+Se ripeti spesso lo stesso tipo di analisi, in fondo alla scheda **Opzioni** seleziona **Usa queste impostazioni per le nuove analisi di questo tipo** e conferma con **OK**. Ad esempio, puoi riaprire una selezione del modello con la stessa distanza, lo stesso algoritmo e lo stesso intervallo di gruppi. Il raggruppamento a numero fisso ha preferenze proprie. Ogni foglio usa le sue variabili e puoi scegliere le righe dei centri iniziali sul foglio corrente.
+
+Con **Automatico** ogni nuova analisi sceglie un nuovo seme. Con **Ripeti una prova** ritrovi il numero che hai salvato. I progetti già salvati si riaprono con le opzioni della loro ricetta. Le schede **Risultati** e **Grafici** hanno caselle separate per le proprie preferenze.
+
 ## Grafici di valutazione
 
 In **Selezione del modello k-means → Grafici** puoi scegliere insieme il grafico a gomito, la silhouette e il Gap. Per riproporre la stessa combinazione quando crei una nuova analisi, seleziona **Usa questi grafici per le nuove selezioni del modello K-means** e conferma la finestra. Quando riapri un’analisi, la scheda mostra le scelte salvate nel progetto. [Scheda Grafici su Windows](media/kmeans-algorithms/windows-grafici-kmeans-it.png)
