@@ -27,3 +27,11 @@ Fai clic sul nome del foglio nella barra inferiore, modifica il testo e premi **
 Sul sorgente `25d55a4` la prova ha rinominato sia il risultato sia il grafico dalla barra, annullato e ripetuto entrambe le modifiche con la tastiera, cambiato foglio dalla freccia e riletto i titoli dal file ALAB salvato. Il percorso è passato in italiano e inglese sul desktop di Windows 11 a 96 e 144 DPI nativi. Sono passati 31 test per ciascuna scala e 49 test mirati su Linux. Un controllo grafico verifica che il testo originario scompaia durante la digitazione.
 
 [Modifica del nome nella barra inferiore, Windows al 150%](../media/qt-sheet-picker-edit-it.png)
+
+## Scegliere un foglio nella sezione attiva
+
+Sul sorgente `8be69aa`, la verifica ha creato due tabelle dati, due risultati, due grafici e un foglio Info. Dalla freccia accanto al nome del grafico ha scelto il secondo grafico, è passata a Info e ha riaperto Grafici con la tastiera. Il secondo grafico era ancora selezionato. Il passaggio ai dati ha aperto la sua tabella sorgente. Gli elenchi hanno mostrato rispettivamente due tabelle, due grafici, un foglio Info e due risultati.
+
+La prova è passata in italiano con tema chiaro e in inglese con tema scuro sulla VM Windows 11 al 100% e al 150% nativi. A ogni scala sono passati anche 38 test su titoli, comandi dei fogli e scorciatoie. Fra questi, da una tabella priva di risultati e layout, Ctrl+Alt+R e Ctrl+Alt+L hanno aperto i rispettivi dialoghi e Esc ha riportato alla stessa tabella. La VM è tornata alla risoluzione e alla scala iniziali.
+
+[Elenco dei due grafici, Windows al 150%](../media/qt-section-picker-it-144dpi.png)
