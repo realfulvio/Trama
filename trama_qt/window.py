@@ -2285,6 +2285,17 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def open_sheet(self, ref):
+        if self.sheet is not None and self.selected != ref and self.job is None:
+            session = self.sessions.active
+            identity = self._sheet_identity(ref)
+            self._commit_sheet_edit()
+            if self.job is not None:
+                def after_edit():
+                    target = self.sheet_refs.get(identity)
+                    if self.sessions.active is session and target is not None:
+                        self.open_sheet(target)
+                self._deferred.append(after_edit)
+                return
         if self.formula_editor is not None and self.gallery is None and ref == self.selected:
             self.sheet.setFocus()
             return

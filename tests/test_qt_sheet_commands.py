@@ -360,6 +360,34 @@ class NavigatorSheetActions(unittest.TestCase):
         self.assertEqual(w.selected, ("data", "Other"))
         self.assertFalse(w.actions["forward_sheet"].isEnabled())
 
+    def test_section_paging_commits_the_editor_before_recalculating_and_leaving(self):
+        from PySide6.QtTest import QTest
+        from analisi.workbench import analyse
+
+        w = self.window
+        title = "Measurements"
+        options = {"X": "X", "Y": "Y"}
+        run = w.project.candidate(title, "Linear regression", options)
+        index, _ = w.project.add_result(run, analyse(run.method, w.project.tables[title].raw, options))
+        w.show_sheet("data", title)
+        w.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(w))
+        cell = w.sheet.model().index(0, 1)
+        w.sheet.setCurrentIndex(cell)
+        w.sheet.edit(cell)
+        editor = w.sheet.indexWidget(cell)
+        editor.selectAll()
+        QTest.keyClicks(editor, "10")
+        QTest.keyClick(editor, Qt.Key.Key_PageDown, Qt.KeyboardModifier.ControlModifier)
+        for _ in range(500):
+            if w.job is None and w.selected == ("data", "Other"):
+                break
+            QTest.qWait(20)
+        self.assertEqual(w.selected, ("data", "Other"))
+        self.assertEqual(float(w.project.tables[title].raw.iat[0, 1]), 10)
+        result = w.project.runs[index].result
+        self.assertAlmostEqual(float(result.tables["Regression"].at["Slope", "Value"]), -2.)
+
     def test_empty_section_letter_shortcuts_offer_creation_and_escape_keeps_sheet(self):
         from PySide6.QtCore import QTimer
         from PySide6.QtTest import QTest
