@@ -22,6 +22,12 @@ Nella selezione del numero di gruppi il limite di iterazioni vale anche per i ca
 
 In **Selezione del modello k-means**, scegli **Confronta senza raccomandazione** per confrontare i modelli da k minimo a k massimo senza voti né numero suggerito. Imposta i due estremi allo stesso valore per calcolare un solo k. Puoi attivare i grafici WSS, silhouette e Gap. Con il confronto manuale, i controlli Gap compaiono quando attivi il relativo grafico.
 
+## Ripetere una prova
+
+In **Opzioni**, **Automatico** sceglie un seme per la nuova analisi e ne mostra il numero. Trama salva il numero insieme al progetto e lo riusa al ricalcolo. Per ripetere una prova su un altro foglio, scegli **Ripeti una prova** e inserisci lo stesso numero intero positivo. Per confrontare i risultati, usa anche gli stessi dati, nello stesso ordine, e le stesse impostazioni di raggruppamento.
+
+I progetti precedenti che contengono solo un seme numerico si riaprono con quel valore. Le ricette importate che specificano anche la modalità conservano entrambe le informazioni.
+
 ## Grafici di valutazione
 
 In **Selezione del modello k-means → Grafici** puoi scegliere insieme il grafico a gomito, la silhouette e il Gap. Per riproporre la stessa combinazione quando crei una nuova analisi, seleziona **Usa questi grafici per le nuove selezioni del modello K-means** e conferma la finestra. Quando riapri un’analisi, la scheda mostra le scelte salvate nel progetto. [Scheda Grafici su Windows](media/kmeans-algorithms/windows-grafici-kmeans-it.png)

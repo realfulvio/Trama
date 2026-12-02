@@ -8,6 +8,8 @@ from .stats import complete
 CLUSTERING = "K-means clustering"
 SELECTION = "K-means model selection"
 METHODS = (CLUSTERING, SELECTION)
+SEED_MODE = "Seed mode"
+AUTO_SEED, FIXED_SEED = "Automatic", "Fixed"
 MANUAL_COMPARISON = "Compare without recommendation"
 SCALE = "Column scaling"
 STANDARDIZED, CENTERED, UNSCALED = "Standardized", "Centered", "Unscaled"

@@ -63,6 +63,7 @@ from analisi import ordinal_logit as ordinal
 from analisi import paired_proportions as paired
 from analisi import cochran_q as cochran
 from .kmeans_plot_choice import PlotExample
+from .kmeans_seed import SeedEditor
 from . import cochran_q_dialog
 from analisi import missing_patterns
 from . import missing_patterns_dialog
@@ -742,6 +743,9 @@ class AnalysisDialog(QDialog):
         display_fields = result_display.fields(self.method)
         if display_fields:
             fields = {**fields, **display_fields}
+        if kmeans_method:
+            fields = fields.copy()
+            fields["Seed"] = fields.pop("Seed")
         if self.method == kmeans_options.SELECTION:
             self._configure_kmeans_plots(pages["Graph"], saved)
         for label, kind in fields.items():
@@ -917,6 +921,9 @@ class AnalysisDialog(QDialog):
             elif self.method == bubble_engine.BUBBLE and label == bubble_engine.SHAPE_MAP:
                 from .bubble_style import MappingFieldWidget
                 widget = MappingFieldWidget("bubble.style.symbols_button")
+            elif kmeans_method and label == "Seed":
+                editing = self.current is not None and self.current[0] == self.method
+                widget = SeedEditor(saved, editing=editing)
             elif type(kind) in (int, float) or kind == TEXT:
                 default = text_defaults.get(label, "") if kind == TEXT else kind
                 value = saved.get(label, default)
@@ -1856,6 +1863,8 @@ class AnalysisDialog(QDialog):
                                       meta_regression_dialog.MultilineText, cochran_q_dialog.ConditionOrder,
                                       missing_patterns_dialog.OrderedColumnPicker)):
                 options[name] = control.values()
+            elif isinstance(control, SeedEditor):
+                options.update(control.values())
             elif type(kind) in (int, float):
                 text = control.text().strip()
                 try:

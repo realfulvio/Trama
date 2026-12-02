@@ -276,6 +276,7 @@ class KmeansOptionsTests(unittest.TestCase):
         self.assertEqual(settings[option.ALGORITHM], option.FORGY_LLOYD)
         self.assertEqual(settings[option.INITIALIZATION], option.FARTHEST_START)
         self.assertEqual(settings[option.LLOYD_ITERATIONS], 12)
+        self.assertEqual((settings[option.SEED_MODE], settings["Seed"]), (option.AUTO_SEED, 42))
         self.assertEqual(settings[option.SCALE], option.CENTERED)
         self.assertTrue(settings[kmeans_reports.CENTROIDS])
         first = analyse(method, self.frame, settings).tables
@@ -300,6 +301,7 @@ class KmeansOptionsTests(unittest.TestCase):
         found = restore_recipe(sheet, parameters, frames)
         self.assertIsNotNone(found)
         _, method, settings = found
+        self.assertEqual((settings[option.SEED_MODE], settings["Seed"]), (option.FIXED_SEED, 42))
         self.assertEqual(settings["Criterion"], "Compare without recommendation")
         with patch.object(advanced, "_gap_scores", side_effect=AssertionError("Unexpected simulations")):
             result = analyse(method, self.frame, settings)

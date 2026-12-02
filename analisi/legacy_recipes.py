@@ -863,6 +863,9 @@ def _kmeans(frame, content, results):
             "Saved partitions, tables and plots remain in archived views where available."
         ),
     }
+    mode = {"AUTO": selection.AUTO_SEED, "CUSTOM": selection.FIXED_SEED}.get(calc["randomSeed"].get("type"))
+    if mode is not None:
+        options[selection.SEED_MODE] = mode
     archive = kmeans_archive.restore(frame, options, results)
     if archive is not None:
         options[kmeans_archive.ARCHIVE] = archive

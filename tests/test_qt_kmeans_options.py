@@ -103,6 +103,57 @@ class QtKmeansOptionsTests(unittest.TestCase):
                 self.assertFalse(reopened.controls[kmeans_reports.CENTROIDS][1].isChecked())
                 self.assertEqual(reopened.controls[result_display.DIGITS][1].text(), "0")
 
+    def test_automatic_seed_is_generated_once_and_can_be_replayed_as_a_fixed_trial(self):
+        from trama_qt.analysis_dialog import AnalysisDialog
+        from analisi.data import Dataset, load_project, save_project
+
+        for method in km.METHODS:
+            with self.subTest(method=method), patch("trama_qt.kmeans_seed.randbelow", return_value=53272) as draw:
+                dialog = AnalysisDialog(None, self.frame, only=method)
+                self.addCleanup(dialog.deleteLater)
+                field = dialog.controls["Seed"][1]
+                self.assertTrue(field.automatic.isChecked())
+                self.assertIn("53273", field.automatic.text())
+                self.assertFalse(field.number.isEnabled())
+                if method == km.SELECTION:
+                    dialog.controls["Maximum k"][1].setText("3")
+                auto = dialog.options()
+                self.assertEqual((auto[km.SEED_MODE], auto["Seed"]), (km.AUTO_SEED, 53273))
+                field.fixed.click()
+                fixed = dialog.options()
+                self.assertEqual((fixed[km.SEED_MODE], fixed["Seed"]), (km.FIXED_SEED, 53273))
+                repeated = analyse(method, self.frame, fixed).tables
+                for key, table in analyse(method, self.frame, auto).tables.items():
+                    pd.testing.assert_frame_equal(table, repeated[key])
+                field.number.setText("71")
+                field.automatic.click()
+                self.assertEqual(dialog.options()["Seed"], 53273)
+                field.fixed.click()
+                self.assertEqual(dialog.options()["Seed"], 71)
+                with TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "seed.alab"
+                    save_project(path, {"Data": Dataset(self.frame, analyses=[(method, auto)])})
+                    reopened = self.dialog(*load_project(path)["Data"].analyses[0])
+                    self.assertTrue(reopened.controls["Seed"][1].automatic.isChecked())
+                    self.assertEqual(reopened.options()["Seed"], 53273)
+                draw.assert_called_once()
+
+    def test_repeated_trial_requires_positive_seed_and_preserves_old_zero(self):
+        from trama_qt.analysis_dialog import AnalysisDialog
+
+        dialog = AnalysisDialog(None, self.frame, only=km.CLUSTERING)
+        self.addCleanup(dialog.deleteLater)
+        field = dialog.controls["Seed"][1]
+        field.fixed.click()
+        for value in ("0", "-1", "1.5", ""):
+            field.number.setText(value)
+            dialog.accept()
+            self.assertIsNone(dialog.result)
+            self.assertIn("intero positivo", dialog.banner.text())
+        old = self.dialog(km.CLUSTERING, {"Seed": 0, "Variables": ["Signal"]})
+        self.assertTrue(old.controls["Seed"][1].fixed.isChecked())
+        self.assertEqual(old.options()["Seed"], 0)
+
     def test_graph_examples_toggle_their_own_native_checkbox(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
