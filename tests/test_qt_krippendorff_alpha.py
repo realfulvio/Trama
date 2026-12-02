@@ -73,7 +73,7 @@ class KrippendorffDialogTests(unittest.TestCase):
         self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
                          ["Ratings", "Interval and graph"])
         self.assertEqual(dialog.options(), {ka.SUBJECT: "id", ka.RATERS: RATERS, ka.METRIC: ka.NOMINAL,
-                                            ka.ORDER: [], ka.INTERVAL: ka.NO_INTERVAL, ka.LEVEL: 95.0,
+                                            ka.PERIOD: 360, ka.ORDER: [], ka.INTERVAL: ka.NO_INTERVAL, ka.LEVEL: 95.0,
                                             ka.RESAMPLES: 1999, ka.SEED: 0, ka.SHOW_GRAPH: True})
         self.assertTrue({ka.ORDER, ka.LEVEL, ka.RESAMPLES, ka.SEED} <= dialog.hidden)
         set_language("it")

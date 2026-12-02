@@ -77,7 +77,7 @@ class DeliveredDataTests(unittest.TestCase):
 
 
 class IndependentReferenceTests(unittest.TestCase):
-    def check_r(self, name, columns, metrics=ka.METRICS, **options):
+    def check_r(self, name, columns, metrics=tuple(R_NAMES), **options):
         for metric in metrics:
             key = R_NAMES[metric]
             row, *_ = summary(frame(name), **{ka.RATERS: columns, ka.METRIC: metric, **options.get(metric, {})})
@@ -272,7 +272,7 @@ class BootstrapTests(unittest.TestCase):
             plan = ka.check_options(data, {ka.RATERS: ["A", "B", "C", "D"], ka.METRIC: metric})
             vectors, frequency = ka.patterns(plan.counts)
             draws = [rng.multinomial(int(frequency.sum()), frequency / frequency.sum()) for _ in range(30)]
-            values = ka._centred(plan.values) if metric == ka.INTERVAL_METRIC else None
+            values = ka.draw_values(plan)
             with mock.patch.object(ka.np.random, "Generator", lambda *_: _Fixed(draws)):
                 alphas = ka._draw(vectors, frequency, metric, values, len(draws), 0)
             for draw, alpha in zip(draws, alphas):

@@ -14,6 +14,7 @@ INTERFACE = {
     "field.subject": ("Subject (optional)", "Soggetto (facoltativo)"),
     "field.raters": ("Rater columns", "Colonne dei valutatori"),
     "field.metric": ("Metric", "Metrica"),
+    "field.period": ("Period (U)", "Periodo (U)"),
     "field.order": ("Category order", "Ordine delle categorie"),
     "field.interval": ("Confidence interval", "Intervallo di confidenza"),
     "field.level": ("Confidence level (%)", "Livello di confidenza (%)"),
@@ -23,6 +24,8 @@ INTERFACE = {
     "choice.nominal": ("Nominal", "Nominale"),
     "choice.ordinal": ("Ordinal", "Ordinale"),
     "choice.interval": ("Interval", "Intervallo"),
+    "choice.ratio": ("Ratio", "Rapporto"),
+    "choice.circular": ("Circular", "Circolare"),
     "choice.none": ("None", "Nessuno"),
     "choice.bootstrap": ("Bootstrap percentile", "Bootstrap percentile"),
     "name.metric": ("Metric", "Metrica"),
@@ -46,6 +49,18 @@ INTERFACE = {
     "note.metric.Interval": (
         "Interval: squared difference of the values; every category must be a finite number.",
         "Intervallo: quadrato della differenza dei valori; ogni categoria deve essere un numero finito."),
+    "note.metric.Ratio": (
+        "Ratio: squared difference divided by the squared sum, ((c − k)/(c + k))²; two zeros have distance 0. Every "
+        "category must be a finite number of zero or more. Changing the unit (×100, grams to milligrams) leaves "
+        "alpha unchanged.",
+        "Rapporto: quadrato della differenza diviso il quadrato della somma, ((c − k)/(c + k))²; due zeri hanno "
+        "distanza 0. Ogni categoria deve essere un numero finito maggiore o uguale a zero. Cambiare unità (×100, "
+        "da grammi a milligrammi) non cambia l’alfa."),
+    "note.metric.Circular": (
+        "Circular: sin²(π d/U), with d the difference reduced modulo the period U. Use 360 for degrees, 24 for "
+        "hours of the day, 2π for radians. Negative values and several turns are allowed: 359 and 1 are close.",
+        "Circolare: sin²(π d/U), con d la differenza ridotta modulo il periodo U. Usa 360 per i gradi, 24 per le "
+        "ore del giorno, 2π per i radianti. Sono ammessi valori negativi e più giri: 359 e 1 sono vicini."),
     "note.interval": (
         "The bootstrap resamples whole subjects with replacement, with the given seed: the same recipe gives the "
         "same interval. Each resample recomputes the expected disagreement and, for the ordinal metric, the "
@@ -76,6 +91,9 @@ INTERFACE = {
     "word.ok": ("OK", "OK"),
     "word.undefined": ("Not estimable: a single value among the pairable ratings (expected disagreement = 0)",
                        "Non stimabile: un solo valore fra i giudizi abbinabili (disaccordo atteso = 0)"),
+    "word.undefined_period": (
+        "Not estimable: every pairable rating is the same angle modulo the period (expected disagreement = 0)",
+        "Non stimabile: tutti i giudizi abbinabili sono lo stesso angolo modulo il periodo (disaccordo atteso = 0)"),
     "word.too_few": ("No interval: fewer than 2 valid resamples",
                      "Nessun intervallo: meno di 2 repliche valide"),
     "word.no_valid": ("No interval: every resample has a single value",
@@ -86,6 +104,7 @@ INTERFACE = {
                     "Alfa di Krippendorff ({metric}) = {alpha} · {units} soggetti"),
     "graph.undefined": ("Krippendorff's alpha ({metric}) not estimable · {units} subjects",
                         "Alfa di Krippendorff ({metric}) non stimabile · {units} soggetti"),
+    "graph.circular": ("{metric}, U = {period}", "{metric}, U = {period}"),
     "graph.first": ("Value", "Valore"),
     "graph.second": ("Paired value", "Valore abbinato"),
     "graph.scale": ("Observed coincidences", "Coincidenze osservate"),
@@ -129,6 +148,25 @@ ERRORS = {
                          'Nominal or Ordinal, or correct the worksheet.',
                          'La metrica Intervallo richiede numeri finiti: la categoria "{text}" non è un numero. Scegli '
                          'Nominale o Ordinale, oppure correggi il foglio.'),
+    "ratio_numeric": ("The Ratio metric needs finite numbers of zero or more; categories that are not numbers among "
+                      "the pairable ratings ({count}): {values}. Choose Nominal or Ordinal, or correct the worksheet.",
+                      "La metrica Rapporto richiede numeri finiti maggiori o uguali a zero; categorie che non sono "
+                      "numeri fra i giudizi abbinabili ({count}): {values}. Scegli Nominale o Ordinale, oppure "
+                      "correggi il foglio."),
+    "ratio_negative": ('The Ratio metric needs values of zero or more; negative values among the pairable ratings '
+                       '({count}): {values}. The first is in source row {row}, column "{column}". Choose Interval, '
+                       'or correct the worksheet.',
+                       'La metrica Rapporto richiede valori maggiori o uguali a zero; valori negativi fra i giudizi '
+                       'abbinabili ({count}): {values}. Il primo è nella riga di origine {row}, colonna "{column}". '
+                       'Scegli Intervallo, oppure correggi il foglio.'),
+    "circular_numeric": ("The Circular metric needs finite numbers; categories that are not numbers among the "
+                         "pairable ratings ({count}): {values}. Choose Nominal or Ordinal, or correct the worksheet.",
+                         "La metrica Circolare richiede numeri finiti; categorie che non sono numeri fra i giudizi "
+                         "abbinabili ({count}): {values}. Scegli Nominale o Ordinale, oppure correggi il foglio."),
+    "period": ("{field} must be a finite number greater than 0, or a multiple of π: 360 for degrees, 24 for hours, "
+               "2π for radians.",
+               "{field} deve essere un numero finito maggiore di 0, oppure un multiplo di π: 360 per i gradi, 24 per "
+               "le ore, 2π per i radianti."),
     "units_few": ("Krippendorff's alpha needs at least one subject with two or more ratings; found none.",
                   "L’alfa di Krippendorff richiede almeno un soggetto con due o più giudizi; non ce ne sono."),
     "units_many": ("Krippendorff's alpha reads up to {limit} subjects with two or more ratings; found {count}.",
@@ -157,7 +195,7 @@ SHEETS = {
 }
 
 HEADERS = {
-    "Metric": ("Metric", "Metrica"), "Subjects": ("Subjects", "Soggetti"),
+    "Metric": ("Metric", "Metrica"), "Period": ("Period", "Periodo"), "Subjects": ("Subjects", "Soggetti"),
     "Pairable ratings": ("Pairable ratings", "Giudizi abbinabili"),
     "Rows without ratings": ("Rows without ratings", "Righe senza giudizi"),
     "Rows with one rating": ("Rows with one rating", "Righe con un giudizio"),
@@ -177,6 +215,7 @@ HEADERS = {
 SETTINGS = {
     "Subject column": "Colonna del soggetto", "None (source rows)": "Nessuna (righe di origine)",
     "Metric": "Metrica", "Nominal": "Nominale", "Ordinal": "Ordinale", "Interval": "Intervallo",
+    "Ratio": "Rapporto", "Circular": "Circolare", "Period (U)": "Periodo (U)",
     "Category order": "Ordine delle categorie",
     "Automatic: numbers ascending, then False and True, then text ignoring case":
         "Automatico: numeri crescenti, poi False e True, poi testo senza distinguere maiuscole",
@@ -208,6 +247,18 @@ SETTINGS = {
     "Ordinal: (Σ n(g) for g from c to k − (n(c) + n(k)) / 2)², from the marginal frequencies (Krippendorff)":
         "Ordinale: (Σ n(g) per g da c a k − (n(c) + n(k)) / 2)², dalle frequenze marginali (Krippendorff)",
     "Interval: (c − k)²": "Intervallo: (c − k)²",
+    "Ratio: ((c − k) / (c + k))², 0 between two zeros; finite values of zero or more, computed exactly (a positive "
+    "change of unit leaves alpha unchanged)":
+        "Rapporto: ((c − k) / (c + k))², 0 fra due zeri; valori finiti maggiori o uguali a zero, calcolo esatto (un "
+        "cambio positivo di unità non cambia l’alfa)",
+    "Circular: sin²(π d / U), with d = (c − k) reduced modulo the period U; negative angles and whole turns are "
+    "allowed and a value is next to the one a period away":
+        "Circolare: sin²(π d / U), con d = (c − k) ridotta modulo il periodo U; sono ammessi angoli negativi e giri "
+        "interi e un valore coincide con quello distante un periodo",
+    "Circular distances": "Distanze circolari",
+    "Each sin² is computed once in double precision from the exact difference reduced modulo U; the sums are exact.":
+        "Ogni sin² è calcolato una volta in doppia precisione dalla differenza esatta ridotta modulo U; le somme "
+        "sono esatte.",
     "Alpha": "Alfa",
     "1 − Do / De, with Do = Σ o(c,k) δ²(c,k) / n and De = Σ e(c,k) δ²(c,k) / n, from exact sums with one rounding; "
     "not estimable when De = 0":
@@ -230,7 +281,9 @@ SETTINGS = {
     "Not included": "Non incluso",
     "Ratio and circular metrics, Krippendorff's bootstrap of pairable values, p values against a minimum alpha.":
         "Metriche di rapporto e circolare, bootstrap dei valori abbinabili di Krippendorff, valori p rispetto a "
-        "un’alfa minima.",
+        "un’alfa minima.",  # results saved before the ratio and circular metrics
+    "Krippendorff's bootstrap of pairable values, p values against a minimum alpha.":
+        "Bootstrap dei valori abbinabili di Krippendorff, valori p rispetto a un’alfa minima.",
     "Reference": "Riferimento",
     "Krippendorff K. Computing Krippendorff's Alpha-Reliability (2011)":
         "Krippendorff K. Computing Krippendorff's Alpha-Reliability (2011)",

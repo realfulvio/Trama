@@ -1,6 +1,7 @@
 """Classic Qt parts of the Krippendorff's alpha dialog: category order, notes, live hints and the field behaviour.
 
-Two pages: Ratings, Interval and graph. The rater columns are a ticked list in order (as in Cochran's Q and Fleiss'
+Two pages: Ratings, Interval and graph. The Period field belongs to the circular metric: it is shown and enabled only
+then, and kept in the recipe like the other hidden fields. The rater columns are a ticked list in order (as in Cochran's Q and Fleiss'
 kappa). With the ordinal metric the Category order editor shows every category of the subjects with two or more
 ratings, in automatic order until the user moves one; Up and Down (or Alt+Up and Alt+Down) move the current
 category, Reverse turns the whole list around and Automatic goes back to the automatic order. The order and the
@@ -18,6 +19,7 @@ from analisi.krippendorff_alpha_text import ERROR_PREFIX
 from .cochran_q_dialog import ConditionOrder
 
 KEEP_HIDDEN = (engine.RATERS, engine.ORDER, *engine.TYPED_FIELDS)  # saved even while their row is hidden
+OMIT = object()  # read_option: leave the field out of the recipe
 
 
 def _note(text, name="muted"):
@@ -180,16 +182,26 @@ class CategoryOrder(QWidget):
 
 
 def read_option(name, control):
-    """The value of a field kept while hidden: ticked columns or categories in list order, or a typed number."""
+    """The value of a field kept while hidden: ticked columns or categories in list order, or a typed number.
+
+    A recipe saved before the period existed gets none while the period is unused and untouched (OMIT), so an old
+    analysis reopened and confirmed keeps exactly its options."""
     if isinstance(control, (ConditionOrder, CategoryOrder)):
         return control.values()
-    return read_typed(control.text())
+    value = read_typed(control.text())
+    if (name == engine.PERIOD and getattr(control, "kripp_legacy", False) and not control.isEnabled()
+            and value == engine.DEFAULTS[engine.PERIOD]):
+        return OMIT
+    return value
 
 
 def attach(dialog, pages):
     """Metric and interval visibility, the category order preview, the notes of each page and the live hints."""
     metric, interval = (dialog.controls[name][1] for name in (engine.METRIC, engine.INTERVAL))
-    raters, order = (dialog.controls[name][1] for name in (engine.RATERS, engine.ORDER))
+    raters, order, period = (dialog.controls[name][1] for name in (engine.RATERS, engine.ORDER, engine.PERIOD))
+    current = getattr(dialog, "current", None)
+    period.kripp_legacy = bool(current and current[0] == engine.METHOD and isinstance(current[1], dict)
+                               and current[1] and engine.PERIOD not in current[1])
     variables = pages["variables"]
     variables.addRow(_note(tr("kripp.note.data")))
     metric_note = _note("")
@@ -216,6 +228,7 @@ def attach(dialog, pages):
 
     def refresh(*_):
         dialog._set_field_visibility(engine.visibility(metric.currentData(), interval.currentData()))
+        period.setEnabled(metric.currentData() == engine.CIRCULAR)  # only the circular metric reads the period
         metric_note.setText(tr("kripp.note.metric." + str(metric.currentData())))
         if dialog.error_field in dialog.hidden:
             dialog.clear_field_error(dialog.error_field)

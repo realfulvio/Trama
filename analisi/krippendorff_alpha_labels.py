@@ -14,6 +14,7 @@ from .krippendorff_alpha_text import HEADER_PREFIX, NUMBERED_SETTINGS, SETTINGS,
 
 _WORDS = {
     "Status": {engine.OK: "kripp.word.ok", engine.UNDEFINED: "kripp.word.undefined",
+               engine.UNDEFINED_PERIOD: "kripp.word.undefined_period",
                engine.TOO_FEW: "kripp.word.too_few", engine.NO_VALID: "kripp.word.no_valid"},
     "Reason": {engine.NO_RATINGS: "kripp.word.none", engine.ONE_RATING: "kripp.word.one"},
     "Metric": {name: key for name, key in engine.CHOICE_KEYS.items() if name in engine.METRICS},
@@ -21,9 +22,9 @@ _WORDS = {
 _COLUMNS = {engine.SUMMARY: ("Status", "Metric"), engine.OMITTED_SHEET: ("Reason",)}
 _FIXED_VALUES = {"Metric", "Category order", "Subjects used", "Category labels", "Coincidences",
                  "Expected coincidences", "Distance", "Alpha", "Confidence interval", "Bootstrap method",
-                 "Not included", "Reference"}
+                 "Not included", "Reference", "Circular distances"}
 _NUMBERED = re.compile(r"(Rater column|Category) (\d+)")
-_FIXED = {engine.SUMMARY: engine.SUMMARY_COLUMNS, engine.COINCIDENCE_SHEET: engine.MATRIX_FIXED,
+_FIXED = {engine.SUMMARY: (*engine.SUMMARY_COLUMNS, engine.PERIOD_COLUMN), engine.COINCIDENCE_SHEET: engine.MATRIX_FIXED,
           engine.EXPECTED_SHEET: engine.MATRIX_FIXED, engine.DISTANCE_SHEET: engine.MATRIX_FIXED,
           engine.SUBJECT_SHEET: engine.SUBJECT_FIXED, engine.OMITTED_SHEET: engine.OMITTED_COLUMNS,
           engine.SETTINGS_SHEET: ("Value",)}
