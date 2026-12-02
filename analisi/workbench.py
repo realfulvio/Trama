@@ -127,6 +127,7 @@ from .cochran_q import METHOD as COCHRAN_Q, OPTIONS as COCHRAN_Q_OPTIONS, cochra
 from .missing_patterns import (METHOD as MISSING_PATTERNS, OPTIONS as MISSING_PATTERNS_OPTIONS,
                                missing_data_patterns)
 from .fleiss_kappa import METHOD as FLEISS_KAPPA, OPTIONS as FLEISS_KAPPA_OPTIONS, fleiss_kappa
+from .krippendorff_alpha import METHOD as KRIPPENDORFF_ALPHA, OPTIONS as KRIPPENDORFF_OPTIONS, krippendorff_alpha
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
@@ -341,6 +342,7 @@ METHODS = {
     PAIRED_PROPORTIONS: PAIRED_PROPORTIONS_OPTIONS,
     COCHRAN_Q: COCHRAN_Q_OPTIONS,
     FLEISS_KAPPA: FLEISS_KAPPA_OPTIONS,
+    KRIPPENDORFF_ALPHA: KRIPPENDORFF_OPTIONS,
     PARTS_GRAPH: PARTS_OPTIONS,
     PARETO_PLOT: PARETO_PLOT_OPTIONS,
     GOODNESS_OF_FIT: GOODNESS_OPTIONS,
@@ -509,7 +511,7 @@ GROUPS = {
     "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", BRUNNER_MUNZEL, "Wilcoxon signed-rank",
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", MOOD_MEDIAN, "Friedman", "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
-                         "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA,
+                         "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
                          "Bland–Altman", ba_repeated.METHOD, icc.METHOD, "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC,
                          precision_recall.METHOD),
     "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, RMST),
@@ -526,7 +528,7 @@ GROUPS = {
 GRAPH_METHODS = frozenset({
     anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD, ancova_profile_plot.METHOD,
     *GROUPS["Graphing"], PLOT_FUNCTION, "Area under curve", "Bland–Altman", ba_repeated.METHOD, icc.METHOD, "Correlation", CORRELATE_CONTROL,
-    COMPARE_INDEPENDENT, CORRELATION_MATRIX, PARTIAL_CORRELATION, COHEN_KAPPA, FLEISS_KAPPA, "Deming regression", PASSING_BABLOK,
+    COMPARE_INDEPENDENT, CORRELATION_MATRIX, PARTIAL_CORRELATION, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA, "Deming regression", PASSING_BABLOK,
     "Global nonlinear regression", "Hierarchical clustering", HIERARCHY_GRAPH, "Histogram", FREQUENCY,
     "Interpolate a standard curve",
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
@@ -1654,6 +1656,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return cochran_q(frame, o)
     if method == FLEISS_KAPPA:
         return fleiss_kappa(frame, o, cancel=cancel)
+    if method == KRIPPENDORFF_ALPHA:
+        return krippendorff_alpha(frame, o, cancel=cancel)
     if method == PARTS_GRAPH:
         return parts_graph(frame, o)
     if method == PARETO_PLOT:

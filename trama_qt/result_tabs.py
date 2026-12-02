@@ -12,6 +12,7 @@ from analisi.i18n import active_language, tr, ui
 from analisi import cochran_q, cochran_q_labels
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import fine_gray, fine_gray_labels, fleiss_kappa, fleiss_kappa_labels
+from analisi import krippendorff_alpha, krippendorff_alpha_labels
 from analisi import mixed_covariance_labels, rm_sphericity
 from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regression_labels, multinomial_logit,
                      multinomial_logit_labels)
@@ -97,6 +98,8 @@ def result_labels(method, title, frame=None):
         return fleiss_kappa_labels.labels(title, frame)
     if method == fine_gray.METHOD:
         return fine_gray_labels.labels(title, frame)
+    if method == krippendorff_alpha.METHOD:
+        return krippendorff_alpha_labels.labels(title, frame)
     if method == MIXED_METHOD:
         caption, names = mixed_covariance_labels.labels(title, frame)
         if names or caption != str(title):
@@ -162,6 +165,8 @@ def result_cells(method, title, frame):
         return fleiss_kappa_labels.cells(title, frame)
     if method == fine_gray.METHOD:
         return fine_gray_labels.cells(title, frame)
+    if method == krippendorff_alpha.METHOD:
+        return krippendorff_alpha_labels.cells(title, frame)
     if method == MIXED_METHOD:
         shown = mixed_covariance_labels.cells(title, frame)
         if shown is not frame:
