@@ -117,7 +117,7 @@ class QtNumberFormatTests(unittest.TestCase):
         self.assertEqual(target.changing_text(), "Columns that change: Dose, Risposta")
         self.assertIn("Categoria", target.unchanged_text())
         self.assertEqual((target.value, target.sample, reset), (1.23456789012345, False, False))
-        self.assertEqual(shown, "1.23456789")
+        self.assertEqual(shown, "1.23456789012345")
         data = window.project.tables[title]
         self.assertEqual(data.number_formats, {"Dose": {"mode": "fixed", "digits": 3},
                                                "Risposta": {"mode": "fixed", "digits": 3}})
@@ -143,7 +143,7 @@ class QtNumberFormatTests(unittest.TestCase):
             self.format({"mode": mode, "digits": digits})
             self.assertEqual(model.data(model.index(1, 1)), expected)
         self.format({"mode": "automatic"})
-        self.assertEqual(model.data(model.index(1, 1)), "1.23456789")
+        self.assertEqual(model.data(model.index(1, 1)), "1.23456789012345")
         self.assertNotIn("Dose", data.number_formats)
 
         self.select(sheet, 0, 2, 4, 2, current=(3, 2))

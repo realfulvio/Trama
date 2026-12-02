@@ -6,7 +6,7 @@ Choose **Change → Number format…** (Italian: *Cambia → Formato numerico…
 
 | Mode | Digits | Example (1234.5678) |
 |---|---|---|
-| Automatic | — | the usual display (up to ten significant digits) |
+| Automatic | — | all stored digits needed to read the number back in Classic Qt |
 | Fixed decimals | 0–12 decimals | 2 → `1234.57` |
 | Significant digits | 1–15 digits | 3 → `1.23e+03` |
 | Scientific notation | 0–12 decimals | 3 → `1.235e+03` |

@@ -5,6 +5,8 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QDialogButtonBox, QFormLay
 from analisi.i18n import tr
 from analisi.worksheet_number_format import AUTOMATIC, MODES, FormatDraft, edit_text, mode_label
 
+from .models import display
+
 
 class NumberFormatDialog(QDialog):
     """Choose Automatic, fixed decimals, significant digits or scientific notation for the selected columns.
@@ -107,7 +109,7 @@ class NumberFormatDialog(QDialog):
             self.digits.blockSignals(False)
         self.digits.setEnabled(not automatic)
         self.note.setVisible(automatic)
-        self.shown.setText(self.draft.preview(self.target.value))
+        self.shown.setText(display(self.target.value) if automatic else self.draft.preview(self.target.value))
 
     def confirm(self):
         self.choice = ("apply", self.draft.spec())
