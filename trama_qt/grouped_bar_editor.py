@@ -67,6 +67,8 @@ class BarAppearanceFields(QWidget):
         self.pattern_enabled.toggled.connect(self._toggle_pattern)
         self.pattern.currentIndexChanged.connect(self._pattern_selected)
         form.addRow(self.pattern_enabled, self.pattern)
+        QWidget.setTabOrder(self.width, self.pattern_enabled)
+        QWidget.setTabOrder(self.pattern_enabled, self.pattern)
         self._swatch_colors = None
         self.refresh_swatches()
         for key in self.colors:

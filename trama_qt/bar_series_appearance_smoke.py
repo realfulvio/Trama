@@ -55,6 +55,8 @@ def check_bar_series_appearance(smoke, window):
             dialog.series_scroll.ensureWidgetVisible(fields.width)
             fields.width.setFocus()
             QTest.keyClick(fields.width, Qt.Key.Key_Tab)
+            assert dialog.focusWidget() is fields.pattern_enabled
+            QTest.keyClick(fields.pattern_enabled, Qt.Key.Key_Tab)
             assert dialog.focusWidget() is fields.pattern
             assert dialog.preview()
             check_chart(dialog.preview_canvas.figure)
