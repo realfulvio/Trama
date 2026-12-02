@@ -34,7 +34,6 @@ The runs test requires distinct X values.|Il test delle sequenze richiede valori
 The runs test needs points on both sides of the line.|Il test delle sequenze richiede punti da entrambi i lati della retta.
 The replicate test needs within-row variation and positive degrees of freedom for both components.|Il test richiede variabilità tra repliche della stessa riga e gradi di libertà positivi per entrambe le componenti.
 Within-row variation is zero, so the replicate test is undefined.|La variabilità tra repliche della stessa riga è zero e il test non è definito.
-Replicate handling|Gestione delle repliche
 Fit every replicate|Usa tutte le repliche
 Fit one mean per worksheet row|Usa una media per riga del foglio
 Fit only the selected Y column|Usa solo la colonna Y selezionata
@@ -717,25 +716,6 @@ Logarithm|Logaritmo
 Data columns|Colonne dei dati
 Baseline column|Colonna di riferimento
 Baseline subcolumns|Sottocolonne di riferimento
-Test departure from linearity|Verifica la linearità
-Test departure from linearity using replicates|Verifica la linearità con il test delle repliche
-Test departure from linearity using runs|Verifica la linearità con il test delle sequenze
-Evidence of departure at 5%|Evidenza di scostamento al 5%
-Linearity test note|Nota sul test di linearità
-Replicate error df|Gdl dell’errore tra repliche
-Lack-of-fit df|Gdl del mancato adattamento
-Replicate SD|DS tra repliche
-Lack-of-fit SD|DS del mancato adattamento
-Lack-of-fit F|F del mancato adattamento
-Lack-of-fit p|p del mancato adattamento
-Points above the line|Punti sopra la retta
-Points below the line|Punti sotto la retta
-Residual runs|Sequenze dei residui
-Runs test p|p del test delle sequenze
-The runs test requires distinct X values.|Il test delle sequenze richiede valori X distinti.
-The runs test needs points on both sides of the line.|Il test delle sequenze richiede punti da entrambi i lati della retta.
-The replicate test needs within-row variation and positive degrees of freedom for both components.|Il test richiede variabilità tra repliche della stessa riga e gradi di libertà positivi per entrambe le componenti.
-Within-row variation is zero, so the replicate test is undefined.|La variabilità tra repliche della stessa riga è zero e il test non è definito.
 Replicate handling|Gestione delle repliche
 Baseline|Riferimento
 Rows for baseline (K)|Righe per il riferimento (K)
