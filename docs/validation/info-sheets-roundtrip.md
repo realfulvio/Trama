@@ -68,3 +68,7 @@ Nel foglio Info di Classica Qt, Maiusc con i tasti freccia estende la selezione 
 Sul commit `7f1bde7`, il collaudo dal sorgente su Windows 11 ha copiato due righe, incollato i nuovi valori, annullato e ripetuto la modifica, quindi salvato e riaperto il progetto. I valori `0013` ed `Été` sono stati riletti dalla copia ALAB in italiano e inglese, al 100% e al 150% nativi. A ciascuna scala sono passati 35 test sui fogli Info.
 
 [Selezione di quattro celle su Windows al 150%](../media/info-clipboard-it.png)
+
+**Canc** svuota le costanti selezionate lasciando al loro posto righe e colonne. **Annulla** recupera tutti i valori in un passo. Nelle note si può selezionare un passaggio e usare **Taglia** dalla barra oppure **Ctrl+X**. Con il cursore nella tabella delle costanti, Ctrl+X conserva i valori e il contenuto degli appunti.
+
+Sul commit `ad809d6` il test di regressione copre la selezione rettangolare che Qt suddivide internamente in più intervalli. Sul desktop Windows 11 sono passati 37 test a 96 DPI e gli stessi 37 a 144 DPI. Le prove in italiano e inglese hanno verificato Canc, il comando di cancellazione dalla barra, Taglia nelle note, Annulla e la riapertura del file ALAB.
