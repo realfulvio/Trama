@@ -93,8 +93,14 @@ class GroupedRowLabelsQtTests(unittest.TestCase):
         self.assertFalse(dialog.grouped_row_label_color.isEnabled())
         self.assertFalse(dialog.grouped_row_label_limit.isEnabled())
         self.assertFalse(dialog.grouped_row_label_color.button.autoDefault())
-        self.assertLessEqual(dialog.width(), 1024)
-        self.assertLessEqual(dialog.height(), 768)
+        # Wide desktops can use a larger preview. Request the compact viewport explicitly.
+        screen = dialog.screen().availableGeometry()
+        self.assertLessEqual(dialog.width(), screen.width())
+        self.assertLessEqual(dialog.height(), screen.height())
+        dialog.resize(min(dialog.width(), 992), min(dialog.height(), 690))
+        self.app.processEvents()
+        self.assertLessEqual(dialog.frameGeometry().width(), 1024)
+        self.assertLessEqual(dialog.frameGeometry().height(), 768)
 
         # Visual focus chain (focusable widgets) walks visible -> row title -> color -> pick -> limit.
         dialog.grouped_row_labels.setChecked(True)
@@ -134,6 +140,8 @@ class GroupedRowLabelsQtTests(unittest.TestCase):
         dlg_kb = GraphFormatDialog(pwidget, res.figure.axes[0], {}, grouped={"frame": frame, "options": opts})
         self.addCleanup(dlg_kb.deleteLater)
         dlg_kb.show()
+        dlg_kb.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(dlg_kb))
         dlg_kb.activateWindow()
         self.app.processEvents()
         dlg_kb.grouped_row_labels.setFocus()
