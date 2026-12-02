@@ -22,7 +22,7 @@ from analisi.axis_breaks import (AXIS_BREAKS, P_HORIZONTAL, P_RIGHT as P_BREAKS_
 from analisi.axis_guides import AXIS_BANDS, AXIS_GUIDES
 from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, BAR_DIRECTIONS,
                                      BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BOTH_INTERVALS,
-                                     GROUPED_BAR_SPACING, GROUPED_SERIES_COMPATIBLE_STYLES, HORIZONTAL_BARS,
+                                     GROUPED_BAR_SPACING, GROUPED_SERIES_COMPATIBLE_STYLES, GROUPED_SERIES_ORDER, HORIZONTAL_BARS,
                                      INTERVAL_DIRECTIONS, LEFT_SIDE, RIGHT_AXIS_FIELDS, RIGHT_SIDE,
                                      RIGHT_TICK_FIELDS, SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS,
                                      SERIES_SIDE, SERIES_SIDES, VERTICAL_BARS,
@@ -60,7 +60,7 @@ from analisi.xy_series import (BAR_WIDTH, BARS, DRAW_STYLES, RECIPE_KEYS, SCALES
 
 from .graph_axis_click import right_y_axes
 from .strings import qt
-from .theme import fit_dialog
+from .theme import fit_dialog, keep_on_screen
 
 # Captions are catalog keys shared with the classic dialog (analisi/graph_dialog.py, which needs Tk).
 AXIS_FIELDS = {"min": "graph.axis.min", "max": "graph.axis.max", "step": "graph.axis.step",
@@ -313,6 +313,7 @@ class GraphFormatDialog(QDialog):
         grouped_meta = getattr(axes, "_tramastat_grouped", None) or getattr(axes, "_tramastat_grouped_context", None)
         grouped_options = (grouped or {}).get("options") or {}
         self.grouped_meta = grouped_meta
+        self.grouped_order = list((grouped_meta or {}).get("series_order", ()))
         self._grouped_present = self.grouped is not None or grouped_meta is not None
         self._grouped_layout = grouped_options.get("Placement of groups") or (grouped_meta or {}).get("layout")
         self._grouped_global_style = (
@@ -415,6 +416,17 @@ class GraphFormatDialog(QDialog):
         buttons.addButton(tr("graph.format.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        screen_width = self.screen().availableGeometry().width()
+        if self.grouped is not None and buttons.sizeHint().width() > screen_width - 54:
+            tools = QDialogButtonBox()
+            for button in buttons.buttons():
+                role = buttons.buttonRole(button)
+                if role in (buttons.ButtonRole.ActionRole, buttons.ButtonRole.ResetRole, buttons.ButtonRole.HelpRole):
+                    buttons.removeButton(button)
+                    tools.addButton(button, role)
+            outer.addWidget(tools)
+            self.preview_canvas.setMinimumWidth(min(300, screen_width // 3))
+            QTimer.singleShot(0, self, lambda: keep_on_screen(self))
         outer.addWidget(buttons)
         for button in self.findChildren(QPushButton):
             button.setAutoDefault(False)
@@ -1472,12 +1484,7 @@ class GraphFormatDialog(QDialog):
             form.addRow(caption, field)
         settings.toggled.connect(self._update_grouped_preview)
 
-        def place_preview(index):
-            target = columns if index == self.spacing_tab else self.series_columns
-            if target.indexOf(self.preview_group) < 0:
-                target.addWidget(self.preview_group, 2 if target is self.series_columns and self.grouped_sections else 1)
-
-        self.tabs.currentChanged.connect(place_preview)
+        self.spacing_columns = columns
 
     def _effective_grouped_draw(self, series):
         if series is None or not series.key.startswith(GROUPED_PREFIX):
@@ -2247,6 +2254,11 @@ class GraphFormatDialog(QDialog):
 
     def _grouped_options(self):
         options = dict(self.grouped["options"])
+        if self.grouped_order and self.grouped_order != self.grouped_meta["series_order"]:
+            if self.grouped_order == self.grouped_meta["worksheet_order"]:
+                options.pop(GROUPED_SERIES_ORDER, None)
+            else:
+                options[GROUPED_SERIES_ORDER] = list(self.grouped_order)
         styles = {name: val for name, val in self.grouped_style_map.items() if val and val != AS_GRAPH}
         if styles:
             options[SERIES_STYLE] = styles
@@ -2302,7 +2314,7 @@ class GraphFormatDialog(QDialog):
         new = {k: v for k, v in (options.get(SERIES_STYLE) or {}).items() if v and v != AS_GRAPH}
         previous = self.grouped["options"]
         return old != new or any(previous.get(key, {}) != options.get(key, {})
-                                 for key in (SERIES_PLACEMENT, GROUPED_BAR_SPACING, SERIES_INTERVAL_DIRECTION, SERIES_SUMMARY,
+                                 for key in (GROUPED_SERIES_ORDER, SERIES_PLACEMENT, GROUPED_BAR_SPACING, SERIES_INTERVAL_DIRECTION, SERIES_SUMMARY,
                                              BAR_DIRECTION, BAR_BASELINE, SERIES_SIDE, *RIGHT_AXIS_FIELDS))
 
     def _prepare_grouped(self, style, options):

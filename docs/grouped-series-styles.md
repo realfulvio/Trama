@@ -12,6 +12,10 @@ Nei grafici raggruppati (**Grouped graph**) puoi scegliere un tipo di disegno sp
    - **Linea e simboli** (*Line and symbols*): collega i centri della serie nell’esatta posizione orizzontale della serie (compreso lo scostamento in modalità *Affiancati*); le categorie prive di stima creano una lacuna che interrompe la linea senza spostare le altre categorie, mentre eventuali punti isolati restano disegnati con il proprio marcatore e intervallo.
 3. Usa **Anteprima** (*Preview*) per aggiornare la vista in tempo reale senza confermare, **Applica** (*Apply*) per confermare o **Annulla** (*Cancel* / `Esc`) per scartare. Ogni conferma è reversibile con **Annulla** (`Ctrl+Z`) e **Ripeti** (`Ctrl+Y`).
 
+In **Serie nel grafico**, scegli una serie e usa **Sposta in cima**, **Sposta su**, **Inverti ordine**, **Sposta giù** o **Sposta in fondo**. L’anteprima mostra il nuovo ordine. **Applica** lo salva nel grafico. La casella accanto al nome controlla la visibilità della stessa serie anche dopo uno spostamento.
+
+In **Data sets on graph**, select a data set and use **Move to top**, **Move up**, **Reverse order**, **Move down** or **Move to bottom**. Check the preview and click **Apply** to save the order. The checkbox beside each name controls that data set’s visibility.
+
 ## Modificare più serie insieme
 
 In **Aspetto → Globale → Seleziona serie…** scegli quali serie modificare. I campioni accanto ai nomi mostrano il riempimento, il motivo e il bordo delle barre. **Pari** seleziona la seconda, la quarta e così via. Conferma con **OK**, cambia il campo desiderato e premi **Applica**. Per esempio, puoi accorciare i terminali delle barre d’errore delle serie pari conservando il colore di ciascuna.

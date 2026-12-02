@@ -239,38 +239,8 @@ def arrange_grouped_appearance(dialog):
     form.addRow(dialog.grouped_note)
     form.addRow(dialog.series_hint)
 
-    sets = QWidget()
-    layout = QVBoxLayout(sets)
-    data = QListWidget()
-    data.setAccessibleName(tr("grouped_bar.datasets"))
-    data.addItems([selector.itemText(i) for i in range(selector.count())])
-    visible = dialog.series_fields["visible"]
-    for row_index, series in enumerate(dialog.series):
-        item = data.item(row_index)
-        checked = dialog.series_values.get(series.key, {}).get("visible", True)
-        if "visible" in series.fields:
-            item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-    def reflect_visible(checked):
-        index = selector.currentIndex()
-        if index >= 0 and "visible" in dialog.series[index].fields:
-            with QSignalBlocker(data):
-                data.item(index).setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-    def change_visible(item):
-        selected_state = item.checkState()
-        selector.setCurrentIndex(data.row(item))
-        visible.setChecked(selected_state == Qt.CheckState.Checked)
-        dialog._update_grouped_preview()
-    data.itemChanged.connect(change_visible)
-    visible.toggled.connect(reflect_visible)
-    data.setCurrentRow(selector.currentIndex())
-    data.currentRowChanged.connect(selector.setCurrentIndex)
-    selector.currentIndexChanged.connect(data.setCurrentRow)
-    layout.addWidget(data)
-    edit = QPushButton(tr("grouped_bar.edit_series"))
-    edit.setEnabled(bool(selector.count()))
-    edit.clicked.connect(lambda: dialog.tabs.setCurrentWidget(appearance))
-    data.itemActivated.connect(lambda _: edit.click())
-    layout.addWidget(edit)
+    from .grouped_data_sets import GroupedDataSets
+    sets = GroupedDataSets(dialog, appearance)
     dialog.tabs.addTab(sets, tr("grouped_bar.datasets"))
 
     notes = QWidget()
@@ -303,5 +273,19 @@ def arrange_grouped_appearance(dialog):
         dialog.tabs.tabBar().moveTab(dialog.tabs.indexOf(page), index)
     if len(old_tabs) > 4:
         dialog.spacing_tab = dialog.tabs.indexOf(old_tabs[4])
+    def place_preview(index):
+        page = dialog.tabs.widget(index)
+        target = dialog.series_columns
+        stretch = 2
+        if page is sets:
+            target = sets.columns
+        elif len(old_tabs) > 4 and page is old_tabs[4]:
+            target = dialog.spacing_columns
+            stretch = 1
+        if target.indexOf(dialog.preview_group) < 0:
+            target.addWidget(dialog.preview_group, stretch)
+
+    dialog.tabs.currentChanged.connect(place_preview)
     dialog.tabs.setCurrentWidget(appearance)
+    place_preview(dialog.tabs.currentIndex())
     dialog._series_states()
