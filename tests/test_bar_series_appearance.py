@@ -7,8 +7,9 @@ from matplotlib.colors import to_rgba
 import numpy as np
 import pandas as pd
 
-from analisi.category_graphs import BARS, GROUPED_GRAPH, STACKED, category_graph
+from analisi.category_graphs import BARS, GROUPED_GRAPH, RIGHT_SIDE, SERIES_SIDE, STACKED, category_graph
 from analisi.data import BAR_APPEARANCE_VERSION, Dataset, load_workspace, save_project
+from analisi.graph_legend import LEGEND_OPTIONS_KEY, collect_legend_entries
 from analisi.grouped_bar_style import BAR_APPEARANCE, BAR_STYLES, bar_appearance, grouped_bars
 from analisi.presentation import apply_style, graph_series, validated_style
 from analisi.xy_series import xy_series
@@ -43,6 +44,18 @@ class BarSeriesAppearanceTests(unittest.TestCase):
         self.assertEqual(figure.axes[0].get_legend().legend_handles[0].get_hatch(), "+")
         apply_style(figure, {})
         self.assertEqual([bar_appearance(patch) for patch in series.artist.patches], before)
+
+    def test_hiding_first_entry_keeps_the_custom_label_on_the_right_axis_series(self):
+        options = {**self.grouped, SERIES_SIDE: {"B": RIGHT_SIDE}}
+        figure = category_graph(self.data.frame(), options, grouped=True).figure
+        apply_style(figure, {})
+        first, second = collect_legend_entries(figure)
+        legend = {LEGEND_OPTIONS_KEY: {"labels": {second.key: "Right series"}, "reverse": True}}
+        apply_style(figure, {**legend, "series": {"grouped:1:A": {"legend_entry_visible": False}}})
+        self.assertEqual([entry.key for entry in collect_legend_entries(figure)], [second.key])
+        self.assertEqual([t.get_text() for t in figure.axes[0].get_legend().get_texts()], ["Right series"])
+        apply_style(figure, legend)
+        self.assertEqual([t.get_text() for t in figure.axes[0].get_legend().get_texts()], ["Right series", first.label])
 
     def test_single_bar_inherits_the_series_pattern_color_then_can_override_it(self):
         result = category_graph(self.data.frame(), self.grouped, grouped=True)
@@ -90,6 +103,7 @@ class BarSeriesAppearanceTests(unittest.TestCase):
             ({"series": {"grouped:1:A": {BAR_APPEARANCE: self.appearance}}}, 28),
             ({"series": {"grouped:1:B": {"interval_width": 2.5}}}, 23),
             ({"series": {"grouped:1:B": {"interval_visible": False}}}, 39),
+            ({"series": {"grouped:1:B": {"legend_entry_visible": False}}}, 40),
             ({BAR_STYLES: [first.record({"pattern": "brick"})]}, 38),
             ({"series": {"grouped:1:A": {BAR_APPEARANCE: {"pattern": "back_diagonal"}}}}, 38),
         )

@@ -82,6 +82,23 @@ class GroupedIntervalDirectionDialogTests(unittest.TestCase):
         dialog.accept()
         self.assertEqual(dialog.result["series"], {"grouped:1:B": {"interval_width": 2.5, "interval_visible": False}})
 
+    def test_hide_legend_entries_independently_of_their_bars_and_intervals(self):
+        dialog, _ = self.dialog("SEM")
+        entry = dialog.series_fields["legend_entry_visible"]
+        for index, expected in ((1, ["A"]), (0, []), (1, ["B"])):
+            dialog.selector.setCurrentIndex(index)
+            entry.click()
+            self.assertTrue(dialog.preview())
+            axes = dialog.preview_canvas.figure.axes[0]
+            legend = axes.get_legend()
+            self.assertEqual([text.get_text() for text in legend.get_texts()] if legend else [], expected)
+            for handle in axes._tramastat_grouped["handles"].values():
+                self.assertTrue(all(bar.get_visible() for bar in handle.patches))
+                stems = handle._tramastat_grouped_series["errorbar"].lines[2]
+                self.assertTrue(all(stem.get_visible() for stem in stems))
+        dialog.accept()
+        self.assertEqual(dialog.result["series"], {"grouped:1:A": {"legend_entry_visible": False}})
+
     def test_summary_enables_intervals_for_one_series_and_saves_only_on_accept(self):
         self.addCleanup(set_language, active_language())
         set_language("it")

@@ -28,6 +28,8 @@ Con **Solo inferiore**, l’intervallo termina alla stima. In **Formato grafico 
 
 Con le distanze asimmetriche o i limiti inseriti a mano, puoi lasciare vuota una delle due celle per ciascuna stima. Il grafico mostra il segmento verso l’estremo disponibile. Nel foglio dei risultati l’altro limite resta vuoto.
 
+In **Formato grafico → Aspetto → Altre opzioni**, togli la spunta a **Mostra nella legenda** per escludere la voce della serie selezionata. Le barre e gli intervalli restano visibili. Se togli tutte le spunte, scompare anche il riquadro della legenda. Il progetto salva questa scelta in ALAB 40.
+
 Nel riquadro **Barre di errore**, togli la spunta per nascondere gli intervalli della serie selezionata. Le stime e i limiti restano nel foglio dei risultati. Rimettendo la spunta ritrovi direzione, colore e spessore. Il salvataggio con intervalli nascosti richiede ALAB 39.
 
 Nella stessa scheda, **Colore dell’intervallo**, **Spessore dell’intervallo** e **Lunghezza dei cappucci** formattano solo l’intervallo della serie. Lascia un campo vuoto per mantenere l’aspetto predefinito. Imposta i cappucci a zero per mostrare solo il segmento. La formattazione indipendente richiede ALAB 23.
@@ -91,6 +93,8 @@ In the graph parameters, **Interval direction → Upper only** draws the portion
 **Lower only** draws the portion below the estimate. In **Format Graph → Appearance**, each series can inherit the graph direction or use both sides, the upper side or the lower side. Set an interval type in the graph parameters to enable the selector. The choices appear in the preview and in exports. Per-series overrides and the global **Lower only** option require ALAB 21.
 
 With asymmetric distances or entered limits, leave one endpoint cell empty to draw from the estimate toward the available endpoint. The missing endpoint stays empty in the result table.
+
+In **Format Graph → Appearance → Additional options**, clear **Show in legend** to omit the selected series from the legend. Its bars and intervals remain visible. Clearing every entry removes the legend frame. Saving this choice requires ALAB 40.
 
 Clear **Error bars** to hide the intervals for the selected data set. The results sheet retains its estimates and interval limits. Select the checkbox again to restore the previous direction, color and thickness. Saving hidden intervals requires ALAB 39.
 

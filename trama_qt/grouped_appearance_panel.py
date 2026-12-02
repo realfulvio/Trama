@@ -1,6 +1,6 @@
 """Arrange the existing series controls into sections in the grouped graph editor."""
 from PySide6.QtCore import Qt, QSignalBlocker
-from PySide6.QtWidgets import (QFormLayout, QGroupBox, QHBoxLayout, QListWidget,
+from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGroupBox, QHBoxLayout, QListWidget,
                                QMenu, QPushButton, QToolButton, QVBoxLayout, QWidget)
 
 from analisi.grouped_bar_style import BAR_APPEARANCE
@@ -114,7 +114,16 @@ def arrange_grouped_appearance(dialog):
     section("symbols", [controls[key] for key in ("marker", "marker_size", "marker_color")])
     section("errors", [dialog.grouped_interval, *(controls[key] for key in ("interval_color", "interval_width", "interval_caps"))])
     section("lines", [controls[key] for key in ("color", "line_style", "width")])
-    section("options", [dialog.grouped_side, dialog.grouped_place, controls["label"], dialog.series_fields["visible"]])
+    entry = QCheckBox(tr("grouped_bar.show_legend"))
+    entry.setObjectName("groupedShowLegend")
+    if dialog.series_index >= 0:
+        key = dialog.series[dialog.series_index].key
+        entry.setChecked(dialog.series_values.get(key, {}).get("legend_entry_visible", True))
+    dialog.series_fields["legend_entry_visible"] = entry
+    entry.clicked.connect(dialog._update_grouped_preview)
+    form.addRow(entry)
+    section("options", [dialog.grouped_side, dialog.grouped_place, entry, controls["label"],
+                        dialog.series_fields["visible"]])
     form.addRow(dialog.grouped_note)
     form.addRow(dialog.series_hint)
 

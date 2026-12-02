@@ -38,7 +38,7 @@ from .graph_annotations import ANNOTATIONS, draw_annotations, validate_annotatio
 from .linked_axes import (LINKED_AXES, apply_linked_axes, clear_linked_axes, log_offset_problem,
                           normalise_linked_axes, range_problem)
 from .graph_legend import (LEGEND_OPTIONS_KEY, apply_legend_options, is_non_native_figure,
-                           restore_legend_snapshots, validate_legend_options)
+                           legend_creation_keys, restore_legend_snapshots, validate_legend_options)
 from .graph_shapes import SHAPES, draw_shapes, validate_shapes
 from .linked_tables import TABLES, draw_tables, validate_tables
 from .observation_labels import LABELS, apply_observation_labels, restore_observation_labels, validate_labels
@@ -125,7 +125,7 @@ SERIES_FIELDS = {
     # Native XY series keep draw style and side on the recipe; the style dict formats line, symbol and
     # bars. Visibility is active for Step and Bars; the other fields stay saved for every draw style.
     "xy": LINE_FIELDS | {"visible", BAR_APPEARANCE},
-    "grouped": LINE_FIELDS | {"visible", BAR_APPEARANCE} | INTERVAL_STYLE_FIELDS,
+    "grouped": LINE_FIELDS | {"visible", "legend_entry_visible", BAR_APPEARANCE} | INTERVAL_STYLE_FIELDS,
 }
 XY_PREFIX = "xy:1:"
 GROUPED_PREFIX = "grouped:1:"
@@ -232,7 +232,7 @@ def _check_series(key, options):
             raise ValueError("Choose a valid symbol.")
         if name == "label" and (not _text(value) or value.startswith("_")):
             raise ValueError("Enter a series legend label of up to 160 characters that does not start with an underscore.")
-        if name in {"visible", "interval_visible"} and type(value) is not bool:
+        if name in {"visible", "interval_visible", "legend_entry_visible"} and type(value) is not bool:
             raise ValueError("Invalid series visibility.")
 
 
@@ -377,13 +377,14 @@ def active_series_fields(axes, series, draw_style=None):
         kind = draw_style if (draw_style is not None and draw_style != "As graph") else (
             grouped_info.get("global_style") if draw_style == "As graph" else meta.get("draw_style")
         )
+        common = {"color", "label", "visible", "legend_entry_visible"}
         if kind == "Bars":
-            return {"color", "label", "visible", BAR_APPEARANCE} | interval
+            return common | {BAR_APPEARANCE} | interval
         if kind == "Center and interval":
-            return {"color", "marker", "marker_size", "label", "visible"} | interval
+            return common | {"marker", "marker_size"} | interval
         if kind == "Line and symbols":
-            return {"color", "line_style", "width", "marker", "marker_size", "marker_color", "label", "visible"} | interval
-        return {"color", "label", "visible"}
+            return common | {"line_style", "width", "marker", "marker_size", "marker_color"} | interval
+        return common
     if series.kind != "xy":
         return set(series.fields)
     kind = draw_style if draw_style is not None else xy_draw_kind(series.artist)
@@ -1099,15 +1100,26 @@ def _apply_legend(axes, style, defaults, series_changed):
     if grouped_meta and (original is not None or location):
         order = grouped_meta.get("worksheet_order", grouped_meta.get("series_order", ()))
         by_name = grouped_meta.get("handles", {})
-        handles = [by_name[name] for name in order if name in by_name and _grouped_shown(by_name[name])]
-        if not handles:
+        names = [name for name in order if name in by_name and _grouped_shown(by_name[name])]
+        series = style.get("series", {})
+        shown = [i for i, name in enumerate(names)
+                 if series.get(GROUPED_PREFIX + name, {}).get("legend_entry_visible", True)]
+        if not shown:
             axes.legend_ = None
             return
         anchor = {}
         if not location and original._bbox_to_anchor is not None:
             anchor = {"bbox_to_anchor": original.get_bbox_to_anchor(), "bbox_transform": IdentityTransform()}
-        axes.legend(handles, [h.get_label() for h in handles], loc=location or original._loc,
-                    title=(original.get_title().get_text() or None) if original else None, **anchor)
+        handles = [by_name[name] for name in names]
+        kwargs = dict(loc=location or original._loc,
+                      title=(original.get_title().get_text() or None) if original else None, **anchor)
+        legend = axes.legend(handles, [h.get_label() for h in handles], **kwargs)
+        if len(shown) < len(names):
+            # Preserve saved entry identities, including positional keys on split axes.
+            keys = legend_creation_keys(axes.figure, legend)
+            subset = [handles[i] for i in shown]
+            legend = axes.legend(subset, [h.get_label() for h in subset], **kwargs)
+            legend._tramastat_legend_keys = [keys[i] for i in shown]
     elif location or (original and (series_changed or hidden)):
         handles, labels = axes.get_legend_handles_labels()
         entries = [(handle, label) for handle, label in zip(handles, labels, strict=True) if handle not in hidden]

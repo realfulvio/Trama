@@ -153,7 +153,7 @@ def _saved_spacing(records, chart, series_centers, names, placements, rows, plot
         return None
 
 
-def _saved_legend(objects, keys, datasets, names):
+def _saved_legend(objects, keys, datasets, names, omitted):
     entries = {}
     linked = dict(zip(keys, datasets, strict=True))
     for header, body in objects:
@@ -169,20 +169,23 @@ def _saved_legend(objects, keys, datasets, names):
         except (ValueError, StructError):
             return {}
         entries[key] = left, top, label
-    if set(entries) != set(keys) or len({left for left, _, _ in entries.values()}) != 1:
+    keys_in_order = [key for key in keys if key not in omitted]
+    if set(entries) != set(keys_in_order) or len({left for left, _, _ in entries.values()}) != 1:
         return {}
-    if len({top for _, top, _ in entries.values()}) != len(keys):
+    if len({top for _, top, _ in entries.values()}) != len(keys_in_order):
         return {}
     order = sorted(entries, key=lambda key: entries[key][1])
-    if order != keys and order != keys[::-1]:
+    if order != keys_in_order and order != keys_in_order[::-1]:
         return {}
     labels = {}
     for key, name in zip(keys, names, strict=True):
+        if key in omitted:
+            continue
         label = entries[key][2]
         reference = GROUPED_PREFIX + name
         if len(reference) <= 1024 and label != name and 1 <= len(label) <= 160 and not label.startswith("_"):
             labels[reference] = label
-    return {"reverse": order != keys, "frame": False, **({"labels": labels} if labels else {})}
+    return {"reverse": order != keys_in_order, "frame": False, **({"labels": labels} if labels else {})}
 
 
 def _saved_value_axis(records, raw, height):
@@ -219,6 +222,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     objects = list(_subgroups(scene[1], 0x8020))
     series, appearances, series_centers = {}, {}, {}
     directions, saved_summaries, right_keys, visible_axes = {}, {}, set(), set()
+    omitted = set()
     for header, body in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
@@ -233,7 +237,11 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         _require(len(style) == 144 and key not in series and not flags & 0x200
                  and (family, profile) == (1, 2) and (mode == 1 or (recent_binary and mode == 2))
                  and side in (1, 2)
-                 and direction in _BAR_DIRECTIONS and style[58] == 14)
+                 and direction in _BAR_DIRECTIONS)
+        if recent_binary and style[58] == 12 and style[113] & 8:
+            omitted.add(key)
+        else:
+            _require(style[58] == 14)
         if recent_binary:
             statistic = _BAR_SUMMARIES.get((style[59], bool(style[112] & 0x20), interval))
         else:
@@ -254,6 +262,8 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
             if recent_binary:
                 if appearance := _series_style(style, detail):
                     appearances[key] = appearance
+                if key in omitted:
+                    appearances.setdefault(key, {})["legend_entry_visible"] = False
                 series_centers[key] = (unpack_from("<H", style, 98)[0],
                                        _saved_centers(body, rows, with_intervals=interval != 0))
         else:
@@ -353,7 +363,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         # The editable legend starts in worksheet order independently of bar paint order.
         key_by_dataset = dict(zip(linked_datasets, keys, strict=True))
         legend_keys = [key_by_dataset[dataset] for dataset in datasets]
-        if legend := _saved_legend(objects, legend_keys, datasets, names):
+        if legend := _saved_legend(objects, legend_keys, datasets, names, omitted):
             style[LEGEND_OPTIONS_KEY] = legend
         centers = [series_centers[key] for key in keys]
         spacing = _saved_spacing(records, chart, centers, graph_names, placements, rows, right - left)

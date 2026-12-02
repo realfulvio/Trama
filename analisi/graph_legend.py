@@ -263,6 +263,14 @@ def visible_legends(figure):
                  if legend.get_visible() and (axes is None or axes.get_visible()))
 
 
+def legend_creation_keys(figure, legend):
+    """Raw entry identities before any visual reordering or renaming."""
+    for scope, axes, current in _figure_legends(figure):
+        if current is legend:
+            return _resolve_entry_keys(figure, scope, axes, legend)
+    raise ValueError("Legend is not attached to its figure.")
+
+
 def legend_entry_key(figure, legend, text):
     """Identify a displayed text artist even after reordering or renaming its entry."""
     for scope, axes, current in _figure_legends(figure):

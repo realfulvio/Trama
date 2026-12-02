@@ -96,6 +96,22 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             updated = analyse(method, legacy.frame(), options).figure
             self.assertEqual(updated.axes[0]._tramastat_grouped["handles"]["D"].patches[0].get_y(), 4.)
 
+    def test_recent_binary_keeps_all_bars_when_only_some_legend_entries_are_saved(self):
+        for omitted, expected in (((1, 2), ["D", "A"]), ((0, 1, 2, 3), [])):
+            with self.subTest(omitted=omitted), TemporaryDirectory() as scratch:
+                path = Path(scratch) / "legend.pzf"
+                write_binary_fixture(path, recent_binary=True, omitted_legend=omitted)
+                dataset = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+                method, options = dataset.analyses[0]
+                figure = analyse(method, dataset.frame(), options).figure
+                apply_style(figure, dataset.graph_styles[0])
+                axes = figure.axes[0]
+                legend = axes.get_legend()
+                self.assertEqual([t.get_text() for t in legend.get_texts()] if legend else [], expected)
+                handles = axes._tramastat_grouped["handles"]
+                self.assertEqual(set(handles), set("ABCD"))
+                self.assertTrue(all(bar.get_visible() for handle in handles.values() for bar in handle.patches))
+
     def test_recent_binary_restores_linked_bars_and_their_saved_appearance(self):
         with TemporaryDirectory() as scratch:
             path = Path(scratch) / "replicates.pzf"

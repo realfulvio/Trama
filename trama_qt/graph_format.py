@@ -1555,7 +1555,7 @@ class GraphFormatDialog(QDialog):
             if field is None:
                 continue
             options.pop(key, None)
-            if key in {"visible", "interval_visible"}:
+            if key in {"visible", "interval_visible", "legend_entry_visible"}:
                 if not field.isChecked():
                     options[key] = False
             elif isinstance(field, Choice):
@@ -1601,7 +1601,7 @@ class GraphFormatDialog(QDialog):
         options = self.series_values.get(series.key, {}) if series else {}
         for key, field in self.series_fields.items():
             value = options.get(key, "")
-            if key in {"visible", "interval_visible"}:
+            if key in {"visible", "interval_visible", "legend_entry_visible"}:
                 field.setChecked(options.get(key, True))
             elif key == "marker":
                 allow_none = bool(
