@@ -6,6 +6,10 @@ imply every possible option or design. There is no audited overall completion pe
 
 ## Verification records
 
+Revision `a3ae6d8` passed 99 K-means tests at each native Windows scale. In English and Italian the desktop checks selected the three evaluation plots from their previews, saved the combination for new model selections and reopened the project. A previously saved analysis retained its own choices. [K-means plot choices on Windows](media/kmeans-algorithms/windows-grafici-kmeans-it.png).
+
+The portable and installed editions of revision `178fb53` both passed native Windows 11 checks at 100% and 150%. The checks verified eight exports from the Fine–Gray and Krippendorff analyses and eight tables copied from the supplied ECDF and Fleiss examples. The earlier narrow-window screenshot on this revision showed the Italian ECDF legend extending past the visible worksheet.
+
 Revision `24ae2e5` passed native Windows 11 desktop checks in English and Italian at 100% and 150%. The checks opened the saved Fleiss and ECDF examples, read the category-specific agreement estimates and compared every empirical probability and both simultaneous confidence limits with the expected values. In the count example the three category estimates were 0.52941176, 0.125 and 0.34814815. The Fine–Gray and Krippendorff exports also passed their numerical verifiers at each scale. Of 144 targeted tests at each Windows scale, 143 passed and one optional external oracle was skipped. All 144 passed on Linux. [Fleiss estimates by category on Windows at 150%](media/agreement-and-competing-risks/fleiss-categories-windows-150-it.png).
 
 Revision `f42a289` passed eight interactive checks across the two analyses, English and Italian, and native Windows 11 scales of 100% and 150%. The exported reports passed both analysis verifiers at each scale. Of 93 targeted unit tests at each Windows scale, 92 passed and the optional external Python oracle was skipped. All 112 targeted Linux tests passed with that oracle installed. The full combined suite was not run.
