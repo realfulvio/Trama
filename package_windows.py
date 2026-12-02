@@ -28,6 +28,7 @@ def main():
         shutil.copy2(root / name, bundle / name)
     for name in ("features.md", "getting-started.md", "compatibility.md", "development.md", "legal.md",
                  "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
+                 "grouped-row-labels.md", "grouped-row-labels.en.md",
                  "independent-roc-curves.md", "ancova-090.md",
                  "ancova-estesa.md", "ancova-estesa.en.md",
                  "grouped-distributions.md", "grouped-series-styles.md", "qt-migration.md", "qt-canvas-095.md", "qt-gallery.md",

@@ -6,8 +6,9 @@ their own dialogs, as do dendrograms and clustered heat maps. Q–Q panel settin
 """
 from copy import deepcopy
 
+import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
-from matplotlib.colors import to_hex
+from matplotlib.colors import is_color_like, to_hex
 from matplotlib.figure import Figure
 from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
@@ -39,7 +40,8 @@ from analisi.grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
 from analisi.linked_tables import TABLES
 from analisi.graph_legend import LEGEND_OPTIONS_KEY
 from analisi.graph_shapes import SHAPES
-from analisi.observation_labels import LABELS
+from analisi.observation_labels import (DEFAULT_LIMIT, LABELS, MAX_LIMIT, ROW_TITLE, _text_mask, label_statuses,
+                                        translate_label_error, validate_labels)
 from analisi.point_style import POINTS
 from analisi.bubble_style import describe_bubble_artists
 from analisi.hierarchical_style import describe_hierarchical_artists
@@ -146,6 +148,7 @@ def choice_text(labels, value):
 
 # Kept as they are: edited by their own dialogs (annotations, shapes) or not editable on Qt yet.
 KEPT = ("groups", ANNOTATIONS, SHAPES, PANEL_KEY, "hierarchical", "bubble", POINTS, LABELS, TABLES, XY_SERIES_ORDER)
+GROUPED_ROW_LABEL_STYLES = frozenset({GROUPED_BARS, GROUPED_SYMBOLS, GROUPED_LINE_SYMBOLS})
 
 
 class Choice(QComboBox):
@@ -354,6 +357,19 @@ class GraphFormatDialog(QDialog):
         self.grouped_sections = False
         self.grouped_labels = None
         self.annotation_records = deepcopy(style.get(ANNOTATIONS, []))
+        self.grouped_label_drafts = {}
+        self.grouped_label_non_grouped = []
+        self._grouped_preview_omitted = {}
+        for record in deepcopy(style.get(LABELS, [])):
+            if str(record.get("series", "")).startswith(GROUPED_PREFIX):
+                self.grouped_label_drafts[record["series"]] = {
+                    "enabled": record.get("show", True),
+                    "color": str(record.get("color", "")),
+                    "limit": str(record["limit"]) if "limit" in record else "",
+                    "base": record,
+                }
+            else:
+                self.grouped_label_non_grouped.append(record)
         self.global_bar_button = None
         self._appearance()
         self._axes()
@@ -1251,6 +1267,8 @@ class GraphFormatDialog(QDialog):
         self.grouped_draw = self.grouped_place = self.grouped_note = self.preview_canvas = None
         self.grouped_interval = self.grouped_summary = None
         self.grouped_side = None
+        self.grouped_row_labels = self.grouped_row_label_color = self.grouped_row_label_limit = None
+        self.grouped_row_label_color_row = self.grouped_row_label_note = None
         if self.xy is not None or self._grouped_present or any("visible" in series.fields for series in self.series):
             visible_box = QCheckBox(tr("graph.series.visible"))
             visible_box.setObjectName("seriesVisible")
@@ -1326,6 +1344,35 @@ class GraphFormatDialog(QDialog):
             self.grouped_note.setWordWrap(True)
             self.grouped_note.setVisible(False)
             form.insertRow(row, self.grouped_note)
+            self.grouped_row_labels = QCheckBox(tr("grouped.labels.row_title"))
+            self.grouped_row_labels.setObjectName("groupedRowTitleLabels")
+            self.grouped_row_labels.toggled.connect(self._on_grouped_row_labels_changed)
+            form.addRow(self.grouped_row_labels)
+            self.grouped_row_label_color = QLineEdit()
+            self.grouped_row_label_color.setObjectName("groupedRowLabelColor")
+            self.grouped_row_label_color.setPlaceholderText(tr("grouped.labels.color_auto"))
+            self.grouped_row_label_color.editingFinished.connect(self._on_grouped_row_labels_changed)
+            color_row = QHBoxLayout()
+            color_row.setContentsMargins(0, 0, 0, 0)
+            color_row.addWidget(self.grouped_row_label_color, 1)
+            color_btn = _color_button(self.grouped_row_label_color)
+            color_btn.setAutoDefault(False)
+            color_btn.clicked.connect(self._on_grouped_row_labels_changed)
+            self.grouped_row_label_color.button = color_btn
+            color_row.addWidget(color_btn)
+            self.grouped_row_label_color_row = color_row
+            form.addRow(tr("grouped.labels.color"), color_row)
+            self.grouped_row_label_limit = QLineEdit()
+            self.grouped_row_label_limit.setObjectName("groupedRowLabelLimit")
+            self.grouped_row_label_limit.setPlaceholderText(str(DEFAULT_LIMIT))
+            self.grouped_row_label_limit.setAccessibleName(tr("grouped.labels.limit"))
+            self.grouped_row_label_limit.editingFinished.connect(self._on_grouped_row_labels_changed)
+            form.addRow(tr("grouped.labels.limit"), self.grouped_row_label_limit)
+            self.grouped_row_label_note = QLabel()
+            self.grouped_row_label_note.setObjectName("infoBanner")
+            self.grouped_row_label_note.setWordWrap(True)
+            self.grouped_row_label_note.setVisible(False)
+            form.addRow(self.grouped_row_label_note)
         self.series_hint = QLabel(tr("graph.series.hint" if self.series else "graph.series.none"))
         self.series_hint.setObjectName("muted")
         self.series_hint.setWordWrap(True)
@@ -1598,6 +1645,80 @@ class GraphFormatDialog(QDialog):
                 self.grouped_style_map.pop(series.name, None)
             else:
                 self.grouped_style_map[series.name] = chosen
+        if self.grouped_row_labels is not None and series.key.startswith(GROUPED_PREFIX):
+            prev = self.grouped_label_drafts.get(series.key, {})
+            enabled = self.grouped_row_labels.isChecked()
+            color = self.grouped_row_label_color.text().strip()
+            limit = self.grouped_row_label_limit.text().strip()
+            if enabled or color or limit or "base" in prev:
+                self.grouped_label_drafts[series.key] = {
+                    "enabled": enabled,
+                    "color": color,
+                    "limit": limit,
+                    **({"base": prev["base"]} if "base" in prev else {}),
+                }
+            else:
+                self.grouped_label_drafts.pop(series.key, None)
+
+    def _grouped_series_label_issue(self, series):
+        if not self._grouped_present:
+            return "unavailable_style"
+        if self._grouped_global_style not in GROUPED_ROW_LABEL_STYLES:
+            return "unavailable_style"
+        if series is None or not series.key.startswith(GROUPED_PREFIX):
+            return "no_series"
+        eff = self._grouped_global_style if self._grouped_stacked else self._effective_grouped_draw(series)
+        if eff not in GROUPED_ROW_LABEL_STYLES:
+            return "unavailable_style"
+        preview_axes = (self.preview_canvas.figure.axes[0]
+                        if self.preview_canvas is not None and self.preview_canvas.figure.axes else None)
+        label_data = getattr(preview_axes, "_tramastat_grouped_label_data", None) or getattr(
+            self.axes, "_tramastat_grouped_label_data", None
+        )
+        if label_data is not None:
+            frame = label_data.get("frame")
+            col = label_data.get("row_title_column")
+            all_rows = label_data.get("rows")
+            if not col or frame is None or col not in frame.columns:
+                return "no_title"
+            if all_rows is not None:
+                arr = np.asarray(all_rows, dtype=np.int64)
+                valid = arr[(arr >= 1) & (arr <= len(frame))]
+                if not len(valid) or not _text_mask(frame[col].iloc[valid - 1]).any():
+                    return "no_usable_titles"
+        return None
+
+    def _focus_grouped_label_control(self, key, widget):
+        index = next((i for i, item in enumerate(self.series) if item.key == key), -1)
+        if index >= 0 and self.selector.currentIndex() != index:
+            self.selector.setCurrentIndex(index)
+        self._focus(2, widget)
+
+    def _update_grouped_label_note(self, series=None):
+        if self.grouped_row_label_note is None:
+            return
+        if series is None:
+            series = self.series[self.series_index] if 0 <= self.series_index < len(self.series) else None
+        issue = self._grouped_series_label_issue(series)
+        if issue is not None:
+            self.grouped_row_label_note.setText(tr(f"grouped.labels.{issue}"))
+            self.grouped_row_label_note.setVisible(True)
+            return
+        omitted = (self._grouped_preview_omitted.get(series.key)
+                   if series is not None and self.grouped_row_labels.isChecked() else None)
+        if omitted is not None and omitted.omitted > 0:
+            self.grouped_row_label_note.setText(
+                tr("grouped.labels.preview_omitted", shown=omitted.shown, omitted=omitted.omitted, limit=omitted.limit)
+            )
+            self.grouped_row_label_note.setVisible(True)
+            return
+        self.grouped_row_label_note.clear()
+        self.grouped_row_label_note.setVisible(False)
+
+    def _on_grouped_row_labels_changed(self, *_):
+        self._store_series()
+        self._series_states()
+        self._update_grouped_preview()
 
     def _select_series(self, *_):
         self._store_series()
@@ -1676,6 +1797,15 @@ class GraphFormatDialog(QDialog):
                 choice = RIGHT_SIDE if is_grouped and series.name in self.grouped_right_names else LEFT_SIDE
                 self.grouped_side.set(choice)
                 self.grouped_side.blockSignals(False)
+        if self.grouped_row_labels is not None:
+            draft = self.grouped_label_drafts.get(series.key, {}) if (series and series.key.startswith(GROUPED_PREFIX)) else {}
+            for w in (self.grouped_row_labels, self.grouped_row_label_color, self.grouped_row_label_limit):
+                w.blockSignals(True)
+            self.grouped_row_labels.setChecked(bool(draft.get("enabled", False)))
+            self.grouped_row_label_color.setText(str(draft.get("color", "")))
+            self.grouped_row_label_limit.setText(str(draft.get("limit", "")))
+            for w in (self.grouped_row_labels, self.grouped_row_label_color, self.grouped_row_label_limit):
+                w.blockSignals(False)
         self._series_states()
 
     def _series_states(self, *_):
@@ -1710,6 +1840,16 @@ class GraphFormatDialog(QDialog):
             field.setEnabled(bool(series and key in active))
             if hasattr(field, "button"):
                 field.button.setEnabled(bool(series and key in active))
+        if self.grouped_row_labels is not None:
+            issue = self._grouped_series_label_issue(series)
+            checked = self.grouped_row_labels.isChecked()
+            can_toggle = series is not None and (issue is None or checked)
+            can_edit_opts = series is not None and issue is None and checked
+            self.grouped_row_labels.setEnabled(can_toggle)
+            self.grouped_row_label_color.setEnabled(can_edit_opts)
+            self.grouped_row_label_color.button.setEnabled(can_edit_opts)
+            self.grouped_row_label_limit.setEnabled(can_edit_opts)
+            self._update_grouped_label_note(series)
         if self.grouped_note is not None:
             if self._grouped_stacked:
                 self.grouped_note.setText(tr("grouped.series.unavailable_stacked"))
@@ -1802,7 +1942,7 @@ class GraphFormatDialog(QDialog):
         if self.annotation_records:
             style[ANNOTATIONS] = deepcopy(self.annotation_records)
         for key in KEPT:
-            if key == ANNOTATIONS:
+            if key in (ANNOTATIONS, LABELS):
                 continue
             if self.style.get(key):
                 style[key] = deepcopy(self.style[key])
@@ -1866,6 +2006,40 @@ class GraphFormatDialog(QDialog):
             style["series"] = parsed
         if self.grouped_labels is not None:
             self.grouped_labels.apply(style)
+        label_records = [deepcopy(rec) for rec in self.grouped_label_non_grouped]
+        label_order = [series.key for series in self.series if series.key.startswith(GROUPED_PREFIX)]
+        for key in (*label_order, *(k for k in self.grouped_label_drafts if k not in label_order)):
+            draft = self.grouped_label_drafts.get(key)
+            if not draft or not draft.get("enabled"):
+                continue
+            rec = deepcopy(draft.get("base") or {})
+            rec["series"] = key
+            rec["from"] = {"kind": ROW_TITLE}
+            rec.pop("show", None)
+            color = str(draft.get("color", "")).strip()
+            if color:
+                if len(color) > 40 or not is_color_like(color):
+                    self._focus_grouped_label_control(key, self.grouped_row_label_color)
+                    raise ValueError("Enter a valid label color, for example #2866ae.")
+                rec["color"] = color
+            else:
+                rec.pop("color", None)
+            limit_text = str(draft.get("limit", "")).strip()
+            if limit_text:
+                try:
+                    limit_val = int(limit_text)
+                except ValueError:
+                    self._focus_grouped_label_control(key, self.grouped_row_label_limit)
+                    raise ValueError(f"Enter a limit of 1 to {MAX_LIMIT} labels.") from None
+                if not (1 <= limit_val <= MAX_LIMIT):
+                    self._focus_grouped_label_control(key, self.grouped_row_label_limit)
+                    raise ValueError(f"Enter a limit of 1 to {MAX_LIMIT} labels.")
+                rec["limit"] = limit_val
+            else:
+                rec.pop("limit", None)
+            label_records.append(rec)
+        if label_records:
+            style[LABELS] = validate_labels(label_records)
         references = []
         for line in self.references.toPlainText().splitlines():
             if not line.strip():
@@ -2057,6 +2231,11 @@ class GraphFormatDialog(QDialog):
             return
         result = category_graph(self.grouped["frame"], options, grouped=True)
         apply_style(result.figure, style)
+        self._grouped_preview_omitted = {
+            rec["series"]: status
+            for rec, status in zip(style.get(LABELS, ()), label_statuses(result.figure), strict=False)
+            if status.omitted > 0
+        }
         canvas = self.preview_canvas
         dpi = canvas.figure._original_dpi
         result.figure._original_dpi = dpi
@@ -2065,6 +2244,7 @@ class GraphFormatDialog(QDialog):
         result.figure.set_canvas(canvas)
         canvas.figure = result.figure
         canvas.draw_idle()
+        self._update_grouped_label_note()
 
     def _update_grouped_preview(self):
         if self.preview_canvas is None or self.grouped is None or not hasattr(self, "references"):
@@ -2161,8 +2341,8 @@ class GraphFormatDialog(QDialog):
             from .legend import translate_legend_error
 
             for translate in (translate_message, lambda value: translate_message(value, "xy.error."),
-                              translate_grouped_error, translate_legend_error, translate_guide_error,
-                              translate_breaks_error, translate_linked_error):
+                              translate_grouped_error, translate_label_error, translate_legend_error,
+                              translate_guide_error, translate_breaks_error, translate_linked_error):
                 text = translate(error)
                 if text != str(error):
                     break
@@ -2244,6 +2424,13 @@ class GraphFormatDialog(QDialog):
         style = {key: deepcopy(self.style[key])
                  for key in (ANNOTATIONS, SHAPES, PANEL_KEY, "hierarchical", "bubble", POINTS, LABELS, TABLES)
                  if self.style.get(key)}
+        if self.grouped is not None and LABELS in style:
+            kept_labels = [rec for rec in style[LABELS]
+                           if not str(rec.get("series", "")).startswith(GROUPED_PREFIX)]
+            if kept_labels:
+                style[LABELS] = kept_labels
+            else:
+                style.pop(LABELS, None)
         if self.grouped is not None:
             options = dict(self.grouped["options"])
             reset_drawing = options.pop(SERIES_STYLE, None)

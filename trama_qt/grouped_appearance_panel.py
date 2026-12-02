@@ -210,8 +210,23 @@ def arrange_grouped_appearance(dialog):
     form.addRow(entry)
     dialog.grouped_labels = GroupedLegendTitle(dialog)
     form.addRow(dialog.grouped_labels)
-    section("options", [dialog.grouped_side, dialog.grouped_place, entry, dialog.grouped_labels, controls["label"],
-                        dialog.series_fields["visible"]])
+    section("options", [
+        dialog.grouped_side,
+        dialog.grouped_place,
+        entry,
+        dialog.grouped_labels,
+        controls["label"],
+        dialog.series_fields["visible"],
+        dialog.grouped_row_labels,
+        dialog.grouped_row_label_color_row,
+        dialog.grouped_row_label_limit,
+        dialog.grouped_row_label_note,
+    ])
+    if dialog.grouped_row_labels is not None:
+        QWidget.setTabOrder(dialog.series_fields["visible"], dialog.grouped_row_labels)
+        QWidget.setTabOrder(dialog.grouped_row_labels, dialog.grouped_row_label_color)
+        QWidget.setTabOrder(dialog.grouped_row_label_color, dialog.grouped_row_label_color.button)
+        QWidget.setTabOrder(dialog.grouped_row_label_color.button, dialog.grouped_row_label_limit)
     form.addRow(dialog.grouped_note)
     form.addRow(dialog.series_hint)
 

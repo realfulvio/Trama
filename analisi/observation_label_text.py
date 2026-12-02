@@ -71,6 +71,23 @@ EN = {
     "label.reason.not_found": "The observation of row {row} cannot be found after the rows changed.",
     "label.reason.ambiguous": ("After the rows changed, identical rows make the observation of row {row} uncertain. "
                                "Its label setting was not given to another row."),
+    "label.error.grouped_source": "Grouped series label only row titles.",
+    "label.reason.grouped_format": ("Grouped bar and line series configure row-title point labels in "
+                                    "Format Graph -> Appearance -> Additional options."),
+    "label.reason.grouped_style": ("Row-title labels are unavailable for this grouped style because points do "
+                                   "not map one-to-one to category rows."),
+    "label.reason.no_usable_titles": "All included row titles are empty, so no row-title labels can be shown.",
+    "label.status.omitted": "{shown} row-title labels shown ({omitted} omitted over limit).",
+    "grouped.labels.row_title": "Label each point with its row title",
+    "grouped.labels.color": "Label color",
+    "grouped.labels.color_auto": "Auto",
+    "grouped.labels.limit": "Maximum labels",
+    "grouped.labels.unavailable_style": ("Row-title point labels require one plotted bar, center, or symbol per "
+                                         "category; they are unavailable for Individual points and Floating range."),
+    "grouped.labels.no_title": ("This data table has no Row title column, so row-title labels cannot be shown."),
+    "grouped.labels.no_usable_titles": ("All included row titles are empty, so no row-title labels can be shown."),
+    "grouped.labels.no_series": "Select a data series to configure row-title point labels.",
+    "grouped.labels.preview_omitted": "{shown} labels shown on this series ({omitted} omitted over limit {limit}).",
 }
 
 IT = {
@@ -142,4 +159,25 @@ IT = {
     "label.reason.not_found": "L’osservazione della riga {row} non si trova più dopo la modifica delle righe.",
     "label.reason.ambiguous": ("Dopo la modifica delle righe, righe identiche rendono incerta l’osservazione della "
                                "riga {row}. La sua impostazione non è stata data a un’altra riga."),
+    "label.error.grouped_source": "Le serie raggruppate etichettano i punti solo con il titolo di riga.",
+    "label.reason.grouped_format": ("Le serie di grafici raggruppati impostano le etichette dei titoli di riga in "
+                                    "Formatta grafico -> Aspetto -> Opzioni aggiuntive."),
+    "label.reason.grouped_style": ("Le etichette dei titoli di riga non sono disponibili per questo stile "
+                                   "raggruppato perché i punti non corrispondono 1 a 1 alle righe delle categorie."),
+    "label.reason.no_usable_titles": ("Tutti i titoli di riga inclusi sono vuoti: nessuna etichetta può essere "
+                                      "mostrata."),
+    "label.status.omitted": "{shown} etichette dei titoli di riga mostrate ({omitted} omesse oltre il limite).",
+    "grouped.labels.row_title": "Etichetta ogni punto con il titolo di riga",
+    "grouped.labels.color": "Colore etichette",
+    "grouped.labels.color_auto": "Auto",
+    "grouped.labels.limit": "Limite massimo etichette",
+    "grouped.labels.unavailable_style": ("Le etichette con titolo di riga richiedono una barra, un centro o un "
+                                         "simbolo per categoria; non sono disponibili per Punti individuali e "
+                                         "Intervallo mobile."),
+    "grouped.labels.no_title": ("Questa tabella non ha una colonna Titolo di riga: le etichette non possono essere "
+                                "mostrate."),
+    "grouped.labels.no_usable_titles": ("Tutti i titoli di riga inclusi sono vuoti: nessuna etichetta può essere "
+                                        "mostrata."),
+    "grouped.labels.no_series": "Seleziona una serie di dati per configurare le etichette con titolo di riga.",
+    "grouped.labels.preview_omitted": "{shown} etichette mostrate su questa serie ({omitted} omesse oltre il limite {limit}).",
 }

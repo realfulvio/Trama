@@ -50,8 +50,14 @@ from matplotlib.colors import is_color_like
 from matplotlib.text import Text
 from matplotlib.transforms import ScaledTranslation
 
+from matplotlib.collections import PathCollection
+from matplotlib.container import BarContainer
+from matplotlib.lines import Line2D
 from .point_style import (PointStatus, SERIES_KEY, _check_source, _data_transform, point_map, resolve, series_defaults,
                           source_record, support_reason)
+
+GROUPED_PREFIX = "grouped:"
+LABEL_SERIES_KEY = re.compile(r"(scatter|xy|grouped):[1-9][0-9]*:.*", re.DOTALL)
 from .worksheet_column_identity import frame_ids, valid_reference
 
 LABELS = "observation_labels"
@@ -108,12 +114,14 @@ def validate_labels(records):
         if not isinstance(record, dict) or record.keys() - RECORD_KEYS or {"series", "from"} - record.keys():
             raise ValueError("Invalid label setting.")
         key = record["series"]
-        if not isinstance(key, str) or len(key) > 1024 or SERIES_KEY.fullmatch(key) is None:
+        if not isinstance(key, str) or len(key) > 1024 or LABEL_SERIES_KEY.fullmatch(key) is None:
             raise ValueError("Labels are available in XY series and scatter plots only.")
         if key in seen_series:
             raise ValueError("A series has two label settings.")
         seen_series.add(key)
         _check_origin(record["from"])
+        if key.startswith(GROUPED_PREFIX) and (record["from"]["kind"] != ROW_TITLE or record.get("observations")):
+            raise ValueError("Grouped series label only row titles.")
         if "show" in record and type(record["show"]) is not bool:
             raise ValueError("Invalid label visibility.")
         if "color" in record and not (isinstance(record["color"], str) and len(record["color"]) <= 40
@@ -304,10 +312,37 @@ class _State:
 class _LabelLayer(Artist):
     """The texts of one series: drawn together, only for the points inside the axes, never part of the layout."""
 
-    def __init__(self, series_key, texts, vertices, anchors, transform, zorder, artist):
+def _artist_visible(artist):
+    if hasattr(artist, "get_visible"):
+        return bool(artist.get_visible())
+    patches = getattr(artist, "patches", None)
+    if patches is not None:
+        return any(patch.get_visible() for patch in patches)
+    return True
+
+
+def _artist_axes(artist):
+    if isinstance(artist, BarContainer):
+        return artist.patches[0].axes if artist.patches else None
+    return artist.axes
+
+
+def _artist_zorder(artist):
+    if hasattr(artist, "get_zorder"):
+        return float(artist.get_zorder())
+    patches = getattr(artist, "patches", ())
+    return max((float(patch.get_zorder()) for patch in patches), default=2.5)
+
+
+class _LabelLayer(Artist):
+    """The texts of one series: drawn together, only for the points inside the axes, never part of the layout."""
+
+    def __init__(self, series_key, texts, vertices, anchors, transform, zorder, artist, *, rows=None, clip_axes=None):
         super().__init__()
         self.series_key, self.texts, self.vertices = series_key, texts, vertices
+        self.rows = rows
         self._anchors, self._data, self._series = anchors, transform, artist
+        self._clip_axes = clip_axes
         self.set_zorder(zorder)
         self.set_gid(f"{GID_PREFIX}{series_key}")
         self.set_label("_nolegend_")
@@ -315,7 +350,9 @@ class _LabelLayer(Artist):
 
     def inside(self):
         """Which texts belong to a point that lies inside the axes now."""
-        axes = self.axes
+        if not len(self._anchors):
+            return np.zeros(0, dtype=bool)
+        axes = self._clip_axes or self.axes
         pixels = self._data.transform(self._anchors)
         box = axes.bbox
         with np.errstate(invalid="ignore"):
@@ -323,7 +360,7 @@ class _LabelLayer(Artist):
                     & (pixels[:, 1] >= box.y0) & (pixels[:, 1] <= box.y1))
 
     def draw(self, renderer):
-        if not self.get_visible() or not self._series.get_visible() or not self.texts or self.axes is None:
+        if not self.get_visible() or not _artist_visible(self._series) or not self.texts or self.axes is None:
             return
         renderer.open_group("observation-labels", self.get_gid())
         for text, show in zip(self.texts, self.inside(), strict=True):
@@ -382,7 +419,144 @@ def _plan(pmap, values, record):
     return chosen, statuses, len(ordered), limit
 
 
+def _grouped_geometry(artist, meta):
+    """Return ``(rows, anchors, dx_signs, dy_signs, marker_radius_pt)`` in physical artist order."""
+    draw_style = meta.get("draw_style")
+    rows_raw = meta.get("rows")
+    if rows_raw is None:
+        return None
+    rows = np.asarray(rows_raw, dtype=np.int64)
+    horizontal = bool(meta.get("horizontal", False))
+    if draw_style == "Bars" and isinstance(artist, BarContainer):
+        patches = artist.patches
+        if len(rows) != len(patches):
+            return None
+        log_downward = meta.get("log_downward")
+        n = len(patches)
+        anchors = np.empty((n, 2), dtype=float)
+        dx = np.zeros(n, dtype=float)
+        dy = np.zeros(n, dtype=float)
+        if horizontal:
+            for i, patch in enumerate(patches):
+                w = float(patch.get_width())
+                anchors[i, 0] = float(patch.get_x()) + w
+                anchors[i, 1] = float(patch.get_y()) + 0.5 * float(patch.get_height())
+                dx[i] = -1.0 if w < 0 else 1.0
+        else:
+            for i, patch in enumerate(patches):
+                h = float(patch.get_height())
+                y0 = float(patch.get_y())
+                downward = log_downward is not None and bool(log_downward[i])
+                anchors[i, 0] = float(patch.get_x()) + 0.5 * float(patch.get_width())
+                anchors[i, 1] = y0 if downward else (y0 + h)
+                dy[i] = -1.0 if (downward or h < 0) else 1.0
+        return rows, anchors, dx, dy, 0.0
+    if draw_style == "Center and interval" and isinstance(artist, PathCollection):
+        anchors = np.asarray(artist.get_offsets(), dtype=float)
+        if anchors.ndim != 2 or len(rows) != len(anchors):
+            return None
+        sizes = artist.get_sizes()
+        diameter = float(np.sqrt(np.max(sizes))) if len(sizes) else float(rcParams["lines.markersize"])
+        n = len(anchors)
+        if horizontal:
+            return rows, anchors, np.ones(n, dtype=float), np.zeros(n, dtype=float), 0.5 * diameter
+        return rows, anchors, np.zeros(n, dtype=float), np.ones(n, dtype=float), 0.5 * diameter
+    if draw_style == "Line and symbols" and isinstance(artist, Line2D):
+        anchors = np.asarray(artist.get_xydata(), dtype=float)
+        if anchors.ndim != 2 or len(rows) != len(anchors):
+            return None
+        marker = artist.get_marker()
+        radius = 0.0 if marker in ("None", "none", None, "") else 0.5 * float(artist.get_markersize())
+        n = len(anchors)
+        if horizontal:
+            return rows, anchors, np.ones(n, dtype=float), np.zeros(n, dtype=float), radius
+        return rows, anchors, np.zeros(n, dtype=float), np.ones(n, dtype=float), radius
+    return None
+
+
+def _apply_grouped_record(figure, item, record, breaks, state, font_family):
+    if item is None:
+        return _suspended("no_series", record)
+    if breaks:
+        return _suspended("breaks", record)
+    artist = item.artist
+    target_axes = _artist_axes(artist)
+    meta = getattr(artist, "_tramastat_grouped_series", None)
+    axes = figure.axes[0]
+    label_data = getattr(axes, "_tramastat_grouped_label_data", None)
+    if meta is None or label_data is None:
+        return _suspended("no_series", record)
+    draw_style = meta.get("draw_style")
+    if draw_style not in {"Bars", "Center and interval", "Line and symbols"}:
+        return _suspended("grouped_style", record)
+    frame = label_data.get("frame")
+    col = label_data.get("row_title_column")
+    all_rows = label_data.get("rows")
+    if frame is None:
+        return _suspended("no_data", record)
+    if not col or col not in frame.columns:
+        return _suspended("no_title", record)
+    limit = record.get("limit", DEFAULT_LIMIT)
+    series_col = frame[col]
+    if all_rows is not None and len(all_rows):
+        all_arr = np.asarray(all_rows, dtype=np.int64)
+        valid_rows = all_arr[(all_arr >= 1) & (all_arr <= len(frame))]
+        if not len(valid_rows) or not _text_mask(series_col.iloc[valid_rows - 1]).any():
+            return _suspended("no_usable_titles", record)
+    geometry = _grouped_geometry(artist, meta)
+    if geometry is None or target_axes is None:
+        return LabelStatus("ok", None, str(col), 0, 0, 0, limit, ())
+    rows, anchors, dx, dy, radius_pt = geometry
+    if not len(rows):
+        return LabelStatus("ok", None, str(col), 0, 0, 0, limit, ())
+    valid = (rows >= 1) & (rows <= len(frame)) & np.isfinite(anchors).all(axis=1)
+    eligible = np.zeros(len(rows), dtype=bool)
+    if valid.any():
+        eligible[valid] = _text_mask(series_col.iloc[rows[valid] - 1])
+    eligible_idx = np.flatnonzero(eligible)
+    show = record.get("show", True)
+    candidates = int(len(eligible_idx)) if show else 0
+    chosen = eligible_idx[:limit] if show else np.zeros(0, dtype=np.int64)
+    if not len(chosen):
+        return LabelStatus("ok", None, str(col), candidates, 0, candidates, limit, ())
+    size = float(record.get("size", DEFAULT_SIZE))
+    color = record.get("color") or rcParams["text.color"]
+    gap_in = (radius_pt + GAP) / 72.0
+    transforms = {}
+    texts, kept = [], []
+    font_kw = {"fontfamily": font_family} if font_family else {}
+    for idx in chosen:
+        row_num = int(rows[idx])
+        text_str = label_text(series_col.iloc[row_num - 1])
+        if not text_str:
+            continue
+        sx, sy = float(dx[idx]), float(dy[idx])
+        ha = "center" if sx == 0.0 else ("left" if sx > 0.0 else "right")
+        va = "center" if sy == 0.0 else ("bottom" if sy > 0.0 else "top")
+        tf_key = (sx, sy)
+        tf = transforms.get(tf_key)
+        if tf is None:
+            tf = target_axes.transData + ScaledTranslation(sx * gap_in, sy * gap_in, figure.dpi_scale_trans)
+            transforms[tf_key] = tf
+        text = Text(float(anchors[idx, 0]), float(anchors[idx, 1]), text_str, color=color, fontsize=size,
+                    ha=ha, va=va, transform=tf, clip_on=False, parse_math=False, usetex=False, **font_kw)
+        text.set_figure(figure)
+        texts.append(text)
+        kept.append(idx)
+    if not texts:
+        return LabelStatus("ok", None, str(col), 0, 0, 0, limit, ())
+    kept_arr = np.asarray(kept, dtype=np.int64)
+    layer = _LabelLayer(item.key, texts, kept_arr, anchors[kept_arr], target_axes.transData,
+                        max(4.2, _artist_zorder(artist) + 0.5), artist,
+                        rows=rows[kept_arr], clip_axes=target_axes)
+    axes.add_artist(layer)
+    state.layers.append(layer)
+    return LabelStatus("ok", None, str(col), candidates, len(texts), candidates - len(texts), limit, ())
+
+
 def _apply_record(figure, item, record, breaks, state, font_family):
+    if record["series"].startswith(GROUPED_PREFIX):
+        return _apply_grouped_record(figure, item, record, breaks, state, font_family)
     if item is None:
         return _suspended("no_series", record)
     reason = "breaks" if breaks else support_reason(item)
@@ -546,10 +720,16 @@ def label_status_line(figure, records):
     statuses = label_statuses(figure)
     held = [(record, status) for record, status in zip(records or [], statuses, strict=False)
             if status.state == "suspended" or any(point.state == "suspended" for point in status.observations)]
-    if not held:
+    if held:
+        record, status = held[0]
+        return tr("label.status.suspended", count=len(held), reason=reason_text(status, record))
+    omitted = [(record, status) for record, status in zip(records or [], statuses, strict=False)
+               if record.get("series", "").startswith(GROUPED_PREFIX) and status.omitted > 0]
+    if not omitted:
         return None
-    record, status = held[0]
-    return tr("label.status.suspended", count=len(held), reason=reason_text(status, record))
+    total_shown = sum(status.shown for _, status in omitted)
+    total_omitted = sum(status.omitted for _, status in omitted)
+    return tr("label.status.omitted", shown=total_shown, omitted=total_omitted)
 
 
 def reason_text(status, record=None):

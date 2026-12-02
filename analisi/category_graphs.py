@@ -224,7 +224,7 @@ def _grouped_data(frame, names, row_labels, layout):
         columns_used = tuple(sorted(identities[column] for column in group))
         plots.append(_Series(name, [row[np.isfinite(row)] for row in values], x,
                              COLORS[index % len(COLORS)], columns_used))
-    return plots, titles, ticks, width, legend, rows
+    return plots, titles, ticks, width, legend, rows, row_labels
 
 
 _ROLE_LABELS = {"center": "[Mean] or [Center]", "sd": "[SD]", "sem": "[SEM]", "n": "[N]",
@@ -422,7 +422,7 @@ def _summary_data(frame, names, row_labels, layout, error, sem_source):
              for index, (name, x, item) in enumerate(zip(series_names, positions, series, strict=True))]
     summaries = [np.column_stack((center[rows], lower[rows], upper[rows])) for center, lower, upper, _ in values]
     counts = [count[rows] for *_, count in values]
-    return plots, titles, ticks, width, legend, summaries, counts, rows
+    return plots, titles, ticks, width, legend, summaries, counts, rows, row_labels
 
 
 def _summary(values, center, interval, level, floating):
@@ -838,23 +838,41 @@ def grouped_series_names(frame, options):
 
 
 def grouped_style_after_parameter_change(style, options, frame=None):
-    """Retain ``grouped:1:<name>`` style entries for series that stay selected."""
-    if not isinstance(style, dict) or not isinstance(style.get("series"), dict) or frame is None:
+    """Retain ``grouped:1:<name>`` style and label entries for series that stay selected."""
+    from .observation_labels import LABELS
+
+    if not isinstance(style, dict) or frame is None:
+        return style
+    has_series = isinstance(style.get("series"), dict)
+    has_labels = isinstance(style.get(LABELS), list)
+    if not has_series and not has_labels:
         return style
     names = set(grouped_series_names(frame, options))
     if not names:
         return style
     kept = {f"grouped:1:{name}" for name in names}
-    series = {
-        key: dict(value) if isinstance(value, dict) else value
-        for key, value in style["series"].items()
-        if not str(key).startswith("grouped:1:") or key in kept
-    }
     updated = dict(style)
-    if series:
-        updated["series"] = series
-    else:
-        updated.pop("series", None)
+    if has_series:
+        series = {
+            key: dict(value) if isinstance(value, dict) else value
+            for key, value in style["series"].items()
+            if not str(key).startswith("grouped:1:") or key in kept
+        }
+        if series:
+            updated["series"] = series
+        else:
+            updated.pop("series", None)
+    if has_labels:
+        labels = [
+            dict(record) if isinstance(record, dict) else record
+            for record in style[LABELS]
+            if not (isinstance(record, dict) and str(record.get("series", "")).startswith("grouped:1:")
+                    and record.get("series") not in kept)
+        ]
+        if labels:
+            updated[LABELS] = labels
+        else:
+            updated.pop(LABELS, None)
     return updated
 
 
@@ -933,7 +951,7 @@ def _draw_intervals(axes, categories, center, lower, upper, color, direction, ho
 
 def _draw_series(axes, series, summaries, style, width, show_points, placement, rng, *,
                  grouped_track=False, bottom=None, interval_direction=BOTH_INTERVALS, horizontal=False,
-                 bar_baseline=0.):
+                 bar_baseline=0., rows=None):
     def coordinates(category, response):
         return (response, category) if horizontal else (category, response)
 
@@ -942,12 +960,14 @@ def _draw_series(axes, series, summaries, style, width, show_points, placement, 
     observed = np.isfinite(center)
     interval = np.isfinite(lower) & np.isfinite(upper)
     primary = err = pts = None
+    log_downward = None
     if style == BARS:
         base = bar_baseline if bottom is None else bottom[observed]
         with np.errstate(over="ignore"):
             heights = center[observed] - bar_baseline
         if not horizontal and axes.get_yscale() == "log":
             # Keep the smaller endpoint itself as the bottom, even for ratios several decades below 1.
+            log_downward = center[observed] < bar_baseline
             base = np.minimum(center[observed], bar_baseline)
             heights = np.abs(heights)
         if not np.isfinite(heights).all():
@@ -987,12 +1007,19 @@ def _draw_series(axes, series, summaries, style, width, show_points, placement, 
             pts = axes.scatter(*coordinates(x_points, y_points), s=26, color=color, edgecolors="white", linewidths=.6,
                                label=series.name if style in {POINTS, PAIRED} else "_nolegend_", zorder=3.5)
     if grouped_track and primary is not None:
+        series_rows = None
+        if rows is not None:
+            row_arr = np.asarray(rows, dtype=np.int64)
+            series_rows = row_arr if style == LINE_SYMBOLS else row_arr[observed]
         primary._tramastat_grouped_series = {
             "name": series.name,
             "draw_style": style,
             "errorbar": err,
             "points": pts,
             "default_color": color,
+            "rows": series_rows,
+            "horizontal": bool(horizontal),
+            "log_downward": log_downward,
         }
         for companion in (err, pts):
             if companion is not None:
@@ -1024,7 +1051,7 @@ def _register_series_bars(bars, plot, row_refs, row_names, drawn):
                       plot.columns, (row_names[i] for i in indices), plot.name)
 
 
-def _draw_stacks(axes, plots, centers, width, percent, row_names, row_refs, horizontal=False):
+def _draw_stacks(axes, plots, centers, width, percent, row_names, row_refs, horizontal=False, *, rows=None):
     """Stack the center of each row and series, keeping positive and negative totals apart."""
     heights = centers
     if percent:
@@ -1050,6 +1077,7 @@ def _draw_stacks(axes, plots, centers, width, percent, row_names, row_refs, hori
             raise FieldError("Variables", "No row has a positive total to show as 100%. Enter positive values "
                                           "in at least one row, or choose Stacked.")
     bottoms = _stack_bottoms(heights)
+    row_arr = np.asarray(rows, dtype=np.int64) if rows is not None else None
     for index, plot in enumerate(plots):
         height = heights[:, index]
         drawn = np.isfinite(height)
@@ -1057,6 +1085,16 @@ def _draw_stacks(axes, plots, centers, width, percent, row_names, row_refs, hori
         if drawn.any():
             bars = _draw_bars(axes, plot.x[drawn], height[drawn], width, bottom[drawn], horizontal,
                               color=to_rgba(plot.color, .76), edgecolor=plot.color, linewidth=1.15, label=plot.name)
+            bars._tramastat_grouped_series = {
+                "name": plot.name,
+                "draw_style": BARS,
+                "errorbar": None,
+                "points": None,
+                "default_color": plot.color,
+                "rows": row_arr[drawn] if row_arr is not None else None,
+                "horizontal": bool(horizontal),
+                "log_downward": None,
+            }
             _register_series_bars(bars, plot, row_refs, row_names, drawn)
             for patch, value in zip(bars.patches, height[drawn], strict=True):
                 if value == 0:
@@ -1180,11 +1218,13 @@ def category_graph(frame, options, *, grouped=False):
                          axes_class=GroupedOverlayAxes if dual_overlay else None)
     numeric_axis, category_axis = ("x", "y") if horizontal else ("y", "x")
     counts = None
+    row_title_col = None
     if grouped and source == SUMMARIES:
-        plots, row_names, ticks, width, legend, summaries, counts, rows = _summary_data(
+        plots, row_names, ticks, width, legend, summaries, counts, rows, row_title_col = _summary_data(
             frame, names, options.get("Row titles"), layout, error, sem_source)
     elif grouped:
-        plots, row_names, ticks, width, legend, rows = _grouped_data(frame, names, options.get("Row titles"), layout)
+        plots, row_names, ticks, width, legend, rows, row_title_col = _grouped_data(
+            frame, names, options.get("Row titles"), layout)
     else:
         if len(names) > MAX_CATEGORIES:
             raise FieldError("Variables", "Select fewer columns to graph.")
@@ -1255,10 +1295,11 @@ def category_graph(frame, options, *, grouped=False):
     right_log = right is not None and right.get_yscale() == "log"
     rows_by_series = {name: [] for name in worksheet_order}
     rng = np.random.default_rng(0)
+    one_based_rows = np.asarray(rows, dtype=np.int64) + 1 if grouped else None
     if stacked:
         centers = np.column_stack([np.asarray(summary, dtype=float).reshape(-1, 3)[:, 0] for summary in summaries])
         bottoms, heights = _draw_stacks(axes, plots, centers, width, layout == PERCENT_STACKED, row_names,
-                                        row_refs, horizontal)
+                                        row_refs, horizontal, rows=one_based_rows)
         for index, plot in enumerate(plots):
             for row, category in enumerate(row_names):
                 record = {"Row": category, "Group": plot.name, "N": counts[index][row], center: centers[row, index],
@@ -1311,6 +1352,7 @@ def category_graph(frame, options, *, grouped=False):
                 target, plot, summary, series_style, width, show_points, placement, rng,
                 grouped_track=series_supports_per_series, bottom=bottoms_by_index.get(index),
                 interval_direction=interval_side, horizontal=horizontal, bar_baseline=start,
+                rows=one_based_rows,
             )
             if primary is not None:
                 grouped_handles[plot.name] = primary
@@ -1349,6 +1391,12 @@ def category_graph(frame, options, *, grouped=False):
             register_anchors(axes, anchors)
     if right is not None:
         _grouped_right_ticks(right, options)
+    if grouped:
+        axes._tramastat_grouped_label_data = {
+            "frame": frame,
+            "row_title_column": row_title_col,
+            "rows": one_based_rows,
+        }
     if grouped and (stacked or style not in GROUPED_SERIES_COMPATIBLE_STYLES):
         handles, labels = axes.get_legend_handles_labels()
         axes._tramastat_grouped_context = {
