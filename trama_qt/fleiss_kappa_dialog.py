@@ -15,7 +15,7 @@ from analisi.i18n import localized_count, tr, translate_message, ui
 
 from .cochran_q_dialog import ConditionOrder
 
-KEEP_HIDDEN = (engine.RATERS, engine.CATEGORIES, *engine.TYPED_FIELDS)  # saved even while their row is hidden
+KEEP_HIDDEN = (engine.RATERS, engine.CATEGORIES, *engine.TYPED_FIELDS, engine.GRAPH_KIND)  # saved even while hidden
 
 
 def _note(text, name="muted"):
@@ -28,15 +28,19 @@ def _note(text, name="muted"):
 
 
 def read_option(name, control):
-    """The value of a field kept while hidden: ticked columns in list order, or a bootstrap field as typed."""
+    """The value of a field kept while hidden: ticked columns, a combo choice, or a bootstrap field as typed."""
     if isinstance(control, ConditionOrder):
         return control.values()
+    if hasattr(control, "currentData"):
+        return control.currentData()
     return read_typed(control.text())
 
 
 def attach(dialog, pages):
-    """Format and interval visibility, the notes of each page and the live hints."""
-    fmt, interval = (dialog.controls[name][1] for name in (engine.INPUT, engine.INTERVAL))
+    """Format, interval and per-category visibility, the notes of each page and the live hints."""
+    fmt, interval, per_category, show_graph = (
+        dialog.controls[name][1]
+        for name in (engine.INPUT, engine.INTERVAL, engine.PER_CATEGORY, engine.SHOW_GRAPH))
     raters, categories = (dialog.controls[name][1] for name in (engine.RATERS, engine.CATEGORIES))
     variables = pages["variables"]
     note = _note("")
@@ -57,7 +61,8 @@ def attach(dialog, pages):
         hint.setVisible(bool(lines))
 
     def refresh(*_):
-        dialog._set_field_visibility(engine.visibility(fmt.currentData(), interval.currentData()))
+        dialog._set_field_visibility(engine.visibility(
+            fmt.currentData(), interval.currentData(), per_category.isChecked(), show_graph.isChecked()))
         note.setText(tr("fleiss.note.counts" if fmt.currentData() == engine.BY_COUNT else "fleiss.note.raters"))
         if dialog.error_field in dialog.hidden:
             dialog.clear_field_error(dialog.error_field)
@@ -72,6 +77,8 @@ def attach(dialog, pages):
             signal.connect(lambda *_, field=name: dialog.clear_field_error(field))
     fmt.currentIndexChanged.connect(refresh)
     interval.currentIndexChanged.connect(refresh)
+    per_category.toggled.connect(refresh)
+    show_graph.toggled.connect(refresh)
     raters.changed.connect(refresh_hint)
     categories.changed.connect(refresh_hint)
     refresh()

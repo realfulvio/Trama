@@ -19,11 +19,15 @@ INTERFACE = {
     "field.level": ("Confidence level (%)", "Livello di confidenza (%)"),
     "field.resamples": ("Resamples", "Repliche"),
     "field.seed": ("Seed", "Seme"),
+    "field.per_category": ("Per-category kappa", "Kappa per categoria"),
     "field.show_graph": ("Show graph", "Mostra grafico"),
+    "field.graph_kind": ("Graph", "Grafico"),
     "choice.raters": ("One column per rater", "Una colonna per valutatore"),
     "choice.counts": ("Counts per category", "Conteggi per categoria"),
     "choice.none": ("None", "Nessuno"),
     "choice.bootstrap": ("Bootstrap percentile", "Bootstrap percentile"),
+    "choice.graph_categories": ("Per-category kappa", "Kappa per categoria"),
+    "choice.graph_subjects": ("Subject agreement", "Concordanza per soggetto"),
     # The recipe names of the fields, for generic captions and messages.
     "name.raters": ("Rater columns", "Colonne dei valutatori"),
     "name.categories": ("Category count columns", "Colonne dei conteggi per categoria"),
@@ -48,10 +52,12 @@ INTERFACE = {
     "note.interval": (
         "The bootstrap resamples whole subjects with replacement, with the given seed: the same recipe gives the "
         "same interval. A resample whose ratings all fall in one category has no kappa and is counted apart; the "
-        "interval needs at least two valid resamples.",
+        "interval needs at least two valid resamples. Per-category kappa reuses the same resampled subjects without "
+        "changing the global interval.",
         "Il bootstrap ricampiona soggetti interi con reinserimento, con il seme indicato: la stessa ricetta dà lo "
         "stesso intervallo. Una replica in cui tutti i giudizi cadono in una sola categoria non ha kappa e viene "
-        "contata a parte; l’intervallo richiede almeno due repliche valide."),
+        "contata a parte; l’intervallo richiede almeno due repliche valide. Il kappa per categoria riusa gli stessi "
+        "soggetti ricampionati senza cambiare l’intervallo globale."),
     "hint.same": ('"{first}" and "{second}" hold the same value in every row: check that one column was not '
                   'ticked twice under two names.',
                   '"{first}" e "{second}" hanno lo stesso valore in ogni riga: controlla di non aver spuntato due '
@@ -68,6 +74,12 @@ INTERFACE = {
                      "Nessun intervallo: meno di 2 repliche valide"),
     "word.no_valid": ("No interval: every resample has all its ratings in one category",
                       "Nessun intervallo: in ogni replica tutti i giudizi sono in una sola categoria"),
+    "word.cat_empty": ("Not estimable: empty category (no ratings)",
+                       "Non stimabile: categoria vuota (nessun giudizio)"),
+    "word.cat_unanimous": ("Not estimable: unanimous category (every rating is in this category)",
+                           "Non stimabile: categoria unanime (tutti i giudizi sono in questa categoria)"),
+    "word.cat_no_valid": ("No interval: no estimable resamples for this category",
+                          "Nessun intervallo: nessuna replica stimabile per questa categoria"),
     "word.missing_rating": ("Blank or excluded rating", "Giudizio vuoto o escluso"),
     "word.missing_count": ("Blank or excluded count", "Conteggio vuoto o escluso"),
     "graph.title": ("Fleiss' kappa = {kappa} · {n} subjects", "Kappa di Fleiss = {kappa} · {n} soggetti"),
@@ -78,6 +90,17 @@ INTERFACE = {
     "graph.subjects": ("Subjects", "Soggetti"),
     "graph.observed": ("Observed agreement {value}", "Concordanza osservata {value}"),
     "graph.expected": ("Expected agreement {value}", "Concordanza attesa {value}"),
+    "graph.cat_title": ("Per-category Fleiss' kappa · {n} subjects",
+                        "Kappa di Fleiss per categoria · {n} soggetti"),
+    "graph.cat_title_ci": ("Per-category Fleiss' kappa ({level}% bootstrap CI) · {n} subjects",
+                           "Kappa di Fleiss per categoria (IC bootstrap {level}%) · {n} soggetti"),
+    "graph.kappa_axis": ("Category kappa (κ)", "Kappa di categoria (κ)"),
+    "graph.category_axis": ("Category", "Categoria"),
+    "graph.zero": ("Reference = 0", "Riferimento = 0"),
+    "graph.global": ("Global κ = {value}", "κ globale = {value}"),
+    "graph.ci_unestimable": ("CI not estimable", "IC non stimabile"),
+    "graph.cat_empty": ("Not estimable (empty)", "Non stimabile (vuota)"),
+    "graph.cat_unanimous": ("Not estimable (unanimous)", "Non stimabile (unanime)"),
 }
 
 ERRORS = {
@@ -160,7 +183,9 @@ HEADERS = {
     "Valid resamples": ("Valid resamples", "Repliche valide"),
     "Non-estimable resamples": ("Non-estimable resamples", "Repliche non stimabili"),
     "Status": ("Status", "Stato"), "Category": ("Category", "Categoria"), "Ratings": ("Ratings", "Giudizi"),
-    "Proportion": ("Proportion", "Proporzione"), "Source row": ("Source row", "Riga di origine"),
+    "Proportion": ("Proportion", "Proporzione"),
+    "Pair agreement (q)": ("Pair agreement (q)", "Concordanza coppie (q)"),
+    "Source row": ("Source row", "Riga di origine"),
     "Subject": ("Subject", "Soggetto"), "Agreement": ("Agreement", "Concordanza"),
     "Reason": ("Reason", "Motivo"), "Columns": ("Columns", "Colonne"),
     "Setting": ("Setting", "Impostazione"), "Value": ("Value", "Valore"),
@@ -210,10 +235,27 @@ SETTINGS = {
         "in una categoria sono non stimabili e vengono escluse. Intervallo percentile bilaterale con interpolazione "
         "lineare fra statistiche d’ordine; almeno 2 repliche valide.",
     "Valid resamples": "Repliche valide", "Non-estimable resamples": "Repliche non stimabili",
+    "Per-category kappa": "Kappa per categoria",
+    "On": "Attivo",
+    "Off": "Disattivo",
+    "Graph": "Grafico",
+    "Subject agreement": "Concordanza per soggetto",
+    "Per-category pair agreement": "Concordanza coppie per categoria",
+    "qⱼ = Σᵢ nᵢⱼ(nᵢⱼ − 1) / (N·m·(m − 1))": "qⱼ = Σᵢ nᵢⱼ(nᵢⱼ − 1) / (N·m·(m − 1))",
+    "Per-category formula": "Formula per categoria",
+    "κⱼ = (qⱼ − pⱼ²) / (pⱼ(1 − pⱼ)); not estimable when pⱼ = 0 (empty) or pⱼ = 1 (unanimous). "
+    "The weighted mean of κⱼ with weights pⱼ(1 − pⱼ) equals global κ.":
+        "κⱼ = (qⱼ − pⱼ²) / (pⱼ(1 − pⱼ)); non stimabile quando pⱼ = 0 (vuota) o pⱼ = 1 (unanime). "
+        "La media ponderata delle κⱼ con pesi pⱼ(1 − pⱼ) coincide con il κ globale.",
+    "Per-category bootstrap": "Bootstrap per categoria",
+    "Reuses the exact same resampled subjects as global kappa without changing the global draw sequence; "
+    "estimable resamples (0 < pⱼ* < 1) are counted per category with the same ≥ 2 valid resamples rule.":
+        "Riusa gli stessi soggetti ricampionati del kappa globale senza cambiare la sequenza globale; "
+        "le repliche stimabili (0 < pⱼ* < 1) sono contate per categoria con la stessa regola di almeno 2 repliche valide.",
     "Not included": "Non incluso",
-    "Per-category kappa, weighted or ordinal agreement, p values and asymptotic standard errors, subjects rated by "
+    "Weighted or ordinal agreement, p values and asymptotic standard errors, subjects rated by "
     "different numbers of raters.":
-        "Kappa per categoria, concordanza pesata o ordinale, valori p ed errori standard asintotici, soggetti valutati "
+        "Concordanza pesata o ordinale, valori p ed errori standard asintotici, soggetti valutati "
         "da un numero diverso di valutatori.",
     "One column per rater": "Una colonna per valutatore", "Counts per category": "Conteggi per categoria",
 }

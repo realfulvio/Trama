@@ -54,20 +54,23 @@ from .reporting import Result, _plot
 
 METHOD = "Fleiss' kappa"
 INPUT, SUBJECT, RATERS, CATEGORIES = "Input format", "Subject", "Rater columns", "Category count columns"
-INTERVAL, LEVEL, RESAMPLES, SEED, SHOW_GRAPH = (
-    "Confidence interval", "Confidence level (%)", "Resamples", "Seed", "Show graph")
+INTERVAL, LEVEL, RESAMPLES, SEED, PER_CATEGORY, SHOW_GRAPH, GRAPH_KIND = (
+    "Confidence interval", "Confidence level (%)", "Resamples", "Seed",
+    "Per-category kappa", "Show graph", "Graph")
 BY_RATER, BY_COUNT = FORMATS = ("One column per rater", "Counts per category")
 NO_INTERVAL, BOOTSTRAP = INTERVALS = ("None", "Bootstrap percentile")
+GRAPH_CATEGORIES, GRAPH_SUBJECTS = GRAPH_KINDS = ("Per-category kappa", "Subject agreement")
 OPTIONAL = "Optional"
 ORDERED_COLUMNS = "Ordered condition columns"  # the dialog kind of Cochran's Q: ticked columns in list order
 BOOTSTRAP_FIELDS = (LEVEL, RESAMPLES, SEED)
-DEFAULTS = {INPUT: BY_RATER, INTERVAL: NO_INTERVAL, LEVEL: 95.0, RESAMPLES: 1999, SEED: 0, SHOW_GRAPH: True}
+DEFAULTS = {INPUT: BY_RATER, INTERVAL: NO_INTERVAL, LEVEL: 95.0, RESAMPLES: 1999, SEED: 0,
+            PER_CATEGORY: False, SHOW_GRAPH: True, GRAPH_KIND: GRAPH_CATEGORIES}
 
 OPTIONS = {INPUT: FORMATS, SUBJECT: OPTIONAL, RATERS: ORDERED_COLUMNS, CATEGORIES: ORDERED_COLUMNS,
            INTERVAL: INTERVALS, LEVEL: DEFAULTS[LEVEL], RESAMPLES: DEFAULTS[RESAMPLES], SEED: DEFAULTS[SEED],
-           SHOW_GRAPH: DEFAULTS[SHOW_GRAPH]}
+           PER_CATEGORY: DEFAULTS[PER_CATEGORY], SHOW_GRAPH: DEFAULTS[SHOW_GRAPH], GRAPH_KIND: GRAPH_KINDS}
 DATA_FIELDS = (INPUT, SUBJECT, RATERS, CATEGORIES)
-INTERVAL_FIELDS = (INTERVAL, LEVEL, RESAMPLES, SEED, SHOW_GRAPH)
+INTERVAL_FIELDS = (INTERVAL, LEVEL, RESAMPLES, SEED, PER_CATEGORY, SHOW_GRAPH, GRAPH_KIND)
 TYPED_FIELDS = BOOTSTRAP_FIELDS  # read as typed by the dialog: numbers when they parse, the text otherwise
 
 MIN_SUBJECTS, MAX_SUBJECTS, MAX_ROWS = 2, 100_000, 5_000_000
@@ -86,6 +89,8 @@ SUMMARY_COLUMNS = ["Subjects", "Discarded subjects", "Ratings per subject", "Cat
                    "Expected agreement", "Kappa", "CI lower", "CI upper", "Valid resamples",
                    "Non-estimable resamples", "Status"]
 CATEGORY_COLUMNS = ["Category", "Ratings", "Proportion"]
+CATEGORY_DETAIL_COLUMNS = ["Category", "Ratings", "Proportion", "Pair agreement (q)", "Kappa",
+                           "CI lower", "CI upper", "Valid resamples", "Non-estimable resamples", "Status"]
 SUBJECT_FIXED = ("Source row", "Subject", "Agreement")
 DISCARDED_COLUMNS = ["Source row", "Subject", "Reason", "Columns"]
 COUNT_PREFIX = "Count · "  # used for the category columns of the subjects sheet only when a label is a fixed header
@@ -93,16 +98,23 @@ OK = "OK"
 UNDEFINED = "Not estimable: every rating is in one category (expected agreement = 1)"
 TOO_FEW = "No interval: fewer than 2 valid resamples"
 NO_VALID = "No interval: every resample has all its ratings in one category"
+CAT_EMPTY = "Not estimable: empty category (no ratings)"
+CAT_UNANIMOUS = "Not estimable: unanimous category (every rating is in this category)"
+CAT_NO_VALID = "No interval: no estimable resamples for this category"
 MISSING_RATING, MISSING_COUNT = "Blank or excluded rating", "Blank or excluded count"
-STATUS_WORDS = (OK, UNDEFINED, TOO_FEW, NO_VALID)
+STATUS_WORDS = (OK, UNDEFINED, TOO_FEW, NO_VALID, CAT_EMPTY, CAT_UNANIMOUS, CAT_NO_VALID)
 GID_BAR, GID_OBSERVED, GID_EXPECTED = "fleiss-share-{index}", "fleiss-observed", "fleiss-expected"
+GID_ZERO, GID_GLOBAL = "fleiss-zero", "fleiss-global"
+GID_CAT_DOT, GID_CAT_CI, GID_CAT_NOTE = "fleiss-cat-dot-{index}", "fleiss-cat-ci-{index}", "fleiss-cat-note-{index}"
 
 TAB_KEYS = {"Ratings": "fleiss.tab.data", "Interval and graph": "fleiss.tab.interval"}
 LABEL_KEYS = {INPUT: "fleiss.field.input", SUBJECT: "fleiss.field.subject", RATERS: "fleiss.field.raters",
               CATEGORIES: "fleiss.field.categories", INTERVAL: "fleiss.field.interval", LEVEL: "fleiss.field.level",
-              RESAMPLES: "fleiss.field.resamples", SEED: "fleiss.field.seed", SHOW_GRAPH: "fleiss.field.show_graph"}
+              RESAMPLES: "fleiss.field.resamples", SEED: "fleiss.field.seed", PER_CATEGORY: "fleiss.field.per_category",
+              SHOW_GRAPH: "fleiss.field.show_graph", GRAPH_KIND: "fleiss.field.graph_kind"}
 CHOICE_KEYS = {BY_RATER: "fleiss.choice.raters", BY_COUNT: "fleiss.choice.counts", NO_INTERVAL: "fleiss.choice.none",
-               BOOTSTRAP: "fleiss.choice.bootstrap"}
+               BOOTSTRAP: "fleiss.choice.bootstrap", GRAPH_CATEGORIES: "fleiss.choice.graph_categories",
+               GRAPH_SUBJECTS: "fleiss.choice.graph_subjects"}
 
 
 class FleissCancelled(MonteCarloCancelled):
@@ -123,11 +135,12 @@ def cancellable(method, options):
     return method == METHOD and isinstance(options, dict) and options.get(INTERVAL, NO_INTERVAL) == BOOTSTRAP
 
 
-def visibility(input_format, interval):
-    """The fields that belong to the chosen format and interval; hidden ones keep their values unread."""
+def visibility(input_format, interval, per_category=False, show_graph=True):
+    """The fields that belong to the chosen format, interval and detail; hidden ones keep their values unread."""
     counts = input_format == BY_COUNT
     shown = {RATERS: not counts, CATEGORIES: counts}
     shown.update(dict.fromkeys(BOOTSTRAP_FIELDS, interval == BOOTSTRAP))
+    shown[GRAPH_KIND] = bool(per_category) and bool(show_graph)
     return shown
 
 
@@ -158,7 +171,9 @@ class Settings:
     level: float = None
     resamples: int = None
     seed: int = None
+    per_category: bool = False
     show_graph: bool = True
+    graph_kind: str = GRAPH_CATEGORIES
 
     @property
     def counts(self):
@@ -171,6 +186,10 @@ class Settings:
     @property
     def column_field(self):
         return CATEGORIES if self.counts else RATERS
+
+    @property
+    def category_graph(self):
+        return self.show_graph and self.per_category and self.graph_kind == GRAPH_CATEGORIES
 
 
 def _choice(options, name, choices):
@@ -243,10 +262,18 @@ def read_settings(frame, options):
         if seed is None or not 0 <= seed < SEED_LIMIT:
             raise _error(SEED, "whole", field=SEED, low=0, high=SEED_LIMIT - 1)
         settings.level, settings.resamples, settings.seed = level, resamples, seed
+    per_category = options.get(PER_CATEGORY, DEFAULTS[PER_CATEGORY])
+    if not isinstance(per_category, (bool, np.bool_)):
+        raise _error(PER_CATEGORY, "flag", field=PER_CATEGORY)
+    settings.per_category = bool(per_category)
     show = options.get(SHOW_GRAPH, DEFAULTS[SHOW_GRAPH])
     if not isinstance(show, (bool, np.bool_)):
         raise _error(SHOW_GRAPH, "flag", field=SHOW_GRAPH)
     settings.show_graph = bool(show)
+    if settings.per_category and settings.show_graph:
+        settings.graph_kind = _choice(options, GRAPH_KIND, GRAPH_KINDS)
+    else:
+        settings.graph_kind = GRAPH_SUBJECTS
     if len(frame) > MAX_ROWS:
         raise _error(field_name, "rows", limit=f"{MAX_ROWS:,}", count=f"{len(frame):,}")
     return settings
@@ -453,26 +480,55 @@ def check_options(frame, options):
 # ----- statistic -------------------------------------------------------------------------------------------------------
 
 @dataclass
+class CategoryEstimate:
+    ratings: int
+    proportion: Fraction
+    pair_agreement: Fraction
+    kappa: object  # Fraction, or None when p_j in {0, 1}
+    status: str
+
+
+@dataclass
 class Estimate:
     observed: Fraction
     expected: Fraction
     kappa: object  # Fraction, or None when P̄e = 1
     subject: list  # Fraction per subject
+    categories: list = field(default_factory=list)  # CategoryEstimate per category
+    category_bootstrap: object = None  # list of ((low, high) or None, valid, invalid) per category, or None
 
 
 def estimate(counts, m):
-    """P̄o, P̄e, κ and the Pᵢ as exact fractions; κ is None when every rating is in one category."""
+    """P̄o, P̄e, κ, the Pᵢ and the per-category (pⱼ, qⱼ, κⱼ) as exact fractions; κ is None when P̄e = 1."""
     counts = np.asarray(counts, dtype=np.int64)
-    n = counts.shape[0]
+    n, k = counts.shape
     pairs = m * (m - 1)
-    agreements = (counts * (counts - 1)).sum(axis=1)
+    nm = n * m
+    pair_matrix = counts * (counts - 1)
+    agreements = pair_matrix.sum(axis=1)
+    cat_totals = counts.sum(axis=0)
+    cat_pair_counts = pair_matrix.sum(axis=0)
     s = int(agreements.sum())
-    squares = sum(int(c) * int(c) for c in counts.sum(axis=0))
+    squares = sum(int(c) * int(c) for c in cat_totals)
     observed = Fraction(s, n * pairs)
-    expected = Fraction(squares, n * n * m * m)
-    denominator = (m - 1) * (n * n * m * m - squares)
-    point = Fraction(s * n * m - (m - 1) * squares, denominator) if denominator else None
-    return Estimate(observed, expected, point, [Fraction(int(a), pairs) for a in agreements])
+    expected = Fraction(squares, nm * nm)
+    denominator = (m - 1) * (nm * nm - squares)
+    point = Fraction(s * nm - (m - 1) * squares, denominator) if denominator else None
+    categories = []
+    for j in range(k):
+        total = int(cat_totals[j])
+        agree = int(cat_pair_counts[j])
+        p = Fraction(total, nm)
+        q = Fraction(agree, n * pairs)
+        if total == 0:
+            kappa_j, status_j = None, CAT_EMPTY
+        elif total == nm:
+            kappa_j, status_j = None, CAT_UNANIMOUS
+        else:
+            denom_j = (m - 1) * total * (nm - total)
+            kappa_j, status_j = Fraction(agree * nm - (m - 1) * total * total, denom_j), OK
+        categories.append(CategoryEstimate(total, p, q, kappa_j, status_j))
+    return Estimate(observed, expected, point, [Fraction(int(a), pairs) for a in agreements], categories)
 
 
 def patterns(counts):
@@ -487,11 +543,11 @@ def patterns(counts):
 _CACHE, _CACHE_LOCK, CACHE_SIZE = OrderedDict(), threading.Lock(), 8
 
 
-def bootstrap(counts, m, resamples, seed, cancel=None):
-    """Numerators and denominators of κ in ``resamples`` resamples of whole subjects (denominator 0: no kappa).
+def bootstrap_all(counts, m, resamples, seed, cancel=None):
+    """Numerators and denominators of global κ and per-category κⱼ in ``resamples`` shared resamples of whole subjects.
 
     The draws depend only on the distinct count vectors, their frequencies, m, the resamples and the seed, so the
-    last few results are kept: recalculating to show or hide the graph does not draw the resamples again.
+    last few results are kept: recalculating to show/hide the graph or switch graph/detail views does not draw again.
     """
     vectors, frequency = patterns(counts)
     digest = hashlib.sha256()
@@ -502,13 +558,19 @@ def bootstrap(counts, m, resamples, seed, cancel=None):
     with _CACHE_LOCK:
         if key in _CACHE:
             _CACHE.move_to_end(key)
-            numerators, denominators = _CACHE[key]
-            return numerators.copy(), denominators.copy()
-    numerators, denominators = _draw(vectors, frequency, m, resamples, seed, cancel)
+            numerators, denominators, cat_numerators, cat_denominators = _CACHE[key]
+            return numerators.copy(), denominators.copy(), cat_numerators.copy(), cat_denominators.copy()
+    numerators, denominators, cat_numerators, cat_denominators = _draw(vectors, frequency, m, resamples, seed, cancel)
     with _CACHE_LOCK:
-        _CACHE[key] = (numerators.copy(), denominators.copy())
+        _CACHE[key] = (numerators.copy(), denominators.copy(), cat_numerators.copy(), cat_denominators.copy())
         while len(_CACHE) > CACHE_SIZE:
             _CACHE.popitem(last=False)
+    return numerators, denominators, cat_numerators, cat_denominators
+
+
+def bootstrap(counts, m, resamples, seed, cancel=None):
+    """Numerators and denominators of global κ in ``resamples`` resamples of whole subjects (denominator 0: no kappa)."""
+    numerators, denominators, _, _ = bootstrap_all(counts, m, resamples, seed, cancel)
     return numerators, denominators
 
 
@@ -516,10 +578,16 @@ def _draw(vectors, frequency, m, resamples, seed, cancel=None):
     """The resamples themselves: one multinomial draw of N subjects over the distinct vectors per resample."""
     n = int(frequency.sum())
     probabilities = frequency / n
-    agreements = (vectors * (vectors - 1)).sum(axis=1)
+    cat_agreements = vectors * (vectors - 1)
+    agreements = cat_agreements.sum(axis=1)
     generator = np.random.Generator(np.random.PCG64(seed))
     numerators = np.zeros(resamples, dtype=np.int64)
     denominators = np.zeros(resamples, dtype=np.int64)
+    cat_numerators = np.zeros((resamples, vectors.shape[1]), dtype=np.int64)
+    cat_denominators = np.zeros((resamples, vectors.shape[1]), dtype=np.int64)
+    nm = n * m
+    m_minus_1 = m - 1
+    n2m2 = nm * nm
     block = max(1, min(BLOCK, 4_000_000 // len(vectors)))  # at most 32 MB of draws at a time
     for start in range(0, resamples, block):
         check_cancel(cancel)
@@ -529,28 +597,61 @@ def _draw(vectors, frequency, m, resamples, seed, cancel=None):
             draws[row] = generator.multinomial(n, probabilities)
         s = draws @ agreements
         totals = draws @ vectors
-        squares = (totals * totals).sum(axis=1)
-        numerators[start:stop] = s * (n * m) - (m - 1) * squares
-        denominators[start:stop] = (m - 1) * (n * n * m * m - squares)
+        total_sq = totals * totals
+        squares = total_sq.sum(axis=1)
+        numerators[start:stop] = s * nm - m_minus_1 * squares
+        denominators[start:stop] = m_minus_1 * (n2m2 - squares)
+        cat_s = draws @ cat_agreements
+        cat_numerators[start:stop] = cat_s * nm - m_minus_1 * total_sq
+        cat_denominators[start:stop] = m_minus_1 * totals * (nm - totals)
     check_cancel(cancel)
-    return numerators, denominators
+    return numerators, denominators, cat_numerators, cat_denominators
+
+
+def _exact_order_statistic(numerators, denominators, ratios, index):
+    """Exact Fraction at sorted position ``index`` without converting every resample to Fraction."""
+    pivot = float(np.partition(ratios, index)[index])
+    max_abs = max(int(np.max(np.abs(numerators))), int(np.max(denominators)))
+    if max_abs < (1 << 53):
+        less_mask = ratios < pivot
+        band_mask = ratios == pivot
+    else:
+        eps = 8.0 * float(np.spacing(max(abs(pivot), 1.0)))
+        less_mask = ratios < (pivot - eps)
+        band_mask = (~less_mask) & (ratios <= (pivot + eps))
+    less_count = int(less_mask.sum())
+    band = sorted(Fraction(int(a), int(b)) for a, b in zip(numerators[band_mask], denominators[band_mask]))
+    offset = index - less_count
+    if 0 <= offset < len(band):
+        return band[offset]
+    return sorted(Fraction(int(a), int(b)) for a, b in zip(numerators, denominators))[index]
 
 
 def percentile_interval(numerators, denominators, level):
     """Linear-interpolation percentile interval over the defined resamples: ((low, high) or None, valid)."""
-    numerators, denominators = np.asarray(numerators), np.asarray(denominators)
+    numerators, denominators = np.asarray(numerators, dtype=np.int64), np.asarray(denominators, dtype=np.int64)
     defined = denominators != 0
     valid = int(defined.sum())
     if valid < 2:
         return None, valid
-    values = sorted(Fraction(int(a), int(b)) for a, b in zip(numerators[defined], denominators[defined]))
+    num = numerators[defined]
+    den = denominators[defined]
+    neg = den < 0
+    if neg.any():
+        num = np.where(neg, -num, num)
+        den = np.where(neg, -den, den)
+    ratios = num.astype(np.float64) / den.astype(np.float64)
     alpha = (100 - Fraction(level)) / 200
+    cache = {}
     bounds = []
     for share in (alpha, 1 - alpha):
         position = (valid - 1) * share
         low = int(position)
         high = min(low + 1, valid - 1)
-        bounds.append(float(values[low] + (position - low) * (values[high] - values[low])))
+        for idx in (low, high):
+            if idx not in cache:
+                cache[idx] = _exact_order_statistic(num, den, ratios, idx)
+        bounds.append(float(cache[low] + (position - low) * (cache[high] - cache[low])))
     return (bounds[0], bounds[1]), valid
 
 
@@ -593,8 +694,18 @@ def settings_table(plan, resampling):
         ("Expected agreement", "P̄e = Σⱼ pⱼ², with pⱼ the share of all ratings in category j: the marginal "
                                "proportions are common to all raters (Fleiss 1971)"),
         ("Kappa", "(P̄o − P̄e) / (1 − P̄e), from exact integer sums with one rounding; not estimable when P̄e = 1"),
+        ("Per-category kappa", "On" if s.per_category else "Off"),
         ("Confidence interval", s.interval),
     ]
+    if s.per_category:
+        rows += [
+            ("Per-category pair agreement", "qⱼ = Σᵢ nᵢⱼ(nᵢⱼ − 1) / (N·m·(m − 1))"),
+            ("Per-category formula", "κⱼ = (qⱼ − pⱼ²) / (pⱼ(1 − pⱼ)); not estimable when pⱼ = 0 (empty) or "
+                                     "pⱼ = 1 (unanimous). The weighted mean of κⱼ with weights pⱼ(1 − pⱼ) equals "
+                                     "global κ."),
+        ]
+    if s.show_graph:
+        rows.append(("Graph", s.graph_kind))
     if s.bootstrap:
         rows += [
             ("Confidence level (%)", s.level), ("Resamples", s.resamples), ("Seed", s.seed),
@@ -604,10 +715,15 @@ def settings_table(plan, resampling):
                                  "non-estimable and left out. Two-sided percentile interval with linear "
                                  "interpolation between order statistics; at least 2 valid resamples."),
         ]
+        if s.per_category:
+            rows.append(("Per-category bootstrap",
+                         "Reuses the exact same resampled subjects as global kappa without changing the global draw "
+                         "sequence; estimable resamples (0 < pⱼ* < 1) are counted per category with the same ≥ 2 "
+                         "valid resamples rule."))
         if resampling is not None:
             rows += [("Valid resamples", resampling[0]), ("Non-estimable resamples", resampling[1])]
-    rows.append(("Not included", "Per-category kappa, weighted or ordinal agreement, p values and asymptotic "
-                                 "standard errors, subjects rated by different numbers of raters."))
+    rows.append(("Not included", "Weighted or ordinal agreement, p values and asymptotic standard errors, subjects "
+                                 "rated by different numbers of raters."))
     values = np.empty(len(rows), dtype=object)
     values[:] = [value for _, value in rows]
     return pd.DataFrame({"Value": values}, index=pd.Index([name for name, _ in rows], name="Setting", dtype=object))
@@ -620,7 +736,7 @@ def category_headers(labels):
     return [str(label) for label in labels]
 
 
-def tables(plan, result, interval, valid, invalid):
+def tables(plan, result, interval, valid, invalid, category_bootstrap=None):
     s = plan.settings
     n = plan.n
     if result.kappa is None:
@@ -641,9 +757,52 @@ def tables(plan, result, interval, valid, invalid):
     totals = plan.counts.sum(axis=0)
     labels = np.empty(len(plan.labels), dtype=object)
     labels[:] = list(plan.labels)
-    categories = pd.DataFrame({"Category": labels, "Ratings": totals.astype(np.int64),
-                               "Proportion": [float(Fraction(int(t), n * plan.m)) for t in totals]},
-                              columns=CATEGORY_COLUMNS)
+    if s.per_category:
+        cat_estimates = result.categories or estimate(plan.counts, plan.m).categories
+        cat_boot = category_bootstrap if category_bootstrap is not None else result.category_bootstrap
+        pair_agreements, kappas, ci_lows, ci_highs, valids, invalids, statuses = [], [], [], [], [], [], []
+        for index, cat in enumerate(cat_estimates):
+            pair_agreements.append(float(cat.pair_agreement))
+            kappas.append(float(cat.kappa) if cat.kappa is not None else np.nan)
+            if cat_boot is not None:
+                ci_j, valid_j, invalid_j = cat_boot[index]
+                if cat.kappa is None:
+                    ci_lows.append(np.nan)
+                    ci_highs.append(np.nan)
+                    valids.append(float(valid_j))
+                    invalids.append(float(invalid_j))
+                    statuses.append(cat.status)
+                else:
+                    ci_lows.append(ci_j[0] if ci_j else np.nan)
+                    ci_highs.append(ci_j[1] if ci_j else np.nan)
+                    valids.append(float(valid_j))
+                    invalids.append(float(invalid_j))
+                    if ci_j is not None:
+                        statuses.append(OK)
+                    else:
+                        statuses.append(CAT_NO_VALID if valid_j == 0 else TOO_FEW)
+            else:
+                ci_lows.append(np.nan)
+                ci_highs.append(np.nan)
+                valids.append(np.nan)
+                invalids.append(np.nan)
+                statuses.append(cat.status)
+        categories = pd.DataFrame({
+            "Category": labels,
+            "Ratings": np.array([cat.ratings for cat in cat_estimates], dtype=np.int64),
+            "Proportion": [float(cat.proportion) for cat in cat_estimates],
+            "Pair agreement (q)": pair_agreements,
+            "Kappa": kappas,
+            "CI lower": ci_lows,
+            "CI upper": ci_highs,
+            "Valid resamples": valids,
+            "Non-estimable resamples": invalids,
+            "Status": np.array(statuses, dtype=object),
+        }, columns=CATEGORY_DETAIL_COLUMNS)
+    else:
+        categories = pd.DataFrame({"Category": labels, "Ratings": totals.astype(np.int64),
+                                   "Proportion": [float(Fraction(int(t), n * plan.m)) for t in totals]},
+                                  columns=CATEGORY_COLUMNS)
     subjects = {"Source row": (plan.rows + 1).astype(np.int64),
                 "Subject": np.array([_subject_cell(plan, row) for row in plan.rows], dtype=object)}
     headers = category_headers(plan.labels)
@@ -668,13 +827,25 @@ def run(frame, options, cancel=None):
     plan = check_options(frame, options)
     result = estimate(plan.counts, plan.m)
     interval = valid = invalid = None
+    category_bootstrap = None
     s = plan.settings
     if s.bootstrap and result.kappa is not None:
-        numerators, denominators = bootstrap(plan.counts, plan.m, s.resamples, s.seed, cancel)
+        numerators, denominators, cat_numerators, cat_denominators = bootstrap_all(
+            plan.counts, plan.m, s.resamples, s.seed, cancel)
         interval, valid = percentile_interval(numerators, denominators, s.level)
         invalid = s.resamples - valid
+        if s.per_category:
+            category_bootstrap = []
+            for j, cat in enumerate(result.categories):
+                if cat.kappa is None:
+                    valid_j = int((cat_denominators[:, j] != 0).sum())
+                    category_bootstrap.append((None, valid_j, s.resamples - valid_j))
+                else:
+                    ci_j, valid_j = percentile_interval(cat_numerators[:, j], cat_denominators[:, j], s.level)
+                    category_bootstrap.append((ci_j, valid_j, s.resamples - valid_j))
+            result.category_bootstrap = category_bootstrap
     check_cancel(cancel)
-    return tables(plan, result, interval, valid, invalid), plan, result
+    return tables(plan, result, interval, valid, invalid, category_bootstrap), plan, result
 
 
 # ----- figure --------------------------------------------------------------------------------------------------------
@@ -683,11 +854,95 @@ def _three(value):
     return f"{float(value):.3f}"
 
 
+def category_figure(plan, result):
+    """Per-category Fleiss' kappa dot plot in category order, with a zero reference line and optional bootstrap CIs."""
+    s = plan.settings
+    n = plan.n
+    labels = [str(label) for label in plan.labels]
+    k = len(labels)
+    cat_estimates = result.categories or estimate(plan.counts, plan.m).categories
+    cat_boot = result.category_bootstrap if s.bootstrap else None
+    title = (tr("fleiss.graph.cat_title_ci", level=f"{s.level:g}", n=n) if s.bootstrap
+             else tr("fleiss.graph.cat_title", n=n))
+    chart, axes = _plot(title, tr("fleiss.graph.kappa_axis"), tr("fleiss.graph.category_axis"))
+    if k > 10:
+        chart.set_size_inches(8.0, min(max(5.0, 0.38 * k + 1.8), 14.0))
+    rows = np.arange(k, dtype=float)
+    zero = axes.axvline(0.0, color="#6b7785", linestyle="--", linewidth=1.2, zorder=1,
+                        label=tr("fleiss.graph.zero"))
+    zero.set_gid(GID_ZERO)
+    x_values = [0.0]
+    if result.kappa is not None:
+        global_k = float(result.kappa)
+        x_values.append(global_k)
+        glob = axes.axvline(global_k, color="#14324a", linestyle=":", linewidth=1.5, zorder=1,
+                            label=tr("fleiss.graph.global", value=_three(result.kappa)))
+        glob.set_gid(GID_GLOBAL)
+    note_bbox = {"facecolor": "white", "edgecolor": "none", "pad": 1.2, "alpha": 0.88}
+    note_positions = []
+    annotations = []
+    for index, cat in enumerate(cat_estimates):
+        y = float(index)
+        if cat.kappa is None:
+            note_text = tr("fleiss.graph.cat_empty") if cat.status == CAT_EMPTY else tr("fleiss.graph.cat_unanimous")
+            ann = axes.annotate(note_text, xy=(0.0, y), xytext=(8, 0), textcoords="offset points",
+                                va="center", ha="left", fontsize=8.5, color="#52606d", bbox=note_bbox, zorder=4)
+            ann.set_gid(GID_CAT_NOTE.format(index=index))
+            ann.set_parse_math(False)
+            annotations.append(ann)
+            note_positions.append(0.0)
+            continue
+        kx = float(cat.kappa)
+        x_values.append(kx)
+        if cat_boot is not None:
+            ci_j, _valid_j, _invalid_j = cat_boot[index]
+            if ci_j is not None:
+                low, high = float(ci_j[0]), float(ci_j[1])
+                x_values.extend([low, high])
+                bar = axes.plot([low, high], [y, y], color=COLORS[0], linewidth=1.8, solid_capstyle="butt",
+                                zorder=2)[0]
+                bar.set_gid(GID_CAT_CI.format(index=index))
+                for end in (low, high):
+                    axes.plot([end, end], [y - 0.14, y + 0.14], color=COLORS[0], linewidth=1.4, zorder=2)
+            else:
+                ann = axes.annotate(tr("fleiss.graph.ci_unestimable"), xy=(kx, y), xytext=(8, 0),
+                                    textcoords="offset points", va="center", ha="left", fontsize=8.5,
+                                    color="#52606d", bbox=note_bbox, zorder=4)
+                ann.set_gid(GID_CAT_NOTE.format(index=index))
+                ann.set_parse_math(False)
+                annotations.append(ann)
+                note_positions.append(kx)
+        dot = axes.scatter([kx], [y], s=48, color=COLORS[0], zorder=3)
+        dot.set_gid(GID_CAT_DOT.format(index=index))
+    lo, hi = min(x_values), max(x_values)
+    if lo == 0.0 and hi == 0.0:
+        axes.set_xlim(-0.35, 1.05)
+    else:
+        span = max(hi - lo, 0.4)
+        left_bound = lo - span * 0.14
+        right_bound = hi + span * 0.14
+        if note_positions:
+            right_bound = max(right_bound, max(note_positions) + span * 0.52)
+        axes.set_xlim(left_bound, right_bound)
+    axes.set_yticks(rows, labels)
+    axes.set_ylim(-0.6, max(k - 0.4, 0.6))
+    axes.invert_yaxis()
+    axes._tramastat_categorical_axes = ("y",)
+    axes._tramastat_numeric_axes = ("x",)
+    legend = axes.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False)
+    for text in [axes.title, axes.xaxis.label, axes.yaxis.label, *axes.get_yticklabels(), *axes.get_xticklabels(),
+                 *legend.get_texts(), *annotations]:
+        text.set_parse_math(False)
+    return chart
+
+
 def figure(plan, result):
-    """Shares of agreeing rater pairs: one bar per subject, or their distribution with many subjects.
+    """Per-category dot plot when chosen, else shares of agreeing rater pairs per subject (or their distribution).
 
     Dashed lines mark the observed (P̄o) and the expected (P̄e) agreement. Worksheet text is drawn literally.
     """
+    if plan.settings.category_graph:
+        return category_figure(plan, result)
     n = plan.n
     title = (tr("fleiss.graph.undefined", n=n) if result.kappa is None
              else tr("fleiss.graph.title", kappa=_three(result.kappa), n=n))
@@ -788,7 +1043,9 @@ def hints(frame, options):
     return notes
 
 
-__all__ = ["BOOTSTRAP", "BY_COUNT", "BY_RATER", "CATEGORIES", "DATA_FIELDS", "DEFAULTS", "INPUT", "INTERVAL",
-           "LEVEL", "METHOD", "NO_INTERVAL", "OPTIONS", "RATERS", "RESAMPLES", "SEED", "SHOW_GRAPH", "SUBJECT",
-           "bootstrap", "cancellable", "check_options", "defaults", "estimate", "hints", "percentile_interval", "run",
-           "visibility"]
+__all__ = ["BOOTSTRAP", "BY_COUNT", "BY_RATER", "CATEGORIES", "CATEGORY_DETAIL_COLUMNS", "CAT_EMPTY",
+           "CAT_NO_VALID", "CAT_UNANIMOUS", "DATA_FIELDS", "DEFAULTS", "GRAPH_CATEGORIES", "GRAPH_KIND",
+           "GRAPH_KINDS", "GRAPH_SUBJECTS", "INPUT", "INTERVAL", "LEVEL", "METHOD", "NO_INTERVAL", "OPTIONS",
+           "PER_CATEGORY", "RATERS", "RESAMPLES", "SEED", "SHOW_GRAPH", "SUBJECT", "bootstrap", "bootstrap_all",
+           "cancellable", "category_figure", "check_options", "defaults", "estimate", "hints", "percentile_interval",
+           "run", "visibility"]
