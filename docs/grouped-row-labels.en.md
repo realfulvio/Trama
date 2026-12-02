@@ -2,6 +2,8 @@
 
 Grouped graph series can display the literal text from each observation’s source **Row title** cell directly next to its bar or plotted point.
 
+In **Format Graph → Appearance → Global → Select data sets…**, choose **Even** to edit the second and fourth data sets in a graph with four data sets. The counter shows how many data sets will receive the edits. You can enable row titles for the selection or change a single error bar attribute. To resume editing one data set, pick it from the selector.
+
 ## How to enable
 
 1. Open **Format Graph** on a grouped graph.

@@ -579,9 +579,9 @@ class GroupedSeriesStyleTests(unittest.TestCase):
             ("grouped:1:Controllo", "bar"),
         ])
         self.assertEqual(active_series_fields(ax, gs[0]),
-                         {"color", "line_style", "width", "marker", "marker_size", "marker_color", "label", "visible"}
+                         {"color", "line_style", "width", "marker", "marker_size", "marker_color", "label", "legend_entry_visible", "visible"}
                          | INTERVAL_STYLE_FIELDS)
-        self.assertEqual(active_series_fields(ax, gs[1]), {"color", "label", "visible", BAR_APPEARANCE} | INTERVAL_STYLE_FIELDS)
+        self.assertEqual(active_series_fields(ax, gs[1]), {"color", "label", "legend_entry_visible", "visible", BAR_APPEARANCE} | INTERVAL_STYLE_FIELDS)
         apply_style(res.figure, {"series": {
             "grouped:1:Controllo": {"visible": False},
             "grouped:1:Trattamento": {"color": "#228833", "line_style": "dashed"},

@@ -2,6 +2,8 @@
 
 Le serie di un grafico raggruppato possono mostrare accanto a ogni barra o simbolo il testo letterale della colonna **Titolo di riga** della riga di origine nella tabella di lavoro.
 
+In **Formato grafico → Aspetto → Globale → Seleziona serie…** scegli, ad esempio, **Pari** per modificare la seconda e la quarta serie di un grafico a quattro serie. Il contatore mostra quante serie riceveranno le modifiche. Puoi attivare i titoli di riga per la selezione o cambiare un solo attributo delle barre d’errore. Per tornare a una serie, sceglila nel selettore.
+
 ## Come attivarle
 
 1. Apri **Formatta grafico** dal menu o dalla barra del grafico raggruppato.
