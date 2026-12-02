@@ -191,6 +191,43 @@ def _csv(frame, folder):
     return path.read_bytes()
 
 
+def _stable_report_clips(payload):
+    """Name renderer-generated clips by drawing order, independent of subpixel roundoff."""
+    from xml.dom import minidom
+    from analisi.layout_svg import SVG_NS, XLINK_NS
+
+    if b"clipPath" not in payload:
+        return payload
+    with minidom.parseString(payload) as doc:
+        clips = [node for node in doc.getElementsByTagNameNS(SVG_NS, "clipPath")
+                 if re.fullmatch(r"(?:[\w-]+-)?p[0-9a-f]{10}", node.getAttribute("id"))]
+        if not clips:
+            return payload
+        elements = doc.getElementsByTagName("*")
+        used = {el.getAttribute("id") for el in elements if el.hasAttribute("id")}
+        names = {}
+        index = 0
+        for clip in clips:
+            old = clip.getAttribute("id")
+            while True:
+                index += 1
+                name = f"trama-report-clip-{index}"
+                if name not in used:
+                    break
+            clip.setAttribute("id", name)
+            names[old] = name
+        urls = {f"url(#{old})": f"url(#{new})" for old, new in names.items()}
+        for el in elements:
+            value = el.getAttribute("clip-path")
+            if value in urls:
+                el.setAttribute("clip-path", urls[value])
+            for namespace in (None, XLINK_NS):
+                attr = el.getAttributeNodeNS(namespace, "href")
+                if attr and attr.value.startswith("#") and attr.value[1:] in names:
+                    attr.value = "#" + names[attr.value[1:]]
+        return doc.toxml(encoding="utf-8")
+
+
 def _svg(project, item, folder):
     import matplotlib as mpl
 
@@ -213,7 +250,7 @@ def _svg(project, item, folder):
             os.environ.pop("SOURCE_DATE_EPOCH", None)
         else:
             os.environ["SOURCE_DATE_EPOCH"] = previous
-    return path.read_bytes()
+    return _stable_report_clips(path.read_bytes())
 
 
 def section(project, item, label, folder):

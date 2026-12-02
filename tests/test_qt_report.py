@@ -62,6 +62,34 @@ def members(path):
         return {name: bundle.read(name) for name in bundle.namelist()}
 
 
+class ReportClipTests(unittest.TestCase):
+    def test_hash_changes_preserve_only_the_identity_of_renderer_clips(self):
+        from trama_qt.report_catalog import _stable_report_clips
+        import xml.etree.ElementTree as ET
+
+        def drawing(key, width=20):
+            return f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+                <defs><clipPath id="panel1-{key}"><rect width="{width}"/></clipPath>
+                <clipPath id="panel1-viewport"><rect width="100"/></clipPath></defs>
+                <g id="trama-report-clip-1" clip-path="url(#panel1-{key})"/>
+                <use xlink:href="#panel1-{key}"/><text>url(#panel1-p0000000000)</text>
+                </svg>'''.encode()
+
+        normalized = _stable_report_clips(drawing("p0000000000"))
+        self.assertEqual(normalized, _stable_report_clips(drawing("p1111111111")))
+        self.assertNotEqual(normalized, _stable_report_clips(drawing("p1111111111", 21)))
+        root = ET.fromstring(normalized)
+        clip, viewport = root.findall(".//{*}clipPath")
+        name = clip.get("id")
+        group = root.find("{*}g")
+        self.assertEqual(group.get("id"), "trama-report-clip-1")
+        self.assertNotEqual(name, group.get("id"))
+        self.assertEqual(group.get("clip-path"), f"url(#{name})")
+        self.assertEqual(root.find("{*}use").get("{http://www.w3.org/1999/xlink}href"), f"#{name}")
+        self.assertEqual(viewport.get("id"), "panel1-viewport")
+        self.assertEqual(root.find("{*}text").text, "url(#panel1-p0000000000)")
+
+
 @unittest.skipIf(QApplication is None, "PySide6 is not available")
 class ReportCatalogTests(unittest.TestCase):
     @classmethod
