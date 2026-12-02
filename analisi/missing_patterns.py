@@ -371,19 +371,19 @@ def _build_pattern_figure(
     elif total_patterns == 1 and top_patterns[0] == "1" * k:
         subtitle += " · " + tr("missing_patterns.graph.all_missing_note")
 
-    figure.suptitle(title_text, fontsize=11.5, fontweight="bold", color=_INK, y=0.975, parse_math=False)
-    figure.text(0.5, 0.905 if omitted == 0 else 0.895, subtitle, ha="center", va="top",
+    figure.suptitle(title_text, fontsize=11.5, fontweight="bold", color=_INK, y=0.97, parse_math=False)
+    figure.text(0.5, 0.895 if omitted == 0 else 0.89, subtitle, ha="center", va="top",
                 fontsize=8.5, color=_MUTED_INK, parse_math=False)
     figure.legend(
         handles=legend_handles,
-        loc="upper center",
+        loc="lower center",
         ncol=2,
         frameon=False,
         fontsize=8.5,
-        bbox_to_anchor=(0.5, 0.845 if omitted == 0 else 0.805),
+        bbox_to_anchor=(0.5, 0.01),
     )
-    top_margin = 0.74 if omitted > 0 else 0.78
-    bottom_margin = 0.22 if (k > 6 or any(len(v) > 8 for v in variables)) else 0.14
+    top_margin = 0.77 if omitted > 0 else 0.81
+    bottom_margin = 0.26 if (k > 6 or any(len(v) > 8 for v in variables)) else 0.21
     figure.subplots_adjust(left=0.16, right=0.96, top=top_margin, bottom=bottom_margin)
     figure._trama_missing_data = meta
     return figure
