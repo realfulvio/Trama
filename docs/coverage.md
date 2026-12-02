@@ -6,6 +6,8 @@ imply every possible option or design. There is no audited overall completion pe
 
 ## Verification records
 
+Revision `410b342` passed 129 targeted tests at each native Windows scale and 227 distinct tests on Linux. Both languages showed the slope-test decision for a dispersed sample and blank test values for an exact line. Twelve ordinary and twelve fixed-point fits agreed with independent R models within relative tolerance 2 × 10⁻¹². For a nearly perfect line with one ordinate perturbed by 10⁻⁶, the residual-based F was 7.692 × 10¹⁴, matching R to nine significant digits. A comparison desktop reported 7.916 × 10¹⁴ on the same input. [Slope test and screenshots](linear-point-estimates.md#slope-test).
+
 For revision `3180a28`, observation counts matched the expected results in 18 output columns covering blanks, exclusions, separate response series and row means. The Windows 11 desktop checks read the Italian and English summaries, copied the counts and reopened the project at native 100% and 150%. All 126 targeted tests passed at each scale and on Linux. A second Linux regression suite passed all 148 tests. [Counting rules and screenshots](linear-point-estimates.md#observation-counts).
 
 For simple linear regression, revision `4100a9b` passed 123 targeted tests on Linux and at each of the two native Windows scales (96 and 144 DPI). Italian and English desktop checks copied the X-intercept and reciprocal slope from the results. Both estimates agreed with independent R models for 12 ordinary and 12 fixed-point lines within relative tolerance 10⁻¹² and absolute tolerance 10⁻¹³. [Interpretation and screenshots](linear-point-estimates.md#x-intercept-and-reciprocal-slope).

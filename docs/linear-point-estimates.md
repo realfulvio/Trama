@@ -116,3 +116,17 @@ In the **Regression** sheet, **N** is the number of observations used for the fi
 For individual replicates, each available X contributes one slot per configured Y subcolumn, including empty subcolumns. Counting stops at the last row with a value in the selected response series. When fitting row means, each available X contributes one slot between the first and last populated response rows. Blank X cells contribute no slots. Counts use the data remaining after exclusions and fit limits.
 
 [Conteggi in italiano, Windows al 150%](media/linear-point-estimates/counts-144-it.png) · [Counts in English, Windows at 100%](media/linear-point-estimates/counts-96-en.png)
+
+## Test della pendenza
+
+Nel foglio **Regressione**, il test F verifica se la pendenza è diversa da zero. Con N coppie utilizzate, i gradi di libertà sono 1 e N − 2 per una retta ordinaria, oppure 1 e N − 1 quando si impone il passaggio per un punto. La decisione «Sì» corrisponde a p < 0,05.
+
+Una retta orizzontale con osservazioni disperse attorno alla media dà F = 0 e p = 1. Se i punti sono esattamente allineati, o se la variabilità residua è indistinguibile da zero alla precisione della somma dei quadrati totale, il foglio lascia vuoti il test e la decisione e ne indica il motivo. Per una retta quasi perfetta che ammette il test, Trama usa direttamente i residui per calcolare F.
+
+## Slope test
+
+The **Regression** sheet tests whether the slope differs from zero. For N fitted pairs, the F test uses 1 and N − 2 degrees of freedom for an ordinary line, or 1 and N − 1 when the line must pass through a fixed point. “Yes” means p < 0.05.
+
+A horizontal line with scatter around its mean gives F = 0 and p = 1. If the observations lie exactly on the line, or residual variation is indistinguishable from zero at the precision of the total sum of squares, the sheet leaves the test and decision blank and explains why. For a nearly perfect fit with distinguishable residual variation, Trama computes F from the residuals directly.
+
+[Test della pendenza in italiano, Windows al 150%](media/linear-point-estimates/slope-test-144-it.png) · [Perfect fit in English, Windows at 100%](media/linear-point-estimates/slope-perfect-96-en.png)
