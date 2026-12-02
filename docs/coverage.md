@@ -6,6 +6,8 @@ imply every possible option or design. There is no audited overall completion pe
 
 ## Verification records
 
+Revision `7f5a922` passed 75 graph and dialog tests at each native Windows scale (96 and 144 DPI). At 683 logical pixels wide, with the Navigator open, the entire ECDF legend fit beside the axes in English and Italian. [English graph](media/agreement-and-competing-risks/ecdf-windows-150-en.png) · [Italian graph](media/agreement-and-competing-risks/ecdf-windows-150-it.png)
+
 Revision `a3ae6d8` passed 99 K-means tests at each native Windows scale. In English and Italian the desktop checks selected the three evaluation plots from their previews, saved the combination for new model selections and reopened the project. A previously saved analysis retained its own choices. [K-means plot choices on Windows](media/kmeans-algorithms/windows-grafici-kmeans-it.png).
 
 The portable and installed editions of revision `178fb53` both passed native Windows 11 checks at 100% and 150%. The checks verified eight exports from the Fine–Gray and Krippendorff analyses and eight tables copied from the supplied ECDF and Fleiss examples. The earlier narrow-window screenshot on this revision showed the Italian ECDF legend extending past the visible worksheet.

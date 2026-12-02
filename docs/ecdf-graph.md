@@ -64,6 +64,10 @@ La copia dalle tabelle dei risultati (`Copia` / `Ctrl+C`) trasferisce sempre i v
 - Ogni banda riprende il colore della sua curva. La legenda riporta i nomi delle serie e una sola voce per il livello di confidenza. Con più serie, «95% per curva» indica che la copertura si applica separatamente a ciascuna distribuzione. Da **Formato grafico** o dall’**Ispettore grafico** puoi cambiare il colore di una curva o nasconderla insieme alla sua banda. La figura conserva le personalizzazioni della legenda quando modifichi il livello di confidenza.
 - **Esportazione e persistenza**: la figura supporta tema chiaro e scuro, **Formato grafico**, **Ispettore grafico**, assi collegati, Annulla/Ripeti, aggiornamento automatico dopo modifiche al foglio ed esportazione in **PNG**, **SVG** e **PDF** vettoriali.
 
+Con lo zoom al 100%, anche nelle finestre strette la legenda resta a fianco delle curve. Puoi leggere il livello di confidenza con il Navigatore aperto.
+
+![Due distribuzioni con le bande al 95% e la legenda accanto alle curve, su Windows al 150%](media/agreement-and-competing-risks/ecdf-windows-150-it.png)
+
 ## Esempio incluso
 
 Il progetto riapribile [`docs/examples/Bande-ECDF.alab`](examples/Bande-ECDF.alab) contiene la tabella `dati` (due gruppi `A` e `B $` con pareggi, numerosità differenti $n = 8$ e $n = 5$ e un valore mancante) insieme all'analisi ECDF configurata con banda simultanea DKW–Massart al 95%.

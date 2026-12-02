@@ -63,6 +63,10 @@ Copying from result sheets always writes the full stored numerical precision.
 - **Colors, visibility, and legend**: each step band uses its series color with translucent fill and a readable legend key. Hiding a series in **Format graph** or **Graph inspector** (or setting line style to none without markers) automatically hides its corresponding band; changing a series color updates its band. Enabling or editing bands preserves already configured series colors, names, legend placement, and curve order.
 - **Export and persistence**: supports light and dark themes, **Format graph**, **Graph inspector**, linked axes, Undo/Redo, live recalculation after worksheet edits, and vector **SVG**/**PDF** plus **PNG** export.
 
+At 100% graph zoom, the legend stays beside the curves even in a narrow window. You can read the confidence level with the Navigator open.
+
+![Two distributions with 95% bands and a legend beside the curves, at 150% Windows display scaling](media/agreement-and-competing-risks/ecdf-windows-150-en.png)
+
 ## Included example
 
 The reopenable project [`docs/examples/Bande-ECDF.alab`](examples/Bande-ECDF.alab) contains the `dati` worksheet (groups `A` and `B $` with ties, unequal sample sizes $n = 8$ and $n = 5$, and a missing value) together with a configured 95% DKW–Massart ECDF analysis.
