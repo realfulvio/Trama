@@ -65,3 +65,7 @@ In una nuova regressione lineare, seleziona X e una sottocolonna della serie Y. 
 ## Replicates in XY worksheets
 
 For a new linear regression, select X and one subcolumn of the Y series. In **Options → Replicate handling**, **Fit every replicate** gives each valid measurement in the series equal weight. **Fit one mean per worksheet row** gives each row containing a valid response equal weight. Two rows with the same X retain separate means. The line, bands, residuals and estimates all use this choice. N counts the observations used in the fit. Earlier recipes continue to fit only their selected Y column.
+
+Il collaudo di Classica Qt dal sorgente `8e53a79` ha usato le X 1, 2, 2 e 4 con rispettivamente 2, 1, 3 e 2 misure valide. Le otto misure hanno dato una pendenza di 18/19. Le quattro medie di riga hanno dato 23/19. Entrambi i risultati concordano con due fit indipendenti in R. Il progetto salvato e riaperto ha conservato la scelta. Su Windows 11 sono passati 107 test a 96 DPI e 107 a 144 DPI di sistema. La prova del dialogo ha usato Tab, F1 e Invio in italiano e inglese a entrambe le scale.
+
+[Opzioni in italiano al 150%](media/linear-point-estimates/replicates-it-144dpi.png) · [Risultati in inglese al 100%](media/linear-point-estimates/replicates-en-96dpi.png)
