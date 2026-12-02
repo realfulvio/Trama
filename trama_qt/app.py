@@ -129,6 +129,10 @@ def main(argv=None):
             from .fleiss_kappa_smoke import run as fleiss_smoke  # Fleiss' kappa only: EN/IT, --theme, --size WxH.
             status = fleiss_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                   size=_option(argv, "--size"))
+        elif only == "qt-lin-ccc":
+            from .lin_ccc_smoke import run as lin_smoke  # Lin's CCC only: EN/IT, --theme, --size WxH.
+            status = lin_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                               size=_option(argv, "--size"))
         elif only == "qt-krippendorff-alpha":
             from .krippendorff_alpha_smoke import run as kripp_smoke  # Krippendorff's alpha: EN/IT, --theme, --size.
             status = kripp_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

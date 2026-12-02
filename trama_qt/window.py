@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
 from analisi import krippendorff_alpha
+from analisi import lin_ccc
 from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
 from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, result_display
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
@@ -138,6 +139,7 @@ ANALYSIS_GRAPH_OPTIONS = {
     fleiss_kappa.METHOD: (fleiss_kappa.SHOW_GRAPH, fleiss_kappa.DEFAULTS[fleiss_kappa.SHOW_GRAPH]),
     fine_gray.METHOD: (fine_gray.SHOW_GRAPH, fine_gray.DEFAULTS[fine_gray.SHOW_GRAPH]),
     krippendorff_alpha.METHOD: (krippendorff_alpha.SHOW_GRAPH, krippendorff_alpha.DEFAULTS[krippendorff_alpha.SHOW_GRAPH]),
+    lin_ccc.METHOD: (lin_ccc.SHOW_GRAPH, lin_ccc.DEFAULTS[lin_ccc.SHOW_GRAPH]),
     mean_permutation.METHOD: (mean_permutation.SHOW_GRAPH, mean_permutation.OPTIONS[mean_permutation.SHOW_GRAPH]),
     missing_patterns.METHOD: (missing_patterns.GRAPH, True),
 }

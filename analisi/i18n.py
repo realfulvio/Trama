@@ -6908,6 +6908,16 @@ _IT.update(_KRIPP_IT)
 for _key in ("kripp.method", "kripp.name.metric"):
     KEY_BY_LABEL.setdefault(_KRIPP_EN[_key], _key)
 
+# Lin's concordance correlation coefficient: captions, notes, result words and the exact engine messages.
+from .lin_ccc_text import EN as _LIN_EN, IT as _LIN_IT  # noqa: E402
+
+_LIN_CLASH = sorted(_key for _key in _LIN_EN if _key in _EN)
+if _LIN_CLASH:
+    raise RuntimeError("Lin's CCC catalog keys already in use: " + ", ".join(_LIN_CLASH))
+_EN.update(_LIN_EN)
+_IT.update(_LIN_IT)
+KEY_BY_LABEL.setdefault(_LIN_EN["lin.method"], "lin.method")
+
 # Heterogeneous REML covariances (CSH, ARH1, UN): dialog notes, result sheets, headers, reasons and messages.
 from .mixed_covariance_text import EN as _MIXED_COVARIANCE_EN, IT as _MIXED_COVARIANCE_IT  # noqa: E402
 
