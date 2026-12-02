@@ -9,7 +9,7 @@ from analisi.anova_terms import RANGE_TESTED
 from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
-from analisi import cochran_q, cochran_q_labels
+from analisi import cochran_q, cochran_q_labels, fleiss_kappa, fleiss_kappa_labels
 from analisi import mixed_covariance_labels, rm_sphericity
 from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regression_labels, multinomial_logit,
                      multinomial_logit_labels)
@@ -88,6 +88,8 @@ def result_labels(method, title, frame=None):
         return meta_regression_labels.labels(title, frame)
     if method == cochran_q.METHOD:
         return cochran_q_labels.labels(title, frame)
+    if method == fleiss_kappa.METHOD:
+        return fleiss_kappa_labels.labels(title, frame)
     if method == MIXED_METHOD:
         caption, names = mixed_covariance_labels.labels(title, frame)
         if names or caption != str(title):
@@ -145,6 +147,8 @@ def result_cells(method, title, frame):
         return meta_regression_labels.cells(title, frame)
     if method == cochran_q.METHOD:
         return cochran_q_labels.cells(title, frame)
+    if method == fleiss_kappa.METHOD:
+        return fleiss_kappa_labels.cells(title, frame)
     if method == MIXED_METHOD:
         shown = mixed_covariance_labels.cells(title, frame)
         if shown is not frame:

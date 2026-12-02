@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter, QTabBar, QToolBar,
                                QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
-from analisi import cohen_kappa as kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
+from analisi import cohen_kappa as kappa, fleiss_kappa, fleiss_kappa_labels, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
 from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, result_display
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
@@ -130,6 +130,7 @@ ANALYSIS_GRAPH_OPTIONS = {
     MULTINOMIAL_LOGIT: (MULTINOMIAL_GRAPH, False),
     rmst.METHOD: (rmst.SHOW_GRAPH, rmst.DEFAULTS[rmst.SHOW_GRAPH]),
     kappa.METHOD: (kappa.SHOW_GRAPH, kappa.DEFAULTS[kappa.SHOW_GRAPH]),
+    fleiss_kappa.METHOD: (fleiss_kappa.SHOW_GRAPH, fleiss_kappa.DEFAULTS[fleiss_kappa.SHOW_GRAPH]),
     mean_permutation.METHOD: (mean_permutation.SHOW_GRAPH, mean_permutation.OPTIONS[mean_permutation.SHOW_GRAPH]),
 }
 SOURCE_XY = {BINARY_XY_RANGE, XML_ERROR_BARS, XML_BINDING_XY, XML_GENERATED_XY, XML_QC, ZIP_SPARSE_XY, ZIP_COLUMN,
@@ -3050,7 +3051,8 @@ class MainWindow(QMainWindow):
                 view = FrameView(result_cells(run.method, title, frame), formatters,
                                  backgrounds=backgrounds, number_formats=number_formats,
                                  text_styles=text_styles, host=self, header_labels=headers,
-                                 result_display=result_display.renderer(run.method, run.options, table=title))
+                                 result_display=(fleiss_kappa_labels.full_digits if run.method == fleiss_kappa.METHOD
+                                                 else result_display.renderer(run.method, run.options, table=title)))
                 if self.table_font != ("", None) or self.table_zoom != 100:
                     set_table_appearance(view, self.table_font, self.table_zoom)
                 self.text_format.watch(view)

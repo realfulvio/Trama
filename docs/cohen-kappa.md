@@ -105,4 +105,4 @@ A worksheet edit that makes a saved analysis impossible — typically a new cate
 
 ## What it is not
 
-Not included: Fleiss' kappa and more than two raters, intraclass correlation, p values for kappa, and arbitrary distances between categories.
+Not included: more than two raters (use [Fleiss' kappa](fleiss-kappa.md)), intraclass correlation, p values for kappa, and arbitrary distances between categories.

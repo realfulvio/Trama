@@ -6806,6 +6806,14 @@ _IT.update(_COCHRAN_IT)
 for _key in ("cochran.method", "cochran.name.conditions", "cochran.name.pairwise"):
     KEY_BY_LABEL.setdefault(_COCHRAN_EN[_key], _key)
 
+# Fleiss' kappa for three or more ratings per subject: captions, notes, result words and the exact engine messages.
+from .fleiss_kappa_text import EN as _FLEISS_EN, IT as _FLEISS_IT  # noqa: E402
+
+_EN.update(_FLEISS_EN)
+_IT.update(_FLEISS_IT)
+for _key in ("fleiss.method", "fleiss.name.raters", "fleiss.name.categories"):
+    KEY_BY_LABEL.setdefault(_FLEISS_EN[_key], _key)
+
 # Heterogeneous REML covariances (CSH, ARH1, UN): dialog notes, result sheets, headers, reasons and messages.
 from .mixed_covariance_text import EN as _MIXED_COVARIANCE_EN, IT as _MIXED_COVARIANCE_IT  # noqa: E402
 
