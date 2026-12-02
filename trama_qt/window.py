@@ -4344,6 +4344,15 @@ class MainWindow(QMainWindow):
     def analyze(self, method=None, only=None):
         if self.busy():
             return
+        session, origin = self.sessions.active, self.selected
+        self._commit_sheet_edit()
+        if self.job is not None:
+            def analyze_after_edit():
+                if self.sessions.active is session and self.selected == origin:
+                    self.analyze(method=method, only=only)
+
+            self._deferred.append(analyze_after_edit)
+            return
         title, frame = self._analysis_input(allow_empty=method in {power_plan.METHOD, mcnemar_power.METHOD,
                                                                   PLOT_FUNCTION, missing_patterns.METHOD})
         if frame is None:

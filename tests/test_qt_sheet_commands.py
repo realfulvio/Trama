@@ -793,6 +793,50 @@ class NavigatorSheetActions(unittest.TestCase):
             self.assertTrue(first.note_appearance.collapsed)
             self.assertFalse(second.note_appearance.collapsed)
 
+    def _type_first_response(self, value):
+        from PySide6.QtTest import QTest
+
+        sheet = self.window.sheet
+        index = sheet.model().index(0, 1)
+        sheet.setCurrentIndex(index)
+        sheet.edit(index)
+        editor = sheet.indexWidget(index)
+        editor.selectAll()
+        QTest.keyClicks(editor, value)
+
+    def test_analysis_reads_value_still_in_cell_editor(self):
+        w = self.window
+        self._type_first_response("10")
+        with patch.object(w, "_ask") as ask:
+            w.analyze()
+        ask.assert_called_once()
+        title, frame = ask.call_args.args
+        self.assertEqual(title, "Measurements")
+        self.assertEqual(frame.iat[0, 1], 10)
+
+    def test_analysis_waits_for_linked_result_after_cell_edit(self):
+        from PySide6.QtTest import QTest
+        from analisi.workbench import analyse
+
+        w = self.window
+        title, method = "Measurements", "Linear regression"
+        run = w.project.candidate(title, method, {"X": "X", "Y": "Y"})
+        w.project.add_result(run, analyse(method, w.project.tables[title].raw, run.options))
+        self._type_first_response("10")
+        observed = []
+
+        def capture(title, frame, *, current, only):
+            slope = w.project.runs[0].result.tables["Regression"].at["Slope", "Value"]
+            observed.append((title, frame.iat[0, 1], slope, w.job is None, current, only))
+
+        with patch.object(w, "_ask", side_effect=capture):
+            w.analyze(method=method, only=method)
+            for _ in range(500):
+                if observed:
+                    break
+                QTest.qWait(20)
+        self.assertEqual(observed, [(title, 10, -2, True, (method, {}), method)])
+
     def test_delete_uses_confirmation_and_keeps_other_tab_open(self):
         w = self.window
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
