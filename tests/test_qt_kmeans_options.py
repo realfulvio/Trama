@@ -67,6 +67,26 @@ class QtKmeansOptionsTests(unittest.TestCase):
                 old = self.dialog(km.SELECTION, {"Variables": ["Signal"]})
                 self.assertFalse(any(old.controls[field][1].isChecked() for field in km.PLOTS))
 
+    def test_graph_examples_toggle_their_own_native_checkbox(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from trama_qt.kmeans_plot_choice import PlotExample
+        for lang, labels in (("en", ["Data", "Options", "Output", "Graphs"]),
+                             ("it", ["Dati", "Opzioni", "Risultati", "Grafici"])):
+            with self.subTest(lang=lang):
+                set_language(lang)
+                dialog = self.dialog(km.SELECTION, {})
+                self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], labels)
+                dialog.focus_field(km.GAP_PLOT)
+                self.app.processEvents()
+                examples = dialog.tabs.currentWidget().findChildren(PlotExample)
+                self.assertEqual(len(examples), 3)
+                for example in examples:
+                    self.assertFalse(example.checkbox.isChecked())
+                    QTest.mouseClick(example, Qt.MouseButton.LeftButton)
+                    self.assertTrue(example.checkbox.isChecked())
+                    self.assertFalse(example.grab().isNull())
+
     def test_failed_graph_preference_save_can_be_retried_without_changing_the_recipe(self):
         set_language("en")
         dialog = self.dialog(km.SELECTION, {"Variables": ["Signal"], "Maximum k": 3,

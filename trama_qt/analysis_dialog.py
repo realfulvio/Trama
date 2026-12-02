@@ -62,6 +62,7 @@ from analisi import nonlinear_calibration as calibration
 from analisi import ordinal_logit as ordinal
 from analisi import paired_proportions as paired
 from analisi import cochran_q as cochran
+from .kmeans_plot_choice import PlotExample
 from . import cochran_q_dialog
 from analisi import missing_patterns
 from . import missing_patterns_dialog
@@ -515,10 +516,10 @@ class AnalysisDialog(QDialog):
             page_specs = (("variables", ui("Data")), ("options", qt("qt.options")),
                           ("Output", ui("Output")), ("Graph", tr("nav.graphs")))
         kmeans_method = self.method in kmeans_options.METHODS
-        if self.method == kmeans_options.SELECTION:
-            page_specs += (("Graph", tr("nav.graphs")),)
         if kmeans_method:
-            page_specs += (("Output", ui("Output")),)
+            page_specs = (("variables", ui("Data")), ("options", qt("qt.options")), ("Output", ui("Output")))
+            if self.method == kmeans_options.SELECTION:
+                page_specs += (("Graph", tr("nav.graphs")),)
         if self.method in regression_range.METHODS:
             page_specs += (("range", ui(regression_range.TAB_TITLE)),)
         cox_fields = (cox_outputs.DIAGNOSTICS, cox_outputs.SCHOENFELD, *cox_outputs.FIT_DIAGNOSTICS,
@@ -1410,10 +1411,12 @@ class AnalysisDialog(QDialog):
             box = QCheckBox(qt(label))
             box.setChecked(bool(choices.get(field, False)))
             box.setToolTip(field_label(field))
-            row.addWidget(box)
+            card = QVBoxLayout()
+            card.addWidget(box, alignment=Qt.AlignmentFlag.AlignLeft)
+            card.addWidget(PlotExample(field, box))
+            row.addLayout(card, 1)
             self.controls[field] = (False, box)
             self.rows[field] = (box, box, form)
-        row.addStretch()
         form.addRow(group)
         form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
         self.remember_kmeans_plots = QCheckBox(qt("qt.kmeans_plot_defaults"))
