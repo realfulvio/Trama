@@ -52,6 +52,36 @@ class GroupedIntervalDirectionDialogTests(unittest.TestCase):
         self.assertFalse(dialog.grouped_interval.isEnabled())
         self.assertIn("Set the interval type", dialog.grouped_interval.toolTip())
 
+    def test_hide_only_one_interval_and_keep_its_format_when_switching_series(self):
+        dialog, _ = self.dialog("SEM")
+        box = dialog.series_fields["interval_visible"]
+        width = dialog.series_fields["interval_width"]
+        dialog.selector.setCurrentIndex(1)
+        width.setText("2.5")
+        box.setChecked(False)
+        dialog.selector.setCurrentIndex(0)
+        self.assertTrue(box.isChecked())
+        dialog.selector.setCurrentIndex(1)
+        self.assertFalse(box.isChecked())
+        self.assertFalse(width.isEnabled())
+        self.assertFalse(dialog.grouped_interval.isEnabled())
+        self.assertTrue(dialog.preview())
+        axes = dialog.preview_canvas.figure.axes[0]
+        handles = axes._tramastat_grouped["handles"]
+        for name in ("A", "B"):
+            bars = handles[name]
+            self.assertTrue(bars.patches[0].get_visible())
+            _, caps, stems = bars._tramastat_grouped_series["errorbar"].lines
+            self.assertTrue(all(artist.get_visible() == (name == "A") for artist in (*caps, *stems)))
+        box.setChecked(True)
+        self.assertEqual(width.text(), "2.5")
+        self.assertTrue(width.isEnabled())
+        self.assertTrue(dialog.preview())
+        self.assertNotIn("interval_visible", dialog.read_style()["series"]["grouped:1:B"])
+        box.setChecked(False)
+        dialog.accept()
+        self.assertEqual(dialog.result["series"], {"grouped:1:B": {"interval_width": 2.5, "interval_visible": False}})
+
     def test_summary_enables_intervals_for_one_series_and_saves_only_on_accept(self):
         self.addCleanup(set_language, active_language())
         set_language("it")

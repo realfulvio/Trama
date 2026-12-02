@@ -19,7 +19,15 @@ def arrange_grouped_appearance(dialog):
 
     def section(key, controls):
         box = QGroupBox(tr("grouped_bar." + key))
-        target = QFormLayout(box)
+        if key == "errors":
+            # Keep per-field availability independent of the checkable section.
+            contents = QWidget(box)
+            outer = QVBoxLayout(box)
+            outer.addWidget(contents)
+            target = QFormLayout(contents)
+            target.setContentsMargins(0, 0, 0, 0)
+        else:
+            target = QFormLayout(box)
         target.setVerticalSpacing(3)
         for control in controls:
             if control is None:
@@ -30,6 +38,14 @@ def arrange_grouped_appearance(dialog):
                 target.addRow(row.labelItem.widget(), field)
             else:
                 target.addRow(field)
+        if key == "errors":
+            box.setCheckable(True)
+            box.setObjectName("groupedErrorBars")
+            selected = dialog.series[dialog.series_index] if dialog.series_index >= 0 else None
+            initial = dialog.series_values.get(selected.key, {}) if selected else {}
+            box.setChecked(initial.get("interval_visible", True))
+            dialog.series_fields["interval_visible"] = box
+            box.clicked.connect(dialog._update_grouped_preview)
         form.addRow(box)
         if key in ("symbols", "lines"):
             dialog.stroke_sections.append((box, target, key))

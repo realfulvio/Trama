@@ -1477,16 +1477,18 @@ class GraphFormatDialog(QDialog):
             self.grouped_interval_map[name] = direction
         self._update_grouped_preview()
 
-    def _set_grouped_interval_state(self, series_name):
+    def _grouped_series_has_interval(self, series_name):
         chosen = self.grouped_summary_map.get(series_name)
-        has_interval = (GROUPED_SUMMARIES[chosen][1] != "None" if chosen
-                        else self._grouped_has_intervals)
+        return GROUPED_SUMMARIES[chosen][1] != "None" if chosen else self._grouped_has_intervals
+
+    def _set_grouped_interval_state(self, series_name):
+        has_interval = self._grouped_series_has_interval(series_name)
         can_edit = self._grouped_editable and series_name is not None
         self.grouped_interval.setEnabled(can_edit and has_interval)
         hint = "grouped.series.interval_inactive"
         if has_interval:
             hint = "grouped.series.interval_hint"
-        elif chosen:
+        elif series_name in self.grouped_summary_map:
             hint = "grouped.summary.choose_interval"
         self.grouped_interval.setToolTip(tr(hint))
 
@@ -1500,6 +1502,7 @@ class GraphFormatDialog(QDialog):
         else:
             self.grouped_summary_map[name] = choice
         self._set_grouped_interval_state(name)
+        self._series_states()
         self._update_grouped_preview()
 
     def _change_grouped_side(self):
@@ -1552,7 +1555,7 @@ class GraphFormatDialog(QDialog):
             if field is None:
                 continue
             options.pop(key, None)
-            if key == "visible":
+            if key in {"visible", "interval_visible"}:
                 if not field.isChecked():
                     options[key] = False
             elif isinstance(field, Choice):
@@ -1598,7 +1601,7 @@ class GraphFormatDialog(QDialog):
         options = self.series_values.get(series.key, {}) if series else {}
         for key, field in self.series_fields.items():
             value = options.get(key, "")
-            if key == "visible":
+            if key in {"visible", "interval_visible"}:
                 field.setChecked(options.get(key, True))
             elif key == "marker":
                 allow_none = bool(
@@ -1669,6 +1672,11 @@ class GraphFormatDialog(QDialog):
         else:
             draw = None
         active = active_series_fields(self.axes, series, draw) if series else set()
+        if series and series.key.startswith(GROUPED_PREFIX) and self._grouped_editable:
+            if self._grouped_series_has_interval(series.name):
+                active |= INTERVAL_STYLE_FIELDS
+            else:
+                active -= INTERVAL_STYLE_FIELDS
         if self.series_bar_group is not None:
             self.series_bar_group.setVisible(BAR_APPEARANCE in active)
             if not self.grouped_sections:

@@ -116,7 +116,7 @@ MARKERS = {"Circle": "o", "Square": "s", "Diamond": "D", "Triangle up": "^", "Tr
            "Plus": "+", "Cross": "x", "Star": "*", "No symbol": "none"}
 FONT_SIZES = ("title_size", "label_size", "tick_size", "legend_size")
 LINE_FIELDS = {"color", "line_style", "width", "marker", "marker_size", "marker_color", "label"}
-INTERVAL_STYLE_FIELDS = {"interval_color", "interval_width", "interval_caps"}
+INTERVAL_STYLE_FIELDS = {"interval_visible", "interval_color", "interval_width", "interval_caps"}
 SERIES_FIELDS = {
     "line": LINE_FIELDS,
     "errorbar": LINE_FIELDS,
@@ -232,7 +232,7 @@ def _check_series(key, options):
             raise ValueError("Choose a valid symbol.")
         if name == "label" and (not _text(value) or value.startswith("_")):
             raise ValueError("Enter a series legend label of up to 160 characters that does not start with an underscore.")
-        if name == "visible" and type(value) is not bool:
+        if name in {"visible", "interval_visible"} and type(value) is not bool:
             raise ValueError("Invalid series visibility.")
 
 
@@ -943,6 +943,7 @@ def _apply_grouped_series(series, defaults, options):
 
     err = meta.get("errorbar")
     if err is not None and e_def is not None:
+        show_interval = shown and options.get("interval_visible", True)
         center_defaults, cap_defaults, whisker_defaults = e_def
         center, caps, whiskers = err.lines
         color = options.get("interval_color", options.get("color"))
@@ -954,11 +955,11 @@ def _apply_grouped_series(series, defaults, options):
                     markeredgecolor=color if color is not None else edge,
                     markersize=length,
                     markeredgewidth=options.get("interval_width", width))
-            cap.set_visible(shown and length > 0)
+            cap.set_visible(show_interval and length > 0)
         for whisker, (base_colors, widths) in zip(whiskers, whisker_defaults, strict=True):
             whisker.set_color(color if color is not None else base_colors)
             whisker.set_linewidth(options.get("interval_width", widths))
-            whisker.set_visible(shown)
+            whisker.set_visible(show_interval)
 
     pts = meta.get("points")
     if pts is not None and pt_def is not None:
