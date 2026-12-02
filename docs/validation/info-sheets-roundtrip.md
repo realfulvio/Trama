@@ -80,3 +80,13 @@ Il foglio Info conserva il rettangolo selezionato al salvataggio. Si può riapri
 Sul commit `05067dd` sono stati aperti due progetti con le stesse costanti. Uno ha restituito nomi e valori di due righe, l'altro soltanto i valori `2,5` e `Nord`. Dopo la conversione in ALAB, le prove hanno verificato la copia immediata, l'estensione alla riga vuota e la riapertura con la sola cella `Site` selezionata. Su Windows 11 sono passati 40 test al 100% e gli stessi 40 al 150% nativi, con prove in italiano e inglese. Il lettore della 0.121.0 ha recuperato costanti e note dai quattro ALAB salvati durante il collaudo.
 
 [Colonna dei valori selezionata alla riapertura su Windows al 150%](../media/info-selection-it.png)
+
+## Data dell’esperimento
+
+In Classica Qt, un clic sul valore della data apre l’editor. La freccia a destra apre il calendario. La data segue il formato breve di Windows. Si può cambiare il giorno anche da tastiera e annullare la modifica. Se si incolla un blocco partendo dal nome della data, la prima riga incollata finisce subito sotto, tra le costanti.
+
+All’importazione di un archivio con una data esplicita, il foglio usa quel giorno anche quando il testo della prima costante è diverso. Il nome della costante resta quello scelto nel progetto. Se manca una data valida, Trama conserva il testo disponibile.
+
+Sul candidato `51bfadf` il progetto di prova conteneva il 29 febbraio 2024 e la scritta `009`. Su Windows 11 il calendario si è aperto sul 29 febbraio. Dopo aver scelto il 28, Annulla e Ripeti hanno ripristinato i due giorni. Un successivo salvataggio con l’editor ancora aperto ha conservato il 1° marzo alla riapertura. La prova è passata in italiano e inglese, al 100% e al 150% nativi.
+
+[Calendario del foglio Info su Windows](../media/info-calendar-it.png)
