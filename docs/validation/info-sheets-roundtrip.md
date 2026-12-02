@@ -52,3 +52,11 @@ Con il cursore nelle note, **Ctrl+B**, **Ctrl+I** e **Ctrl+U** attivano o disatt
 Sul commit `3c15066` il collaudo ha confrontato il progetto importato con una nota riscritta in Classica Qt. La sequenza comprende testo normale, grassetto, grassetto e corsivo insieme, solo corsivo, sottolineato e ritorno al normale. I quattro intervalli corrispondono anche dopo il salvataggio e la riapertura in ALAB. La prova è stata eseguita sul desktop Windows 11 a 96 e 144 DPI, con tastiera e clic sulla barra, in italiano e inglese.
 
 [Schermata della selezione con stili misti, Windows al 150%](../media/info-note-emphasis-it.png)
+
+## Larghezza delle costanti e delle note
+
+In Classica Qt si può trascinare il divisore fra costanti e note oppure il bordo destro di ciascuna intestazione della tabella. Allargando una colonna, l’altra conserva la larghezza scelta. Quando le due superano lo spazio disponibile, compare lo scorrimento orizzontale. In un pannello stretto i pulsanti vanno a capo.
+
+La vista è salvata per foglio in ALAB. Quando un archivio di origine contiene le proporzioni della tabella e dei pannelli, l’importazione le ripristina. Sul commit `8fa1020` sono stati aperti due archivi, ridimensionati colonna e divisore e riaperta la copia ALAB sul desktop Windows 11 a 96 e 144 DPI. Le larghezze prima e dopo la riapertura coincidono in italiano e in inglese.
+
+[Schermata del foglio riaperto su Windows al 150%](../media/info-column-widths-it.png)
