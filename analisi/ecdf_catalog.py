@@ -8,6 +8,7 @@ CAPTIONS = {
     "Empirical cumulative distribution": "Distribuzione cumulativa empirica",
     "Y axis": "Asse Y",
     "Proportion": "Proporzione",
+    "Simultaneous confidence band": "Banda di confidenza simultanea",
 }
 
 _E = "ecdf.error."
@@ -42,6 +43,16 @@ MESSAGES = {
                      "Seleziona al massimo {limit} osservazioni complessive tra tutte le curve."),
     _E + "range": ("The selected values exceed the numeric range for this graph.",
                    "I valori selezionati superano l’intervallo numerico supportato dal grafico."),
+    _E + "band_flag": ("Choose whether to show the simultaneous confidence band.",
+                       "Scegli se mostrare la banda di confidenza simultanea."),
+    _E + "confidence_level": ("Confidence level (%) must be a number between 90 and 99.9.",
+                              "Il livello di confidenza (%) deve essere un numero tra 90 e 99,9."),
+    "ecdf.band.note": (
+        "Massart (1990) DKW band: simultaneous coverage along X for each single distribution, "
+        "not jointly across series.",
+        "Banda DKW (Massart, 1990): copertura simultanea lungo X per ciascuna singola distribuzione, "
+        "non congiunta tra più serie.",
+    ),
     "ecdf.summary.caption": ("Selection", "Selezione"),
     "ecdf.summary.order": ("Series order: {names}", "Ordine delle serie: {names}"),
     "ecdf.summary.none": ("Choose 1 to 12 numeric columns.", "Scegli da 1 a 12 colonne numeriche."),

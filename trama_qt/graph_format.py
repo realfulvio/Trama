@@ -1221,7 +1221,7 @@ class GraphFormatDialog(QDialog):
         self.grouped_draw = self.grouped_place = self.grouped_note = self.preview_canvas = None
         self.grouped_interval = self.grouped_summary = None
         self.grouped_side = None
-        if self.xy is not None or self._grouped_present:
+        if self.xy is not None or self._grouped_present or any("visible" in series.fields for series in self.series):
             visible_box = QCheckBox(tr("graph.series.visible"))
             visible_box.setObjectName("seriesVisible")
             self.series_fields["visible"] = visible_box

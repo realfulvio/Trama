@@ -11,9 +11,10 @@ import re
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
-from analisi.ecdf_graph import (ERROR_PREFIX, GROUP, INPUT, MAX_CURVES, METHOD, RESPONSE, SEPARATE, SINGLE,
-                                VARIABLES, check_options, visibility)
-from analisi.i18n import tr, translate_message
+from analisi.ecdf_graph import (CONFIDENCE_BAND, CONFIDENCE_LEVEL, DEFAULT_CONFIDENCE_LEVEL, ERROR_PREFIX, GROUP,
+                                INPUT, MAX_CURVES, METHOD, RESPONSE, SEPARATE, SINGLE, VARIABLES, check_options,
+                                visibility)
+from analisi.i18n import active_language, tr, translate_message
 
 from .labels import field_label
 
@@ -25,6 +26,11 @@ def _grouped(text):
     return text.replace(",", ".") if _GROUPED.fullmatch(text) else text
 
 
+def _shown_level(value):
+    text = f"{float(value):g}"
+    return text.replace(".", ",") if active_language() == "it" else text
+
+
 class EcdfBinding:
     def __init__(self, dialog, saved):
         self.dialog = dialog
@@ -32,6 +38,12 @@ class EcdfBinding:
         self.response_box = dialog.controls[RESPONSE][1]
         self.group_box = dialog.controls[GROUP][1]
         self.variables = dialog.controls[VARIABLES][1]
+        self.band_box = dialog.controls[CONFIDENCE_BAND][1]
+        self.level_edit = dialog.controls[CONFIDENCE_LEVEL][1]
+
+        level_val = saved.get(CONFIDENCE_LEVEL, DEFAULT_CONFIDENCE_LEVEL)
+        if not isinstance(level_val, bool) and isinstance(level_val, (int, float)):
+            self.level_edit.setText(_shown_level(level_val))
 
         # On a fresh dialog, cap initial auto-checked numeric columns to MAX_CURVES.
         if VARIABLES not in saved:
@@ -53,6 +65,14 @@ class EcdfBinding:
         self.response_box.currentIndexChanged.connect(self._field_changed)
         self.group_box.currentIndexChanged.connect(self._field_changed)
         self.variables.itemChanged.connect(self._ticked)
+        self.band_box.toggled.connect(self.update)
+        self.level_edit.textChanged.connect(self._level_changed)
+
+        self.band_note = QLabel(tr("ecdf.band.note"))
+        self.band_note.setObjectName("infoBanner")
+        self.band_note.setWordWrap(True)
+        band_form = dialog.rows[CONFIDENCE_LEVEL][2]
+        band_form.addRow(self.band_note)
 
         self.summary = QLabel()
         self.summary.setObjectName("muted")
@@ -88,17 +108,26 @@ class EcdfBinding:
         self.dialog.clear_field_error(GROUP)
         self.refresh()
 
+    def _level_changed(self, *_):
+        self.dialog.clear_field_error(CONFIDENCE_LEVEL)
+
     def ordered(self, options):
-        """Return options with ``Variables`` in the exact selection order."""
-        if options.get(INPUT) != SEPARATE or VARIABLES not in options:
-            return options
-        checked = self._checked()
-        names = [name for name in self.order if name in checked] + [name for name in checked if name not in self.order]
-        return {**options, VARIABLES: names}
+        """Return canonical options: exact ``Variables`` order and omitted band keys when off."""
+        cleaned = dict(options)
+        if not cleaned.get(CONFIDENCE_BAND, False):
+            cleaned.pop(CONFIDENCE_BAND, None)
+            cleaned.pop(CONFIDENCE_LEVEL, None)
+        if cleaned.get(INPUT) == SEPARATE and VARIABLES in cleaned:
+            checked = self._checked()
+            names = [name for name in self.order if name in checked] + [name for name in checked if name not in self.order]
+            cleaned[VARIABLES] = names
+        return cleaned
 
     def update(self, *_):
         mode = self.input_box.currentData()
-        self.dialog._set_field_visibility(visibility(mode))
+        show_band = self.band_box.isChecked()
+        self.dialog._set_field_visibility(visibility(mode, show_band))
+        self.band_note.setVisible(show_band)
         if self.dialog.error_field in self.dialog.hidden:
             self.dialog.clear_field_error(self.dialog.error_field)
         self.refresh()
@@ -132,7 +161,7 @@ class EcdfBinding:
 
 def attach(dialog, saved):
     """Attach the ECDF binding for Empirical cumulative distribution, else None."""
-    if (dialog.method != METHOD or INPUT not in dialog.controls or RESPONSE not in dialog.controls
-            or GROUP not in dialog.controls or VARIABLES not in dialog.controls):
+    required = (INPUT, RESPONSE, GROUP, VARIABLES, CONFIDENCE_BAND, CONFIDENCE_LEVEL)
+    if dialog.method != METHOD or any(field not in dialog.controls for field in required):
         return None
     return EcdfBinding(dialog, saved)

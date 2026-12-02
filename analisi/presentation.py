@@ -215,7 +215,8 @@ def _check_series(key, options):
     if match is None:
         raise ValueError("Invalid graph series reference.")
     kind = match[1]
-    _record(options, SERIES_FIELDS[kind], "This setting is not available for the selected series.")
+    allowed = LINE_FIELDS | {"visible"} if kind == "line" else SERIES_FIELDS[kind]
+    _record(options, allowed, "This setting is not available for the selected series.")
     for name, value in options.items():
         if name == BAR_APPEARANCE and not valid_appearance(value):
             raise ValueError("Invalid bar appearance.")
@@ -351,6 +352,8 @@ class GraphSeries:
         if self.kind == "scatter" and str(self.artist.get_gid() or "").startswith("bubble:"):
             # Bubble areas encode the Size column, so a uniform symbol size is not offered.
             return SERIES_FIELDS["scatter"] - {"marker_size"}
+        if self.kind == "line" and str(self.artist.get_gid() or "").startswith("ecdf:"):
+            return LINE_FIELDS | {"visible"}
         return SERIES_FIELDS[self.kind]
 
 
@@ -608,7 +611,7 @@ def _series_defaults(series):
             _primary_defaults("scatter", pts) if pts is not None else None,
         )
     if series.kind == "line":
-        return _line_defaults(artist)
+        return (*_line_defaults(artist), artist.get_visible())
     if series.kind == "errorbar":
         center, caps, whiskers = artist.lines
         return (_line_defaults(center) if center is not None else None,
@@ -991,7 +994,8 @@ def _apply_series(series, defaults, options):
         _apply_xy_errors(artist, artist.get_color(), artist.get_visible())
         return
     if series.kind == "line":
-        _apply_line(artist, defaults, options)
+        _apply_line(artist, defaults[:8], options)
+        artist.set_visible(defaults[8] and options.get("visible", True))
     elif series.kind == "errorbar":
         center, caps, whiskers = artist.lines
         center_defaults, cap_colors, whisker_colors, label = defaults
@@ -1088,6 +1092,9 @@ def _apply_legend(axes, style, defaults, series_changed):
     grouped_meta = grouped_graph_metadata(axes)
     ellipses = getattr(axes, "_tramastat_confidence_ellipses", None)
     hidden = set(ellipses.artists) if ellipses and not ellipses.artists[0].get_visible() else set()
+    for artist in (*axes.lines, *axes.collections):
+        if str(artist.get_gid() or "").startswith("ecdf:") and not artist.get_visible():
+            hidden.add(artist)
     if grouped_meta and (original is not None or location):
         order = grouped_meta.get("worksheet_order", grouped_meta.get("series_order", ()))
         by_name = grouped_meta.get("handles", {})
@@ -1418,6 +1425,9 @@ def apply_style(figure, style):
                        breaks=bool(style.get(AXIS_BREAKS)))
     apply_observation_labels(figure, series, style.get(LABELS, []),
                              breaks=bool(style.get(AXIS_BREAKS)), font_family=style.get("font_family"))
+    before_legend = getattr(axes, "_tramastat_before_legend", None)
+    if before_legend is not None:
+        before_legend(axes)
     _apply_legend(axes, style, defaults, bool(series_options or "accent" in style))
     _apply_xy_legend(axes, style)
     apply_axis_breaks(figure, normalise_axis_breaks(style.get(AXIS_BREAKS)))
