@@ -33,8 +33,9 @@ def check_result_table_keys(smoke, window):
         try:
             assert isinstance(dialog, ShortcutsDialog)
             items = [dialog.tree.topLevelItem(i) for i in range(dialog.tree.topLevelItemCount())]
-            keys = {item.child(j).text(1) for item in items for j in range(item.childCount())}
-            assert {"Ctrl+2", "Alt+1", "Alt+3", "Alt+5"} <= keys
+            keys = {key for item in items for j in range(item.childCount())
+                    for key in item.child(j).text(1).split(" / ")}
+            assert {"Ctrl+2", "Alt+1", "Alt+3", "Alt+5", "Ctrl+Alt+R", "Ctrl+Alt+L"} <= keys
         except Exception as error:
             smoke.problem(f"result table shortcuts: {error!r}")
         finally:

@@ -44,6 +44,10 @@ def remember_project(path):
         pass
 
 
+def sheet_section(kind):
+    return "layout" if kind == "saved-layout" else kind
+
+
 @dataclass(eq=False)
 class Session:
     project: object
@@ -58,6 +62,7 @@ class Session:
     sheet_filter: str = ""
     sheet_history: list = field(default_factory=list)
     sheet_position: int = -1
+    section_sheets: dict = field(default_factory=dict)
 
     def reset(self, project):
         """A fresh project in this tab (the last tab closed)."""
@@ -66,10 +71,26 @@ class Session:
         self.combined_navigator = True
         self.collapsed_folders.clear()
         self.sheet_filter = ""
+        self.section_sheets.clear()
         self.sheet_history.clear()
         self.sheet_position = -1
 
+    def remap_sheet(self, ref, replacement=None):
+        def remap(item):
+            if item == ref:
+                return replacement
+            if replacement is None and ref[0] == item[0] == "layout" and item[1] > ref[1]:
+                return "layout", item[1] - 1
+            return item
+
+        history = [remap(item) for item in self.sheet_history]
+        self.sheet_position -= history[:self.sheet_position + 1].count(None)
+        self.sheet_history = [item for item in history if item is not None]
+        self.section_sheets = {kind: mapped for kind, item in self.section_sheets.items()
+                               if (mapped := remap(item)) is not None}
+
     def visit(self, ref):
+        self.section_sheets[sheet_section(ref[0])] = ref
         if self.sheet_position >= 0 and self.sheet_history[self.sheet_position] == ref:
             return
         self.sheet_history = [*self.sheet_history[:self.sheet_position + 1], ref][-100:]

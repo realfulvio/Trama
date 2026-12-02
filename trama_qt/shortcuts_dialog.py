@@ -15,10 +15,10 @@ STANDARD = {"cut": QKeySequence.StandardKey.Cut, "copy": QKeySequence.StandardKe
 
 
 def shortcut_text(key, action):
-    sequence = action.shortcut()
-    if sequence.isEmpty() and key in STANDARD:
-        sequence = QKeySequence(STANDARD[key])
-    return sequence.toString(QKeySequence.SequenceFormat.NativeText)
+    sequences = action.shortcuts()
+    if not sequences and key in STANDARD:
+        sequences = [QKeySequence(STANDARD[key])]
+    return " / ".join(seq.toString(QKeySequence.SequenceFormat.NativeText) for seq in sequences)
 
 
 class ShortcutsDialog(QDialog):

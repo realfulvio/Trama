@@ -27,11 +27,11 @@ SELECTION_COMMANDS = {
     **{key: shortcut for key, (shortcut, _, _) in FILLED_SELECTION_COMMANDS.items()},
 }
 SECTION_COMMANDS = {
-    "data": ("bar.data_tables", "data"),
-    "info": ("bar.info_sheets", "info"),
-    "result": ("bar.results", "result"),
-    "graph": ("nav.graphs", "graph"),
-    "layout": ("bar.layouts", "layout"),
+    "data": ("bar.data_tables", "data", "D"),
+    "info": ("bar.info_sheets", "info", "N"),
+    "result": ("bar.results", "result", "R"),
+    "graph": ("nav.graphs", "graph", "G"),
+    "layout": ("bar.layouts", "layout", "L"),
 }
 SECTION_ACTIONS = tuple(f"section_{kind}" for kind in SECTION_COMMANDS)
 RESULT_TABLE_COMMANDS = tuple(f"result_table_{number}" for number in range(1, 10))

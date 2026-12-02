@@ -34,12 +34,21 @@ On a results sheet, press **Ctrl+1** to **Ctrl+9** to open the corresponding out
 
 In un foglio dei risultati, **Ctrl+1** fino a **Ctrl+9** apre la tabella corrispondente. **Visualizza → Tabelle dei risultati** mostra le scorciatoie disponibili. I selettori e le schede seguono la tabella attiva.
 
-**View → Go to section** uses the same actions as the status bar. Alt+1 through Alt+5 open Data, Info, Results,
-Graphs and Layouts. The active section remains marked when you click it again or cancel a pending edit.
+The arrow next to the sheet name lists sheets in the active section. **View → Go to section** and the bottom bar return to the last sheet visited in each section of this project. Switching from an analysis result or graph to Data opens its source worksheet when available.
 
-**Visualizza → Vai alla sezione** usa gli stessi comandi della barra di stato. Da Alt+1 ad Alt+5 si aprono Tabelle
-dati, Info, Risultati, Grafici e Layout. La sezione attiva resta evidenziata quando la si seleziona di nuovo
-o si annulla una modifica in corso.
+La freccia accanto al nome elenca i fogli della sezione attiva. **Visualizza → Vai alla sezione** e la barra inferiore riaprono l’ultimo foglio visitato nella sezione di quel progetto. Passando da un risultato o da un grafico ai dati si apre la tabella sorgente, se disponibile.
+
+| Section / Sezione | Shortcut / Scorciatoia | Alternative |
+| --- | --- | --- |
+| Data / Tabelle dati | Ctrl+Alt+D | Alt+1 |
+| Info | Ctrl+Alt+N | Alt+2 |
+| Results / Risultati | Ctrl+Alt+R | Alt+3 |
+| Graphs / Grafici | Ctrl+Alt+G | Alt+4 |
+| Layouts / Layout | Ctrl+Alt+L | Alt+5 |
+
+From a worksheet, **Ctrl+Alt+R** opens the analysis dialog if there are no results. **Ctrl+Alt+L** opens the new layout dialog if there are no layouts.
+
+Da una tabella dati, **Ctrl+Alt+R** apre la scelta dell’analisi quando mancano risultati. **Ctrl+Alt+L** apre la creazione del layout quando manca un layout.
 
 [Worksheet with an active replicate on Windows](media/worksheet-titles/worksheet-it.png) · [Editing the replicate titles](media/worksheet-titles/replicate-titles-en.png)
 

@@ -233,6 +233,84 @@ class NavigatorSheetActions(unittest.TestCase):
         self.window.close()
         self.app.processEvents()
 
+    def test_picker_lists_peers_and_section_buttons_restore_selection(self):
+        w = self.window
+        p = w.project
+        for source in ("Measurements", "Other"):
+            run = p.candidate(source, "Linear regression", {})
+            p.add_result(run, result_graph())
+        info = InfoSheet("Study")
+        p.update_info_sheets({info.uid: info})
+
+        def entries():
+            return [tuple(w.sheet_picker.itemData(i)) for i in range(w.sheet_picker.count())]
+
+        w.show_sheet("data", "Other")
+        self.assertEqual(entries(), [("data", "Measurements"), ("data", "Other")])
+        w.show_sheet("graph", 1)
+        self.assertEqual(entries(), [("graph", 0), ("graph", 1)])
+        w.open_section("info")
+        self.assertEqual(entries(), [("info", info.uid)])
+        w.open_section("graph")
+        self.assertEqual(w.selected, ("graph", 1))
+        w.open_section("graph")
+        self.assertEqual(w.selected, ("graph", 1))
+        w.open_section("data")
+        self.assertEqual(w.selected, ("data", "Other"))
+        w.show_sheet("graph", 0)
+        w.open_section("data")
+        self.assertEqual(w.selected, ("data", "Measurements"))
+        w.show_sheet("result", 1)
+        self.assertEqual(entries(), [("result", 0), ("result", 1)])
+        w.open_section("info")
+        w.open_section("result")
+        self.assertEqual(w.selected, ("result", 1))
+
+    def test_section_bookmarks_follow_rename_delete_and_tab_reset(self):
+        from trama_qt.sessions import Sessions
+
+        tabs = Sessions(self.window.project)
+        session = tabs.active
+        for ref in (("layout", 2), ("data", "First"), ("layout", 0), ("layout", 2)):
+            session.visit(ref)
+        session.remap_sheet(("layout", 0))
+        session.remap_sheet(("data", "First"), ("data", "Revised"))
+        self.assertEqual(session.sheet_history, [("layout", 1), ("data", "Revised"), ("layout", 1)])
+        self.assertEqual(session.sheet_position, 2)
+        self.assertEqual(session.section_sheets, {"data": ("data", "Revised"), "layout": ("layout", 1)})
+        other = tabs.add(Project())
+        self.assertEqual(other.section_sheets, {})
+        session.remap_sheet(("layout", 1))
+        self.assertEqual(session.section_sheets, {"data": ("data", "Revised")})
+        session.reset(Project())
+        self.assertEqual(session.section_sheets, {})
+
+    def test_empty_section_letter_shortcuts_offer_creation_and_escape_keeps_sheet(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtTest import QTest
+
+        w = self.window
+        for letter, expected in ((Qt.Key.Key_R, "AnalysisDialog"), (Qt.Key.Key_L, "LayoutDialog")):
+            seen = []
+
+            def close_dialog():
+                dialog = self.app.activeModalWidget()
+                if dialog is not None:
+                    seen.append(type(dialog).__name__)
+                    QTest.keyClick(dialog, Qt.Key.Key_Escape)
+
+            w.activateWindow()
+            self.assertTrue(QTest.qWaitForWindowActive(w))
+            w.sheet.setFocus()
+            timer = QTimer(w)
+            timer.setSingleShot(True)
+            timer.timeout.connect(close_dialog)
+            timer.start(150)
+            QTest.keyClick(w.sheet, letter, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)
+            timer.stop()
+            self.assertEqual(seen, [expected])
+            self.assertEqual(w.selected, ("data", "Measurements"))
+
     def test_picker_title_commits_and_arrow_keeps_navigation(self):
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QStyle, QStyleOptionComboBox

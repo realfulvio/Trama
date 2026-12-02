@@ -109,7 +109,7 @@ from .sheet_commands import RunSheetRename
 from .project import (DATA_SUFFIXES, GRAPHING, GRAPH_TYPE_METHODS, LEGACY_GRAPH_METHODS, OPEN_FILTER, PROJECT_SUFFIXES,
                       SAVED_VIEWS, CalculationControl, Project, Run, compute, result_as_table, run_view,
                       stored_legacy_view)
-from .sessions import MAX_PROJECT_TABS, Sessions, remember_project
+from .sessions import MAX_PROJECT_TABS, Sessions, remember_project, sheet_section
 from .templates import sync_actions as sync_template_actions, t as template_text
 from analisi.repeat_analysis_text import t as repeat_text
 from .linked_table_canvas import LinkedTableCanvas
@@ -878,7 +878,7 @@ class MainWindow(QMainWindow):
         a("format_graph", tr("graph.format.title"), self.format_graph, icon="palette", shortcut="Ctrl+Shift+F")
         for axis in ("x", "y", "right"):
             a(f"format_axis_{axis}", qt(f"qt.format_axis_{axis}"), lambda axis=axis: self.format_graph(axis=axis))
-        a("format_legend", tr("legend_editor.button"), self.format_legend, icon="rows-3", shortcut="Ctrl+Alt+L")
+        a("format_legend", tr("legend_editor.button"), self.format_legend, icon="rows-3", shortcut="Ctrl+Alt+Shift+L")
         a("format_grouped_bar", tr("grouped_bar.command"), self.format_grouped_bar, icon="palette")
         a("reverse_legend", qt("qt.reverse_legend"), self.reverse_legend, icon="arrow-up-down")
         a("series_drawing_order", qt("qt.series_drawing_order"), self.edit_series_drawing_order,
@@ -933,7 +933,7 @@ class MainWindow(QMainWindow):
         a("layout_clear_background", qt("qt.layout_clear_background"), self.toggle_layout_panel_background,
           tip=qt("qt.layout_clear_background_tip")).setCheckable(True)
         a("layout_go_origin", qt("qt.layout_go_origin"), self.go_to_layout_origin, icon="move-up-right",
-          shortcut="Ctrl+Alt+G")
+          shortcut="Ctrl+Alt+Shift+O")
         a("recalculate", qt("qt.recalculate"), self.recalculate, icon="history", shortcut="F9")
         a("use_result", qt("qt.use_as_data"), self.use_result_as_data, icon="table-2")
         a("analysis_graph", qt("qt.show_analysis_graph"), lambda: self.switch_run_view("graph"), icon="chart-line")
@@ -945,7 +945,7 @@ class MainWindow(QMainWindow):
         a("fit_graph", qt("qt.fit_graph"), self.fit_preview, icon="house")
         a("fit_layout_page", qt("qt.fit_entire_page"), self.fit_preview, icon="layout-grid")
         a("layout_rulers", qt("qt.layout_rulers"), self.update_layout_view,
-          shortcut="Ctrl+Alt+R").setCheckable(True)
+          shortcut="Ctrl+Alt+Shift+R").setCheckable(True)
         a("layout_page_grid", qt("qt.layout_page_grid"), self.update_layout_view,
           shortcut="Ctrl+Alt+Shift+G").setCheckable(True)
         a("layout_snap_grid", qt("qt.layout_snap_grid"), self.update_layout_snap,
@@ -978,11 +978,19 @@ class MainWindow(QMainWindow):
           shortcut="Alt+Left").setShortcuts([QKeySequence("Alt+Left"), QKeySequence("Ctrl+PgUp")])
         a("next_sheet", tr("command.next_sheet"), lambda: self.step_sheet(1), icon="arrow-right",
           shortcut="Alt+Right").setShortcuts([QKeySequence("Alt+Right"), QKeySequence("Ctrl+PgDown")])
-        for number, (kind, (label, icon)) in enumerate(SECTION_COMMANDS.items(), 1):
+        self.empty_section_shortcuts = {}
+        for number, (kind, (label, icon, letter)) in enumerate(SECTION_COMMANDS.items(), 1):
             caption = tr(label)
             name = qt("qt.open_named_section", section=caption)
-            action = a(f"section_{kind}", name, lambda kind=kind: self.open_section(kind), shortcut=f"Alt+{number}")
-            shortcut = action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+            primary = QKeySequence(f"Ctrl+Alt+{letter}")
+            action = a(f"section_{kind}", name, lambda kind=kind: self.open_section(kind))
+            action.setShortcuts([primary, QKeySequence(f"Alt+{number}")])
+            if kind in {"result", "layout"}:
+                create = self.actions["analyze" if kind == "result" else "new_layout"]
+                fallback = QShortcut(primary, self, create.trigger)
+                fallback.setEnabled(False)
+                self.empty_section_shortcuts[kind] = fallback
+            shortcut = " / ".join(seq.toString(QKeySequence.SequenceFormat.NativeText) for seq in action.shortcuts())
             action.setIconText(caption)
             action.setToolTip(f"{name} ({shortcut})")
             action.setCheckable(True)
@@ -1803,11 +1811,15 @@ class MainWindow(QMainWindow):
         if "saved-layout" in sections:
             sections.add("layout")
         kind = self.selected[0] if self.selected and self.gallery is None else None
-        active_section = "layout" if kind == "saved-layout" else kind
+        active_section = sheet_section(kind)
         for section in SECTION_COMMANDS:
             action = self.actions[f"section_{section}"]
             action.setEnabled(self.job is None and section in sections)
             action.setChecked(section == active_section)
+            fallback = self.empty_section_shortcuts.get(section)
+            if fallback is not None:
+                fallback.setEnabled(self.job is None and bool(self.project.tables)
+                                    and section not in sections and kind is not None)
         self._status_section_labels()
 
     def _status_section_labels(self):
@@ -1829,13 +1841,16 @@ class MainWindow(QMainWindow):
 
     def _refresh_sheet_picker(self):
         self.sheet_refs = {}
+        section = sheet_section(self.selected[0]) if self.selected and self.gallery is None else None
         selected = -1
         with QSignalBlocker(self.sheet_picker):
             self.sheet_picker.clear()
             for title, ref, icon in self.navigator_entries:
+                self.sheet_refs[self._sheet_identity(ref)] = ref
+                if section is not None and sheet_section(ref[0]) != section:
+                    continue
                 if ref == self.selected:
                     selected = self.sheet_picker.count()
-                self.sheet_refs[self._sheet_identity(ref)] = ref
                 self.sheet_picker.addItem(theme.classic_icon(icon), title, ref)
             self.sheet_picker.setCurrentIndex(selected)
             self.sheet_picker.set_context(self._picker_context() if selected >= 0 else None)
@@ -1867,14 +1882,19 @@ class MainWindow(QMainWindow):
         self._sync_section_commands()
         if self.busy() or not self.settle_graph_draft():
             return
-        kinds = {"layout", "saved-layout"} if kind == "layout" else {kind}
-        first = next((ref for ref in self.sheet_refs.values() if ref[0] in kinds), None)
-        if first is not None:
-            ref = self.selected
-            if kind == "data" and ref and ref[0] in {"result", "graph", "saved-layout"}:
-                first = ("data", self.project.runs[ref[1]].title)
-            if ref != first or self.gallery is not None:
-                self.open_sheet(first)
+        ref = self.selected
+        if ref and sheet_section(ref[0]) == kind and self.gallery is None:
+            return
+        group = [item for item in self.sheet_refs.values() if sheet_section(item[0]) == kind]
+        if not group:
+            return
+        remembered = self.sheet_refs.get(self.sessions.active.section_sheets.get(kind))
+        target = remembered if remembered in group else group[0]
+        if kind == "data" and ref and ref[0] in RUN_KINDS and self.gallery is None:
+            source = ("data", self.project.runs[ref[1]].title)
+            if source in group:
+                target = source
+        self.open_sheet(target)
 
     def _sheet_identity(self, ref):
         return self.project.sheet_identity(ref)
@@ -1913,8 +1933,8 @@ class MainWindow(QMainWindow):
             self.actions[action].trigger()
 
     def _worksheet_group(self, ref):
-        kinds = {"layout", "saved-layout"} if ref[0] in {"layout", "saved-layout"} else {ref[0]}
-        return [other for _, other, _ in self.navigator_entries if other[0] in kinds]
+        section = sheet_section(ref[0])
+        return [other for _, other, _ in self.navigator_entries if sheet_section(other[0]) == section]
 
     def _worksheet_peer(self, ref):
         other = {"result": "graph", "graph": "result"}.get(ref[0])
@@ -1960,8 +1980,7 @@ class MainWindow(QMainWindow):
                     raise ValueError(qt("qt.sheet_name_invalid")) from error
                 renamed = project.rename_sheet(ref, title)
                 if renamed != ref:
-                    session = self.sessions.active
-                    session.sheet_history = [renamed if item == ref else item for item in session.sheet_history]
+                    self.sessions.active.remap_sheet(ref, renamed)
                 if ref[0] in RUN_KINDS and self.gallery is None:
                     self._refresh_run_title(project.sheet_identity(renamed))
                 elif self.selected == ref:
@@ -2003,16 +2022,9 @@ class MainWindow(QMainWindow):
                 identity = self._sheet_identity(ref)
                 stale = project.delete_sheet(ref, peer_visible=peer)
                 session = self.sessions.active
-                history = session.sheet_history
-                session.sheet_position -= history[:session.sheet_position + 1].count(identity)
-                session.sheet_history = [other for other in history if other != identity]
-                if ref[0] == "layout":
-                    def reindex(other):
-                        kind, key = other
-                        return ("layout", key - 1) if kind == "layout" and key > ref[1] else other
-                    session.sheet_history = [reindex(other) for other in session.sheet_history]
-                    if restore and restore != identity:
-                        restore = reindex(restore)
+                session.remap_sheet(identity)
+                if (restore and ref[0] == restore[0] == "layout" and restore[1] > ref[1]):
+                    restore = "layout", restore[1] - 1
                 if restore == identity:
                     restore = None
                 self.selected = None
@@ -4243,7 +4255,7 @@ class MainWindow(QMainWindow):
             return None, None
         if self.selected and self.selected[0] in {"result", "graph"}:
             run = self.project.runs[self.selected[1]]
-            title = run.title
+            title = run.title if run.title in self.project.tables else next(iter(self.project.tables))
         elif self.selected and self.selected[0] == "data":
             title = self.selected[1]
         else:
@@ -5883,8 +5895,7 @@ class MainWindow(QMainWindow):
         kinds = {"data": tr("nav.data_tables"), "info": tr("nav.info"), "result": tr("nav.results"),
                  "graph": tr("nav.graphs"), "saved-layout": tr("nav.layouts"), "layout": tr("nav.layouts")}
         captions, refs = [], []
-        for index in range(self.sheet_picker.count()):
-            ref = tuple(self.sheet_picker.itemData(index))
+        for caption, ref, _ in self.navigator_entries:
             section, key = ref
             if kind is not None and section != kind:
                 continue
@@ -5898,7 +5909,6 @@ class MainWindow(QMainWindow):
                 run = project.runs[key]
                 belongs = run.slot in plan.slots.get(run.title, ())
             if belongs:
-                caption = self.sheet_picker.itemText(index)
                 captions.append(f"{kinds[section]} · {caption}" if kind is None else caption)
                 refs.append(ref)
         if not refs:

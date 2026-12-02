@@ -1,6 +1,6 @@
 # Legende dei grafici nativi
 
-In Classica Qt apri **Cambia → Formato legenda…** (`Ctrl+Alt+L`) o fai doppio clic sulla legenda. Il doppio clic su un’etichetta porta il cursore al campo della voce corrispondente. **Cambia → Inverti ordine della legenda** inverte le voci visibili a partire dall’ordine corrente. Entrambi i comandi usano Annulla e Ripeti. L’editor è disponibile anche da **Formatta grafico → Aspetto → Formato legenda…**.
+In Classica Qt apri **Cambia → Formato legenda…** (`Ctrl+Alt+Shift+L`) o fai doppio clic sulla legenda. Il doppio clic su un’etichetta porta il cursore al campo della voce corrispondente. **Cambia → Inverti ordine della legenda** inverte le voci visibili a partire dall’ordine corrente. Entrambi i comandi usano Annulla e Ripeti. L’editor è disponibile anche da **Formatta grafico → Aspetto → Formato legenda…**.
 
 Puoi impostare un titolo, da una a otto colonne, l’ordine inverso delle voci, etichette personalizzate, cornice, sfondo, colore e larghezza del bordo e opacità. L’opacità riguarda solo cornice e sfondo: dati e testo restano leggibili. Nascondere la cornice conserva le impostazioni del bordo. Posizione, visibilità e dimensione del testo restano nei controlli già presenti in Formatta grafico.
 
