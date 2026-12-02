@@ -51,7 +51,7 @@ class GroupedBarSpacingDialogTests(unittest.TestCase):
                 self.assertNotIn(GROUPED_BAR_SPACING, options)
                 limits = dialog.preview_canvas.figure.axes[0].get_xlim()
                 self.assertAlmostEqual(limits[1], 11.45)
-                dialog.tabs.setCurrentIndex(2)
+                dialog.tabs.setCurrentWidget(dialog.appearance_page)
                 self.assertTrue(dialog.tabs.currentWidget().isAncestorOf(dialog.preview_canvas))
                 dialog.accept()
                 self.assertEqual(QDialog.result(dialog), QDialog.DialogCode.Accepted)
@@ -71,7 +71,7 @@ class GroupedBarSpacingDialogTests(unittest.TestCase):
             with self.subTest(language=language):
                 set_language(language)
                 dialog, options = self.dialog()
-                dialog.tabs.setCurrentIndex(2)
+                dialog.tabs.setCurrentWidget(dialog.appearance_page)
                 dialog.selector.setCurrentIndex(1)
                 field = dialog.grouped_place
                 field.set(OVERLAY_SHORTER)

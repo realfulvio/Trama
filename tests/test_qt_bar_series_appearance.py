@@ -19,6 +19,52 @@ class QtBarSeriesAppearanceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_pattern_gallery_edits_and_exports_the_selected_series(self):
+        from io import BytesIO
+        from analisi.grouped_bar_style import PATTERNS
+        from analisi.bar_tiles import BarTile
+
+        frame = pd.DataFrame({"A": [2., 4.], "B": [3., 6.]})
+        options = {"Variables": ["A", "B"], "Graph style": BARS}
+        figure = category_graph(frame, options, grouped=True).figure
+        dialog = GraphFormatDialog(None, figure.axes[0], {}, grouped={"frame": frame, "options": options})
+        self.addCleanup(dialog.deleteLater)
+        self.assertIs(dialog.tabs.currentWidget(), dialog.appearance_page)
+        self.assertEqual(dialog.tabs.indexOf(dialog.appearance_page), 0)
+        fields = dialog.series_bar_fields
+        for key in PATTERNS:
+            icon = fields.pattern.itemIcon(fields.pattern.findData(key))
+            self.assertFalse(icon.pixmap(64, 16).isNull(), key)
+        fields.pattern.set("brick")
+        fields.colors["pattern_color"].setText("#d63360")
+        self.assertTrue(fields.pattern_enabled.isChecked())
+        fields.pattern_enabled.click()
+        self.assertEqual(fields.pattern.value(), "none")
+        fields.pattern_enabled.click()
+        self.assertEqual(fields.pattern.value(), "brick")
+        self.assertTrue(dialog.preview())
+        preview = dialog.preview_canvas.figure
+        first, second = graph_series(preview.axes[0])
+        for patch in (first.artist.patches[0], preview.axes[0].get_legend().legend_handles[0]):
+            effect, = patch.get_path_effects()
+            self.assertIsInstance(effect, BarTile)
+            self.assertEqual(effect.name, "brick")
+            self.assertEqual(effect.color, to_rgba("#d63360"))
+        self.assertFalse(second.artist.patches[0].get_path_effects())
+        for fmt in ("png", "pdf", "svg"):
+            data = BytesIO()
+            preview.savefig(data, format=fmt)
+            self.assertGreater(data.tell(), 1000)
+            if fmt == "svg":
+                self.assertIn(b"#d63360", data.getvalue())
+                self.assertNotIn(b"<image", data.getvalue())
+        dialog.global_bar_button.menu().actions()[0].trigger()
+        dialog.selector.setCurrentIndex(1)
+        self.assertEqual(fields.pattern.value(), "brick")
+        dialog.reject()
+        self.assertIsNone(dialog.result)
+        self.assertFalse(graph_series(figure.axes[0])[0].artist.patches[0].get_path_effects())
+
     def test_grouped_fields_follow_bar_mode_and_preview_is_independent(self):
         frame = Dataset(pd.DataFrame({"Label": ["V1", "V2"], "A": [4., 8.], "B": [5., 10.]})).frame()
         options = {"Variables": ["A", "B"], "Row titles": "Label", "Graph style": BARS}

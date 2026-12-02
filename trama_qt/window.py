@@ -4563,6 +4563,13 @@ class MainWindow(QMainWindow):
         if problem:
             self.error(problem)
             return
+        position = None
+        while True:
+            position = self._format_graph_once(run, axis if position is None else None, position)
+            if position is None:
+                break
+
+    def _format_graph_once(self, run, axis, position):
         from .graph_format import GraphFormatDialog
         style, xy = self.project.format_inputs(run)
         try:
@@ -4572,17 +4579,24 @@ class MainWindow(QMainWindow):
             return
         dialog = GraphFormatDialog(self, run.result.figure.axes[0], style, xy=xy, grouped=grouped,
                                    initial_axis=axis)
+        if position is not None:
+            page, series_key = position
+            dialog.tabs.setCurrentIndex(page)
+            series_index = next((i for i, series in enumerate(dialog.series) if series.key == series_key), -1)
+            if series_index >= 0:
+                dialog.selector.setCurrentIndex(series_index)
         try:
             if dialog.exec() != GraphFormatDialog.DialogCode.Accepted or dialog.result is None:
                 return
-            self.project.apply_format(
-                run,
-                dialog.result,
-                xy_update=dialog.xy_update,
-                xy_result=dialog.xy_result,
-                grouped_update=dialog.grouped_update,
-                grouped_result=dialog.grouped_result,
-            )
+            if dialog.grouped is None or dialog.grouped_update is not None or dialog.result != (run.style or {}):
+                self.project.apply_format(
+                    run,
+                    dialog.result,
+                    xy_update=dialog.xy_update,
+                    xy_result=dialog.xy_result,
+                    grouped_update=dialog.grouped_update,
+                    grouped_result=dialog.grouped_result,
+                )
         except ValueError as error:
             self.error(error)
             return
@@ -4591,6 +4605,11 @@ class MainWindow(QMainWindow):
         self.show_sheet(*self.selected)
         self.update_actions()
         self.status(qt("qt.style_applied"))
+        if dialog.followup == "type":
+            self.change_graph_type()
+        elif dialog.followup == "apply":
+            key = dialog.series[dialog.series_index].key if dialog.series_index >= 0 else None
+            return dialog.tabs.currentIndex(), key
 
     def _change_legend(self, run, options, label):
         from .legend import translate_legend_error

@@ -10,8 +10,12 @@ from .worksheet_row_identity import valid_token as row_token
 
 BAR_STYLES = "grouped_bar_styles"
 BAR_APPEARANCE = "bar_appearance"
-PATTERNS = {"none": None, "diagonal": "/", "cross": "xx", "dots": "..",
-            "horizontal": "-", "vertical": "|", "grid": "+"}
+# The remaining named patterns use our vector tile renderer.
+PATTERNS = {"none": None, "dots": "..", "dense_dots": "....", "checker": None,
+            "horizontal": "-", "vertical": "|", "diagonal": "/", "back_diagonal": chr(92),
+            "grid": "+", "cross": "xx", "bands_down": None, "bands_up": None,
+            "bands_vertical": None, "bands_horizontal": None, "blocks": None, "weave": None,
+            "brick": None, "dark_brick": None, "flecks": None, "sprigs": None}
 MAX_OVERRIDES = 1200
 MAX_COLUMNS = 256
 FIELDS = {"fill", "border", "width", "pattern", "pattern_color"}
@@ -82,7 +86,7 @@ def bar_appearance(patch):
     return {"facecolor": patch.get_facecolor(), "edgecolor": patch.get_edgecolor(),
             "linewidth": patch.get_linewidth(), "hatch": patch.get_hatch(),
             # get_hatchcolor() resolves 'edge' to a color, which would stop it following the border.
-            "hatchcolor": patch._hatch_color}
+            "hatchcolor": patch._hatch_color, "path_effects": patch.get_path_effects()}
 
 
 def apply_appearance(patch, appearance):
@@ -92,10 +96,21 @@ def apply_appearance(patch, appearance):
         if field in appearance:
             for target in targets:
                 getattr(target, method)(appearance[field])
-    if "pattern" in appearance:
-        hatch = PATTERNS[appearance["pattern"]]
+    if "pattern" in appearance or "pattern_color" in appearance or "border" in appearance:
+        from .bar_tiles import BarTile
+
         for target in targets:
+            effects = target.get_path_effects()
+            previous = next((effect.name for effect in effects if isinstance(effect, BarTile)), None)
+            name = appearance.get("pattern", previous)
+            if name is None:
+                continue
+            hatch = PATTERNS[name]
             target.set_hatch(hatch)
+            effects = [effect for effect in effects if not isinstance(effect, BarTile)]
+            if hatch is None and name != "none":
+                effects.append(BarTile(name, target.get_hatchcolor()))
+            target.set_path_effects(effects)
 
 
 def register_bars(figure, patches, rows, columns, categories, series):

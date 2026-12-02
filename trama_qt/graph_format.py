@@ -351,6 +351,9 @@ class GraphFormatDialog(QDialog):
         outer.addWidget(self.banner)
         self.tabs = QTabWidget()
         outer.addWidget(self.tabs, 1)
+        self.grouped_sections = False
+        self.annotation_records = deepcopy(style.get(ANNOTATIONS, []))
+        self.global_bar_button = None
         self._appearance()
         self._axes()
         self._series()
@@ -361,6 +364,11 @@ class GraphFormatDialog(QDialog):
         self.bar_baseline = None
         if self.grouped is not None and self._grouped_global_style == GROUPED_BARS:
             self._bar_arrangement(grouped_options)
+        self.settings_page, self.axes_page, self.appearance_page, self.references_page = (
+            self.tabs.widget(i) for i in range(4))
+        if self.grouped is not None:
+            from .grouped_appearance_panel import arrange_grouped_appearance
+            arrange_grouped_appearance(self)
         if self.preview_canvas is not None and self.grouped is not None:
             self._update_grouped_preview()
         elif self.preview_canvas is not None and self.xy is not None:
@@ -372,7 +380,18 @@ class GraphFormatDialog(QDialog):
             self.preview_button.setObjectName("formatPreviewButton")
             self.preview_button.setToolTip(tr("graph.format.preview_hint"))
             self.preview_button.clicked.connect(self.preview)
-        apply_button = buttons.addButton(tr("graph.format.apply"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.followup = None
+        if self.grouped is not None and hasattr(parent, "change_graph_type"):
+            change = buttons.addButton(qt("qt.change_graph_type"), QDialogButtonBox.ButtonRole.ActionRole)
+            change.setEnabled(parent.actions["change_graph_type"].isEnabled())
+            change.clicked.connect(lambda: self._confirm_for("type"))
+            help_button = buttons.addButton(tr("grouped_bar.help"), QDialogButtonBox.ButtonRole.HelpRole)
+            help_button.clicked.connect(parent.show_shortcuts)
+            apply = buttons.addButton(tr("graph.format.apply"), QDialogButtonBox.ButtonRole.ApplyRole)
+            apply.clicked.connect(lambda: self._confirm_for("apply"))
+            apply_button = buttons.addButton(tr("grouped_bar.ok"), QDialogButtonBox.ButtonRole.AcceptRole)
+        else:
+            apply_button = buttons.addButton(tr("graph.format.apply"), QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.addButton(tr("graph.format.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -389,10 +408,10 @@ class GraphFormatDialog(QDialog):
             field = self.right["min"]
             self._focus(1, field)
             # Scroll after the dialog has laid out the axes page at its on-screen size.
-            QTimer.singleShot(0, self, lambda: self.tabs.widget(1).ensureWidgetVisible(field))
+            QTimer.singleShot(0, self, lambda: self.axes_page.ensureWidgetVisible(field))
         elif initial_axis and self.axis_breaks.get("axis") == initial_axis and self.breaks_button is not None:
             self._focus(1, self.breaks_button)
-            QTimer.singleShot(0, self, lambda: self.tabs.widget(1).ensureWidgetVisible(self.breaks_button))
+            QTimer.singleShot(0, self, lambda: self.axes_page.ensureWidgetVisible(self.breaks_button))
         elif initial_axis in self.axis_fields:
             field = self.axis_fields[initial_axis]["min"]
             if field.isEnabled():
@@ -692,7 +711,7 @@ class GraphFormatDialog(QDialog):
             reasons = {dimension: message for dimension, message in self._linked_conflicts().items()}
         for dimension in changed:
             if dimension in reasons:
-                self.tabs.setCurrentIndex(1)
+                self.tabs.setCurrentWidget(self.axes_page)
                 raise ValueError(reasons[dimension])
 
     def _grouped_break_blocker(self):
@@ -1651,7 +1670,10 @@ class GraphFormatDialog(QDialog):
         if self.series_bar_group is not None:
             self.series_bar_group.setVisible(BAR_APPEARANCE in active)
             for key, row in self.series_rows.items():
-                self.series_form.setRowVisible(row, key in active or BAR_APPEARANCE not in active)
+                if not self.grouped_sections:
+                    self.series_form.setRowVisible(row, key in active or BAR_APPEARANCE not in active)
+        if self.global_bar_button is not None:
+            self.global_bar_button.setEnabled(BAR_APPEARANCE in active)
         if self.bar_width is not None:
             self.series_form.setRowVisible(self.bar_width, self._has_bars())
         for key, field in self.series_fields.items():
@@ -1730,9 +1752,11 @@ class GraphFormatDialog(QDialog):
 
     # -- reading ------------------------------------------------------------------------------------
     def _focus(self, tab, widget=None):
-        self.tabs.setCurrentIndex(tab)
+        pages = (self.settings_page, self.axes_page, self.appearance_page, self.references_page)
+        page = pages[tab] if tab < len(pages) else self.tabs.widget(tab)
+        self.tabs.setCurrentWidget(page)
         if widget is not None:
-            scroll = self.series_scroll if tab == 2 and self.series_scroll is not None else self.tabs.widget(tab)
+            scroll = self.series_scroll if tab == 2 and self.series_scroll is not None else page
             scroll.ensureWidgetVisible(widget)
             widget.setFocus()
             if isinstance(widget, QLineEdit):
@@ -1744,7 +1768,11 @@ class GraphFormatDialog(QDialog):
             style[dimension + "scale"] = scale.value()
         if self.accent is not None and self.accent.text().strip():
             style["accent"] = self.accent.text().strip()
+        if self.annotation_records:
+            style[ANNOTATIONS] = deepcopy(self.annotation_records)
         for key in KEPT:
+            if key == ANNOTATIONS:
+                continue
             if self.style.get(key):
                 style[key] = deepcopy(self.style[key])
         if self.axis_breaks:
@@ -2109,6 +2137,12 @@ class GraphFormatDialog(QDialog):
         self.banner.setText(error)
         self.banner.setVisible(True)
 
+    def _confirm_for(self, action):
+        self.followup = action
+        self.accept()
+        if self.result is None:
+            self.followup = None
+
     def accept(self):
         try:
             style = self.read_style()
@@ -2123,7 +2157,7 @@ class GraphFormatDialog(QDialog):
                         if reason:
                             from .axis_breaks import translate_breaks_error
 
-                            self.tabs.setCurrentIndex(1)
+                            self.tabs.setCurrentWidget(self.axes_page)
                             raise ValueError(translate_breaks_error(ValueError(reason)))
                     self._check_linked(style, self.grouped_result.figure)
                 else:

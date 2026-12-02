@@ -43,7 +43,7 @@ def check_bar_series_appearance(smoke, window):
         try:
             assert isinstance(dialog, GraphFormatDialog)
             dialog.activateWindow()
-            dialog.tabs.setCurrentIndex(2)
+            dialog.tabs.setCurrentWidget(dialog.appearance_page)
             dialog.selector.setCurrentIndex(1)
             fields = dialog.series_bar_fields
             assert dialog.series_bar_group.isVisible()

@@ -40,7 +40,7 @@ class GroupedRightAxisDialogTests(unittest.TestCase):
         self.assertTrue(dialog.right["title"].isEnabled())
         dialog.right["min"].setText("0")
         self.assertFalse(dialog.preview())
-        self.assertEqual(dialog.tabs.currentIndex(), 1)
+        self.assertIs(dialog.tabs.currentWidget(), dialog.axes_page)
         dialog.right["max"].setText("220,5")
         dialog.right["title"].setText("Mass")
         dialog.right["step"].setText("50")

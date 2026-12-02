@@ -37,7 +37,7 @@ def check_grouped_series(smoke, window):
         try:
             dialog.activateWindow()
             QTest.qWait(40)
-            dialog.tabs.setCurrentIndex(2)
+            dialog.tabs.setCurrentWidget(dialog.appearance_page)
             dialog.selector.setCurrentIndex(1)
             draw = dialog.grouped_draw
             draw.setFocus()

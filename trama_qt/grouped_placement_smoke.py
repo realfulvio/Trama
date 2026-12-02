@@ -63,7 +63,7 @@ def check_grouped_placement(smoke, window):
         try:
             dialog.activateWindow()
             QTest.qWait(40)
-            dialog.tabs.setCurrentIndex(2)
+            dialog.tabs.setCurrentWidget(dialog.appearance_page)
             smoke.expect(not dialog.grouped_place.isEnabled(), "the first series should have no preceding reference")
             dialog.selector.setCurrentIndex(1)
             placement = dialog.grouped_place
@@ -187,7 +187,7 @@ def check_grouped_placement(smoke, window):
         try:
             assert isinstance(dialog, GraphFormatDialog)
             dialog.activateWindow()
-            dialog.tabs.setCurrentIndex(2)
+            dialog.tabs.setCurrentWidget(dialog.appearance_page)
             dialog.selector.setCurrentIndex(1)
             choice = dialog.grouped_interval
             assert choice.isEnabled()

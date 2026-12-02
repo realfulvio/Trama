@@ -1,8 +1,8 @@
 """Edit the appearance of selected rectangles without changing their values or series."""
 from copy import deepcopy
 
-from PySide6.QtCore import QSignalBlocker
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QSignalBlocker, QSize
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget)
 
@@ -10,6 +10,7 @@ from analisi.data import decimal_comma
 from analisi.grouped_bar_style import MAX_OVERRIDES, PATTERNS, style_key, valid_appearance
 from analisi.i18n import tr
 
+from .bar_pattern_swatch import PatternSwatch
 from .graph_format import Choice, _color_button
 from .theme import classic_icon, fit_dialog
 
@@ -57,8 +58,48 @@ class BarAppearanceFields(QWidget):
         names = {key: f"grouped_bar.pattern.{key}" for key in PATTERNS}
         names[""] = "grouped_bar.inherit"
         self.pattern = Choice(patterns, names)
-        form.addRow(tr("grouped_bar.pattern"), self.pattern)
+        self.pattern.setAccessibleName(tr("grouped_bar.pattern"))
+        self.pattern.setIconSize(QSize(64, 16))
+        self.pattern.setMaxVisibleItems(len(patterns))
+        self.pattern_enabled = QCheckBox(tr("grouped_bar.pattern"))
+        self.pattern_enabled.setToolTip(tr("grouped_bar.pattern_toggle"))
+        self.last_pattern = "dots"
+        self.pattern_enabled.toggled.connect(self._toggle_pattern)
+        self.pattern.currentIndexChanged.connect(self._pattern_selected)
+        form.addRow(self.pattern_enabled, self.pattern)
+        self._swatch_colors = None
+        self.refresh_swatches()
+        for key in ("fill", "pattern_color"):
+            self.colors[key].textChanged.connect(self.refresh_swatches)
+            self.transparent[key].toggled.connect(self.refresh_swatches)
         form.addRow(tr("grouped_bar.pattern_color"), pattern_color_row)
+
+    def _toggle_pattern(self, enabled):
+        self.pattern.set(self.last_pattern if enabled else "none")
+
+    def _pattern_selected(self):
+        value = self.pattern.value()
+        enabled = value not in ("", "none")
+        if enabled:
+            self.last_pattern = value
+        with QSignalBlocker(self.pattern_enabled):
+            self.pattern_enabled.setChecked(enabled)
+
+    def refresh_swatches(self, *_):
+        palette = self.palette()
+        colors = []
+        for key, role in (("fill", QPalette.ColorRole.Base), ("pattern_color", QPalette.ColorRole.Text)):
+            color = QColor(self.colors[key].text().strip())
+            if self.transparent[key].isChecked():
+                color = QColor("transparent")
+            elif not color.isValid():
+                color = palette.color(role)
+            colors.append(color)
+        if colors != self._swatch_colors:
+            self._swatch_colors = colors
+            for index in range(1, self.pattern.count()):
+                style = self.pattern.itemData(index)
+                self.pattern.setItemIcon(index, QIcon(PatternSwatch(style, *colors)))
 
     def set_appearance(self, style):
         for key, field in self.colors.items():
@@ -67,7 +108,9 @@ class BarAppearanceFields(QWidget):
             field.setText("" if value == "none" else value)
         width = style.get("width", "")
         self.width.setText(f"{width:g}" if isinstance(width, (int, float)) else str(width))
+        self.last_pattern = "dots"
         self.pattern.set(style.get("pattern", ""))
+        self._pattern_selected()
 
     def draft(self):
         style = {}

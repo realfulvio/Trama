@@ -24,7 +24,10 @@ from .presentation import GROUPED_PREFIX, _check_axis_options, validated_style
 
 _LINK = Struct("<3i")
 _LEGEND_LINK = Struct("<3H")
-_BAR_PATTERNS = {(16, 20): "none", (4, 4): "horizontal"}
+_SAVED_PATTERNS = ("dots", "dense_dots", "checker", "horizontal", "vertical", "diagonal",
+                   "back_diagonal", "grid", "cross", "bands_down", "bands_up", "bands_vertical",
+                   "bands_horizontal", "blocks", "weave", "brick", "dark_brick", "flecks", "sprigs", "none")
+_BAR_PATTERNS = {(min(index, 16), index): name for index, name in enumerate(_SAVED_PATTERNS, 1)}
 _BAR_DIRECTIONS = {0: UPPER_INTERVAL, 1: LOWER_INTERVAL, 2: BOTH_INTERVALS}
 _BAR_RELATIONS = {0: NEW_BLOCK, 2: STACK_PREVIOUS, 3: OVERLAY_SHORTER}
 _BAR_SUMMARIES = {

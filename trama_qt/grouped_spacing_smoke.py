@@ -236,7 +236,7 @@ def check_grouped_bar_spacing(smoke, window):
         try:
             assert isinstance(dialog, GraphFormatDialog)
             dialog.activateWindow()
-            dialog.tabs.setCurrentIndex(2)
+            dialog.tabs.setCurrentWidget(dialog.appearance_page)
             dialog.selector.setCurrentIndex(1)
             side = dialog.grouped_side
             side.set(RIGHT_SIDE)
@@ -246,7 +246,7 @@ def check_grouped_bar_spacing(smoke, window):
             side.setFocus()
             QTest.keyClick(side, Qt.Key.Key_Tab)
             assert dialog.focusWidget() is dialog.series_fields["label"]
-            dialog.tabs.setCurrentIndex(1)
+            dialog.tabs.setCurrentWidget(dialog.axes_page)
             dialog.right["title"].setText("Mass")
             dialog.right["min"].setText("0")
             field = dialog.right["max"]
@@ -284,7 +284,7 @@ def check_grouped_bar_spacing(smoke, window):
         try:
             assert isinstance(dialog, GraphFormatDialog)
             field = dialog.right["min"]
-            assert dialog.tabs.currentIndex() == 1 and dialog.focusWidget() is field
+            assert dialog.tabs.currentWidget() is dialog.axes_page and dialog.focusWidget() is field
             QTest.keyClick(field, Qt.Key.Key_Tab)
             assert dialog.focusWidget() is dialog.right["max"]
             smoke.shot(dialog, "grouped-right-axis-options")
@@ -325,7 +325,7 @@ def check_grouped_bar_spacing(smoke, window):
         try:
             assert isinstance(dialog, GraphFormatDialog)
             dialog.activateWindow()
-            dialog.tabs.setCurrentIndex(1)
+            dialog.tabs.setCurrentWidget(dialog.axes_page)
             scale = dialog.right["scale"]
             scale.set("Log")
             assert not dialog.preview()  # The previous linear range starts at zero.
