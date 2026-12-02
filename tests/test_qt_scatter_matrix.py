@@ -209,6 +209,33 @@ class QtScatterMatrixTests(unittest.TestCase):
             self.settle()
             self.assertEqual(mouse_handlers(), initial)
 
+    def test_zoom_switches_pairs_at_the_current_canvas_size(self):
+        from analisi.scatter_matrix import build_zoom_pair_figure
+
+        run = self._run_scatter()
+        data = run.result.figure._trama_scatter_data
+        with mock.patch("trama_qt.scatter_matrix_zoom.build_zoom_pair_figure",
+                        wraps=build_zoom_pair_figure) as build:
+            dlg = ScatterPanelDialog(self.window, data, 1, 0)
+            try:
+                dlg.show()
+                dlg.resize(870, 610)
+                self.settle()
+                self.assertEqual(build.call_count, 1)
+                figure = dlg.canvas.figure
+                bounds = figure.bbox.size.copy()
+                for button, row in ((dlg.next_button, 2), (dlg.prev_button, 1)):
+                    button.click()
+                    self.settle()
+                    self.assertIs(dlg.canvas.figure, figure)
+                    self.assertEqual(len(figure.axes), 1)
+                    np.testing.assert_array_equal(figure.bbox.size, bounds)
+                    self.assertEqual(dlg.info_meta["row"], row)
+                    self.assertEqual(figure.axes[0].get_ylabel(), data["names"][row])
+            finally:
+                dlg.close()
+                dlg.deleteLater()
+
     def test_matrix_resizes_with_inspector_title_and_sampling_note(self):
         from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
         from analisi.scatter_matrix import scatter_matrix_figure

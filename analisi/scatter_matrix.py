@@ -526,7 +526,10 @@ def scatter_matrix_figure(
     return figure
 
 
-def build_zoom_pair_figure(scatter_data: dict, row_idx: int, col_idx: int, *, max_points: int = MAX_ZOOM_POINTS) -> tuple[Figure, dict]:
+def build_zoom_pair_figure(
+    scatter_data: dict, row_idx: int, col_idx: int, *, max_points: int = MAX_ZOOM_POINTS,
+    figure: Figure | None = None,
+) -> tuple[Figure, dict]:
     """Render an enlarged single-panel scatter figure reusing precomputed ``scatter_data`` (zero recalculation)."""
     names = scatter_data["names"]
     matrix = scatter_data["matrix"]
@@ -550,8 +553,11 @@ def build_zoom_pair_figure(scatter_data: dict, row_idx: int, col_idx: int, *, ma
     x_plot, y_plot = (x_all, y_all) if idx is None else (x_all[idx], y_all[idx])
     plotted = int(len(x_plot))
 
-    fig = Figure(figsize=(6.4, 4.4), dpi=100, facecolor="white", layout="constrained")
-    ax = fig.add_subplot()
+    if figure is None:
+        figure = Figure(figsize=(6.4, 4.4), dpi=100, facecolor="white", layout="constrained")
+    else:
+        figure.clear()
+    ax = figure.add_subplot()
     ax.set_facecolor("white")
     if n_pair == 0:
         t0 = ax.text(
@@ -593,7 +599,7 @@ def build_zoom_pair_figure(scatter_data: dict, row_idx: int, col_idx: int, *, ma
     for tick_lbl in (*ax.get_xticklabels(), *ax.get_yticklabels()):
         tick_lbl.set_parse_math(False)
 
-    return fig, {
+    return figure, {
         "row": row_idx,
         "col": col_idx,
         "x_name": x_name,

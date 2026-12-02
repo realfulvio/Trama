@@ -91,7 +91,8 @@ class ScatterPanelDialog(QDialog):
         self.summary_banner.setWordWrap(True)
         layout.addWidget(self.summary_banner)
 
-        self.canvas = FigureCanvasQTAgg(build_zoom_pair_figure(scatter_data, *self._active_pair())[0])
+        figure, first_pair = build_zoom_pair_figure(scatter_data, *self._active_pair())
+        self.canvas = FigureCanvasQTAgg(figure)
         self.canvas.setMinimumSize(520, 340)
         layout.addWidget(self.canvas, 1)
 
@@ -107,7 +108,7 @@ class ScatterPanelDialog(QDialog):
             QShortcut(QKeySequence("F1"), self, activated=shortcuts_callback)
 
         self.pair_combo.currentIndexChanged.connect(self._combo_changed)
-        self._render_current()
+        self._show_pair_info(first_pair)
         theme.fit_dialog(self, 740, 560)
         self.close_button.setFocus()
 
@@ -131,6 +132,11 @@ class ScatterPanelDialog(QDialog):
     def _render_current(self):
         if not self._pairs:
             return
+        _, meta = build_zoom_pair_figure(self.scatter_data, *self._active_pair(), figure=self.canvas.figure)
+        self._show_pair_info(meta)
+        self.canvas.draw_idle()
+
+    def _show_pair_info(self, meta):
         self.pair_combo.blockSignals(True)
         self.pair_combo.setCurrentIndex(self._current_index)
         self.pair_combo.blockSignals(False)
@@ -138,8 +144,6 @@ class ScatterPanelDialog(QDialog):
         self.prev_button.setEnabled(multiple)
         self.next_button.setEnabled(multiple)
 
-        row_idx, col_idx = self._active_pair()
-        fig, meta = build_zoom_pair_figure(self.scatter_data, row_idx, col_idx)
         self.info_meta = meta
         self.setWindowTitle(scatter_text("zoom_title", y=meta["y_name"], x=meta["x_name"]))
 
@@ -167,10 +171,3 @@ class ScatterPanelDialog(QDialog):
         if meta["plotted"] < n_pair:
             line += "\n" + scatter_text("zoom_sampled", plotted=meta["plotted"], n=n_pair, metric=metric)
         self.summary_banner.setText(line)
-
-        old_fig = self.canvas.figure
-        self.canvas.figure = fig
-        fig.set_canvas(self.canvas)
-        if old_fig is not None and old_fig is not fig:
-            old_fig.clear()
-        self.canvas.draw()
