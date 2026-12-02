@@ -2529,6 +2529,7 @@ class MainWindow(QMainWindow):
         project = self.project
         self.info_editor = page.add(InfoEditor(
             sheet, lambda revised: self.change_info(revised) if project is self.project else False, self.error))
+        self.info_editor.emphasisChanged.connect(self.text_format.update)
         self.info_editor.notes.undoAvailable.connect(self.update_actions)
         self.info_editor.notes.redoAvailable.connect(self.update_actions)
         return page

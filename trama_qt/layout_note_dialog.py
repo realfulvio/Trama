@@ -1,14 +1,14 @@
 """Edit the text and typography of an imported layout note."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QFontDatabase, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QFont, QFontDatabase, QTextCursor
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout, QLabel,
-                               QPushButton, QTextEdit, QVBoxLayout)
+                               QPushButton, QVBoxLayout)
 
 from analisi.i18n import tr
 from analisi.info import NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE
 from analisi.legacy_zip_layout import layout_note_styles
-from .info_editor import _python_index, note_style_mask, read_formatted_note, t, write_formatted_note
+from .info_editor import NoteTextEdit, read_formatted_note, t, write_formatted_note
 from .strings import qt
 from .theme import fit_dialog
 
@@ -21,7 +21,7 @@ _ALIGNMENTS = {
 }
 
 
-class LayoutNoteEditor(QTextEdit):
+class LayoutNoteEditor(NoteTextEdit):
     def _replace_selection(self, value):
         cursor = self.textCursor()
         if not value or not cursor.hasSelection():
@@ -87,14 +87,14 @@ class LayoutNoteDialog(QDialog):
         self.size.valueChanged.connect(self._preview_font)
         self._preview_font()
         toolbar = QHBoxLayout()
+        self.editor.emphasisShortcut.connect(self.editor.toggle_emphasis)
         for name, key, mask in (("Bold", "Ctrl+B", NOTE_BOLD), ("Italic", "Ctrl+I", NOTE_ITALIC),
                                 ("Underline", "Ctrl+U", NOTE_UNDERLINE)):
             button = QPushButton(t(name))
             button.setObjectName("layoutNoteEmphasis" + name)
             button.setToolTip(f"{t(name)} ({key})")
             button.setAutoDefault(False)
-            button.clicked.connect(lambda checked=False, flag=mask: self._toggle(flag))
-            QShortcut(QKeySequence(key), self.editor, activated=lambda flag=mask: self._toggle(flag))
+            button.clicked.connect(lambda checked=False, flag=mask: self.editor.toggle_emphasis(flag))
             toolbar.addWidget(button)
         toolbar.addStretch()
         self.alignment = QComboBox()
@@ -144,25 +144,6 @@ class LayoutNoteDialog(QDialog):
         options = document.defaultTextOption()
         options.setAlignment(_ALIGNMENTS[self.alignment.currentData()])
         document.setDefaultTextOption(options)
-
-    def _toggle(self, bit):
-        cursor = self.editor.textCursor()
-        enabled = not note_style_mask(cursor.charFormat()) & bit
-        if cursor.hasSelection():
-            text, spans = read_formatted_note(self.editor)
-            first = _python_index(text, cursor.selectionStart())
-            last = _python_index(text, cursor.selectionEnd())
-            covered = sum(max(0, min(last, stop) - max(first, start)) for start, stop, mask in spans if mask & bit)
-            enabled = covered < last - first
-        change = QTextCharFormat()
-        if bit == NOTE_BOLD:
-            change.setFontWeight(QFont.Weight.Bold if enabled else QFont.Weight.Normal)
-        elif bit == NOTE_ITALIC:
-            change.setFontItalic(enabled)
-        else:
-            change.setFontUnderline(enabled)
-        self.editor.mergeCurrentCharFormat(change)
-        self.editor.setFocus()
 
     def text_and_styles(self):
         return read_formatted_note(self.editor)

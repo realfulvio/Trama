@@ -17,9 +17,10 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QDialog, QDialogButtonBo
                                QMenu, QVBoxLayout)
 
 from analisi.data import decimal_comma
+from analisi.info import NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE
 from analisi.i18n import active_language, tr
 from analisi.worksheet_text import (ALIGN, ALIGNMENTS, BOLD, COLOR, FONT, INHERITED, ITALIC, MAX_SIZE, MIN_SIZE, MIXED,
-                                    SIZE, SIZE_CHOICES, UNDERLINE, UNIFORM, TextStyles)
+                                    SIZE, SIZE_CHOICES, UNDERLINE, UNIFORM, TextState, TextStyles)
 
 from .strings import qt
 
@@ -30,6 +31,7 @@ GRID_MENU = (*FIRST_ROW, "|", *SECOND_ROW)
 MENU = (*GRID_MENU, "|", "text_graph")
 ACTIONS = tuple(key for key in MENU if key != "|")
 TOGGLES = {"text_bold": BOLD, "text_italic": ITALIC, "text_underline": UNDERLINE}
+NOTE_FLAGS = {BOLD: NOTE_BOLD, ITALIC: NOTE_ITALIC, UNDERLINE: NOTE_UNDERLINE}
 ALIGN_ACTIONS = {"text_align_left": "left", "text_align_center": "center", "text_align_right": "right"}
 ICONS = {"text_font": "textfont", "text_size": "textsize", "text_bold": "bold", "text_italic": "italic",
          "text_underline": "underline", "text_color": "textcolor", "text_align_left": "alignleft",
@@ -328,6 +330,14 @@ class TextFormat:
         return run if w.project.graph_format_problem(run) is None else None
 
     # -- state of the actions -----------------------------------------------------------------------
+    def note_editor(self):
+        w = self.window
+        if (w.selected and w.selected[0] == "info" and w.info_editor is not None
+                and w.info_editor.notes_active and w.gallery is None and w.job is None
+                and not w.project.sheet_locked(w.selected)):
+            return w.info_editor
+        return None
+
     def update(self):
         w = self.window
         idle = w.job is None
@@ -347,6 +357,14 @@ class TextFormat:
         if states is None:
             states = {attribute: type("S", (), {"kind": INHERITED, "value": None})() for attribute in
                       (FONT, SIZE, COLOR, BOLD, ITALIC, UNDERLINE, ALIGN)}
+        note = self.note_editor()
+        if note is not None:
+            common, present = note.notes.emphasis()
+            for key, attribute in TOGGLES.items():
+                flag = NOTE_FLAGS[attribute]
+                kind = UNIFORM if common & flag else MIXED if present & flag else INHERITED
+                states[attribute] = TextState(kind, bool(common & flag))
+                w.actions[key].setEnabled(True)
         for key, attribute in TOGGLES.items():
             state = states[attribute]
             w.actions[key].setChecked(state.kind == UNIFORM and state.value is True)
@@ -437,6 +455,10 @@ class TextFormat:
             w._refresh_result_backgrounds(w.project.runs[w.selected[1]])
 
     def toggle(self, attribute):
+        note = self.note_editor()
+        if note is not None:
+            note.toggle_style(NOTE_FLAGS[attribute])
+            return
         states = self.states()
         if states is None:
             return

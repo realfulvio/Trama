@@ -3263,6 +3263,53 @@ class QtShellTests(unittest.TestCase):
         self.reopen(saved)
         self.assertEqual(window.project.info_sheets[sheet.uid], sheet)
 
+    def test_info_typing_emphasis_shortcuts_ribbon_and_reopen(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from analisi.info import InfoSheet, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE
+
+        self.open_example()
+        window = self.window
+        sheet = InfoSheet("Study")
+        window.project.update_info_sheets({sheet.uid: sheet})
+        window.open_sheet(("info", sheet.uid))
+        editor = window.info_editor
+        window.show()
+        window.activateWindow()
+        editor.notes.setFocus()
+        QApplication.processEvents()
+        bold = window.actions["text_bold"]
+        italic = window.actions["text_italic"]
+        self.assertTrue(bold.isEnabled())
+        self.assertFalse(window.actions["text_font"].isEnabled())
+        QTest.keyClicks(editor.notes, "a")
+        QTest.keyClick(editor.notes, Qt.Key.Key_B, Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(bold.isChecked())
+        QTest.keyClicks(editor.notes, "b")
+        QTest.keyClick(editor.notes, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(italic.isChecked())
+        QTest.keyClicks(editor.notes, "c")
+        bold.trigger()
+        QTest.keyClicks(editor.notes, "d")
+        italic.trigger()
+        QTest.keyClick(editor.notes, Qt.Key.Key_U, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClicks(editor.notes, "e")
+        window.actions["text_underline"].trigger()
+        QTest.keyClicks(editor.notes, "f")
+        expected = ((1, 2, NOTE_BOLD), (2, 3, NOTE_BOLD | NOTE_ITALIC),
+                    (3, 4, NOTE_ITALIC), (4, 5, NOTE_UNDERLINE))
+        self.assertEqual(editor.read_notes(), ("abcdef", expected))
+        editor.notes.selectAll()
+        self.assertEqual(bold.property("textState"), "mixed")
+        editor.table.setFocus()
+        QApplication.processEvents()
+        self.assertFalse(bold.isEnabled())
+        window.open_sheet(("data", "groups"))
+        saved = self.folder / "typing.alab"
+        window.project.save(saved)
+        self.reopen(saved)
+        self.assertEqual(window.project.info_sheets[sheet.uid].note_styles, expected)
+
     def test_info_import_keeps_pending_typing_and_undo_after_rejection(self):
         from unittest.mock import patch
         from analisi.info import InfoSheet, NOTE_BOLD

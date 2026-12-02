@@ -6,8 +6,8 @@ are converted at the boundary.
 """
 from dataclasses import replace
 
-from PySide6.QtCore import QSignalBlocker, QTimer
-from PySide6.QtGui import QFont, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtGui import QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget)
@@ -28,16 +28,6 @@ _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Pro
 
 def t(text):
     return _ITALIAN.get(text, ui(text)) if active_language() == "it" else text
-
-
-def _python_index(text, units):
-    """The Python index of a Qt (UTF-16) position in ``text``."""
-    count = 0
-    for index, char in enumerate(text):
-        if count >= units:
-            return index
-        count += 2 if ord(char) > 0xFFFF else 1
-    return len(text)
 
 
 def _spans(masks):
@@ -97,6 +87,64 @@ def read_formatted_note(editor):
     return text, _spans(masks) if len(text) <= MAX_INFO_NOTES else ()
 
 
+class NoteTextEdit(QTextEdit):
+    """Emphasis at the insertion point or across the current selection."""
+
+    emphasisShortcut = Signal(int)
+    _keys = {Qt.Key.Key_B: NOTE_BOLD, Qt.Key.Key_I: NOTE_ITALIC, Qt.Key.Key_U: NOTE_UNDERLINE}
+
+    def event(self, event):
+        if (event.type() in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress)
+                and event.modifiers() == Qt.KeyboardModifier.ControlModifier
+                and event.key() in self._keys and not self.isReadOnly()):
+            # Own these keystrokes while editing a note, including Ctrl+I (Import in the main window).
+            event.accept()
+            if event.type() == QEvent.Type.KeyPress:
+                self.emphasisShortcut.emit(self._keys[event.key()])
+            return True
+        return super().event(event)
+
+    def emphasis(self):
+        """Return the bits set throughout the selection and those set anywhere in it."""
+        cursor = self.textCursor()
+        if not cursor.hasSelection():
+            mask = note_style_mask(self.currentCharFormat())
+            return mask, mask
+        start, stop = cursor.selectionStart(), cursor.selectionEnd()
+        block = self.document().findBlock(start)
+        common, present = NOTE_BOLD | NOTE_ITALIC | NOTE_UNDERLINE, 0
+        while block.isValid() and block.position() <= stop:
+            if start <= block.position() - 1 < stop:
+                mask = note_style_mask(block.charFormat())
+                common &= mask
+                present |= mask
+            fragments = block.begin()
+            while not fragments.atEnd():
+                fragment = fragments.fragment()
+                if fragment.position() >= stop:
+                    break
+                if fragment.position() + fragment.length() > start:
+                    mask = note_style_mask(fragment.charFormat())
+                    common &= mask
+                    present |= mask
+                fragments += 1
+            block = block.next()
+        return common, present
+
+    def toggle_emphasis(self, bit):
+        common, _ = self.emphasis()
+        enabled = not (common & bit)
+        delta = QTextCharFormat()
+        if bit == NOTE_BOLD:
+            delta.setFontWeight(QFont.Weight.Bold if enabled else QFont.Weight.Normal)
+        elif bit == NOTE_ITALIC:
+            delta.setFontItalic(enabled)
+        elif bit == NOTE_UNDERLINE:
+            delta.setFontUnderline(enabled)
+        self.mergeCurrentCharFormat(delta)
+        self.setFocus()
+
+
 class InfoDetails(QDialog):
     """Name and scope of an Info sheet; ``result`` is ``(title, table)``."""
 
@@ -145,6 +193,8 @@ class InfoDetails(QDialog):
 class InfoEditor(QWidget):
     """Constants and notes of one sheet. ``change(revised)`` stores a sheet and returns False when refused."""
 
+    emphasisChanged = Signal()
+
     def __init__(self, sheet, change, error, *, notes_only=False):
         super().__init__()
         self.sheet, self.change, self.error = sheet, change, error
@@ -187,7 +237,13 @@ class InfoEditor(QWidget):
         caption.setObjectName("sectionTitle" if notes_only else "infoNotesHeading")
         column.addWidget(caption)
         row = QHBoxLayout()
-        self.notes = QTextEdit()
+        self.notes = NoteTextEdit()
+        self.notes_active = False
+        self.notes.installEventFilter(self)
+        self.table.installEventFilter(self)
+        self.notes.selectionChanged.connect(self.emphasisChanged)
+        self.notes.currentCharFormatChanged.connect(lambda _: self.emphasisChanged.emit())
+        self.notes.emphasisShortcut.connect(self.toggle_style)
         self.notes.setAcceptRichText(False)
         self.notes.setTabChangesFocus(notes_only)
         for text, key, mask in ((t("Bold"), "Ctrl+B", NOTE_BOLD), (t("Italic"), "Ctrl+I", NOTE_ITALIC),
@@ -195,7 +251,7 @@ class InfoEditor(QWidget):
             button = QPushButton(text)
             button.clicked.connect(lambda _=False, mask=mask: self.toggle_style(mask))
             row.addWidget(button)
-            QShortcut(QKeySequence(key), self.notes, activated=lambda mask=mask: self.toggle_style(mask))
+            button.setToolTip(f"{text} ({key})")
         importer = QPushButton(t("Import notes…"))
         importer.clicked.connect(self.import_notes)
         row.addWidget(importer)
@@ -312,26 +368,19 @@ class InfoEditor(QWidget):
                                                                                             note_styles=styles):
             self._render_notes()
 
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.FocusIn:
+            active = obj is self.notes
+            if active != self.notes_active:
+                self.notes_active = active
+                self.emphasisChanged.emit()
+        return super().eventFilter(obj, event)
+
     def toggle_style(self, mask):
-        self.flush()
-        cursor = self.notes.textCursor()
-        if not cursor.hasSelection():
-            return
-        plain = self.notes.toPlainText()
-        first, last = (_python_index(plain, cursor.selectionStart()), _python_index(plain, cursor.selectionEnd()))
-        masks = [0] * len(self.sheet.notes)
-        for start, end, style in self.sheet.note_styles:
-            masks[start:end] = [style] * (end - start)
-        enable = not all(masks[index] & mask for index in range(first, last))
-        delta = QTextCharFormat()
-        if mask == NOTE_BOLD:
-            delta.setFontWeight(QFont.Weight.Bold if enable else QFont.Weight.Normal)
-        elif mask == NOTE_ITALIC:
-            delta.setFontItalic(enable)
-        elif mask == NOTE_UNDERLINE:
-            delta.setFontUnderline(enable)
-        cursor.mergeCharFormat(delta)
-        self.flush()
+        selected = self.notes.textCursor().hasSelection()
+        self.notes.toggle_emphasis(mask)
+        if selected:
+            self.flush()
 
     def import_notes(self):
         path, _ = QFileDialog.getOpenFileName(self, t("Import notes…"), "", "UTF-8 text (*.txt);;* (*)")
