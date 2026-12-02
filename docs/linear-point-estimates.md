@@ -130,3 +130,17 @@ The **Regression** sheet tests whether the slope differs from zero. For N fitted
 A horizontal line with scatter around its mean gives F = 0 and p = 1. If the observations lie exactly on the line, or residual variation is indistinguishable from zero at the precision of the total sum of squares, the sheet leaves the test and decision blank and explains why. For a nearly perfect fit with distinguishable residual variation, Trama computes F from the residuals directly.
 
 [Test della pendenza in italiano, Windows al 150%](media/linear-point-estimates/slope-test-144-it.png) · [Perfect fit in English, Windows at 100%](media/linear-point-estimates/slope-perfect-96-en.png)
+
+## Intervallo al 95% dell’intersezione con l’asse X
+
+Il riepilogo indica per quali coordinate X la banda di confidenza puntuale della risposta media raggiunge Y = 0. I due estremi possono essere asimmetrici. Per esempio, con X da 0 a 5 e Y pari a 12, 10, 7, 5, 4 e 0, l’intersezione stimata è 5,271 e i limiti sono 4,711 e 6,062.
+
+Se la pendenza è incerta, si possono ottenere due regioni separate. Per gli stessi valori di X e Y pari a 6, 2, 8, 2, 8 e 4, il foglio indica X ≤ 0,8153 **oppure** X ≥ 4,3216. Se tutta la retta reale è ammissibile, il foglio lo indica. I limiti restano vuoti quando manca un’intersezione unica, la variabilità residua è indistinguibile da zero o un estremo finito supera l’intervallo numerico supportato. Nel fit vincolato il calcolo tiene conto del punto fisso.
+
+## 95% confidence limits for the X-intercept
+
+The summary reports the X coordinates at which the pointwise confidence band for mean Y reaches zero. The limits can extend beyond the observed X range. If there are two separate regions, both are reported, with an explicit “or” between them. For the six observations in the second example above, both X ≤ 0.8153 and X ≥ 4.3216 are compatible with the observations. Values between those bounds are excluded. The summary identifies a confidence set covering all real values. Blank limits indicate that the crossing is undefined, residual variation is unmeasurable, or a finite endpoint is outside the supported numeric range.
+
+For a fixed point (2, 5), Y is known there without estimation error. When both slope limits are positive, the two X-intercept limits follow directly by applying X = 2 − 5/slope to each slope limit. The summary and the optional inverse estimate at Y = 0 use the same mean band.
+
+[Intervallo in due parti, Windows al 150%](media/linear-point-estimates/xci-split-144-it.png) · [Bounded interval, Windows at 100%](media/linear-point-estimates/xci-bounded-96-en.png)
