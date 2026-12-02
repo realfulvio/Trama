@@ -10,9 +10,10 @@ class IntervalCapChoice(QComboBox):
     # The grouped renderer draws an eight-point cap when the length is inherited.
     lengths = (0, 4, 8)
 
-    def __init__(self, length_field, preview):
+    def __init__(self, length_field, preview, store_choice=None):
         super().__init__()
         self.length_field = length_field
+        self.store_choice = store_choice
         self.preview = preview
         self.dashed = False
         for dashed in (False, True):
@@ -73,4 +74,6 @@ class IntervalCapChoice(QComboBox):
         else:
             self.dashed = index == 7
         self.refresh()
+        if self.store_choice is not None:
+            self.store_choice(index >= 6)
         self.preview()

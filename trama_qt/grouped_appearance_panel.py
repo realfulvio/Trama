@@ -153,12 +153,19 @@ def arrange_grouped_appearance(dialog):
         selector.currentIndexChanged.connect(update_arrow)
         update_arrow(selector.currentIndex())
         head.addWidget(arrow)
+    from .grouped_format_scope import SeriesScopeDialog
+    global_button = QToolButton()
+    global_button.setText(tr("grouped_bar.global"))
+    global_button.setAccessibleName(tr("grouped.scope.scope"))
+    global_button.setToolTip(global_button.accessibleName())
+    menu = QMenu(global_button)
+    def choose_scope():
+        picker = SeriesScopeDialog(dialog, dialog.scope_indexes or (dialog.series_index,))
+        if picker.exec():
+            dialog.set_series_scope(picker.selected())
+    menu.addAction(tr("grouped.scope.change_all"), lambda: dialog.set_series_scope(range(len(dialog.series))))
+    menu.addAction(tr("grouped.scope.select"), choose_scope)
     if dialog.series_bar_fields is not None:
-        global_button = QToolButton()
-        global_button.setText(tr("grouped_bar.global"))
-        global_button.setAccessibleName(tr("grouped_bar.apply_all"))
-        global_button.setToolTip(global_button.accessibleName())
-        menu = QMenu(global_button)
         def apply_all():
             from .grouped_bar_editor import validate_appearance
             try:
@@ -175,11 +182,13 @@ def arrange_grouped_appearance(dialog):
                     else:
                         values.pop(BAR_APPEARANCE, None)
             dialog._update_grouped_preview()
-        menu.addAction(tr("grouped_bar.apply_all"), apply_all)
-        global_button.setMenu(menu)
-        global_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        dialog.global_bar_button = global_button
-        head.addWidget(global_button)
+        menu.addSeparator()
+        dialog.copy_bar_action = menu.addAction(tr("grouped_bar.apply_all"), apply_all)
+    global_button.setMenu(menu)
+    global_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    dialog.global_bar_button = global_button
+    head.addWidget(global_button)
+    selector.activated.connect(lambda _: dialog.set_series_scope(()))
     # Keep the active series in reach while scrolling the settings at high DPI.
     pane = QVBoxLayout()
     pane.addLayout(head)

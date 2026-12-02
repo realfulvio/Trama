@@ -370,6 +370,8 @@ class GraphFormatDialog(QDialog):
                 }
             else:
                 self.grouped_label_non_grouped.append(record)
+        self.scope_indexes = ()
+        self.copy_bar_action = None
         self.global_bar_button = None
         self._appearance()
         self._axes()
@@ -1225,7 +1227,11 @@ class GraphFormatDialog(QDialog):
             columns = None
             form = QFormLayout(self._tab(title))
         self.series_form = form
-        self.selector = QComboBox()
+        if self.grouped is not None:
+            from .grouped_format_scope import ScopeSelector
+            self.selector = ScopeSelector()
+        else:
+            self.selector = QComboBox()
         self.selector.addItems([
             series.name if series.key.startswith(GROUPED_PREFIX) else series_name(series) for series in self.series
         ])
@@ -1260,7 +1266,8 @@ class GraphFormatDialog(QDialog):
                 self.series_rows[key] = field
         if self._grouped_present:
             from .grouped_interval_caps import IntervalCapChoice
-            cap_choice = IntervalCapChoice(self.series_fields["interval_caps"], self._update_grouped_preview)
+            cap_choice = IntervalCapChoice(self.series_fields["interval_caps"], self._update_grouped_preview,
+                                           self._store_cap_style)
             self.series_fields["interval_dashed"] = self.series_rows["interval_dashed"] = cap_choice
             form.addRow(cap_choice.accessibleName(), cap_choice)
         self.draw = self.side = self.bar_width = None
@@ -1480,16 +1487,24 @@ class GraphFormatDialog(QDialog):
             chosen = self.grouped_style_map.get(series.name, AS_GRAPH)
         return self._grouped_global_style if chosen == AS_GRAPH else chosen
 
+    def _grouped_targets(self):
+        return [self.series[i] for i in self.scope_indexes or (self.series_index,)
+                if 0 <= i < len(self.series) and self.series[i].key.startswith(GROUPED_PREFIX)]
+
+    def _set_grouped_option(self, mapping, value, targets):
+        for target in targets:
+            if value == AS_GRAPH:
+                mapping.pop(target.name, None)
+            else:
+                mapping[target.name] = value
+
     def _on_grouped_draw_changed(self, *_):
         if not 0 <= self.series_index < len(self.series):
             return
         series = self.series[self.series_index]
         if self._grouped_editable and series.key.startswith(GROUPED_PREFIX):
             chosen = self.grouped_draw.value() or AS_GRAPH
-            if chosen == AS_GRAPH:
-                self.grouped_style_map.pop(series.name, None)
-            else:
-                self.grouped_style_map[series.name] = chosen
+            self._set_grouped_option(self.grouped_style_map, chosen, self._grouped_targets())
             marker_field = self.series_fields.get("marker")
             if marker_field is not None:
                 eff = self._effective_grouped_draw(series)
@@ -1511,12 +1526,8 @@ class GraphFormatDialog(QDialog):
     def _change_grouped_placement(self):
         if not self.grouped_place.isEnabled() or self.series_index <= 0:
             return
-        name = self.series[self.series_index].name
-        value = self.grouped_place.value()
-        if value == AS_GRAPH:
-            self.grouped_placement_map.pop(name, None)
-        else:
-            self.grouped_placement_map[name] = value
+        targets = [s for s in self._grouped_targets() if s is not self.series[0]]
+        self._set_grouped_option(self.grouped_placement_map, self.grouped_place.value(), targets)
         self._series_states()
         if hasattr(self, "breaks_summary"):
             self._break_states()
@@ -1525,12 +1536,8 @@ class GraphFormatDialog(QDialog):
     def _change_grouped_interval(self):
         if not self.grouped_interval.isEnabled() or self.series_index < 0:
             return
-        name = self.series[self.series_index].name
-        direction = self.grouped_interval.value()
-        if direction == AS_GRAPH:
-            self.grouped_interval_map.pop(name, None)
-        else:
-            self.grouped_interval_map[name] = direction
+        targets = [s for s in self._grouped_targets() if self._grouped_series_has_interval(s.name)]
+        self._set_grouped_option(self.grouped_interval_map, self.grouped_interval.value(), targets)
         self._update_grouped_preview()
 
     def _grouped_series_has_interval(self, series_name):
@@ -1551,24 +1558,20 @@ class GraphFormatDialog(QDialog):
     def _change_grouped_summary(self):
         if not self.grouped_summary.isEnabled() or self.series_index < 0:
             return
-        name = self.series[self.series_index].name
-        choice = self.grouped_summary.value()
-        if choice == AS_GRAPH:
-            self.grouped_summary_map.pop(name, None)
-        else:
-            self.grouped_summary_map[name] = choice
-        self._set_grouped_interval_state(name)
+        targets = self._grouped_targets()
+        self._set_grouped_option(self.grouped_summary_map, self.grouped_summary.value(), targets)
+        self._set_grouped_interval_state(self.series[self.series_index].name)
         self._series_states()
         self._update_grouped_preview()
 
     def _change_grouped_side(self):
         if not self.grouped_side.isEnabled() or self.series_index < 0:
             return
-        name = self.series[self.series_index].name
+        names = {series.name for series in self._grouped_targets()}
         if self.grouped_side.value() == RIGHT_SIDE:
-            self.grouped_right_names.add(name)
+            self.grouped_right_names.update(names)
         else:
-            self.grouped_right_names.discard(name)
+            self.grouped_right_names.difference_update(names)
         self.right_box.setEnabled(bool(self.grouped_right_names))
         if hasattr(self, "breaks_summary"):
             self._break_states()
@@ -1601,7 +1604,66 @@ class GraphFormatDialog(QDialog):
                 styles[_xy_series_id(series)] = self.draw.value()
         return any(styles.get(entry["id"]) == BARS for entry in self.xy_entries)
 
-    def _store_series(self):
+    def set_series_scope(self, indexes):
+        self._store_series()
+        indexes = tuple(indexes)
+        self.scope_indexes = ()
+        if indexes:
+            self.selector.setCurrentIndex(indexes[0])
+            # Normalize loaded controls before comparing subsequent edits.
+            self._store_series()
+        self.scope_indexes = indexes if len(indexes) > 1 else ()
+        self.selector.show_scope(len(self.scope_indexes))
+
+    def _store_cap_style(self, keep_length):
+        fields = {"interval_dashed"} if keep_length else {"interval_dashed", "interval_caps"}
+        self._store_series(forced=fields)
+
+    def _active_fields(self, series, draw):
+        active = active_series_fields(self.axes, series, draw) if series else set()
+        if series and series.key.startswith(GROUPED_PREFIX) and self._grouped_editable:
+            if self._grouped_series_has_interval(series.name):
+                active |= INTERVAL_STYLE_FIELDS
+            else:
+                active -= INTERVAL_STYLE_FIELDS
+        return active
+
+    def _share_series_edits(self, before, after, forced):
+        changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+        changed.update(forced)
+        old_bar = before.get(BAR_APPEARANCE, {})
+        new_bar = after.get(BAR_APPEARANCE, {})
+        bar_keys = {key for key in old_bar.keys() | new_bar.keys() if old_bar.get(key) != new_bar.get(key)}
+        if not changed:
+            return
+        for index in self.scope_indexes:
+            if index == self.series_index:
+                continue
+            peer = self.series[index]
+            active = self._active_fields(peer, self._effective_grouped_draw(peer))
+            values = dict(self.series_values.get(peer.key, {}))
+            for key in changed & active:
+                if key == BAR_APPEARANCE:
+                    bar = dict(values.get(key, {}))
+                    for part in bar_keys:
+                        if part in new_bar:
+                            bar[part] = new_bar[part]
+                        else:
+                            bar.pop(part, None)
+                    if bar:
+                        values[key] = bar
+                    else:
+                        values.pop(key, None)
+                elif key in after:
+                    values[key] = after[key]
+                else:
+                    values.pop(key, None)
+            if values:
+                self.series_values[peer.key] = values
+            else:
+                self.series_values.pop(peer.key, None)
+
+    def _store_series(self, *, forced=()):
         if not 0 <= self.series_index < len(self.series):
             return
         series = self.series[self.series_index]
@@ -1631,6 +1693,8 @@ class GraphFormatDialog(QDialog):
                 options[BAR_APPEARANCE] = bar_draft
             else:
                 options.pop(BAR_APPEARANCE, None)
+        if self.scope_indexes:
+            self._share_series_edits(self.series_values.get(series.key, {}), options, forced)
         if options:
             self.series_values[series.key] = options
         else:
@@ -1650,6 +1714,14 @@ class GraphFormatDialog(QDialog):
             enabled = self.grouped_row_labels.isChecked()
             color = self.grouped_row_label_color.text().strip()
             limit = self.grouped_row_label_limit.text().strip()
+            if self.scope_indexes:
+                edits = {"enabled": enabled, "color": color, "limit": limit}
+                defaults = {"enabled": False, "color": "", "limit": ""}
+                delta = {key: value for key, value in edits.items() if prev.get(key, defaults[key]) != value}
+                if delta:
+                    for peer in self._grouped_targets():
+                        if peer is not series and not self._grouped_series_label_issue(peer):
+                            self.grouped_label_drafts.setdefault(peer.key, {}).update(delta)
             if enabled or color or limit or "base" in prev:
                 self.grouped_label_drafts[series.key] = {
                     "enabled": enabled,
@@ -1722,6 +1794,9 @@ class GraphFormatDialog(QDialog):
 
     def _select_series(self, *_):
         self._store_series()
+        if self.scope_indexes:
+            self.scope_indexes = ()
+            self.selector.show_scope(0)
         self.series_index = self.selector.currentIndex()
         series = self.series[self.series_index] if 0 <= self.series_index < len(self.series) else None
         if self.xy_sources_table is not None and 0 <= self.series_index < self.xy_sources_table.rowCount():
@@ -1816,12 +1891,7 @@ class GraphFormatDialog(QDialog):
             draw = self.grouped_draw.value()
         else:
             draw = None
-        active = active_series_fields(self.axes, series, draw) if series else set()
-        if series and series.key.startswith(GROUPED_PREFIX) and self._grouped_editable:
-            if self._grouped_series_has_interval(series.name):
-                active |= INTERVAL_STYLE_FIELDS
-            else:
-                active -= INTERVAL_STYLE_FIELDS
+        active = self._active_fields(series, draw)
         if self.series_bar_group is not None:
             self.series_bar_group.setVisible(BAR_APPEARANCE in active)
             if not self.grouped_sections:
@@ -1832,8 +1902,8 @@ class GraphFormatDialog(QDialog):
             box.setEnabled(applicable)
             for row in range(form.rowCount()):
                 form.setRowVisible(row, applicable)
-        if self.global_bar_button is not None:
-            self.global_bar_button.setEnabled(BAR_APPEARANCE in active)
+        if self.copy_bar_action is not None:
+            self.copy_bar_action.setEnabled(BAR_APPEARANCE in active)
         if self.bar_width is not None:
             self.series_form.setRowVisible(self.bar_width, self._has_bars())
         for key, field in self.series_fields.items():

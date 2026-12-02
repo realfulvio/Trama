@@ -58,7 +58,7 @@ class QtBarSeriesAppearanceTests(unittest.TestCase):
             if fmt == "svg":
                 self.assertIn(b"#d63360", data.getvalue())
                 self.assertNotIn(b"<image", data.getvalue())
-        dialog.global_bar_button.menu().actions()[0].trigger()
+        dialog.copy_bar_action.trigger()
         dialog.selector.setCurrentIndex(1)
         self.assertEqual(fields.pattern.value(), "brick")
         dialog.reject()
