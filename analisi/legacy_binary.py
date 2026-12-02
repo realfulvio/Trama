@@ -85,7 +85,7 @@ def _index_encoding(payload):
     return f"cp{codepage}" if codepage in (1251, 1252) else "ascii"
 
 
-def _title(payload, encoding):
+def _title(payload, encoding="cp1252"):
     value = bytes(payload)
     if not value.endswith(b"\0") or b"\0" in value[:-1] or len(value) > 4096:
         raise _UnsupportedSheet("Unrecognized title storage")
