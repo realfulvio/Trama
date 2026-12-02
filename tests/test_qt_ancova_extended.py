@@ -424,10 +424,13 @@ class AncovaDialogTests(unittest.TestCase):
                         "name": "s", "x": 0, "y": 0, "width": width, "height": height,
                         "logicalDpi": dpi, "logicalBaseDpi": 96, "dpr": 1.0}]}), encoding="utf-8")
                     env = os.environ.copy()
-                    env["QT_QPA_PLATFORM"] = f"offscreen:configfile={config}"
+                    env["QT_QPA_PLATFORM"] = f"offscreen:configfile={config.name}"
+                    project = str(Path(__file__).resolve().parents[1])
+                    env["PYTHONPATH"] = os.pathsep.join(filter(None, (project, env.get("PYTHONPATH"))))
                     env.pop("QT_SCALE_FACTOR", None)
-                    probe = subprocess.run([sys.executable, "-c", PROBE], cwd=ROOT, env=env, check=False,
-                                           capture_output=True, text=True)
+                    fixture = ROOT / "tests/data/ancova-extended/casi/bilanciato.csv"
+                    probe = subprocess.run([sys.executable, "-c", PROBE, fixture], cwd=config.parent,
+                                           env=env, check=False, capture_output=True, text=True)
                 self.assertEqual(probe.returncode, 0, probe.stderr)
                 screen_w, screen_h, dialog_w, dialog_h, button, page = (int(part) for part in probe.stdout.split())
                 self.assertLessEqual(dialog_w, screen_w)
@@ -774,6 +777,7 @@ class AncovaWindowTests(unittest.TestCase):
 
 
 PROBE = r"""
+import sys
 import os
 from PySide6.QtWidgets import QApplication
 import pandas as pd
@@ -785,7 +789,7 @@ set_language("en")
 app = QApplication(["trama-ancova-scale"])
 theme.load_fonts()
 theme.apply(app)
-frame = pd.read_csv("tests/data/ancova-extended/casi/bilanciato.csv").drop(columns=["ID", "Usa"])
+frame = pd.read_csv(sys.argv[1]).drop(columns=["ID", "Usa"])
 dialog = AnalysisDialog(None, frame, current=("Multifactor ANOVA", {}), only="Multifactor ANOVA")
 dialog.show()
 dialog.tabs.setCurrentIndex(dialog.tabs.count() - 1)

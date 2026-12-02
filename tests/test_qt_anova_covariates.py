@@ -168,10 +168,12 @@ class CovariateDialogTests(unittest.TestCase):
                         "name": "s", "x": 0, "y": 0, "width": width, "height": height,
                         "logicalDpi": dpi, "logicalBaseDpi": 96, "dpr": 1.0}]}), encoding="utf-8")
                     env = os.environ.copy()
-                    env["QT_QPA_PLATFORM"] = f"offscreen:configfile={config}"
+                    env["QT_QPA_PLATFORM"] = f"offscreen:configfile={config.name}"
+                    project = str(Path(__file__).resolve().parents[1])
+                    env["PYTHONPATH"] = os.pathsep.join(filter(None, (project, env.get("PYTHONPATH"))))
                     env.pop("QT_SCALE_FACTOR", None)
                     probe = subprocess.run(
-                        [sys.executable, "-c", PROBE], cwd=Path(__file__).resolve().parents[1],
+                        [sys.executable, "-c", PROBE, DATA], cwd=config.parent,
                         env=env, check=False, capture_output=True, text=True)
                 self.assertEqual(probe.returncode, 0, probe.stderr)
                 print(probe.stdout.strip())
@@ -182,6 +184,7 @@ class CovariateDialogTests(unittest.TestCase):
 
 
 PROBE = r"""
+import sys
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", "offscreen"))
 from PySide6.QtWidgets import QApplication
@@ -194,7 +197,7 @@ set_language("en")
 app = QApplication(["trama-covariate-scale"])
 theme.load_fonts()
 theme.apply(app)
-frame = pd.read_csv("tests/data/covariate-anova/fattoriale.csv")
+frame = pd.read_csv(sys.argv[1])
 dialog = AnalysisDialog(None, frame, current=("Multifactor ANOVA", {}), only="Multifactor ANOVA")
 dialog.show()
 app.processEvents()
