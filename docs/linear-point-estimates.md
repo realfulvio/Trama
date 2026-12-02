@@ -78,3 +78,9 @@ In **Opzioni**, attiva la verifica della linearità. Con tutte le repliche, Tram
 ## Testing for departure from linearity
 
 Enable the linearity check under **Options**. When fitting individual replicates, the F test compares the spread within worksheet rows with the departure of the row means from the fitted line. Rows sharing an X remain distinct. The summary gives both standard deviations, degrees of freedom, F and p. With row means or a single Y column, the runs test instead counts consecutive runs of residual signs in increasing X order. Repeated X values make the runs probability unavailable; the summary gives the reason.
+
+Sul campione di otto misure distribuite su quattro righe, la verifica delle repliche ha restituito F = 27,2456140351 con 2 e 4 gradi di libertà e p = 0,00467668914. Su altri dodici fogli con repliche incomplete, le differenze assolute rispetto al confronto tra modelli in R sono rimaste sotto 8 × 10⁻¹⁵ per F e p. Su nove medie con X distinte e disordinate, la prova ha contato cinque punti sopra la retta, quattro sotto e sei sequenze in ordine di X, con p = 99/126.
+
+Sul sorgente `32da0d4` sono passati 122 test mirati su Linux e 122 a ciascuna delle scale Windows native, 96 e 144 DPI. Le prove sul desktop hanno verificato Tab, F1 e Invio, il cambio di test, la copia dei risultati e la riapertura del progetto nelle due lingue. Windows è tornato alla risoluzione e alla scala iniziali.
+
+[Opzioni in italiano al 150%](media/linear-point-estimates/linearity-options-144-it.png) · [Risultato in inglese al 100%](media/linear-point-estimates/linearity-results-96-en.png)
