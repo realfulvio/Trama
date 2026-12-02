@@ -586,6 +586,18 @@ class AnalysisDialog(QDialog):
             self.tabs.addTab(scroll, name)
         variables, options = pages["variables"], pages["options"]
         saved = self._saved()
+        if kmeans_method:
+            self.kmeans_output_key = ("kmeans_selection_output" if self.method == kmeans_options.SELECTION
+                                      else "kmeans_clustering_output")
+            if not self.current or self.current[0] != self.method:
+                defaults = load_preferences(config_path()).get(self.kmeans_output_key)
+                if isinstance(defaults, dict):
+                    saved.update({key: value for key, value in defaults.items()
+                                  if key in kmeans_reports.SCAN and type(value) is bool})
+                    try:
+                        saved.update(result_display.canonical({result_display.DIGITS: defaults.get(result_display.DIGITS, 0)}))
+                    except FieldError:
+                        pass  # Keep the normal precision if a saved preference is unreadable.
         if survival_method:
             saved = {**saved, PAIRWISE_SCOPE: pairwise_scope(saved)}
         if kappa_method:
@@ -849,6 +861,9 @@ class AnalysisDialog(QDialog):
                 widget.setMaximumHeight(max(70, min(170, 24 * len(offered) + 8)))
             elif type(kind) is bool:
                 widget = QCheckBox()
+                if kmeans_method and label in kmeans_reports.SCAN:
+                    widget.setText(caption.text())
+                    bare = True
                 widget.setChecked(bool(saved.get(label, kind)))
             elif power_method and label == power_plan.GROUP_MEANS:
                 widget = QPlainTextEdit(str(saved.get(label, text_defaults[label])))
@@ -1021,6 +1036,11 @@ class AnalysisDialog(QDialog):
                 form.addRow(caption, widget)
             self.controls[label] = (kind, widget)
             self.rows[label] = (widget if bare else caption, widget, form)
+        if kmeans_method:
+            output = pages["Output"]
+            output.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
+            self.remember_kmeans_output = QCheckBox(qt("qt.kmeans_output_defaults"))
+            output.addRow(self.remember_kmeans_output)
         if self.method == "Linear regression":
             def label_departure():
                 individual = (mode in self.controls and mode not in self.hidden
@@ -2152,15 +2172,25 @@ class AnalysisDialog(QDialog):
                         options[SERIES_PLACEMENT] = {
                             name: mode for name, mode in saved_placements.items() if mode not in BAR_BLOCK_PLACEMENTS
                         } if bar_placement else deepcopy(saved_placements)
-        if self.method == kmeans_options.SELECTION and self.remember_kmeans_plots.isChecked():
-            selected = [field for field in kmeans_options.PLOTS if options[field]]
-            try:
-                save_preferences(config_path(), kmeans_evaluation_plots=selected)
-            except OSError as error:
-                self.show_error(qt("qt.kmeans_plot_save_error", error=str(error)))
-                self.focus_field(kmeans_options.WSS_PLOT)
-                self.remember_kmeans_plots.setFocus()
-                return
+        if self.method in kmeans_options.METHODS:
+            changes = {}
+            if self.remember_kmeans_output.isChecked():
+                changes[self.kmeans_output_key] = {field: options[field] for field in
+                                                   (*kmeans_reports.SCAN, result_display.DIGITS) if field in options}
+            if self.method == kmeans_options.SELECTION and self.remember_kmeans_plots.isChecked():
+                changes["kmeans_evaluation_plots"] = [field for field in kmeans_options.PLOTS if options[field]]
+            if changes:
+                try:
+                    save_preferences(config_path(), **changes)
+                except OSError as error:
+                    self.show_error(qt("qt.kmeans_save_error", error=str(error)))
+                    if self.remember_kmeans_output.isChecked():
+                        self.focus_field(kmeans_reports.DETAILS)
+                        self.remember_kmeans_output.setFocus()
+                    else:
+                        self.focus_field(kmeans_options.WSS_PLOT)
+                        self.remember_kmeans_plots.setFocus()
+                    return
         self.result = (self.method, options)
         super().accept()
 

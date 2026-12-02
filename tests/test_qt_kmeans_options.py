@@ -67,6 +67,42 @@ class QtKmeansOptionsTests(unittest.TestCase):
                 old = self.dialog(km.SELECTION, {"Variables": ["Signal"]})
                 self.assertFalse(any(old.controls[field][1].isChecked() for field in km.PLOTS))
 
+    def test_output_choices_and_precision_are_defaults_only_for_the_same_new_analysis(self):
+        from analisi import result_display
+        from analisi.i18n import load_preferences
+        from trama_qt.analysis_dialog import AnalysisDialog
+
+        with TemporaryDirectory() as root:
+            path = Path(root) / "settings.json"
+            with patch("trama_qt.analysis_dialog.config_path", return_value=path):
+                dialog = self.dialog(km.SELECTION, {"Variables": ["Signal"], "Maximum k": 3})
+                first = [kmeans_reports.DETAILS, kmeans_reports.DISTANCES, kmeans_reports.CENTROIDS,
+                         kmeans_reports.SCALED]
+                form = dialog.rows[first[0]][2]
+                positions = [form.getWidgetPosition(dialog.controls[name][1])[0] for name in first]
+                self.assertEqual(positions, sorted(positions))
+                for key in first:
+                    self.assertTrue(dialog.controls[key][1].text())
+                dialog.controls[kmeans_reports.CENTROIDS][1].setChecked(True)
+                dialog.controls[result_display.DIGITS][1].setText("6")
+                dialog.remember_kmeans_output.setChecked(True)
+                dialog.remember_kmeans_plots.setChecked(True)
+                dialog.accept()
+                self.assertIsNotNone(dialog.result)
+                self.assertTrue(load_preferences(path)["kmeans_selection_output"][kmeans_reports.CENTROIDS])
+                for method, expected in ((km.SELECTION, True), (km.CLUSTERING, False)):
+                    new = AnalysisDialog(None, self.frame, only=method)
+                    self.addCleanup(new.deleteLater)
+                    self.assertEqual(new.controls[kmeans_reports.CENTROIDS][1].isChecked(), expected)
+                    self.assertEqual(new.controls[result_display.DIGITS][1].text(), "6" if expected else "0")
+                    new.controls[result_display.DIGITS][1].setText("1")
+                    new.remember_kmeans_output.setChecked(True)
+                    new.reject()
+                self.assertEqual(load_preferences(path)["kmeans_selection_output"][result_display.DIGITS], 6)
+                reopened = self.dialog(km.SELECTION, {"Variables": ["Signal"]})
+                self.assertFalse(reopened.controls[kmeans_reports.CENTROIDS][1].isChecked())
+                self.assertEqual(reopened.controls[result_display.DIGITS][1].text(), "0")
+
     def test_graph_examples_toggle_their_own_native_checkbox(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
