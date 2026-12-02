@@ -86,6 +86,7 @@ from .brunner_munzel import METHOD as BRUNNER_MUNZEL, OPTIONS as BRUNNER_MUNZEL_
 from .mood_median import METHOD as MOOD_MEDIAN, OPTIONS as MOOD_MEDIAN_OPTIONS, mood_median
 from .competing_risks_workbench import (COMPETING_RISKS, OPTIONS as COMPETING_RISKS_OPTIONS,
                                         competing_risks)
+from .fine_gray import METHOD as FINE_GRAY, OPTIONS as FINE_GRAY_OPTIONS, fine_gray
 from .cox_exact import METHOD as COX_REGRESSION, cox_exact_result, is_exact as is_cox_exact
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
@@ -317,6 +318,7 @@ METHODS = {
     MOOD_MEDIAN: MOOD_MEDIAN_OPTIONS,
     COHEN_KAPPA: COHEN_KAPPA_OPTIONS,
     COMPETING_RISKS: COMPETING_RISKS_OPTIONS,
+    FINE_GRAY: FINE_GRAY_OPTIONS,
     WEIBULL_AFT: WEIBULL_AFT_OPTIONS,
     ORDINAL_LOGIT: ORDINAL_LOGIT_OPTIONS,
     MULTINOMIAL_LOGIT: MULTINOMIAL_LOGIT_OPTIONS,
@@ -510,7 +512,7 @@ GROUPS = {
                          "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA,
                          "Bland–Altman", ba_repeated.METHOD, icc.METHOD, "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC,
                          precision_recall.METHOD),
-    "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, WEIBULL_AFT, RMST),
+    "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, RMST),
     "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, "Hierarchical clustering",
                    HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
     "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP,
@@ -528,7 +530,7 @@ GRAPH_METHODS = frozenset({
     "Global nonlinear regression", "Hierarchical clustering", HIERARCHY_GRAPH, "Histogram", FREQUENCY,
     "Interpolate a standard curve",
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
-    "Kaplan–Meier survival", COMPETING_RISKS, WEIBULL_AFT,
+    "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1579,6 +1581,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return cohen_kappa(frame, o, cancel=cancel)
     if method == COMPETING_RISKS:
         return competing_risks(frame, o, cancel=cancel)
+    if method == FINE_GRAY:
+        return fine_gray(frame, o, cancel=cancel)
     if method == COX_REGRESSION and is_cox_exact(o):
         return cox_exact_result(frame, o, cancel=cancel)
     if method == WEIBULL_AFT:
