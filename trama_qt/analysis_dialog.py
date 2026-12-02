@@ -62,6 +62,7 @@ from analisi import nonlinear_calibration as calibration
 from analisi import ordinal_logit as ordinal
 from analisi import paired_proportions as paired
 from analisi import cochran_q as cochran
+from .hierarchy_cuts import AxisCut
 from .cluster_choices import KMEANS_ROWS, HIERARCHY_ROWS, SCALE_DETAILS, ClusterChoices
 from .kmeans_plot_choice import PlotExample
 from .kmeans_seed import SeedEditor
@@ -755,6 +756,23 @@ class AnalysisDialog(QDialog):
         if self.method == kmeans_options.SELECTION:
             self._configure_kmeans_plots(pages["Graph"], saved)
         for label, kind in fields.items():
+            if hierarchy_method and label in ("Row cut", "Column cut"):
+                axis = label.split()[0]
+                form = hierarchy_forms[label]
+                if axis == "Row":
+                    heading = QLabel(qt("qt.hierarchy.define_clusters"))
+                    heading.setObjectName("sectionTitle")
+                    form.addRow(heading)
+                panel = AxisCut(axis, fields, saved)
+                form.addRow(panel)
+                self.controls[label] = kind, panel
+                self.rows[label] = panel.toggle, panel, form
+                for field, editor in ((panel.count_name, panel.count.lineEdit()), (panel.height_name, panel.height)):
+                    self.controls[field] = fields[field], editor
+                    self.rows[field] = editor, editor, form
+                continue
+            if hierarchy_method and label in ("Clusters", "Column clusters", "Row cut height", "Column cut height"):
+                continue  # Both numeric editors are beside their method in the axis panel.
             if self.method == kmeans_options.SELECTION and label in kmeans_options.PLOTS:
                 continue
             if kind == CONTRAST_FACTOR_LIST or (kind != CONTRAST_LIST and label in PLANNED_PANEL_FIELDS
@@ -1164,13 +1182,15 @@ class AnalysisDialog(QDialog):
                 columns = direction.currentData() != "Rows"
                 row_height = rows and row_cut.currentData() == "Cut height"
                 column_height = columns and column_cut.currentData() == "Cut height"
-                self._set_field_visibility({
-                    "Row cut": rows, "Column cut": columns,
-                    "Clusters": rows and row_cut.currentData() == "Count",
-                    "Column clusters": columns and column_cut.currentData() == "Count",
-                    "Row cut height": row_height, "Column cut height": column_height,
-                    HEIGHT_CUT_RULE: row_height or column_height,
-                })
+                row_cut.setEnabled(rows)
+                column_cut.setEnabled(columns)
+                for field in ("Row cut", "Column cut", "Clusters", "Column clusters",
+                              "Row cut height", "Column cut height"):
+                    if self.controls[field][1].isEnabled():
+                        self.hidden.discard(field)
+                    else:
+                        self.hidden.add(field)
+                self._set_field_visibility({HEIGHT_CUT_RULE: row_height or column_height})
 
             for control in (direction, row_cut, column_cut):
                 control.currentIndexChanged.connect(sync_cluster_cuts)

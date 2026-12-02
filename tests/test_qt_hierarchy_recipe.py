@@ -254,6 +254,66 @@ class SavedHierarchyTests(unittest.TestCase):
         self.assertEqual(options["Row cut"], "No cut")
         self.assertNotIn("Column clusters", options)
 
+    def test_axis_cut_switches_leave_both_axes_visible_and_keep_their_values(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        dialog = self.edit({"Variables": ["Depth", "Length"], "Direction": "Rows",
+                            "Row cut": "Count", "Clusters": 3, "Row cut height": 0.125})
+        dialog.show()
+        dialog.focus_field("Row cut")
+        self.app.processEvents()
+        row = dialog.controls["Row cut"][1]
+        column = dialog.controls["Column cut"][1]
+        self.assertTrue(column.isVisible())
+        self.assertFalse(column.isEnabled())
+        self.assertTrue(row.count.isEnabled())
+        self.assertFalse(row.height.isEnabled())
+        row.toggle.setFocus()
+        QTest.keyClick(row.toggle, Qt.Key.Key_Space)
+        self.assertEqual(row.currentData(), "No cut")
+        self.assertNotIn("Clusters", dialog.options())
+        QTest.keyClick(row.toggle, Qt.Key.Key_Space)
+        count_button = row.group.button(row.findData("Count"))
+        count_button.setFocus()
+        QTest.keyClick(count_button, Qt.Key.Key_Down)
+        self.assertEqual(dialog.options()["Row cut height"], 0.125)
+        self.assertNotIn("Clusters", dialog.options())
+        direction = dialog.controls["Direction"][1]
+        direction.setCurrentIndex(direction.findData("Rows and columns"))
+        column.setCurrentIndex(column.findData("Count"))
+        column.count.stepUp()
+        self.assertEqual(dialog.options()["Column clusters"], 3)
+        row.toggle.click()
+        row.toggle.click()
+        self.assertEqual(row.currentData(), "Cut height")
+        self.assertTrue(dialog.focus_field("Row cut height"))
+        self.assertTrue(row.height.hasFocus())
+
+    def test_count_arrows_and_typed_counts_preserve_saved_precision_and_validation(self):
+        dialog = self.edit({"Variables": ["Depth", "Length"], "Direction": "Rows",
+                            "Row cut": "Count", "Clusters": 70001})
+        panel = dialog.controls["Row cut"][1]
+        spin = panel.count
+        self.assertEqual(dialog.options()["Clusters"], 70001)
+        self.assertFalse(spin.stepEnabled() & spin.StepEnabledFlag.StepUpEnabled)
+        spin.lineEdit().setText("1")
+        self.assertFalse(spin.stepEnabled() & spin.StepEnabledFlag.StepDownEnabled)
+        spin.stepUp()
+        self.assertEqual(dialog.options()["Clusters"], 2)
+        spin.lineEdit().setText("65534")
+        spin.stepUp()
+        self.assertEqual(dialog.options()["Clusters"], 65535)
+        spin.stepUp()
+        self.assertEqual(dialog.options()["Clusters"], 65535)
+        spin.lineEdit().setText("invalid")
+        panel.toggle.click()
+        self.assertNotIn("Clusters", dialog.options())
+        panel.toggle.click()
+        dialog.accept()
+        self.assertEqual(dialog.error_field, "Clusters")
+        self.assertIsNone(dialog.result)
+
     def test_gap_reference_appears_with_output_and_preserves_imported_seed(self):
         from analisi.hierarchical_gap import COMPONENT_REFERENCE, GAP_DATA, GAP_REFERENCE, GAP_SEED
 

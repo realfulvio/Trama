@@ -85,3 +85,5 @@ Nel dendrogramma autonomo di Cities ogni nome rimane associato alla propria fogl
 Su Windows a 1000 × 700 l’anteprima mostra 22 nomi distanziati. A 1500 × 900 mostra tutti e 43. Il collaudo ha confrontato i 42 rami, le cinque voci della legenda e i 43 nomi nell’originale e dopo salvataggio e riapertura in Trama.
 
 [Albero di Cities a 1000 × 700](media/hierarchical-distance/windows-cities-tree-1000.png) · [Albero di Cities a 1500 × 900](media/hierarchical-distance/windows-cities-tree-1500.png)
+
+In the Classic Qt Options tab, **Define clusters** has separate switches for rows and columns. For each fitted axis, choose a cluster count or enter a cut height. Turning an axis switch off removes its cut. Switching it back on while editing restores the previous choice and value.

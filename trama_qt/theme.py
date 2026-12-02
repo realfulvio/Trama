@@ -439,14 +439,14 @@ def stylesheet():
     QPushButton::menu-indicator {{ image: url({down}); subcontrol-origin: padding; subcontrol-position: center right;
         width: 12px; height: 12px; left: 4px; }}
 
-    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit {{ background: {t['panel']};
+    QLineEdit, QComboBox, QAbstractSpinBox, QPlainTextEdit, QTextEdit {{ background: {t['panel']};
         border: 1px solid {t['field']}; border-radius: 0px; padding: 5px 8px;
         selection-background-color: {t['tint']}; selection-color: {t['text']}; }}
-    QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover, QPlainTextEdit:hover,
+    QLineEdit:hover, QComboBox:hover, QAbstractSpinBox:hover, QPlainTextEdit:hover,
     QTextEdit:hover {{ border-color: {t['field_hover']}; }}
-    QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPlainTextEdit:focus,
+    QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus, QPlainTextEdit:focus,
     QTextEdit:focus, QComboBox:on {{ border: 1px solid {t['accent']}; }}
-    QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
+    QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled {{
         background: {t['panel2']}; color: {t['text3']}; border-color: {t['border']}; }}
     QComboBox {{ padding-right: 22px; }}
     QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 22px;
@@ -456,18 +456,17 @@ def stylesheet():
     QComboBox QAbstractItemView {{ background: {t['panel']}; border: 1px solid {t['border']};
         border-radius: 0px; padding: 4px; selection-background-color: {t['tint']};
         selection-color: {t['text']}; outline: 0; }}
-    QSpinBox, QDoubleSpinBox {{ padding-right: 24px; }}
-    QSpinBox::up-button, QDoubleSpinBox::up-button {{ subcontrol-origin: border; subcontrol-position: top right;
+    QAbstractSpinBox {{ padding-right: 24px; }}
+    QAbstractSpinBox::up-button {{ subcontrol-origin: border; subcontrol-position: top right;
         width: 20px; border: none; border-top-right-radius: 0px; background: transparent; margin: 1px 1px 0 0; }}
-    QSpinBox::down-button, QDoubleSpinBox::down-button {{ subcontrol-origin: border;
+    QAbstractSpinBox::down-button {{ subcontrol-origin: border;
         subcontrol-position: bottom right; width: 20px; border: none; border-bottom-right-radius: 0px;
         background: transparent; margin: 0 1px 1px 0; }}
-    QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, QSpinBox::down-button:hover,
-    QDoubleSpinBox::down-button:hover {{ background: {t['hover']}; }}
-    QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image: url({up}); width: 10px; height: 10px; }}
-    QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image: url({down}); width: 10px; height: 10px; }}
-    QSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:disabled {{ image: url({up_off}); }}
-    QSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:disabled {{ image: url({down_off}); }}
+    QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ background: {t['hover']}; }}
+    QAbstractSpinBox::up-arrow {{ image: url({up}); width: 10px; height: 10px; }}
+    QAbstractSpinBox::down-arrow {{ image: url({down}); width: 10px; height: 10px; }}
+    QAbstractSpinBox::up-arrow:disabled {{ image: url({up_off}); }}
+    QAbstractSpinBox::down-arrow:disabled {{ image: url({down_off}); }}
 
     QCheckBox, QRadioButton {{ spacing: 8px; }}
     QCheckBox::indicator, QListView::indicator, QTreeView::indicator, QTableView::indicator,
