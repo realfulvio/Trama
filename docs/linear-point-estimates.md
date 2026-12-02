@@ -90,3 +90,13 @@ Sul sorgente `32da0d4` sono passati 122 test mirati su Linux e 122 a ciascuna de
 Su Windows 11 il candidato `6f8115d` ha aperto un progetto contenente soltanto dati e ricette. Sia dal portabile sia dalla versione installata, al 100% e al 150% nativi, i valori copiati dal foglio dei risultati hanno riprodotto il test F sulle repliche e il test delle sequenze sulle medie descritti sopra. La terza ricetta, vincolata al punto (2, 5), ha restituito pendenza 3,5 e intercetta −2 in tutte e quattro le prove.
 
 [Versione installata in italiano, 100%](media/linear-point-estimates/linear-installed-96-A.png) · [Portabile in inglese, 150%](media/linear-point-estimates/linear-portable-144-B.png)
+
+## Intersezione con l’asse X e reciproco della pendenza
+
+Nel riepilogo della regressione, **Intersezione con l’asse X** è il valore di X per cui la retta raggiunge Y = 0. **Reciproco della pendenza** indica la variazione di X corrispondente a un aumento di una unità di Y lungo la retta. Ad esempio, per Y = 7 − 2X i valori sono 3,5 e −0,5. Con una retta orizzontale entrambe le celle restano vuote. Un valore fuori dall’intervallo numerico lascia vuota solo la propria cella.
+
+## X-intercept and reciprocal slope
+
+The regression summary reports where the fitted line crosses the X-axis and how far X changes along the line for a one-unit increase in Y. For Y = 7 − 2X, these values are 3.5 and −0.5. Both cells are blank for a horizontal line. A value outside the numeric range leaves its own cell blank.
+
+[Italiano, Windows al 150%](media/linear-point-estimates/crossing-144-it.png) · [English, Windows at 100%](media/linear-point-estimates/crossing-96-en.png)

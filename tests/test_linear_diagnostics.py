@@ -63,6 +63,7 @@ class LinearDiagnosticsTests(unittest.TestCase):
     def test_axis_crossing_and_reciprocal_use_each_fitted_line(self):
         for frame, options, expected in (
                 (_frame(X, 7 - 2*X), {}, (3.5, -.5)),
+                (_frame(X, (X + 1)*1e-310), {}, (-1., np.nan)),
                 (_frame([1, 2, 3, 4], [3, 0, 0, 3]), {}, (np.nan, np.nan)),
                 (_frame([1, 2, 3, 4], [4, 8, 9, 13]),
                  {diag.FIX_POINT: True, diag.POINT_X: 2, diag.POINT_Y: 5}, (4/7, 2/7))):

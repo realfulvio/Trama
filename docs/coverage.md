@@ -6,6 +6,8 @@ imply every possible option or design. There is no audited overall completion pe
 
 ## Verification records
 
+For simple linear regression, revision `4100a9b` passed 123 targeted tests on Linux and at each of the two native Windows scales (96 and 144 DPI). Italian and English desktop checks copied the X-intercept and reciprocal slope from the results. Both estimates agreed with independent R models for 12 ordinary and 12 fixed-point lines within relative tolerance 10⁻¹² and absolute tolerance 10⁻¹³. [Interpretation and screenshots](linear-point-estimates.md#x-intercept-and-reciprocal-slope).
+
 Candidate `6f8115d` passed 144 targeted tests on Windows and 144 on Linux. On the Windows 11 desktop, both the installed and portable editions recalculated three linear models at native 100% and 150% scaling. The same four runs opened the saved missing-data profile and checked Info sheet editing. The portable Fleiss test passed at both scales. The full portable and installed payloads matched across 2,705 shared files. [Linear model checks and screenshots](linear-point-estimates.md#collaudo-del-portabile-e-dellinstaller).
 
 The [0.99 beta notes](release-099.md) describe the two Classic frontends, clustering diagnostics and worksheet changes. For comparison, the 0.93 beta recorded 2,836 passing unit tests on Linux and 2,835 on native Windows. The Windows test account could not create symbolic links for one check.
