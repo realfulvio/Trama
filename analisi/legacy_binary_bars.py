@@ -280,12 +280,15 @@ def _edited_half(mean, distance, old_mean, old_distance, level, direction, unit,
     if level is None:
         if not isnan(distance):
             raise ValueError("This error bar side is absent in the original graph.")
-        return None
+        return 0
     if (mean, distance) == (old_mean, old_distance):
         return 0
     end = mean + direction * distance
     if not (isfinite(distance) and distance >= 0 and 0 <= end <= high):
         raise ValueError(f"Enter a nonnegative error within the saved Y range (0 to {high:g}).")
+    if distance == 0:
+        # Collapse onto the drawn bar, even if its cached coordinates differ by one unit.
+        return None
     if end == old_mean + direction * old_distance:
         return 0
     return level - round(end / unit)
@@ -339,12 +342,12 @@ def edit_bar_preview(frame, style, preview):
         bar = _bar_object(drawing, bottom, x, width, height)
         _check_caps(bar[3], levels, bottom)
         objects.append(bar)
-    if not any(any(update) for update in updates):
+    if all(update == (0, 0, 0) for update in updates):
         return preview
 
     updated = bytearray(emf)
     for (outline, top, fill, caps), (dy, up_shift, down_shift) in zip(objects, updates, strict=True):
-        if not any((dy, up_shift, down_shift)):
+        if (dy, up_shift, down_shift) == (0, 0, 0):
             continue
         new_top = min(bottom, max(-32768, top + dy))
         if dy:
@@ -355,10 +358,15 @@ def edit_bar_preview(frame, style, preview):
                 pack_into("<h", updated, offset + 2, new_top)
                 pack_into("<h", updated, offset + 6, min(32767, max(0, y + height - new_top)))
         for direction, cap, shift in zip((1, -1), caps, (up_shift, down_shift), strict=True):
-            if cap is None or not (dy or shift):
+            if cap is None or (dy == 0 and shift == 0):
                 continue
             whisker, end = cap
-            new_end = min(new_top, max(-32768, end + shift)) if direction == 1 else max(new_top, min(bottom, end + shift))
+            if shift is None:
+                new_end = new_top
+            elif direction == 1:
+                new_end = min(new_top, max(-32768, end + shift))
+            else:
+                new_end = max(new_top, min(bottom, end + shift))
             for index in (1, 3, 5):
                 pack_into("<h", updated, whisker + 2 * index, new_end)
             if new_end == new_top:

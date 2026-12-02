@@ -141,6 +141,22 @@ class EditableBarTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "saved Y range"):
             edit_bar_preview(self.frame, self.style, self.preview)
 
+    def test_zero_errors_collapse_to_the_bar_even_when_saved_coordinates_are_rounded(self):
+        # The saved drawing can differ from the integer cache by one drawing unit.
+        preview = _bar_graph(upper=399, lower=651)
+        self.style["bars"][0].extend((350, 1.5))
+        self.frame["Lower error"] = 1.5
+        for column, other_end in (("Upper error", 651), ("Lower error", 399)):
+            with self.subTest(column=column):
+                edited = self.frame.copy()
+                edited.loc[0, column] = 0.0
+                drawing = validate_binary_graph(edit_bar_preview(edited, self.style, preview))
+                self.assertIn(pack("<I8h", 4, 200, 500, 200, 500, 200, 500, 200, 500), drawing)
+                self.assertIn(pack("<I8h", 4, 160, other_end, 240, other_end, 200, other_end, 200, 500), drawing)
+        self.frame.loc[0, ["Mean", "Upper error", "Lower error"]] = [6.0, 0.0, 0.0]
+        moved = validate_binary_graph(edit_bar_preview(self.frame, self.style, preview))
+        self.assertEqual(moved.count(pack("<I8h", 4, 200, 400, 200, 400, 200, 400, 200, 400)), 2)
+
     def test_pzf_import_cross_checks_both_ends_and_saves_edits(self):
         with TemporaryDirectory() as directory:
             source = Path(directory) / "fixture.pzf"
