@@ -6826,6 +6826,17 @@ _IT.update(_FLEISS_IT)
 for _key in ("fleiss.method", "fleiss.name.raters", "fleiss.name.categories"):
     KEY_BY_LABEL.setdefault(_FLEISS_EN[_key], _key)
 
+# Krippendorff's alpha with missing ratings: captions, notes, result words and the exact engine messages.
+from .krippendorff_alpha_text import EN as _KRIPP_EN, IT as _KRIPP_IT  # noqa: E402
+
+_KRIPP_CLASH = sorted(_key for _key in _KRIPP_EN if _key in _EN)
+if _KRIPP_CLASH:
+    raise RuntimeError("Krippendorff catalog keys already in use: " + ", ".join(_KRIPP_CLASH))
+_EN.update(_KRIPP_EN)
+_IT.update(_KRIPP_IT)
+for _key in ("kripp.method", "kripp.name.metric"):
+    KEY_BY_LABEL.setdefault(_KRIPP_EN[_key], _key)
+
 # Heterogeneous REML covariances (CSH, ARH1, UN): dialog notes, result sheets, headers, reasons and messages.
 from .mixed_covariance_text import EN as _MIXED_COVARIANCE_EN, IT as _MIXED_COVARIANCE_IT  # noqa: E402
 

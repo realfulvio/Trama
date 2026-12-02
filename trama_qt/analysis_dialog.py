@@ -67,6 +67,8 @@ from analisi import missing_patterns
 from . import missing_patterns_dialog
 from analisi import fleiss_kappa as fleiss
 from . import fleiss_kappa_dialog
+from analisi import krippendorff_alpha as kripp
+from . import krippendorff_alpha_dialog
 from analisi.paired_graphs import TTEST_PLOTS
 from analisi import rank_graphs, rank_tests
 from analisi.variance_ratio import SHOW as TTEST_VARIANCE
@@ -496,6 +498,7 @@ class AnalysisDialog(QDialog):
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
         fleiss_method = self.method == fleiss.METHOD
+        kripp_method = self.method == kripp.METHOD
         page_specs = (("variables", ui("Design")), ("options", ui("Effect")), ("curve", ui("Curve"))) if (
             power_method or paired_power) else (
             ("variables", qt("qt.variables")), *global_fit.pages(self.method),
@@ -533,6 +536,9 @@ class AnalysisDialog(QDialog):
         if fleiss_method:
             page_specs = (("variables", tr(fleiss.TAB_KEYS["Ratings"])),
                           ("options", tr(fleiss.TAB_KEYS["Interval and graph"])))
+        if kripp_method:
+            page_specs = (("variables", tr(kripp.TAB_KEYS["Ratings"])),
+                          ("options", tr(kripp.TAB_KEYS["Interval and graph"])))
         if permutation_method:
             page_specs = (("variables", tr(mean_permutation.TAB_KEYS["Data"])),
                           ("options", tr(mean_permutation.TAB_KEYS["Test"])))
@@ -626,6 +632,10 @@ class AnalysisDialog(QDialog):
             labels, captions = fleiss.LABEL_KEYS, fleiss.CHOICE_KEYS
             if fleiss.RATERS not in saved and fleiss.CATEGORIES not in saved:
                 saved = {**fleiss.defaults(self.data), **saved}  # a new analysis proposes its columns
+        if kripp_method:
+            labels, captions = kripp.LABEL_KEYS, kripp.CHOICE_KEYS
+            if kripp.RATERS not in saved:
+                saved = {**kripp.defaults(self.data), **saved}  # a new analysis proposes its columns
         if self.method == "t-test":
             labels, captions = ttest_options.LABEL_KEYS, ttest_options.CHOICE_KEYS
         rank_method = self.method in (rank_tests.MANN_WHITNEY, rank_tests.WILCOXON)
@@ -747,6 +757,8 @@ class AnalysisDialog(QDialog):
                 variable = label in missing_patterns.DATA_FIELDS
             if fleiss_method:
                 variable = label in fleiss.DATA_FIELDS
+            if kripp_method:
+                variable = label in kripp.DATA_FIELDS
             if self.method == "t-test" and label in ("Design", ttest_options.INPUT):
                 variable = True
             if self.method == ecdf_binding.METHOD and label == ecdf_binding.INPUT:
@@ -846,6 +858,8 @@ class AnalysisDialog(QDialog):
                 widget = weibull_options.Times(saved.get(label))
             elif kappa_method and label == kappa.ORDER:
                 widget = kappa_options.CategoryOrder(saved.get(label))
+            elif kind == kripp.ORDER_LIST:
+                widget = krippendorff_alpha_dialog.CategoryOrder(saved.get(label))
             elif rmst_method and label == rmst.REFERENCE:
                 widget = QComboBox()
                 reference = saved.get(label)
@@ -981,6 +995,7 @@ class AnalysisDialog(QDialog):
             full_width = (kind in (TERM_LIST, CONTRAST_LIST, global_fit.PARAMETER_LIST, global_fit.SERIES_LIST)
                           or isinstance(widget, (meta_regression_dialog.MultilineText, Profiles, ordinal_options.OrderEditor, kappa_options.CategoryOrder,
                                                  cochran_q_dialog.ConditionOrder,
+                                                 krippendorff_alpha_dialog.CategoryOrder,
                                                  missing_patterns_dialog.OrderedColumnPicker,
                                                  FunctionCurves, TransposeSets, ols_compare_panel.InteractionList,
                                                  coefficient_links.SingleParameterEditor)))
@@ -1282,6 +1297,8 @@ class AnalysisDialog(QDialog):
             missing_patterns_dialog.attach(self, pages)
         if fleiss_method:
             fleiss_kappa_dialog.attach(self, pages)
+        if kripp_method:
+            krippendorff_alpha_dialog.attach(self, pages)
         if paired_method:
             note = QLabel()
             note.setWordWrap(True)
@@ -1736,6 +1753,9 @@ class AnalysisDialog(QDialog):
             if self.method == fleiss.METHOD and name in fleiss_kappa_dialog.KEEP_HIDDEN:
                 options[name] = fleiss_kappa_dialog.read_option(name, control)
                 continue
+            if self.method == kripp.METHOD and name in krippendorff_alpha_dialog.KEEP_HIDDEN:
+                options[name] = krippendorff_alpha_dialog.read_option(name, control)
+                continue
             if name in self.hidden:
                 continue
             if name == linear_replicates.MODE and control.currentData() == linear_replicates.SINGLE:
@@ -2018,6 +2038,8 @@ class AnalysisDialog(QDialog):
                 cochran.check_options(self.data, options)
             if self.method == fleiss.METHOD:
                 fleiss.check_options(self.data, options)
+            if self.method == kripp.METHOD:
+                kripp.check_options(self.data, options)
             if self.method == SUMMARY_TWOWAY:
                 summary_twoway.check_options(self.data, options)
             if self.method == "Deming regression":
@@ -2171,6 +2193,8 @@ class AnalysisDialog(QDialog):
             return missing_patterns_dialog.message(error)
         if self.method == fleiss.METHOD:
             return fleiss_kappa_dialog.message(error)
+        if self.method == kripp.METHOD:
+            return krippendorff_alpha_dialog.message(error)
         if self.method == paired.PAIRED_PROPORTIONS:
             return translate_message(error, paired.ERROR_PREFIX,
                                      convert={"field": lambda name: tr(paired.LABEL_KEYS.get(name, name))})

@@ -1,0 +1,9 @@
+id,R1,R2,R3
+p1,basso,medio,basso
+p2,alto,alto,medio
+p3,medio,medio,
+p4,basso,basso,basso
+p5,alto,medio,alto
+p6,medio,basso,medio
+p7,,alto,alto
+p8,alto,,

@@ -74,6 +74,7 @@ class CatalogTests(unittest.TestCase):
                                    "Negative value": "off", "Positive value": "on", "Graph": False},
             "Cochran's Q for repeated measures": {"Conditions": ["T1", "T2", "T3"], "Graph": False},
             "Fleiss' kappa": {"Rater columns": ["R1", "R2", "R3"]},
+            "Krippendorff's alpha": {"Rater columns": ["R1", "R2", "R3"]},
             "Linear regression": {"X": "x", "Y": "y"},
             "Compare regression lines": {"X": "x", "Y": "y", "Group": "Group"},
             "Nonlinear regression": {"X": "x", "Y": "fit", "Model": "One-phase decay"},
@@ -263,6 +264,9 @@ class CatalogTests(unittest.TestCase):
                 if name == "Paired proportions":
                     selected = pd.DataFrame({"Before": ["off", "off", "on", "on", "off"],
                                              "After": ["on", "off", "off", "on", "on"]})
+                if name == "Krippendorff's alpha":
+                    selected = pd.DataFrame({"R1": ["a", "b", "a", None], "R2": ["a", "b", "b", "c"],
+                                             "R3": ["a", None, "b", "c"]})
                 if name == "Fleiss' kappa":
                     selected = pd.DataFrame({"R1": ["a", "b", "a", "c"], "R2": ["a", "b", "b", "c"],
                                              "R3": ["a", "c", "b", "c"]})
