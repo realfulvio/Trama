@@ -31,6 +31,10 @@ from analisi.data import (EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE
 from analisi.ecdf_graph import METHOD as ECDF_GRAPH, style_after_parameter_change as ecdf_style
 from analisi.frequency import FREQUENCY, style_after_parameter_change as frequency_style
 from analisi.interaction_plot import METHOD as INTERACTION_PLOT, style_after_parameter_change as interaction_style
+from analisi.parallel_coordinates import (
+    METHOD as PARALLEL_COORDINATES,
+    style_after_parameter_change as parallel_style,
+)
 from analisi.raincloud_plot import METHOD as RAINCLOUD_PLOT, style_after_parameter_change as raincloud_style
 from analisi.graph_annotations import ANNOTATIONS
 from analisi.graph_shapes import SHAPES
@@ -1477,6 +1481,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             style = ecdf_style(style, run.options, options)
         elif method == run.method == INTERACTION_PLOT:
             style = interaction_style(style, run.options, options)
+        elif method == run.method == PARALLEL_COORDINATES:
+            style = parallel_style(style, run.options, options)
         elif method == run.method == RAINCLOUD_PLOT:
             style = raincloud_style(style, run.options, options)
         elif method == run.method == "Kaplan–Meier survival":

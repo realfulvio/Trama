@@ -27,6 +27,7 @@ _SOURCES = (
     ("missing_patterns", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("nb2_dialog", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("nonlinear_bands", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("parallel_coordinates", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("parameter_intervals", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("pca_overlays", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("pca_regression", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
