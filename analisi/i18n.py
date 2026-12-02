@@ -6826,6 +6826,13 @@ _IT.update(_FLEISS_IT)
 for _key in ("fleiss.method", "fleiss.name.raters", "fleiss.name.categories"):
     KEY_BY_LABEL.setdefault(_FLEISS_EN[_key], _key)
 
+# Fine–Gray regression for competing risks: captions, notes, result words and the exact engine messages.
+from .fine_gray_text import EN as _FINE_GRAY_EN, IT as _FINE_GRAY_IT  # noqa: E402
+
+_EN.update(_FINE_GRAY_EN)
+_IT.update(_FINE_GRAY_IT)
+KEY_BY_LABEL.setdefault(_FINE_GRAY_EN["fg.method"], "fg.method")
+
 # Heterogeneous REML covariances (CSH, ARH1, UN): dialog notes, result sheets, headers, reasons and messages.
 from .mixed_covariance_text import EN as _MIXED_COVARIANCE_EN, IT as _MIXED_COVARIANCE_IT  # noqa: E402
 
