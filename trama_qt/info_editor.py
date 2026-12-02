@@ -9,7 +9,7 @@ from collections import deque
 from dataclasses import replace
 from io import StringIO
 
-from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QItemSelectionModel, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
@@ -319,7 +319,8 @@ class InfoEditor(QWidget):
         self._sync_entry_row()
         self._loading = False
         if current is not None:
-            self.table.setCurrentCell(min(current, self.table.rowCount() - 1), 0)
+            self.table.setCurrentCell(min(current, self.table.rowCount() - 1), 0,
+                                      QItemSelectionModel.SelectionFlag.ClearAndSelect)
 
     def _sync_entry_row(self):
         fields = self.sheet.fields
@@ -349,11 +350,22 @@ class InfoEditor(QWidget):
                 self.historyChanged.emit()
         return True
 
+    def _selected_block(self):
+        # ContiguousSelection can represent one rectangle as several model ranges.
+        ranges = self.table.selectedRanges()
+        if not ranges:
+            return None
+        block = QTableWidgetSelectionRange(min(r.topRow() for r in ranges),
+                                           min(r.leftColumn() for r in ranges),
+                                           max(r.bottomRow() for r in ranges),
+                                           max(r.rightColumn() for r in ranges))
+        cells = sum(r.rowCount() * r.columnCount() for r in ranges)
+        return block if cells == block.rowCount() * block.columnCount() else None
+
     def clear_selected_constants(self):
-        selected = self.table.selectedRanges()
-        if self.notes_active or not selected:
+        block = self._selected_block()
+        if self.notes_active or block is None:
             return
-        block = selected[0]
         fields = list(self.sheet.fields)
         rows = range(block.topRow(), min(block.bottomRow() + 1, len(fields)))
         columns = range(block.leftColumn(), block.rightColumn() + 1)
@@ -374,10 +386,9 @@ class InfoEditor(QWidget):
             target = self.notes if self.notes_active else line
             getattr(target, operation)()
             return
-        selected = self.table.selectedRanges()
-        if not selected:
+        block = self._selected_block()
+        if block is None:
             return
-        block = selected[0]
         top, left = block.topRow(), block.leftColumn()
         clipboard = QGuiApplication.clipboard()
         if operation == "copy":
@@ -409,7 +420,7 @@ class InfoEditor(QWidget):
         if not self.commit(fields=tuple(fields)):
             return
         self._fill_table(top)
-        self.table.setCurrentCell(top, left)
+        self.table.setCurrentCell(top, left, QItemSelectionModel.SelectionFlag.ClearAndSelect)
         self.table.setRangeSelected(QTableWidgetSelectionRange(
             top, left, min(top + len(rows) - 1, self.table.rowCount() - 1), left + len(rows[0]) - 1), True)
 

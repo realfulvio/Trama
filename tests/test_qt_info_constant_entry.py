@@ -48,6 +48,22 @@ class InfoConstantEntryTests(unittest.TestCase):
         editor.clipboard_action("paste")
         self.assertEqual(len(self.changes), 3)
 
+    def test_fragmented_selection_copies_and_clears_the_entire_rectangle(self):
+        from PySide6.QtWidgets import QTableWidgetSelectionRange
+
+        editor = self.editor((("First", "12"), ("Last", "34")))
+        for row in (1, 0):
+            editor.table.setRangeSelected(QTableWidgetSelectionRange(row, 0, row, 1), True)
+        editor.clipboard_action("copy")
+        self.assertEqual(self.app.clipboard().text(), "First\t12\r\nLast\t34")
+        editor.clear_selected_constants()
+        self.assertEqual(editor.sheet.fields, (("", ""), ("", "")))
+        editor.restore_edit(False)
+        editor.table.setCurrentCell(0, 1)
+        self.assertEqual(len(editor.table.selectedIndexes()), 1)
+        editor.clear_selected_constants()
+        self.assertEqual(editor.sheet.fields, (("First", ""), ("Last", "34")))
+
     def test_out_of_bounds_or_invalid_clipboard_is_atomic(self):
         editor = self.editor((("Dose", "2,5"),))
         editor.table.setCurrentCell(0, 1)
