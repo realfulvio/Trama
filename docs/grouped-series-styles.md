@@ -4,8 +4,8 @@ Nei grafici raggruppati (**Grouped graph**) puoi scegliere un tipo di disegno sp
 
 ## Come funziona in Classica Qt
 
-1. Apri il pannello **Formato grafico** (barra degli strumenti o menu *Cambia → Formato grafico…*) e seleziona la scheda **Serie** (*Series*).
-2. Scegli la serie dall’elenco **Elemento** (*Element*) e imposta **Disegno** (*Drawing*):
+1. Apri il pannello **Formato grafico** (barra degli strumenti o menu *Cambia → Formato grafico…*) e seleziona la scheda **Aspetto** (*Appearance*).
+2. Scegli la serie dall’elenco **Serie di dati** (*Data set*) e imposta **Disegno** (*Drawing*):
    - **Come il grafico** (*As graph*): eredita lo stile globale scelto nei parametri del grafico (**Barre** o **Centro e intervallo**).
    - **Barre** (*Bars*): disegna la serie come barre verticali con l’eventuale intervallo di errore.
    - **Centro e intervallo** (*Center and interval*): disegna solo il centro (simbolo) e l’intervallo.
@@ -18,19 +18,19 @@ Nei grafici raggruppati affiancati e sovrapposti, **Disposizione** imposta la po
 
 Nei grafici a barre, **Inizia un blocco separato** ripete le categorie per le serie del nuovo blocco. **Sovrapponi con le barre corte davanti** condivide la posizione e lascia visibili le barre più corte sulla stessa scala. Quando più serie condividono la posizione su assi Y indipendenti, le barre corte restano visibili sulla propria scala. L’ordine delle serie stabilisce quale colore appare davanti dove le due scale si sovrappongono. Gli intervalli restano sopra le barre. Trama recupera entrambe le disposizioni dai PZF compatibili. Il salvataggio di queste opzioni richiede ALAB 33.
 
-**Impila fino al cambio di asse** mantiene le barre nella stessa posizione. Le serie consecutive sullo stesso asse si sommano. Al passaggio da un asse all’altro la pila riparte da zero, anche quando si ritorna a un asse già usato. Il comando è disponibile in **Formato grafico → Serie**. Il salvataggio richiede ALAB 34.
+**Impila fino al cambio di asse** mantiene le barre nella stessa posizione. Le serie consecutive sullo stesso asse si sommano. Al passaggio da un asse all’altro la pila riparte da zero, anche quando si ritorna a un asse già usato. Il comando è disponibile in **Formato grafico → Aspetto**. Il salvataggio richiede ALAB 34.
 
 Le pile accettano barre, con somme positive e negative separate. Una stima mancante lascia vuoto il segmento senza spostare le altre serie. Gli intervalli delle singole serie si spostano con la base del segmento. I punti delle repliche restano visibili fuori dalle pile. Il foglio numerico conserva i valori e gli intervalli di origine. Anteprima, Applica e Annulla valgono anche per la disposizione. I progetti con disposizione personalizzata richiedono ALAB 17.
 
 Nei parametri del grafico, **Direzione dell’intervallo → Solo superiore** mostra la parte dell’intervallo sopra la stima. Il foglio dei risultati conserva entrambi i limiti. Questa impostazione richiede ALAB 18. Nei progetti ZIP e PZF compatibili, Trama recupera dal foglio di origine le pile affiancate con medie e SEM superiore, oltre ai limiti e alle etichette dell’asse supportati. Il grafico usa la formattazione di Trama.
 
-Con **Solo inferiore**, l’intervallo termina alla stima. In **Formato grafico → Serie** puoi ereditare la direzione del grafico o scegliere entrambi i lati, solo quello superiore o solo quello inferiore per la serie selezionata. Le scelte sono disponibili quando hai impostato un intervallo nei parametri. L’anteprima e le esportazioni mantengono le scelte. La direzione per serie e l’opzione globale **Solo inferiore** richiedono ALAB 21.
+Con **Solo inferiore**, l’intervallo termina alla stima. In **Formato grafico → Aspetto** puoi ereditare la direzione del grafico o scegliere entrambi i lati, solo quello superiore o solo quello inferiore per la serie selezionata. Le scelte sono disponibili quando hai impostato un intervallo nei parametri. L’anteprima e le esportazioni mantengono le scelte. La direzione per serie e l’opzione globale **Solo inferiore** richiedono ALAB 21.
 
 Con le distanze asimmetriche o i limiti inseriti a mano, puoi lasciare vuota una delle due celle per ciascuna stima. Il grafico mostra il segmento verso l’estremo disponibile. Nel foglio dei risultati l’altro limite resta vuoto.
 
 Nella stessa scheda, **Colore dell’intervallo**, **Spessore dell’intervallo** e **Lunghezza dei cappucci** formattano solo l’intervallo della serie. Lascia un campo vuoto per mantenere l’aspetto predefinito. Imposta i cappucci a zero per mostrare solo il segmento. La formattazione indipendente richiede ALAB 23.
 
-Nei grafici raggruppati verticali, **Formato grafico → Serie → Asse dei valori** può assegnare una serie all’asse destro indipendente. L’asse destro è lineare e condivide le categorie con quello sinistro. Imposta titolo e limiti nella scheda **Assi**, raggiungibile anche con un doppio clic sull’asse destro. Ogni pila usa un solo asse dei valori. Per usare un asse destro collegato con conversione, mantieni tutte le serie a sinistra. Un asse destro indipendente richiede ALAB 25.
+Nei grafici raggruppati verticali, **Formato grafico → Aspetto → Asse dei valori** può assegnare una serie all’asse destro indipendente. L’asse destro è lineare e condivide le categorie con quello sinistro. Imposta titolo e limiti nella scheda **Assi**, raggiungibile anche con un doppio clic sull’asse destro. Ogni pila usa un solo asse dei valori. Per usare un asse destro collegato con conversione, mantieni tutte le serie a sinistra. Un asse destro indipendente richiede ALAB 25.
 
 **Cambia → Ordine di disegno delle serie…** sposta le serie nel grafico. Le barre affiancate vanno da sinistra a destra, quelle impilate dal basso verso l’alto. La disposizione relativa segue la serie e si applica alla nuova precedente. La prima serie apre sempre il gruppo. La legenda ha un ordine proprio. Puoi invertire l’elenco, ripristinare l’ordine del foglio e usare Annulla o Ripeti. Un ordine personalizzato richiede ALAB 19.
 
@@ -52,7 +52,11 @@ Fai clic destro su una barra oppure apri **Cambia → Formato singola barra…**
 
 ## Aspetto delle barre di una serie
 
-In **Formato grafico → Serie → Aspetto delle barre** imposti riempimento, bordo, spessore, motivo e colore del motivo per l’intera serie. Puoi usare gli stessi controlli per le serie disegnate come barre nei grafici a colonne, raggruppati o XY. Il grafico raggruppato mostra l’anteprima nella scheda. Il formato della singola barra prevale sui campi che hai personalizzato. I formati di serie, i colori dei motivi e i nuovi motivi a righe e griglia richiedono ALAB 28.
+Nei grafici raggruppati apri **Formato grafico → Aspetto**, scegli la **Serie di dati** e vai a **Barre e riquadri**. Attiva **Motivo di riempimento** e scegli uno dei 19 campioni. Puoi regolare il colore del motivo separatamente dal riempimento. Le frecce passano alla serie precedente o successiva. Per estendere il formato alle altre serie a barre usa **Globale → Copia aspetto su tutte le serie a barre**.
+
+Il motivo compare nell’anteprima, nella legenda e nelle esportazioni. **Applica** registra la modifica e tiene aperta la finestra. **Annulla** scarta le modifiche successive all’ultima conferma. Sui grafici a colonne e XY i controlli si trovano in **Serie → Aspetto delle barre**. Le singole barre mantengono le proprie personalizzazioni. I motivi aggiuntivi richiedono ALAB 38.
+
+![Scelta di un motivo per la serie in Classica Qt su Windows](media/grouped-fill-patterns-it.png)
 
 ## Regole di compatibilità e persistenza
 
@@ -66,9 +70,9 @@ In **Formato grafico → Serie → Aspetto delle barre** imposti riempimento, bo
 
 ## English
 
-In **Grouped graph** plots, you can assign a dedicated drawing mode to individual series from **Format Graph → Series**, while keeping the global **Graph style** as the inherited default.
+In **Grouped graph** plots, you can assign a dedicated drawing mode to individual series from **Format Graph → Appearance**, while keeping the global **Graph style** as the inherited default.
 
-1. Open **Format Graph → Series**, pick an item in **Element**, and set **Drawing**: **As graph**, **Bars**, **Center and interval**, or **Line and symbols**.
+1. Open **Format Graph → Appearance**, pick a **Data set**, and set **Drawing**: **As graph**, **Bars**, **Center and interval**, or **Line and symbols**.
 2. Use **Preview** to inspect edits immediately, **Apply** to commit, or **Cancel** (`Esc`) to discard. Every change supports **Undo** (`Ctrl+Z`) and **Redo** (`Ctrl+Y`), preserves one legend entry per series, keeps exact interleaved X positions, breaks lines cleanly at missing category estimates without shifting other categories, renders isolated markers and intervals, and persists across `.alab` save/reopen, Layout composition, and vector **PDF/SVG** export.
 3. With **Stacked** / **100% stacked** placements or **Individual points** / **Floating range** global styles, **Drawing** is disabled with an inline explanation, and switching an analysis with overrides to an incompatible placement prompts before resetting series overrides to **As graph**.
 
@@ -78,17 +82,17 @@ With an interleaved or superimposed grouped graph, **Placement** controls the re
 
 For bar charts, **Start a separate block** repeats the categories for the series in the new block. **Overlay shorter bars in front** shares a position and keeps shorter bars visible on the same scale. When series share a position across independent Y axes, shorter bars remain visible within their own scale. Series order determines which color appears in front where the two scales overlap. Error bars remain above the fills. Trama recovers both arrangements from compatible PZF files. Saving either option requires ALAB 33.
 
-**Stack until the value axis changes** keeps bars at the same position. Consecutive series on the same axis stack. Switching axes starts a new stack at zero, even when returning to an earlier axis. Choose the placement in **Format Graph → Series**. Saving it requires ALAB 34.
+**Stack until the value axis changes** keeps bars at the same position. Consecutive series on the same axis stack. Switching axes starts a new stack at zero, even when returning to an earlier axis. Choose the placement in **Format Graph → Appearance**. Saving it requires ALAB 34.
 
 In the graph parameters, **Interval direction → Upper only** draws the portion above the estimate and keeps both limits in the results. This setting requires ALAB 18. For supported ZIP and PZF projects, Trama restores side-by-side stacks with means and upper SEM from the original worksheet, together with supported axis settings. The graph uses Trama’s formatting.
 
-**Lower only** draws the portion below the estimate. In **Format Graph → Series**, each series can inherit the graph direction or use both sides, the upper side or the lower side. Set an interval type in the graph parameters to enable the selector. The choices appear in the preview and in exports. Per-series overrides and the global **Lower only** option require ALAB 21.
+**Lower only** draws the portion below the estimate. In **Format Graph → Appearance**, each series can inherit the graph direction or use both sides, the upper side or the lower side. Set an interval type in the graph parameters to enable the selector. The choices appear in the preview and in exports. Per-series overrides and the global **Lower only** option require ALAB 21.
 
 With asymmetric distances or entered limits, leave one endpoint cell empty to draw from the estimate toward the available endpoint. The missing endpoint stays empty in the result table.
 
 Use **Interval color**, **Interval thickness** and **Cap length** to format the selected interval. Leave a field empty to keep its default. Set the cap length to zero to show just the segment. Independent interval formatting requires ALAB 23.
 
-On a vertical grouped graph, use **Format Graph → Series → Value axis** to assign a series to an independent right axis. Both sides share categories. Set the title, scale and limits in **Axes**, or double-click the right axis to reach them. A stack uses one value axis and needs a linear scale. On the right logarithmic axis, estimates, intervals drawn and individual points must be positive. Bars start at 1 by default on this axis, or at the positive starting value set in **Bar arrangement**. The Results sheet retains the original estimates and interval limits. Keep the series on the left when using a linked right axis with unit conversion. Independent right axes require ALAB 25, or ALAB 26 with a logarithmic scale.
+On a vertical grouped graph, use **Format Graph → Appearance → Value axis** to assign a series to an independent right axis. Both sides share categories. Set the title, scale and limits in **Axes**, or double-click the right axis to reach them. A stack uses one value axis and needs a linear scale. On the right logarithmic axis, estimates, intervals drawn and individual points must be positive. Bars start at 1 by default on this axis, or at the positive starting value set in **Bar arrangement**. The Results sheet retains the original estimates and interval limits. Keep the series on the left when using a linked right axis with unit conversion. Independent right axes require ALAB 25, or ALAB 26 with a logarithmic scale.
 
 Use **Change → Series drawing order…** to arrange the plotted series. Side-by-side bars run left to right and stacks run bottom to top. Each relative placement follows its series and refers to the series that now comes before it. The first series always starts a group. The legend has its own order. You can reverse the list, restore worksheet order, and undo or redo edits. A custom order requires ALAB 19.
 
@@ -106,4 +110,6 @@ Right-click a bar or choose **Change → Format individual bar…**. Choose a ba
 
 ### Format the bars of a series
 
-In **Format Graph → Series → Bar appearance**, set the fill, outline, border width, pattern and pattern color for a whole series. These controls are available for bars on grouped, column and XY plots. Grouped graphs show an embedded preview. Overrides on an individual bar take precedence for the fields you set. Series appearance, pattern colors and the new line and grid patterns require ALAB 28.
+For grouped graphs, open **Format Graph → Appearance**, pick a **Data set**, and go to **Bars and boxes**. Enable **Fill pattern** to choose from 19 swatches. The pattern and the background have separate colors. Use the arrows to switch series or **Global → Copy bar appearance to all bar series** to share the style.
+
+The preview, legend and exports show the selected pattern. **Apply** saves your edits and keeps the dialog open. **Cancel** discards edits made after the last confirmation. On column and XY graphs the controls are under **Series → Bar appearance**. Individual bars retain their overrides. The additional patterns require ALAB 38.
