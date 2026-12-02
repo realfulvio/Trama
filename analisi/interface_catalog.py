@@ -1925,3 +1925,10 @@ _taken = sorted(caption for caption in _ANCOVA_CAPTIONS if caption in CAPTIONS)
 if _taken:  # a caption that another dialog already shows keeps its translation
     raise RuntimeError("Extended ANCOVA captions already in use: " + ", ".join(_taken))
 CAPTIONS.update(_ANCOVA_CAPTIONS)
+
+# Parallel coordinates: captions, UI strings, and engine messages.
+from .parallel_coordinates_catalog import CAPTIONS as _PARALLEL_CAPTIONS  # noqa: E402
+from .parallel_coordinates_catalog import MESSAGES as _PARALLEL_MESSAGES  # noqa: E402
+
+CAPTIONS.update(_PARALLEL_CAPTIONS)
+MESSAGES.update(_PARALLEL_MESSAGES)
