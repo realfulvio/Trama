@@ -44,3 +44,11 @@ Il caso di riferimento è una nota di tre righe salvata su Windows. La prima rig
 I file binari PZF e PZT nel profilo PCFFGRA4 possono salvare lo stile in record separati dal testo. Trama importa grassetto, corsivo e sottolineatura anche in combinazione sullo stesso carattere. I ritorni a capo mantengono il proprio stile quando fanno parte di un intervallo formattato.
 
 Sette campioni PZF salvati su Windows contengono lo stesso testo con lettere accentate, µ e tre righe. Coprono testo semplice, ciascuno dei tre stili, stili combinati, formattazione uniforme e un intervallo tra due righe. I record con conteggi incompatibili, intervalli fuori testo o stili duplicati lasciano disponibile il testo semplice. Il controllo non riguarda font, dimensioni o colori.
+
+## Scrivere testo formattato nelle note
+
+Con il cursore nelle note, **Ctrl+B**, **Ctrl+I** e **Ctrl+U** attivano o disattivano grassetto, corsivo e sottolineato per i caratteri successivi. La barra **Testo** offre gli stessi tre comandi. Se si seleziona un passaggio, il comando si applica al testo selezionato. Il passaggio alla tabella delle costanti disattiva questi pulsanti.
+
+Sul commit `3c15066` il collaudo ha confrontato il progetto importato con una nota riscritta in Classica Qt. La sequenza comprende testo normale, grassetto, grassetto e corsivo insieme, solo corsivo, sottolineato e ritorno al normale. I quattro intervalli corrispondono anche dopo il salvataggio e la riapertura in ALAB. La prova è stata eseguita sul desktop Windows 11 a 96 e 144 DPI, con tastiera e clic sulla barra, in italiano e inglese.
+
+[Schermata della selezione con stili misti, Windows al 150%](../media/info-note-emphasis-it.png)
