@@ -101,6 +101,7 @@ from analisi.worksheet_row_identity import (ROW_SPANS, after_deletion, after_ins
                                            validate_permutation)
 from analisi import source_link
 from analisi.worksheet_sort import ASCENDING, plan_row_sort, sort_text, validate_sort_key
+from .labels import method_label
 from .sheet_commands import SheetCommands
 from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENTS, BAR_DIRECTION,
                                      BARS as GROUPED_BARS, GROUPED_GRAPH,
@@ -185,7 +186,7 @@ class Run:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
                 return f"{ui(output)} · {self.title}"
-        return f"{self.method} of {source_title}"
+        return qt("qt.analysis_sheet_title", method=method_label(self.method), source=source_title)
 
     @property
     def notes(self):

@@ -2538,6 +2538,42 @@ class QtShellTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(self.window.selected, ("data", "groups"))
 
+    def test_generated_run_titles_follow_language_after_reopening(self):
+        import json
+        from PySide6.QtWidgets import QLabel
+        from analisi.i18n import active_language, set_language
+
+        self.addCleanup(set_language, active_language())
+        window = self.window
+        path = self.folder / "titles.alab"
+        fixture = json.loads((ROOT / "docs/examples/Profilo-dati-mancanti.alab").read_text(encoding="utf-8"))
+        fixture["tables"][0]["title"] = "Samples of {A}"
+        path.write_text(json.dumps(fixture), encoding="utf-8")
+
+        def check_page(kind, expected):
+            window.open_sheet((kind, 0))
+            self.wait()
+            self.assertEqual(window.page.findChild(QLabel, "pageTitle").text(), expected)
+            self.assertEqual(window.navigator.currentItem().text(0), expected)
+
+        set_language("it")
+        window.open_path(path)
+        localized = "Profilo dei dati mancanti · Samples of {A}"
+        check_page("result", localized)
+        check_page("graph", localized)
+        self.assertFalse(window.project.dirty)
+        custom = "Missing data patterns of Studio 1"
+        window.project.rename_sheet(("graph", 0), custom)
+        self.assertTrue(window.save())
+        set_language("en")
+        self.reopen(path)
+        check_page("result", "Missing data patterns of Samples of {A}")
+        check_page("graph", custom)
+        set_language("it")
+        self.reopen(path)
+        check_page("graph", custom)
+        check_page("result", localized)
+
     def test_edit_analyse_graph_save_reopen_export(self):
         window = self.window
         self.open_example()

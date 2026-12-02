@@ -329,6 +329,7 @@ _TEXT = {
     "qt.sheet_freeze_size": ("The frozen results exceed the 16 MiB snapshot limit.",
                              "I risultati congelati superano il limite di 16 MiB."),
     "qt.sheet_name": ("Sheet name", "Nome del foglio"),
+    "qt.analysis_sheet_title": ("{method} of {source}", "{method} · {source}"),
     "qt.sheet_copy": ("{name} · copy", "{name} · copia"),
     "qt.sheet_name_used": ("A data table named “{name}” already exists.",
                            "Esiste già una tabella dati chiamata «{name}»."),
