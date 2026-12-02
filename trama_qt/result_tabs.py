@@ -16,6 +16,7 @@ from analisi import krippendorff_alpha, krippendorff_alpha_labels
 from analisi import mixed_covariance_labels, rm_sphericity
 from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regression_labels, multinomial_logit,
                      multinomial_logit_labels)
+from analisi import kmeans_new_observations, kmeans_new_observations_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
@@ -119,6 +120,8 @@ def result_labels(method, title, frame=None):
             return caption, names
     if method == pca_supplementary.METHOD and title in pca_supplementary.SHEETS:
         return pca_supplementary_labels.labels(title, frame)
+    if method == kmeans_new_observations.METHOD and title in kmeans_new_observations.SHEETS:
+        return kmeans_new_observations_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         return str(title), {RANGE_TESTED: ui(RANGE_TESTED), "Discovery": tr("fdr.legend.discovery")}
     if method == "Kaplan–Meier survival":
@@ -188,6 +191,8 @@ def result_cells(method, title, frame):
             return shown
     if method == pca_supplementary.METHOD and title in pca_supplementary.SHEETS:
         return pca_supplementary_labels.cells(title, frame)
+    if method == kmeans_new_observations.METHOD and title in kmeans_new_observations.SHEETS:
+        return kmeans_new_observations_labels.cells(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         if RANGE_TESTED in frame:
             states = {True: ui("Range test performed"), False: ui("Range test skipped")}

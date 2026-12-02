@@ -23,63 +23,74 @@ _CHECK = 2
 
 
 class SupplementaryEditor:
-    """Binds the supplementary keys of a PCA recipe to its page of the AnalysisDialog."""
+    """Binds the supplementary keys of a PCA recipe to its page of the AnalysisDialog.
+
+    The class attributes name the engine module, the catalog prefix and the object names, so another analysis that
+    reads the rows of a second worksheet through a variable map (the new observations of K-means) shares the page."""
+    engine = engine
+    prefix = "pca.supp"
+    names = "pcaSupp"
+    flag = engine.GRAPH  # the switch under the label column
+    flag_key = "graph"
+    flag_default = True
 
     def __init__(self, dialog, form, saved):
         self.dialog = dialog
         self.form = form
         self.sources = dict(dialog.join_sources or {})
-        self.saved_on = engine.ENABLE in saved
-        mapping = saved.get(engine.COLUMNS)
+        self.saved_on = self.engine.ENABLE in saved
+        mapping = saved.get(self.engine.COLUMNS)
         self.mapping_saved = dict(mapping) if isinstance(mapping, dict) else {}
-        self.label_saved = saved.get(engine.LABEL) if isinstance(saved.get(engine.LABEL), str) else None
+        self.label_saved = saved.get(self.engine.LABEL) if isinstance(saved.get(self.engine.LABEL), str) else None
         self.widgets = {}
 
-        form.addRow(_note(tr("pca.supp.hint.intro")))
+        form.addRow(_note(tr(f"{self.prefix}.hint.intro")))
         self.enable = QCheckBox()
-        self.enable.setObjectName("pcaSuppEnable")
-        self.enable.setChecked(saved.get(engine.ENABLE) is True)
-        self.enable.setAccessibleName(tr("pca.supp.field.enable"))
-        form.addRow(_caption(tr("pca.supp.field.enable")), self.enable)
+        self.enable.setObjectName(f"{self.names}Enable")
+        self.enable.setChecked(saved.get(self.engine.ENABLE) is True)
+        self.enable.setAccessibleName(tr(f"{self.prefix}.field.enable"))
+        form.addRow(_caption(tr(f"{self.prefix}.field.enable")), self.enable)
 
-        self.sheet = _combo("pcaSuppSheet")
-        self.sheet.addItem(tr("pca.supp.caption.none_sheet"), "")
+        self.sheet = _combo(f"{self.names}Sheet")
+        self.sheet.addItem(tr(f"{self.prefix}.caption.none_sheet"), "")
         for title in self.sources:
             self.sheet.addItem(title, title)
-        _select(self.sheet, saved.get(engine.SHEET) or "",
-                missing=lambda title: tr("pca.supp.caption.missing_sheet", sheet=title))
-        self.sheet.setAccessibleName(tr("pca.supp.field.sheet"))
-        form.addRow(_caption(tr("pca.supp.field.sheet")), self.sheet)
+        _select(self.sheet, saved.get(self.engine.SHEET) or "",
+                missing=lambda title: tr(f"{self.prefix}.caption.missing_sheet", sheet=title))
+        self.sheet.setAccessibleName(tr(f"{self.prefix}.field.sheet"))
+        form.addRow(_caption(tr(f"{self.prefix}.field.sheet")), self.sheet)
 
-        self.mapping = Grid("pcaSuppMapping", [tr("pca.supp.header.variable"), tr("pca.supp.header.column"),
-                                               tr("pca.supp.header.check")])
-        self.mapping.setAccessibleName(tr("pca.supp.field.columns"))
+        self.mapping = Grid(f"{self.names}Mapping", [tr(f"{self.prefix}.header.variable"),
+                                                     tr(f"{self.prefix}.header.column"),
+                                                     tr(f"{self.prefix}.header.check")])
+        self.mapping.setAccessibleName(tr(f"{self.prefix}.field.columns"))
         form.addRow(self.mapping)
-        self.mapping_note = _note(tr("pca.supp.hint.mapping" if self.sources else "pca.supp.hint.no_sheet"))
+        self.mapping_note = _note(tr(f"{self.prefix}.hint.{'mapping' if self.sources else 'no_sheet'}"))
         form.addRow(self.mapping_note)
         self.problem_note = _note("")
         self.problem_note.setObjectName("errorText")
         self.problem_note.hide()
         form.addRow(self.problem_note)
 
-        self.label = _combo("pcaSuppLabel")
-        self.label.setAccessibleName(tr("pca.supp.field.label"))
-        form.addRow(_caption(tr("pca.supp.field.label")), self.label)
+        self.label = _combo(f"{self.names}Label")
+        self.label.setAccessibleName(tr(f"{self.prefix}.field.label"))
+        form.addRow(_caption(tr(f"{self.prefix}.field.label")), self.label)
         self.graph = QCheckBox()
-        self.graph.setObjectName("pcaSuppGraph")
-        self.graph.setChecked(bool(saved.get(engine.GRAPH, True)) if self.saved_on else True)
-        self.graph.setAccessibleName(tr("pca.supp.field.graph"))
-        form.addRow(_caption(tr("pca.supp.field.graph")), self.graph)
-        form.addRow(_note(tr("pca.supp.hint.changed")))
+        self.graph.setObjectName(f"{self.names}{self.flag_key.title()}")
+        self.graph.setChecked(bool(saved.get(self.flag, self.flag_default)) if self.saved_on else self.flag_default)
+        self.graph.setAccessibleName(tr(f"{self.prefix}.field.{self.flag_key}"))
+        form.addRow(_caption(tr(f"{self.prefix}.field.{self.flag_key}")), self.graph)
+        form.addRow(_note(tr(f"{self.prefix}.hint.changed")))
         _stretch(form)
+        engine = self.engine
         self.widgets = {engine.ENABLE: self.enable, engine.SHEET: self.sheet, engine.COLUMNS: self.mapping,
-                        engine.LABEL: self.label, engine.GRAPH: self.graph}
+                        engine.LABEL: self.label, self.flag: self.graph}
 
         self.variables_box = dialog.controls.get("Variables", (None, None))[1]
         self._fill()
         self.enable.toggled.connect(self._enabled_changed)
         self.sheet.currentIndexChanged.connect(self._sheet_changed)
-        self.label.currentIndexChanged.connect(lambda _index: dialog.clear_field_error(engine.LABEL))
+        self.label.currentIndexChanged.connect(lambda _index: dialog.clear_field_error(self.engine.LABEL))
         if self.variables_box is not None and hasattr(self.variables_box, "itemChanged"):
             self.variables_box.itemChanged.connect(lambda _item: self._fill())
         self._enable()
@@ -110,15 +121,15 @@ class SupplementaryEditor:
         self.mapping.setRowCount(len(variables))
         for row, name in enumerate(variables):
             self.mapping.text(row, 0, name)
-            box = _combo(f"pcaSuppColumn{row + 1}", contents=14)
-            box.setAccessibleName(f"{name} · {tr('pca.supp.header.column')}")
-            box.addItem(tr("pca.supp.caption.unmapped"), "")
+            box = _combo(f"{self.names}Column{row + 1}", contents=14)
+            box.setAccessibleName(f"{name} · {tr(f'{self.prefix}.header.column')}")
+            box.addItem(tr(f"{self.prefix}.caption.unmapped"), "")
             for column in columns:
                 box.addItem(column, column)
             wanted = self.mapping_saved.get(name)
             if wanted in (None, ""):
                 wanted = name if name in columns else ""  # identical names only; nothing else is guessed
-            _select(box, wanted, missing=lambda column: tr("pca.supp.caption.missing_column", column=column))
+            _select(box, wanted, missing=lambda column: tr(f"{self.prefix}.caption.missing_column", column=column))
             box.currentIndexChanged.connect(self._mapping_changed)
             self.mapping.put(row, 1, box)
             self.mapping.text(row, _CHECK, "")
@@ -130,10 +141,11 @@ class SupplementaryEditor:
         previous = self.label_saved
         self.label.blockSignals(True)
         self.label.clear()
-        self.label.addItem(tr("pca.supp.caption.no_label"), "")
+        self.label.addItem(tr(f"{self.prefix}.caption.no_label"), "")
         for column in columns:
             self.label.addItem(column, column)
-        _select(self.label, previous or "", missing=lambda column: tr("pca.supp.caption.missing_column", column=column))
+        _select(self.label, previous or "",
+                missing=lambda column: tr(f"{self.prefix}.caption.missing_column", column=column))
         self.label.blockSignals(False)
         self._check_map()
 
@@ -143,13 +155,14 @@ class SupplementaryEditor:
 
     def _check_map(self):
         """Mark every row of the map: OK, not assigned, column not found, assigned twice."""
-        found = engine.problems(self._variables(), self.current_map(), self._sheet_columns()) \
+        found = self.engine.problems(self._variables(), self.current_map(), self._sheet_columns()) \
             if self.sheet.currentData() else {}
         error = QBrush(QColor(theme.T["error"]))
         for row in range(self.mapping.rowCount()):
             name = self.mapping.item(row, 0).text()
             problem = found.get(name)
-            self.mapping.text(row, _CHECK, tr(f"pca.supp.check.{problem or 'ok'}") if self.sheet.currentData() else "")
+            shown = tr(f"{self.prefix}.check.{problem or 'ok'}") if self.sheet.currentData() else ""
+            self.mapping.text(row, _CHECK, shown)
             self.mapping.item(row, _CHECK).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             box = self.mapping.cellWidget(row, 1)
             box.setProperty("invalid", bool(problem))
@@ -157,23 +170,23 @@ class SupplementaryEditor:
             if problem:
                 self.mapping.item(row, _CHECK).setForeground(error)
         names = [name for name in found]
-        self.problem_note.setText(tr("pca.supp.hint.problems", names=", ".join(names)) if names else "")
+        self.problem_note.setText(tr(f"{self.prefix}.hint.problems", names=", ".join(names)) if names else "")
         self.problem_note.setVisible(bool(names) and self._active())
         return found
 
     def _mapping_changed(self, _index=None):
-        self.dialog.clear_field_error(engine.COLUMNS)
+        self.dialog.clear_field_error(self.engine.COLUMNS)
         self._check_map()
 
     def _sheet_changed(self, _index=None):
-        self.dialog.clear_field_error(engine.SHEET)
-        self.dialog.clear_field_error(engine.COLUMNS)
+        self.dialog.clear_field_error(self.engine.SHEET)
+        self.dialog.clear_field_error(self.engine.COLUMNS)
         self._fill()
         self._enable()
 
     def _enabled_changed(self, _checked=False):
-        self.dialog.clear_field_error(engine.SHEET)
-        self.dialog.clear_field_error(engine.COLUMNS)
+        self.dialog.clear_field_error(self.engine.SHEET)
+        self.dialog.clear_field_error(self.engine.COLUMNS)
         self._enable()
         self._check_map()
 
@@ -193,31 +206,32 @@ class SupplementaryEditor:
         """The supplementary keys of the recipe; none at all for a PCA that never had the option."""
         if not self.enable.isChecked() and not self.saved_on:
             return {}
-        options = {engine.ENABLE: self.enable.isChecked()}
+        options = {self.engine.ENABLE: self.enable.isChecked()}
         sheet = self.sheet.currentData()
         if sheet:
-            options[engine.SHEET] = sheet
-            options[engine.COLUMNS] = self.current_map()
+            options[self.engine.SHEET] = sheet
+            options[self.engine.COLUMNS] = self.current_map()
             label = self.label.currentData()
             if label:
-                options[engine.LABEL] = label
-            options[engine.GRAPH] = self.graph.isChecked()
+                options[self.engine.LABEL] = label
+            options[self.flag] = self.graph.isChecked()
         return options
 
     def check(self, options):
         """The checks that read no data: the recipe, the chosen worksheet and the columns it has."""
-        request = engine.settings(options)
+        request = self.engine.settings(options)
         if request is None:
             return
         if request.sheet not in self.sources:
-            raise FieldError(engine.SHEET, engine.message("sheet_missing", name=request.sheet))
+            raise FieldError(self.engine.SHEET, self.engine.message("sheet_missing", name=request.sheet))
         available = {str(name) for name in self.sources[request.sheet]}
         for name, column in request.columns.items():
             if column not in available:
-                raise FieldError(engine.COLUMNS,
-                                 engine.message("column_absent", name=name, column=column, sheet=request.sheet))
+                raise FieldError(self.engine.COLUMNS,
+                                 self.engine.message("column_absent", name=name, column=column, sheet=request.sheet))
         if request.label is not None and request.label not in available:
-            raise FieldError(engine.LABEL, engine.message("label_absent", column=request.label, sheet=request.sheet))
+            raise FieldError(self.engine.LABEL,
+                             self.engine.message("label_absent", column=request.label, sheet=request.sheet))
 
     # -- errors ----------------------------------------------------------------------------------------------------
     def focus(self, field, error=None):
@@ -231,7 +245,7 @@ class SupplementaryEditor:
                 tabs.setCurrentIndex(index)
                 scroll.ensureWidgetVisible(widget)
                 break
-        if field == engine.COLUMNS:
+        if field == self.engine.COLUMNS:
             found = self._check_map()
             boxes = [self.mapping.cellWidget(row, 1) for row in range(self.mapping.rowCount())
                      if self.mapping.item(row, 0).text() in found]
@@ -242,11 +256,11 @@ class SupplementaryEditor:
         widget.setFocus()
         return True
 
-    @staticmethod
-    def message(error, field=None):
-        text = translate_message(str(error), "pca.supp.error.")
+    @classmethod
+    def message(cls, error, field=None):
+        text = translate_message(str(error), f"{cls.prefix}.error.")
         field = getattr(error, "field", field)
-        if field and field in engine.OPTION_NAMES:
+        if field and field in cls.engine.OPTION_NAMES:
             label = ui(field)
             if field.lower() not in text.lower() and label.lower() not in text.lower():
                 text = f"{label}: {text}"
