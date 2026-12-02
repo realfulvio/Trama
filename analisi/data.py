@@ -1178,6 +1178,7 @@ GROUPED_AXIS_STACK_VERSION = 34
 REPEATED_METHOD_VERSION = 35
 REPEATED_MATCHING_VERSION = 36
 REPEATED_SUMMARY_VERSION = 37
+BAR_PATTERN_VERSION = 38
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1202,7 +1203,7 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                                   grouped_series_summaries, has_series_style_overrides, series_interval_directions,
                                   series_placements)
     from .presentation import GROUPED_PREFIX, INTERVAL_STYLE_FIELDS
-    from .grouped_bar_style import BAR_APPEARANCE, BAR_STYLES
+    from .grouped_bar_style import BAR_APPEARANCE, BAR_STYLES, EXTENDED_PATTERNS
     from .bubble import BUBBLE, MULTIVARIATE_OPTIONS
 
     if len(tables) > 256:
@@ -1329,6 +1330,15 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     if any(method == rm_sphericity.METHOD and options.get(rm_sphericity.SUMMARY)
            for table in tables.values() for method, options in table.analyses):
         version = REPEATED_SUMMARY_VERSION
+    for table in tables.values():
+        for style in table.graph_styles.values():
+            style = style or {}
+            series_patterns = (options.get(BAR_APPEARANCE, {}).get("pattern")
+                               for options in style.get("series", {}).values())
+            bar_patterns = (bar["style"].get("pattern") for bar in style.get(BAR_STYLES, ()))
+            if any(name in EXTENDED_PATTERNS for name in series_patterns) or any(
+                    name in EXTENDED_PATTERNS for name in bar_patterns):
+                version = BAR_PATTERN_VERSION
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
@@ -1503,7 +1513,7 @@ def load_workspace(path, *, include_info=False):
                 GROUPED_RIGHT_AXIS_VERSION, GROUPED_RIGHT_LOG_AXIS_VERSION, GROUPED_SINGLE_BAR_VERSION,
                 BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION, LAYOUT_COMMON_LEGEND_VERSION,
                 GROUPED_SERIES_SUMMARY_VERSION, GROUPED_BAR_BLOCK_VERSION, GROUPED_AXIS_STACK_VERSION, REPEATED_METHOD_VERSION,
-                REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION)
+                REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])

@@ -25,7 +25,7 @@ class BarAppearanceFields(QWidget):
         super().__init__()
         form = QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
-        self.colors, self.transparent = {}, {}
+        self.colors, self.transparent, self.pickers = {}, {}, {}
         for key in ("fill", "border", "pattern_color"):
             label = tr(f"grouped_bar.{key}")
             field = self.colors[key] = QLineEdit()
@@ -34,7 +34,7 @@ class BarAppearanceFields(QWidget):
             field.setMinimumWidth(75)
             clear = self.transparent[key] = QCheckBox(tr("grouped_bar.transparent"))
             clear.setAccessibleName(tr(f"grouped_bar.transparent_{key}"))
-            pick = _color_button(field)
+            pick = self.pickers[key] = _color_button(field)
             description = label + " · " + pick.text()
             pick.setAccessibleName(description)
             pick.setToolTip(description)
@@ -69,7 +69,7 @@ class BarAppearanceFields(QWidget):
         form.addRow(self.pattern_enabled, self.pattern)
         self._swatch_colors = None
         self.refresh_swatches()
-        for key in ("fill", "pattern_color"):
+        for key in self.colors:
             self.colors[key].textChanged.connect(self.refresh_swatches)
             self.transparent[key].toggled.connect(self.refresh_swatches)
         form.addRow(tr("grouped_bar.pattern_color"), pattern_color_row)
@@ -87,6 +87,12 @@ class BarAppearanceFields(QWidget):
 
     def refresh_swatches(self, *_):
         palette = self.palette()
+        for name, picker in self.pickers.items():
+            color = QColor(self.colors[name].text().strip())
+            if color.isValid() and not self.transparent[name].isChecked():
+                picker.setIcon(QIcon(PatternSwatch("none", color, palette.color(QPalette.ColorRole.Mid))))
+            else:
+                picker.setIcon(classic_icon("format"))
         colors = []
         for key, role in (("fill", QPalette.ColorRole.Base), ("pattern_color", QPalette.ColorRole.Text)):
             color = QColor(self.colors[key].text().strip())

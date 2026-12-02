@@ -400,8 +400,10 @@ class GraphFormatDialog(QDialog):
             button.setAutoDefault(False)
         apply_button.setAutoDefault(True)
         apply_button.setDefault(True)
-        fit_dialog(self, 940 if (self.grouped is not None or self.xy is not None) else 620,
-                   600 if self.xy is not None else 560)
+        if self.grouped is not None:
+            fit_dialog(self, 1040, 690)
+        else:
+            fit_dialog(self, 940 if self.xy is not None else 620, 600 if self.xy is not None else 560)
         if hasattr(parent, "show_shortcuts"):
             QShortcut(QKeySequence("F1"), self, parent.show_shortcuts)
         if initial_axis == "right" and self.right is not None:
@@ -1409,7 +1411,7 @@ class GraphFormatDialog(QDialog):
         def place_preview(index):
             target = columns if index == self.spacing_tab else self.series_columns
             if target.indexOf(self.preview_group) < 0:
-                target.addWidget(self.preview_group, 1)
+                target.addWidget(self.preview_group, 2 if target is self.series_columns and self.grouped_sections else 1)
 
         self.tabs.currentChanged.connect(place_preview)
 
@@ -1669,9 +1671,14 @@ class GraphFormatDialog(QDialog):
         active = active_series_fields(self.axes, series, draw) if series else set()
         if self.series_bar_group is not None:
             self.series_bar_group.setVisible(BAR_APPEARANCE in active)
-            for key, row in self.series_rows.items():
-                if not self.grouped_sections:
+            if not self.grouped_sections:
+                for key, row in self.series_rows.items():
                     self.series_form.setRowVisible(row, key in active or BAR_APPEARANCE not in active)
+        for box, form, section in getattr(self, "stroke_sections", ()):
+            applicable = ("marker" in active if section == "symbols" else bool({"line_style", "width", "color"} & active))
+            box.setEnabled(applicable)
+            for row in range(form.rowCount()):
+                form.setRowVisible(row, applicable)
         if self.global_bar_button is not None:
             self.global_bar_button.setEnabled(BAR_APPEARANCE in active)
         if self.bar_width is not None:
@@ -1757,7 +1764,8 @@ class GraphFormatDialog(QDialog):
         self.tabs.setCurrentWidget(page)
         if widget is not None:
             scroll = self.series_scroll if tab == 2 and self.series_scroll is not None else page
-            scroll.ensureWidgetVisible(widget)
+            if scroll.isAncestorOf(widget):
+                scroll.ensureWidgetVisible(widget)
             widget.setFocus()
             if isinstance(widget, QLineEdit):
                 widget.selectAll()

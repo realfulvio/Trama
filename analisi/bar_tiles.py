@@ -54,7 +54,17 @@ class BarTile(AbstractPathEffect):
             box = Bbox.intersection(box, clip)
         if box is None or box.width <= 0 or box.height <= 0:
             return
-        renderer.draw_path(gc, tpath, affine, rgbFace)
+        if not self.color[3]:
+            renderer.draw_path(gc, tpath, affine, rgbFace)
+            return
+        if rgbFace is not None:
+            face = renderer.new_gc()
+            try:
+                face.copy_properties(gc)
+                face.set_linewidth(0)
+                renderer.draw_path(face, tpath, affine, rgbFace)
+            finally:
+                face.restore()
         unit = renderer.points_to_pixels(0.85)
         pitch = 8 * unit
         xs = np.arange(np.floor(box.x0 / pitch), np.ceil(box.x1 / pitch)) * pitch

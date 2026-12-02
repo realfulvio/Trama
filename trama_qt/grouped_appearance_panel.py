@@ -1,10 +1,11 @@
 """Arrange the existing series controls into sections in the grouped graph editor."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSignalBlocker
 from PySide6.QtWidgets import (QFormLayout, QGroupBox, QHBoxLayout, QListWidget,
                                QMenu, QPushButton, QToolButton, QVBoxLayout, QWidget)
 
 from analisi.grouped_bar_style import BAR_APPEARANCE
 from analisi.i18n import tr
+
 
 
 def arrange_grouped_appearance(dialog):
@@ -14,9 +15,12 @@ def arrange_grouped_appearance(dialog):
     settings, axes, appearance, references = old_tabs[:4]
     dialog.settings_page, dialog.axes_page, dialog.appearance_page = settings, axes, appearance
 
+    dialog.stroke_sections = []
+
     def section(key, controls):
         box = QGroupBox(tr("grouped_bar." + key))
         target = QFormLayout(box)
+        target.setVerticalSpacing(3)
         for control in controls:
             if control is None:
                 continue
@@ -27,12 +31,15 @@ def arrange_grouped_appearance(dialog):
             else:
                 target.addRow(field)
         form.addRow(box)
-        return box
+        if key in ("symbols", "lines"):
+            dialog.stroke_sections.append((box, target, key))
 
     head = QHBoxLayout()
     selector = dialog.selector
     row = form.takeRow(selector)
-    head.addWidget(row.labelItem.widget())
+    label = row.labelItem.widget()
+    label.setText(tr("grouped_bar.dataset"))
+    head.addWidget(label)
     head.addWidget(selector, 1)
     for step, text in ((-1, "previous"), (1, "next")):
         arrow = QToolButton()
@@ -72,7 +79,13 @@ def arrange_grouped_appearance(dialog):
         global_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         dialog.global_bar_button = global_button
         head.addWidget(global_button)
-    form.insertRow(0, head)
+    # Keep the active series in reach while scrolling the settings at high DPI.
+    pane = QVBoxLayout()
+    pane.addLayout(head)
+    dialog.series_columns.removeWidget(dialog.series_scroll)
+    pane.addWidget(dialog.series_scroll, 1)
+    dialog.series_columns.insertLayout(0, pane, 3)
+    dialog.series_columns.setStretch(1, 2)
 
     controls = dialog.series_rows
     for extra in (dialog.grouped_note, dialog.series_hint, dialog.series_bar_group):
@@ -94,6 +107,24 @@ def arrange_grouped_appearance(dialog):
     data = QListWidget()
     data.setAccessibleName(tr("grouped_bar.datasets"))
     data.addItems([selector.itemText(i) for i in range(selector.count())])
+    visible = dialog.series_fields["visible"]
+    for row_index, series in enumerate(dialog.series):
+        item = data.item(row_index)
+        checked = dialog.series_values.get(series.key, {}).get("visible", True)
+        if "visible" in series.fields:
+            item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+    def reflect_visible(checked):
+        index = selector.currentIndex()
+        if index >= 0 and "visible" in dialog.series[index].fields:
+            with QSignalBlocker(data):
+                data.item(index).setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+    def change_visible(item):
+        selected_state = item.checkState()
+        selector.setCurrentIndex(data.row(item))
+        visible.setChecked(selected_state == Qt.CheckState.Checked)
+        dialog._update_grouped_preview()
+    data.itemChanged.connect(change_visible)
+    visible.toggled.connect(reflect_visible)
     data.setCurrentRow(selector.currentIndex())
     data.currentRowChanged.connect(selector.setCurrentIndex)
     selector.currentIndexChanged.connect(data.setCurrentRow)

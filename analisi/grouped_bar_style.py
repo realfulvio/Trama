@@ -12,10 +12,11 @@ BAR_STYLES = "grouped_bar_styles"
 BAR_APPEARANCE = "bar_appearance"
 # The remaining named patterns use our vector tile renderer.
 PATTERNS = {"none": None, "dots": "..", "dense_dots": "....", "checker": None,
-            "horizontal": "-", "vertical": "|", "diagonal": "/", "back_diagonal": chr(92),
+            "horizontal": "-", "vertical": "|", "diagonal": "/", "back_diagonal": "\\",
             "grid": "+", "cross": "xx", "bands_down": None, "bands_up": None,
             "bands_vertical": None, "bands_horizontal": None, "blocks": None, "weave": None,
             "brick": None, "dark_brick": None, "flecks": None, "sprigs": None}
+EXTENDED_PATTERNS = PATTERNS.keys() - {"none", "diagonal", "cross", "dots", "horizontal", "vertical", "grid"}
 MAX_OVERRIDES = 1200
 MAX_COLUMNS = 256
 FIELDS = {"fill", "border", "width", "pattern", "pattern_color"}

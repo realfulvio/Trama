@@ -88,6 +88,8 @@ class BarSeriesAppearanceTests(unittest.TestCase):
             ({BAR_STYLES: [first.record({"pattern": "horizontal"})]}, 28),
             ({BAR_STYLES: [first.record({"pattern_color": "#202020"})]}, 28),
             ({"series": {"grouped:1:A": {BAR_APPEARANCE: self.appearance}}}, 28),
+            ({BAR_STYLES: [first.record({"pattern": "brick"})]}, 38),
+            ({"series": {"grouped:1:A": {BAR_APPEARANCE: {"pattern": "back_diagonal"}}}}, 38),
         )
         with TemporaryDirectory() as folder:
             path = Path(folder) / "Bars.alab"

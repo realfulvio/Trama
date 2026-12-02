@@ -3,7 +3,7 @@ from functools import lru_cache
 
 from matplotlib.path import Path
 from PySide6.QtCore import Qt, QRectF
-from PySide6.QtGui import QBrush, QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QBrush, QIconEngine, QPainter, QPainterPath, QPen
 
 from analisi.bar_tiles import tile_path
 from analisi.grouped_bar_style import PATTERNS
