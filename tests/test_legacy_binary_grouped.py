@@ -185,6 +185,7 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             save_project(path, {"Visits": dataset})
             for sheet in (dataset, load_project(path)["Visits"]):
                 (method, options), = sheet.analyses
+                self.assertEqual(options["Series interval cap lengths"], dict.fromkeys("ABCD", [6., 12.]))
                 figure = analyse(method, sheet.frame(), options).figure
                 apply_style(figure, sheet.graph_styles[0])
                 bars = figure.axes[0]._tramastat_grouped["handles"]

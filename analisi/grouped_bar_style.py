@@ -8,6 +8,8 @@ from .worksheet_column_identity import valid_token as column_token
 from .worksheet_row_identity import valid_token as row_token
 
 
+DEFAULT_CAP_LENGTHS = (0, 4, 8)
+CAP_PRESETS = "Series interval cap lengths"
 BAR_STYLES = "grouped_bar_styles"
 BAR_APPEARANCE = "bar_appearance"
 # The remaining named patterns use our vector tile renderer.

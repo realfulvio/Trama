@@ -3,12 +3,13 @@ from PySide6.QtCore import QLineF, QSignalBlocker, Qt
 from PySide6.QtGui import QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QComboBox
 
+from analisi.grouped_bar_style import DEFAULT_CAP_LENGTHS
 from analisi.i18n import tr
 
 
 class IntervalCapChoice(QComboBox):
     # The grouped renderer draws an eight-point cap when the length is inherited.
-    lengths = (0, 4, 8)
+    lengths = DEFAULT_CAP_LENGTHS
 
     def __init__(self, length_field, preview, store_choice=None):
         super().__init__()

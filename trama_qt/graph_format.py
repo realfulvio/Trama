@@ -47,7 +47,7 @@ from analisi.bubble_style import describe_bubble_artists
 from analisi.hierarchical_style import describe_hierarchical_artists
 from analisi.linked_axes import LINKED_AXES, P_RIGHT, linked_axes_reasons
 from analisi.i18n import active_language, tr, translate_message
-from analisi.grouped_bar_style import BAR_APPEARANCE
+from analisi.grouped_bar_style import BAR_APPEARANCE, CAP_PRESETS, DEFAULT_CAP_LENGTHS
 from analisi.presentation import (FONT_FAMILIES, GROUPED_PREFIX, INTERVAL_STYLE_FIELDS, LEGEND_LOCATIONS, LINE_STYLES, MARKERS, SCALES,
                                   GraphSeries, active_series_fields, apply_style, axis_has_numeric_ticks,
                                   confidence_ellipses_hidden, graph_series, validate_graph_style, zero_baseline_axes)
@@ -331,6 +331,7 @@ class GraphFormatDialog(QDialog):
             and not self._grouped_stacked
             and not self._grouped_incompatible_style
         )
+        self.grouped_cap_presets = grouped_options.get(CAP_PRESETS)
         self.grouped_style_map = dict(grouped_options.get(SERIES_STYLE) or {})
         self.grouped_placement_map = dict(grouped_options.get(SERIES_PLACEMENT) or {})
         self.grouped_interval_map = dict(grouped_options.get(SERIES_INTERVAL_DIRECTION) or {})
@@ -1615,6 +1616,14 @@ class GraphFormatDialog(QDialog):
         self.scope_indexes = indexes if len(indexes) > 1 else ()
         self.selector.show_scope(len(self.scope_indexes))
 
+    def _cap_lengths(self, series):
+        presets = self.grouped_cap_presets
+        pair = presets.get(series.name) if series and isinstance(presets, dict) else None
+        if (isinstance(pair, (list, tuple)) and len(pair) == 2
+                and all(type(value) in (float, int) for value in pair) and 0 < pair[0] < pair[1] <= 72):
+            return (0, *pair)
+        return DEFAULT_CAP_LENGTHS
+
     def _store_cap_style(self, keep_length):
         fields = {"interval_dashed"} if keep_length else {"interval_dashed", "interval_caps"}
         self._store_series(forced=fields)
@@ -1654,6 +1663,9 @@ class GraphFormatDialog(QDialog):
                         values[key] = bar
                     else:
                         values.pop(key, None)
+                elif key == "interval_caps" and key in forced:
+                    preset = self.series_fields["interval_dashed"].currentIndex() % 3
+                    values[key] = str(self._cap_lengths(peer)[preset])
                 elif key in after:
                     values[key] = after[key]
                 else:
@@ -1807,6 +1819,8 @@ class GraphFormatDialog(QDialog):
                 self._xy_table_sync = False
             self._update_xy_button_states()
         options = self.series_values.get(series.key, {}) if series else {}
+        if self._grouped_present:
+            self.series_fields["interval_dashed"].lengths = self._cap_lengths(series)
         for key, field in self.series_fields.items():
             value = options.get(key, "")
             if key in {"visible", "interval_visible", "legend_entry_visible"}:

@@ -68,6 +68,20 @@ class GroupedFormatScopeTests(unittest.TestCase):
         d.reject()
         self.assertIsNone(d.result)
 
+    def test_each_selected_series_uses_its_own_saved_cap_presets(self):
+        dialog = self.dialog
+        dialog.grouped_cap_presets = {"B": [8.88, 17.76], "D": [6., 12.]}
+        dialog.set_series_scope((1, 3))
+        cap = dialog.series_fields["interval_dashed"]
+        cap.choose(4)
+        styles = dialog.read_style()["series"]
+        self.assertEqual([styles[f"grouped:1:{k}"]["interval_caps"] for k in "ABCD"], [9, 8.88, 8, 6])
+        self.assertTrue(all(styles[f"grouped:1:{k}"]["interval_dashed"] for k in "BD"))
+        dialog.selector.setCurrentIndex(3)
+        self.assertEqual(cap.currentIndex(), 4)
+        cap.choose(2)
+        self.assertEqual(dialog.read_style()["series"]["grouped:1:D"]["interval_caps"], 12.)
+
     def test_row_labels_follow_selected_series(self):
         d = self.dialog
         d.set_series_scope((1, 3))

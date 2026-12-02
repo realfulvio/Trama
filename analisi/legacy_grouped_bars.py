@@ -14,7 +14,7 @@ from .category_graphs import (
     SHOW_UNUSED_LEFT_AXIS, STACK_BY_AXIS, STACK_PREVIOUS, UPPER_INTERVAL, _series_positions, grouped_bar_geometry, grouped_series_names,
 )
 from .graph_legend import LEGEND_OPTIONS_KEY, MAX_LEGEND_KEY_LENGTH
-from .grouped_bar_style import BAR_APPEARANCE
+from .grouped_bar_style import BAR_APPEARANCE, CAP_PRESETS
 from .grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
 from .legacy_binary_editable import _id_array, _one, _project_records, _require, _subgroups
 from .legacy_import import _identifier, _json_object
@@ -49,6 +49,11 @@ _BAR_COORDINATES = Struct("<5i")
 _BAR_WITHOUT_INTERVAL_COORDINATES = Struct("<3i")
 
 
+def _cap_lengths(bar_width):
+    # The drawing rounds each half-cap down to an integer coordinate.
+    return [round(2 * (bar_width // divisor) * _GRAPH_UNIT_IN_POINTS, 2) for divisor in (8, 4)]
+
+
 def _series_style(series, detail):
     appearance = {}
     # Colors are saved both in the series record and in the extended appearance.
@@ -72,9 +77,8 @@ def _series_style(series, detail):
         style["interval_caps"] = 0.
     elif cap in (1, 5):
         bar_width, = unpack_from("<H", series, 98)
-        # The drawing rounds each half-cap down to an integer coordinate.
-        half_width = bar_width // (4 if cap == 1 else 8)
-        length = round(2 * half_width * _GRAPH_UNIT_IN_POINTS, 2)
+        short, normal = _cap_lengths(bar_width)
+        length = normal if cap == 1 else short
         if bar_width and length <= 72:
             style["interval_caps"] = length
     width, = unpack_from("<f", detail, 269)
@@ -380,6 +384,13 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         if legend := _saved_legend(objects, legend_keys, datasets, names, omitted, custom_labels):
             style[LEGEND_OPTIONS_KEY] = legend
         centers = [series_centers[key] for key in keys]
+        presets = {}
+        for (width, _), name in zip(centers, graph_names, strict=True):
+            short, normal = _cap_lengths(width)
+            if 0 < short < normal <= 72:
+                presets[name] = [short, normal]
+        if presets:
+            options[CAP_PRESETS] = presets
         spacing = _saved_spacing(records, chart, centers, graph_names, placements, rows, right - left)
         if spacing is None and not split_stack and all(relation == 2 for relation in relations[1:]):
             # A single shared slot can use compact category spacing on just one axis too.
