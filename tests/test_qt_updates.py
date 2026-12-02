@@ -39,9 +39,9 @@ class ReleaseSelectionTests(unittest.TestCase):
 
     def test_missing_or_unexpected_package_still_gives_release_notes(self):
         newest = release("0.123.0", setup=False)
-        self.assertIsNone(newer_release([newest], installed=True).download_url)
+        self.assertIsNone(newer_release([newest], installed=True, current="0.122.0").download_url)
         newest["assets"][0]["browser_download_url"] = "https://example.com/untrusted.zip"
-        update = newer_release([newest], installed=False)
+        update = newer_release([newest], installed=False, current="0.122.0")
         self.assertIsNone(update.download_url)
         self.assertEqual(update.notes_url, f"{RELEASES_URL}/tag/v0.123.0")
 
