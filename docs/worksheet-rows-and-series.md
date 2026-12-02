@@ -50,6 +50,10 @@ Click an empty Results or Layouts section to view it. The navigator stays availa
 
 Un clic su Risultati o Layout apre la sezione anche quando è vuota. Il Navigatore resta disponibile, l’elenco dei fogli è vuoto e tornando a Tabelle dati si ritrova il foglio. Da una tabella dati, **Ctrl+Alt+R** apre la scelta dell’analisi quando mancano risultati. **Ctrl+Alt+L** apre la creazione del layout quando manca un layout.
 
+The arrows on the bottom bar move through sheets in project order. **Ctrl+Page Up / Page Down** moves between sheets within the current section. **Alt+Left / Right** goes back or forward through the sheets you visited.
+
+Le frecce della barra inferiore scorrono i fogli nell’ordine del progetto. **Ctrl+PagSu / PagGiù** scorre i fogli della sezione corrente. **Alt+Sinistra / Destra** segue la cronologia dei fogli visitati.
+
 [Worksheet with an active replicate on Windows](media/worksheet-titles/worksheet-it.png) · [Editing the replicate titles](media/worksheet-titles/replicate-titles-en.png)
 
 ### Horizontal error bars

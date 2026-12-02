@@ -103,6 +103,8 @@ _EN = {
     "command.toggle_navigator": "Show or hide Navigator",
     "command.toggle_data_results": "Show or hide Data + Results", "command.sheet_gallery": "Sheet gallery",
     "command.previous_sheet": "Previous sheet", "command.next_sheet": "Next sheet",
+    "command.previous_in_section": "Previous sheet in section", "command.next_in_section": "Next sheet in section",
+    "command.back_sheet": "Back in sheet history", "command.forward_sheet": "Forward in sheet history",
     # Insert.
     "command.new_table_dialog": "New table…", "command.new_info": "New Info sheet…", "command.add_row": "Add row",
     "command.add_column": "Add column…", "command.calculated_column": "Calculated column…",
@@ -557,6 +559,8 @@ _IT = {
     "command.toggle_navigator": "Mostra/nascondi Navigatore",
     "command.toggle_data_results": "Mostra/nascondi Dati + Risultati", "command.sheet_gallery": "Galleria fogli",
     "command.previous_sheet": "Foglio precedente", "command.next_sheet": "Foglio successivo",
+    "command.previous_in_section": "Foglio precedente nella sezione", "command.next_in_section": "Foglio successivo nella sezione",
+    "command.back_sheet": "Indietro nella cronologia dei fogli", "command.forward_sheet": "Avanti nella cronologia dei fogli",
     "command.new_table_dialog": "Nuova tabella…", "command.new_info": "Nuovo foglio Info…",
     "command.add_row": "Aggiungi riga", "command.add_column": "Aggiungi colonna…",
     "command.calculated_column": "Colonna calcolata…", "command.new_graph": "Nuovo grafico…",

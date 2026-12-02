@@ -330,6 +330,36 @@ class NavigatorSheetActions(unittest.TestCase):
         self.assertEqual(w.sheet_picker.count(), 0)
         self.assertTrue(w.section_buttons["result"].isChecked())
 
+    def test_status_arrows_section_keys_and_visit_history_take_distinct_routes(self):
+        from PySide6.QtTest import QTest
+
+        w = self.window
+        info = InfoSheet("Study")
+        w.project.update_info_sheets({info.uid: info})
+        w.show_sheet("info", info.uid)
+        w.show_sheet("data", "Measurements")
+        w.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(w))
+        self.assertFalse(w.sheet_previous.isEnabled())
+        self.assertTrue(w.actions["back_sheet"].isEnabled())
+        QTest.keyClick(w.sheet, Qt.Key.Key_PageDown, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(w.selected, ("data", "Other"))
+        self.assertFalse(w.actions["next_in_section"].isEnabled())
+        self.assertTrue(w.sheet_next.isEnabled())
+        QTest.keyClick(w.sheet, Qt.Key.Key_PageDown, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(w.selected, ("data", "Other"))
+        w.sheet_next.click()
+        self.assertEqual(w.selected, ("info", info.uid))
+        self.assertFalse(w.sheet_next.isEnabled())
+        self.assertFalse(w.actions["previous_in_section"].isEnabled())
+        w.open_sheet(("data", "Measurements"))
+        QTest.keyClick(w.sheet, Qt.Key.Key_Left, Qt.KeyboardModifier.AltModifier)
+        self.assertEqual(w.selected, ("info", info.uid))
+        self.assertTrue(w.actions["forward_sheet"].isEnabled())
+        w.sheet_previous.click()
+        self.assertEqual(w.selected, ("data", "Other"))
+        self.assertFalse(w.actions["forward_sheet"].isEnabled())
+
     def test_empty_section_letter_shortcuts_offer_creation_and_escape_keeps_sheet(self):
         from PySide6.QtCore import QTimer
         from PySide6.QtTest import QTest

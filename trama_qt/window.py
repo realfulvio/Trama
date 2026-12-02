@@ -974,10 +974,14 @@ class MainWindow(QMainWindow):
           shortcut="Ctrl+H", tip=qt("qt.replace_cells_tip"))
         a("combined_navigator", tr("command.toggle_data_results"), self.toggle_combined_navigator,
           icon="panel-bottom").setCheckable(True)
-        a("previous_sheet", tr("command.previous_sheet"), lambda: self.step_sheet(-1), icon="arrow-left",
-          shortcut="Alt+Left").setShortcuts([QKeySequence("Alt+Left"), QKeySequence("Ctrl+PgUp")])
-        a("next_sheet", tr("command.next_sheet"), lambda: self.step_sheet(1), icon="arrow-right",
-          shortcut="Alt+Right").setShortcuts([QKeySequence("Alt+Right"), QKeySequence("Ctrl+PgDown")])
+        for prefix, step, key, icon in (("previous", -1, "PgUp", "arrow-left"), ("next", 1, "PgDown", "arrow-right")):
+            name = prefix + "_sheet"
+            a(name, tr("command." + name), lambda step=step: self.open_neighbour_sheet(step), icon=icon)
+            name = prefix + "_in_section"
+            a(name, tr("command." + name), lambda step=step: self.open_neighbour_sheet(step, within=True),
+              shortcut="Ctrl+" + key)
+        a("back_sheet", tr("command.back_sheet"), lambda: self.step_sheet(-1), shortcut="Alt+Left")
+        a("forward_sheet", tr("command.forward_sheet"), lambda: self.step_sheet(1), shortcut="Alt+Right")
         self.section_creation = {}
         for number, (kind, (label, icon, letter)) in enumerate(SECTION_COMMANDS.items(), 1):
             caption = tr(label)
@@ -1408,8 +1412,11 @@ class MainWindow(QMainWindow):
         self.zoom_bar.setVisible(idle and self.gallery is None and (kind in {"data", "result"} or figure_view is not None))
         self.zoom_bar.setEnabled(idle)
         self._show_status_zoom(self.figure_zoom if figure_view is not None else self.table_zoom)
-        self.actions["previous_sheet"].setEnabled(idle and self._sheet_history_target(-1) is not None)
-        self.actions["next_sheet"].setEnabled(idle and self._sheet_history_target(1) is not None)
+        for key, step in (("previous", -1), ("next", 1)):
+            self.actions[key + "_sheet"].setEnabled(idle and self._sheet_neighbour(step) is not None)
+            self.actions[key + "_in_section"].setEnabled(idle and self._sheet_neighbour(step, within=True) is not None)
+        self.actions["back_sheet"].setEnabled(idle and self._sheet_history_target(-1) is not None)
+        self.actions["forward_sheet"].setEnabled(idle and self._sheet_history_target(1) is not None)
         for key in ("focus_next_pane", "focus_previous_pane"):
             self.actions[key].setEnabled(self.selected is not None or self.gallery is not None)
         self.actions["combined_navigator"].setChecked(self.sessions.active.combined_navigator)
@@ -1917,16 +1924,31 @@ class MainWindow(QMainWindow):
     def _sheet_identity(self, ref):
         return self.project.sheet_identity(ref)
 
+    def _sheet_neighbour(self, step, *, within=False):
+        section = self._active_section()
+        if section is None:
+            return None
+        index = self.sheet_picker.currentIndex() + step
+        if 0 <= index < self.sheet_picker.count():
+            return tuple(self.sheet_picker.itemData(index))
+        if within:
+            return None
+        sections = list(SECTION_COMMANDS)
+        position = sections.index(section)
+        neighbours = sections[position + 1:] if step > 0 else sections[:position]
+        entries = self.navigator_entries if step > 0 else reversed(self.navigator_entries)
+        return next((ref for _, ref, _ in entries if sheet_section(ref[0]) in neighbours), None)
+
+    def open_neighbour_sheet(self, step, *, within=False):
+        target = self._sheet_neighbour(step, within=within)
+        if target is not None and not self.busy() and self.settle_graph_draft():
+            self.open_sheet(target)
+
     def _sheet_history_target(self, step):
         session = self.sessions.active
-        if session.empty_section and self.gallery is None:
-            sections = list(SECTION_COMMANDS)
-            position = sections.index(session.empty_section)
-            neighbours = sections[position + 1:] if step > 0 else sections[:position][::-1]
-            entries = self.navigator_entries if step > 0 else reversed(self.navigator_entries)
-            ref = next((ref for _, ref, _ in entries if sheet_section(ref[0]) in neighbours), None)
-            return (None, ref) if ref else None
         position = session.sheet_position + step
+        if step < 0 and session.empty_section and self.gallery is None:
+            position = session.sheet_position
         while 0 <= position < len(session.sheet_history):
             ref = self.sheet_refs.get(session.sheet_history[position])
             if ref is not None and (ref != self.selected or self.gallery is not None):
@@ -1940,8 +1962,7 @@ class MainWindow(QMainWindow):
         target = self._sheet_history_target(step)
         if target is not None:
             position, ref = target
-            if position is not None:
-                self.sessions.active.sheet_position = position
+            self.sessions.active.sheet_position = position
             self.open_sheet(ref)
 
     def _chain_order(self, entries):
