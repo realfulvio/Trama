@@ -577,6 +577,24 @@ def collect_legend_entries(figure):
     return collected
 
 
+def grouped_legend_keys(axes):
+    """Match worksheet names to existing entry IDs before visual legend reordering."""
+    from .category_graphs import grouped_graph_metadata
+
+    metadata = grouped_graph_metadata(axes) or {}
+    if "filtered_legend_keys" in metadata:
+        return metadata["filtered_legend_keys"].copy()
+    legend = axes.get_legend()
+    names = getattr(legend, "_trama_grouped_names", ())
+    if not names:
+        return {}
+    for scope, owner, current in _figure_legends(axes.figure):
+        if current is legend:
+            entries = _snapshot_legend(axes.figure, scope, owner, legend)["entries"]
+            return dict(zip(names, (item["key"] for item in entries), strict=True))
+    return {}
+
+
 def apply_legend_options(figure, options):
     """Validate and idempotently apply ``options`` to all legends on ``figure`` without inventing legends."""
     if figure is None or not hasattr(figure, "axes"):
@@ -601,9 +619,13 @@ def apply_legend_options(figure, options):
 
         labels_map = canonical.get("labels", {})
         ordered_entries = list(snapshot["entries"])
-        for entry in ordered_entries:
-            if entry["key"] in labels_map:
-                entry["textbox"].set_text(labels_map[entry["key"]])
+        names = getattr(legend, "_trama_grouped_names", ())
+        for index, entry in enumerate(ordered_entries):
+            label = labels_map.get(entry["key"])
+            if label is None and names:
+                label = labels_map.get("grouped:1:" + names[index])
+            if label is not None:
+                entry["textbox"].set_text(label)
                 entry["textbox"]._text.set_parse_math(False)
         if canonical.get("reverse", False):
             ordered_entries.reverse()

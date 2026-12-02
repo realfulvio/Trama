@@ -352,6 +352,7 @@ class GraphFormatDialog(QDialog):
         self.tabs = QTabWidget()
         outer.addWidget(self.tabs, 1)
         self.grouped_sections = False
+        self.grouped_labels = None
         self.annotation_records = deepcopy(style.get(ANNOTATIONS, []))
         self.global_bar_button = None
         self._appearance()
@@ -508,6 +509,9 @@ class GraphFormatDialog(QDialog):
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.result is not None:
             self.legend_options = dialog.result
             self._legend_summary()
+            if self.grouped_labels is not None:
+                self.grouped_labels.refresh()
+                self._update_grouped_preview()
 
     def edit_hierarchical(self):
         from .hierarchical_style import HierarchicalStyleDialog
@@ -1849,6 +1853,8 @@ class GraphFormatDialog(QDialog):
                     values[name] = value
                 parsed[key] = values
             style["series"] = parsed
+        if self.grouped_labels is not None:
+            self.grouped_labels.apply(style)
         references = []
         for line in self.references.toPlainText().splitlines():
             if not line.strip():

@@ -1104,7 +1104,8 @@ def _apply_legend(axes, style, defaults, series_changed):
         series = style.get("series", {})
         shown = [i for i, name in enumerate(names)
                  if series.get(GROUPED_PREFIX + name, {}).get("legend_entry_visible", True)]
-        if not shown:
+        grouped_meta.pop("filtered_legend_keys", None)
+        if not names or (not shown and not style.get(LEGEND_OPTIONS_KEY, {}).get("labels")):
             axes.legend_ = None
             return
         anchor = {}
@@ -1117,9 +1118,14 @@ def _apply_legend(axes, style, defaults, series_changed):
         if len(shown) < len(names):
             # Preserve saved entry identities, including positional keys on split axes.
             keys = legend_creation_keys(axes.figure, legend)
+            grouped_meta["filtered_legend_keys"] = dict(zip(names, keys, strict=True))
+            if not shown:
+                axes.legend_ = None
+                return
             subset = [handles[i] for i in shown]
             legend = axes.legend(subset, [h.get_label() for h in subset], **kwargs)
             legend._tramastat_legend_keys = [keys[i] for i in shown]
+        legend._trama_grouped_names = [names[i] for i in shown]
     elif location or (original and (series_changed or hidden)):
         handles, labels = axes.get_legend_handles_labels()
         entries = [(handle, label) for handle, label in zip(handles, labels, strict=True) if handle not in hidden]

@@ -153,7 +153,7 @@ def _saved_spacing(records, chart, series_centers, names, placements, rows, plot
         return None
 
 
-def _saved_legend(objects, keys, datasets, names, omitted):
+def _saved_legend(objects, keys, datasets, names, omitted, custom_labels):
     entries = {}
     linked = dict(zip(keys, datasets, strict=True))
     for header, body in objects:
@@ -179,7 +179,7 @@ def _saved_legend(objects, keys, datasets, names, omitted):
         return {}
     labels = {}
     for key, name in zip(keys, names, strict=True):
-        if key in omitted:
+        if key not in custom_labels:
             continue
         label = entries[key][2]
         reference = GROUPED_PREFIX + name
@@ -222,7 +222,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     objects = list(_subgroups(scene[1], 0x8020))
     series, appearances, series_centers = {}, {}, {}
     directions, saved_summaries, right_keys, visible_axes = {}, {}, set(), set()
-    omitted = set()
+    omitted, custom_labels = set(), set()
     for header, body in objects:
         _require(len(header) == 30)
         kind, = unpack_from("<H", header)
@@ -240,6 +240,8 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
                  and direction in _BAR_DIRECTIONS)
         if recent_binary and style[58] == 12 and style[113] & 8:
             omitted.add(key)
+        elif recent_binary and style[58] == 6:
+            custom_labels.add(key)
         else:
             _require(style[58] == 14)
         if recent_binary:
@@ -363,7 +365,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         # The editable legend starts in worksheet order independently of bar paint order.
         key_by_dataset = dict(zip(linked_datasets, keys, strict=True))
         legend_keys = [key_by_dataset[dataset] for dataset in datasets]
-        if legend := _saved_legend(objects, legend_keys, datasets, names, omitted):
+        if legend := _saved_legend(objects, legend_keys, datasets, names, omitted, custom_labels):
             style[LEGEND_OPTIONS_KEY] = legend
         centers = [series_centers[key] for key in keys]
         spacing = _saved_spacing(records, chart, centers, graph_names, placements, rows, right - left)

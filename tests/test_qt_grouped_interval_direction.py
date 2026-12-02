@@ -5,6 +5,8 @@ import pandas as pd
 from PySide6.QtWidgets import QApplication, QDialog
 
 from analisi.category_graphs import AS_GRAPH, BARS, GROUPED_GRAPH, LOWER_INTERVAL, SERIES_INTERVAL_DIRECTION, category_graph
+from analisi.graph_legend import LEGEND_OPTIONS_KEY, collect_legend_entries
+from analisi.presentation import apply_style
 from analisi.grouped_summaries import SERIES_SUMMARY
 from analisi.i18n import active_language, set_language
 from trama_qt.graph_format import GraphFormatDialog
@@ -18,12 +20,15 @@ class GroupedIntervalDirectionDialogTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def dialog(self, interval):
+    def dialog(self, interval, *, options_extra=None, style=None):
         frame = pd.DataFrame({"Visit": ["First", "Second"], "A [1]": [1., 2.], "A [2]": [2., 7.],
                               "B [1]": [3., 4.], "B [2]": [4., 6.]})
         options = {"Variables": list(frame.columns[1:]), "Row titles": "Visit", "Graph style": BARS, "Interval": interval}
+        options.update(options_extra or {})
         result = category_graph(frame, options, grouped=True)
-        dialog = GraphFormatDialog(None, result.figure.axes[0], {}, grouped={"frame": frame, "options": options})
+        if style:
+            apply_style(result.figure, style)
+        dialog = GraphFormatDialog(None, result.figure.axes[0], style or {}, grouped={"frame": frame, "options": options})
         self.addCleanup(dialog.deleteLater)
         self.addCleanup(dialog.close)
         return dialog, options
@@ -98,6 +103,46 @@ class GroupedIntervalDirectionDialogTests(unittest.TestCase):
                 self.assertTrue(all(stem.get_visible() for stem in stems))
         dialog.accept()
         self.assertEqual(dialog.result["series"], {"grouped:1:A": {"legend_entry_visible": False}})
+
+    def test_restore_one_column_title_then_uncheck_or_cancel(self):
+        style = {"series": {"grouped:1:B": {"label": "Series caption", "color": "red"}},
+                 LEGEND_OPTIONS_KEY: {"labels": {"grouped:1:B": "Alias B", "grouped:1:A": "Alias A"}, "reverse": True}}
+        dialog, _ = self.dialog("SEM", options_extra={"Series side": {"B": "Right"}}, style=style)
+        dialog.selector.setCurrentIndex(1)
+        restore = dialog.grouped_labels
+        self.assertTrue(restore.isEnabled())
+        restore.click()
+        self.assertTrue(dialog.preview())
+        labels = lambda: [t.get_text() for t in dialog.preview_canvas.figure.axes[0].get_legend().get_texts()]
+        self.assertEqual(labels(), ["B", "Alias A"])
+        dialog.selector.setCurrentIndex(0)
+        self.assertFalse(restore.isChecked())
+        dialog.selector.setCurrentIndex(1)
+        self.assertTrue(restore.isChecked())
+        restore.click()
+        self.assertEqual(labels(), ["Alias B", "Alias A"])
+        restore.click()
+        draft = dialog.read_style()
+        self.assertEqual(draft["series"]["grouped:1:B"], {"color": "red"})
+        self.assertEqual(draft[LEGEND_OPTIONS_KEY], {"labels": {"grouped:1:A": "Alias A"}, "reverse": True})
+        dialog.reject()
+        self.assertEqual(dialog.style, style)
+        self.assertEqual([t.get_text() for t in dialog.axes.get_legend().get_texts()], ["Alias B", "Alias A"])
+
+    def test_restore_saved_positional_alias_after_showing_hidden_right_axis_entry(self):
+        options = {"Series side": {"B": "Right"}}
+        graph, _ = self.dialog("SEM", options_extra=options)
+        key = collect_legend_entries(graph.axes.figure)[1].key
+        style = {"series": {"grouped:1:B": {"legend_entry_visible": False}},
+                 LEGEND_OPTIONS_KEY: {"labels": {key: "Alias B"}}}
+        dialog, _ = self.dialog("SEM", options_extra=options, style=style)
+        dialog.selector.setCurrentIndex(1)
+        self.assertFalse(dialog.grouped_labels.isEnabled())
+        dialog.series_fields["legend_entry_visible"].click()
+        dialog.grouped_labels.click()
+        dialog.accept()
+        self.assertNotIn(LEGEND_OPTIONS_KEY, dialog.result)
+        self.assertNotIn("series", dialog.result)
 
     def test_summary_enables_intervals_for_one_series_and_saves_only_on_accept(self):
         self.addCleanup(set_language, active_language())

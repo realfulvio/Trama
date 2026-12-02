@@ -1382,6 +1382,7 @@ def category_graph(frame, options, *, grouped=False):
             handles = metadata["handles"]
             names = [name for name in worksheet_order if name in handles]
             leg = axes.legend([handles[name] for name in names], names)
+            leg._trama_grouped_names = names
         else:
             leg = axes.legend()
         for label in leg.get_texts():

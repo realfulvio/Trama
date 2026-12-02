@@ -3,9 +3,94 @@ from PySide6.QtCore import Qt, QSignalBlocker
 from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGroupBox, QHBoxLayout, QListWidget,
                                QMenu, QPushButton, QToolButton, QVBoxLayout, QWidget)
 
+from analisi.graph_legend import LEGEND_OPTIONS_KEY, grouped_legend_keys
 from analisi.grouped_bar_style import BAR_APPEARANCE
 from analisi.i18n import tr
 
+class GroupedLegendTitle(QCheckBox):
+    """Stage per-series resets until the user applies the format dialog."""
+    def __init__(self, dialog):
+        super().__init__(tr("grouped_bar.revert_legend"))
+        self.setObjectName("revertGroupedLegend")
+        self.dialog = dialog
+        self.pending = set()
+        self.field = dialog.series_fields["label"]
+        self.entry_keys = grouped_legend_keys(dialog.axes)
+        self.names = {id(handle): name for name, handle in (dialog.grouped_meta or {}).get("handles", {}).items()}
+        dialog.selector.currentIndexChanged.connect(self.refresh)
+        dialog.series_fields["legend_entry_visible"].toggled.connect(self.refresh)
+        self.field.textChanged.connect(self.refresh)
+        self.field.textEdited.connect(self.use_series_caption)
+        self.clicked.connect(self.stage)
+        self.refresh()
+
+    def selected(self):
+        index = self.dialog.series_index
+        return self.dialog.series[index] if index >= 0 else None
+
+    def keys(self, series):
+        name = self.names.get(id(series.artist), series.name)
+        return ("grouped:1:" + name, self.entry_keys.get(name, series.key))
+
+    def refresh(self, *_):
+        series = self.selected()
+        if series is None:
+            self.setEnabled(False)
+            return
+        labels = self.dialog.legend_options.get("labels", {})
+        canonical, entry = self.keys(series)
+        alias = labels.get(entry, labels.get(canonical, ""))
+        reset = series.key in self.pending
+        with QSignalBlocker(self):
+            self.setChecked(reset)
+        self.setEnabled(self.dialog.series_fields["legend_entry_visible"].isChecked()
+                        and (reset or bool(alias or self.field.text().strip())))
+        layout = self.field.parentWidget().layout()
+        if isinstance(layout, QFormLayout) and layout.getWidgetPosition(self.field)[0] >= 0:
+            layout.setRowVisible(self.field, not reset)
+        self.field.setPlaceholderText(alias or self.names.get(id(series.artist), series.name))
+
+    def use_series_caption(self, *_):
+        # A newly typed series caption takes precedence over an older legend editor override.
+        series = self.selected()
+        if series is not None and "labels" in self.dialog.legend_options:
+            self.clear_aliases(self.dialog.legend_options, series)
+            self.dialog._legend_summary()
+            self.refresh()
+
+    def clear_aliases(self, options, series):
+        labels = options.get("labels", {})
+        for key in self.keys(series):
+            labels.pop(key, None)
+        if not labels:
+            options.pop("labels", None)
+
+    def stage(self, checked):
+        series = self.selected()
+        if checked:
+            self.pending.add(series.key)
+        else:
+            self.pending.discard(series.key)
+        self.refresh()
+        self.dialog._update_grouped_preview()
+
+    def apply(self, style):
+        if not self.pending:
+            return
+        options = style.get(LEGEND_OPTIONS_KEY, {})
+        series_styles = style.get("series", {})
+        for series in self.dialog.series:
+            if series.key not in self.pending:
+                continue
+            self.clear_aliases(options, series)
+            fields = series_styles.get(series.key, {})
+            fields.pop("label", None)
+            if not fields:
+                series_styles.pop(series.key, None)
+        if not options:
+            style.pop(LEGEND_OPTIONS_KEY, None)
+        if not series_styles:
+            style.pop("series", None)
 
 
 def arrange_grouped_appearance(dialog):
@@ -122,7 +207,9 @@ def arrange_grouped_appearance(dialog):
     dialog.series_fields["legend_entry_visible"] = entry
     entry.clicked.connect(dialog._update_grouped_preview)
     form.addRow(entry)
-    section("options", [dialog.grouped_side, dialog.grouped_place, entry, controls["label"],
+    dialog.grouped_labels = GroupedLegendTitle(dialog)
+    form.addRow(dialog.grouped_labels)
+    section("options", [dialog.grouped_side, dialog.grouped_place, entry, dialog.grouped_labels, controls["label"],
                         dialog.series_fields["visible"]])
     form.addRow(dialog.grouped_note)
     form.addRow(dialog.series_hint)

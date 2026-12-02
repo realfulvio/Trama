@@ -96,6 +96,18 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             updated = analyse(method, legacy.frame(), options).figure
             self.assertEqual(updated.axes[0]._tramastat_grouped["handles"]["D"].patches[0].get_y(), 4.)
 
+    def test_custom_legend_caption_and_automatic_column_title_on_split_axes(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "legend.pzf"
+            write_binary_fixture(path, recent_binary=True, adjacent=True, sides=(1, 2, 1, 2),
+                                 legend_text={1: b"Saved B", 2: b"Old text"}, custom_legend=(1,))
+            dataset = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+            method, options = dataset.analyses[0]
+            figure = analyse(method, dataset.frame(), options).figure
+            apply_style(figure, dataset.graph_styles[0])
+            labels = [text.get_text() for text in figure.axes[0].get_legend().get_texts()]
+            self.assertEqual(labels, ["D", "C", "Saved B", "A"])
+
     def test_recent_binary_keeps_all_bars_when_only_some_legend_entries_are_saved(self):
         for omitted, expected in (((1, 2), ["D", "A"]), ((0, 1, 2, 3), [])):
             with self.subTest(omitted=omitted), TemporaryDirectory() as scratch:
