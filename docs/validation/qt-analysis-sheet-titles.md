@@ -35,3 +35,11 @@ Sul sorgente `8be69aa`, la verifica ha creato due tabelle dati, due risultati, d
 La prova è passata in italiano con tema chiaro e in inglese con tema scuro sulla VM Windows 11 al 100% e al 150% nativi. A ogni scala sono passati anche 38 test su titoli, comandi dei fogli e scorciatoie. Fra questi, da una tabella priva di risultati e layout, Ctrl+Alt+R e Ctrl+Alt+L hanno aperto i rispettivi dialoghi e Esc ha riportato alla stessa tabella. La VM è tornata alla risoluzione e alla scala iniziali.
 
 [Elenco dei due grafici, Windows al 150%](../media/qt-section-picker-it-144dpi.png)
+
+## Sezioni Risultati e Layout vuote
+
+Sul sorgente `34c88dc`, il clic sui pulsanti Risultati e Layout ha aperto le sezioni vuote e ha lasciato visibili la barra degli strumenti e il Navigatore. Dalla tabella dati, Ctrl+Alt+R e Ctrl+Alt+L hanno invece aperto i dialoghi per creare un’analisi o un layout. Esc ha riportato alla seconda tabella del progetto, quella da cui era partito il comando. Cambiando scheda di progetto e tornando alla prima si è ritrovata la sezione Layout vuota.
+
+La verifica è passata sul desktop Windows 11 a 96 e 144 DPI nativi, in italiano con tema chiaro e in inglese con tema scuro. A entrambe le scale sono passati anche i 40 test sui comandi dei fogli, le scorciatoie e i titoli. A fine prova il desktop è tornato alla configurazione iniziale.
+
+[Sezione Risultati senza fogli, Windows al 150%](../media/qt-empty-results-it-144dpi.png)
