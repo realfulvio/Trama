@@ -72,3 +72,11 @@ Sul commit `7f1bde7`, il collaudo dal sorgente su Windows 11 ha copiato due righ
 **Canc** svuota le costanti selezionate lasciando al loro posto righe e colonne. **Annulla** recupera tutti i valori in un passo. Nelle note si può selezionare un passaggio e usare **Taglia** dalla barra oppure **Ctrl+X**. Con il cursore nella tabella delle costanti, Ctrl+X conserva i valori e il contenuto degli appunti.
 
 Sul commit `ad809d6` il test di regressione copre la selezione rettangolare che Qt suddivide internamente in più intervalli. Sul desktop Windows 11 sono passati 37 test a 96 DPI e gli stessi 37 a 144 DPI. Le prove in italiano e inglese hanno verificato Canc, il comando di cancellazione dalla barra, Taglia nelle note, Annulla e la riapertura del file ALAB.
+
+## Selezione delle costanti alla riapertura
+
+Il foglio Info conserva il rettangolo selezionato al salvataggio. Si può riaprire il progetto e premere subito **Ctrl+C** per copiare le stesse celle, oppure **Maiusc+Freccia giù** per estendere la selezione. Spostare la selezione da sola non rende il progetto modificato. Il comando **Salva** registra la nuova posizione anche in questo caso.
+
+Sul commit `05067dd` sono stati aperti due progetti con le stesse costanti. Uno ha restituito nomi e valori di due righe, l'altro soltanto i valori `2,5` e `Nord`. Dopo la conversione in ALAB, le prove hanno verificato la copia immediata, l'estensione alla riga vuota e la riapertura con la sola cella `Site` selezionata. Su Windows 11 sono passati 40 test al 100% e gli stessi 40 al 150% nativi, con prove in italiano e inglese. Il lettore della 0.121.0 ha recuperato costanti e note dai quattro ALAB salvati durante il collaudo.
+
+[Colonna dei valori selezionata alla riapertura su Windows al 150%](../media/info-selection-it.png)
