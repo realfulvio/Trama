@@ -18,7 +18,7 @@ from .data import (COLUMN_FORMULA_FUNCTIONS, ELEMENTWISE_FORMULA_FUNCTIONS, MAX_
 from .formula_windows import CONDITIONAL_CALLS, WINDOW_CALLS, WINDOW_CLAUSES, WINDOW_KEYWORDS
 from .graph_legend import MAX_LEGEND_KEY_LENGTH, typed_group_token
 from .i18n import tr
-from .info import InfoSheet, MAX_INFO_FIELDS, MAX_INFO_SHEETS
+from .info import InfoSheet, InfoWidths, MAX_INFO_FIELDS, MAX_INFO_SHEETS
 from .legacy_notes import WORKSHEET_NOTES, archive_note, archive_note_appearance, xml_note
 from .legacy_project_metadata import saved_table_format
 from .variable_types import VARIABLE_TYPES
@@ -372,7 +372,16 @@ def _zip_info(archive, ids, target, skipped, *, focused=None):
             except ValueError:
                 skipped.append(tr("import.skipped_info_note", name=title))
                 notes, styles = "", ()
-            imported = InfoSheet(title, tuple(pairs), notes, note_styles=styles)
+            view = sheet.get("uiState")
+            widths = InfoWidths()
+            if isinstance(view, dict):
+                try:
+                    widths = InfoWidths(view.get("constantPanelProportion", widths.panel),
+                                        view.get("columnNamesWidth", widths.name),
+                                        view.get("columnValuesWidth", widths.value))
+                except ValueError:
+                    pass  # A malformed view can still contain usable constants and notes.
+            imported = InfoSheet(title, tuple(pairs), notes, note_styles=styles, widths=widths)
             target.append(imported)
             if uid == focused:
                 selected = imported.uid

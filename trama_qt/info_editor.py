@@ -199,7 +199,8 @@ class InfoEditor(QWidget):
         super().__init__()
         self.sheet, self.change, self.error = sheet, change, error
         self._loading = False
-        split = QSplitter()
+        self.split = split = QSplitter()
+        self._sizing = False
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(split)
@@ -222,7 +223,7 @@ class InfoEditor(QWidget):
         self.table.setAccessibleName(t("Constants"))
         self.table.verticalHeader().hide()
         self.table.setHorizontalHeaderLabels([ui("Constant"), ui("Value")])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.itemChanged.connect(self._cell_changed)
         column.addWidget(self.table, 1)
@@ -264,7 +265,11 @@ class InfoEditor(QWidget):
         if not notes_only:
             column.addLayout(row)
         split.addWidget(right)
-        split.setSizes([320, 480])
+        if not notes_only:
+            split.installEventFilter(self)
+            self.table.viewport().installEventFilter(self)
+            split.splitterMoved.connect(self._panel_moved)
+            self.table.horizontalHeader().sectionResized.connect(self._column_resized)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(400)
@@ -272,6 +277,29 @@ class InfoEditor(QWidget):
         self.notes.textChanged.connect(lambda: None if self._loading else self.timer.start())
         self._fill_table()
         self._render_notes()
+
+    def _panel_moved(self, _position, _index):
+        sizes = self.split.sizes()
+        if sum(sizes):
+            self.commit(widths=replace(self.sheet.widths, panel=sizes[0] / sum(sizes)))
+
+    def _column_resized(self, index, _old, size):
+        width = self.table.viewport().width()
+        if not self._sizing and width > 0 and index in (0, 1):
+            key = "name" if index == 0 else "value"
+            self.commit(widths=replace(self.sheet.widths, **{key: size / width}))
+
+    def _size_columns(self, width):
+        if width <= 0 or self._sizing:
+            return
+        header = self.table.horizontalHeader()
+        self._sizing = True
+        try:
+            for index, ratio in enumerate((self.sheet.widths.name, self.sheet.widths.value)):
+                size = round(min(ratio, header.maximumSectionSize() / width) * width)
+                header.resizeSection(index, size)
+        finally:
+            self._sizing = False
 
     # -- constants ----------------------------------------------------------------------------------
     def _fill_table(self, current=None):
@@ -369,6 +397,13 @@ class InfoEditor(QWidget):
             self._render_notes()
 
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Resize:
+            if obj is self.split:
+                space = max(0, event.size().width() - self.split.handleWidth())
+                left = round(space * self.sheet.widths.panel)
+                self.split.setSizes([left, space - left])
+            elif obj is self.table.viewport():
+                self._size_columns(event.size().width())
         if event.type() == QEvent.Type.FocusIn:
             active = obj is self.notes
             if active != self.notes_active:

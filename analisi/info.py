@@ -4,6 +4,7 @@ from collections import ChainMap
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+import math
 import re
 from uuid import uuid4
 
@@ -90,6 +91,18 @@ class NoteAppearance:
 
 
 @dataclass(frozen=True)
+class InfoWidths:
+    panel: float = 0.4
+    name: float = 0.5
+    value: float = 0.5
+
+    def __post_init__(self):
+        if (any(type(x) not in (int, float) or not 0 <= x < math.inf
+                for x in (self.panel, self.name, self.value)) or self.panel > 1):
+            raise ValueError("Invalid Info sheet widths.")
+
+
+@dataclass(frozen=True)
 class InfoSheet:
     title: str
     fields: tuple[tuple[str, str], ...] = ()
@@ -101,8 +114,11 @@ class InfoSheet:
     use_constants: bool = True
     worksheet: str | None = None
     note_appearance: NoteAppearance | None = None
+    widths: InfoWidths = field(default_factory=InfoWidths)
 
     def __post_init__(self):
+        if not isinstance(self.widths, InfoWidths):
+            raise ValueError("Invalid Info sheet widths.")
         if not _text(self.title, MAX_INFO_NAME) or not self.title.strip() or any(c in self.title for c in "\r\n"):
             raise ValueError("Enter a one-line Info sheet title of up to 160 characters.")
         if not isinstance(self.uid, str) or not re.fullmatch(r"[0-9a-f]{32}", self.uid):

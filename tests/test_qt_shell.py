@@ -3184,6 +3184,63 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(self.window.info_editor.read_notes(), expected)
         self.assertEqual(source.read_bytes(), original)
 
+    def test_info_widths_survive_drag_resize_and_reopen(self):
+        import json
+        from zipfile import ZipFile
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+
+        source = self.folder / "column-widths.pzf"
+        with ZipFile(source, "w") as archive:
+            archive.writestr("document.json", json.dumps({"sheets": {"info": ["study"]}}))
+            archive.writestr("info/study/sheet.json", json.dumps({
+                "@class": "InfoSheet", "uid": "study", "title": "Study",
+                "uiState": {"constantPanelProportion": 0.6, "columnNamesWidth": 0.3, "columnValuesWidth": 0.7},
+            }))
+        self.window.resize(1400, 800)
+        self.window.show()
+        self.window.open_path(source)
+        QApplication.processEvents()
+        editor = self.window.info_editor
+        table = editor.table
+
+        def assert_geometry(editor, panel, name, value):
+            sizes = editor.split.sizes()
+            self.assertAlmostEqual(sizes[0] / sum(sizes), panel, delta=0.005)
+            area = editor.table.viewport().width()
+            for col, fraction in enumerate((name, value)):
+                self.assertAlmostEqual(editor.table.columnWidth(col), area * fraction, delta=1)
+
+        def drag(widget, start, dx):
+            QTest.mousePress(widget, Qt.MouseButton.LeftButton, pos=start)
+            QTest.mouseMove(widget, start + QPoint(dx, 0))
+            QTest.mouseRelease(widget, Qt.MouseButton.LeftButton, pos=start + QPoint(dx, 0))
+            QApplication.processEvents()
+
+        assert_geometry(editor, 0.6, 0.3, 0.7)
+        header = table.horizontalHeader()
+        first, second = table.columnWidth(0), table.columnWidth(1)
+        drag(header.viewport(), QPoint(first - 1, header.height() // 2), 50)
+        self.assertEqual((table.columnWidth(0), table.columnWidth(1)), (first + 50, second))
+        self.assertGreater(table.horizontalScrollBar().maximum(), 0)
+        handle = editor.split.handle(1)
+        drag(handle, handle.rect().center(), -50)
+        widths = editor.sheet.widths
+        self.assertLess(widths.panel, 0.59)
+        self.assertGreater(widths.name, 0.3)
+        self.assertEqual(widths.value, 0.7)
+        self.window.resize(1300, 750)
+        QApplication.processEvents()
+        self.assertEqual(editor.sheet.widths, widths)
+        assert_geometry(editor, widths.panel, widths.name, widths.value)
+        saved = self.folder / "widths.alab"
+        self.window.project.save(saved)
+        self.reopen(saved)
+        QApplication.processEvents()
+        editor = self.window.info_editor
+        self.assertEqual(editor.sheet.widths, widths)
+        assert_geometry(editor, widths.panel, widths.name, widths.value)
+
     def test_info_sheet_editing(self):
         from unittest import mock
         from analisi.info import NOTE_BOLD

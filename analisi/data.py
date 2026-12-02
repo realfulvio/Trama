@@ -21,7 +21,7 @@ from zipfile import ZipFile
 import numpy as np
 import pandas as pd
 
-from .info import InfoSheet, MAX_INFO_SHEETS, NoteAppearance, info_contexts, validate_info_sheets
+from .info import InfoSheet, InfoWidths, MAX_INFO_SHEETS, NoteAppearance, info_contexts, validate_info_sheets
 from .analysis_chain import AnalysisGraph, MAX_ANALYSIS_NODES, ResultSource, valid_analysis_id
 from .analysis_labels import validate_labels
 from .sheet_metadata import validate_sheet_metadata
@@ -1336,9 +1336,12 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         data["sheet_metadata"] = validate_sheet_metadata(sheet_metadata)
     if info_sheets:
         validate_info_sheets(info_sheets, tables)
-        records, appearances = [], {}
+        records, appearances, widths = [], {}, {}
         for sheet in info_sheets:
             record = asdict(sheet)
+            saved_widths = record.pop("widths")
+            if sheet.widths != InfoWidths():
+                widths[sheet.uid] = saved_widths
             appearance = record.pop("note_appearance")
             if appearance is not None:
                 appearances[sheet.uid] = appearance
@@ -1352,6 +1355,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                 del record["worksheet"]
             records.append(record)
         data["info_sheets"] = records
+        if widths:
+            data["info_widths"] = widths
         if appearances:
             data["note_appearances"] = appearances
     contexts = info_contexts(info_sheets)
@@ -1496,6 +1501,9 @@ def load_workspace(path, *, include_info=False):
             or any(not isinstance(record, dict) or not isinstance(record.get("uid"), str)
                    for record in stored_info)):
         raise ValueError("Invalid Info sheet list.")
+    widths = obj.get("info_widths", {})
+    if not isinstance(widths, dict) or set(widths) - {record["uid"] for record in stored_info}:
+        raise ValueError("Invalid Info sheet widths.")
     appearances = obj.get("note_appearances", {})
     if not isinstance(appearances, dict) or set(appearances) - {record["uid"] for record in stored_info}:
         raise ValueError("Invalid floating note appearance list.")
@@ -1504,7 +1512,7 @@ def load_workspace(path, *, include_info=False):
         for record in stored_info:
             uid = record["uid"]
             appearance = NoteAppearance(**appearances[uid]) if uid in appearances else None
-            sheets.append(InfoSheet(**record, note_appearance=appearance))
+            sheets.append(InfoSheet(**record, note_appearance=appearance, widths=InfoWidths(**widths.get(uid, {}))))
     except TypeError as error:
         raise ValueError("Invalid saved Info sheet.") from error
     contexts = info_contexts(sheets)
