@@ -6,6 +6,8 @@ imply every possible option or design. There is no audited overall completion pe
 
 ## Verification records
 
+Revision `24ae2e5` passed native Windows 11 desktop checks in English and Italian at 100% and 150%. The checks opened the saved Fleiss and ECDF examples, read the category-specific agreement estimates and compared every empirical probability and both simultaneous confidence limits with the expected values. In the count example the three category estimates were 0.52941176, 0.125 and 0.34814815. The Fine–Gray and Krippendorff exports also passed their numerical verifiers at each scale. Of 144 targeted tests at each Windows scale, 143 passed and one optional external oracle was skipped. All 144 passed on Linux. [Fleiss estimates by category on Windows at 150%](media/agreement-and-competing-risks/fleiss-categories-windows-150-it.png).
+
 Revision `f42a289` passed eight interactive checks across the two analyses, English and Italian, and native Windows 11 scales of 100% and 150%. The exported reports passed both analysis verifiers at each scale. Of 93 targeted unit tests at each Windows scale, 92 passed and the optional external Python oracle was skipped. All 112 targeted Linux tests passed with that oracle installed. The full combined suite was not run.
 
 - **Krippendorff’s alpha.** Twelve comparisons across four datasets and three metrics matched a fresh R `irr::kripp.alpha` run within 1.7 × 10⁻¹⁶. The Windows checks exercised missing ratings, category order, bootstrap and project reopening. [Ordinal category order on Windows at 150%](media/agreement-and-competing-risks/ordinal-order-windows-150-en.png).
