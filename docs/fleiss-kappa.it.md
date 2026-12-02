@@ -6,7 +6,7 @@ Il foglio viene solo letto: l'analisi non cambia nessuna cella.
 
 ## Un esempio
 
-`esempio-iniziale.alab` (nel portabile in `docs/examples/kappa-fleiss.alab`, sorgente `tests/data/fleiss_kappa/`) ha due fogli con gli stessi dati.
+`esempio-iniziale.alab` (nel portabile in `docs/examples/kappa-fleiss.alab`, sorgente `tests/data/fleiss_kappa/`) ha due fogli con gli stessi dati; `docs/examples/Fleiss-per-categoria.alab` include anche le ricette salvate con il dettaglio per categoria, l'intervallo bootstrap e il grafico a punti.
 
 Nel foglio **dati** quattro valutatori V1–V4 classificano sette soggetti come *A*, *B* o *C $*. S07 non ha il giudizio di V2, quindi viene scartato e restano sei soggetti con m = 4 giudizi. Il foglio **conteggi** riporta per gli stessi sei soggetti quanti valutatori hanno scelto ciascuna categoria:
 
@@ -19,7 +19,7 @@ Nel foglio **dati** quattro valutatori V1–V4 classificano sette soggetti come 
 | S05 | 0 | 2 | 2 | 1/3 |
 | S06 | 1 | 1 | 2 | 1/6 |
 
-La concordanza osservata è P̄o = 5/9 ≈ 0,5556. Le proporzioni dei 24 giudizi sono 7/24, 8/24 e 9/24, quindi la concordanza attesa è P̄e = 97/288 ≈ 0,3368 e **κ = 63/191 ≈ 0,3298**. I due formati danno lo stesso risultato fino all'ultima cifra.
+La concordanza osservata è P̄o = 5/9 ≈ 0,5556. Le proporzioni dei 24 giudizi sono 7/24, 8/24 e 9/24, quindi la concordanza attesa è P̄e = 97/288 ≈ 0,3368 e **κ = 63/191 ≈ 0,3298**. Con il dettaglio per categoria attivo, le tre categorie hanno κ = 9/17 ≈ 0,5294 (*A*), κ = 1/8 = 0,125 (*B*) e κ = 47/135 ≈ 0,3481 (*C $*). I due formati danno lo stesso risultato fino all'ultima cifra.
 
 ## Dati
 
@@ -69,33 +69,54 @@ Pᵢ è la quota di coppie di giudizi concordi del soggetto i. La concordanza at
 * Quando tutti i giudizi cadono in una sola categoria P̄e = 1 e il kappa è **non stimabile**: lo Stato lo dice e le concordanze restano visibili.
 * Etichette, ordine delle categorie e ordine dei valutatori non cambiano κ né l'intervallo.
 
+### Kappa per singola categoria
+
+Nella pagina **Intervallo e grafico**, l'opzione **Kappa per categoria** è inizialmente spenta, così le ricette già salvate conservano il comportamento precedente. Quando è attiva, per ogni categoria j si calcolano:
+
+```text
+pⱼ = Σᵢ nᵢⱼ / (N·m)
+qⱼ = Σᵢ nᵢⱼ(nᵢⱼ − 1) / [N·m(m − 1)]
+κⱼ = (qⱼ − pⱼ²) / [pⱼ(1 − pⱼ)]
+```
+
+* La media delle κⱼ ponderata con i pesi positivi pⱼ(1 − pⱼ) coincide esattamente con il kappa globale.
+* Per una categoria **vuota** (pⱼ = 0, per esempio una colonna di soli zeri nel formato conteggi) o **unanime** (pⱼ = 1), la riga resta presente in tabella con Stato esplicito e κ vuota, senza alterare le altre categorie.
+* Il kappa di categoria può essere **negativo** in caso di disaccordo sistematico.
+
 ### Intervallo bootstrap
 
 Nella pagina **Intervallo e grafico** scegli **Bootstrap percentile** per l'intervallo di confidenza. Livello (default 95%, accetta la virgola), Repliche (da 199 a 20.000, default 1.999) e Seme (da 0 a 2⁶⁴ − 1) compaiono solo con il bootstrap. Quando sono nascosti non vengono controllati e conservano il loro contenuto.
 
 Ogni replica estrae N **soggetti interi** con reinserimento, non singoli giudizi. I soggetti con lo stesso vettore di conteggi sono intercambiabili, quindi l'estrazione avviene con una multinomiale sui vettori distinti. La distribuzione è la stessa dell'estrazione degli indici di riga ed è più rapida con molti soggetti. Una replica in cui tutti i giudizi cadono in una sola categoria è **non stimabile**: viene contata a parte e non entra nell'intervallo. L'intervallo è percentile bilaterale con interpolazione lineare fra le statistiche d'ordine, la stessa regola di `numpy.quantile(..., method="linear")`, calcolata in frazioni esatte. Servono almeno **due repliche valide**. Lo stesso seme dà lo stesso intervallo e un calcolo con il bootstrap ha il pulsante **Annulla**.
 
+Quando **Kappa per categoria** è attivo insieme al bootstrap, le repliche per categoria **riusano esattamente gli stessi soggetti ricampionati** del kappa globale senza modificare la sequenza globale. Per ciascuna categoria viene registrato il numero di repliche valide (0 < pⱼ* < 1) e non stimabili, applicando lo stesso criterio di almeno due repliche valide per l'intervallo.
+
 ## Risultati
 
 1. **Kappa di Fleiss**: Soggetti, Soggetti scartati, Giudizi per soggetto, Categorie, Concordanza osservata, Concordanza attesa, Kappa, IC inferiore, IC superiore, Repliche valide, Repliche non stimabili e Stato. Lo Stato può essere *OK*, *Non stimabile*, *Nessun intervallo: meno di 2 repliche valide* oppure *Nessun intervallo: in ogni replica tutti i giudizi sono in una sola categoria*.
-2. **Categorie**: per ogni categoria il numero di giudizi e la proporzione pⱼ.
+2. **Categorie**: per ogni categoria l'etichetta originale, il numero di giudizi e la proporzione pⱼ. Con **Kappa per categoria** attivo compaiono anche **Concordanza coppie (q)**, **Kappa**, **IC inferiore**, **IC superiore**, **Repliche valide**, **Repliche non stimabili** e **Stato** (compresi gli esiti espliciti per categoria vuota, unanime o con intervallo non stimabile).
 3. **Soggetti**: riga di origine, soggetto, conteggio per categoria e concordanza Pᵢ. Se un'etichetta coincide con il nome di una colonna fissa (Source row, Subject, Agreement), le colonne delle categorie diventano `Count · etichetta`.
 4. **Soggetti scartati** (solo se ce ne sono): riga di origine, soggetto, motivo e colonne vuote o escluse.
-5. **Impostazioni**: formato, colonne, ordine delle categorie, regole, formule e impostazioni del bootstrap.
+5. **Impostazioni**: formato, colonne, ordine delle categorie, regole, formule, dettaglio per categoria, tipo di grafico e impostazioni del bootstrap.
 
-A schermo ogni numero reale mostra tutte le sue cifre (la forma più breve che rilegge lo stesso valore, per esempio 0.3298429319371728), salvo che tu scelga un formato numerico per la colonna. Anche l'esportazione CSV conserva tutte le cifre.
+A schermo ogni numero reale mostra tutte le sue cifre (la forma più breve che rilegge lo stesso valore, per esempio 0.3298429319371728), salvo che tu scelga un formato numerico per la colonna. Anche la copia e l'esportazione CSV conservano tutte le cifre.
 
-Il **grafico** (opzione **Mostra grafico**, attiva di default) mostra per ogni soggetto la quota di coppie concordi Pᵢ, fino a 40 soggetti. Oltre questo numero mostra quanti soggetti hanno ciascun valore di Pᵢ. Due linee tratteggiate indicano la concordanza osservata e quella attesa. Il testo del foglio è disegnato letteralmente (`$`, `_` e parentesi graffe non sono formule). **Formato grafico** e **Ispettore** cambiano testi e aspetto senza ricalcolare. Anche nascondere e mostrare il grafico non ripete il bootstrap, perché le repliche già estratte per gli stessi dati e lo stesso seme vengono riusate.
+Il **grafico** (opzione **Mostra grafico**, attiva di default) mostra:
+
+* **Concordanza per soggetto** (unico grafico quando **Kappa per categoria** è spento): la quota di coppie concordi Pᵢ di ogni soggetto fino a 40 soggetti, oppure la distribuzione di Pᵢ oltre 40 soggetti, con linee tratteggiate per la concordanza osservata e attesa.
+* **Kappa per categoria** (selezionabile dal campo **Grafico** quando **Kappa per categoria** e **Mostra grafico** sono attivi): grafico a punti orizzontale nell'ordine esatto delle categorie, con linea di riferimento a zero, linea del κ globale, supporto per κ negative, intervalli bootstrap facoltativi ed etichetta leggibile per categorie o intervalli non stimabili.
+
+Il testo del foglio è disegnato letteralmente (`$`, `_` e parentesi graffe non sono formule). **Formato grafico** e **Ispettore** cambiano testi e aspetto senza ricalcolare. Anche passare tra le viste dei risultati e il grafico, nascondere/mostrare il grafico o cambiare il tipo di grafico non ripete il bootstrap, perché le repliche già estratte per gli stessi dati e lo stesso seme vengono riusate.
 
 Modificare o escludere una cella ricalcola l'analisi e un Annulla la riporta allo stato precedente. La ricetta si salva con il progetto e dopo la riapertura i risultati sono identici.
 
 ## Limiti
 
-100.000 soggetti completi, da 3 a 200 giudizi per soggetto, 50 categorie, 200 colonne di valutatori e 5.000.000 di righe nel foglio. Su un computer Linux a 4 core 50.000 soggetti × 8 giudizi richiedono circa 0,5 s per il calcolo e 0,2 s in più per 1.999 repliche (1,4 s in più per 20.000). Il tempo delle repliche cresce con il numero di vettori di conteggi distinti, non con il numero di soggetti.
+100.000 soggetti completi, da 3 a 200 giudizi per soggetto, 50 categorie, 200 colonne di valutatori e 5.000.000 di righe nel foglio. Il tempo delle repliche bootstrap cresce con il numero di vettori di conteggi distinti, non con il numero di soggetti, e il calcolo per categoria riusa la stessa estrazione senza ripetere il ricampionamento.
 
 ## Non incluso
 
-Kappa per singola categoria, concordanza pesata o ordinale, valori p ed errori standard asintotici, soggetti con un numero diverso di giudizi (alfa di Krippendorff) e un editor dell'ordine per le categorie nel formato a colonne per valutatore.
+Concordanza pesata o ordinale, valori p ed errori standard asintotici, soggetti con un numero diverso di giudizi e un editor dell'ordine per le categorie nel formato a colonne per valutatore.
 
 ## Bibliografia
 

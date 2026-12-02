@@ -6,7 +6,7 @@ The worksheet is only read: nothing in it changes.
 
 ## A worked example
 
-`esempio-iniziale.alab` (in the portable bundle as `docs/examples/kappa-fleiss.alab`, source `tests/data/fleiss_kappa/`) has two worksheets with the same data.
+`esempio-iniziale.alab` (in the portable bundle as `docs/examples/kappa-fleiss.alab`, source `tests/data/fleiss_kappa/`) has two worksheets with the same data; `docs/examples/Fleiss-per-categoria.alab` also includes saved recipes with per-category detail, bootstrap intervals and the per-category dot plot.
 
 In **dati**, four raters V1–V4 put seven subjects into *A*, *B* or *C $*. S07 has no V2 rating, so it is discarded and six subjects with m = 4 ratings remain. **conteggi** has, for the same six subjects, how many raters chose each category:
 
@@ -19,7 +19,7 @@ In **dati**, four raters V1–V4 put seven subjects into *A*, *B* or *C $*. S07 
 | S05 | 0 | 2 | 2 | 1/3 |
 | S06 | 1 | 1 | 2 | 1/6 |
 
-The observed agreement is P̄o = 5/9 ≈ 0.5556. The 24 ratings fall 7/24, 8/24 and 9/24 into the three categories, so the expected agreement is P̄e = 97/288 ≈ 0.3368 and **κ = 63/191 ≈ 0.3298**. Both formats give the same values to the last digit.
+The observed agreement is P̄o = 5/9 ≈ 0.5556. The 24 ratings fall 7/24, 8/24 and 9/24 into the three categories, so the expected agreement is P̄e = 97/288 ≈ 0.3368 and **κ = 63/191 ≈ 0.3298**. With per-category kappa enabled, the three categories give κ = 9/17 ≈ 0.5294 (*A*), κ = 1/8 = 0.125 (*B*) and κ = 47/135 ≈ 0.3481 (*C $*). Both formats give the same values to the last digit.
 
 ## Data
 
@@ -69,33 +69,54 @@ Pᵢ is the share of agreeing pairs of ratings for subject i. The expected agree
 * When every rating falls in one category, P̄e = 1 and kappa is **not estimable**: the Status says so and both agreements are still reported.
 * Labels, the order of the categories and the order of the raters change neither κ nor the interval.
 
+### Per-category kappa
+
+On **Interval and graph**, **Per-category kappa** starts off so previously saved recipes keep their original output. When enabled, for each category j:
+
+```text
+pⱼ = Σᵢ nᵢⱼ / (N·m)
+qⱼ = Σᵢ nᵢⱼ(nᵢⱼ − 1) / [N·m(m − 1)]
+κⱼ = (qⱼ − pⱼ²) / [pⱼ(1 − pⱼ)]
+```
+
+* The mean of κⱼ weighted by positive weights pⱼ(1 − pⱼ) reproduces global κ exactly.
+* For an **empty** category (pⱼ = 0, such as an all-zero column in the counts format) or a **unanimous** category (pⱼ = 1), the row remains in the table with an explicit Status and blank κ, without affecting other categories.
+* Category κ can be **negative** under systematic disagreement.
+
 ### Bootstrap interval
 
 On **Interval and graph** choose **Bootstrap percentile**. Confidence level (default 95, a decimal comma is accepted), Resamples (199 to 20,000, default 1,999) and Seed (0 to 2⁶⁴ − 1) appear only with the bootstrap. While hidden they are neither checked nor cleared.
 
 Each resample draws N **whole subjects** with replacement, never single ratings. Subjects with the same vector of counts are interchangeable, so a resample is one multinomial draw over the distinct vectors. The distribution is the same as drawing row indices, and the draw is much faster with many subjects. A resample whose ratings all fall in one category is **non-estimable**: it is counted apart and left out of the interval. The interval is two-sided percentile with linear interpolation between order statistics (the rule of `numpy.quantile(..., method="linear")`), worked out in exact fractions. It needs at least **two valid resamples**. The same seed gives the same interval, and a bootstrap run has a **Cancel** button.
 
+When **Per-category kappa** is enabled with the bootstrap, per-category resamples **reuse the exact same resampled subjects** as global kappa without changing the global draw sequence. Estimable resamples (0 < pⱼ* < 1) and non-estimable resamples are recorded per category, using the same at-least-two-valid-resamples rule for intervals.
+
 ## Results
 
 1. **Fleiss' kappa**: Subjects, Discarded subjects, Ratings per subject, Categories, Observed agreement, Expected agreement, Kappa, CI lower, CI upper, Valid resamples, Non-estimable resamples and Status. Status is *OK*, *Not estimable*, *No interval: fewer than 2 valid resamples* or *No interval: every resample has all its ratings in one category*.
-2. **Categories**: the ratings and the proportion pⱼ of each category.
+2. **Categories**: the original category label, ratings and proportion pⱼ. When **Per-category kappa** is on, the table also reports **Pair agreement (q)**, **Kappa**, **CI lower**, **CI upper**, **Valid resamples**, **Non-estimable resamples** and **Status** (including explicit statuses for empty, unanimous or unestimable-interval categories).
 3. **Subjects**: source row, subject, the count in each category and the agreement Pᵢ. If a label equals a fixed header (Source row, Subject, Agreement), the category columns become `Count · label`.
 4. **Discarded subjects** (only when there are any): source row, subject, reason and the blank or excluded columns.
-5. **Settings**: format, columns, category order, rules, formulas and the bootstrap settings.
+5. **Settings**: format, columns, category order, rules, formulas, per-category detail, graph type and the bootstrap settings.
 
-On screen every real number shows all its digits (the shortest text that reads back as the same value, for example 0.3298429319371728) unless you give the column a number format. CSV exports keep every digit too.
+On screen every real number shows all its digits (the shortest text that reads back as the same value, for example 0.3298429319371728) unless you give the column a number format. Copy and CSV exports keep every digit too.
 
-The **graph** (**Show graph**, on by default) shows the share of agreeing pairs Pᵢ of each subject, up to 40 subjects. With more subjects it shows how many subjects have each value of Pᵢ. Dashed lines mark the observed and the expected agreement. Worksheet text is drawn literally (`$`, `_` and braces are not formulas). **Format Graph** and the **Inspector** change text and style without calculating again. Hiding and showing the graph does not repeat the bootstrap either, because the resamples already drawn for the same data and seed are reused.
+The **graph** (**Show graph**, on by default) shows:
+
+* **Subject agreement** (the only graph when **Per-category kappa** is off): the share of agreeing pairs Pᵢ of each subject up to 40 subjects, or the distribution of Pᵢ above 40 subjects, with dashed lines for observed and expected agreement.
+* **Per-category kappa** (selectable via **Graph** when both **Per-category kappa** and **Show graph** are on): a horizontal dot plot in exact category order, with a reference line at zero, a global κ line, negative κ support, optional bootstrap CI error bars and a readable label when a category or its interval is not estimable.
+
+Worksheet text is drawn literally (`$`, `_` and braces are not formulas). **Format Graph** and the **Inspector** change text and style without calculating again. Switching between result sheets and the graph, hiding or showing the graph, or switching the graph type does not repeat the bootstrap either, because the resamples already drawn for the same data and seed are reused.
 
 Editing or excluding a cell recalculates the analysis, and one Undo brings it back. The recipe is saved with the project and the results are identical after reopening.
 
 ## Limits
 
-100,000 complete subjects, 3 to 200 ratings per subject, 50 categories, 200 rater columns and 5,000,000 worksheet rows. On a 4-core Linux computer 50,000 subjects × 8 ratings take about 0.5 s to calculate, 0.2 s more for 1,999 resamples and 1.4 s more for 20,000. The resampling time grows with the number of distinct count vectors, not with the number of subjects.
+100,000 complete subjects, 3 to 200 ratings per subject, 50 categories, 200 rater columns and 5,000,000 worksheet rows. The resampling time grows with the number of distinct count vectors, not with the number of subjects, and per-category intervals reuse the same draws without repeating the bootstrap.
 
 ## Not included
 
-Per-category kappa, weighted or ordinal agreement, p values and asymptotic standard errors, subjects with different numbers of ratings (Krippendorff's alpha), and an order editor for the categories in the one-column-per-rater format.
+Weighted or ordinal agreement, p values and asymptotic standard errors, subjects with different numbers of ratings, and an order editor for the categories in the one-column-per-rater format.
 
 ## References
 

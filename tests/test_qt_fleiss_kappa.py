@@ -74,7 +74,15 @@ class FleissDialogTests(unittest.TestCase):
                          ["Ratings", "Interval and graph"])
         self.assertEqual(dialog.options(), {fk.INPUT: fk.BY_RATER, fk.SUBJECT: "ID", fk.RATERS: RATERS,
                                             fk.CATEGORIES: [], fk.INTERVAL: fk.NO_INTERVAL, fk.LEVEL: 95.0,
-                                            fk.RESAMPLES: 1999, fk.SEED: 0, fk.SHOW_GRAPH: True})
+                                            fk.RESAMPLES: 1999, fk.SEED: 0, fk.PER_CATEGORY: False,
+                                            fk.SHOW_GRAPH: True, fk.GRAPH_KIND: fk.GRAPH_CATEGORIES})
+        self.assertIn(fk.GRAPH_KIND, dialog.hidden)
+        dialog.controls[fk.PER_CATEGORY][1].setChecked(True)
+        self.assertNotIn(fk.GRAPH_KIND, dialog.hidden)
+        dialog.controls[fk.SHOW_GRAPH][1].setChecked(False)
+        self.assertIn(fk.GRAPH_KIND, dialog.hidden)
+        dialog.controls[fk.PER_CATEGORY][1].setChecked(False)
+        dialog.controls[fk.SHOW_GRAPH][1].setChecked(True)
         set_language("it")
         dialog = self.dialog()
         self.assertEqual(dialog.heading.text(), "Concordanza tra più valutatori (kappa di Fleiss)")
@@ -83,6 +91,8 @@ class FleissDialogTests(unittest.TestCase):
                          ["Giudizi", "Intervallo e grafico"])
         self.assertEqual(dialog.rows[fk.RATERS][0].text(), "Colonne dei valutatori")
         self.assertEqual(dialog.controls[fk.INPUT][1].currentText(), "Una colonna per valutatore")
+        self.assertEqual(dialog.rows[fk.PER_CATEGORY][0].text(), "Kappa per categoria")
+        self.assertEqual(dialog.rows[fk.GRAPH_KIND][0].text(), "Grafico")
 
     def test_formats_hide_their_lists_with_captions_and_keep_them_in_the_recipe(self):
         counts = frame("conteggi.csv")
@@ -94,7 +104,8 @@ class FleissDialogTests(unittest.TestCase):
         self.assertTrue(dialog.rows[fk.CATEGORIES][0].isVisible())
         saved = {fk.INPUT: fk.BY_COUNT, fk.SUBJECT: "ID", fk.RATERS: ["B", "A", "C $"],
                  fk.CATEGORIES: ["C $", "A", "B"], fk.INTERVAL: fk.NO_INTERVAL, fk.LEVEL: "abc",
-                 fk.RESAMPLES: 198, fk.SEED: 7, fk.SHOW_GRAPH: False}
+                 fk.RESAMPLES: 198, fk.SEED: 7, fk.PER_CATEGORY: False, fk.SHOW_GRAPH: False,
+                 fk.GRAPH_KIND: fk.GRAPH_SUBJECTS}
         reopened = self.dialog(counts, current=(fk.METHOD, saved))
         self.assertEqual(reopened.options(), saved)  # exactly as it was, hidden fields included
         fmt = reopened.controls[fk.INPUT][1]
@@ -361,6 +372,119 @@ class FleissWindowTests(unittest.TestCase):
             pd.testing.assert_frame_equal(reopened.result.tables[name], frame_, obj=name, check_exact=True)
         other.open_sheet(("result", 0))
         self.app.processEvents()
+        self.assertEqual(self.errors, [])
+
+    def test_per_category_workflow_dot_plot_view_switching_seed_and_round_trip(self):
+        from trama_qt.result_tabs import result_cells, result_labels
+        from trama_qt.window import MainWindow
+        window = self.window
+        run = self.first_run(**{fk.PER_CATEGORY: True, fk.GRAPH_KIND: fk.GRAPH_CATEGORIES})
+        cats = run.result.tables[fk.CATEGORY_SHEET]
+        self.assertEqual(list(cats.columns), fk.CATEGORY_DETAIL_COLUMNS)
+        self.assertEqual(cats["Category"].tolist(), ["A", "B", "C $"])
+        # Exact full precision displayed and copied for per-category kappa
+        window.show_sheet("result", 0)
+        window.result_tabs.setCurrentIndex(list(run.result.tables).index(fk.CATEGORY_SHEET))
+        view = window.result_tabs.currentWidget()
+        model = view.model()
+        kappa_col = list(cats.columns).index("Kappa") + 1
+        q_col = list(cats.columns).index("Pair agreement (q)") + 1
+        self.assertEqual(model.display_text(0, kappa_col), repr(float(cats.loc[0, "Kappa"])))
+        self.assertEqual(model.display_text(2, q_col), repr(float(cats.loc[2, "Pair agreement (q)"])))
+        view.setCurrentIndex(model.index(0, kappa_col))
+        view.copy()
+        self.assertEqual(QApplication.clipboard().text().splitlines()[-1], repr(float(cats.loc[0, "Kappa"])))
+
+        # Switching views (result <-> graph <-> tabs) causes 0 recalculations and 0 bootstrap draws
+        with mock.patch.object(fk, "fleiss_kappa", side_effect=AssertionError("recalculated on view switch")), \
+                mock.patch.object(fk, "_draw", side_effect=AssertionError("bootstrap repeated on view switch")):
+            window.show_sheet("graph", 0)
+            self.app.processEvents()
+            window.show_sheet("result", 0)
+            window.result_tabs.setCurrentIndex(0)
+            self.app.processEvents()
+            window.result_tabs.setCurrentIndex(1)
+            self.app.processEvents()
+            window.show_sheet("graph", 0)
+            self.app.processEvents()
+
+        # Dot plot verification: category order, zero reference line, literal C $, SVG/PDF/PNG export
+        ax = run.result.figure.axes[0]
+        self.assertEqual([t.get_text() for t in ax.get_yticklabels()], ["A", "B", "C $"])
+        gids = {artist.get_gid() for artist in ax.get_children() if artist.get_gid()}
+        self.assertIn(fk.GID_ZERO, gids)
+        self.assertIn(fk.GID_CAT_DOT.format(index=2), gids)
+        self.assertIn(fk.GID_CAT_CI.format(index=2), gids)
+        for suffix in ("png", "svg", "pdf"):
+            target = self.folder / f"dotplot.{suffix}"
+            with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+                window.export()
+            self.assertGreater(target.stat().st_size, 1000, suffix)
+        self.assertNotIn("<image", (self.folder / "dotplot.svg").read_text(encoding="utf-8"))
+
+        # Switching graph type (Per-category <-> Subject agreement) does NOT repeat bootstrap
+        with mock.patch.object(fk, "_draw", side_effect=AssertionError("bootstrap repeated on graph switch")):
+            window.show_sheet("result", 0)
+            self.through_dialog(window.change_parameters, {fk.GRAPH_KIND: fk.GRAPH_SUBJECTS})
+            self.wait()
+            gids_subj = {a.get_gid() for a in window.project.runs[0].result.figure.axes[0].get_children() if a.get_gid()}
+            self.assertIn(fk.GID_OBSERVED, gids_subj)
+            self.through_dialog(window.change_parameters, {fk.GRAPH_KIND: fk.GRAPH_CATEGORIES})
+            self.wait()
+
+        # Italian localization of category sheet headers and statuses
+        set_language("it")
+        cap, hdrs = result_labels(fk.METHOD, fk.CATEGORY_SHEET, cats)
+        self.assertEqual(cap, "Kappa di Fleiss: categorie")
+        self.assertEqual(hdrs["Pair agreement (q)"], "Concordanza coppie (q)")
+        self.assertEqual(hdrs["CI lower"], "IC inferiore")
+        shown_cats = result_cells(fk.METHOD, fk.CATEGORY_SHEET, cats)
+        self.assertEqual(shown_cats["Status"].tolist(), ["OK", "OK", "OK"])
+        set_language("en")
+
+        # Save and reopen preserves per-category options and exact tables
+        saved_tables = {name: df.copy() for name, df in window.project.runs[0].result.tables.items()}
+        project_path = self.folder / "per_categoria.alab"
+        window.project.save(project_path)
+        other = self.make_window(MainWindow)
+        other.error = lambda error: self.errors.append(str(error))
+        other.open_path(project_path)
+        self.wait(other)
+        other.open_sheet(("graph", 0))
+        self.wait(other)
+        reopened = other.project.runs[0]
+        self.assertTrue(reopened.options[fk.PER_CATEGORY])
+        self.assertEqual(reopened.options[fk.GRAPH_KIND], fk.GRAPH_CATEGORIES)
+        self.assertIsNotNone(reopened.result.figure)
+        for name, df in saved_tables.items():
+            pd.testing.assert_frame_equal(reopened.result.tables[name], df, obj=name, check_exact=True)
+
+        # Single data edit triggers exactly 1 recalculation (and Undo restores exact tables)
+        recalc_calls = []
+        orig_fleiss = fk.fleiss_kappa
+
+        def counted_fleiss(*args, **kwargs):
+            recalc_calls.append(1)
+            return orig_fleiss(*args, **kwargs)
+
+        with mock.patch("analisi.workbench.fleiss_kappa", side_effect=counted_fleiss):
+            window.show_sheet("data", "dati")
+            window.edit_cell("dati", 6, 2, "B")
+            self.wait()
+        self.assertEqual(len(recalc_calls), 1)
+        window.undo()
+        self.wait()
+
+        # Changing seed updates bootstrap results deterministically
+        window.show_sheet("result", 0)
+        before_boot = window.project.runs[0].result.tables[fk.CATEGORY_SHEET][
+            ["CI lower", "CI upper", "Valid resamples"]].values.tolist()
+        self.through_dialog(window.change_parameters, {fk.SEED: 777, fk.RESAMPLES: 199})
+        self.wait()
+        self.assertEqual(window.project.runs[0].options[fk.SEED], 777)
+        after_boot = window.project.runs[0].result.tables[fk.CATEGORY_SHEET][
+            ["CI lower", "CI upper", "Valid resamples"]].values.tolist()
+        self.assertNotEqual(before_boot, after_boot)
         self.assertEqual(self.errors, [])
 
 

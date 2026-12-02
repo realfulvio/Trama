@@ -12,7 +12,9 @@ from .i18n import active_language, tr
 
 _WORDS = {
     "Status": {engine.OK: "fleiss.word.ok", engine.UNDEFINED: "fleiss.word.undefined",
-               engine.TOO_FEW: "fleiss.word.too_few", engine.NO_VALID: "fleiss.word.no_valid"},
+               engine.TOO_FEW: "fleiss.word.too_few", engine.NO_VALID: "fleiss.word.no_valid",
+               engine.CAT_EMPTY: "fleiss.word.cat_empty", engine.CAT_UNANIMOUS: "fleiss.word.cat_unanimous",
+               engine.CAT_NO_VALID: "fleiss.word.cat_no_valid"},
     "Reason": {engine.MISSING_RATING: "fleiss.word.missing_rating", engine.MISSING_COUNT: "fleiss.word.missing_count"},
 }
 _NUMBERED = re.compile(r"(Rater column|Category column|Category) (\d+)")
@@ -22,8 +24,8 @@ def labels(title, frame=None):
     """(caption, header names) of the table ``title``. Category columns keep their literal labels."""
     if active_language() == "en" or title not in engine.SHEETS:
         return str(title), {}
-    fixed = set(engine.SUMMARY_COLUMNS + engine.CATEGORY_COLUMNS + list(engine.SUBJECT_FIXED)
-                + engine.DISCARDED_COLUMNS + ["Value"])
+    fixed = set(engine.SUMMARY_COLUMNS + engine.CATEGORY_COLUMNS + engine.CATEGORY_DETAIL_COLUMNS
+                + list(engine.SUBJECT_FIXED) + engine.DISCARDED_COLUMNS + ["Value"])
     names = {}
     for name in (frame.columns if frame is not None else ()):
         key = HEADER_PREFIX + str(name)
@@ -51,9 +53,13 @@ def cells(title, frame):
         shown.index.name = tr(HEADER_PREFIX + "Setting")
         return shown
     shown = frame
+    sheet_columns = {
+        engine.SUMMARY: engine.SUMMARY_COLUMNS,
+        engine.CATEGORY_SHEET: engine.CATEGORY_DETAIL_COLUMNS,
+        engine.DISCARDED_SHEET: engine.DISCARDED_COLUMNS,
+    }.get(title, ())
     for column, words in _WORDS.items():
-        if column in shown and column in (engine.SUMMARY_COLUMNS if title == engine.SUMMARY else
-                                          engine.DISCARDED_COLUMNS if title == engine.DISCARDED_SHEET else ()):
+        if column in shown and column in sheet_columns:
             shown = shown.assign(**{column: shown[column].map(
                 lambda value, words=words: tr(words[value]) if value in words else value)})
     return shown

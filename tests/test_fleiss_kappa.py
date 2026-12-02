@@ -314,5 +314,294 @@ class BootstrapTests(unittest.TestCase):
         self.assertLess(int(denominators.max()), 2 ** 62)
 
 
+class PerCategoryTests(unittest.TestCase):
+    @staticmethod
+    def per_category_export(tables):
+        summary = tables[fk.SUMMARY].iloc[0]
+        cats = tables[fk.CATEGORY_SHEET]
+        by_cat = {}
+        for _, row in cats.iterrows():
+            kappa_val = row["Kappa"]
+            by_cat[str(row["Category"])] = {
+                "quota": float(row["Proportion"]),
+                "entrambi": float(row["Pair agreement (q)"]),
+                "kappa": None if pd.isna(kappa_val) else float(kappa_val),
+            }
+        return {
+            "n": int(summary["Subjects"]),
+            "valutatori": int(summary["Ratings per subject"]),
+            "categorie": by_cat,
+            "globale": float(summary["Kappa"]),
+        }
+
+    def test_per_category_default_off_keeps_legacy_categories_sheet(self):
+        frame = project_table("dati")
+        result = analyse(fk.METHOD, frame, {fk.SUBJECT: "ID", fk.RATERS: RATERS})
+        self.assertEqual(list(result.tables[fk.CATEGORY_SHEET].columns), fk.CATEGORY_COLUMNS)
+        self.assertEqual(result.tables[fk.SETTINGS_SHEET].loc["Per-category kappa", "Value"], "Off")
+
+    def test_both_formats_match_exact_per_category_oracle_and_weighted_identity(self):
+        ratings = analyse(fk.METHOD, project_table("dati"),
+                          {fk.SUBJECT: "ID", fk.RATERS: RATERS, fk.PER_CATEGORY: True})
+        counts = analyse(fk.METHOD, project_table("conteggi"),
+                         {fk.INPUT: fk.BY_COUNT, fk.SUBJECT: "ID", fk.CATEGORIES: ["A", "B", "C $"],
+                          fk.PER_CATEGORY: True})
+        from_ratings = self.per_category_export(ratings.tables)
+        from_counts = self.per_category_export(counts.tables)
+        self.assertEqual(from_ratings, from_counts)
+        expected_cats = {
+            "A": {"quota": float(Fraction(7, 24)), "entrambi": float(Fraction(14, 72)),
+                  "kappa": float(Fraction(9, 17))},
+            "B": {"quota": float(Fraction(8, 24)), "entrambi": float(Fraction(10, 72)),
+                  "kappa": float(Fraction(1, 8))},
+            "C $": {"quota": float(Fraction(9, 24)), "entrambi": float(Fraction(16, 72)),
+                    "kappa": float(Fraction(47, 135))},
+        }
+        self.assertEqual(from_ratings["n"], 6)
+        self.assertEqual(from_ratings["valutatori"], 4)
+        self.assertEqual(from_ratings["categorie"], expected_cats)
+        self.assertEqual(from_ratings["globale"], float(Fraction(63, 191)))
+        # Exact Fraction weighted-mean identity: sum(w_j * k_j) / sum(w_j) == global kappa
+        est = fk.estimate(np.array([[4, 0, 0], [2, 2, 0], [0, 3, 1], [0, 0, 4], [0, 2, 2], [1, 1, 2]]), 4)
+        weighted_num = sum(c.proportion * (1 - c.proportion) * c.kappa for c in est.categories if c.kappa is not None)
+        weighted_den = sum(c.proportion * (1 - c.proportion) for c in est.categories if c.kappa is not None)
+        self.assertEqual(weighted_num / weighted_den, est.kappa)
+
+    def test_weighted_identity_on_random_tables(self):
+        rng = np.random.default_rng(2026)
+        for _ in range(30):
+            n, k, m = int(rng.integers(3, 50)), int(rng.integers(2, 8)), int(rng.integers(3, 10))
+            table = np.array([rng.multinomial(m, rng.dirichlet(np.ones(k))) for _ in range(n)])
+            est = fk.estimate(table, m)
+            pos = [c for c in est.categories if c.kappa is not None]
+            if not pos:
+                self.assertIsNone(est.kappa)
+            else:
+                num = sum(c.proportion * (1 - c.proportion) * c.kappa for c in pos)
+                den = sum(c.proportion * (1 - c.proportion) for c in pos)
+                self.assertEqual(num / den, est.kappa)
+
+    def test_empty_category_in_counts_stays_visible_and_does_not_affect_others(self):
+        base_frame = project_table("conteggi")
+        with_empty = base_frame.assign(Vuota=0)
+        base_res = analyse(fk.METHOD, base_frame, {
+            fk.INPUT: fk.BY_COUNT, fk.SUBJECT: "ID", fk.CATEGORIES: ["A", "B", "C $"],
+            fk.PER_CATEGORY: True, fk.INTERVAL: fk.BOOTSTRAP, fk.RESAMPLES: 399, fk.SEED: 17,
+        })
+        empty_res = analyse(fk.METHOD, with_empty, {
+            fk.INPUT: fk.BY_COUNT, fk.SUBJECT: "ID", fk.CATEGORIES: ["A", "Vuota", "B", "C $"],
+            fk.PER_CATEGORY: True, fk.INTERVAL: fk.BOOTSTRAP, fk.RESAMPLES: 399, fk.SEED: 17,
+        })
+        cats = empty_res.tables[fk.CATEGORY_SHEET]
+        self.assertEqual(cats["Category"].tolist(), ["A", "Vuota", "B", "C $"])
+        empty_row = cats.loc[cats["Category"] == "Vuota"].iloc[0]
+        self.assertEqual(int(empty_row["Ratings"]), 0)
+        self.assertEqual(float(empty_row["Proportion"]), 0.0)
+        self.assertEqual(float(empty_row["Pair agreement (q)"]), 0.0)
+        self.assertTrue(pd.isna(empty_row["Kappa"]))
+        self.assertTrue(pd.isna(empty_row["CI lower"]) and pd.isna(empty_row["CI upper"]))
+        self.assertEqual(float(empty_row["Valid resamples"]), 0.0)
+        self.assertEqual(float(empty_row["Non-estimable resamples"]), 399.0)
+        self.assertEqual(empty_row["Status"], fk.CAT_EMPTY)
+        # Other categories and global summary (including bootstrap CIs) remain bit-for-bit identical!
+        for col in ("Kappa", "CI lower", "CI upper", "Valid resamples", "Non-estimable resamples"):
+            self.assertEqual(empty_res.tables[fk.SUMMARY][col].iloc[0],
+                             base_res.tables[fk.SUMMARY][col].iloc[0], col)
+        non_empty = cats.loc[cats["Category"] != "Vuota"].reset_index(drop=True)
+        pd.testing.assert_frame_equal(non_empty, base_res.tables[fk.CATEGORY_SHEET].reset_index(drop=True),
+                                      check_exact=True)
+
+    def test_unanimity_systematic_disagreement_rare_category_and_identical_raters(self):
+        # 1. Unanimous dataset (one active category + one empty in counts)
+        unan = pd.DataFrame({"ID": ["S1", "S2", "S3"], "All": [4, 4, 4], "Empty": [0, 0, 0]})
+        res_u = analyse(fk.METHOD, unan, {
+            fk.INPUT: fk.BY_COUNT, fk.SUBJECT: "ID", fk.CATEGORIES: ["All", "Empty"],
+            fk.PER_CATEGORY: True, fk.INTERVAL: fk.BOOTSTRAP, fk.RESAMPLES: 199, fk.SEED: 3,
+        })
+        cu = res_u.tables[fk.CATEGORY_SHEET]
+        self.assertEqual(cu["Status"].tolist(), [fk.CAT_UNANIMOUS, fk.CAT_EMPTY])
+        self.assertTrue(cu["Kappa"].isna().all())
+        self.assertIsNotNone(res_u.figure)
+
+        # 2. Systematic disagreement (negative per-category kappa)
+        disagree = pd.DataFrame({"A": [2, 1, 2, 1], "B": [1, 2, 1, 2]})
+        res_d = analyse(fk.METHOD, disagree, {
+            fk.INPUT: fk.BY_COUNT, fk.CATEGORIES: ["A", "B"], fk.PER_CATEGORY: True,
+        })
+        cd = res_d.tables[fk.CATEGORY_SHEET]
+        self.assertTrue((cd["Kappa"] < 0).all())
+        self.assertEqual(cd["Kappa"].tolist(), [float(Fraction(-1, 3)), float(Fraction(-1, 3))])
+        self.assertIsNotNone(res_d.figure)
+        self.assertLess(res_d.figure.axes[0].get_xlim()[0], float(Fraction(-1, 3)))
+
+        # 3. Rare category appearing in only 1 of 12 subjects -> many non-estimable resamples for Rare
+        rare = pd.DataFrame({
+            "A": [4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 2, 2],
+            "B": [0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 2, 1],
+            "Rare": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        })
+        res_r = analyse(fk.METHOD, rare, {
+            fk.INPUT: fk.BY_COUNT, fk.CATEGORIES: ["A", "B", "Rare"],
+            fk.PER_CATEGORY: True, fk.INTERVAL: fk.BOOTSTRAP, fk.RESAMPLES: 499, fk.SEED: 9,
+        })
+        cr = res_r.tables[fk.CATEGORY_SHEET].set_index("Category")
+        self.assertGreater(cr.loc["Rare", "Non-estimable resamples"], 0)
+        self.assertEqual(cr.loc["Rare", "Valid resamples"] + cr.loc["Rare", "Non-estimable resamples"], 499)
+        self.assertEqual(cr.loc["A", "Non-estimable resamples"], 0)
+
+        # 4. Multiple raters with identical judgments -> perfect agreement kappa_j = 1.0 for every category
+        same = pd.DataFrame({
+            "V1": ["X", "Y", "Z", "X", "Y"],
+            "V2": ["X", "Y", "Z", "X", "Y"],
+            "V3": ["X", "Y", "Z", "X", "Y"],
+            "V4": ["X", "Y", "Z", "X", "Y"],
+        })
+        res_s = analyse(fk.METHOD, same, {fk.RATERS: ["V1", "V2", "V3", "V4"], fk.PER_CATEGORY: True})
+        cs = res_s.tables[fk.CATEGORY_SHEET]
+        self.assertEqual(cs["Kappa"].tolist(), [1.0, 1.0, 1.0])
+        self.assertEqual(res_s.tables[fk.SUMMARY]["Kappa"].iloc[0], 1.0)
+
+    def test_shared_bootstrap_has_zero_drift_and_matches_exact_enumeration(self):
+        frame = project_table("dati")
+        base_opts = {fk.SUBJECT: "ID", fk.RATERS: RATERS, fk.INTERVAL: fk.BOOTSTRAP,
+                     fk.RESAMPLES: 999, fk.SEED: 2026}
+        fk._CACHE.clear()
+        off = analyse(fk.METHOD, frame, {**base_opts, fk.PER_CATEGORY: False})
+        fk._CACHE.clear()
+        on = analyse(fk.METHOD, frame, {**base_opts, fk.PER_CATEGORY: True})
+        # Global summary (Kappa, CI lower, CI upper, Valid/Non-estimable resamples) is bit-for-bit identical!
+        pd.testing.assert_frame_equal(off.tables[fk.SUMMARY], on.tables[fk.SUMMARY], check_exact=True)
+        # Seed change changes bootstrap intervals deterministically
+        seed2 = analyse(fk.METHOD, frame, {**base_opts, fk.PER_CATEGORY: True, fk.SEED: 99})
+        self.assertNotEqual(on.tables[fk.CATEGORY_SHEET]["CI lower"].tolist(),
+                            seed2.tables[fk.CATEGORY_SHEET]["CI lower"].tolist())
+
+        # Independent exact enumeration over all N^N draws of whole subjects for per-category kappa
+        table = np.array([[3, 0, 0], [2, 1, 0], [0, 2, 1], [0, 0, 3]])
+        n, m = len(table), 3
+        exact_cat0 = Counter()
+        for draw in product(range(n), repeat=n):
+            est = fk.estimate(table[list(draw)], m)
+            exact_cat0[est.categories[0].kappa] += 1
+        resamples = 15_000
+        _, _, cat_num, cat_den = fk.bootstrap_all(table, m, resamples, seed=42)
+        observed = Counter(Fraction(int(a), int(b)) if b else None for a, b in zip(cat_num[:, 0], cat_den[:, 0]))
+        self.assertEqual(set(observed) - set(exact_cat0), set())
+        chi = sum((observed[key] - resamples * count / n ** n) ** 2 / (resamples * count / n ** n)
+                  for key, count in exact_cat0.items())
+        from scipy.stats import chi2
+        self.assertGreater(chi2.sf(chi, len(exact_cat0) - 1), 1e-3, chi)
+
+    def test_fast_exact_percentile_matches_full_fraction_sort_even_above_2_53(self):
+        rng = np.random.default_rng(123)
+        # Standard integers + exact ties
+        num = rng.integers(-100, 100, 500)
+        den = rng.integers(1, 30, 500)
+        den[::11] = 0
+        got, valid = fk.percentile_interval(num, den, 95)
+        vals = sorted(Fraction(int(a), int(b)) for a, b in zip(num[den != 0], den[den != 0]))
+        alpha = (100 - Fraction(95)) / 200
+        want = []
+        for share in (alpha, 1 - alpha):
+            pos = (valid - 1) * share
+            lo = int(pos)
+            hi = min(lo + 1, valid - 1)
+            want.append(float(vals[lo] + (pos - lo) * (vals[hi] - vals[lo])))
+        self.assertEqual(got, tuple(want))
+        # Huge integers above 2^53 (like 100k subjects x 200 raters)
+        base = 2 ** 55
+        big_num = np.array([base + i for i in range(40)], dtype=np.int64)
+        big_den = np.array([base * 2 + (i % 7) for i in range(40)], dtype=np.int64)
+        got_big, valid_big = fk.percentile_interval(big_num, big_den, 90)
+        vals_big = sorted(Fraction(int(a), int(b)) for a, b in zip(big_num, big_den))
+        alpha_big = (100 - Fraction(90)) / 200
+        want_big = []
+        for share in (alpha_big, 1 - alpha_big):
+            pos = (valid_big - 1) * share
+            lo = int(pos)
+            hi = min(lo + 1, valid_big - 1)
+            want_big.append(float(vals_big[lo] + (pos - lo) * (vals_big[hi] - vals_big[lo])))
+        self.assertEqual(got_big, tuple(want_big))
+
+    def test_independent_dataset_fleiss_1971_psychiatric_diagnoses(self):
+        """Independent published dataset: Fleiss (1971) Table 1 (30 patients × 6 raters × 5 diagnoses)."""
+        # Rows of Fleiss (1971) Table 1 (identical to R irr::diagnoses count matrix)
+        table = np.array([
+            [0, 0, 0, 0, 6], [0, 3, 0, 0, 3], [0, 1, 4, 0, 1], [0, 0, 0, 0, 6], [0, 3, 0, 3, 0],
+            [2, 0, 4, 0, 0], [0, 0, 4, 0, 2], [2, 0, 3, 1, 0], [2, 0, 0, 4, 0], [0, 0, 0, 0, 6],
+            [1, 0, 0, 5, 0], [1, 1, 0, 4, 0], [0, 3, 3, 0, 0], [1, 0, 0, 5, 0], [0, 2, 0, 3, 1],
+            [0, 0, 5, 0, 1], [3, 0, 0, 1, 2], [5, 1, 0, 0, 0], [0, 2, 0, 4, 0], [1, 0, 2, 0, 3],
+            [0, 0, 0, 0, 6], [0, 1, 0, 5, 0], [0, 2, 0, 1, 3], [2, 0, 0, 4, 0], [1, 0, 0, 4, 1],
+            [0, 5, 0, 1, 0], [4, 0, 0, 0, 2], [0, 2, 0, 4, 0], [1, 0, 5, 0, 0], [0, 0, 0, 0, 6],
+        ], dtype=np.int64)
+        labels = ["Depression", "Personality", "Schizophrenia", "Neurosis", "Other"]
+        frame = counts_frame(table, labels)
+        res = analyse(fk.METHOD, frame, {
+            fk.INPUT: fk.BY_COUNT, fk.CATEGORIES: labels, fk.PER_CATEGORY: True,
+            fk.INTERVAL: fk.BOOTSTRAP, fk.RESAMPLES: 499, fk.SEED: 1971,
+        })
+        # Global kappa must match statsmodels to 12+ digits and the weighted average of per-category kappas!
+        global_k = float(res.tables[fk.SUMMARY]["Kappa"].iloc[0])
+        self.assertAlmostEqual(global_k, sm_fleiss(table, method="fleiss"), places=12)
+        cats = res.tables[fk.CATEGORY_SHEET]
+        self.assertEqual(cats["Category"].tolist(), labels)
+        # Independent exact check against Fleiss (1971) formulas
+        n, m = 30, 6
+        weighted_num = Fraction(0)
+        weighted_den = Fraction(0)
+        for j, name in enumerate(labels):
+            col = table[:, j]
+            p = Fraction(int(col.sum()), n * m)
+            q = Fraction(int((col * (col - 1)).sum()), n * m * (m - 1))
+            kj = (q - p * p) / (p * (1 - p))
+            self.assertEqual(cats.loc[j, "Proportion"], float(p))
+            self.assertEqual(cats.loc[j, "Pair agreement (q)"], float(q))
+            self.assertEqual(cats.loc[j, "Kappa"], float(kj))
+            self.assertLessEqual(cats.loc[j, "CI lower"], float(kj))
+            self.assertLessEqual(float(kj), cats.loc[j, "CI upper"])
+            w = p * (1 - p)
+            weighted_num += w * kj
+            weighted_den += w
+        self.assertEqual(float(weighted_num / weighted_den), global_k)
+
+    def test_category_dot_plot_order_literal_labels_and_unestimable_ci_label(self):
+        counts = project_table("conteggi")
+        # Custom category order ["C $", "A", "B"] must be preserved on y-axis
+        res = analyse(fk.METHOD, counts, {
+            fk.INPUT: fk.BY_COUNT, fk.SUBJECT: "ID", fk.CATEGORIES: ["C $", "A", "B"],
+            fk.PER_CATEGORY: True, fk.SHOW_GRAPH: True, fk.GRAPH_KIND: fk.GRAPH_CATEGORIES,
+            fk.INTERVAL: fk.BOOTSTRAP, fk.RESAMPLES: 199, fk.SEED: 7,
+        })
+        ax = res.figure.axes[0]
+        self.assertEqual([t.get_text() for t in ax.get_yticklabels()], ["C $", "A", "B"])
+        self.assertTrue(all(not t.get_parse_math() for t in ax.get_yticklabels()))
+        gids = {artist.get_gid() for artist in ax.get_children() if artist.get_gid()}
+        self.assertIn(fk.GID_ZERO, gids)
+        self.assertIn(fk.GID_GLOBAL, gids)
+        for idx in range(3):
+            self.assertIn(fk.GID_CAT_DOT.format(index=idx), gids)
+            self.assertIn(fk.GID_CAT_CI.format(index=idx), gids)
+        # Without bootstrap: no CI error bars drawn
+        res_no_ci = analyse(fk.METHOD, counts, {
+            fk.INPUT: fk.BY_COUNT, fk.SUBJECT: "ID", fk.CATEGORIES: ["C $", "A", "B"],
+            fk.PER_CATEGORY: True, fk.SHOW_GRAPH: True, fk.GRAPH_KIND: fk.GRAPH_CATEGORIES,
+        })
+        gids_no_ci = {artist.get_gid() for artist in res_no_ci.figure.axes[0].get_children() if artist.get_gid()}
+        self.assertIn(fk.GID_ZERO, gids_no_ci)
+        self.assertNotIn(fk.GID_CAT_CI.format(index=0), gids_no_ci)
+        # Unestimable CI label on dot plot when a category has < 2 valid resamples
+        plan = fk.check_options(counts, {
+            fk.INPUT: fk.BY_COUNT, fk.SUBJECT: "ID", fk.CATEGORIES: ["C $", "A", "B"],
+            fk.PER_CATEGORY: True, fk.INTERVAL: fk.BOOTSTRAP, fk.RESAMPLES: 199, fk.SEED: 7,
+        })
+        est = fk.estimate(plan.counts, plan.m)
+        est.category_bootstrap = [(None, 1, 198), ((0.1, 0.8), 199, 0), ((0.0, 0.5), 199, 0)]
+        fig = fk.category_figure(plan, est)
+        notes = [a for a in fig.axes[0].texts if a.get_gid() == fk.GID_CAT_NOTE.format(index=0)]
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0].get_text(), "CI not estimable")
+        self.assertFalse(notes[0].get_parse_math())
+
+
 if __name__ == "__main__":
     unittest.main()
