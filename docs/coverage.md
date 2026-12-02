@@ -6,6 +6,8 @@ imply every possible option or design. There is no audited overall completion pe
 
 ## Verification records
 
+Revision `0331a55` passed 105 targeted tests at each native Windows scale (100% and 150%). Italian and English desktop checks hid one grouped series from the legend, kept its bars and intervals visible, and verified Apply, Cancel, save/reopen and PNG/SVG/PDF export. Three imported four-series projects retained the expected legend order with four, two and zero entries after an ALAB round trip. [Italian graph editor on Windows at 150%](media/grouped-series-legend-it.png)
+
 Revision `7f5a922` passed 75 graph and dialog tests at each native Windows scale (96 and 144 DPI). At 683 logical pixels wide, with the Navigator open, the entire ECDF legend fit beside the axes in English and Italian. [English graph](media/agreement-and-competing-risks/ecdf-windows-150-en.png) · [Italian graph](media/agreement-and-competing-risks/ecdf-windows-150-it.png)
 
 Revision `a3ae6d8` passed 99 K-means tests at each native Windows scale. In English and Italian the desktop checks selected the three evaluation plots from their previews, saved the combination for new model selections and reopened the project. A previously saved analysis retained its own choices. [K-means plot choices on Windows](media/kmeans-algorithms/windows-grafici-kmeans-it.png).
