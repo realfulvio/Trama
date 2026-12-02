@@ -120,7 +120,7 @@ def main():
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
                  "Filtri-e-dispersione.alab", "Profilo-dati-mancanti.alab", "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab",
-                 "Fine-Gray.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab"):
+                 "Fine-Gray.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

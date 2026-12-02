@@ -125,7 +125,7 @@ from . import select_transform as select_editor
 from . import standard_curve as calibration_options
 from . import fine_gray_dialog, meta_regression_dialog, multinomial_dialog
 from analisi import meta_regression as metareg
-from . import pca_supplementary_dialog
+from . import kmeans_new_observations_dialog, pca_supplementary_dialog
 from . import worksheet_join as join_editor
 from . import kappa_options, ordinal_options, permutation_options, rmst_options, survival_pairs, weibull_options
 from .function_curves import FunctionCurves
@@ -264,6 +264,7 @@ class AnalysisDialog(QDialog):
         self.multinomial = None
         self.fine_gray = None
         self.pca_supplementary = None
+        self.kmeans_new = None
         self.graph_type_source = graph_type_source
         self.setWindowTitle(qt("qt.graph_type_title" if graph_type_source else "qt.analysis_title"))
         self.data = frame
@@ -488,6 +489,7 @@ class AnalysisDialog(QDialog):
         self.multinomial = None
         self.fine_gray = None
         self.pca_supplementary = None
+        self.kmeans_new = None
         self._rank_legacy_start = False
         pages, scrolls = {}, {}
         power_method = self.method == power_plan.METHOD
@@ -524,6 +526,8 @@ class AnalysisDialog(QDialog):
             page_specs = (("variables", ui("Data")), ("options", qt("qt.options")), ("Output", ui("Output")))
             if self.method == kmeans_options.SELECTION:
                 page_specs += (("Graph", tr("nav.graphs")),)
+            else:
+                page_specs += ((kmeans_new_observations_dialog.PAGE, tr("kmeans.new.tab")),)
         if self.method in regression_range.METHODS:
             page_specs += (("range", ui(regression_range.TAB_TITLE)),)
         cox_fields = (cox_outputs.DIAGNOSTICS, cox_outputs.SCHOENFELD, *cox_outputs.FIT_DIAGNOSTICS,
@@ -1384,6 +1388,7 @@ class AnalysisDialog(QDialog):
         self.multinomial = multinomial_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
         self.pca_supplementary = pca_supplementary_dialog.attach(self, pages, saved)
+        self.kmeans_new = kmeans_new_observations_dialog.attach(self, pages, saved)
         if power_method:
             self._configure_power_fields(pages)
         if paired_power:
@@ -1855,6 +1860,8 @@ class AnalysisDialog(QDialog):
             return self.fine_gray.focus(name, error)
         if self.pca_supplementary is not None and self.pca_supplementary.focus(name, error):
             return True
+        if self.kmeans_new is not None and self.kmeans_new.focus(name, error):
+            return True
         row = self.rows.get(name)
         if row is None:
             return False
@@ -2038,6 +2045,8 @@ class AnalysisDialog(QDialog):
                     options.setdefault(key, saved[key])
         if self.pca_supplementary is not None:
             options.update(self.pca_supplementary.options())
+        if self.kmeans_new is not None:
+            options.update(self.kmeans_new.options())
         return self.anova.canonical(options) if self.anova is not None else options
 
     def _configure_partial(self, form):
@@ -2153,6 +2162,8 @@ class AnalysisDialog(QDialog):
                 self.fine_gray.check(options)
             if self.pca_supplementary is not None:
                 self.pca_supplementary.check(options)
+            if self.kmeans_new is not None:
+                self.kmeans_new.check(options)
             if self.method == cluster_silhouette.METHOD:
                 cluster_silhouette.check_options(self.data, options)
             if self.method == bubble_engine.BUBBLE:
@@ -2363,6 +2374,9 @@ class AnalysisDialog(QDialog):
         if self.pca_supplementary is not None and (field or getattr(error, "field", None)) in \
                 pca_supplementary_dialog.engine.OPTION_NAMES:
             return self.pca_supplementary.message(error, field)
+        if self.kmeans_new is not None and (field or getattr(error, "field", None)) in \
+                kmeans_new_observations_dialog.engine.OPTION_NAMES:
+            return self.kmeans_new.message(error, field)
         if self.method == cluster_silhouette.METHOD:
             return translate_message(str(error), "silhouette.error.", convert={"field": field_label})
         if self.method == cochran.METHOD:

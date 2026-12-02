@@ -8,7 +8,7 @@ from scipy import stats
 from . import stats as engine, ttest_options
 from . import regression_range
 from .advanced import anova_comparisons, kmeans_scan
-from . import kmeans_archive, kmeans_options, kmeans_reports
+from . import kmeans_archive, kmeans_new_observations, kmeans_options, kmeans_reports
 from .legacy_fit_graph import (FIT_GRAPH, FIT_GRAPH_OBSERVATIONS, FIT_GRAPH_POINTS, FIT_GRAPH_SPEC, FIT_GRAPH_TICKS,
                                FIT_INTERVAL_BAND, LOG_DOSE_MODEL,
                               draw_fit_interval_band, fitted_graph_points)
@@ -774,13 +774,19 @@ def _distribution(method, frame, o):
                                                   "Median": [np.median(v) for v in values]})}, figure)
 
 
-def _kmeans(frame, o):
+def _kmeans(frame, o, new_observations=None, cancel=None):
+    """K-means clustering; ``new_observations`` is the evaluated worksheet of the new observations (or the FieldError
+    that explains why it cannot be read) when the recipe assigns them."""
     variables = o["Variables"]
     reports = kmeans_reports.requested(o)
     scale = kmeans_options.scale(o)
     fit_options = kmeans_options.fit_options(kmeans_options.CLUSTERING, frame, o)
-    fit = engine.kmeans(frame, variables, o["Clusters"], seed=o["Seed"], column_scale=scale,
-                        retain_initial=kmeans_reports.CENTROIDS in reports, **fit_options)
+    request = kmeans_new_observations.settings(o)
+    if request is not None and isinstance(new_observations, Exception):
+        raise new_observations
+    fitter = engine.kmeans if request is None else partial(kmeans_new_observations.estimate, engine.kmeans)
+    fit = fitter(frame, variables, o["Clusters"], seed=o["Seed"], column_scale=scale,
+                 retain_initial=kmeans_reports.CENTROIDS in reports, **fit_options)
     figure, axes = _plot("K-means", variables[0], variables[1] if len(variables) > 1 else "Cluster")
     for label in sorted(fit.labels.unique()):
         subset = fit.data[fit.labels == label]
@@ -798,6 +804,10 @@ def _kmeans(frame, o):
         fitting_data = pd.DataFrame(values, index=fit.data.index, columns=variables)
         tables.update(kmeans_reports.result_tables({k: fit}, frame, fitting_data, reports, column_scale=scale,
                                                   distance=kmeans_options.distance(o)))
+    if request is not None:
+        tables.update(kmeans_new_observations.apply(request, new_observations, fit, variables, scale,
+                                                    kmeans_options.distance(o), o.get(kmeans_options.ALGORITHM),
+                                                    cancel))
     return Result(tables, figure)
 
 
@@ -1471,6 +1481,12 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         from .additional import pca_analysis
 
         return pca_analysis(frame, o, join_data)  # the worksheet of the supplementary observations
+    if method == kmeans_options.CLUSTERING and join_data is not None:
+        try:
+            return _kmeans(frame, o, join_data, cancel)  # the worksheet of the new observations
+        except IterationLimitError as error:
+            field = kmeans_options.ITERATION_FIELDS[o[kmeans_options.ALGORITHM]]
+            raise FieldError(field, str(error)) from error
     if o.get("Linear trend") and method != "One-way ANOVA":
         from .trend_anova import reject_unless_one_way
         reject_unless_one_way(method)

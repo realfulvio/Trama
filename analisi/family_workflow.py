@@ -31,7 +31,7 @@ from .pairwise_graph import SECTION, read_section
 from .presentation import Layout
 from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
-from . import multinomial_logit, pca_supplementary, worksheet_join
+from . import kmeans_new_observations, multinomial_logit, pca_supplementary, worksheet_join
 from .worksheet_join_app import side_title
 from .xy_series import SERIES_SOURCES, XY_METHOD, xy_source_references
 
@@ -547,6 +547,9 @@ def _remap_options(options, slot_map, old_count, new_count, link_map, table_name
     supplementary = pca_supplementary.sheet_title(options)
     if supplementary is not None and table_names and supplementary in table_names:
         options[pca_supplementary.SHEET] = table_names[supplementary]  # So does a PCA's supplementary sheet.
+    new_rows = kmeans_new_observations.sheet_title(options)
+    if new_rows is not None and table_names and new_rows in table_names:
+        options[kmeans_new_observations.SHEET] = table_names[new_rows]  # And the new rows of a K-means fit.
     if SERIES_SOURCES in options and isinstance(options[SERIES_SOURCES], list):
         uid_map = sheet_uid_map or {}
         t_names = table_names or {}

@@ -6990,6 +6990,15 @@ for _key in ("pca.supp.field.enable", "pca.supp.field.sheet", "pca.supp.field.co
              "pca.supp.field.graph"):
     KEY_BY_LABEL.setdefault(_PCA_SUPP_EN[_key], _key)
 
+# New observations of a K-means fit: the same layout as the supplementary observations of a PCA.
+from .kmeans_new_observations_text import EN as _KMEANS_NEW_EN, IT as _KMEANS_NEW_IT  # noqa: E402
+
+_EN.update(_KMEANS_NEW_EN)
+_IT.update(_KMEANS_NEW_IT)
+for _key in ("kmeans.new.field.enable", "kmeans.new.field.sheet", "kmeans.new.field.columns",
+             "kmeans.new.field.label", "kmeans.new.field.detail"):
+    KEY_BY_LABEL.setdefault(_KMEANS_NEW_EN[_key], _key)
+
 from .scatter_matrix import EN as _SCATTER_EN, IT as _SCATTER_IT  # noqa: E402
 
 _EN.update(_SCATTER_EN)

@@ -1,19 +1,21 @@
 """Resolve the right worksheet of a join in either desktop interface."""
-from . import multinomial_logit, pca_supplementary, worksheet_join
+from . import kmeans_new_observations, multinomial_logit, pca_supplementary, worksheet_join
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
 
 
 def side_title(method, options):
     """The exact title of the second worksheet an analysis reads: the right sheet of a join, the prediction sheet of a
-    multinomial model, the supplementary observations of a PCA. None for every other analysis, and when no sheet is
-    chosen."""
+    multinomial model, the supplementary observations of a PCA, the new observations of a K-means fit. None for every
+    other analysis, and when no sheet is chosen."""
     if method == worksheet_join.METHOD:
         return worksheet_join.right_title(options)
     if method == multinomial_logit.METHOD:
         return multinomial_logit.prediction_title(options)
     if method == pca_supplementary.METHOD:
         return pca_supplementary.sheet_title(options)
+    if method == kmeans_new_observations.METHOD:
+        return kmeans_new_observations.sheet_title(options)
     return None
 
 
@@ -21,7 +23,8 @@ def side_field(method):
     """The recipe field that holds ``side_title``."""
     return {worksheet_join.METHOD: worksheet_join.RIGHT_SHEET,
             multinomial_logit.METHOD: multinomial_logit.PREDICT_SHEET,
-            pca_supplementary.METHOD: pca_supplementary.SHEET}.get(method)
+            pca_supplementary.METHOD: pca_supplementary.SHEET,
+            kmeans_new_observations.METHOD: kmeans_new_observations.SHEET}.get(method)
 
 
 def stored_legacy_view(dataset):
@@ -74,6 +77,19 @@ class WorksheetJoinSources:
             return FieldError(pca_supplementary.SHEET, pca_supplementary.message("sheet_same", name=title))
         return None
 
+    def new_observations_problem(self, run):
+        """Why the worksheet of the new observations of a K-means fit cannot be read, or None. The exact title is the
+        identity of the sheet: a missing one is never replaced by another, the dialog asks for a new map."""
+        title = kmeans_new_observations.sheet_title(run.options)
+        if title is None:
+            return None
+        if title not in self.tables or stored_legacy_view(self.tables[title]):
+            return FieldError(kmeans_new_observations.SHEET,
+                              kmeans_new_observations.message("sheet_missing", name=title))
+        if run.source is None and title == run.title:
+            return FieldError(kmeans_new_observations.SHEET, kmeans_new_observations.message("sheet_same", name=title))
+        return None
+
     def join_data(self, run):
         """The evaluated second worksheet of an analysis (excluded cells blank), read on the window thread so the
         worker gets a consistent copy: the right sheet of a join or the prediction sheet of a multinomial model. The
@@ -89,6 +105,12 @@ class WorksheetJoinSources:
             if title is None:
                 return None
             problem = self.supplementary_problem(run)
+            return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
+        if run.method == kmeans_new_observations.METHOD:
+            title = kmeans_new_observations.sheet_title(run.options)
+            if title is None:
+                return None
+            problem = self.new_observations_problem(run)
             return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
         if run.method != worksheet_join.METHOD:
             return None

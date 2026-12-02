@@ -1,0 +1,9 @@
+id,misura_y,misura_x
+N,-100,-2
+P,100,2
+scala,-50,3
+pari,0,0
+manca,5,
+dup,100,2
+dup,-100,-2
+lontano,400,12
