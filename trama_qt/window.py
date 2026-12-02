@@ -2682,7 +2682,11 @@ class MainWindow(QMainWindow):
         if run is not None:
             self.drawing.attach(page, canvas, tools if toolbar else None, run)
             if toolbar:
-                canvas.mpl_connect("button_press_event", lambda event: self._graph_format_click(event, page, run))
+                callbacks = canvas.callbacks
+                press_cid = canvas.mpl_connect(
+                    "button_press_event", lambda event: self._graph_format_click(event, page, run))
+                # The figure keeps its callbacks when a new page takes over its canvas.
+                canvas.destroyed.connect(lambda: callbacks.disconnect(press_cid))
         if reference is not None:
             self.table_move.attach(page, canvas, tools if toolbar else None, reference, figure)
         if run is not None and self.inspector_wanted and self.project.graph_format_problem(run) is None:

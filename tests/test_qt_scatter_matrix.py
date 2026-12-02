@@ -193,6 +193,22 @@ class QtScatterMatrixTests(unittest.TestCase):
         self.settle()
         self.assertEqual(fig.get_facecolor()[:3], (1.0, 1.0, 1.0))
 
+    def test_sheet_navigation_releases_previous_graph_mouse_handlers(self):
+        run = self._run_scatter()
+        figure = run.result.figure
+
+        def mouse_handlers():
+            return len(figure.canvas.callbacks.callbacks["button_press_event"])
+
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        initial = mouse_handlers()
+        for _ in range(3):
+            self.window.show_sheet("data", "misure")
+            self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.window.show_sheet("graph", 0)
+            self.settle()
+            self.assertEqual(mouse_handlers(), initial)
+
     def test_matrix_resizes_with_inspector_title_and_sampling_note(self):
         from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
         from analisi.scatter_matrix import scatter_matrix_figure
