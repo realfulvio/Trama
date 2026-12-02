@@ -91,6 +91,10 @@ Su Windows 11 il candidato `6f8115d` ha aperto un progetto contenente soltanto d
 
 [Versione installata in italiano, 100%](media/linear-point-estimates/linear-installed-96-A.png) · [Portabile in inglese, 150%](media/linear-point-estimates/linear-portable-144-B.png)
 
+Nel candidato `d8aeed4`, l’installer e il portabile hanno ricalcolato quattro rette su Windows 11 al 100% e al 150%. Per le otto osservazioni con repliche, l’intervallo al 95% comprende X ≤ 0,953379 oppure X ≥ 4,465108. Per le nove medie di riga i limiti sono −4,765782 e −1,910976. Per la retta vincolata al punto (2, 5) sono −9,036562 e 1,236287. Per la retta perfetta i campi del test della pendenza e i limiti dell’intersezione restano vuoti. I valori sono stati riletti dagli appunti dopo il ricalcolo in tutte e quattro le configurazioni.
+
+[Due regioni, edizione installata al 100%](media/linear-point-estimates/packaged-xci-split-96-it.png) · [Bounded interval, portable edition at 150%](media/linear-point-estimates/packaged-xci-bounded-144-en.png)
+
 ## Intersezione con l’asse X e reciproco della pendenza
 
 Nel riepilogo della regressione, **Intersezione con l’asse X** è il valore di X per cui la retta raggiunge Y = 0. **Reciproco della pendenza** indica la variazione di X corrispondente a un aumento di una unità di Y lungo la retta. Ad esempio, per Y = 7 − 2X i valori sono 3,5 e −0,5. Con una retta orizzontale entrambe le celle restano vuote. Un valore fuori dall’intervallo numerico lascia vuota solo la propria cella.
