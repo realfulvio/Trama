@@ -19,3 +19,11 @@ Nel collaudo del sorgente `60f0395`, il dialogo di rinomina ha ricevuto il nuovo
 Nel dialogo per applicare uno stile a più figure, la verifica ridimensiona la finestra e confronta l’immagine con il massimo rettangolo che entra nell’anteprima alle proporzioni del grafico. Durante il collaudo a 144 DPI, per un grafico da 9,72 × 2,91 pollici, un riquadro di 407 × 202 pixel logici ha mostrato un’immagine di circa 407 × 121 pixel logici.
 
 [Risultato rinominato in italiano, Windows al 150%](../media/qt-renamed-result-it.png)
+
+## Rinominare dalla barra inferiore
+
+Fai clic sul nome del foglio nella barra inferiore, modifica il testo e premi **Invio**. Puoi confermare anche passando al Navigatore. La freccia accanto al nome apre l’elenco dei fogli. Risultato e grafico possono avere titoli diversi e conservarli alla riapertura del progetto.
+
+Sul sorgente `25d55a4` la prova ha rinominato sia il risultato sia il grafico dalla barra, annullato e ripetuto entrambe le modifiche con la tastiera, cambiato foglio dalla freccia e riletto i titoli dal file ALAB salvato. Il percorso è passato in italiano e inglese sul desktop di Windows 11 a 96 e 144 DPI nativi. Sono passati 31 test per ciascuna scala e 49 test mirati su Linux. Un controllo grafico verifica che il testo originario scompaia durante la digitazione.
+
+[Modifica del nome nella barra inferiore, Windows al 150%](../media/qt-sheet-picker-edit-it.png)
