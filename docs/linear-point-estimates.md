@@ -49,3 +49,11 @@ In **Analizza → Regressione lineare**, attiva **Vincola la retta a passare per
 ## Fitting a line through a fixed point
 
 In **Analyze → Linear regression**, turn on **Force line through a point** and enter its X and Y coordinates. Both default to zero. The model is Y = Y₀ + slope × (X − X₀). The fixed point contributes no additional observation. The fit estimates one parameter with N − 1 residual degrees of freedom. The summary omits R² because it depends on the choice of horizontal reference line. At the fixed point, the mean-response band collapses to Y₀ and the prediction band includes residual variation.
+
+### Verifica della retta vincolata
+
+Per X = (1, 2, 3, 4), Y = (4, 8, 9, 13) e il punto fisso (2, 5), il risultato è Y = 3,5 X − 2. Il residuo dell’osservazione a X = 2 è 3. La banda di confidenza per la media ha ampiezza zero in quel punto, ma la banda di predizione ha ampiezza positiva. La stima usa quattro osservazioni e tre gradi di libertà residui, con Sy.x = 2,345207879911714 e p = 0,03535284700251737.
+
+La verifica indipendente con R ha confrontato pendenza, intercetta, errore standard della pendenza, p e Sy.x su altri 36 campioni. Sul sorgente `5866371`, il test ha impostato le due coordinate nel dialogo di Classica Qt, eseguito l’analisi da tastiera, copiato i risultati e riaperto il progetto. La prova è passata su Windows 11 in italiano e inglese a entrambe le scale native, 100% e 150%. Tab ha raggiunto i campi X e Y, F1 ha aperto le scorciatoie e Invio ha confermato il vincolo.
+
+[Opzioni in italiano al 150%](media/qt-fixed-line-parameters-it.png) · [Risultati in inglese al 100%](media/qt-fixed-line-results-en.png)
