@@ -40,6 +40,11 @@ def legend_drawing_size(figure, renderer):
         return 0, 0
     bounds = legend.get_window_extent(renderer)
     side_legend = legend.get_in_layout() and legend.get_bbox_to_anchor().x0 >= axes.bbox.x1
+    if side_legend and getattr(axes, "_tramastat_ecdf_bands", None):
+        # The ECDF scale has short numeric ticks. Its axes and outside legend
+        # can use the same vertical space, including on a compact worksheet.
+        return (bounds.width + renderer.points_to_pixels(175),
+                max(bounds.height + renderer.points_to_pixels(24), renderer.points_to_pixels(130)))
     margin_x = SIDE_LEGEND_MARGIN_X_PT if side_legend else LEGEND_MARGIN_X_PT
     return (bounds.width + renderer.points_to_pixels(margin_x),
             bounds.height + renderer.points_to_pixels(LEGEND_MARGIN_Y_PT))

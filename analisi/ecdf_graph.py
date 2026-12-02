@@ -596,7 +596,10 @@ def ecdf_graph(frame, options):
     axes._tramastat_numeric_axes = ("x", "y")
 
     if len(series) > 1 or group_name is not None or show_band:
-        placement = {"loc": "upper left", "bbox_to_anchor": (1.01, 1)} if show_band else {}
+        placement = {}
+        if show_band:
+            placement.update(loc="upper left", bbox_to_anchor=(1.01, 1), fontsize="small",
+                             handlelength=1.3, handletextpad=0.5, borderpad=0.3)
         legend = axes.legend(title=group_name, **placement)
         for artist in [legend.get_title(), *legend.get_texts()]:
             artist.set_parse_math(False)

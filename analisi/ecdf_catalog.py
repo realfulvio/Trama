@@ -49,8 +49,8 @@ MESSAGES = {
                        "Scegli se mostrare la banda di confidenza simultanea."),
     _E + "confidence_level": ("Confidence level (%) must be a number between 90 and 99.9.",
                               "Il livello di confidenza (%) deve essere un numero tra 90 e 99,9."),
-    "ecdf.band.legend_grouped": ("{level}% simultaneous bands\n(per curve)", "Bande simultanee al {level}%\n(per curva)"),
-    "ecdf.band.legend_single": ("{level}% simultaneous band", "Banda simultanea al {level}%"),
+    "ecdf.band.legend_grouped": ("Simultaneous bands\n{level}% per curve", "Bande simultanee\n{level}% per curva"),
+    "ecdf.band.legend_single": ("Simultaneous band\n{level}%", "Banda simultanea\n{level}%"),
     "ecdf.band.note": (
         "Massart (1990) DKW band: simultaneous coverage along X for each single distribution, "
         "not jointly across series.",

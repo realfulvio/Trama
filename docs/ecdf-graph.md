@@ -61,7 +61,7 @@ La copia dalle tabelle dei risultati (`Copia` / `Ctrl+C`) trasferisce sempre i v
 ## Grafico, unità dell'asse Y e personalizzazione
 
 - **Asse Y** (`Y axis`): scelta tra **Proporzione** (`Proportion`, scala $0\text{–}1$) e **Percentuale** (`Percent`, scala $0\%\text{–}100\%$). Il cambio di unità moltiplica esclusivamente l'ordinata del grafico (curve e poligoni a gradini delle bande) senza modificare i valori esportati nelle tabelle.
-- **Colori, visibilità e legenda**: ciascuna banda usa il colore della serie corrispondente con riempimento semitrasparente e una voce dedicata in legenda. Nascondere una serie da **Formato grafico** o dall'**Ispettore grafico** (oppure azzerando stile linea senza simboli) nasconde automaticamente anche la banda corrispondente; cambiare il colore della serie aggiorna la banda. Attivare o modificare la banda preserva colori, nomi, posizione della legenda e ordine delle curve già configurati.
+- Ogni banda riprende il colore della sua curva. La legenda riporta i nomi delle serie e una sola voce per il livello di confidenza. Con più serie, «95% per curva» indica che la copertura si applica separatamente a ciascuna distribuzione. Da **Formato grafico** o dall’**Ispettore grafico** puoi cambiare il colore di una curva o nasconderla insieme alla sua banda. La figura conserva le personalizzazioni della legenda quando modifichi il livello di confidenza.
 - **Esportazione e persistenza**: la figura supporta tema chiaro e scuro, **Formato grafico**, **Ispettore grafico**, assi collegati, Annulla/Ripeti, aggiornamento automatico dopo modifiche al foglio ed esportazione in **PNG**, **SVG** e **PDF** vettoriali.
 
 ## Esempio incluso

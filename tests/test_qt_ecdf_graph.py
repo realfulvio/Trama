@@ -334,12 +334,22 @@ class EcdfQtWindowWorkflowTests(unittest.TestCase):
         axes = canvas.figure.axes[0]
         legend = axes.get_legend()
         box = legend.get_window_extent(canvas.get_renderer())
+        view = window.page.figure_view
+        self.assertFalse(view.horizontalScrollBar().isVisible())
+        self.assertLessEqual(box.x1, view.viewport().width() * canvas.devicePixelRatioF() + 1)
         self.assertGreaterEqual(box.x0, axes.bbox.x1)
         self.assertLessEqual(box.x1, canvas.figure.bbox.x1 + 1)
         self.assertGreater(axes.bbox.width, 180)
         self.assertEqual(axes.get_ylabel(), "Probabilità cumulativa")
         self.assertEqual(legend.get_texts()[1].get_text(), "B $")
         self.assertIn("per curva", legend.get_texts()[-1].get_text())
+
+        view.set_percent(150)
+        self.app.processEvents()
+        self.assertGreater(view.horizontalScrollBar().maximum(), 0)
+        view.set_percent(100)
+        self.app.processEvents()
+        self.assertEqual(view.horizontalScrollBar().maximum(), 0)
 
     def test_bands_workflow_menu_hide_series_inspector_undo_copy_filter_and_percent_export(self):
         from matplotlib.colors import to_rgba

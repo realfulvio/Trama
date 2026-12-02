@@ -407,7 +407,14 @@ class FigureViewport(QScrollArea):
         self.percent = value
         self.canvas.display_zoom = value
         scale = value / 100
-        size = self.maximumViewportSize().expandedTo(self._minimum_drawing_size) * scale
+        available = self.maximumViewportSize()
+        if self._fit_legend and value == 100:
+            # One required scrollbar should not push the other dimension off screen.
+            if available.height() < self._minimum_drawing_size.height():
+                available.setWidth(available.width() - self.verticalScrollBar().sizeHint().width())
+            if available.width() < self._minimum_drawing_size.width():
+                available.setHeight(available.height() - self.horizontalScrollBar().sizeHint().height())
+        size = available.expandedTo(self._minimum_drawing_size) * scale
         self.widget().resize(size)
 
     def resizeEvent(self, event):
