@@ -1,7 +1,7 @@
 """Display labels for simple linear regression reports. Stored tables retain their schema."""
 import re
 
-from analisi import linear_diagnostics as diag, linear_replicates, linear_estimates as est, regression_range as ranges
+from analisi import linear_diagnostics as diag, linear_departure, linear_replicates, linear_estimates as est, regression_range as ranges
 from analisi.i18n import active_language, ui
 
 _BAND_COLUMNS = ("X", "Fitted Y", "Lower", "Upper", "Band")
@@ -14,7 +14,7 @@ _COLUMNS = {
     diag.PREDICTION_BAND_SHEET: _BAND_COLUMNS,
     est.SHEET: est.COLUMNS,
 }
-_METRICS = (linear_replicates.MODE, "Slope", "Intercept", "Slope SE", "Slope CI 95% low", "Slope CI 95% high",
+_METRICS = (*linear_departure.METRICS, linear_replicates.MODE, "Slope", "Intercept", "Slope SE", "Slope CI 95% low", "Slope CI 95% high",
             "Intercept SE", "Intercept CI 95% low", "Intercept CI 95% high", "Residual SD (Sy.x)",
             diag.POINT_X, diag.POINT_Y, "Residual df", ranges.FIT_MIN, ranges.FIT_MAX, diag.NOTE_KEY)
 _DIAGNOSTIC_NOTE = ("Internally studentized residuals and Cook's distance are blank where the "
@@ -58,7 +58,7 @@ def cell_labels(title):
         return {}
     if title == "Regression":
         return {None: lambda text: ui(text) if text in _METRICS else text,
-                "Value": lambda text: ui(text) if text in (_DIAGNOSTIC_NOTE, *linear_replicates.MODES) else text}
+                "Value": lambda text: ui(text) if text in ("Yes", "No", _DIAGNOSTIC_NOTE, *linear_departure.NOTES, *linear_replicates.MODES) else text}
     if title in (diag.MEAN_BAND_SHEET, diag.PREDICTION_BAND_SHEET):
         return {"Band": _band}
     if title == est.SHEET:

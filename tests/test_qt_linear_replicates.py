@@ -45,3 +45,20 @@ class LinearReplicateDialogTests(unittest.TestCase):
         response = dlg.controls["Y"][1]
         response.setCurrentIndex(response.findData("Other"))
         self.assertIn(reps.MODE, dlg.hidden)
+
+    def test_linearity_control_tracks_the_selected_mode(self):
+        from analisi import linear_departure as dep
+        from analisi.i18n import ui
+        method = "Linear regression"
+        dlg = AnalysisDialog(None, worksheet(), only=method)
+        self.addCleanup(dlg.close)
+        checkbox = dlg.controls[dep.OPTION][1]
+        mode = dlg.controls[reps.MODE][1]
+        label = dlg.rows[dep.OPTION][0]
+        self.assertEqual(label.text(), ui(dep.REPLICATE_CAPTION))
+        self.assertNotIn(dep.OPTION, dlg.options())
+        checkbox.setChecked(True)
+        mode.setCurrentIndex(mode.findData(reps.MEANS))
+        self.assertEqual(label.text(), ui(dep.RUNS_CAPTION))
+        dlg.accept()
+        self.assertTrue(dlg.result[1][dep.OPTION])

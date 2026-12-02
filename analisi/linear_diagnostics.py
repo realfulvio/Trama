@@ -12,7 +12,7 @@ from scipy import stats
 from .processing import FieldError
 from .reporting import Result, _plot, _report
 from .stats import complete, linear, _linear_rescale
-from . import linear_estimates, linear_replicates, regression_range
+from . import linear_departure, linear_estimates, linear_replicates, regression_range
 
 RESIDUAL_DIAGNOSTICS = "Residual diagnostics"
 BAND = "Band"
@@ -282,6 +282,9 @@ def linear_result(frame, options):
             summary[NOTE_KEY] = note
         tables[RESIDUALS_SHEET] = residuals
     summary.update(linear_estimates.intercept_uncertainty(fit))
+    if options.get(linear_departure.OPTION):
+        summary.update(linear_departure.assess(fit, individual=options.get(linear_replicates.MODE)
+                                               == linear_replicates.INDIVIDUAL))
     limits = None
     grid = regression_range.drawing_grid(fit.x, ranges)
     curve = None

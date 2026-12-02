@@ -56,8 +56,8 @@ def observations(frame, x, y, members, mode, *, plotting=False):
     xs, ys = values[:, 0], values[:, 1:]
     if mode == INDIVIDUAL:
         rows, cols = np.nonzero(np.isfinite(xs[:, None]) & np.isfinite(ys))
-        index = pd.MultiIndex.from_arrays([frame.index.take(rows), np.asarray(members)[cols]],
-                                          names=["Source row", MEMBER])
+        index = pd.MultiIndex.from_arrays([frame.index.take(rows), np.asarray(members)[cols], rows],
+                                          names=["Source row", MEMBER, "Worksheet position"])
         return pd.DataFrame({x: xs[rows], y: ys[rows, cols]}, index=index)
     counts = np.isfinite(ys).sum(axis=1)
     valid = np.isfinite(xs) & (counts > 0)

@@ -23,7 +23,7 @@ from analisi.anova_marginal_means import OVERALL as MEANS_OVERALL, PANEL as MEAN
 from analisi.anova_planned_contrasts import ALPHA as CONTRAST_ALPHA, CONTRAST_LIST, CORRECTION as CONTRAST_CORRECTION
 from analisi.anova_planned_contrasts import FACTOR_LIST as CONTRAST_FACTOR_LIST
 from analisi.anova_covariates import PANEL as COVARIATE_PANEL
-from analisi import linear_replicates
+from analisi import linear_departure, linear_replicates
 from analisi import ancova_conditional
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
@@ -692,7 +692,8 @@ class AnalysisDialog(QDialog):
             replicate_fields = {mode: linear_replicates.MODES} if groups or mode in saved else {}
             if self.current and self.current[0] == self.method:
                 saved.setdefault(mode, linear_replicates.SINGLE)
-            fields = {"X": None, "Y": None, **replicate_fields, **linear_fit.CONSTRAINT_OPTIONS, **METHODS[self.method]}
+            fields = {"X": None, "Y": None, **replicate_fields, linear_departure.OPTION: False,
+                      **linear_fit.CONSTRAINT_OPTIONS, **METHODS[self.method]}
         else:
             fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
                                            multinomial_dialog.engine.METHOD} else METHODS[self.method]
@@ -993,15 +994,24 @@ class AnalysisDialog(QDialog):
             self.controls[label] = (kind, widget)
             self.rows[label] = (widget if bare else caption, widget, form)
         if self.method == "Linear regression":
+            def label_departure():
+                individual = (mode in self.controls and mode not in self.hidden
+                              and self.controls[mode][1].currentData() == linear_replicates.INDIVIDUAL)
+                caption = linear_departure.REPLICATE_CAPTION if individual else linear_departure.RUNS_CAPTION
+                self.rows[linear_departure.OPTION][0].setText(ui(caption))
+
             if linear_replicates.MODE in self.controls:
+                self.controls[mode][1].currentIndexChanged.connect(label_departure)
                 response = self.controls["Y"][1]
 
                 def show_replicates():
                     self._set_field_visibility({mode: response.currentData() in groups})
+                    label_departure()
 
                 response.currentIndexChanged.connect(show_replicates)
                 if saved.get(mode, linear_replicates.SINGLE) == linear_replicates.SINGLE or response.currentData() in groups:
                     show_replicates()
+            label_departure()
             fixed = self.controls[linear_fit.FIX_POINT][1]
 
             def show_point(enabled):
@@ -1730,7 +1740,7 @@ class AnalysisDialog(QDialog):
                 continue
             if name == linear_replicates.MODE and control.currentData() == linear_replicates.SINGLE:
                 continue
-            if self.method == "Linear regression" and name == linear_fit.FIX_POINT and not control.isChecked():
+            if self.method == "Linear regression" and name in (linear_fit.FIX_POINT, linear_departure.OPTION) and not control.isChecked():
                 continue
             if name in (MATCHING, REPEATED_SUMMARY) and (not control.isEnabled() or not control.isChecked()):
                 continue
