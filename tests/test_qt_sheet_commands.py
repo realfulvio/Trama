@@ -261,6 +261,28 @@ class NavigatorSheetActions(unittest.TestCase):
         QTest.keyClick(picker.view(), Qt.Key.Key_Return)
         self.assertEqual(w.selected, ("data", "Other"))
 
+    def test_picker_hides_the_original_caption_while_editing(self):
+        from PySide6.QtTest import QTest
+        from trama_qt import theme
+
+        self.addCleanup(self.app.setStyleSheet, self.app.styleSheet())
+        theme.apply(self.app)
+        w = self.window
+        picker = w.sheet_picker
+        picker.setFixedSize(190, 32)
+        snapshots = []
+        for name in ("Other", "Measurements"):
+            w.show_sheet("data", name)
+            QTest.qWait(120)
+            QTest.mouseClick(picker, Qt.MouseButton.LeftButton, pos=picker.rect().center())
+            picker.editor.clear()
+            field = picker.editor.geometry().adjusted(10, 2, -2, -2)
+            self.assertGreater(field.width(), 30)
+            snapshots.append(picker.grab(field).toImage())
+            picker.editor.setText(name)
+            QTest.keyClick(picker.editor, Qt.Key.Key_Return)
+        self.assertEqual(*snapshots)
+
     def test_picker_leaving_the_name_updates_only_the_graph_with_one_undo(self):
         from PySide6.QtTest import QTest
 

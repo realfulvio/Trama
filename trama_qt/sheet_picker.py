@@ -2,7 +2,7 @@
 from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtWidgets import QComboBox, QLineEdit, QStyle, QStyleOptionComboBox
+from PySide6.QtWidgets import QComboBox, QLineEdit, QStyle, QStyleOptionComboBox, QStylePainter
 
 
 class SheetNameTarget(NamedTuple):
@@ -30,8 +30,22 @@ class SheetPicker(QComboBox):
     def _field_rect(self):
         option = QStyleOptionComboBox()
         self.initStyleOption(option)
-        return self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
-                                           QStyle.SubControl.SC_ComboBoxEditField, self)
+        field = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                            QStyle.SubControl.SC_ComboBoxEditField, self)
+        field.setTop(2)
+        field.setBottom(self.rect().bottom() - 2)
+        return field
+
+    def paintEvent(self, event):
+        if self.editor.isHidden():
+            super().paintEvent(event)
+            return
+        # The line edit paints the caption. Keep the native frame and arrow underneath it.
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        painter = QStylePainter(self)
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        painter.end()
 
     def mousePressEvent(self, event):
         position = event.position().toPoint()
