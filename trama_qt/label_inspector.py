@@ -21,6 +21,7 @@ from analisi.observation_labels import (DEFAULT_LIMIT, LABELS, MAX_LIMIT, POSITI
                                         label_statuses, override_of, reason_text, resolve_origin, source_choices,
                                         text_at, with_override, with_series, without_override)
 from analisi.point_style import PointStatus, point_map, support_reason
+from analisi.presentation import GROUPED_PREFIX
 
 from . import theme
 from .graph_format import Choice, _color_button
@@ -152,7 +153,11 @@ class LabelEditor:
 
     def _reason(self, series):
         """Why ``series`` cannot show labels (a reason code), or None. Does not look at the style."""
-        if series is None or series.kind not in {"scatter", "xy"}:
+        if series is None:
+            return UNSUPPORTED
+        if series.key.startswith(GROUPED_PREFIX):
+            return "grouped_format"
+        if series.kind not in {"scatter", "xy"}:
             return UNSUPPORTED
         reason = support_reason(series, self.figure)
         if reason is None and (point_map(series.artist) is None or point_map(series.artist).data is None):
@@ -199,6 +204,11 @@ class LabelEditor:
             reason = UNSUPPORTED
         elif not supported:
             reason = self._reason(self.series)
+        banner_kind = "infoBanner" if reason == "grouped_format" else "errorBanner"
+        if self.reason.objectName() != banner_kind:
+            self.reason.setObjectName(banner_kind)
+            self.reason.style().unpolish(self.reason)
+            self.reason.style().polish(self.reason)
         self.reason.setVisible(reason is not None)
         self.reason.setText(self._reason_text(reason) if reason else "")
 
