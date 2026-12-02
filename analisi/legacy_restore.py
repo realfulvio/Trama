@@ -1806,7 +1806,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
     return initial_sheet
 
 
-def restore_binary_views(data, sources, tables, cells, fonts, document_title):
+def restore_binary_views(data, sources, tables, cells, fonts, document_title, *, encoding):
     from .i18n import tr
     from .legacy_binary_dose import restore_dose_graphs, restore_pade_graphs
     from .legacy_binary_editable import read_editable_graphs
@@ -1827,7 +1827,7 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title):
     pade_curves = {}
     unavailable_results = set()
     cells = restore_binary_results(
-        data, sources, tables, cells, fonts, dose_curves=dose_curves, classic_curves=classic_curves,
+        data, sources, tables, cells, fonts, encoding=encoding, dose_curves=dose_curves, classic_curves=classic_curves,
         calibration_curves=calibration_curves, global_curves=global_curves,
         pade_curves=pade_curves, pending_analyses=unavailable_results)
     for title, frame in tables.items():

@@ -1,9 +1,11 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import struct
 import unittest
 
 import pandas as pd
 
-from analisi.legacy_binary import _UnsupportedSheet
+from analisi.legacy_binary import _UnsupportedSheet, load_legacy_binary
 from analisi.legacy_binary_results import _read_groups, _sequence_snapshot, _x_sequence, restore_binary_results
 from test_legacy_binary import dataset, document, group, record, sheet
 
@@ -27,18 +29,19 @@ def result_dataset(uid, owner, title, rows, *, role=8, malformed=False, overlapp
                  record(0xb6, struct.pack("<I", len(index)) + b"".join(index)))
 
 
-def result_document(*groups, analysis_ids=(3,)):
-    raw = bytearray(document([0], *groups))
+def result_document(*groups, analysis_ids=(3,), codepage=None, fonts=()):
+    raw = bytearray(document([0], *groups, codepage=codepage, fonts=fonts))
     header = 8 + struct.calcsize("<HI6HHI")
     struct.pack_into("<I", raw, header + 44, len(analysis_ids))
     struct.pack_into(f"<{len(analysis_ids)}i", raw, header + 2060, *analysis_ids)
     return bytes(raw)
 
 
-def fixture(labels, values, *, malformed=False, overlapping=False, flags=7, links=(5, 8), analysis_ids=(3,)):
+def fixture(labels, values, *, malformed=False, overlapping=False, flags=7, links=(5, 8), analysis_ids=(3,),
+            codepage=None, names=(b"Custom analysis name", b"Saved results", b"Parameter")):
     parameters = struct.pack("<II", flags, 3451) + bytes(1340)
     analysis = group(0x39, struct.pack("<H", 3),
-                     record(9, b"Custom analysis name\0"),
+                     record(9, names[0] + b"\0"),
                      record(0x3b, struct.pack("<2i", 1, 0)),
                      record(0x3c, struct.pack("<11i", 10, 7, *([-1] * 9))),
                      record(0x3d, struct.pack("<H6i", 2, links[0], 4, -1, links[1], 4, -1)),
@@ -46,16 +49,16 @@ def fixture(labels, values, *, malformed=False, overlapping=False, flags=7, link
     src = sheet(0, b"Measurements", links=[(0, 5, 1), (1, 8, 1)],
                 datasets=[dataset(5, 0, 8, b"A", [(1, 1), (0, 42), (1, 3), (1, 6)]),
                           dataset(8, 0, 8, b"B", [(1, 2), (1, 1), (1, 4), (1, 9)])])
-    result = group(8, struct.pack("<H", 7), record(9, b"Saved results\0"),
+    result = group(8, struct.pack("<H", 7), record(9, names[1] + b"\0"),
                    record(0x8e, struct.pack("<9i", 20, 232, 0, 0, 12, 0, -1, -1, -2)),
                    record(0xd, struct.pack("<3I", 0, 21, 1) + bytes(12)),
                    result_dataset(21, 7, b"", values, malformed=malformed, overlapping=overlapping),
-                   result_dataset(20, 7, b"Parameter", labels, role=256))
-    return result_document(analysis, src, result, analysis_ids=analysis_ids)
+                   result_dataset(20, 7, names[2], labels, role=256))
+    return result_document(analysis, src, result, analysis_ids=analysis_ids, codepage=codepage, fonts=[b"Arial"])
 
 
 def numeric_fixture(*, step=None, analysis_id=3, fraction_source=None, source_free=False, generated_flags=None,
-                    shorter=False):
+                    shorter=False, codepage=None, series=b"Y"):
     flags = 0x00100000 if step is None else 0x20001000
     if fraction_source is not None:
         flags = 0x00140400
@@ -71,7 +74,7 @@ def numeric_fixture(*, step=None, analysis_id=3, fraction_source=None, source_fr
         companion = group(0xE1, struct.pack("<H", 3), name, record(0x3a, struct.pack("<8H", 29, *([0] * 7))),
                           record(0x3b, struct.pack("<2i", 1, fraction_source)), outputs, view)
         analysis += companion
-    ys = bytearray(dataset(21, 7, 8, b"Y", [(1, 2), (0, 99), (1, 4)], precision=1))
+    ys = bytearray(dataset(21, 7, 8, series, [(1, 2), (0, 99), (1, 4)], precision=1))
     struct.pack_into("<i", ys, 6 + 12, analysis_id)
     struct.pack_into("<i", ys, 6 + 20, 102)
     if step is None:
@@ -96,7 +99,7 @@ def numeric_fixture(*, step=None, analysis_id=3, fraction_source=None, source_fr
     result = group(8, struct.pack("<H", 7), record(9, b"Saved numbers\0"),
                    record(0x8e, struct.pack("<9i", -1, 0, 0, 0, 10, 0, -1, -1, -2)),
                    record(0xd, struct.pack("<3I", 0, 21, 1) + bytes(12)), bytes(ys), bytes(xs), *extra)
-    return result_document(analysis, sheet(0, b"Measurements"), result)
+    return result_document(analysis, sheet(0, b"Measurements"), result, codepage=codepage)
 
 
 class SavedXSequenceTests(unittest.TestCase):
@@ -176,6 +179,25 @@ class LegacyBinaryResultTests(unittest.TestCase):
         self.assertTrue(pd.isna(snapshot.at[1, "Y"]))
         self.assertEqual(snapshot["Second Y"].dropna().to_list(), [5., 6.])
         self.assertTrue(pd.isna(snapshot.at[2, "Second Y"]))
+
+    def test_declared_encoding_in_saved_results(self):
+        names = ("Анализ", "Итоги", "Метка")
+        label = "Доза".encode("cp1251")
+        text = fixture([label + b"\0\x04\x01\x01"], ["Низкая".encode("cp1251")], codepage=1251,
+                       names=tuple(name.encode("cp1251") for name in names))
+        with TemporaryDirectory() as directory:
+            p = Path(directory) / "study.pzf"
+            p.write_bytes(text)
+            table = load_legacy_binary(p, restore=True)["Imported result · Итоги"]
+            self.assertEqual(table.attrs["legacy_binary_result"]["analysis_title"], "Анализ")
+            self.assertEqual(table.columns[0], "Метка")
+            self.assertEqual(table.iloc[0].tolist(), ["Доза", "Низкая"])
+            for step in (None, .5):
+                with self.subTest(step=step):
+                    p.write_bytes(numeric_fixture(step=step, series="Вес".encode("cp1251"), codepage=1251))
+                    table = load_legacy_binary(p, restore=True)["Imported result · Saved numbers"]
+                    self.assertIn("Вес", table.columns)
+                    self.assertEqual(table["Вес"].dropna().tolist(), [2., 4.])
 
     def test_preserves_saved_text_and_explicit_analysis_links(self):
         raw = fixture([b"  R\xb2\0\x04\x01\x01", None, b"P value", b"N"],

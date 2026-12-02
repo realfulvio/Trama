@@ -11,7 +11,7 @@ from scipy import stats
 from .data import MAX_CELLS, MAX_COLUMNS, _table
 from .legacy_binary import (
     _DATASET, _NUMERIC_CELL, _PLAIN, _REPLICATES, _UnsupportedSheet, _cell_storage, _formatted_label,
-    _numeric_values, _record_once, _records, _sheet_frame, _source_ids,
+    _numeric_values, _record_once, _records, _sheet_frame, _source_ids, _title,
 )
 from .legacy_import import _store_table
 from .legacy_restore import LEGACY_NOTES, LEGACY_TITLE
@@ -73,14 +73,7 @@ def _read_groups(data):
     return analyses, sheets, indexed, analysis_ids, companions
 
 
-def _title(payload):
-    value = bytes(payload)
-    if not value.endswith(b"\0") or b"\0" in value[:-1] or len(value) > 4096:
-        raise _UnsupportedSheet("Unrecognized saved-result title")
-    return value[:-1].decode("cp1252")
-
-
-def _result_text(payload, fonts):
+def _result_text(payload, fonts, encoding):
     plain, separator, formats = payload.partition(b"\0")
     if separator:
         # The observed display runs use one-byte lengths and the Arial font.
@@ -88,10 +81,10 @@ def _result_text(payload, fonts):
                 or any(length == 0 or style != 1 or fonts.get(font - 1) != b"Arial"
                        for length, style, font in Struct("<BBB").iter_unpack(formats))):
             raise _UnsupportedSheet("Unrecognized saved-result text formatting")
-    return plain.decode("cp1252")
+    return plain.decode(encoding)
 
 
-def _text_values(records, count, fonts):
+def _text_values(records, count, fonts, encoding):
     cells, attributes, stride = _cell_storage(records, count, text=True)
     index = _record_once(records, 0xB6)
     pool = _record_once(records, 0x11, required=False)
@@ -114,7 +107,7 @@ def _text_values(records, count, fonts):
         if (row >= count or not 0 < size <= 4096 or start < previous_end
                 or end > len(pool) - 4 or result[row] is not None):
             raise _UnsupportedSheet("Invalid saved-result text reference")
-        result[row] = _result_text(bytes(pool[4 + start:4 + end]), fonts)
+        result[row] = _result_text(bytes(pool[4 + start:4 + end]), fonts, encoding)
         previous_end = end
     for row, (status, _, _) in enumerate(cells):
         # 0x800001 is observed on visible section headings in saved result grids.
@@ -140,7 +133,7 @@ def _column_ids(records, remaining=MAX_COLUMNS):
     return tuple(links[position] for position in range(len(links)))
 
 
-def _text_snapshot(sheet_id, analysis_id, metadata, datasets, layout, remaining_cells, fonts):
+def _text_snapshot(sheet_id, analysis_id, metadata, datasets, layout, remaining_cells, fonts, encoding):
     if len(datasets) > MAX_COLUMNS:
         raise _UnsupportedSheet("Saved-result table exceeds the column limit")
     title_uid, = unpack_from("<i", layout)
@@ -163,8 +156,8 @@ def _text_snapshot(sheet_id, analysis_id, metadata, datasets, layout, remaining_
     headers, values = [], []
     for uid in columns:
         count, records = fields[uid]
-        headers.append(_title(_record_once(records, 9)))
-        values.append(_text_values(records, count, fonts))
+        headers.append(_title(_record_once(records, 9), encoding))
+        values.append(_text_values(records, count, fonts, encoding))
     if not any(value is not None for column in values for value in column):
         return None
     return _table(headers, [list(row) for row in zip_longest(*values)], ["text"] * len(headers))
@@ -227,7 +220,7 @@ def _formatted_simulation_values(records, rows):
 
 
 def _sequence_snapshot(sheet_id, analysis_id, metadata, datasets, layout, remaining_cells, fonts,
-                       *, source_free=False, formatted_curve=False, formatted_simulation=False):
+                       *, source_free=False, formatted_curve=False, formatted_simulation=False, encoding="cp1252"):
     row_title_id, = unpack_from("<i", layout)
     if len(datasets) > MAX_COLUMNS or (row_title_id != -1 and not formatted_curve):
         return None
@@ -278,14 +271,14 @@ def _sequence_snapshot(sheet_id, analysis_id, metadata, datasets, layout, remain
     for position, uid in enumerate((x_uid, *y_uids)):
         _, rows, records = fields[uid]
         name_payload = _record_once(records, 9)
-        title = _title(name_payload)
+        title = _title(name_payload, encoding)
         rich = _record_once(records, 0xD5, required=False)
         if rich is not None:
             content = bytes(rich[4:])
             if (len(rich) < 4 or unpack_from("<I", rich)[0] != len(content)
                     or content.split(b"\0", 1)[0] != bytes(name_payload[:-1])):
                 raise _UnsupportedSheet("Unrecognized saved curve column title")
-            title = _formatted_label(content, fonts)
+            title = _formatted_label(content, fonts, encoding)
         headers.append(title or (f"Y{position}" if position else "X"))
         if position:
             columns.append(read_values(records, rows))
@@ -414,7 +407,7 @@ def report_saved_result_warnings(tables, unavailable, unreadable=0):
         next(iter(tables.values())).attrs.setdefault("import_warnings", []).append("Project import · " + " ".join(warnings))
 
 
-def restore_binary_results(data, sources, tables, cells, fonts, *, dose_curves=None, classic_curves=None,
+def restore_binary_results(data, sources, tables, cells, fonts, *, encoding="cp1252", dose_curves=None, classic_curves=None,
                            calibration_curves=None, global_curves=None, pade_curves=None, pending_analyses=None):
     """Add verified snapshots and attach matching native recipes to the original source grids."""
     analyses, sheets, indexed, analysis_ids, companions = _read_groups(data)
@@ -443,7 +436,7 @@ def restore_binary_results(data, sources, tables, cells, fonts, *, dose_curves=N
             continue
         records, _ = analysis
         try:
-            analysis_title = _title(_record_once(records, 9))
+            analysis_title = _title(_record_once(records, 9), encoding)
             inputs = _record_once(records, 0x3B)
             outputs = _record_once(records, 0x3C)
             if len(inputs) < 4 or len(outputs) not in (40, 44):
@@ -476,7 +469,8 @@ def restore_binary_results(data, sources, tables, cells, fonts, *, dose_curves=N
                 mode, = unpack_from("<i", layout, 16)
                 view_kind = _view_kind(records, slot)
                 if mode == _TEXT_MODE:
-                    frame = _text_snapshot(sheet_id, analysis_id, metadata, datasets, layout, MAX_CELLS - cells, fonts)
+                    frame = _text_snapshot(sheet_id, analysis_id, metadata, datasets, layout,
+                                           MAX_CELLS - cells, fonts, encoding)
                 elif mode in (_PLAIN, _REPLICATES) and (
                         view_kind in _EXPLICIT_NUMERIC or
                         (mode == _PLAIN and slot == 0 and view_kind == _FRACTION_OF_TOTAL_VIEW)):
@@ -484,21 +478,22 @@ def restore_binary_results(data, sources, tables, cells, fonts, *, dose_curves=N
                         source_ids = _fraction_source(records, companions.get(analysis_id), indexed)
                     if len(datasets) > MAX_COLUMNS + 1:
                         raise _UnsupportedSheet("Saved-result table exceeds the column limit")
-                    frame = _sheet_frame(sheet_id, metadata, datasets, MAX_CELLS - cells, fonts, analysis_id=analysis_id)
+                    frame = _sheet_frame(sheet_id, metadata, datasets, MAX_CELLS - cells, fonts, analysis_id=analysis_id,
+                                         encoding=encoding)
                 elif mode == _PLAIN and (view_kind in _GENERATED_X
                         or (slot == 0 and not source_ids and view_kind == _UNLINKED_GENERATED_X)
                         or (slot == 2 and analysis_id in classic_models and view_kind in _CLASSIC_GENERATED_X)):
                     formatted_simulation = slot == 0 and not source_ids and view_kind == _FORMATTED_SIMULATION_X
                     frame = _sequence_snapshot(sheet_id, analysis_id, metadata, datasets, layout,
                                                MAX_CELLS - cells, fonts, formatted_curve=analysis_id in early_inputs,
-                                               formatted_simulation=formatted_simulation)
+                                               formatted_simulation=formatted_simulation, encoding=encoding)
                 else:
                     continue
                 if frame is None:
                     continue
                 if len(tables) >= 256:
                     raise _UnsupportedSheet("Saved-result table limit exceeded")
-                title = _title(_record_once(metadata, 9)) or f"Results {sheet_id + 1}"
+                title = _title(_record_once(metadata, 9), encoding) or f"Results {sheet_id + 1}"
             except ValueError:
                 unreadable += 1
                 continue

@@ -569,7 +569,7 @@ def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings
                 break
             frame.attrs[WORKSHEET_NOTES] = sheet_notes[:remaining]
             remaining -= len(frame.attrs[WORKSHEET_NOTES])
-        restore_binary_views(data, sources, tables, cells, fonts, path.stem)
+        restore_binary_views(data, sources, tables, cells, fonts, path.stem, encoding=encoding)
     if not tables and not info_sheets:
         message = "The legacy binary project has no supported populated tables. Save a copy as a ZIP or XML project in the source application."
         if skipped:
