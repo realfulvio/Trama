@@ -73,3 +73,11 @@ Sul sorgente `385520d`, il foglio italiano mostra «Pendenza», «Intercetta», 
 La prova è passata su Windows 11 a 96 e 144 DPI nativi in italiano e inglese. A entrambe le scale la prima colonna contiene per intero tutte le etichette del riepilogo. Sono passati 49 test per scala, oltre alle prove di copia e riapertura nelle quattro finestre. Su Linux sono passati 119 test in due gruppi.
 
 [Etichette italiane nel foglio di regressione, Windows al 150%](../media/qt-regression-labels-it-144dpi.png)
+
+### Incertezza dell’intercetta nella regressione lineare
+
+Sul sorgente `e7f9e41`, le quattro nuove righe compaiono dopo le statistiche e le opzioni già presenti nel riepilogo. Su un campione di 13 coppie, R ha restituito un errore standard dell’intercetta pari a 193,71602138413147, un intervallo al 95% da −912,908082937678 a −60,175906260742124 e una deviazione standard residua di 75,8954867325287. Lo scarto assoluto massimo di Trama sui quattro valori è stato 3,5 × 10⁻¹³ per eccesso.
+
+Sulla VM Windows 11 il test ha aperto il riepilogo di un secondo campione in italiano e inglese, alla scala nativa del 100% e del 150%, con una banda impostata al 92,5%. Ha controllato i valori nella tabella, le etichette, la copia della selezione e la riapertura del progetto. I 70 test mirati sono passati su Linux e a ciascuna delle due scale Windows. Al termine Windows è tornato a 96 DPI.
+
+[Riepilogo in italiano al 150% su Windows](../media/qt-linear-intercept-it-144dpi.png)
