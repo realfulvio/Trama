@@ -309,9 +309,6 @@ class _State:
     layers: list = field(default_factory=list)
 
 
-class _LabelLayer(Artist):
-    """The texts of one series: drawn together, only for the points inside the axes, never part of the layout."""
-
 def _artist_visible(artist):
     if hasattr(artist, "get_visible"):
         return bool(artist.get_visible())

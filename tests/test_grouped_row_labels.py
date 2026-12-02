@@ -83,6 +83,11 @@ class GroupedRowLabelsEngineTests(unittest.TestCase):
     def setUp(self):
         self.addCleanup(set_language, active_language())
 
+    def test_example_preserves_literal_titles_from_the_controlled_dataset(self):
+        path = Path(__file__).resolve().parents[1] / "docs/examples/Etichette-righe-grafici-raggruppati.alab"
+        dataset = next(iter(load_workspace(path)[0].values()))
+        self.assertEqual(list(dataset.raw.iloc[:, 0]), list(_serie_dataset().raw.iloc[:, 0]))
+
     def test_controlled_anchors_interleaved_stacked_and_horizontal(self):
         dataset = _serie_dataset()
         frame = dataset.frame(mask_excluded=True)
