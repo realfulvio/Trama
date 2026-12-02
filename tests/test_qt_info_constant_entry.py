@@ -177,20 +177,24 @@ class InfoConstantEntryTests(unittest.TestCase):
         self.assertIsInstance(table.item(0, 1).data(Qt.ItemDataRole.EditRole), QDate)
         self.assertIsInstance(table.item(1, 1).data(Qt.ItemDataRole.EditRole), str)
 
-    def test_date_paste_is_atomic_and_ordinary_values_stay_literal(self):
+    def test_paste_from_the_date_row_starts_below_and_preserves_literal_values(self):
         fields = (("Experiment Date", "2024-02-29"), ("Batch", "003"))
         editor = self.editor(fields)
         editor.table.setCurrentCell(0, 1)
-        for text in ("2024-02-30", "2024-02-29oops", "2024-02-29T10:00"):
-            self.app.clipboard().setText(text + "\n123")
-            editor.clipboard_action("paste")
-            self.assertEqual(editor.sheet.fields, fields)
-            self.assertFalse(self.changes)
-        self.assertEqual(len(self.errors), 3)
-        self.app.clipboard().setText("2024-03-01\n004")
+        self.app.clipboard().setText("2024-03-01")
         editor.clipboard_action("paste")
-        self.assertEqual(editor.sheet.fields, (("Experiment Date", "2024-03-01"), ("Batch", "004")))
+        self.assertEqual(editor.sheet.fields, fields)
+        self.assertFalse(self.changes)
+        editor.table.setCurrentCell(0, 0)
+        self.app.clipboard().setText("Run2\t23/08/2025\nSite\t007")
+        editor.clipboard_action("paste")
+        self.assertEqual(editor.sheet.fields, (fields[0], ("Run2", "23/08/2025"), ("Site", "007")))
+        self.assertEqual(editor.constant_selection().top, 1)
         editor.restore_edit(False)
+        editor.table.setCurrentCell(0, 0)
+        self.app.clipboard().setText("\t".join(["field"] * MAX_INFO_FIELDS))
+        editor.clipboard_action("paste_transpose")
+        self.assertEqual(len(self.errors), 1)
         self.assertEqual(editor.sheet.fields, fields)
 
     def test_enter_name_tab_and_value_in_new_row(self):

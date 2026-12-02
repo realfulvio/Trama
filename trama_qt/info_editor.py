@@ -26,7 +26,6 @@ _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Pro
             "Properties…": "Proprietà…", "Move sheet up": "Sposta su", "Move sheet down": "Sposta giù",
             "Delete Info sheet…": "Elimina foglio Info…", "Import notes…": "Importa note…",
             "The experiment date row cannot be deleted.": "La riga della data dell’esperimento non può essere eliminata.",
-            "Enter a valid experiment date.": "Inserisci una data valida per l’esperimento.",
             "Constants": "Costanti", "Use constants in formulas": "Usa le costanti nelle formule", "Notes": "Note", "Delete row": "Elimina riga", "Bold": "Grassetto",
             "Move row up": "Sposta riga su", "Move row down": "Sposta riga giù",
             "Move row to top": "Sposta riga in cima", "Move row to bottom": "Sposta riga in fondo",
@@ -444,6 +443,8 @@ class InfoEditor(QWidget):
 
     def clipboard_action(self, operation):
         line = self.table.indexWidget(self.table.currentIndex())
+        if isinstance(line, QDateEdit) and line.isVisible() and not self.notes_active:
+            return
         if self.notes_active or isinstance(line, QLineEdit):
             target = self.notes if self.notes_active else line
             if operation != "paste_transpose":
@@ -466,6 +467,10 @@ class InfoEditor(QWidget):
             return
         if operation not in {"paste", "paste_transpose"}:
             return
+        if top == 0 and self._is_date_cell(0, 1):
+            if left == 1 and block.rowCount() == 1:
+                return
+            top = 1
         text = clipboard.text()
         if not text:
             return
@@ -478,15 +483,6 @@ class InfoEditor(QWidget):
         fields = list(self.sheet.fields)
         for row, values in enumerate(rows, top):
             pair = list(fields[row]) if row < len(fields) else ["", ""]
-            if self._is_date_cell(row, 1) and left <= 1 < left + len(values):
-                text = values[1 - left]
-                value = QDate.fromString(text, Qt.DateFormat.ISODate)
-                if not value.isValid() or value.toString(Qt.DateFormat.ISODate) != text:
-                    value = QLocale.system().toDate(text, ConstantDelegate.date_format())
-                if not value.isValid():
-                    self.error(t("Enter a valid experiment date."))
-                    return
-                values[1 - left] = value.toString(Qt.DateFormat.ISODate)
             pair[left:left + len(values)] = values
             if row == len(fields):
                 fields.append(tuple(pair))
