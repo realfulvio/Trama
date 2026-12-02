@@ -6,6 +6,8 @@ imply every possible option or design. There is no audited overall completion pe
 
 ## Verification records
 
+Revision `cf8edf7` passed 109 targeted tests at each native Windows scale (100% and 150%). Italian and English desktop checks imported grouped graphs with a customized legend entry hidden or added back, restored its column title, reopened the project and exported the result. Across three source files the four bar series remained visible and the legend captions and reading order matched the corresponding SVGs. Trama places those entries in a legend grid. Free positioning of individual entries remains open.
+
 Revision `05785a2` passed 108 targeted tests at each native Windows scale (100% and 150%). Italian and English desktop checks opened a grouped PZF with two custom legend captions, restored one worksheet title, cancelled a change to the other, reopened the ALAB project and exported the graph. The legend matched the source SVG in both the customized and restored projects. [Restoring a column title on Windows](media/grouped-series-title-it.png)
 
 Revision `0331a55` passed 105 targeted tests at each native Windows scale (100% and 150%). Italian and English desktop checks hid one grouped series from the legend, kept its bars and intervals visible, and verified Apply, Cancel, save/reopen and PNG/SVG/PDF export. Three imported four-series projects retained the expected legend order with four, two and zero entries after an ALAB round trip. [Italian graph editor on Windows at 150%](media/grouped-series-legend-it.png)
