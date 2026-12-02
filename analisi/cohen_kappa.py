@@ -79,6 +79,8 @@ def _error(field_name, key, **values):
 
 def number_label(value):
     """The label of a finite number: whole numbers without decimals, others in the shortest exact form."""
+    if isinstance(value, (int, np.integer)):
+        return str(value)
     value = float(value) + 0.0
     if value.is_integer() and abs(value) < 1e15:
         return str(int(value))
@@ -96,7 +98,7 @@ def label_of(key):
 
 def sort_key(key):
     kind, value = key
-    return (_RANK[kind], (value.casefold(), value) if kind == TEXT else (float(value), ""))
+    return (_RANK[kind], (value.casefold(), value) if kind == TEXT else (value, ""))
 
 
 def _shown(value):
@@ -114,6 +116,8 @@ def _is_number(value):
 def _cell_key(value, column, row, field_name):
     if isinstance(value, (bool, np.bool_)):
         return LOGICAL, bool(value)
+    if isinstance(value, (int, np.integer)):
+        return NUMBER, int(value)
     if _is_number(value):
         number = float(value)
         if not np.isfinite(number):
@@ -140,6 +144,11 @@ def _keys(series, rows, field_name):
         flags = np.array([bool(v) for v in series.to_numpy(dtype=object)[rows]], dtype=bool)
         present, inverse = np.unique(flags, return_inverse=True)
         return inverse.astype(np.int64), [(LOGICAL, bool(flag)) for flag in present]
+    if pd.api.types.is_integer_dtype(series.dtype):
+        dtype = getattr(series.dtype, "numpy_dtype", series.dtype)
+        values = series.to_numpy(dtype=dtype, na_value=0)[rows]
+        unique, inverse = np.unique(values, return_inverse=True)
+        return inverse.astype(np.int64), [(NUMBER, int(value)) for value in unique]
     if pd.api.types.is_numeric_dtype(series.dtype) and not pd.api.types.is_complex_dtype(series.dtype):
         values = series.to_numpy(dtype=float, na_value=np.nan)[rows]
         bad = ~np.isfinite(values)

@@ -4,10 +4,7 @@ The engine writes canonical English frames (they are what a copy, an export and 
 shows the translation of the titles, the headers, the status and reason words and the settings sheet, and keeps
 worksheet text (column names, category labels, subject labels) literal.
 """
-import math
 import re
-
-import numpy as np
 
 from . import fleiss_kappa as engine
 from .fleiss_kappa_text import HEADER_PREFIX, NUMBERED_SETTINGS, SETTINGS, SHEET_PREFIX
@@ -60,14 +57,3 @@ def cells(title, frame):
             shown = shown.assign(**{column: shown[column].map(
                 lambda value, words=words: tr(words[value]) if value in words else value)})
     return shown
-
-
-def full_digits(name, value, metric=None):
-    """Every digit of a stored real number: the shortest text that reads back as the same value.
-
-    The result grid otherwise shows ten significant digits; a number format chosen for the
-    column still wins, because the grid applies it before this renderer.
-    """
-    if isinstance(value, (float, np.floating)) and math.isfinite(value) and not float(value).is_integer():
-        return repr(float(value))
-    return None

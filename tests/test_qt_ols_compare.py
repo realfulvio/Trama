@@ -421,7 +421,7 @@ class WindowTests(unittest.TestCase):
         # All the digits stay on screen and in the clipboard text.
         column = list(tables[COMPARISON_SHEET].columns).index("SSE") + 1
         stored = float(tables[COMPARISON_SHEET].iloc[0]["SSE"])
-        self.assertEqual(model.plain_text(0, column), f"{stored:.10g}")  # the grid's standard result format
+        self.assertEqual(float(model.plain_text(0, column)), stored)
         self.assertEqual(float(reopened.result.tables[COMPARISON_SHEET].iloc[0]["SSE"]), stored)  # nothing rounded
         other.result_tabs.setCurrentIndex(1 + 3)
         self.app.processEvents()

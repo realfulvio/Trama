@@ -171,7 +171,7 @@ class DialogTests(unittest.TestCase):
         global_model = FrameModel(result.tables[GLOBAL])
         row = list(result.tables[GLOBAL].index).index("χ²")
         stored = result.tables[GLOBAL].at["χ²", "Value"]
-        self.assertEqual(global_model.plain_text(row, 1), f"{stored:.10g}")
+        self.assertEqual(float(global_model.plain_text(row, 1)), stored)
 
     def test_cancel_during_the_worker_leaves_the_project_unchanged(self):
         from analisi.weighted_logrank import WeightedComparisonCancelled

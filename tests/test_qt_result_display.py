@@ -49,7 +49,7 @@ class ReportDisplayTests(unittest.TestCase):
         for label in ("p", "Pairing p (positive association)"):
             index = paired.index.get_loc(label)
             self.assertIn("(", paired_model.index(index, 1).data())
-            self.assertEqual(paired_model.plain_text(index, 1), f'{paired.at[label, "Value"]:.10g}')
+            self.assertEqual(float(paired_model.plain_text(index, 1)), paired.at[label, "Value"])
         self.assertNotIn("(", paired_model.index(paired.index.get_loc("Mean first"), 1).data())
 
         frame = survival_frame()
@@ -64,7 +64,7 @@ class ReportDisplayTests(unittest.TestCase):
         value_column = table.columns.get_loc("Value") + 1
         for row in p_rows:
             self.assertIn("(", model.index(int(row), value_column).data())
-            self.assertEqual(model.plain_text(int(row), value_column), f'{table.at[row, "Value"]:.10g}')
+            self.assertEqual(float(model.plain_text(int(row), value_column)), table.at[row, "Value"])
 
     def test_nonlinear_parameters_and_diagnostics_use_independent_formats(self):
         from trama_qt.models import FrameModel
@@ -121,6 +121,6 @@ class ReportDisplayTests(unittest.TestCase):
         render = output.renderer("Hierarchical clustering", {output.DIGITS: 3}, table="Row Merges")
         model = FrameModel(merges, result_display=render)
         self.assertEqual([model.index(0, c).data() for c in range(1, 5)], ["1001", "2001", "1.41", "1024"])
-        self.assertEqual(model.plain_text(0, 3), f"{distance:.10g}")
+        self.assertEqual(float(model.plain_text(0, 3)), distance)
         self.assertEqual(merges.at[0, "Distance"], distance)
         self.assertEqual(output.renderer("K-means clustering", {output.DIGITS: 3})("p", distance), "1.41")

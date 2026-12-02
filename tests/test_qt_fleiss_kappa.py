@@ -266,7 +266,10 @@ class FleissWindowTests(unittest.TestCase):
             column = list(frame.columns).index(name) + 1
             value = float(frame[name].iloc[0])
             self.assertEqual(model.display_text(0, column), repr(value), name)
-        self.assertEqual(model.display_text(0, list(frame.columns).index("Kappa") + 1), "0.3298429319371728")
+        view = window.result_tabs.currentWidget()
+        view.setCurrentIndex(model.index(0, list(frame.columns).index("Kappa") + 1))
+        view.copy()
+        self.assertEqual(QApplication.clipboard().text().splitlines()[-1], "0.3298429319371728")
         self.assertEqual(model.display_text(0, list(frame.columns).index("Subjects") + 1), "6")
         self.assertEqual(self.errors, [])
 

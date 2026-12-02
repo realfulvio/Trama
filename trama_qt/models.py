@@ -21,14 +21,14 @@ SPARE_ROWS = 50
 
 
 def display(value):
-    """The cell text of the classic grid: blank for missing values, ten significant digits."""
+    """Unformatted cell text, with enough digits to read back the stored number."""
     try:
         if pd.isna(value):
             return ""
     except (TypeError, ValueError):
         pass
     if isinstance(value, (float, np.floating)):
-        return f"{value:.10g}"
+        return str(value).removesuffix(".0")
     return str(value)
 
 
@@ -533,19 +533,25 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
                 formatted = self.result_display(name, self.frame.iat[row, column - 1], metric)
                 if formatted is not None:
                     return formatted
-        return self.plain_text(row, column)
+        return self._cell_text(row, column, copying=False)
 
     def plain_text(self, row, column):
-        """The text without a number format: what Copy writes, so the clipboard keeps the stored digits."""
-        if column == 0:
-            label = self.frame.index[row]
-            formatter = self.formatters.get(self.index_title)
-            if formatter is not None and not isinstance(label, tuple):
-                return formatter(label)
-            return " · ".join(display(part) for part in label) if isinstance(label, tuple) else display(label)
-        name = self.frame.columns[column - 1]
-        formatter = self.formatters.get(name, display)
-        return formatter(self.frame.iat[row, column - 1])
+        """Keep stored numeric precision on the clipboard, including analysis-formatted columns."""
+        return self._cell_text(row, column, copying=True)
+
+    def _cell_text(self, row, column, *, copying):
+        if column:
+            name = self.frame.columns[column - 1]
+            value = self.frame.iat[row, column - 1]
+        else:
+            name = self.index_title
+            value = self.frame.index[row]
+            if isinstance(value, tuple):
+                return " · ".join(display(part) for part in value)
+        formatter = self.formatters.get(name)
+        if formatter is None or (copying and isinstance(value, (float, np.floating, int, np.integer))):
+            return display(value)
+        return formatter(value)
 
     def set_number_formats(self, number_formats):
         self.formats = Renderer(number_formats)

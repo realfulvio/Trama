@@ -96,6 +96,17 @@ class FixtureTests(unittest.TestCase):
 
 
 class StatisticTests(unittest.TestCase):
+    def test_adjacent_integer_categories_above_float_precision(self):
+        first = 2 ** 53
+        ratings = [[first, first, first], [first + 1, first + 1, first + 1]]
+        for dtype in ("Int64", "uint64", object):
+            with self.subTest(dtype=dtype):
+                frame = pd.DataFrame(ratings, columns=["A", "B", "C"], dtype=dtype)
+                result = analyse(fk.METHOD, frame, {fk.RATERS: list(frame.columns)})
+                self.assertEqual(result.tables[fk.SUMMARY]["Kappa"].iloc[0], 1)
+                self.assertEqual(result.tables[fk.CATEGORY_SHEET]["Category"].tolist(),
+                                 [str(first), str(first + 1)])
+
     def test_statsmodels_on_random_tables(self):
         generator = np.random.default_rng(4)
         for _ in range(40):

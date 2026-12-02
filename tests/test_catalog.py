@@ -38,6 +38,7 @@ class CatalogTests(unittest.TestCase):
                                             "Compare local parameters": ["EC50"]},
             "Mixed-effects model (REML)": {"Y": "y", "Subject": "Subject", "Within factors": ["Group"], "Post-hoc": "Holm"},
             "Descriptive statistics": {"Variables": ["x", "y"]},
+            "Missing data patterns": {"Variables": ["x", "y"]},
             "Normality tests": {"Variables": ["x"]},
             TOLERANCE: {"Variables": ["x", "y"], "Group": "Group", "Distribution": "Normal", "Sides": "Two-sided",
                         "Population coverage (%)": 90., "Confidence level (%)": 95., "Show graph": False},
