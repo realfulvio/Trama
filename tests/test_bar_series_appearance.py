@@ -104,6 +104,7 @@ class BarSeriesAppearanceTests(unittest.TestCase):
             ({"series": {"grouped:1:B": {"interval_width": 2.5}}}, 23),
             ({"series": {"grouped:1:B": {"interval_visible": False}}}, 39),
             ({"series": {"grouped:1:B": {"legend_entry_visible": False}}}, 40),
+            ({LEGEND_OPTIONS_KEY: {"grouped_order": ["B", "A"]}}, 41),
             ({BAR_STYLES: [first.record({"pattern": "brick"})]}, 38),
             ({"series": {"grouped:1:A": {BAR_APPEARANCE: {"pattern": "back_diagonal"}}}}, 38),
         )

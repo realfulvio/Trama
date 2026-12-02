@@ -30,7 +30,7 @@ Con le distanze asimmetriche o i limiti inseriti a mano, puoi lasciare vuota una
 
 In **Formato grafico → Aspetto → Altre opzioni**, togli la spunta a **Mostra nella legenda** per escludere la voce della serie selezionata. Le barre e gli intervalli restano visibili. Se togli tutte le spunte, scompare anche il riquadro della legenda. Il progetto salva questa scelta in ALAB 40.
 
-Se hai personalizzato il nome di una serie, selezionala e spunta **Ripristina il titolo della colonna in legenda**. L’anteprima mostra il titolo del foglio. Puoi togliere la spunta per rivedere il nome precedente oppure confermare con **Applica**. Anche i grafici raggruppati PZF compatibili mantengono le etichette personalizzate.
+Se hai personalizzato il nome di una serie, selezionala e spunta **Ripristina il titolo della colonna in legenda**. L’anteprima mostra il titolo del foglio. Puoi togliere la spunta per rivedere il nome precedente oppure confermare con **Applica**. Anche i grafici raggruppati PZF compatibili mantengono le etichette personalizzate. Trama dispone le voci nella griglia della legenda seguendo le posizioni salvate, dall’alto in basso e da sinistra a destra a parità di altezza. Per salvare un ordine diverso da quello diretto o inverso serve ALAB 41.
 
 ![Ripristino del titolo della seconda serie nella legenda](media/grouped-series-title-it.png)
 
@@ -100,7 +100,7 @@ With asymmetric distances or entered limits, leave one endpoint cell empty to dr
 
 In **Format Graph → Appearance → Additional options**, clear **Show in legend** to omit the selected series from the legend. Its bars and intervals remain visible. Clearing every entry removes the legend frame. Saving this choice requires ALAB 40.
 
-To replace a custom caption, select the series and check **Revert legend to column title**. The preview shows the worksheet title. Clear the checkbox to recover the previous caption or choose **Apply** to confirm. Compatible grouped PZF graphs also retain custom legend captions.
+To replace a custom caption, select the series and check **Revert legend to column title**. The preview shows the worksheet title. Clear the checkbox to recover the previous caption or choose **Apply** to confirm. Compatible grouped PZF graphs also retain custom legend captions. Trama places the entries in its legend grid in the order of their saved positions, top to bottom and left to right at the same height. A sequence other than forward or reverse requires ALAB 41.
 
 Clear **Error bars** to hide the intervals for the selected data set. The results sheet retains its estimates and interval limits. Select the checkbox again to restore the previous direction, color and thickness. Saving hidden intervals requires ALAB 39.
 

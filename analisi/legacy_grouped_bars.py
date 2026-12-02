@@ -13,7 +13,7 @@ from .category_graphs import (
     RIGHT_TICK_FIELDS, SERIES_INTERVAL_DIRECTION, SERIES_PLACEMENT, SERIES_SIDE, SHOW_RIGHT_TITLE,
     SHOW_UNUSED_LEFT_AXIS, STACK_BY_AXIS, STACK_PREVIOUS, UPPER_INTERVAL, _series_positions, grouped_bar_geometry, grouped_series_names,
 )
-from .graph_legend import LEGEND_OPTIONS_KEY
+from .graph_legend import LEGEND_OPTIONS_KEY, MAX_LEGEND_KEY_LENGTH
 from .grouped_bar_style import BAR_APPEARANCE
 from .grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
 from .legacy_binary_editable import _id_array, _one, _project_records, _require, _subgroups
@@ -170,13 +170,19 @@ def _saved_legend(objects, keys, datasets, names, omitted, custom_labels):
             return {}
         entries[key] = left, top, label
     keys_in_order = [key for key in keys if key not in omitted]
-    if set(entries) != set(keys_in_order) or len({left for left, _, _ in entries.values()}) != 1:
+    if not entries or set(entries) != set(keys_in_order):
         return {}
-    if len({top for _, top, _ in entries.values()}) != len(keys_in_order):
-        return {}
-    order = sorted(entries, key=lambda key: entries[key][1])
-    if order != keys_in_order and order != keys_in_order[::-1]:
-        return {}
+    positions = {key: (top, left) for key, (left, top, _) in entries.items()}
+    order = sorted(entries, key=positions.get)
+    legend = {"frame": False}
+    if len(set(positions.values())) == len(order):
+        if order in (keys_in_order, keys_in_order[::-1]):
+            legend["reverse"] = order != keys_in_order
+        else:
+            by_key = dict(zip(keys, names, strict=True))
+            ordered_names = [by_key[key] for key in order]
+            if len(ordered_names) <= 512 and all(0 < len(name) <= MAX_LEGEND_KEY_LENGTH for name in ordered_names):
+                legend["grouped_order"] = ordered_names
     labels = {}
     for key, name in zip(keys, names, strict=True):
         if key not in custom_labels:
@@ -185,7 +191,9 @@ def _saved_legend(objects, keys, datasets, names, omitted, custom_labels):
         reference = GROUPED_PREFIX + name
         if len(reference) <= 1024 and label != name and 1 <= len(label) <= 160 and not label.startswith("_"):
             labels[reference] = label
-    return {"reverse": order != keys_in_order, "frame": False, **({"labels": labels} if labels else {})}
+    if labels:
+        legend["labels"] = labels
+    return legend
 
 
 def _saved_value_axis(records, raw, height):
@@ -238,7 +246,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
                  and (family, profile) == (1, 2) and (mode == 1 or (recent_binary and mode == 2))
                  and side in (1, 2)
                  and direction in _BAR_DIRECTIONS)
-        if recent_binary and style[58] == 12 and style[113] & 8:
+        if recent_binary and style[58] in (4, 12) and style[113] & 8:
             omitted.add(key)
         elif recent_binary and style[58] == 6:
             custom_labels.add(key)

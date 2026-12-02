@@ -44,7 +44,7 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
                 cap_styles=None, center_codes=(0, 0, 0, 0), geometric=(False, False, False, False),
                 right_caption=None, left_visible=True, adjacent=False, graph_order=(0, 1, 2, 3), empty_group=False,
                 separate_overlay=False, compact_stack=False, omitted_legend=(),
-                legend_text=None, custom_legend=()):
+                legend_text=None, custom_legend=(), legend_positions=None):
     chart = bytearray(48)
     width = (1795 if adjacent else 1250) if recent_binary else 1400
     bar_width = 179 if adjacent else 200
@@ -108,7 +108,7 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
         if index in custom_legend:
             saved[58] = 6
         if index in omitted_legend:
-            saved[58] = 12
+            saved[58] = 4 if index in custom_legend else 12
             saved[113] |= 8
         saved[59] = center_codes[index]
         if geometric[index]:
@@ -177,8 +177,8 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
         objects.append(_group(0x8020, rect, _group(0x8028, saved, attributes)))
         if recent_binary and index not in omitted_legend:
             legend = bytearray(30)
-            top = 620 - 48 * position
-            pack_into("<H4h", legend, 0, 12, 1510, top, 1710, top + 55)
+            left, top = (legend_positions or {}).get(index, (1510, 620 - 48 * position))
+            pack_into("<H4h", legend, 0, 12, left, top, left + 200, top + 55)
             text = (legend_text or {}).get(index, bytes([ord("A") + index]))
             attributes = pack("<HHIHIHI", 1, 2, 0, 1, 12, 10, 1252)
             caption = _group(0x802B, bytes(18), _record(0x2C, text) + _record(0x2D, attributes))

@@ -20,6 +20,7 @@ LEGEND_OPTION_KEYS = frozenset({
     "width",
     "alpha",
     "reverse",
+    "grouped_order",
     "labels",
 })
 MAX_LEGEND_TEXT_LENGTH = 160
@@ -198,6 +199,13 @@ def validate_legend_options(options):
         if type(reverse) is not bool:
             raise ValueError("Invalid legend entry order setting.")
         canonical["reverse"] = reverse
+    if "grouped_order" in options:
+        order = options["grouped_order"]
+        if (not isinstance(order, list) or not 1 <= len(order) <= 512
+                or any(not isinstance(name, str) or not 1 <= len(name) <= MAX_LEGEND_KEY_LENGTH for name in order)
+                or len(set(order)) != len(order)):
+            raise ValueError("Invalid grouped legend order.")
+        canonical["grouped_order"] = list(order)
     if "labels" in options:
         raw_labels = options["labels"]
         if not isinstance(raw_labels, dict) or len(raw_labels) > 512:
@@ -627,11 +635,16 @@ def apply_legend_options(figure, options):
             if label is not None:
                 entry["textbox"].set_text(label)
                 entry["textbox"]._text.set_parse_math(False)
+        order = canonical.get("grouped_order")
+        if order and names:
+            ranks = {name: index for index, name in enumerate(order)}
+            ordered_entries = [entry for _, entry in sorted(zip(names, ordered_entries, strict=True),
+                                                            key=lambda pair: ranks.get(pair[0], len(ranks)))]
         if canonical.get("reverse", False):
             ordered_entries.reverse()
 
         ncols = canonical.get("columns", snapshot["ncols"])
-        if "reverse" in canonical or "columns" in canonical or labels_map:
+        if "reverse" in canonical or "columns" in canonical or labels_map or (order and names):
             _repack_legend(legend, ordered_entries, ncols)
 
         if "frame" in canonical:

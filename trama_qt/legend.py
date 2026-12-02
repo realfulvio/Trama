@@ -76,6 +76,7 @@ class LegendEditor(QDialog):
             self.default_title = snapshot.get("title", "") if snapshot is not None else legend.get_title().get_text()
         self.title_overridden = "title" in self.initial
         keys = {entry.key for entry in self.entries}
+        self.grouped_order = self.initial.get("grouped_order")
         self.hidden_labels = {key: value for key, value in self.initial.get("labels", {}).items() if key not in keys}
 
         outer = QVBoxLayout(self)
@@ -185,6 +186,8 @@ class LegendEditor(QDialog):
         alpha = _optional(self.alpha.text(), 0.0, 1.0, tr("legend_editor.error.alpha"))
         if alpha is not None:
             options["alpha"] = alpha
+        if self.grouped_order:
+            options["grouped_order"] = list(self.grouped_order)
         if self.reverse.isChecked():
             options["reverse"] = True
         labels = dict(self.hidden_labels)
@@ -200,6 +203,7 @@ class LegendEditor(QDialog):
         return validate_legend_options(options)
 
     def reset_fields(self):
+        self.grouped_order = None
         self.title_overridden, self.hidden_labels = False, {}
         self.title.setText(self.default_title)
         for field in (self.columns, self.width, self.alpha, *self.colors.values(), *self.labels.values()):

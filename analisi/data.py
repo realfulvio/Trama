@@ -1181,6 +1181,7 @@ REPEATED_SUMMARY_VERSION = 37
 BAR_PATTERN_VERSION = 38
 INTERVAL_VISIBILITY_VERSION = 39
 LEGEND_ENTRY_VISIBILITY_VERSION = 40
+GROUPED_LEGEND_ORDER_VERSION = 41
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1343,6 +1344,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                 version = BAR_PATTERN_VERSION
     for table in tables.values():
         for style in table.graph_styles.values():
+            if "grouped_order" in (style or {}).get("legend_options", {}):
+                version = max(version, GROUPED_LEGEND_ORDER_VERSION)
             for options in (style or {}).get("series", {}).values():
                 if "legend_entry_visible" in options:
                     version = max(version, LEGEND_ENTRY_VISIBILITY_VERSION)
@@ -1523,7 +1526,7 @@ def load_workspace(path, *, include_info=False):
                 BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION, LAYOUT_COMMON_LEGEND_VERSION,
                 GROUPED_SERIES_SUMMARY_VERSION, GROUPED_BAR_BLOCK_VERSION, GROUPED_AXIS_STACK_VERSION, REPEATED_METHOD_VERSION,
                 REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION,
-                LEGEND_ENTRY_VISIBILITY_VERSION)
+                LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])

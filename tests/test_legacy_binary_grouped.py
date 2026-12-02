@@ -108,6 +108,19 @@ class LegacyBinaryGroupedTests(unittest.TestCase):
             labels = [text.get_text() for text in figure.axes[0].get_legend().get_texts()]
             self.assertEqual(labels, ["D", "C", "Saved B", "A"])
 
+    def test_saved_legend_after_hiding_and_redisplaying_a_custom_caption(self):
+        for hidden, expected in ((True, ["D", "Alias C", "A"]), (False, ["D", "Alias C", "A", "Legend"])):
+            with self.subTest(hidden=hidden), TemporaryDirectory() as directory:
+                path = Path(directory) / "edited.pzf"
+                write_binary_fixture(path, recent_binary=True, adjacent=True, sides=(1, 2, 1, 2),
+                                     legend_text={1: b"Legend", 2: b"Alias C"}, custom_legend=(1, 2),
+                                     omitted_legend=(1,) if hidden else (), legend_positions={1: (1663, 683)})
+                dataset = Dataset(load_tables(path, restore_legacy=True)["Visits"])
+                method, options = dataset.analyses[0]
+                figure = analyse(method, dataset.frame(), options).figure
+                apply_style(figure, dataset.graph_styles[0])
+                self.assertEqual([text.get_text() for text in figure.axes[0].get_legend().get_texts()], expected)
+
     def test_recent_binary_keeps_all_bars_when_only_some_legend_entries_are_saved(self):
         for omitted, expected in (((1, 2), ["D", "A"]), ((0, 1, 2, 3), [])):
             with self.subTest(omitted=omitted), TemporaryDirectory() as scratch:
