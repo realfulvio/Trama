@@ -23,6 +23,41 @@ class InfoConstantEntryTests(unittest.TestCase):
         self.addCleanup(widget.close)
         return widget
 
+    def test_rectangular_clipboard_paste_and_history(self):
+        before = (("Dose", "2,5"), ("Site", "Nord"))
+        editor = self.editor(before)
+        table = editor.table
+        table.setFocus()
+        table.setCurrentCell(0, 0)
+        QTest.keyClick(table, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+        QTest.keyClick(table, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+        QTest.keyClick(table, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(self.app.clipboard().text(), "Dose\t2,5\r\nSite\tNord")
+        self.app.clipboard().setText("Lot\t0013\r\nBuffer\tÉté")
+        QTest.keyClick(table, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+        after = (("Lot", "0013"), ("Buffer", "Été"))
+        self.assertEqual(editor.sheet.fields, after)
+        self.assertEqual(len(self.changes), 1)
+        editor.restore_edit(False)
+        self.assertEqual(editor.sheet.fields, before)
+        editor.restore_edit(True)
+        self.assertEqual(editor.sheet.fields, after)
+        table.selectAll()
+        editor.clipboard_action("copy")
+        self.assertEqual(self.app.clipboard().text(), "Lot\t0013\r\nBuffer\tÉté\r\n\t")
+        editor.clipboard_action("paste")
+        self.assertEqual(len(self.changes), 3)
+
+    def test_out_of_bounds_or_invalid_clipboard_is_atomic(self):
+        editor = self.editor((("Dose", "2,5"),))
+        editor.table.setCurrentCell(0, 1)
+        for text in ("x\ty", "9\n" * 501, "0\n" + "0" * 8193):
+            self.app.clipboard().setText(text)
+            editor.clipboard_action("paste")
+        self.assertEqual(len(self.errors), 3)
+        self.assertFalse(self.changes)
+        self.assertEqual(editor.sheet.fields, (("Dose", "2,5"),))
+
     def test_enter_name_tab_and_value_in_new_row(self):
         editor = self.editor((("Initial", "5"),))
         table = editor.table

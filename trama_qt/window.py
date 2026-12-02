@@ -1312,7 +1312,9 @@ class MainWindow(QMainWindow):
             select_grid_cells(view, command)
 
     def _workspace_clipboard(self, operation):
-        if self.selected and self.selected[0] == "graph":
+        if self.selected and self.selected[0] == "info" and self.info_editor is not None:
+            self.info_editor.clipboard_action(operation)
+        elif self.selected and self.selected[0] == "graph":
             self.drawing.clipboard_action(operation)
         elif operation == "copy" and self.result_tabs is not None:
             self.result_tabs.currentWidget().copy()
@@ -1423,8 +1425,8 @@ class MainWindow(QMainWindow):
         self.actions["replace_cells"].setEnabled(searchable is not None)  # Results open the panel in search mode.
         if self.cell_search is not None and self.cell_search.isVisible():
             self.cell_search.refresh_target()
-        self.actions["copy"].setEnabled(has_table or graph_clipboard)
-        self.actions["paste"].setEnabled((editable and idle) or graph_clipboard)
+        self.actions["copy"].setEnabled(has_table or graph_clipboard or kind == "info")
+        self.actions["paste"].setEnabled(((editable or kind == "info") and idle) or graph_clipboard)
         for key in ("duplicate_family", "save_family", "family_data", "family_info", "family_results",
                     "family_graphs", "family_gallery"):
             self.actions[key].setEnabled(kind is not None and idle)
@@ -1532,9 +1534,8 @@ class MainWindow(QMainWindow):
                     "new_table", "new_info"):
             self.actions[key].setEnabled(idle)
         if kind == "info" and self.info_editor is not None:
-            doc = self.info_editor.notes.document()
-            self.actions["undo"].setEnabled(idle and doc.isUndoAvailable())
-            self.actions["redo"].setEnabled(idle and doc.isRedoAvailable())
+            self.actions["undo"].setEnabled(idle and self.info_editor.history_available(False))
+            self.actions["redo"].setEnabled(idle and self.info_editor.history_available(True))
         else:
             undo_source = self._history_target(redo=False)
             redo_source = self._history_target(redo=True)
@@ -2530,6 +2531,7 @@ class MainWindow(QMainWindow):
         self.info_editor = page.add(InfoEditor(
             sheet, lambda revised: self.change_info(revised) if project is self.project else False, self.error))
         self.info_editor.emphasisChanged.connect(self.text_format.update)
+        self.info_editor.historyChanged.connect(self.update_actions)
         self.info_editor.notes.undoAvailable.connect(self.update_actions)
         self.info_editor.notes.redoAvailable.connect(self.update_actions)
         return page
@@ -4031,11 +4033,7 @@ class MainWindow(QMainWindow):
         if self.gallery is not None or self.busy():
             return
         if self.selected and self.selected[0] == "info" and self.info_editor is not None:
-            if redo:
-                self.info_editor.notes.redo()
-            else:
-                self.info_editor.notes.undo()
-            self.info_editor.flush()
+            self.info_editor.restore_edit(redo)
             return
         target = self._history_target(redo=redo)
         if target is None:

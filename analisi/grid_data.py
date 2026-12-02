@@ -15,7 +15,7 @@ from .data import (EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY
 from .variable_types import VARIABLE_TYPES
 
 
-def clipboard_rows(text, *, max_columns=MAX_COLUMNS, transpose=False):
+def clipboard_rows(text, *, max_columns=MAX_COLUMNS, max_rows=None, transpose=False):
     if len(text) > MAX_ENTRY:
         raise ValueError("The clipboard block exceeds the size limit.")
     rows, width = [], 1
@@ -23,7 +23,8 @@ def clipboard_rows(text, *, max_columns=MAX_COLUMNS, transpose=False):
         for row in csv.reader(StringIO(text, newline=""), dialect="excel-tab", strict=True):
             width = max(width, len(row))
             height = len(rows) + 1
-            if (height if transpose else width) > max_columns or width * height > MAX_CELLS:
+            if ((height if transpose else width) > max_columns or width * height > MAX_CELLS
+                    or (max_rows is not None and height > max_rows)):
                 raise ValueError("The clipboard block exceeds the table size limit.")
             rows.append(row)
     except csv.Error as error:

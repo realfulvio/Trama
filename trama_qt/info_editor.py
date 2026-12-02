@@ -4,14 +4,18 @@ Same ``InfoSheet`` records as the classic window (``analisi.info_widget`` needs 
 ``(start, end, mask)`` spans counted in Python characters, so supplementary characters (counted twice by Qt)
 are converted at the boundary.
 """
+import csv
+from collections import deque
 from dataclasses import replace
+from io import StringIO
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
-                               QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget)
+                               QTableWidgetItem, QTableWidgetSelectionRange, QTextEdit, QVBoxLayout, QWidget)
 
+from analisi.grid_data import clipboard_rows
 from analisi.i18n import active_language, tr, ui
 from analisi.info import MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSheet, read_note_append
 
@@ -196,11 +200,15 @@ class InfoEditor(QWidget):
     """Constants and notes of one sheet. ``change(revised)`` stores a sheet and returns False when refused."""
 
     emphasisChanged = Signal()
+    historyChanged = Signal()
 
     def __init__(self, sheet, change, error, *, notes_only=False):
         super().__init__()
         self.sheet, self.change, self.error = sheet, change, error
         self._loading = False
+        self._note_history = True
+        self._field_undo = deque(maxlen=50)
+        self._field_redo = deque(maxlen=50)
         self.split = split = QSplitter()
         self._sizing = False
         outer = QVBoxLayout(self)
@@ -225,7 +233,7 @@ class InfoEditor(QWidget):
         self.table.verticalHeader().hide()
         self.table.setHorizontalHeaderLabels([ui("Constant"), ui("Value")])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ContiguousSelection)
         self.table.itemChanged.connect(self._cell_changed)
         column.addWidget(self.table, 1)
         column.addLayout(row)
@@ -274,7 +282,7 @@ class InfoEditor(QWidget):
         self.timer.setSingleShot(True)
         self.timer.setInterval(400)
         self.timer.timeout.connect(self._flush_notes)
-        self.notes.textChanged.connect(lambda: None if self._loading else self.timer.start())
+        self.notes.textChanged.connect(self._notes_changed)
         self._fill_table()
         self._render_notes()
 
@@ -323,7 +331,7 @@ class InfoEditor(QWidget):
                     if self.table.item(len(fields), column) is None:
                         self.table.setItem(len(fields), column, QTableWidgetItem(""))
 
-    def commit(self, **changes):
+    def commit(self, *, record=True, **changes):
         try:
             revised = replace(self.sheet, **changes)
         except (ValueError, OverflowError) as error:
@@ -332,8 +340,81 @@ class InfoEditor(QWidget):
         if revised != self.sheet:
             if self.change(revised) is False:
                 return False
+            previous = self.sheet
             self.sheet = revised
+            if record and previous.fields != revised.fields:
+                self._note_history = False
+                self._field_undo.append(previous.fields)
+                self._field_redo.clear()
+                self.historyChanged.emit()
         return True
+
+    def clipboard_action(self, operation):
+        line = self.table.indexWidget(self.table.currentIndex())
+        if self.notes_active or isinstance(line, QLineEdit):
+            target = self.notes if self.notes_active else line
+            getattr(target, operation)()
+            return
+        selected = self.table.selectedRanges()
+        if not selected:
+            return
+        block = selected[0]
+        top, left = block.topRow(), block.leftColumn()
+        clipboard = QGuiApplication.clipboard()
+        if operation == "copy":
+            text = StringIO(newline="")
+            writer = csv.writer(text, dialect="excel-tab")
+            for row in range(top, block.bottomRow() + 1):
+                writer.writerow(self.table.item(row, col).text()
+                                for col in range(left, block.rightColumn() + 1))
+            clipboard.setText(text.getvalue()[:-2])
+            return
+        if operation != "paste" or not clipboard.text():
+            return
+        try:
+            rows = clipboard_rows(clipboard.text(), max_columns=2 - left, max_rows=MAX_INFO_FIELDS - top)
+        except ValueError as exc:
+            self.error(ui(str(exc)))
+            return
+        fields = list(self.sheet.fields)
+        for row, values in enumerate(rows, top):
+            pair = list(fields[row]) if row < len(fields) else ["", ""]
+            pair[left:left + len(values)] = values
+            if row == len(fields):
+                fields.append(tuple(pair))
+            else:
+                fields[row] = tuple(pair)
+        # A copied selection may include the empty input row at the bottom.
+        if len(fields) > len(self.sheet.fields) and fields[-1] == ("", ""):
+            fields.pop()
+        if not self.commit(fields=tuple(fields)):
+            return
+        self._fill_table(top)
+        self.table.setCurrentCell(top, left)
+        self.table.setRangeSelected(QTableWidgetSelectionRange(
+            top, left, min(top + len(rows) - 1, self.table.rowCount() - 1), left + len(rows[0]) - 1), True)
+
+    def history_available(self, redo):
+        if self._note_history:
+            doc = self.notes.document()
+            return doc.isRedoAvailable() if redo else doc.isUndoAvailable()
+        return bool(self._field_redo if redo else self._field_undo)
+
+    def restore_edit(self, redo):
+        if self._note_history:
+            (self.notes.redo if redo else self.notes.undo)()
+            self.flush()
+            return
+        source, destination = self._field_undo, self._field_redo
+        if redo:
+            source, destination = destination, source
+        if source:
+            previous = self.sheet.fields
+            if self.commit(record=False, fields=source[-1]):
+                source.pop()
+                destination.append(previous)
+                self._fill_table(max(0, self.table.currentRow()))
+                self.historyChanged.emit()
 
     def _cell_changed(self, item):
         if self._loading:
@@ -373,6 +454,12 @@ class InfoEditor(QWidget):
                 self._fill_table(target)
 
     # -- notes --------------------------------------------------------------------------------------
+    def _notes_changed(self):
+        if not self._loading:
+            self._note_history = True
+            self.timer.start()
+            self.historyChanged.emit()
+
     def _render_notes(self):
         self._loading = True
         write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles)
@@ -397,6 +484,12 @@ class InfoEditor(QWidget):
             self._render_notes()
 
     def eventFilter(self, obj, event):
+        if obj is self.table and event.type() == QEvent.Type.KeyPress:
+            for operation, shortcut in (("copy", QKeySequence.StandardKey.Copy),
+                                        ("paste", QKeySequence.StandardKey.Paste)):
+                if event.matches(shortcut):
+                    self.clipboard_action(operation)
+                    return True
         if event.type() == QEvent.Type.Resize:
             if obj is self.split:
                 space = max(0, event.size().width() - self.split.handleWidth())
@@ -406,8 +499,10 @@ class InfoEditor(QWidget):
                 self._size_columns(event.size().width())
         if event.type() == QEvent.Type.FocusIn:
             active = obj is self.notes
+            self._note_history = active
             if active != self.notes_active:
                 self.notes_active = active
+                self.historyChanged.emit()
                 self.emphasisChanged.emit()
         return super().eventFilter(obj, event)
 
