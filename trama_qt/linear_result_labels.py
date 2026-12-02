@@ -15,6 +15,7 @@ _COLUMNS = {
     est.SHEET: est.COLUMNS,
 }
 _METRICS = (*linear_departure.METRICS, linear_replicates.MODE, "Slope", "Intercept", "Slope SE", "Slope CI 95% low", "Slope CI 95% high",
+            est.SLOPE_F, est.SLOPE_DFN, est.SLOPE_DFD, est.SLOPE_DECISION, est.UNRESOLVED,
             linear_replicates.SLOTS, linear_replicates.WIDTH, linear_replicates.MISSING,
             "X-intercept", "Reciprocal slope", "Intercept SE", "Intercept CI 95% low", "Intercept CI 95% high", "Residual SD (Sy.x)",
             diag.POINT_X, diag.POINT_Y, "Residual df", ranges.FIT_MIN, ranges.FIT_MAX, diag.NOTE_KEY)
@@ -55,11 +56,15 @@ def _note(text):
 
 
 def cell_labels(title):
+    if title == "Regression":
+        def value_label(text):
+            if text in ("True", "False"):
+                return ui("Yes" if text == "True" else "No")
+            return ui(text) if text in ("Yes", "No", _DIAGNOSTIC_NOTE, *linear_departure.NOTES, *linear_replicates.MODES) else text
+
+        return {None: lambda text: ui(text) if text in _METRICS else text, "Value": value_label}
     if active_language() != "it":
         return {}
-    if title == "Regression":
-        return {None: lambda text: ui(text) if text in _METRICS else text,
-                "Value": lambda text: ui(text) if text in ("Yes", "No", _DIAGNOSTIC_NOTE, *linear_departure.NOTES, *linear_replicates.MODES) else text}
     if title in (diag.MEAN_BAND_SHEET, diag.PREDICTION_BAND_SHEET):
         return {"Band": _band}
     if title == est.SHEET:

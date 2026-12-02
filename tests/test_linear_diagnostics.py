@@ -7,7 +7,7 @@ import pandas as pd
 import statsmodels.api as sm
 from matplotlib.collections import PathCollection, PolyCollection
 
-from analisi import linear_diagnostics as diag
+from analisi import linear_diagnostics as diag, linear_estimates as est
 from analisi.processing import FieldError
 from analisi.stats import linear
 from analisi.workbench import analyse
@@ -46,7 +46,10 @@ class LinearDiagnosticsTests(unittest.TestCase):
         sheet = result.tables["Regression"]["Value"]
         self.assertEqual(list(sheet.index[:len(expected)]), list(expected))
         for key, value in expected.items():
-            self.assertEqual(sheet[key], value)
+            if key in ("p", "Slope SE", "Slope CI 95% low", "Slope CI 95% high"):
+                np.testing.assert_allclose(sheet[key], value, rtol=2e-14, atol=0)
+            else:
+                self.assertEqual(sheet[key], value)
         self.assertNotIn("Diagnostics note", sheet.index)
         axes = result.figure.axes[0]
         self.assertEqual(len(result.figure.axes), 1)
@@ -70,6 +73,40 @@ class LinearDiagnosticsTests(unittest.TestCase):
             summary = _run(frame, **options).tables["Regression"]["Value"]
             np.testing.assert_allclose(summary[["X-intercept", "Reciprocal slope"]].astype(float),
                                        expected, equal_nan=True)
+
+    def test_slope_test_ordinary_fixed_and_horizontal_with_scatter(self):
+        for frame, options, f, df, p, decision in (
+                (_frame(), {}, 49/3, 3, .02726185440936133, True),
+                (_frame([1, 2, 3, 4], [4, 8, 9, 13]),
+                 {diag.FIX_POINT: True, diag.POINT_X: 2, diag.POINT_Y: 5}, 147/11, 3, .03535284700251734, True),
+                (_frame(range(6), [5, 2, 4, 4, 2, 5]), {}, 0, 4, 1, False)):
+            with self.subTest(f=f):
+                report = _run(frame, **options).tables["Regression"]["Value"]
+                np.testing.assert_allclose(report[[est.SLOPE_F, est.SLOPE_DFN, est.SLOPE_DFD, "p"]].astype(float),
+                                           [f, 1, df, p], rtol=1e-12, atol=1e-15)
+                self.assertEqual(report[est.SLOPE_DECISION], decision)
+                self.assertNotIn(est.UNRESOLVED, report)
+
+    def test_perfect_and_nearly_perfect_slope_tests(self):
+        x = np.arange(1., 7.)
+        for delta in (0., 1e-7, 1e-5):
+            y = 1 + 3*x
+            y[2] += delta
+            report = _run(_frame(x, y)).tables["Regression"]["Value"]
+            if delta < 1e-5:
+                self.assertTrue(report[[est.SLOPE_F, est.SLOPE_DFN, est.SLOPE_DFD, "p", est.SLOPE_DECISION]].isna().all())
+                self.assertTrue(pd.isna(report[est.UNRESOLVED]))
+            else:
+                model = sm.OLS(y, sm.add_constant(x)).fit()
+                np.testing.assert_allclose(report[est.SLOPE_F], model.fvalue, rtol=1e-8)
+                np.testing.assert_allclose(report["p"], model.f_pvalue, rtol=1e-8)
+                self.assertEqual(report[est.SLOPE_DECISION], True)
+
+    def test_slope_test_is_invariant_to_extreme_units(self):
+        for x_unit, y_unit in ((1e150, 1e150), (1e-150, 1e150), (1., 1e-200)):
+            summary = _run(_frame(X*x_unit, Y*y_unit)).tables["Regression"]["Value"]
+            np.testing.assert_allclose(summary[est.SLOPE_F], 49/3, rtol=1e-13)
+            np.testing.assert_allclose(summary["p"], .02726185440936133, rtol=1e-13)
 
     def test_intercept_uncertainty_uses_fitted_rows_and_fixed_interval(self):
         frame = _frame()

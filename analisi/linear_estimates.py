@@ -116,6 +116,39 @@ def regression_scales(fit):
             np.hypot.reduce(residuals / np.sqrt(np.longdouble(fit.df))))
 
 
+SLOPE_F = "Slope test F"
+SLOPE_DFN = "Slope test numerator df"
+SLOPE_DFD = "Slope test denominator df"
+SLOPE_DECISION = "Slope differs from zero at 5%"
+UNRESOLVED = "Residual variation is zero at the precision of the total sum of squares."
+
+
+def slope_test(fit):
+    """Test the one slope coefficient, conditional on the anchor if specified."""
+    slope = float(fit.summary["Slope"])
+    dx = fit.x - fit.origin_x
+    x_scale = np.max(np.abs(dx))
+    error_scale = np.max(np.abs(fit.residual))
+    if error_scale:
+        # Form a dimensionless ratio before restoring units. Squaring the
+        # original coordinates or residuals can overflow or underflow.
+        norm_x = np.linalg.norm(dx / x_scale)
+        norm_error = np.linalg.norm(fit.residual / error_scale) / np.sqrt(fit.df)
+        t = float(_product_ratio((abs(slope), x_scale, norm_x), (error_scale, norm_error)))
+        f = t * t
+        # SSE/SSR = residual df / F. An unresolved variance component must
+        # not produce a significant decision from a rounded perfect fit.
+        if f < 1 or 1.0 + fit.df / f > 1.0:
+            p = float(2 * stats.t.sf(t, fit.df))
+            se = float(_product_ratio((error_scale, norm_error), (x_scale, norm_x)))
+            margin = stats.t.isf(.025, fit.df) * se
+            return {"p": p, "Slope SE": se, "Slope CI 95% low": slope - margin,
+                    "Slope CI 95% high": slope + margin, SLOPE_F: f, SLOPE_DFN: 1,
+                    SLOPE_DFD: fit.df, SLOPE_DECISION: p < .05}
+    return {"p": np.nan, SLOPE_F: None, SLOPE_DFN: None, SLOPE_DFD: None,
+            SLOPE_DECISION: None, UNRESOLVED: None}
+
+
 def intercept_uncertainty(fit):
     sx, error = regression_scales(fit)
     se = np.hypot(error * np.sqrt(np.longdouble(fit.origin_variance)),

@@ -642,6 +642,11 @@ X minimum|X minimo
 X maximum|X massimo
 Intercept|Intercetta
 Slope|Pendenza
+Slope test F|F del test sulla pendenza
+Slope test numerator df|Gdl al numeratore del test sulla pendenza
+Slope test denominator df|Gdl al denominatore del test sulla pendenza
+Slope differs from zero at 5%|Pendenza diversa da zero al livello del 5%
+Residual variation is zero at the precision of the total sum of squares.|La variabilità residua è nulla alla precisione della somma dei quadrati totale.
 Possible XY observations|Osservazioni XY possibili
 Y replicates per X|Repliche Y per X
 Missing observations|Osservazioni mancanti

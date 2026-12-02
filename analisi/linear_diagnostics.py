@@ -275,6 +275,7 @@ def linear_result(frame, options):
     for label, numerator in (("X-intercept", -float(summary["Intercept"])), ("Reciprocal slope", 1.0)):
         value = numerator / slope if slope else np.nan
         summary[label] = value if np.isfinite(value) and (value != 0 or numerator == 0) else np.nan
+    summary.update(linear_estimates.slope_test(fit))
     summary.update(linear_replicates.sample_counts(source_rows, x_name, members, mode, fit.n))
     if group:
         summary[linear_replicates.MODE] = options[linear_replicates.MODE]
