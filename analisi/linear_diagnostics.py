@@ -12,7 +12,7 @@ from scipy import stats
 from .processing import FieldError
 from .reporting import Result, _plot, _report
 from .stats import complete, linear, _linear_rescale
-from . import linear_estimates, regression_range
+from . import linear_estimates, linear_replicates, regression_range
 
 RESIDUAL_DIAGNOSTICS = "Residual diagnostics"
 BAND = "Band"
@@ -263,12 +263,20 @@ def linear_result(frame, options):
     band, graph, diagnostics, level = _selection(options)
     ranges = regression_range.ranges(options)
     data = regression_range.fitting_rows(frame, x_name, ranges)
+    group = linear_replicates.selected_group(frame, options)
+    if group:
+        data = linear_replicates.observations(data, x_name, y_name, group[1], options[linear_replicates.MODE])
     fit = _fixed_fit(data, x_name, y_name, options) if options.get(FIX_POINT) else _fit(data, x_name, y_name)
     summary = dict(fit.summary)
+    if group:
+        summary[linear_replicates.MODE] = options[linear_replicates.MODE]
     summary.update({field: ranges[field] for field in regression_range.FIT_FIELDS if field in ranges})
     tables = {}
     if diagnostics:
         residuals = residual_table(fit)
+        if group and options[linear_replicates.MODE] == linear_replicates.INDIVIDUAL:
+            residuals["Source row"] = fit.index.get_level_values(0)
+            residuals.insert(1, linear_replicates.MEMBER, fit.index.get_level_values(1))
         note = diagnostics_note(residuals)
         if note:
             summary[NOTE_KEY] = note
@@ -295,9 +303,11 @@ def linear_result(frame, options):
     if graph == GRAPH_FIT and options.get(regression_range.SHOW_OUTSIDE) is True and any(
             key in ranges for key in regression_range.FIT_FIELDS):
         # A nonnumeric response outside the fit cannot contribute a plotted point.
-        xy = frame[[x_name, y_name]].apply(pd.to_numeric, errors="coerce")
+        xy = (linear_replicates.observations(frame, x_name, y_name, group[1], options[linear_replicates.MODE],
+                                             plotting=True) if group else
+              frame[[x_name, y_name]].apply(pd.to_numeric, errors="coerce"))
         values = xy.to_numpy(dtype=complex if np.iscomplexobj(xy.to_numpy()) else float, na_value=np.nan)
         valid = np.isfinite(values).all(axis=1) & np.isreal(values).all(axis=1)
         observations = values[valid].real
-    figure = _figure(fit, graph, x_name, y_name, limits, curve, observations)
+    figure = _figure(fit, graph, x_name, group[0] if group else y_name, limits, curve, observations)
     return Result({"Regression": _report(summary), **tables}, figure)

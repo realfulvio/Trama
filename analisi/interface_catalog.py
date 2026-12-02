@@ -15,6 +15,12 @@ Kolmogorov–Smirnov|Kolmogorov–Smirnov
 Analyze Data|Analizza dati
 Find an analysis|Cerca un’analisi
 Run Analysis|Esegui analisi
+Replicate handling|Gestione delle repliche
+Fit every replicate|Usa tutte le repliche
+Fit one mean per worksheet row|Usa una media per riga del foglio
+Fit only the selected Y column|Usa solo la colonna Y selezionata
+Replicate column|Colonna della replica
+Select a replicated Y series and a separate X column.|Seleziona una serie Y con repliche e una colonna X distinta.
 Force line through a point|Vincola la retta a passare per un punto
 Fixed point X|X del punto fisso
 Fixed point Y|Y del punto fisso

@@ -57,3 +57,11 @@ Per X = (1, 2, 3, 4), Y = (4, 8, 9, 13) e il punto fisso (2, 5), il risultato è
 La verifica indipendente con R ha confrontato pendenza, intercetta, errore standard della pendenza, p e Sy.x su altri 36 campioni. Sul sorgente `5866371`, il test ha impostato le due coordinate nel dialogo di Classica Qt, eseguito l’analisi da tastiera, copiato i risultati e riaperto il progetto. La prova è passata su Windows 11 in italiano e inglese a entrambe le scale native, 100% e 150%. Tab ha raggiunto i campi X e Y, F1 ha aperto le scorciatoie e Invio ha confermato il vincolo.
 
 [Opzioni in italiano al 150%](media/qt-fixed-line-parameters-it.png) · [Risultati in inglese al 100%](media/qt-fixed-line-results-en.png)
+
+## Repliche nei fogli XY
+
+In una nuova regressione lineare, seleziona X e una sottocolonna della serie Y. In **Opzioni → Gestione delle repliche**, **Usa tutte le repliche** attribuisce lo stesso peso a ciascuna misura valida della serie. **Usa una media per riga del foglio** attribuisce lo stesso peso a ogni riga con almeno una misura valida. Due righe con la stessa X mantengono due medie distinte. La scelta vale per la retta, le bande, i residui e le stime. N conta le osservazioni effettivamente usate. Le ricette precedenti continuano a usare la sola colonna Y selezionata.
+
+## Replicates in XY worksheets
+
+For a new linear regression, select X and one subcolumn of the Y series. In **Options → Replicate handling**, **Fit every replicate** gives each valid measurement in the series equal weight. **Fit one mean per worksheet row** gives each row containing a valid response equal weight. Two rows with the same X retain separate means. The line, bands, residuals and estimates all use this choice. N counts the observations used in the fit. Earlier recipes continue to fit only their selected Y column.

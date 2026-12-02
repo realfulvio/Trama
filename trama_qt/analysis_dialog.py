@@ -23,6 +23,7 @@ from analisi.anova_marginal_means import OVERALL as MEANS_OVERALL, PANEL as MEAN
 from analisi.anova_planned_contrasts import ALPHA as CONTRAST_ALPHA, CONTRAST_LIST, CORRECTION as CONTRAST_CORRECTION
 from analisi.anova_planned_contrasts import FACTOR_LIST as CONTRAST_FACTOR_LIST
 from analisi.anova_covariates import PANEL as COVARIATE_PANEL
+from analisi import linear_replicates
 from analisi import ancova_conditional
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
@@ -686,7 +687,12 @@ class AnalysisDialog(QDialog):
         if self.method == anova_grouped.METHOD:
             fields = anova_grouped.PLOT_FIELDS
         elif self.method == "Linear regression":
-            fields = {"X": None, "Y": None, **linear_fit.CONSTRAINT_OPTIONS, **METHODS[self.method]}
+            groups = linear_replicates.response_groups(self.data)
+            mode = linear_replicates.MODE
+            replicate_fields = {mode: linear_replicates.MODES} if groups or mode in saved else {}
+            if self.current and self.current[0] == self.method:
+                saved.setdefault(mode, linear_replicates.SINGLE)
+            fields = {"X": None, "Y": None, **replicate_fields, **linear_fit.CONSTRAINT_OPTIONS, **METHODS[self.method]}
         else:
             fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
                                            multinomial_dialog.engine.METHOD} else METHODS[self.method]
@@ -987,6 +993,15 @@ class AnalysisDialog(QDialog):
             self.controls[label] = (kind, widget)
             self.rows[label] = (widget if bare else caption, widget, form)
         if self.method == "Linear regression":
+            if linear_replicates.MODE in self.controls:
+                response = self.controls["Y"][1]
+
+                def show_replicates():
+                    self._set_field_visibility({mode: response.currentData() in groups})
+
+                response.currentIndexChanged.connect(show_replicates)
+                if saved.get(mode, linear_replicates.SINGLE) == linear_replicates.SINGLE or response.currentData() in groups:
+                    show_replicates()
             fixed = self.controls[linear_fit.FIX_POINT][1]
 
             def show_point(enabled):
@@ -1713,6 +1728,8 @@ class AnalysisDialog(QDialog):
                 continue
             if name in self.hidden:
                 continue
+            if name == linear_replicates.MODE and control.currentData() == linear_replicates.SINGLE:
+                continue
             if self.method == "Linear regression" and name == linear_fit.FIX_POINT and not control.isChecked():
                 continue
             if name in (MATCHING, REPEATED_SUMMARY) and (not control.isEnabled() or not control.isChecked()):
@@ -1871,6 +1888,8 @@ class AnalysisDialog(QDialog):
     def accept(self):
         try:
             options = global_fit.confirm(self, self.options())
+            if self.method == "Linear regression":
+                linear_replicates.selected_group(self.data, options)
             if self.method == global_catalog.METHOD:
                 global_catalog.check_global_weighting(self.data, options)
             if self.method == CUSTOM_EQUATION:
