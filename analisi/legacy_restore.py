@@ -15,7 +15,7 @@ from .category_graphs import COLUMN_GRAPH, GEOMETRIC_CENTER, GROUPED_GRAPH, MAX_
 from .data import EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY, MAX_CELLS
 from .extract_rearrange import EXTRACT_REARRANGE, EXTRACT_TABLE, OUTPUT
 from .hierarchical_gap import GAP_DATA as HIERARCHY_GAP_DATA, GAP_PLOT as HIERARCHY_GAP_PLOT
-from .hierarchical_workbench import (DISTANCE_MAPS, GROUP_NUMBERING, HIERARCHY_GRAPH, MERGE_ORDER,
+from .hierarchical_workbench import (CLUSTERED_DATA_PLOT, DISTANCE_MAPS, GROUP_NUMBERING, HIERARCHY_GRAPH, MERGE_ORDER,
                                      SILHOUETTE_DATA as HIERARCHY_SILHOUETTE_DATA,
                                      SILHOUETTE_PLOT as HIERARCHY_SILHOUETTE_PLOT, TREE_AXIS,
                                      check_hierarchical_options)
@@ -736,6 +736,28 @@ def _link_hierarchy_scatter(graph, saved, cached, columns, style, title):
     })
 
 
+def _link_default_row_scatter(archive, graph, sources, title):
+    """Use native cluster colors if the saved graph plots the first two fitted variables by group."""
+    view = graph.get("graph")
+    if (not isinstance(view, dict) or view.get("@class") != "MVGraph" or graph.get("isAutoCreated") is not True
+            or graph.get("drawings") or type(graph.get("fenID")) is not int or not isinstance(view.get("dataSheet"), str)):
+        return False
+    matches = sources.get((view["dataSheet"], graph["fenID"]), [])
+    symbols_only = {"defaults": ["symbols"]}
+    if (len(matches) != 1 or view.get("gdoTypes") != symbols_only
+            or view.get("gdoTypesExtended", view.get("gdoTypesExt")) != symbols_only):
+        return False
+    parent, members = matches[0]
+    coordinates = [view.get(k) for k in ("xVariables", "yVariables")]
+    symbols = view.get("gdoSettings", {}).get("symbols", {})
+    if (symbols.get("colorVariable") != members[-1] or
+            not all(isinstance(v, list) and len(v) == 1 and v[0] in members[:-1] for v in coordinates)):
+        return False
+    titles = [_json_object(archive, f"data/sets/{_identifier(v[0])}.json").get("title") for v in coordinates]
+    variables = parent[0].attrs["legacy_recipes"][parent[1]][1]["Variables"]
+    return titles == variables[:2] and _append_hierarchy_plot((*parent, (CLUSTERED_DATA_PLOT, "Rows")), title)
+
+
 def _pca_parallel_note(options):
     if PCA_PARALLEL_ARCHIVE in options:
         return (" The saved parallel reference is reused for matching data and settings. "
@@ -810,13 +832,13 @@ def _uncached_hierarchy_plot(archive, names, view, producer, recipe, plots):
     if sheet.get("uid") != sheet_id or table.get("format") != table_format:
         return None
     cache = f"data/tables/{_identifier(table['uid'])}/data.csv"
-    if cache not in names or archive.getinfo(cache).file_size != 0:
+    if cache in names and archive.getinfo(cache).file_size != 0:
         return None
     try:
         check_hierarchical_options(producer[0], {**recipe, "Graph output": output})
     except ValueError:
         return None
-    return *producer, (output, axis)
+    return (*producer, (output, axis)), table.get("dataSets", [])
 
 
 def _register_hierarchy_metric(views, producer, options, name, frame, view):
@@ -1300,6 +1322,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
     hierarchy_metric_views = {}
     generated_hierarchy_views = {}
     hierarchy_scatters = {}
+    native_row_scatters = {}
     kmeans_views = {}
     fit_views = {}
     paired_estimation_views = set()
@@ -1418,6 +1441,15 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     result_graph_counts[graph_id] = result_graph_counts.get(graph_id, 0) + 1
                 saved = restore_view(archive, names, view, record, label, sheet, add, owners, view_sources,
                                      MAX_CELLS - cells)
+                if (producer is not None and method == "Hierarchical clustering" and numbered
+                        and view.get("uid") == view_id and view.get("name") == "Clustered data (rows)"
+                        and options.get("Row cut") in ("Count", "Cut height") and len(options["Variables"]) >= 2):
+                    data_id = _identifier(view["dataSheet"])
+                    data_sheet = _json_object(archive, f"data/sheets/{data_id}/sheet.json")
+                    datasets = data_sheet["table"].get("dataSets", [])
+                    if (data_sheet.get("uid") == data_id and isinstance(datasets, list) and len(datasets) >= 3
+                            and len(set(datasets)) == len(datasets)):
+                        native_row_scatters.setdefault((data_id, graph_id), []).append((producer, datasets))
                 if (saved is None and numbered and view.get("uid") == view_id and producer is not None
                         and method == "Hierarchical clustering"):
                     match = _uncached_hierarchy_plot(archive, names, view, producer, options,
@@ -1595,10 +1627,12 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     continue
             graph_id = graph.get("fenID")
             if (graph.get("@class") == "FENGraphSheet" and graph.get("uid") == uid
-                    and graph.get("isAutoCreated") is True and datasets == [] and "graph" not in graph
+                    and isinstance(datasets, list) and "graph" not in graph
+                    and (datasets or graph.get("isAutoCreated") is True)
                     and type(graph_id) is int and result_graph_counts.get(graph_id) == 1
                     and graph_id in uncached_hierarchy_views):
-                if _append_hierarchy_plot(uncached_hierarchy_views[graph_id], label):
+                parent_plot, saved_datasets = uncached_hierarchy_views[graph_id]
+                if (not datasets or datasets == saved_datasets) and _append_hierarchy_plot(parent_plot, label):
                     continue
             generated = _generated_hierarchy_plot(graph, uid, label, generated_hierarchy_views, owners)
             if generated is not None:
@@ -1698,6 +1732,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                 source = settings.get("dataSheet") if isinstance(settings, dict) else None
                 scatter = saved_scatter(graph, view_sources, MAX_CELLS - cells,
                                         hierarchy=isinstance(source, str) and source in hierarchy_scatters)
+                if scatter is None and _link_default_row_scatter(archive, graph, native_row_scatters, label):
+                    continue
                 if scatter is not None:
                     points, style, columns = scatter
                     source = graph["graph"]["dataSheet"]
@@ -1710,8 +1746,10 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     points.attrs["table_format"] = "Imported graph snapshot"
                     points.attrs["legacy_recipes"] = [(SAVED_XY, {
                         LEGACY_TITLE: label[:160], APPEARANCE: style,
-                        LEGACY_NOTES: "Editable saved scatter coordinates, category colors and axis limits. "
-                                     "Trama draws the rest of the graph with native formatting.",
+                        LEGACY_NOTES: ("Saved observation coordinates and axis limits. Trama assigns colors to the clusters."
+                                      if source in hierarchy_scatters and "gdoTypesExt" not in settings else
+                                      "Editable saved scatter coordinates, category colors and axis limits. "
+                                      "Trama draws the rest of the graph with native formatting."),
                     })]
             if points is None or not add(f"Imported graph · {label}", points):
                 warnings.append(f"Graph unavailable for {label}.")
@@ -2099,7 +2137,11 @@ def restore_view(archive, names, view, record, analysis_title, analysis, add, ow
         return
     uid = _identifier(view["dataSheet"])
     sheet = _json_object(archive, f"data/sheets/{uid}/sheet.json")
-    frame = _zip_table(archive, names, sheet["table"], remaining_cells, result=True)
+    table = sheet["table"]
+    table_id = table.get("uid")
+    if isinstance(table_id, str) and f"data/tables/{_identifier(table_id)}/data.csv" not in names:
+        return
+    frame = _zip_table(archive, names, table, remaining_cells, result=True)
     if frame is None or frame.empty:
         return
     name = view.get("name") or record.get("title") or record["uid"]

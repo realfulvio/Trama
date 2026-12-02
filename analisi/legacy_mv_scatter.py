@@ -142,14 +142,14 @@ def saved_scatter(sheet, frames, remaining_cells, *, hierarchy=False):
         x, y = (_column(frame, graph[f"{axis}Variables"]) for axis in ("x", "y"))
         symbols = graph["gdoSettings"]["symbols"]
         category = _column(frame, [symbols["colorVariable"]])
-        if len({x, y, category}) != 3 or not all(pd.api.types.is_numeric_dtype(frame[name]) for name in (x, y)):
+        if len({x, y, category}) != 3 or not implicit and not all(
+                pd.api.types.is_numeric_dtype(frame[name]) for name in (x, y)):
             return None
         if implicit:
             # This representation stores a default scheme without explicit category colors.
-            legend, = graph["legends"]
+            legends = graph.get("legends", [])
             colors = symbols["colormap"]
-            if (legend["@class"] != "CategoricalSymbolsLegend" or legend["children"] != []
-                    or symbols["isColorLegendEnabled"] is not True or colors["@class"] != "CategoricalColormap"
+            if (symbols["isColorLegendEnabled"] is not True or colors["@class"] != "CategoricalColormap"
                     or "colors" in colors):
                 return None
             labels = set(frame[category].dropna().astype(str))
@@ -157,7 +157,12 @@ def saved_scatter(sheet, frames, remaining_cells, *, hierarchy=False):
             if len(names) > _MAX_GROUPS or set(names) != labels:
                 return None
             palette = {name: HIERARCHY_PALETTE[i % len(HIERARCHY_PALETTE)] + "80" for i, name in enumerate(names)}
-            legend = _title(legend)
+            legend = category
+            if legends:
+                saved_legend, = legends
+                if saved_legend["@class"] != "CategoricalSymbolsLegend" or saved_legend["children"] != []:
+                    return None
+                legend = _title(saved_legend)
             symbols = {**symbols, "rowSymbolSettings": {"common": symbols["rowSymbolSettings"]}}
         else:
             legend, palette = _legend(graph, symbols)
@@ -166,15 +171,21 @@ def saved_scatter(sheet, frames, remaining_cells, *, hierarchy=False):
             **saved_circle_marker(symbols),
             "x": _axis(graph["axisX"], "horizontal"), "y": _axis(graph["axisY"], "vertical"),
         })
-        values = frame[[x, y]].to_numpy(dtype=float, na_value=np.nan)
+        coordinates = frame[[x, y]]
+        if implicit:
+            coordinates = coordinates.replace(r"^\s*$", np.nan, regex=True)
+        values = coordinates.to_numpy(dtype=float, na_value=np.nan)
         keep = np.isfinite(values).all(axis=1)
+        if implicit:
+            # Excluded observations in a saved assignment table have no cluster.
+            keep &= frame[category].notna().to_numpy()
         if not keep.any() or int(keep.sum()) * 5 > remaining_cells:
             return None
         groups = frame[category].loc[keep]
         if groups.isna().any():
             return None
         labels = groups.astype(str)
-        if set(labels) != set(palette):
+        if not implicit and set(labels) != set(palette):
             return None
         return _points(values[keep], labels, palette), style, (x, y, category)
     except (AttributeError, KeyError, TypeError, ValueError):

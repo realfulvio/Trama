@@ -249,6 +249,7 @@ _EN = {
     "import.analysis_note_without_result": "The notes for “{name}” have no imported result sheet.",
     "nav.imported_xy_linked": "Linked XY graph with saved axis limits and series formatting. "
                               "Edits to the linked source sheets update this graph.",
+    "nav.imported_cluster_snapshot": "Saved observation coordinates and axis limits. Trama assigns colors to the clusters.",
     "nav.imported_hierarchy_link": "Recalculates the plot from the linked native hierarchy.",
     "nav.imported_hierarchy_gap": "Saved Gap values and error bars from the original reference samples.",
     "nav.imported_hierarchy_analysis": "Recalculates the saved clustering directions, scales, cuts and supported reports "
@@ -696,6 +697,7 @@ _IT = {
     "import.analysis_note_without_result": "Le note di «{name}» non hanno un foglio Risultati importato.",
     "nav.imported_xy_linked": "Il grafico XY conserva i limiti degli assi e lo stile delle serie. "
                               "Si aggiorna se modifichi i dati di origine nei fogli collegati.",
+    "nav.imported_cluster_snapshot": "Coordinate delle osservazioni e limiti degli assi salvati. Trama assegna i colori ai gruppi.",
     "nav.imported_hierarchy_link": "Il grafico si aggiorna con il raggruppamento gerarchico collegato.",
     "nav.imported_hierarchy_gap": "Valori Gap e barre d’errore salvati dai campioni di riferimento originali.",
     "nav.imported_hierarchy_analysis": "Ricalcola direzioni, scale, tagli e risultati supportati, "

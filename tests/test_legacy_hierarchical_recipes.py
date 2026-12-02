@@ -45,7 +45,7 @@ def fixture():
 
 
 def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evaluation=None, saved_groups=None,
-                  distance_views=(), plots=None, generated_evaluation=False, request_evaluation=True, uncached_views=()):
+                  distance_views=(), plots=None, generated_evaluation=False, request_evaluation=True, uncached_views=(), cache_present=True):
     """Write only synthetic content, including an independently saved result view."""
     sheet, parameters, sources = fixture()
     frame = sources["source"]
@@ -110,13 +110,15 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evalua
             if metrics:
                 table.update(xDataSet="B", xDataSetFormat="y_single")
             write(f"data/sheets/{key}/sheet.json", {"uid": key, "table": table})
-            archive.writestr(f"data/tables/{key}/data.csv", "")
+            if cache_present:
+                archive.writestr(f"data/tables/{key}/data.csv", "")
             write(f"analyses/tree/result_sheets/{key}.json",
                   {"uid": key, "dataSheet": key, "graphId": graph_id, "name": name})
             empty_results.append({"uid": key})
             sheets.setdefault("graphs", []).append(key)
-            write(f"graphs/{key}/sheet.json", {"uid": key, "@class": "FENGraphSheet", "isAutoCreated": True,
-                                              "title": f"Chart {i}", "fenID": graph_id, "inputDataSets": []})
+            binding = {"inputDataSets": [], "isAutoCreated": True} if cache_present else {"inputDataSets": ["A"]}
+            write(f"graphs/{key}/sheet.json", {"uid": key, "@class": "FENGraphSheet", **binding,
+                                              "title": f"Chart {i}", "fenID": graph_id})
         write("document.json", {"sheets": sheets})
         write("data/sheets/source/sheet.json", {"title": "Expression", "table": {
             "uid": "matrix", "format": "multivariable", "dataFormat": "y_single",
@@ -251,6 +253,15 @@ class HierarchicalRecipeTests(unittest.TestCase):
                     matrix = plot.images[0].get_array()
                     self.assertEqual(matrix.shape, (4, 4) if i == 4 else (3, 3))
                     np.testing.assert_allclose(matrix, matrix.T)
+
+    def test_missing_result_cache_recovers_explicit_graph_and_reads_remaining_results(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "study.prism"
+            write_project(source, plots=["DENDROGRAM", "ELBOW_PLOT"], cache_present=False,
+                          uncached_views=(("Elbow plot (rows)", 5), ("Elbow plot (columns)", 6)))
+            dataset = Dataset(load_tables(source, restore_legacy=True)["Expression"])
+            self.assertEqual([(opts["Graph output"], opts.get("Hierarchy axis")) for _, opts in dataset.analyses],
+                             [("Dendrogram", None), ("Elbow plot", "Rows"), ("Elbow plot", "Columns")])
 
     def test_uncached_graph_rejects_an_ambiguous_source_and_an_unrequested_plot(self):
         with TemporaryDirectory() as directory:
