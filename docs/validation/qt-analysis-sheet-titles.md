@@ -81,3 +81,16 @@ Sul sorgente `e7f9e41`, le quattro nuove righe compaiono dopo le statistiche e l
 Sulla VM Windows 11 il test ha aperto il riepilogo di un secondo campione in italiano e inglese, alla scala nativa del 100% e del 150%, con una banda impostata al 92,5%. Ha controllato i valori nella tabella, le etichette, la copia della selezione e la riapertura del progetto. I 70 test mirati sono passati su Linux e a ciascuna delle due scale Windows. Al termine Windows è tornato a 96 DPI.
 
 [Riepilogo in italiano al 150% su Windows](../media/qt-linear-intercept-it-144dpi.png)
+
+### Verifica delle distribuzioni Windows
+
+Il candidato privato `e819a2b` comprende il riepilogo aggiornato e la relativa guida. Il test ha avviato entrambi gli eseguibili sul desktop Windows 11 e ha copiato la tabella dei risultati negli appunti.
+
+| Scala nativa | Lingua | Installer | Portabile |
+|---|---|---|---|
+| 100% (96 DPI) | Italiano | Verificato | Verificato |
+| 150% (144 DPI) | Inglese | Verificato | Verificato |
+
+Con le osservazioni (1, 20), (2, 14), (3, 16), tutte e quattro le copie riportano una pendenza di −2, errore standard dell’intercetta 4,9888765157, limiti al 95% da −42,7230197453 a 84,0563530786 e deviazione standard residua 3,2659863237. Per i quattro nuovi valori copiati, lo scarto assoluto rispetto a R è inferiore a 3 × 10⁻⁹. Il progetto salvato contiene i tre valori di Y e la ricetta applicata. I 2.701 file comuni dell’installazione e del portabile coincidono per SHA-256. La disinstallazione ha conservato il progetto di prova e l’associazione predefinita. Il collaudo ha ripristinato la scala del desktop.
+
+[Riepilogo nell’app installata in italiano](../media/qt-linear-intercept-installed-it.png) · [Riepilogo nel portabile in inglese](../media/qt-linear-intercept-portable-en.png)
