@@ -1,6 +1,6 @@
 """Project operations addressed to an individual sheet in the navigator."""
 from copy import copy, deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from uuid import uuid4
 
 from analisi import linked_tables
@@ -21,6 +21,15 @@ from .strings import qt
 
 SLOT_RECORDS = ("graph_styles", "result_backgrounds", "result_number_formats", "result_text_styles", "analysis_ids",
                 "analysis_sources", "analysis_labels")
+
+
+@dataclass(frozen=True)
+class RunSheetRename:
+    kind: str
+    uid: str
+    before: str | None
+    after: str
+    seq: int
 
 
 class SheetCommands:
@@ -152,7 +161,9 @@ class SheetCommands:
         elif kind == "layout":
             self.put_layout(replace(self.layouts[key], name=name), key)
         else:
+            before = self.sheet_state(ref).get("name")
             self.set_sheet_state(ref, name=name)
+            self.history.record_rename(kind, self.runs[key].uid, before, name)
         return ref
 
     def _rename_data(self, title, name):
@@ -380,6 +391,8 @@ class SheetCommands:
             self.dirty = True
             return []
         elif peer_visible:
+            self._remove_history(lambda edit: isinstance(edit, RunSheetRename) and
+                                 (edit.kind, edit.uid) == self.sheet_identity(ref))
             self.set_sheet_state(ref, hidden=True)
             return []
         else:
@@ -426,6 +439,8 @@ class SheetCommands:
             return replace(layout, panels=panels, legend=legend)
 
         def refers_to_deleted_sheet(edit):
+            if isinstance(edit, RunSheetRename):
+                return edit.uid == removed.uid
             if isinstance(edit, WorksheetChange):
                 return edit.title == removed.title
             if isinstance(edit, WorksheetBatchChange):

@@ -102,7 +102,7 @@ from analisi.worksheet_row_identity import (ROW_SPANS, after_deletion, after_ins
 from analisi import source_link
 from analisi.worksheet_sort import ASCENDING, plan_row_sort, sort_text, validate_sort_key
 from .labels import method_label
-from .sheet_commands import SheetCommands
+from .sheet_commands import RunSheetRename, SheetCommands
 from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENTS, BAR_DIRECTION,
                                      BARS as GROUPED_BARS, GROUPED_GRAPH,
                                      GROUPED_SERIES_COMPATIBLE_STYLES, HORIZONTAL_BARS, RIGHT_AXIS_FIELDS, RIGHT_SIDE,
@@ -475,6 +475,12 @@ class ProjectHistory(WorksheetHistory):
         self._trim()
         self.position = len(self.changes)
         return True
+
+    def record_rename(self, kind, uid, before, after):
+        del self.changes[self.position:]
+        self.changes.append(RunSheetRename(kind, uid, before, after, self.next_seq()))
+        self._trim()
+        self.position = len(self.changes)
 
     def record_format(self, uid, label, before_options, after_options, before_style, after_style):
         if (before_options == after_options) and ((before_style or None) == (after_style or None)):
@@ -3293,7 +3299,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 return False
             return any(run.uid == change.uid and (run.method in (GROUPED_GRAPH, XY_METHOD)
                        or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options) for run in self.runs)
-        return isinstance(change, LayoutChange)
+        return isinstance(change, (RunSheetRename, LayoutChange))
 
     def undo(self, *, redo=False):
         self.undo_changed_titles = ()
@@ -3302,6 +3308,12 @@ class Project(WorksheetJoinSources, SheetCommands):
         change = self.history.next_change(redo=redo)
         if change is None or not self.can_apply_history(change):
             return None, None
+        if isinstance(change, RunSheetRename):
+            index = next(i for i, run in enumerate(self.runs) if run.uid == change.uid)
+            self.set_sheet_state((change.kind, index), name=change.after if redo else change.before)
+            self.history.position += 1 if redo else -1
+            self.undo_changed_data = False
+            return None, []
         if isinstance(change, WorksheetBatchChange):
             if any(item.title not in self.tables for item in change.changes):
                 raise ValueError("The edited worksheet is no longer in this project.")

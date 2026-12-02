@@ -104,6 +104,7 @@ from analisi import missing_patterns
 from .models import WorksheetModel, column_label
 from .printing import FIGURE_KINDS, PrintCommands
 from .recovery import RecoveryDialog, RecoverySettingsDialog, r as recovery_text
+from .sheet_commands import RunSheetRename
 from .project import (DATA_SUFFIXES, GRAPHING, GRAPH_TYPE_METHODS, LEGACY_GRAPH_METHODS, OPEN_FILTER, PROJECT_SUFFIXES,
                       SAVED_VIEWS, CalculationControl, Project, Run, compute, result_as_table, run_view,
                       stored_legacy_view)
@@ -530,6 +531,7 @@ class Page(QWidget):
         if title:
             heading = QLabel(title)
             heading.setObjectName("pageTitle")
+            heading.setTextFormat(Qt.TextFormat.PlainText)
             heading.setWordWrap(True)
             self.layout_.addWidget(heading)
         if subtitle:
@@ -1544,14 +1546,19 @@ class MainWindow(QMainWindow):
         for key in ("power", "paired_power", "simulate", "plot_function", "paste_table", "load_example",
                     "new_table", "new_info"):
             self.actions[key].setEnabled(idle)
-        if kind == "info" and self.info_editor is not None:
-            self.actions["undo"].setEnabled(idle and self.info_editor.history_available(False))
-            self.actions["redo"].setEnabled(idle and self.info_editor.history_available(True))
-        else:
-            undo_source = self._history_target(redo=False)
-            redo_source = self._history_target(redo=True)
-            self.actions["undo"].setEnabled(idle and self.gallery is None and undo_source is not None)
-            self.actions["redo"].setEnabled(idle and self.gallery is None and redo_source is not None)
+        for redo, key in ((False, "undo"), (True, "redo")):
+            rename = False
+            if kind == "info" and self.info_editor is not None:
+                available = self.info_editor.history_available(redo)
+            else:
+                source = self._history_target(redo=redo)
+                available = source is not None and self.gallery is None
+                if available and source[0] == "project":
+                    rename = isinstance(self.project.history.next_change(redo=redo), RunSheetRename)
+            action = self.actions[key]
+            action.setEnabled(idle and available)
+            action.setText(qt("qt.redo_sheet_rename" if redo else "qt.undo_sheet_rename") if rename
+                           else tr("command.redo" if redo else "command.undo"))
         for key in ("open", "import", "new_project", "save", "save_as", "close_project", "import_excel"):
             self.actions[key].setEnabled(idle)
         linked = editable and self.project.tables[self.selected[1]].source_link is not None
@@ -1896,6 +1903,11 @@ class MainWindow(QMainWindow):
         other = {"result": "graph", "graph": "result"}.get(ref[0])
         return bool(other and any(item == (other, ref[1]) for _, item, _ in self.navigator_entries))
 
+    def _refresh_run_title(self, identity):
+        if self.selected and self._sheet_identity(self.selected) == identity:
+            self.page.findChild(QLabel, "pageTitle").setText(self.project.sheet_title(self.selected))
+        self.refresh()
+
     def _worksheet_command_available(self, ref, command):
         if command in {"move_up", "move_down"}:
             group = self._worksheet_group(ref)
@@ -1931,7 +1943,9 @@ class MainWindow(QMainWindow):
                 if renamed != ref:
                     session = self.sessions.active
                     session.sheet_history = [renamed if item == ref else item for item in session.sheet_history]
-                if self.selected == ref:
+                if ref[0] in RUN_KINDS and self.gallery is None:
+                    self._refresh_run_title(project.sheet_identity(renamed))
+                elif self.selected == ref:
                     self.close_worksheet_notes()
                     self.show_sheet(*renamed)
                 else:
@@ -4040,7 +4054,7 @@ class MainWindow(QMainWindow):
         if shape_run is not None:
             shape_hist = shape_run.shape_history
             shape_can = shape_hist.can_apply(redo=redo)
-            if isinstance(proj_change, (FormatChange, LayoutChange, StyleBatchChange)):
+            if isinstance(proj_change, (FormatChange, LayoutChange, RunSheetRename, StyleBatchChange)):
                 if not shape_can:
                     return ("project", None)
                 seqs = getattr(shape_hist, "_trama_seqs", ())
@@ -4076,6 +4090,9 @@ class MainWindow(QMainWindow):
             title, affected = self.project.undo(redo=redo)
         except (ValueError, TypeError, OverflowError) as error:
             self.error(error)
+            return
+        if isinstance(next_change, RunSheetRename):
+            self._refresh_run_title((next_change.kind, next_change.uid))
             return
         if self.project.undo_layout_index is not None:
             self.open_sheet(("layout", self.project.undo_layout_index))

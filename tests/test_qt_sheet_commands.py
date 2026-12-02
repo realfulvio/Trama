@@ -65,6 +65,26 @@ class ProjectSheetOperations(unittest.TestCase):
         self.assertEqual(title, renamed[1])
         self.assertEqual(p.tables[renamed[1]].raw.loc[0, "Y"], 2)
 
+    def test_rename_history_tracks_view_identity_after_deletion(self):
+        p = self.project
+        for _ in range(2):
+            run = p.candidate("Measurements", "Linear regression", {})
+            p.add_result(run, result_graph())
+        p.rename_sheet(("graph", 0), "First")
+        p.rename_sheet(("result", 1), "Second result")
+        p.rename_sheet(("graph", 1), "Second graph")
+        p.delete_sheet(("graph", 0))
+        p.delete_sheet(("result", 0), peer_visible=True)
+        self.assertEqual(len(p.history.changes), 1)
+        p.undo()
+        self.assertNotIn("name", p.sheet_state(("graph", 0)))
+        self.assertEqual(p.sheet_state(("result", 0))["name"], "Second result")
+        p.undo(redo=True)
+        self.assertEqual(p.sheet_title(("graph", 0)), "Second graph")
+        p.undo()
+        p.rename_sheet(("graph", 0), "Replacement")
+        self.assertFalse(p.history.can_apply(redo=True))
+
     def test_duplicate_and_delete_keep_layout_slots_and_single_view(self):
         p = self.project
         first = p.candidate("Measurements", "Linear regression", {})
@@ -212,6 +232,35 @@ class NavigatorSheetActions(unittest.TestCase):
         self.window.project.dirty = False
         self.window.close()
         self.app.processEvents()
+
+    def test_undo_redo_run_sheet_names_from_the_navigator(self):
+        from PySide6.QtWidgets import QLabel
+        from trama_qt.strings import qt
+
+        w = self.window
+        p = w.project
+        run = p.candidate("Measurements", "Linear regression", {})
+        result = result_graph()
+        p.add_result(run, result)
+        for kind in ("result", "graph"):
+            ref = kind, 0
+            w.show_sheet(*ref)
+            page = w.page
+            generated = p.sheet_title(ref)
+            name = f"Custom <{kind}> 7"
+            with patch.object(QInputDialog, "getText", return_value=(name, True)):
+                w.actions["sheet_rename"].trigger()
+            for action, expected in (("undo", generated), ("redo", name)):
+                command = w.actions[action]
+                self.assertTrue(command.isEnabled())
+                self.assertEqual(command.text(), qt(f"qt.{action}_sheet_rename"))
+                command.trigger()
+                self.assertEqual(w.selected, ref)
+                self.assertEqual(w.page.findChild(QLabel, "pageTitle").text(), expected)
+                self.assertEqual(w.navigator.currentItem().text(0), expected)
+                self.assertIs(w.page, page)
+                self.assertIs(run.result, result)
+            self.assertEqual(p.sheet_title(("result", 0)), "Custom <result> 7")
 
     def test_context_targets_clicked_sheet_before_switching(self):
         w = self.window

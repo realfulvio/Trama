@@ -307,6 +307,8 @@ _TEXT = {
     "qt.toolbar_font_grow": ("Increase font size", "Aumenta la dimensione del carattere"),
     "qt.toolbar_font_shrink": ("Decrease font size", "Riduci la dimensione del carattere"),
     "qt.sheet_duplicate": ("Duplicate sheet", "Duplica foglio"),
+    "qt.undo_sheet_rename": ("Undo rename sheet", "Annulla rinomina foglio"),
+    "qt.redo_sheet_rename": ("Redo rename sheet", "Ripeti rinomina foglio"),
     "qt.sheet_rename": ("Rename sheet…", "Rinomina foglio…"),
     "qt.sheet_delete": ("Delete sheet…", "Elimina foglio…"),
     "qt.sheet_confirm_delete": ("Delete the sheet “{name}”?", "Eliminare il foglio «{name}»?"),
