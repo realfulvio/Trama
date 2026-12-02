@@ -103,6 +103,13 @@ def main():
         (bundle / "docs" / "media").mkdir(exist_ok=True)
         shutil.copy2(robust_image, bundle / "docs" / "media" / robust_image.name)
     analysis_media = (
+        "cluster-silhouette-092/dialog-en.png", "cluster-silhouette-092/linked-dialog-en.png",
+        "cluster-silhouette-092/linked-graph-en.png", "cluster-silhouette-092/options-it.png",
+        "cluster-silhouette-092/graph-en.png", "cluster-silhouette-092/results-en.png",
+        "object-appearance-066.png", "object-position-066.png",
+        "worksheet-statistics-086/windows-086-moving-statistics.png",
+        "worksheet-statistics-086/windows-086-kmeans-consensus.png",
+        "grouped-series-title-it.png", "grouped-fill-patterns-it.png",
         "source-link-xlsx/importa-foglio-it.png", "source-link-xlsx/foglio-rinominato-it.png",
         "deming-paired-en-note.png", "deming-paired-it-note.png", "deming-paired-it-error.png",
         "deming-paired-en-result.png", "deming-paired-en-note-150.png",
