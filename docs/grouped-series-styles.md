@@ -32,6 +32,8 @@ In **Formato grafico → Aspetto → Altre opzioni**, togli la spunta a **Mostra
 
 Se hai personalizzato il nome di una serie, selezionala e spunta **Ripristina il titolo della colonna in legenda**. L’anteprima mostra il titolo del foglio. Puoi togliere la spunta per rivedere il nome precedente oppure confermare con **Applica**. Anche i grafici raggruppati PZF compatibili mantengono le etichette personalizzate.
 
+![Ripristino del titolo della seconda serie nella legenda](media/grouped-series-title-it.png)
+
 Nel riquadro **Barre di errore**, togli la spunta per nascondere gli intervalli della serie selezionata. Le stime e i limiti restano nel foglio dei risultati. Rimettendo la spunta ritrovi direzione, colore e spessore. Il salvataggio con intervalli nascosti richiede ALAB 39.
 
 Nella stessa scheda, **Colore dell’intervallo**, **Spessore dell’intervallo** e **Lunghezza dei cappucci** formattano solo l’intervallo della serie. Lascia un campo vuoto per mantenere l’aspetto predefinito. Imposta i cappucci a zero per mostrare solo il segmento. La formattazione indipendente richiede ALAB 23.

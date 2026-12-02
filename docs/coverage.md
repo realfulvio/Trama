@@ -6,6 +6,8 @@ imply every possible option or design. There is no audited overall completion pe
 
 ## Verification records
 
+Revision `05785a2` passed 108 targeted tests at each native Windows scale (100% and 150%). Italian and English desktop checks opened a grouped PZF with two custom legend captions, restored one worksheet title, cancelled a change to the other, reopened the ALAB project and exported the graph. The legend matched the source SVG in both the customized and restored projects. [Restoring a column title on Windows](media/grouped-series-title-it.png)
+
 Revision `0331a55` passed 105 targeted tests at each native Windows scale (100% and 150%). Italian and English desktop checks hid one grouped series from the legend, kept its bars and intervals visible, and verified Apply, Cancel, save/reopen and PNG/SVG/PDF export. Three imported four-series projects retained the expected legend order with four, two and zero entries after an ALAB round trip. [Italian graph editor on Windows at 150%](media/grouped-series-legend-it.png)
 
 Revision `7f5a922` passed 75 graph and dialog tests at each native Windows scale (96 and 144 DPI). At 683 logical pixels wide, with the Navigator open, the entire ECDF legend fit beside the axes in English and Italian. [English graph](media/agreement-and-competing-risks/ecdf-windows-150-en.png) · [Italian graph](media/agreement-and-competing-risks/ecdf-windows-150-it.png)
