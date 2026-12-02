@@ -361,6 +361,7 @@ class KrippendorffSmoke(Smoke):
             self.app.processEvents()
 
     def reopen(self):
+        from . import theme
         from .window import MainWindow
         other = MainWindow()
         other.error = lambda error: self.problem(f"error shown on reopen: {error}")
@@ -368,6 +369,7 @@ class KrippendorffSmoke(Smoke):
         available = self.screen_rect(other)
         other.resize(min(width, available.width()), min(height, available.height()))
         other.show()
+        theme.keep_on_screen(other)
         try:
             started = time.perf_counter()
             other.open_path(self.saved)
