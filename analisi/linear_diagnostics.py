@@ -262,10 +262,11 @@ def linear_result(frame, options):
     x_name, y_name = options["X"], options["Y"]
     band, graph, diagnostics, level = _selection(options)
     ranges = regression_range.ranges(options)
-    data = regression_range.fitting_rows(frame, x_name, ranges)
+    source_rows = regression_range.fitting_rows(frame, x_name, ranges)
     group = linear_replicates.selected_group(frame, options)
-    if group:
-        data = linear_replicates.observations(data, x_name, y_name, group[1], options[linear_replicates.MODE])
+    mode = options.get(linear_replicates.MODE, linear_replicates.SINGLE)
+    members = group[1] if group else [y_name]
+    data = linear_replicates.observations(source_rows, x_name, y_name, members, mode) if group else source_rows
     fit = _fixed_fit(data, x_name, y_name, options) if options.get(FIX_POINT) else _fit(data, x_name, y_name)
     summary = dict(fit.summary)
     slope = float(summary["Slope"])
@@ -274,6 +275,7 @@ def linear_result(frame, options):
     for label, numerator in (("X-intercept", -float(summary["Intercept"])), ("Reciprocal slope", 1.0)):
         value = numerator / slope if slope else np.nan
         summary[label] = value if np.isfinite(value) and (value != 0 or numerator == 0) else np.nan
+    summary.update(linear_replicates.sample_counts(source_rows, x_name, members, mode, fit.n))
     if group:
         summary[linear_replicates.MODE] = options[linear_replicates.MODE]
     summary.update({field: ranges[field] for field in regression_range.FIT_FIELDS if field in ranges})

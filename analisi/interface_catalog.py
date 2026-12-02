@@ -642,6 +642,9 @@ X minimum|X minimo
 X maximum|X massimo
 Intercept|Intercetta
 Slope|Pendenza
+Possible XY observations|Osservazioni XY possibili
+Y replicates per X|Repliche Y per X
+Missing observations|Osservazioni mancanti
 X-intercept|Intersezione con l’asse X
 Reciprocal slope|Reciproco della pendenza
 Intercept SE|Errore standard dell’intercetta

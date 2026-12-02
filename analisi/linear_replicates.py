@@ -12,6 +12,9 @@ MEANS = "Fit one mean per worksheet row"
 SINGLE = "Fit only the selected Y column"
 MODES = (INDIVIDUAL, MEANS, SINGLE)
 MEMBER = "Replicate column"
+SLOTS = "Possible XY observations"
+WIDTH = "Y replicates per X"
+MISSING = "Missing observations"
 
 
 def response_groups(frame):
@@ -42,6 +45,17 @@ def selected_group(frame, options):
     if mode not in MODES or not group or options["X"] in group[1]:
         raise FieldError(MODE, "Select a replicated Y series and a separate X column.")
     return group
+
+
+def sample_counts(frame, x, members, mode, n):
+    """Count potential observations in the response span of a successful fit."""
+    present = frame.loc[:, list(members)].notna().any(axis=1).to_numpy()
+    rows = np.flatnonzero(present)
+    first = rows[0] if mode == MEANS else 0
+    x_count = frame[x].iloc[first:rows[-1] + 1].count()
+    width = len(members) if mode == INDIVIDUAL else 1
+    slots = int(x_count) * width
+    return {SLOTS: slots, WIDTH: width, MISSING: slots - n}
 
 
 def observations(frame, x, y, members, mode, *, plotting=False):
