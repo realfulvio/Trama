@@ -60,3 +60,11 @@ In Classica Qt si può trascinare il divisore fra costanti e note oppure il bord
 La vista è salvata per foglio in ALAB. Quando un archivio di origine contiene le proporzioni della tabella e dei pannelli, l’importazione le ripristina. Sul commit `8fa1020` sono stati aperti due archivi, ridimensionati colonna e divisore e riaperta la copia ALAB sul desktop Windows 11 a 96 e 144 DPI. Le larghezze prima e dopo la riapertura coincidono in italiano e in inglese.
 
 [Schermata del foglio riaperto su Windows al 150%](../media/info-column-widths-it.png)
+
+## Copia e incolla delle costanti
+
+Nel foglio Info di Classica Qt, Maiusc con i tasti freccia estende la selezione a più righe e colonne. Copia separa nome e valore con un tabulatore. Incolla conserva accenti, virgole decimali e zeri iniziali. Annulla ripristina in un passo tutte le costanti modificate dall’incolla. Se il blocco supera la larghezza o il numero di righe disponibili, il foglio conserva i valori precedenti.
+
+Sul commit `7f1bde7`, il collaudo dal sorgente su Windows 11 ha copiato due righe, incollato i nuovi valori, annullato e ripetuto la modifica, quindi salvato e riaperto il progetto. I valori `0013` ed `Été` sono stati riletti dalla copia ALAB in italiano e inglese, al 100% e al 150% nativi. A ciascuna scala sono passati 35 test sui fogli Info.
+
+[Selezione di quattro celle su Windows al 150%](../media/info-clipboard-it.png)
