@@ -191,41 +191,67 @@ def _csv(frame, folder):
     return path.read_bytes()
 
 
+_CLIP_ID = re.compile(r"(?:[\w-]+-)?p[0-9a-f]{10}")
+_SVG_TAG_NAME = re.compile(rb"<[^/\s>]+")
+_SVG_ATTRIBUTE = re.compile(rb"""\s+([^\s=/>]+)\s*=\s*(["'])(.*?)\2""", re.DOTALL)
+
+
 def _stable_report_clips(payload):
-    """Name renderer-generated clips by drawing order, independent of subpixel roundoff."""
-    from xml.dom import minidom
-    from analisi.layout_svg import SVG_NS, XLINK_NS
+    """Replace only clip IDs and references in SVG produced by our graph and layout exporters."""
+    from xml.parsers import expat
 
     if b"clipPath" not in payload:
         return payload
-    with minidom.parseString(payload) as doc:
-        clips = [node for node in doc.getElementsByTagNameNS(SVG_NS, "clipPath")
-                 if re.fullmatch(r"(?:[\w-]+-)?p[0-9a-f]{10}", node.getAttribute("id"))]
-        if not clips:
-            return payload
-        elements = doc.getElementsByTagName("*")
-        used = {el.getAttribute("id") for el in elements if el.hasAttribute("id")}
-        names = {}
-        index = 0
-        for clip in clips:
-            old = clip.getAttribute("id")
-            while True:
-                index += 1
-                name = f"trama-report-clip-{index}"
-                if name not in used:
-                    break
-            clip.setAttribute("id", name)
-            names[old] = name
-        urls = {f"url(#{old})": f"url(#{new})" for old, new in names.items()}
-        for el in elements:
-            value = el.getAttribute("clip-path")
-            if value in urls:
-                el.setAttribute("clip-path", urls[value])
-            for namespace in (None, XLINK_NS):
-                attr = el.getAttributeNodeNS(namespace, "href")
-                if attr and attr.value.startswith("#") and attr.value[1:] in names:
-                    attr.value = "#" + names[attr.value[1:]]
-        return doc.toxml(encoding="utf-8")
+    parser = expat.ParserCreate()
+    clips, reserved, tags = [], set(), []
+
+    def start(tag, attrs):
+        targets = {}
+        value = attrs.get("id", "")
+        if tag.split(":")[-1] == "clipPath" and _CLIP_ID.fullmatch(value):
+            clips.append(value)
+            targets[b"id"] = value
+        elif value.startswith("trama-report-clip-"):
+            reserved.add(value)
+        ref = attrs.get("clip-path", "")
+        if ref.startswith("url(#") and ref.endswith(")"):
+            targets[b"clip-path"] = ref[5:-1]
+        for attr in ("href", "xlink:href"):
+            ref = attrs.get(attr, "")
+            if ref.startswith("#") and _CLIP_ID.fullmatch(ref[1:]):
+                targets[attr.encode()] = ref[1:]
+        if targets:
+            tags.append((parser.CurrentByteIndex, targets))
+
+    parser.StartElementHandler = start
+    parser.Parse(payload, True)
+    if not clips:
+        return payload
+    names = {}
+    index = 1
+    for old in clips:
+        while f"trama-report-clip-{index}" in reserved:
+            index += 1
+        names[old] = f"trama-report-clip-{index}".encode()
+        index += 1
+
+    # Splice just the generated attribute values. Large scatter plots retain their original
+    # bytes, including text, comments and embedded images, without constructing a DOM.
+    out = bytearray()
+    last = 0
+    source = memoryview(payload)
+    for position, targets in tags:
+        pos = _SVG_TAG_NAME.match(payload, position).end()
+        while match := _SVG_ATTRIBUTE.match(payload, pos):
+            pos = match.end()
+            attr = match[1]
+            old = targets.get(attr)
+            if old in names:
+                out.extend(source[last:match.start(3)])
+                out.extend(match[3].replace(old.encode(), names[old]))
+                last = match.end(3)
+    out.extend(source[last:])
+    return bytes(out)
 
 
 def _svg(project, item, folder):
