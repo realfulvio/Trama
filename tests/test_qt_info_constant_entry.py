@@ -112,6 +112,23 @@ class InfoConstantEntryTests(unittest.TestCase):
         editor.move_row(2)
         self.assertEqual(editor.sheet.fields, fields)
 
+    def test_trailing_entry_is_not_a_destination_and_the_date_row_is_protected(self):
+        from dataclasses import replace
+        editor = self.editor((("Run", ""), ("Dose", "2.5"), ("Lab", "North"), ("", "")))
+        editor.sheet = replace(editor.sheet, has_date_row=True)
+        editor.table.setCurrentCell(2, 1)
+        editor.move_row(1)
+        self.assertFalse(self.changes)
+        editor.table.setCurrentCell(0, 0)
+        editor.remove_row()
+        self.assertEqual(len(self.errors), 1)
+        self.assertEqual(editor.sheet.fields[0], ("Run", ""))
+        editor.table.setCurrentCell(3, 0)
+        editor.move_row(-1)
+        self.assertEqual(editor.sheet.fields[2:], (("", ""), ("Lab", "North")))
+        editor.restore_edit(False)
+        self.assertEqual(editor.sheet.fields[2:], (("Lab", "North"), ("", "")))
+
     def test_transpose_preserves_literal_values_and_checks_destination_dimensions(self):
         editor = self.editor((("Initial", "0"),))
         editor.table.setCurrentCell(0, 0)

@@ -525,16 +525,21 @@ class InfoEditor(QWidget):
         if self.commit(fields=fields[:block.topRow()] + fields[block.bottomRow() + 1:]):
             self._fill_table(block.topRow(), current_column=self.table.currentColumn())
 
+    def _last_constant_row(self):
+        fields = self.sheet.fields
+        return len(fields) - 1 - int(bool(fields and fields[-1] == ("", "")))
+
     def move_row(self, step):
         row = self._single_row()
         target = row + step
         first = self._first_movable_row()
-        fields = list(self.sheet.fields)
-        if not (first <= row <= len(fields) and first <= target < len(fields)):
+        last = self._last_constant_row()
+        if not (first <= target <= last and first <= row <= last + 1):
             return
+        if row > last and step != -1:
+            return
+        fields = list(self.sheet.fields)
         if row == len(fields):
-            if step != -1 or len(fields) >= MAX_INFO_FIELDS:
-                return
             fields.insert(target, ("", ""))
         else:
             fields.insert(target, fields.pop(row))
@@ -556,11 +561,11 @@ class InfoEditor(QWidget):
         row = self._single_row()
         first = self._first_movable_row()
         count = len(self.sheet.fields)
-        last = count - 1
+        last = self._last_constant_row()
         down = first <= row < last
         action(t("Move row up"), lambda: self.move_row(-1), first < row <= count)
         action(t("Move row down"), lambda: self.move_row(1), down)
-        action(t("Move row to top"), lambda: self.move_row(first - row), first < row < count)
+        action(t("Move row to top"), lambda: self.move_row(first - row), first < row <= last)
         action(t("Move row to bottom"), lambda: self.move_row(last - row), down)
         menu.addSeparator()
         action(t("Cut") + "\tCtrl+X", self._cut_constants)
