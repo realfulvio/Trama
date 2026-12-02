@@ -62,6 +62,7 @@ from analisi import nonlinear_calibration as calibration
 from analisi import ordinal_logit as ordinal
 from analisi import paired_proportions as paired
 from analisi import cochran_q as cochran
+from .kmeans_fit_choices import CHOICE_ROWS, FitChoices
 from .kmeans_plot_choice import PlotExample
 from .kmeans_seed import SeedEditor
 from . import kmeans_preferences
@@ -930,6 +931,9 @@ class AnalysisDialog(QDialog):
             elif self.method == bubble_engine.BUBBLE and label == bubble_engine.SHAPE_MAP:
                 from .bubble_style import MappingFieldWidget
                 widget = MappingFieldWidget("bubble.style.symbols_button")
+            elif kmeans_method and label in CHOICE_ROWS:
+                widget = FitChoices(label, kind, saved.get(label) or kind[0], caption.text())
+                caption.setBuddy(widget)
             elif kmeans_method and label == "Seed":
                 editing = self.current is not None and self.current[0] == self.method
                 widget = SeedEditor(saved, editing=editing)

@@ -274,6 +274,28 @@ class QtKmeansOptionsTests(unittest.TestCase):
                     self.assertEqual(box.currentText(), label)
                     self.assertEqual(dialog.options()["K-means distance"], distance)
 
+    def test_fitting_choices_are_visible_and_keyboard_changes_the_saved_metric(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        dialog = self.dialog(km.SELECTION, {km.DISTANCE: km.EUCLIDEAN})
+        self.assertTrue(dialog.focus_field(km.DISTANCE))
+        self.app.processEvents()
+        metric = dialog.controls[km.DISTANCE][1]
+        buttons = {value: metric.group.button(metric.findData(value)) for value in km.DISTANCES}
+        self.assertTrue(all(button.isVisible() for button in buttons.values()))
+        self.assertEqual(buttons[km.EUCLIDEAN].y(), buttons[km.PEARSON].y())
+        self.assertEqual(buttons[km.MANHATTAN].y(), buttons[km.COSINE].y())
+        self.assertGreater(buttons[km.PEARSON].x(), buttons[km.EUCLIDEAN].x())
+        self.assertGreater(buttons[km.MANHATTAN].y(), buttons[km.EUCLIDEAN].y())
+        self.assertIs(dialog.focusWidget(), buttons[km.EUCLIDEAN])
+        QTest.keyClick(buttons[km.EUCLIDEAN], Qt.Key.Key_Right)
+        self.assertEqual(dialog.options()[km.DISTANCE], km.PEARSON)
+        self.assertEqual(sum(button.isChecked() for button in buttons.values()), 1)
+        dlg2 = self.dialog(km.SELECTION, dialog.options())
+        restored = dlg2.controls[km.DISTANCE][1]
+        self.assertEqual(restored.currentText(), "Correlazione di Pearson")
+
     def test_distance_is_visible_and_saved_in_both_kmeans_dialogs(self):
         for method in (km.CLUSTERING, km.SELECTION):
             with self.subTest(method=method):
