@@ -125,6 +125,18 @@ class ConventionTests(unittest.TestCase):
         dropped = fg.fine_gray(dati().drop(index=4).reset_index(drop=True), recipe()).tables
         pd.testing.assert_frame_equal(tables[fg.COEFFICIENTS], dropped[fg.COEFFICIENTS], rtol=1e-12)
 
+    def test_missing_scalars_and_blank_strings_use_the_same_complete_cases(self):
+        expected = fg.fine_gray(dati().drop(index=4), recipe()).tables
+        for column, dtype, missing in (("gruppo", object, pd.NA), ("gruppo", "string", " "),
+                                       ("x", object, pd.NA), ("tempo", object, ""), ("stato", "string", " ")):
+            with self.subTest(column=column, dtype=dtype, missing=missing):
+                frame = dati()
+                frame[column] = frame[column].astype(dtype)
+                frame.loc[4, column] = missing
+                actual = fg.fine_gray(frame, recipe()).tables
+                self.assertEqual(actual[fg.MODEL].at["Rows omitted (incomplete)", "Value"], 1)
+                pd.testing.assert_frame_equal(actual[fg.COEFFICIENTS], expected[fg.COEFFICIENTS])
+
     def test_counts_beyond_follow_up_and_bounded_monotone_curves(self):
         tables = fg.fine_gray(dati(), recipe(**{fg.TIMES: [0, 21, 21.5, 100]})).tables
         model = tables[fg.MODEL]["Value"]

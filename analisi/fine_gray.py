@@ -275,10 +275,12 @@ def _has_numbers(column):
 
 
 def _present(column):
-    if column.dtype == object:
-        return column.map(lambda value: not (value is None or (isinstance(value, float) and np.isnan(value))
-                                             or (isinstance(value, str) and not value.strip()))).to_numpy(dtype=bool)
-    return column.notna().to_numpy()
+    present = column.notna().to_numpy(dtype=bool)
+    if not is_numeric_dtype(column.dtype):
+        blanks = np.fromiter((isinstance(value, str) and not value.strip() for value in column),
+                             dtype=bool, count=len(column))
+        return present & ~blanks
+    return present
 
 
 @dataclass
@@ -378,7 +380,7 @@ def prepare(frame, options, cancel=None):
         if name not in frame:
             raise _error(PREDICTORS, "predictor_missing", name=name)
         _column(frame, name, PREDICTORS)
-    present = time_column.notna().to_numpy() & status_column.notna().to_numpy()
+    present = _present(time_column) & _present(status_column)
     for name in s.predictors:
         present &= _present(frame[name])
     rows = np.flatnonzero(present)
