@@ -32,7 +32,7 @@ from analisi.analysis_chain import ChainCancelled
 from analisi.ar1 import MixedModelCancelled
 from analisi.axis_breaks import AXIS_BREAKS
 from analisi.field_error import FieldError
-from analisi.graph_legend import LEGEND_OPTIONS_KEY, visible_legends
+from analisi.graph_legend import LEGEND_OPTIONS_KEY, legend_drawing_size, visible_legends
 from analisi.grouped_bar_style import BAR_STYLES, apply_bar_styles, bars_at, grouped_bars
 from analisi.i18n import (LANGUAGE_NAMES, config_path, load_preferences, save_language, save_preferences, tr,
                           translate_message, ui)
@@ -359,7 +359,7 @@ class PaperPreview(QWidget):
 class FigureViewport(QScrollArea):
     """Magnify the displayed page without changing its axes or the size it exports at."""
 
-    def __init__(self, content, canvas, *, bubble_guides=False, profile_legend=False):
+    def __init__(self, content, canvas, *, bubble_guides=False, fit_legend=False):
         super().__init__()
         self.canvas = canvas
         self.percent = 100
@@ -367,8 +367,8 @@ class FigureViewport(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setWidget(content)
-        self._profile_legend = profile_legend
-        if bubble_guides or profile_legend:
+        self._fit_legend = fit_legend
+        if bubble_guides or fit_legend:
             self.setMinimumWidth(148)
             self._guide_renderer = RendererAgg(1, 1, canvas.figure._original_dpi)
             self._minimum_drawing_size = self._guide_drawing_size()
@@ -377,8 +377,8 @@ class FigureViewport(QScrollArea):
             self.destroyed.connect(lambda: canvas.mpl_disconnect(constraint))
 
     def _guide_drawing_size(self):
-        if self._profile_legend:
-            width, height = ancova_profile_plot.legend_drawing_size(self.canvas.figure, self._guide_renderer)
+        if self._fit_legend:
+            width, height = legend_drawing_size(self.canvas.figure, self._guide_renderer)
             return QSize(ceil(width), ceil(height))
         return self._bubble_drawing_size()
 
@@ -2812,7 +2812,9 @@ class MainWindow(QMainWindow):
                 # Bubble guides need room beside the data even when both side panes are open.
                 preview = FigureViewport(
                     preview, canvas, bubble_guides=paper is None and hasattr(figure, BUBBLE_ARTISTS),
-                    profile_legend=paper is None and run is not None and run.method == ancova_profile_plot.METHOD,
+                    fit_legend=paper is None and run is not None and bool(figure.axes) and (
+                        run.method == ancova_profile_plot.METHOD or bool(getattr(figure.axes[0], "_tramastat_ecdf_bands", ()))
+                    ),
                 )
             page.figure_view = preview
             preview.set_percent(self.figure_zoom)

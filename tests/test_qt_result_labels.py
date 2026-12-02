@@ -18,6 +18,22 @@ class ResultLabelTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(["result-labels", "-platform", "offscreen"])
 
+    def test_ecdf_band_labels_keep_canonical_export_columns(self):
+        from analisi import ecdf_graph as ecdf
+        from trama_qt.result_tabs import result_labels
+
+        self.addCleanup(set_language, active_language())
+        frame = pd.DataFrame(columns=ecdf.BANDS_COLUMNS)
+        for language, expected_title, expected_header in (
+            ("it", "Bande di confidenza simultanee", "Semiampiezza (ε)"),
+            ("en", ecdf.BANDS_SHEET, ecdf.EPSILON_COL),
+        ):
+            set_language(language)
+            title, headers = result_labels(ecdf.METHOD, ecdf.BANDS_SHEET, frame)
+            self.assertEqual(title, expected_title)
+            self.assertEqual(headers[ecdf.EPSILON_COL], expected_header)
+            self.assertEqual(tuple(frame.columns), ecdf.BANDS_COLUMNS)
+
     def test_italian_distribution_labels_preserve_frame_and_copy_headers(self):
         from trama_qt.project import compute
         from trama_qt.window import MainWindow

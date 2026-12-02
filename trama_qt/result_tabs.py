@@ -9,7 +9,7 @@ from analisi.anova_terms import RANGE_TESTED
 from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
-from analisi import cochran_q, cochran_q_labels
+from analisi import cochran_q, cochran_q_labels, ecdf_graph
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import fine_gray, fine_gray_labels, fleiss_kappa, fleiss_kappa_labels
 from analisi import krippendorff_alpha, krippendorff_alpha_labels
@@ -28,6 +28,12 @@ MIXED_METHOD = "Mixed-effects model (REML)"
 
 
 _TAB_KEYS = {
+    ecdf_graph.METHOD: {
+        ecdf_graph.POINTS_SHEET: "qt.ecdf_points",
+        ecdf_graph.BANDS_SHEET: "qt.ecdf_bands",
+        ecdf_graph.SUMMARY_SHEET: "qt.ecdf_summary",
+        "Settings": "qt.result_settings",
+    },
     BOX_VIOLIN: {
         "Group summary": "qt.result_group_summary",
         "Plotted observations": "qt.result_plotted",
@@ -59,6 +65,13 @@ _DISTRIBUTION_HEADERS = {
     "Lower whisker": "qt.result_lower_whisker", "Upper whisker": "qt.result_upper_whisker",
     "Outside whiskers": "qt.result_outside_whiskers", "Role": "qt.result_role", "Density": "qt.result_density",
     "Half-width": "qt.result_half_width",
+}
+_ECDF_HEADERS = {
+    "Group": "qt.result_group", "Count": "qt.ecdf_count", "Cumulative count": "qt.ecdf_cumulative",
+    "Probability": "qt.ecdf_probability", ecdf_graph.BAND_LOWER_COL: "qt.ecdf_lower",
+    ecdf_graph.BAND_UPPER_COL: "qt.ecdf_upper", ecdf_graph.EPSILON_COL: "qt.ecdf_epsilon",
+    "Excluded": "qt.ecdf_excluded", "Distinct values": "qt.ecdf_distinct", "Minimum": "qt.result_minimum",
+    "Maximum": "qt.result_maximum", "Note": "qt.result_note", "Value": "qt.result_value",
 }
 _GROUPED_INTERVAL_LABELS = {
     "Range": "grouped.summary.extremes",
@@ -140,6 +153,8 @@ def result_labels(method, title, frame=None):
     if key is None:
         return str(title), {}
     headers = {name: qt(label) for name, label in _DISTRIBUTION_HEADERS.items()} if method == BOX_VIOLIN else {}
+    if method == ecdf_graph.METHOD:
+        headers = {name: qt(label) for name, label in _ECDF_HEADERS.items()}
     if method == "Linear regression":
         headers = linear_result_labels.headers(title, frame)
     return qt(key), headers

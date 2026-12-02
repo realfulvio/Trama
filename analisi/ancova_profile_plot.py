@@ -15,15 +15,13 @@ import pandas as pd
 from .ancova_conditional import (INDIVIDUAL_INTERVAL, OBSERVATION_ROW, PROFILE_ROW, PROFILE_SHEET,
                                  RUN_ROWS, profile_x_column)
 from .field_error import FieldError
-from .graph_legend import MAX_LEGEND_COLUMNS
+from .graph_legend import LEGEND_MARGIN_X_PT, LEGEND_MARGIN_Y_PT, MAX_LEGEND_COLUMNS, SIDE_LEGEND_MARGIN_X_PT
 from .i18n import tr
 from .reporting import Result, _plot
 
 METHOD = "ANCOVA prediction profile graph"
 SOURCE_TABLE = PROFILE_SHEET
 LEGEND_ROWS = 8
-LEGEND_MARGIN_X_PT, LEGEND_MARGIN_Y_PT = 90, 80
-SIDE_LEGEND_MARGIN_X_PT = 250
 # One line style for each set of held covariate values, so the same group at two held values stays readable.
 # A dotted stretch always means "outside the observed range".
 HELD_STYLES = ("-", "--", "-.", (0, (6, 2, 1, 2, 1, 2)))
@@ -104,19 +102,6 @@ def profile_graph(frame, options):
     _draw_legend(axes, entries)
     axes._tramastat_numeric_axes = ("x", "y")
     return Result({}, figure)
-
-
-def legend_drawing_size(figure, renderer):
-    """Minimum canvas in renderer pixels to fit the full legend and the axis labels."""
-    axes = figure.axes[0]
-    legend = axes.get_legend()
-    if legend is None or not legend.get_visible():
-        return 0, 0
-    bounds = legend.get_window_extent(renderer)
-    side_legend = legend.get_in_layout() and legend.get_bbox_to_anchor().x0 >= axes.bbox.x1
-    margin_x = SIDE_LEGEND_MARGIN_X_PT if side_legend else LEGEND_MARGIN_X_PT
-    return (bounds.width + renderer.points_to_pixels(margin_x),
-            bounds.height + renderer.points_to_pixels(LEGEND_MARGIN_Y_PT))
 
 
 def _draw_legend(axes, entries):

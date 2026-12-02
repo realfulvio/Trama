@@ -19,7 +19,9 @@ import pandas as pd
 
 from . import distribution_graphs as dist
 from .category_order import ranks
+from .ecdf_catalog import CAPTIONS
 from .graph_legend import typed_group_token
+from .i18n import tr, ui
 from .linked_axes import style_without_linked_y
 from .processing import FieldError, _column
 from .reporting import Result, _plot, _report
@@ -108,7 +110,7 @@ def style_after_parameter_change(style, before, after):
     if not style or old_unit == new_unit:
         return style
     updated = {key: value for key, value in style.items() if key not in {"yscale", "axis", "reference_lines"}}
-    if updated.get("ylabel") == _ylabel(old_unit):
+    if updated.get("ylabel") in (_ylabel(old_unit), CAPTIONS[_ylabel(old_unit)]):
         updated.pop("ylabel")
     axes = {dimension: axis for dimension, axis in style.get("axis", {}).items() if dimension != "y"}
     refs = [ref for ref in style.get("reference_lines", []) if ref["axis"] != "y"]
@@ -224,8 +226,8 @@ def _format_level(level):
 
 
 def _band_legend_label(level, grouped):
-    text = f"{_format_level(level)}% simultaneous band"
-    return f"{text}s (per curve)" if grouped else text
+    key = "ecdf.band.legend_grouped" if grouped else "ecdf.band.legend_single"
+    return tr(key, level=_format_level(level))
 
 
 def _line_hidden(line):
@@ -473,7 +475,7 @@ def ecdf_graph(frame, options):
     scale = 100.0 if y_axis == PERCENT else 1.0
     ylabel = _ylabel(y_axis)
 
-    figure, axes = _plot(METHOD, xlabel, ylabel)
+    figure, axes = _plot(ui(METHOD), xlabel, ui(ylabel))
     for artist in (axes.title, axes.xaxis.label, axes.yaxis.label):
         artist.set_parse_math(False)
 
@@ -594,7 +596,8 @@ def ecdf_graph(frame, options):
     axes._tramastat_numeric_axes = ("x", "y")
 
     if len(series) > 1 or group_name is not None or show_band:
-        legend = axes.legend(title=group_name)
+        placement = {"loc": "upper left", "bbox_to_anchor": (1.01, 1)} if show_band else {}
+        legend = axes.legend(title=group_name, **placement)
         for artist in [legend.get_title(), *legend.get_texts()]:
             artist.set_parse_math(False)
 

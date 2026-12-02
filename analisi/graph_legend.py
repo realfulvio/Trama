@@ -28,6 +28,23 @@ MAX_LEGEND_COLUMNS = 8
 MAX_LEGEND_BORDER_WIDTH = 10.0
 
 # Documented grammar for stable legend entry keys in legend_options["labels"].
+LEGEND_MARGIN_X_PT, LEGEND_MARGIN_Y_PT = 90, 80
+SIDE_LEGEND_MARGIN_X_PT = 250
+
+
+def legend_drawing_size(figure, renderer):
+    """Minimum canvas in renderer pixels to fit the full legend and the axis labels."""
+    axes = figure.axes[0]
+    legend = axes.get_legend()
+    if legend is None or not legend.get_visible():
+        return 0, 0
+    bounds = legend.get_window_extent(renderer)
+    side_legend = legend.get_in_layout() and legend.get_bbox_to_anchor().x0 >= axes.bbox.x1
+    margin_x = SIDE_LEGEND_MARGIN_X_PT if side_legend else LEGEND_MARGIN_X_PT
+    return (bounds.width + renderer.points_to_pixels(margin_x),
+            bounds.height + renderer.points_to_pixels(LEGEND_MARGIN_Y_PT))
+
+
 # Keys never use translated UI captions or reversed legend positions:
 #   - Series keys:       (line|errorbar|scatter|bar|xy):<index>:<label>
 #   - Group keys:        (box|violin|pair|trajectory|trajectory-mean):<identity>

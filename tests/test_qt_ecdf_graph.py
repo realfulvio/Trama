@@ -317,6 +317,30 @@ class EcdfQtWindowWorkflowTests(unittest.TestCase):
             self.assertEqual(a_pts["X"].iloc[0], -4.0)
             self.assertEqual(reopened.project.runs[0].result.figure.axes[0].lines[1].get_xdata()[1], -4.0)
 
+    def test_band_example_keeps_legend_clear_of_steps_on_a_narrow_sheet(self):
+        from trama_qt.window import MainWindow
+
+        window = self._make_window(MainWindow)
+        set_language("it")
+        self.addCleanup(set_language, "en")
+        window.resize(683, 512)
+        window.show()
+        window.open_path(Path(__file__).resolve().parents[1] / "docs/examples/Bande-ECDF.alab")
+        window.open_sheet(("graph", 0))
+        _wait(self.app, window)
+        canvas = window.page.canvases[0]
+        self.app.processEvents()
+        canvas.draw()
+        axes = canvas.figure.axes[0]
+        legend = axes.get_legend()
+        box = legend.get_window_extent(canvas.get_renderer())
+        self.assertGreaterEqual(box.x0, axes.bbox.x1)
+        self.assertLessEqual(box.x1, canvas.figure.bbox.x1 + 1)
+        self.assertGreater(axes.bbox.width, 180)
+        self.assertEqual(axes.get_ylabel(), "Probabilità cumulativa")
+        self.assertEqual(legend.get_texts()[1].get_text(), "B $")
+        self.assertIn("per curva", legend.get_texts()[-1].get_text())
+
     def test_bands_workflow_menu_hide_series_inspector_undo_copy_filter_and_percent_export(self):
         from matplotlib.colors import to_rgba
         from trama_qt.graph_format import GraphFormatDialog
