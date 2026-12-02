@@ -1,12 +1,18 @@
 """Empirical cumulative distribution function (ECDF) step graphs and tables.
 
 Each curve is a right-continuous step function F(x) = #{i : X_i <= x} / N with
-ties collapsed into a single jump. Exported tables always store probabilities in
-[0, 1]; switching the Y axis between Proportion and Percent affects only the
-figure presentation.
+ties collapsed into a single jump. Optional Dvoretzky–Kiefer–Wolfowitz–Massart
+(Massart, 1990) simultaneous confidence bands use half-width
+eps = sqrt(log(2 / alpha) / (2 * N)) with alpha = 1 - level / 100 and provide
+simultaneous coverage along X for each individual distribution (not jointly
+across multiple series). Exported tables always store probabilities in [0, 1];
+switching the Y axis between Proportion and Percent affects only the figure
+presentation.
 """
 from dataclasses import dataclass
+import math
 
+from matplotlib.colors import to_rgba
 from matplotlib.ticker import PercentFormatter
 import numpy as np
 import pandas as pd
@@ -27,6 +33,17 @@ GROUP = "Group"
 VARIABLES = "Variables"
 Y_AXIS = "Y axis"
 PROPORTION, PERCENT = Y_AXIS_MODES = ("Proportion", "Percent")
+CONFIDENCE_BAND = "Simultaneous confidence band"
+CONFIDENCE_LEVEL = "Confidence level (%)"
+
+MIN_CONFIDENCE_LEVEL = 90.0
+MAX_CONFIDENCE_LEVEL = 99.9
+DEFAULT_CONFIDENCE_LEVEL = 95.0
+
+BAND_ALPHA = 0.17
+BAND_KEY_ALPHA = 0.30
+BAND_KEY_MULTI_COLOR = "#6b7280"
+BAND_KEY_GID = "ecdf:band-key"
 
 OPTIONS = {
     INPUT: INPUT_MODES,
@@ -34,12 +51,19 @@ OPTIONS = {
     GROUP: "Optional",
     VARIABLES: "Multiple (optional)",
     Y_AXIS: Y_AXIS_MODES,
+    CONFIDENCE_BAND: False,
+    CONFIDENCE_LEVEL: DEFAULT_CONFIDENCE_LEVEL,
 }
 
 POINTS_SHEET = "ECDF points"
+BANDS_SHEET = "Simultaneous confidence bands"
 SUMMARY_SHEET = "ECDF summary"
+BAND_LOWER_COL = "Simultaneous CI lower"
+BAND_UPPER_COL = "Simultaneous CI upper"
+EPSILON_COL = "Half-width (epsilon)"
 POINTS_COLUMNS = ("X", "Count", "Cumulative count", "Probability")
 LONG_POINTS_COLUMNS = ("Group", *POINTS_COLUMNS)
+BANDS_COLUMNS = ("Group", *POINTS_COLUMNS, BAND_LOWER_COL, BAND_UPPER_COL, EPSILON_COL)
 SUMMARY_COLUMNS = ("Group", "N", "Excluded", "Distinct values", "Minimum", "Maximum", "Note")
 
 MAX_CURVES = 12
@@ -55,10 +79,15 @@ COLORS = (
 )
 
 
-def visibility(input_mode):
-    """Fields that apply to the chosen input mode."""
+def visibility(input_mode, show_band=False):
+    """Fields that apply to the chosen input mode and simultaneous band setting."""
     single = input_mode == SINGLE
-    return {RESPONSE: single, GROUP: single, VARIABLES: not single}
+    return {
+        RESPONSE: single,
+        GROUP: single,
+        VARIABLES: not single,
+        CONFIDENCE_LEVEL: bool(show_band),
+    }
 
 
 def _choice(options, name, choices):
@@ -147,6 +176,84 @@ def ecdf_points(values):
         "Cumulative count": cumulative,
         "Probability": probability,
     })
+
+
+def dkw_epsilon(n, level=DEFAULT_CONFIDENCE_LEVEL):
+    """Dvoretzky–Kiefer–Wolfowitz–Massart (Massart, 1990) half-width ``eps = sqrt(log(2/alpha)/(2n))``."""
+    if isinstance(n, bool) or not isinstance(n, (int, np.integer)) or int(n) < 1:
+        raise ValueError("Sample size n must be a positive integer.")
+    if isinstance(level, bool) or not isinstance(level, (int, float, np.floating, np.integer)):
+        raise ValueError("Confidence level (%) must be a number between 90 and 99.9.")
+    numeric_level = float(level)
+    if not math.isfinite(numeric_level) or not (MIN_CONFIDENCE_LEVEL <= numeric_level <= MAX_CONFIDENCE_LEVEL):
+        raise ValueError("Confidence level (%) must be a number between 90 and 99.9.")
+    alpha = 1.0 - numeric_level / 100.0
+    return float(math.sqrt(math.log(2.0 / alpha) / (2.0 * int(n))))
+
+
+def ecdf_confidence_band(values, level=DEFAULT_CONFIDENCE_LEVEL):
+    """Compute ECDF points and DKW–Massart simultaneous confidence band limits in [0, 1]."""
+    pts = ecdf_points(values)
+    n = int(pts["Cumulative count"].iloc[-1])
+    eps = dkw_epsilon(n, level)
+    probs = pts["Probability"].to_numpy(dtype=np.float64)
+    pts[BAND_LOWER_COL] = np.maximum(0.0, probs - eps)
+    pts[BAND_UPPER_COL] = np.minimum(1.0, probs + eps)
+    pts[EPSILON_COL] = np.full(len(pts), eps, dtype=np.float64)
+    return pts
+
+
+def _band_options(options):
+    """Validate simultaneous confidence band toggle and confidence level (%)."""
+    show_band = options.get(CONFIDENCE_BAND, False)
+    if type(show_band) is not bool:
+        raise FieldError(CONFIDENCE_BAND, "Choose whether to show the simultaneous confidence band.")
+    if not show_band:
+        return False, DEFAULT_CONFIDENCE_LEVEL
+    raw_level = options.get(CONFIDENCE_LEVEL, DEFAULT_CONFIDENCE_LEVEL)
+    if isinstance(raw_level, bool) or not isinstance(raw_level, (int, float, np.floating, np.integer)):
+        raise FieldError(CONFIDENCE_LEVEL, "Confidence level (%) must be a number between 90 and 99.9.")
+    level = float(raw_level)
+    if not math.isfinite(level) or not (MIN_CONFIDENCE_LEVEL <= level <= MAX_CONFIDENCE_LEVEL):
+        raise FieldError(CONFIDENCE_LEVEL, "Confidence level (%) must be a number between 90 and 99.9.")
+    return True, level
+
+
+def _format_level(level):
+    return f"{float(level):g}"
+
+
+def _band_legend_label(level, grouped):
+    text = f"{_format_level(level)}% simultaneous band"
+    return f"{text}s (per curve)" if grouped else text
+
+
+def _line_hidden(line):
+    no_line = line.get_linestyle() in ("None", "none", "", " ", None)
+    no_marker = line.get_marker() in ("None", "none", "", " ", None)
+    return not line.get_visible() or (no_line and no_marker)
+
+
+def _sync_ecdf_bands(axes):
+    """Keep every simultaneous band synced to its series's current color and visibility."""
+    links = getattr(axes, "_tramastat_ecdf_bands", ())
+    visible_lines = []
+    for line, band in links:
+        shown = not _line_hidden(line)
+        band.set_facecolor(to_rgba(line.get_color(), BAND_ALPHA))
+        band.set_edgecolor("none")
+        band.set_visible(shown)
+        if shown:
+            visible_lines.append(line)
+    band_key = getattr(axes, "_tramastat_ecdf_band_key", None)
+    if band_key is not None:
+        if not visible_lines:
+            band_key.set_visible(False)
+        else:
+            band_key.set_visible(True)
+            key_color = visible_lines[0].get_color() if len(visible_lines) == 1 else BAND_KEY_MULTI_COLOR
+            band_key.set_facecolor(to_rgba(key_color, BAND_KEY_ALPHA))
+            band_key.set_edgecolor("none")
 
 
 @dataclass
@@ -331,6 +438,7 @@ def _select_series(frame, options):
 
 def check_options(frame, options):
     """Validate recipe and worksheet without building the figure. Raises ``FieldError``."""
+    _band_options(options)
     _select_series(frame, options)
 
 
@@ -356,6 +464,7 @@ def _plot_bounds(series):
 
 def ecdf_graph(frame, options):
     """Compute ECDF tables and draw the step-curve comparison figure."""
+    show_band, level = _band_options(options)
     mode, y_axis, series, group_name, xlabel, missing_group = _select_series(frame, options)
     for item in series:
         item.points = ecdf_points(item.values)
@@ -369,10 +478,14 @@ def ecdf_graph(frame, options):
         artist.set_parse_math(False)
 
     point_frames = []
+    band_frames = []
+    band_links = []
     summary_rows = []
     for index, item in enumerate(series):
         pts = item.points
         xs = pts["X"].to_numpy(dtype=np.float64)
+        counts = pts["Count"].to_numpy(dtype=np.int64)
+        cumulative = pts["Cumulative count"].to_numpy(dtype=np.int64)
         probs = pts["Probability"].to_numpy(dtype=np.float64)
 
         plot_x = np.empty(len(xs) + 2, dtype=np.float64)
@@ -386,7 +499,10 @@ def ecdf_graph(frame, options):
         plot_y[-1] = scale
 
         color = COLORS[index % len(COLORS)]
-        line = axes.step(plot_x, plot_y, where="post", color=color, linewidth=1.8, label=item.display)[0]
+        line = axes.step(
+            plot_x, plot_y, where="post", color=color, linewidth=1.8,
+            zorder=2.0 + index * 0.01, label=item.display,
+        )[0]
         gid = f"ecdf:{item.identity}"
         if len(gid) <= MAX_KEY_LENGTH:
             line.set_gid(gid)
@@ -394,15 +510,17 @@ def ecdf_graph(frame, options):
             line._tramastat_legend_key = item.legend_key
 
         n_distinct = len(xs)
+        group_col = pd.Series([item.label] * n_distinct, dtype=object)
         note = "Constant series (single step from 0 to 1)." if n_distinct == 1 else ""
         point_frames.append(pd.DataFrame({
-            "Group": pd.Series([item.label] * n_distinct, dtype=object),
-            "X": pts["X"].to_numpy(dtype=np.float64),
-            "Count": pts["Count"].to_numpy(dtype=np.int64),
-            "Cumulative count": pts["Cumulative count"].to_numpy(dtype=np.int64),
+            "Group": group_col,
+            "X": xs,
+            "Count": counts,
+            "Cumulative count": cumulative,
             "Probability": probs,
         }))
-        summary_rows.append({
+
+        summary_row = {
             "Group": item.label,
             "N": int(item.values.size),
             "Excluded": int(item.excluded),
@@ -410,7 +528,64 @@ def ecdf_graph(frame, options):
             "Minimum": float(xs[0]),
             "Maximum": float(xs[-1]),
             "Note": note,
-        })
+        }
+
+        if show_band:
+            eps = dkw_epsilon(int(item.values.size), level)
+            lower = np.maximum(0.0, probs - eps)
+            upper = np.minimum(1.0, probs + eps)
+
+            # Before the first jump F(x) = 0 -> [0, min(1, eps)];
+            # after the last jump F(x) = 1 -> [max(0, 1 - eps), 1].
+            plot_lower = np.empty(len(probs) + 2, dtype=np.float64)
+            plot_lower[0] = 0.0
+            plot_lower[1:-1] = lower * scale
+            plot_lower[-1] = lower[-1] * scale
+
+            plot_upper = np.empty(len(probs) + 2, dtype=np.float64)
+            plot_upper[0] = min(1.0, eps) * scale
+            plot_upper[1:-1] = upper * scale
+            plot_upper[-1] = scale
+
+            band = axes.fill_between(
+                plot_x, plot_lower, plot_upper, step="post",
+                facecolor=to_rgba(color, BAND_ALPHA), edgecolor="none", linewidth=0,
+                zorder=1.0 + index * 0.01, label="_nolegend_",
+            )
+            band_gid = f"ecdf-band:{item.identity}"
+            if len(band_gid) <= MAX_KEY_LENGTH:
+                band.set_gid(band_gid)
+            band_links.append((line, band))
+
+            band_frames.append(pd.DataFrame({
+                "Group": group_col,
+                "X": xs,
+                "Count": counts,
+                "Cumulative count": cumulative,
+                "Probability": probs,
+                BAND_LOWER_COL: lower,
+                BAND_UPPER_COL: upper,
+                EPSILON_COL: np.full(n_distinct, eps, dtype=np.float64),
+            }))
+            summary_row[EPSILON_COL] = eps
+
+        summary_rows.append(summary_row)
+
+    if show_band:
+        key_color = COLORS[0] if len(series) == 1 else BAND_KEY_MULTI_COLOR
+        band_key = axes.fill_between(
+            [], [], [],
+            facecolor=to_rgba(key_color, BAND_KEY_ALPHA),
+            edgecolor="none",
+            linewidth=0,
+            label=_band_legend_label(level, len(series) > 1),
+            gid=BAND_KEY_GID,
+        )
+        band_key._tramastat_legend_key = f"gid:{BAND_KEY_GID}"
+        axes._tramastat_ecdf_bands = band_links
+        axes._tramastat_ecdf_band_key = band_key
+        axes._tramastat_before_legend = _sync_ecdf_bands
+        axes._tramastat_after_style = _sync_ecdf_bands
 
     axes.set_xlim(left_edge, right_edge)
     axes.set_ylim(-0.03 * scale, 1.03 * scale)
@@ -418,21 +593,24 @@ def ecdf_graph(frame, options):
         axes.yaxis.set_major_formatter(PercentFormatter(xmax=100, decimals=0))
     axes._tramastat_numeric_axes = ("x", "y")
 
-    if len(series) > 1 or group_name is not None:
+    if len(series) > 1 or group_name is not None or show_band:
         legend = axes.legend(title=group_name)
         for artist in [legend.get_title(), *legend.get_texts()]:
             artist.set_parse_math(False)
 
     points_table = pd.concat(point_frames, ignore_index=True)
-    summary_table = pd.DataFrame({
+    summary_data = {
         "Group": pd.Series([row["Group"] for row in summary_rows], dtype=object),
         "N": [row["N"] for row in summary_rows],
         "Excluded": [row["Excluded"] for row in summary_rows],
         "Distinct values": [row["Distinct values"] for row in summary_rows],
         "Minimum": [row["Minimum"] for row in summary_rows],
         "Maximum": [row["Maximum"] for row in summary_rows],
-        "Note": [row["Note"] for row in summary_rows],
-    })
+    }
+    if show_band:
+        summary_data[EPSILON_COL] = [row[EPSILON_COL] for row in summary_rows]
+    summary_data["Note"] = [row["Note"] for row in summary_rows]
+    summary_table = pd.DataFrame(summary_data)
 
     settings = {
         INPUT: mode,
@@ -441,8 +619,20 @@ def ecdf_graph(frame, options):
         "Valid observations": int(sum(item.values.size for item in series)),
         "Excluded observations": int(sum(item.excluded for item in series)),
         "Step convention": "Right-continuous step function; horizontal segments extend to the right of each jump.",
-        "Exported probabilities": "ECDF points always stores Probability in [0, 1], independent of Y axis units.",
+        "Exported probabilities": (
+            "ECDF points and Simultaneous confidence bands always store probabilities in [0, 1], "
+            "independent of Y axis units."
+            if show_band else
+            "ECDF points always stores Probability in [0, 1], independent of Y axis units."
+        ),
     }
+    if show_band:
+        settings[CONFIDENCE_BAND] = "Yes"
+        settings[CONFIDENCE_LEVEL] = level
+        settings["Band method"] = "Dvoretzky–Kiefer–Wolfowitz–Massart (Massart, 1990): eps = sqrt(log(2 / alpha) / (2 * N))."
+        settings["Band coverage"] = (
+            "Simultaneous along X for each single distribution; not a joint band across multiple series."
+        )
     if mode == SEPARATE:
         settings[VARIABLES] = ", ".join(item.display for item in series)
     else:
@@ -451,8 +641,9 @@ def ecdf_graph(frame, options):
         if group_name is not None:
             settings["Rows omitted (missing group)"] = missing_group
 
-    return Result({
-        POINTS_SHEET: points_table,
-        SUMMARY_SHEET: summary_table,
-        "Settings": _report(settings),
-    }, figure)
+    tables = {POINTS_SHEET: points_table}
+    if show_band:
+        tables[BANDS_SHEET] = pd.concat(band_frames, ignore_index=True)
+    tables[SUMMARY_SHEET] = summary_table
+    tables["Settings"] = _report(settings)
+    return Result(tables, figure)

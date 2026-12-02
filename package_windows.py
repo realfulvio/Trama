@@ -43,7 +43,7 @@ def main():
                  "release-107.md", "worksheet-sort-rows.md", "deming-paired.md",
                  "validation-deming-paired.md",
                  "cluster-silhouette-092.md", "paired-proportions.md", "cochran-q.md", "cochran-q.it.md", "power-from-summary.md", "mcnemar-power.md",
-                 "qt-batch-figure-styles.md", "ecdf-graph.md", "interaction-plot.md", "raincloud-plot.md",
+                 "qt-batch-figure-styles.md", "ecdf-graph.md", "ecdf-graph.en.md", "interaction-plot.md", "raincloud-plot.md",
                  "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md", "pareto-plot.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md",
                  "ols-model-comparison.md",
@@ -119,7 +119,7 @@ def main():
                  "rimodella-visite.alab", "ICC-valutatori.alab", "Precisione-Richiamo.alab",
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
-                 "Filtri-e-dispersione.alab", "Profilo-dati-mancanti.alab", "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab"):
+                 "Filtri-e-dispersione.alab", "Profilo-dati-mancanti.alab", "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab", "Bande-ECDF.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

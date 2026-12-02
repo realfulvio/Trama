@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from matplotlib.colors import to_rgba
 import numpy as np
 import pandas as pd
 
@@ -304,6 +305,335 @@ class EcdfEngineAndGraphTests(unittest.TestCase):
             self.assertEqual(a_before[a_before["Group"] == "A"]["X"].iloc[0], -1.0)
             self.assertEqual(a_after[a_after["Group"] == "A"]["X"].iloc[0], -5.0)
             self.assertEqual(after.figure.axes[0].lines[1].get_xdata()[1], -5.0)
+
+
+class EcdfSimultaneousBandTests(unittest.TestCase):
+    @staticmethod
+    def _package_frame():
+        return pd.DataFrame({
+            "id": [f"r{i}" for i in range(1, 15)],
+            "gruppo": ["A"] * 8 + ["B $"] * 6,
+            "x": [0.0, 1.0, 1.0, 4.0, 5.0, 7.0, 9.0, 12.0, 2.0, 2.0, 2.0, 6.0, 10.0, np.nan],
+        })
+
+    @staticmethod
+    def _band_collections(axes):
+        return [col for col in axes.collections if str(col.get_gid() or "").startswith("ecdf-band:")]
+
+    def test_dkw_massart_oracle_grouped_and_separate_and_percent_export_invariance(self):
+        grouped_df = self._package_frame()
+        sep_df = pd.DataFrame({
+            "A": [0.0, 1.0, 1.0, 4.0, 5.0, 7.0, 9.0, 12.0],
+            "B $": [2.0, 2.0, 2.0, 6.0, 10.0, np.nan, np.nan, np.nan],
+        })
+
+        # Default (band off) must NOT include the bands sheet or band collections.
+        off = analyse(ecdf.METHOD, grouped_df, {
+            ecdf.INPUT: ecdf.SINGLE, ecdf.RESPONSE: "x", ecdf.GROUP: "gruppo",
+        })
+        self.assertNotIn(ecdf.BANDS_SHEET, off.tables)
+        self.assertEqual(self._band_collections(off.figure.axes[0]), [])
+
+        for level in (90.0, 95.0):
+            alpha = 1.0 - level / 100.0
+            res_grouped = analyse(ecdf.METHOD, grouped_df, {
+                ecdf.INPUT: ecdf.SINGLE,
+                ecdf.RESPONSE: "x",
+                ecdf.GROUP: "gruppo",
+                ecdf.Y_AXIS: ecdf.PROPORTION,
+                ecdf.CONFIDENCE_BAND: True,
+                ecdf.CONFIDENCE_LEVEL: level,
+            })
+            res_sep_pct = analyse(ecdf.METHOD, sep_df, {
+                ecdf.INPUT: ecdf.SEPARATE,
+                ecdf.VARIABLES: ["A", "B $"],
+                ecdf.Y_AXIS: ecdf.PERCENT,
+                ecdf.CONFIDENCE_BAND: True,
+                ecdf.CONFIDENCE_LEVEL: level,
+            })
+
+            # Bands sheet is present and byte-for-byte identical between Proportion and Percent exports.
+            self.assertIn(ecdf.BANDS_SHEET, res_grouped.tables)
+            with tempfile.TemporaryDirectory() as tmp:
+                p1, p2 = Path(tmp) / "grouped.csv", Path(tmp) / "sep_pct.csv"
+                res_grouped.tables[ecdf.BANDS_SHEET].to_csv(p1, index=False)
+                res_sep_pct.tables[ecdf.BANDS_SHEET].to_csv(p2, index=False)
+                self.assertEqual(p1.read_bytes(), p2.read_bytes())
+
+            bands = res_grouped.tables[ecdf.BANDS_SHEET]
+            self.assertEqual(list(bands.columns), list(ecdf.BANDS_COLUMNS))
+            summary = res_grouped.tables[ecdf.SUMMARY_SHEET]
+
+            # Exact Massart (1990) check for A (n=8) and B $ (n=5).
+            for group_name, expected_n in (("A", 8), ("B $", 5)):
+                eps = float(np.sqrt(np.log(2.0 / alpha) / (2.0 * expected_n)))
+                srow = summary[summary["Group"] == group_name].iloc[0]
+                self.assertEqual(int(srow["N"]), expected_n)
+                self.assertAlmostEqual(float(srow[ecdf.EPSILON_COL]), eps, places=14)
+                sub = bands[bands["Group"] == group_name]
+                probs = sub["Probability"].to_numpy()
+                np.testing.assert_allclose(sub[ecdf.BAND_LOWER_COL].to_numpy(), np.maximum(0.0, probs - eps), rtol=0, atol=1e-14)
+                np.testing.assert_allclose(sub[ecdf.BAND_UPPER_COL].to_numpy(), np.minimum(1.0, probs + eps), rtol=0, atol=1e-14)
+                np.testing.assert_allclose(sub[ecdf.EPSILON_COL].to_numpy(), eps, rtol=0, atol=1e-14)
+
+            # Settings clarifies simultaneous per-curve coverage (never joint across series).
+            coverage_note = str(res_grouped.tables["Settings"].loc["Band coverage", "Value"])
+            self.assertIn("single distribution", coverage_note.lower())
+            self.assertIn("not a joint", coverage_note.lower())
+
+            # Legend contains literal "B $" with parse_math disabled and band key.
+            legend = res_grouped.figure.axes[0].get_legend()
+            self.assertIsNotNone(legend)
+            texts = [t.get_text() for t in legend.get_texts()]
+            self.assertEqual(texts[:2], ["A", "B $"])
+            self.assertIn("per curve", texts[2].lower())
+            self.assertTrue(all(not t.get_parse_math() for t in legend.get_texts()))
+
+    def test_independent_dataset_dkw_band_oracle(self):
+        rng = np.random.default_rng(20261202)
+        s1 = np.array([-3.5, -1.25, -1.25, 0.0, 2.5, 4.75])
+        s2 = np.round(rng.normal(loc=10.0, scale=2.5, size=17), 3)
+        s3 = np.round(rng.exponential(scale=1.5, size=29), 3)
+        df = pd.DataFrame({
+            "G": ["S1"] * len(s1) + ["S2"] * len(s2) + ["S3"] * len(s3),
+            "V": np.concatenate([s1, s2, s3]),
+        })
+        for level in (90.0, 99.0, 99.9):
+            res = analyse(ecdf.METHOD, df, {
+                ecdf.INPUT: ecdf.SINGLE, ecdf.RESPONSE: "V", ecdf.GROUP: "G",
+                ecdf.CONFIDENCE_BAND: True, ecdf.CONFIDENCE_LEVEL: level,
+            })
+            bands = res.tables[ecdf.BANDS_SHEET]
+            for name, raw in (("S1", s1), ("S2", s2), ("S3", s3)):
+                sub = bands[bands["Group"] == name]
+                ref = _oracle(raw)
+                eps = float(np.sqrt(np.log(2.0 / (1.0 - level / 100.0)) / (2.0 * len(raw))))
+                self.assertEqual(len(sub), len(ref))
+                for (_, row), (x, cnt, cum, frac) in zip(sub.iterrows(), ref, strict=True):
+                    p = float(frac)
+                    self.assertAlmostEqual(float(row["X"]), x, places=14)
+                    self.assertEqual(int(row["Count"]), cnt)
+                    self.assertEqual(int(row["Cumulative count"]), cum)
+                    self.assertAlmostEqual(float(row["Probability"]), p, places=14)
+                    self.assertAlmostEqual(float(row[ecdf.BAND_LOWER_COL]), max(0.0, p - eps), places=14)
+                    self.assertAlmostEqual(float(row[ecdf.BAND_UPPER_COL]), min(1.0, p + eps), places=14)
+
+    def test_constant_single_value_empty_and_exact_step_polygon_coordinates(self):
+        # Constant series (n=4), single-value series (n=1), normal series with ties.
+        frame = pd.DataFrame({
+            "Normal": [0.0, 1.0, 1.0, 4.0, 5.0, 7.0, 9.0, 12.0],
+            "Const": [4.0, 4.0, 4.0, 4.0, np.nan, np.nan, np.nan, np.nan],
+            "Single": [7.5, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan],
+            "Empty": [np.nan] * 8,
+        })
+
+        # Empty series keeps exact existing FieldError behavior even with band active.
+        with self.assertRaises(FieldError) as caught:
+            analyse(ecdf.METHOD, frame, {
+                ecdf.INPUT: ecdf.SEPARATE,
+                ecdf.VARIABLES: ["Normal", "Empty"],
+                ecdf.CONFIDENCE_BAND: True,
+                ecdf.CONFIDENCE_LEVEL: 95.0,
+            })
+        self.assertEqual(caught.exception.field, ecdf.VARIABLES)
+
+        for y_axis, scale in ((ecdf.PROPORTION, 1.0), (ecdf.PERCENT, 100.0)):
+            res = analyse(ecdf.METHOD, frame, {
+                ecdf.INPUT: ecdf.SEPARATE,
+                ecdf.VARIABLES: ["Normal", "Const", "Single"],
+                ecdf.Y_AXIS: y_axis,
+                ecdf.CONFIDENCE_BAND: True,
+                ecdf.CONFIDENCE_LEVEL: 95.0,
+            })
+            axes = res.figure.axes[0]
+            left, right = axes.get_xlim()
+            polys = self._band_collections(axes)
+            self.assertEqual(len(polys), 3)
+            bands = res.tables[ecdf.BANDS_SHEET]
+
+            # Single value (n=1): eps > 1 -> clamped strictly to [0, 1] in table.
+            single_row = bands[bands["Group"] == "Single"].iloc[0]
+            self.assertEqual(float(single_row[ecdf.BAND_LOWER_COL]), 0.0)
+            self.assertEqual(float(single_row[ecdf.BAND_UPPER_COL]), 1.0)
+            self.assertGreater(float(single_row[ecdf.EPSILON_COL]), 1.0)
+
+            # Verify exact step-post polygon coordinates (including pre-first and post-last plateaus).
+            for poly, name in zip(polys, ["Normal", "Const", "Single"], strict=True):
+                verts = poly.get_paths()[0].vertices
+                # All vertices lie within [left, right] x [0, scale].
+                self.assertGreaterEqual(verts[:, 0].min(), left - 1e-12)
+                self.assertLessEqual(verts[:, 0].max(), right + 1e-12)
+                self.assertGreaterEqual(verts[:, 1].min(), -1e-12)
+                self.assertLessEqual(verts[:, 1].max(), scale + 1e-12)
+
+                # Every polygon edge is strictly horizontal or vertical (step geometry).
+                dx = np.diff(verts[:, 0])
+                dy = np.diff(verts[:, 1])
+                for seg_dx, seg_dy in zip(dx, dy, strict=True):
+                    self.assertTrue(abs(seg_dx) < 1e-12 or abs(seg_dy) < 1e-12, (name, seg_dx, seg_dy))
+
+                # Check horizontal segments at midpoint of pre-first-jump, each interior interval, and post-last-jump.
+                sub = bands[bands["Group"] == name]
+                xs = sub["X"].to_numpy()
+                lo = sub[ecdf.BAND_LOWER_COL].to_numpy()
+                hi = sub[ecdf.BAND_UPPER_COL].to_numpy()
+                eps = float(sub[ecdf.EPSILON_COL].iloc[0])
+
+                # Expected (x_start, x_end, expected_lo, expected_hi) intervals across [left, right]
+                intervals = [(left, xs[0], 0.0, min(1.0, eps))]
+                for i in range(len(xs) - 1):
+                    intervals.append((xs[i], xs[i + 1], lo[i], hi[i]))
+                intervals.append((xs[-1], right, max(0.0, 1.0 - eps), 1.0))
+
+                # For every interval midpoint, find the horizontal polygon edges spanning that x.
+                for xa, xb, exp_lo, exp_hi in intervals:
+                    xm = 0.5 * (xa + xb)
+                    ys_at_xm = []
+                    for k in range(len(verts) - 1):
+                        x0, y0 = verts[k]
+                        x1, y1 = verts[k + 1]
+                        if abs(y1 - y0) < 1e-12 and min(x0, x1) <= xm <= max(x0, x1) and abs(x1 - x0) > 1e-12:
+                            ys_at_xm.append(y0)
+                    self.assertTrue(ys_at_xm, (name, xa, xb))
+                    self.assertAlmostEqual(min(ys_at_xm), exp_lo * scale, places=10)
+                    self.assertAlmostEqual(max(ys_at_xm), exp_hi * scale, places=10)
+
+    def test_band_option_validation(self):
+        df = pd.DataFrame({"X": [1.0, 2.0, 3.0]})
+        for bad_level in (89.9, 0.0, -10.0, 99.95, 100.0, float("nan"), float("inf"), True, "95"):
+            with self.subTest(bad_level=bad_level):
+                with self.assertRaises(FieldError) as caught:
+                    analyse(ecdf.METHOD, df, {
+                        ecdf.INPUT: ecdf.SINGLE, ecdf.RESPONSE: "X",
+                        ecdf.CONFIDENCE_BAND: True, ecdf.CONFIDENCE_LEVEL: bad_level,
+                    })
+                self.assertEqual(caught.exception.field, ecdf.CONFIDENCE_LEVEL)
+
+        with self.assertRaises(FieldError) as caught:
+            analyse(ecdf.METHOD, df, {
+                ecdf.INPUT: ecdf.SINGLE, ecdf.RESPONSE: "X",
+                ecdf.CONFIDENCE_BAND: "yes",
+            })
+        self.assertEqual(caught.exception.field, ecdf.CONFIDENCE_BAND)
+
+        # Boundary levels 90.0 and 99.9 are accepted.
+        for ok_level in (90.0, 99.9):
+            res = analyse(ecdf.METHOD, df, {
+                ecdf.INPUT: ecdf.SINGLE, ecdf.RESPONSE: "X",
+                ecdf.CONFIDENCE_BAND: True, ecdf.CONFIDENCE_LEVEL: ok_level,
+            })
+            self.assertIn(ecdf.BANDS_SHEET, res.tables)
+
+    def test_hiding_series_hides_band_and_preserves_configured_style(self):
+        df = self._package_frame()
+        res = analyse(ecdf.METHOD, df, {
+            ecdf.INPUT: ecdf.SINGLE, ecdf.RESPONSE: "x", ecdf.GROUP: "gruppo",
+            ecdf.CONFIDENCE_BAND: True, ecdf.CONFIDENCE_LEVEL: 95.0,
+        })
+        axes = res.figure.axes[0]
+        series = graph_series(axes)
+        self.assertEqual([s.key for s in series], ["line:1:A", "line:1:B $"])
+        self.assertIn("visible", series[0].fields)
+        polys = self._band_collections(axes)
+        self.assertEqual(len(polys), 2)
+
+        # Configure colors, names, legend position; order stays A then B $.
+        configured = {
+            "title": "Preserved ECDF",
+            "legend": "lower right",
+            "series": {
+                "line:1:A": {"color": "#cc3311", "label": "Alpha"},
+                "line:1:B $": {"color": "#1155cc", "label": "Beta $"},
+            },
+        }
+        # Parameter change turning band on/off keeps style intact.
+        kept = ecdf.style_after_parameter_change(
+            configured,
+            {ecdf.Y_AXIS: ecdf.PROPORTION, ecdf.CONFIDENCE_BAND: False},
+            {ecdf.Y_AXIS: ecdf.PROPORTION, ecdf.CONFIDENCE_BAND: True, ecdf.CONFIDENCE_LEVEL: 95.0},
+        )
+        self.assertEqual(kept, configured)
+
+        apply_style(res.figure, configured)
+        self.assertEqual(axes.lines[0].get_color(), "#cc3311")
+        self.assertEqual(axes.lines[1].get_color(), "#1155cc")
+        np.testing.assert_allclose(polys[0].get_facecolor()[0], to_rgba("#cc3311", ecdf.BAND_ALPHA), atol=1e-6)
+        np.testing.assert_allclose(polys[1].get_facecolor()[0], to_rgba("#1155cc", ecdf.BAND_ALPHA), atol=1e-6)
+        self.assertEqual([t.get_text() for t in axes.get_legend().get_texts()][:2], ["Alpha", "Beta $"])
+
+        # Hide series A -> line A and band A hide, B $ and band B $ stay visible.
+        hide_a = {
+            **configured,
+            "series": {
+                "line:1:A": {"color": "#cc3311", "label": "Alpha", "visible": False},
+                "line:1:B $": {"color": "#1155cc", "label": "Beta $"},
+            },
+        }
+        apply_style(res.figure, hide_a)
+        self.assertFalse(axes.lines[0].get_visible())
+        self.assertFalse(polys[0].get_visible())
+        self.assertTrue(axes.lines[1].get_visible())
+        self.assertTrue(polys[1].get_visible())
+        leg_texts = [t.get_text() for t in axes.get_legend().get_texts()]
+        self.assertNotIn("Alpha", leg_texts)
+        self.assertIn("Beta $", leg_texts)
+
+        # Hide series B $ via line_style="none" -> band B $ hides too.
+        hide_both = {
+            **configured,
+            "series": {
+                "line:1:A": {"visible": False},
+                "line:1:B $": {"line_style": "none"},
+            },
+        }
+        apply_style(res.figure, hide_both)
+        self.assertFalse(polys[0].get_visible())
+        self.assertFalse(polys[1].get_visible())
+
+        # Reset restores lines, bands, colors, and legend.
+        apply_style(res.figure, {})
+        self.assertTrue(all(line.get_visible() for line in axes.lines))
+        self.assertTrue(all(poly.get_visible() for poly in polys))
+        self.assertIsNotNone(axes.get_legend())
+
+        # Vector & raster export with bands and literal "$"
+        with tempfile.TemporaryDirectory() as tmp:
+            for fmt, suffix in (("png", ".png"), ("svg", ".svg"), ("pdf", ".pdf")):
+                target = Path(tmp) / f"ecdf-bands{suffix}"
+                settings = {"format": fmt, "dpi": 150} if fmt == "png" else {"format": fmt}
+                export_figure(res.figure, target, settings)
+                self.assertTrue(target.exists() and target.stat().st_size > 200, fmt)
+            svg_text = (Path(tmp) / "ecdf-bands.svg").read_text(encoding="utf-8")
+            self.assertIn("B $", svg_text)
+
+    def test_legacy_recipe_without_band_opens_off_and_band_roundtrip_updates_on_edit(self):
+        raw = self._package_frame()
+        legacy_recipe = {ecdf.INPUT: ecdf.SINGLE, ecdf.RESPONSE: "x", ecdf.GROUP: "gruppo"}
+        band_recipe = {**legacy_recipe, ecdf.CONFIDENCE_BAND: True, ecdf.CONFIDENCE_LEVEL: 90.0}
+        ds = Dataset(raw, analyses=[(ecdf.METHOD, legacy_recipe), (ecdf.METHOD, band_recipe)])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ecdf-bands.alab"
+            save_project(path, {"dati": ds})
+            loaded, _ = load_workspace(path)
+            m0, o0 = loaded["dati"].analyses[0]
+            m1, o1 = loaded["dati"].analyses[1]
+            self.assertEqual(o0, legacy_recipe)
+            self.assertEqual(o1, band_recipe)
+
+            r0 = analyse(m0, loaded["dati"].frame(mask_excluded=True), o0)
+            self.assertNotIn(ecdf.BANDS_SHEET, r0.tables)
+
+            r1_before = analyse(m1, loaded["dati"].frame(mask_excluded=True), o1)
+            eps_b_before = float(r1_before.tables[ecdf.SUMMARY_SHEET].loc[1, ecdf.EPSILON_COL])
+
+            # Fill missing observation r14 in B $ (row 13, col 2) -> n goes 5 -> 6, epsilon shrinks!
+            loaded["dati"].raw.iat[13, 2] = 15.0
+            r1_after = analyse(m1, loaded["dati"].frame(mask_excluded=True), o1)
+            eps_b_after = float(r1_after.tables[ecdf.SUMMARY_SHEET].loc[1, ecdf.EPSILON_COL])
+            self.assertEqual(int(r1_after.tables[ecdf.SUMMARY_SHEET].loc[1, "N"]), 6)
+            self.assertLess(eps_b_after, eps_b_before)
+            b_bands = r1_after.tables[ecdf.BANDS_SHEET]
+            self.assertEqual(float(b_bands[b_bands["Group"] == "B $"]["X"].iloc[-1]), 15.0)
 
 
 if __name__ == "__main__":
