@@ -51,3 +51,9 @@ Sul sorgente `f475706` la barra ha aperto il foglio Info successivo alla seconda
 Nel foglio sorgente di una regressione, il test ha digitato 10 al posto di 2 nel primo valore di Y e ha premuto Ctrl+PagGiù direttamente nell’editor. Al termine del ricalcolo si è aperta la seconda tabella. Il nuovo valore era presente nel file ALAB e la pendenza era passata da 2 a −2. I quattro progetti salvati durante il collaudo, riaperti e ricalcolati separatamente, hanno restituito la stessa pendenza.
 
 Su Windows 11 il percorso è passato in italiano e inglese a entrambe le scale native (96 e 144 DPI), con 42 test Qt superati per scala. Il collaudo ha usato il sorgente.
+
+## Avviare un’analisi mentre si scrive in una cella
+
+Con X = (1, 2, 3) e Y = (2, 4, 6), la regressione lineare ha pendenza +2. Sul sorgente `6e4b497` il test ha sostituito il primo Y con 10 e premuto Ctrl+Maiusc+A direttamente nella cella. Il dialogo ha letto 10 e la regressione ha restituito −2. Ripetendo il comando dopo aver digitato 14, sia il risultato già collegato sia la nuova regressione hanno dato −4. I quattro progetti ALAB salvati nelle prove hanno restituito entrambe le pendenze di −4 anche al ricalcolo dopo la riapertura.
+
+Il collaudo è passato sul desktop della VM Windows 11 al 100% e al 150% nativi, in italiano con tema chiaro e in inglese con tema scuro. A ogni scala sono passati 55 test sui fogli, le scorciatoie e il profilo dei dati mancanti. Su Linux sono passati 278 test sui comandi dei fogli e sulla finestra di Classica Qt.
