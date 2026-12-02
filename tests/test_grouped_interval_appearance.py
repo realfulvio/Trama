@@ -43,9 +43,35 @@ class GroupedIntervalAppearanceTests(unittest.TestCase):
                 np.testing.assert_array_equal(whiskers[0].get_linewidths(), original_widths)
                 self.assertEqual([cap.get_markersize() for cap in caps], original_lengths)
 
+    def test_dashed_stems_and_caps_follow_orientation_and_reset_cleanly(self):
+        for direction in ({}, {BAR_DIRECTION: HORIZONTAL_BARS}):
+            with self.subTest(direction=direction):
+                graph = category_graph(self.frame, {**self.options, **direction}, grouped=True).figure
+                axes = graph.axes[0]
+                handles = grouped_graph_metadata(axes)["handles"]
+                _, caps, stems = handles["A"]._tramastat_grouped_series["errorbar"].lines
+                other = handles["B"]._tramastat_grouped_series["errorbar"]
+                original_count = len(axes.collections)
+                style = {"series": {"grouped:1:A": {"interval_dashed": True, "interval_width": 2, "interval_caps": 8}}}
+                for _ in range(2):
+                    apply_style(graph, style)
+                    self.assertEqual(len(axes.collections), original_count + 2)
+                    np.testing.assert_array_equal(stems[0].get_linestyles()[0][1], [4, 6])
+                    self.assertIsNone(other.lines[2][0].get_linestyles()[0][1])
+                    for cap in caps:
+                        stroke = cap._tramastat_dashed_cap
+                        np.testing.assert_array_equal(stroke.get_offsets(), cap.get_xydata())
+                        delta = np.diff(stroke.get_segments()[0], axis=0)[0] * 72
+                        np.testing.assert_allclose(delta, [0, 6] if direction else [6, 0])
+                        self.assertFalse(cap.get_visible())
+                apply_style(graph, {})
+                self.assertEqual(len(axes.collections), original_count)
+                self.assertTrue(all(cap.get_visible() for cap in caps))
+                self.assertIsNone(stems[0].get_linestyles()[0][1])
+
     def test_interval_style_rejects_nonfinite_thickness_and_invalid_caps(self):
         chart = category_graph(self.frame, self.options, grouped=True).figure
-        for changes in ({"interval_caps": -1}, {"interval_caps": 73}, {"interval_width": 0},
+        for changes in ({"interval_dashed": 1}, {"interval_caps": -1}, {"interval_caps": 73}, {"interval_width": 0},
                         {"interval_width": float("inf")}, {"interval_color": "bad color"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 apply_style(chart, {"series": {"grouped:1:A": changes}})

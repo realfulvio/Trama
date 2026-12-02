@@ -218,9 +218,10 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
              and unpack_from("<H", raw_links)[0] == len(keys))
     links = list(_LINK.iter_unpack(raw_links[2:]))
     linked_datasets = [dataset for dataset, _, _ in links]
-    recent_binary = (legacy_encoding is not None and sorted(linked_datasets) == sorted(datasets)
-                     and all((kind, source) == (0, -1) for _, kind, source in links))
-    if not recent_binary:
+    extended_link = (-1, -2) if legacy_encoding is None else (0, -1)
+    extended_style = (sorted(linked_datasets) == sorted(datasets)
+                      and all((kind, source) == extended_link for _, kind, source in links))
+    if not extended_style:
         link_fields = (0, -2) if legacy_encoding is None else (1, 1)
         _require(links == [(dataset, *link_fields) for dataset in datasets])
     names_by_dataset = dict(zip(datasets, names, strict=True))
@@ -243,16 +244,16 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         style = _one(body, 0x8028)
         key, family, dataset, side, direction, mode, interval, profile = unpack_from("<8H", style)
         _require(len(style) == 144 and key not in series and not flags & 0x200
-                 and (family, profile) == (1, 2) and (mode == 1 or (recent_binary and mode == 2))
+                 and (family, profile) == (1, 2) and (mode == 1 or (extended_style and mode == 2))
                  and side in (1, 2)
                  and direction in _BAR_DIRECTIONS)
-        if recent_binary and style[58] in (4, 12) and style[113] & 8:
+        if extended_style and style[58] in (4, 12) and style[113] & 8:
             omitted.add(key)
-        elif recent_binary and style[58] == 6:
+        elif extended_style and style[58] == 6:
             custom_labels.add(key)
         else:
             _require(style[58] == 14)
-        if recent_binary:
+        if extended_style:
             statistic = _BAR_SUMMARIES.get((style[59], bool(style[112] & 0x20), interval))
         else:
             _require(style[59] == 0 and interval in (2, 4))
@@ -264,13 +265,16 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         directions[key] = _BAR_DIRECTIONS[direction]
         saved_summaries[key] = statistic
         detail, = [payload for tag, parent, payload in body if tag == 0x9C and parent == (40,)]
-        if legacy_encoding is None or recent_binary:
-            detail_profile = 0x2FFFF if recent_binary else 0x20000
+        if legacy_encoding is None or extended_style:
+            detail_profile = 0x2FFFF if extended_style else 0x20000
             _require(len(detail) == 321 and unpack_from("<2I", detail) == (27, 0xFFFFFFFF)
                      and unpack_from("<3I", detail, 293) == (1, 1, detail_profile)
                      and unpack_from("<I", detail, 313)[0] == dataset)
-            if recent_binary:
-                if appearance := _series_style(style, detail):
+            if extended_style:
+                appearance = _series_style(style, detail)
+                if legacy_encoding is None and unpack_from("<I", detail, 317)[0] == 1:
+                    appearance["interval_dashed"] = True
+                if appearance:
                     appearances[key] = appearance
                 if key in omitted:
                     appearances.setdefault(key, {})["legend_entry_visible"] = False
@@ -282,7 +286,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
                      and unpack_from("<3I", detail, 129) == (1, 1, 0xFFFFFFFF))
         left, _, right, _ = unpack_from("<4h", header, 2)
         relation, = unpack_from("<H", style, 104)
-        if recent_binary:
+        if extended_style:
             # The drawing uses the same slot code for stacks and overlays.
             placement, = unpack_from("<H", detail, 32)
             _require(placement in (0, 1, 2, 3) and relation == min(placement, 2))
@@ -291,9 +295,9 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         series[key] = dataset, relation, left, right
 
     _require(set(series) == set(keys) and [series[key][0] for key in keys] == linked_datasets)
-    _require(recent_binary or len(set(saved_summaries.values())) == 1)
+    _require(extended_style or len(set(saved_summaries.values())) == 1)
     relations = [series[key][1] for key in keys]
-    _require(relations[0] == 0 and (recent_binary or (
+    _require(relations[0] == 0 and (extended_style or (
         all(relation in (1, 2) for relation in relations[1:]) and 2 in relations)))
     split_stack = False
     for previous, key in zip(keys, keys[1:]):
@@ -302,7 +306,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         if relation in (2, 3):
             if relation == 2:
                 if (key in right_keys) != (previous in right_keys):
-                    _require(recent_binary)
+                    _require(extended_style)
                     split_stack = True
                 _require((left, right) == (previous_left, previous_right))
         else:
@@ -329,7 +333,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
     else:
         _require(visible_axes == {x_id, y_id})
     captions = _saved_captions(records, objects, axis_titles=titles,
-                               legacy_encoding=None if recent_binary else legacy_encoding)
+                               legacy_encoding=None if extended_style else legacy_encoding)
     caption, show_right_title = captions.pop("Right title", ("", False))
     style = {"yscale": "linear", "axis": {"y": y_limits},
              **{name: value for name, value in captions.items() if len(value) <= 160}}
@@ -369,7 +373,7 @@ def _placement(records, datasets, rows, names, *, legacy_encoding=None):
         options[INTERVAL_DIRECTION] = UPPER_INTERVAL
         options[SERIES_INTERVAL_DIRECTION] = {name: directions[key] for key, name in zip(keys, graph_names, strict=True)
                                               if directions[key] != UPPER_INTERVAL}
-    if recent_binary:
+    if extended_style:
         # The editable legend starts in worksheet order independently of bar paint order.
         key_by_dataset = dict(zip(linked_datasets, keys, strict=True))
         legend_keys = [key_by_dataset[dataset] for dataset in datasets]

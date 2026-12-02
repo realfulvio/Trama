@@ -197,7 +197,8 @@ def arrange_grouped_appearance(dialog):
         dialog.series_bar_group.setTitle(tr("grouped_bar.bars"))
         form.addRow(dialog.series_bar_group)
     section("symbols", [controls[key] for key in ("marker", "marker_size", "marker_color")])
-    section("errors", [dialog.grouped_interval, *(controls[key] for key in ("interval_color", "interval_width", "interval_caps"))])
+    section("errors", [controls["interval_color"], controls["interval_dashed"], dialog.grouped_interval,
+                       controls["interval_width"], controls["interval_caps"]])
     section("lines", [controls[key] for key in ("color", "line_style", "width")])
     entry = QCheckBox(tr("grouped_bar.show_legend"))
     entry.setObjectName("groupedShowLegend")

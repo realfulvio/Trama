@@ -32,8 +32,22 @@ class GroupedIntervalAppearanceDialogTests(unittest.TestCase):
             self.assertTrue(field.isEnabled())
             self.assertEqual(field.accessibleName(), tr(f"graph.series.{name}"))
             field.setText(value)
+        choice = dialog.series_fields["interval_dashed"]
+        self.assertEqual(choice.count(), 6)
+        for index in range(6):
+            choice.setCurrentIndex(index)
+            choice.activated.emit(index)
+            self.assertEqual(choice.dashed, index >= 3)
+            self.assertEqual(float(dialog.series_fields["interval_caps"].text()), (0, 4, 8)[index % 3])
+        dialog.series_fields["interval_caps"].setText("17,76")
+        self.assertEqual(choice.currentIndex(), 6)
+        dialog.selector.setCurrentIndex(0)
+        self.assertFalse(choice.dashed)
+        dialog.selector.setCurrentIndex(1)
+        self.assertTrue(choice.dashed)
+        self.assertEqual(choice.currentIndex(), 6)
         self.assertTrue(dialog.preview())
         dialog.accept()
         self.assertEqual(dialog.result["series"], {
-            "grouped:1:B": {"interval_color": "#992850", "interval_width": 2.5, "interval_caps": 0.},
+            "grouped:1:B": {"interval_color": "#992850", "interval_width": 2.5, "interval_caps": 17.76, "interval_dashed": True},
         })

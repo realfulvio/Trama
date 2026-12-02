@@ -1183,6 +1183,7 @@ INTERVAL_VISIBILITY_VERSION = 39
 LEGEND_ENTRY_VISIBILITY_VERSION = 40
 GROUPED_LEGEND_ORDER_VERSION = 41
 KMEANS_NEW_OBSERVATIONS_VERSION = 42
+DASHED_INTERVAL_VERSION = 43
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1348,7 +1349,9 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             if "grouped_order" in (style or {}).get("legend_options", {}):
                 version = max(version, GROUPED_LEGEND_ORDER_VERSION)
             for options in (style or {}).get("series", {}).values():
-                if "legend_entry_visible" in options:
+                if "interval_dashed" in options:
+                    version = max(version, DASHED_INTERVAL_VERSION)
+                elif "legend_entry_visible" in options:
                     version = max(version, LEGEND_ENTRY_VISIBILITY_VERSION)
                 elif "interval_visible" in options:
                     version = max(version, INTERVAL_VISIBILITY_VERSION)
@@ -1530,7 +1533,8 @@ def load_workspace(path, *, include_info=False):
                 BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION, LAYOUT_COMMON_LEGEND_VERSION,
                 GROUPED_SERIES_SUMMARY_VERSION, GROUPED_BAR_BLOCK_VERSION, GROUPED_AXIS_STACK_VERSION, REPEATED_METHOD_VERSION,
                 REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION,
-                LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION, KMEANS_NEW_OBSERVATIONS_VERSION)
+                LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION, KMEANS_NEW_OBSERVATIONS_VERSION,
+                DASHED_INTERVAL_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])

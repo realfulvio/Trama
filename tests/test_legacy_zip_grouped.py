@@ -38,7 +38,7 @@ def write_fixture(path, **variations):
                          b"PCFFGRA4" + _group(0x8001, bytes(12), graph_group(**variations)))
 
 
-def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_position=False,
+def graph_group(*, dashed_series=None, legacy=False, recent_binary=False, wrong_sheet=False, wrong_position=False,
                 wrong_relation=False, wrong_detail=False, reversed_links=False,
                 directions=(0, 0, 0, 0), intervals=(2, 2, 2, 2), sides=(1, 1, 1, 1),
                 cap_styles=None, center_codes=(0, 0, 0, 0), geometric=(False, False, False, False),
@@ -64,7 +64,7 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
         pack_into("<H", chart, 36, group_gap)
     body = _record(9, b"Four series\0") + _record(0x13, chart) + _record(0x14, pack("<2i", 1, 15 if wrong_sheet else 14))
     body += _record(0x15, pack("<5i", 4, *(20 + index for index in graph_order)))
-    link_fields = (0, -1) if recent_binary else (1, 1) if legacy else (0, -2)
+    link_fields = (-1, -2) if dashed_series is not None else (0, -1) if recent_binary else (1, 1) if legacy else (0, -2)
     link_order = reversed(graph_order) if reversed_links else graph_order
     datasets = [200 + index for index in link_order]
     body += _record(0x16, pack("<H", 4) + b"".join(pack("<3i", dataset, *link_fields) for dataset in datasets))
@@ -132,6 +132,8 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
             pack_into("<I", detail, 313, dataset + int(wrong_detail))
         if recent_binary:
             pack_into("<2H", detail, 32, relation, 3)
+            if dashed_series is not None:
+                pack_into("<I", detail, 317, int(index in dashed_series))
             if cap_styles is not None:
                 mode, cap = cap_styles[index]
                 pack_into("<H", saved, 10, mode)
@@ -189,6 +191,22 @@ def graph_group(*, legacy=False, recent_binary=False, wrong_sheet=False, wrong_p
 
 
 class LegacyZipGroupedTests(unittest.TestCase):
+    def test_dashed_intervals_from_current_archive_roundtrip(self):
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "dashed.pzt"
+            write_fixture(path, recent_binary=True, dashed_series={0, 1, 2},
+                          cap_styles=[(2, 2), (1, 5), (1, 1), (1, 1)])
+            frame = load_tables(path, restore_legacy=True)["Visits"]
+            worksheet = Dataset(frame)
+            style, = worksheet.graph_styles.values()
+            series = style["series"]
+            self.assertEqual([series["grouped:1:" + key].get("interval_dashed", False) for key in "ABCD"],
+                             [True, True, True, False])
+            out = Path(scratch) / "grouped.alab"
+            save_project(out, {"Visits": worksheet})
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["version"], 43)
+            self.assertEqual(load_project(out)["Visits"].graph_styles, worksheet.graph_styles)
+
     def test_grouped_stack_import_recalculates_and_persists(self):
         with TemporaryDirectory() as scratch:
             project = Path(scratch) / "grouped.pzt"

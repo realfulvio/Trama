@@ -9,7 +9,7 @@ from sys import float_info
 import numpy as np
 from matplotlib import cbook, rcParams
 from matplotlib.artist import Artist
-from matplotlib.collections import PathCollection
+from matplotlib.collections import LineCollection, PathCollection
 from matplotlib.collections import Collection
 from matplotlib.colors import is_color_like, to_rgba, to_rgba_array
 from matplotlib.container import BarContainer, ErrorbarContainer
@@ -116,7 +116,7 @@ MARKERS = {"Circle": "o", "Square": "s", "Diamond": "D", "Triangle up": "^", "Tr
            "Plus": "+", "Cross": "x", "Star": "*", "No symbol": "none"}
 FONT_SIZES = ("title_size", "label_size", "tick_size", "legend_size")
 LINE_FIELDS = {"color", "line_style", "width", "marker", "marker_size", "marker_color", "label"}
-INTERVAL_STYLE_FIELDS = {"interval_visible", "interval_color", "interval_width", "interval_caps"}
+INTERVAL_STYLE_FIELDS = {"interval_dashed", "interval_visible", "interval_color", "interval_width", "interval_caps"}
 SERIES_FIELDS = {
     "line": LINE_FIELDS,
     "errorbar": LINE_FIELDS,
@@ -232,6 +232,8 @@ def _check_series(key, options):
             raise ValueError("Choose a valid symbol.")
         if name == "label" and (not _text(value) or value.startswith("_")):
             raise ValueError("Enter a series legend label of up to 160 characters that does not start with an underscore.")
+        if name == "interval_dashed" and type(value) is not bool:
+            raise ValueError("Invalid error bar stroke.")
         if name in {"visible", "interval_visible", "legend_entry_visible"} and type(value) is not bool:
             raise ValueError("Invalid series visibility.")
 
@@ -920,6 +922,28 @@ def _apply_bars(artist, defaults, options, *, grouped=False):
     artist.set_label(options.get("label", label))
 
 
+def _grouped_interval_cap(cap, dashed, shown):
+    """Keep the cap width in points and its anchor in data coordinates on resize and export."""
+    overlay = getattr(cap, "_tramastat_dashed_cap", None)
+    if overlay is not None:
+        overlay.remove()
+        del cap._tramastat_dashed_cap
+    cap.set_visible(shown and not dashed)
+    if not dashed or not shown or not len(cap.get_xdata()):
+        return
+    width = cap.get_markeredgewidth()
+    # Insets leave room for the round stroke ends within the requested cap length.
+    half = max(0., cap.get_markersize() - width) / 144
+    segment = [(-half, 0), (half, 0)] if cap.get_marker() == "_" else [(0, -half), (0, half)]
+    overlay = LineCollection(
+        [segment], colors=[cap.get_markeredgecolor()], linewidths=[width],
+        linestyles=[(0, (2, 3))], capstyle="round", zorder=cap.get_zorder(),
+        transform=cap.figure.dpi_scale_trans, offsets=cap.get_xydata(), offset_transform=cap.get_transform(),
+    )
+    cap.axes.add_collection(overlay, autolim=False)
+    cap._tramastat_dashed_cap = overlay
+
+
 def _apply_grouped_series(series, defaults, options):
     artist = series.artist
     meta = getattr(artist, "_tramastat_grouped_series", None) or {}
@@ -945,6 +969,7 @@ def _apply_grouped_series(series, defaults, options):
     err = meta.get("errorbar")
     if err is not None and e_def is not None:
         show_interval = shown and options.get("interval_visible", True)
+        dashed = options.get("interval_dashed", False)
         center_defaults, cap_defaults, whisker_defaults = e_def
         center, caps, whiskers = err.lines
         color = options.get("interval_color", options.get("color"))
@@ -956,10 +981,12 @@ def _apply_grouped_series(series, defaults, options):
                     markeredgecolor=color if color is not None else edge,
                     markersize=length,
                     markeredgewidth=options.get("interval_width", width))
-            cap.set_visible(show_interval and length > 0)
+            _grouped_interval_cap(cap, dashed, show_interval and length > 0)
         for whisker, (base_colors, widths) in zip(whiskers, whisker_defaults, strict=True):
             whisker.set_color(color if color is not None else base_colors)
             whisker.set_linewidth(options.get("interval_width", widths))
+            whisker.set_linestyle((0, (2, 3)) if dashed else "solid")
+            whisker.set_capstyle("round" if dashed else "butt")
             whisker.set_visible(show_interval)
 
     pts = meta.get("points")

@@ -127,3 +127,9 @@ Right-click a bar or choose **Change → Format individual bar…**. Choose a ba
 For grouped graphs, open **Format Graph → Appearance**, pick a **Data set**, and go to **Bars and boxes**. Enable **Fill pattern** to choose from 19 swatches. The pattern and the background have separate colors. Use the arrows to switch series or **Global → Copy bar appearance to all bar series** to share the style.
 
 The preview, legend and exports show the selected pattern. **Apply** saves your edits and keeps the dialog open. **Cancel** discards edits made after the last confirmation. On column and XY graphs the controls are under **Series → Bar appearance**. Individual bars retain their overrides. The additional patterns require ALAB 38.
+
+### Terminali delle barre d’errore / Error bar caps
+
+In **Formato grafico → Aspetto → Barre di errore**, scegli la serie e lo **Stile del terminale**. Le sei anteprime combinano il tratto continuo o tratteggiato con tre lunghezze (0, 4 e 8 pt). Per una misura diversa scrivi il valore in **Lunghezza dei cappucci (pt)**. La direzione superiore, inferiore o doppia si imposta separatamente. Un progetto con intervalli tratteggiati richiede ALAB 43.
+
+In **Format Graph → Appearance → Error bars**, select a data set and choose **Cap style**. The six previews combine a solid or dashed stroke with cap lengths of 0, 4 and 8 pt. Enter a different value in **Cap length (pt)** for a custom length. Use **Interval direction** to choose which ends to draw. Projects containing dashed intervals require ALAB 43.

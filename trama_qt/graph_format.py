@@ -1242,6 +1242,11 @@ class GraphFormatDialog(QDialog):
             else:
                 form.addRow(tr(caption), field)
                 self.series_rows[key] = field
+        if self._grouped_present:
+            from .grouped_interval_caps import IntervalCapChoice
+            cap_choice = IntervalCapChoice(self.series_fields["interval_caps"], self._update_grouped_preview)
+            self.series_fields["interval_dashed"] = self.series_rows["interval_dashed"] = cap_choice
+            form.addRow(cap_choice.accessibleName(), cap_choice)
         self.draw = self.side = self.bar_width = None
         self.grouped_draw = self.grouped_place = self.grouped_note = self.preview_canvas = None
         self.grouped_interval = self.grouped_summary = None
@@ -1562,6 +1567,9 @@ class GraphFormatDialog(QDialog):
             if key in {"visible", "interval_visible", "legend_entry_visible"}:
                 if not field.isChecked():
                     options[key] = False
+            elif key == "interval_dashed":
+                if field.dashed:
+                    options[key] = True
             elif isinstance(field, Choice):
                 value = field.value()
                 if value != DEFAULT:
@@ -1618,6 +1626,9 @@ class GraphFormatDialog(QDialog):
                 markers = [label for label, code in MARKERS.items() if code != "none" or allow_none]
                 field.set_values((DEFAULT, *markers), {**DEFAULT_LABELS, **MARKER_LABELS})
                 field.set(next((label for label in markers if MARKERS[label] == value), DEFAULT))
+            elif key == "interval_dashed":
+                field.dashed = bool(value)
+                field.refresh()
             elif key == "line_style":
                 field.set(value or DEFAULT)
             else:
