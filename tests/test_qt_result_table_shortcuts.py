@@ -75,7 +75,7 @@ class ResultTableShortcutsTests(unittest.TestCase):
             action = window.actions[f"section_{kind}"]
             self.assertIs(button.defaultAction(), action)
             self.assertIn(f"Alt+{index}", button.toolTip())
-        self.assertFalse(window.section_buttons["layout"].isEnabled())
+        self.assertTrue(window.section_buttons["layout"].isEnabled())
         table = window.result_tabs.currentWidget()
         table.setFocus()
         QTest.keyClick(table, Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)

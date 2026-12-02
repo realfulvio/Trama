@@ -46,9 +46,9 @@ La freccia accanto al nome elenca i fogli della sezione attiva. **Visualizza →
 | Graphs / Grafici | Ctrl+Alt+G | Alt+4 |
 | Layouts / Layout | Ctrl+Alt+L | Alt+5 |
 
-From a worksheet, **Ctrl+Alt+R** opens the analysis dialog if there are no results. **Ctrl+Alt+L** opens the new layout dialog if there are no layouts.
+Click an empty Results or Layouts section to view it. The navigator stays available and the sheet list is empty. Switching back to Data restores the worksheet. From a worksheet, **Ctrl+Alt+R** opens the analysis dialog if there are no results. **Ctrl+Alt+L** opens the new layout dialog if there are no layouts.
 
-Da una tabella dati, **Ctrl+Alt+R** apre la scelta dell’analisi quando mancano risultati. **Ctrl+Alt+L** apre la creazione del layout quando manca un layout.
+Un clic su Risultati o Layout apre la sezione anche quando è vuota. Il Navigatore resta disponibile, l’elenco dei fogli è vuoto e tornando a Tabelle dati si ritrova il foglio. Da una tabella dati, **Ctrl+Alt+R** apre la scelta dell’analisi quando mancano risultati. **Ctrl+Alt+L** apre la creazione del layout quando manca un layout.
 
 [Worksheet with an active replicate on Windows](media/worksheet-titles/worksheet-it.png) · [Editing the replicate titles](media/worksheet-titles/replicate-titles-en.png)
 

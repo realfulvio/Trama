@@ -285,6 +285,51 @@ class NavigatorSheetActions(unittest.TestCase):
         session.reset(Project())
         self.assertEqual(session.section_sheets, {})
 
+    def test_empty_section_button_keeps_workspace_and_restores_across_tabs(self):
+        from PySide6.QtTest import QTest
+
+        w = self.window
+        w.show_sheet("data", "Other")
+        session = w.sessions.active
+        revision = w.project.revision
+        for kind in ("result", "layout"):
+            QTest.mouseClick(w.section_buttons[kind], Qt.MouseButton.LeftButton)
+            self.assertTrue(w.section_buttons[kind].isChecked())
+            self.assertIsNone(self.app.activeModalWidget())
+            self.assertIsNone(w.selected)
+            self.assertEqual(w.sheet_picker.count(), 0)
+            self.assertFalse(w.sheet_picker.isEnabled())
+            self.assertFalse(w.actions["sheet_rename"].isEnabled())
+            self.assertEqual(w._analysis_input()[0], "Other")
+            self.assertTrue(w.nav_card.isVisible())
+            self.assertTrue(w.toolbar.isVisible())
+            self.assertTrue(w.statusBar().isVisible())
+        self.assertEqual(w.project.revision, revision)
+        other = w.sessions.add(Project())
+        w.switch_project(other)
+        self.assertFalse(w.statusBar().isVisible())
+        w.switch_project(session)
+        self.assertTrue(w.section_buttons["layout"].isChecked())
+        w.open_section("data")
+        self.assertEqual(w.selected, ("data", "Other"))
+
+    def test_empty_results_has_neighbour_sheets_and_gallery_has_its_own_scope(self):
+        w = self.window
+        info = InfoSheet("Study")
+        w.project.update_info_sheets({info.uid: info})
+        w.show_sheet("data", "Measurements")
+        w.open_section("result")
+        self.assertTrue(w.actions["previous_sheet"].isEnabled())
+        self.assertFalse(w.actions["next_sheet"].isEnabled())
+        w.actions["previous_sheet"].trigger()
+        self.assertEqual(w.selected, ("info", info.uid))
+        w.open_section("result")
+        w.open_gallery()
+        self.assertEqual(w.sheet_picker.count(), 3)
+        w.close_gallery()
+        self.assertEqual(w.sheet_picker.count(), 0)
+        self.assertTrue(w.section_buttons["result"].isChecked())
+
     def test_empty_section_letter_shortcuts_offer_creation_and_escape_keeps_sheet(self):
         from PySide6.QtCore import QTimer
         from PySide6.QtTest import QTest

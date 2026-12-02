@@ -978,7 +978,7 @@ class MainWindow(QMainWindow):
           shortcut="Alt+Left").setShortcuts([QKeySequence("Alt+Left"), QKeySequence("Ctrl+PgUp")])
         a("next_sheet", tr("command.next_sheet"), lambda: self.step_sheet(1), icon="arrow-right",
           shortcut="Alt+Right").setShortcuts([QKeySequence("Alt+Right"), QKeySequence("Ctrl+PgDown")])
-        self.empty_section_shortcuts = {}
+        self.section_creation = {}
         for number, (kind, (label, icon, letter)) in enumerate(SECTION_COMMANDS.items(), 1):
             caption = tr(label)
             name = qt("qt.open_named_section", section=caption)
@@ -987,9 +987,8 @@ class MainWindow(QMainWindow):
             action.setShortcuts([primary, QKeySequence(f"Alt+{number}")])
             if kind in {"result", "layout"}:
                 create = self.actions["analyze" if kind == "result" else "new_layout"]
-                fallback = QShortcut(primary, self, create.trigger)
-                fallback.setEnabled(False)
-                self.empty_section_shortcuts[kind] = fallback
+                self.section_creation[action] = (kind, create)
+                action.installEventFilter(self)
             shortcut = " / ".join(seq.toString(QKeySequence.SequenceFormat.NativeText) for seq in action.shortcuts())
             action.setIconText(caption)
             action.setToolTip(f"{name} ({shortcut})")
@@ -1685,7 +1684,7 @@ class MainWindow(QMainWindow):
         from .family import family_ref
 
         project = self.project
-        ref = family_ref(project, self.selected)
+        ref = family_ref(project, self._section_origin())
         if ref is None:
             return
         try:
@@ -1764,6 +1763,7 @@ class MainWindow(QMainWindow):
             for caption, ref, icon in group if not project.sheet_state(ref).get("hidden")
         ])) for section, group in entries]
         self.navigator_entries = [entry for _, group in entries for entry in group]
+        self.sheet_refs = {self._sheet_identity(ref): ref for _, ref, _ in self.navigator_entries}
         self._family_entries(family, self.navigator_entries)
         if combined is not None:
             owners = {title: self._entry(combined, title, ref, icon) for title, ref, icon in entries[0][1]}
@@ -1806,20 +1806,36 @@ class MainWindow(QMainWindow):
         if self.gallery is not None:
             self.gallery.sync()
 
+    def _section_origin(self):
+        session = self.sessions.active
+        if session.empty_section and session.sheet_position >= 0:
+            return self.sheet_refs.get(session.sheet_history[session.sheet_position])
+        return self.selected
+
+    def _active_section(self):
+        if self.gallery is None:
+            return sheet_section(self.selected[0]) if self.selected else self.sessions.active.empty_section
+        return None
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Shortcut and watched in self.section_creation:
+            section, create = self.section_creation[watched]
+            if (not event.isAmbiguous() and event.key() == watched.shortcut() and self.selected
+                    and self.gallery is None and self.project.tables
+                    and not any(sheet_section(ref[0]) == section for ref in self.sheet_refs.values())):
+                if create.isEnabled() and self.settle_graph_draft():
+                    create.trigger()
+                return True
+        return super().eventFilter(watched, event)
+
     def _sync_section_commands(self):
-        sections = {kind for kind, _ in self.sheet_refs.values()}
-        if "saved-layout" in sections:
-            sections.add("layout")
-        kind = self.selected[0] if self.selected and self.gallery is None else None
-        active_section = sheet_section(kind)
+        sections = {sheet_section(kind) for kind, _ in self.sheet_refs.values()}
+        active_section = self._active_section()
         for section in SECTION_COMMANDS:
             action = self.actions[f"section_{section}"]
-            action.setEnabled(self.job is None and section in sections)
+            accessible = section in sections or (action in self.section_creation and active_section is not None)
+            action.setEnabled(self.job is None and accessible)
             action.setChecked(section == active_section)
-            fallback = self.empty_section_shortcuts.get(section)
-            if fallback is not None:
-                fallback.setEnabled(self.job is None and bool(self.project.tables)
-                                    and section not in sections and kind is not None)
         self._status_section_labels()
 
     def _status_section_labels(self):
@@ -1840,13 +1856,11 @@ class MainWindow(QMainWindow):
             self._status_section_labels()
 
     def _refresh_sheet_picker(self):
-        self.sheet_refs = {}
-        section = sheet_section(self.selected[0]) if self.selected and self.gallery is None else None
+        section = self._active_section()
         selected = -1
         with QSignalBlocker(self.sheet_picker):
             self.sheet_picker.clear()
             for title, ref, icon in self.navigator_entries:
-                self.sheet_refs[self._sheet_identity(ref)] = ref
                 if section is not None and sheet_section(ref[0]) != section:
                     continue
                 if ref == self.selected:
@@ -1887,6 +1901,10 @@ class MainWindow(QMainWindow):
             return
         group = [item for item in self.sheet_refs.values() if sheet_section(item[0]) == kind]
         if not group:
+            if (self.actions[f"section_{kind}"] in self.section_creation and self._active_section() is not None
+                    and self.sessions.active.empty_section != kind
+                    and self.prepare_project_change(lambda: self.open_section(kind))):
+                self._show_unselected(kind)
             return
         remembered = self.sheet_refs.get(self.sessions.active.section_sheets.get(kind))
         target = remembered if remembered in group else group[0]
@@ -1901,6 +1919,13 @@ class MainWindow(QMainWindow):
 
     def _sheet_history_target(self, step):
         session = self.sessions.active
+        if session.empty_section and self.gallery is None:
+            sections = list(SECTION_COMMANDS)
+            position = sections.index(session.empty_section)
+            neighbours = sections[position + 1:] if step > 0 else sections[:position][::-1]
+            entries = self.navigator_entries if step > 0 else reversed(self.navigator_entries)
+            ref = next((ref for _, ref, _ in entries if sheet_section(ref[0]) in neighbours), None)
+            return (None, ref) if ref else None
         position = session.sheet_position + step
         while 0 <= position < len(session.sheet_history):
             ref = self.sheet_refs.get(session.sheet_history[position])
@@ -1914,7 +1939,9 @@ class MainWindow(QMainWindow):
             return
         target = self._sheet_history_target(step)
         if target is not None:
-            self.sessions.active.sheet_position, ref = target
+            position, ref = target
+            if position is not None:
+                self.sessions.active.sheet_position = position
             self.open_sheet(ref)
 
     def _chain_order(self, entries):
@@ -2133,6 +2160,7 @@ class MainWindow(QMainWindow):
             self.page.hide()  # Kept (not rebuilt) so that a worksheet returns with its selection and scroll.
         self.page_layout.addWidget(gallery)
         self.gallery = gallery
+        self._refresh_sheet_picker()
         self.update_actions()
         gallery.focus_first()
 
@@ -2162,6 +2190,7 @@ class MainWindow(QMainWindow):
         if not self._drop_gallery():
             return
         origin = self.selected
+        self._refresh_sheet_picker()
         if origin is not None and origin[0] == "data" and self.sheet is not None and self._has_sheet(origin):
             self.update_actions()
             self.sheet.setFocus()
@@ -2197,6 +2226,9 @@ class MainWindow(QMainWindow):
         self.page_layout.addWidget(page)
 
     def show_home(self):
+        self._show_unselected(None)
+
+    def _show_unselected(self, section):
         from .table_setup import TableSetup
 
         self.close_worksheet_notes()
@@ -2210,16 +2242,24 @@ class MainWindow(QMainWindow):
         self.selected = None
         self.sheet = None
         self.result_tabs = None
-        self.toolbar.hide()
-        self.nav_card.hide()
-        self.statusBar().hide()
+        self.sessions.active.empty_section = section
+        if self.cell_search is not None:
+            self.cell_search.sheet_changed()
+        self.toolbar.setVisible(section is not None)
+        self.nav_card.setVisible(section is not None and self.navigator_open)
+        self.statusBar().setVisible(section is not None)
         page = Page("")
         page.layout_.setContentsMargins(0, 0, 0, 0)
         page.finish_actions()
-        chooser = page.add(TableSetup(page, open_project=self.open_dialog, open_path=self.open_path,
-                                      create_info=self.new_info, recover=self.actions["recover"]))
-        page.canvases.append(chooser.chart)
-        chooser.bind_create(lambda: self.create_worksheet(*chooser.selection()))
+        if section is None:
+            chooser = page.add(TableSetup(page, open_project=self.open_dialog, open_path=self.open_path,
+                                          create_info=self.new_info, recover=self.actions["recover"]))
+            page.canvases.append(chooser.chart)
+            chooser.bind_create(lambda: self.create_worksheet(*chooser.selection()))
+        else:
+            page.setAccessibleName(tr(SECTION_COMMANDS[section][0]))
+            self.cell_label.setText("")
+            self.navigator.setFocus()
         self._replace_page(page)
         self.refresh()
 
@@ -2247,6 +2287,7 @@ class MainWindow(QMainWindow):
         self.flush_info()
         self.info_editor = None
         self.selected = (kind, key)
+        self.sessions.active.empty_section = None
         if self.cell_search is not None:
             self.cell_search.sheet_changed()
         self.sessions.active.visit(self._sheet_identity(self.selected))
@@ -2278,7 +2319,7 @@ class MainWindow(QMainWindow):
 
     def reshow(self):
         if self.selected is None:
-            self.show_home()
+            self._show_unselected(self.sessions.active.empty_section)
         elif self.selected[0] == "data" and self.sheet is not None:
             current = self.sheet.currentIndex()
             self.sheet.model().reload()
@@ -4253,11 +4294,12 @@ class MainWindow(QMainWindow):
                 return None, pd.DataFrame({"A": pd.Series(dtype=float)})
             self.error(qt("qt.no_table"))
             return None, None
-        if self.selected and self.selected[0] in {"result", "graph"}:
-            run = self.project.runs[self.selected[1]]
+        origin = self._section_origin()
+        if origin and origin[0] in {"result", "graph"}:
+            run = self.project.runs[origin[1]]
             title = run.title if run.title in self.project.tables else next(iter(self.project.tables))
-        elif self.selected and self.selected[0] == "data":
-            title = self.selected[1]
+        elif origin and origin[0] == "data":
+            title = origin[1]
         else:
             title = next(iter(self.project.tables))
         dataset = self.project.tables[title]
@@ -6242,7 +6284,7 @@ class MainWindow(QMainWindow):
         view = dict(session.view)
         ref = session.selected if self._valid_ref(session.selected) else None
         if ref is None:
-            self.show_home()
+            self._show_unselected(session.empty_section)
         else:
             # A tab shows what its project holds without starting a calculation.
             self.show_sheet(*ref, restoring_session=True)

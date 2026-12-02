@@ -63,6 +63,7 @@ class Session:
     sheet_history: list = field(default_factory=list)
     sheet_position: int = -1
     section_sheets: dict = field(default_factory=dict)
+    empty_section: str | None = None
 
     def reset(self, project):
         """A fresh project in this tab (the last tab closed)."""
@@ -71,6 +72,7 @@ class Session:
         self.combined_navigator = True
         self.collapsed_folders.clear()
         self.sheet_filter = ""
+        self.empty_section = None
         self.section_sheets.clear()
         self.sheet_history.clear()
         self.sheet_position = -1

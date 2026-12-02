@@ -50,7 +50,7 @@ def check_result_table_keys(smoke, window):
     assert tabs.currentIndex() == 0 and window.actions["result_table_1"].isChecked()
     assert window.selected == reference
 
-    assert not window.section_buttons["layout"].isEnabled()
+    assert window.section_buttons["layout"].isEnabled()
     QTest.keyClick(tabs.currentWidget(), Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)
     assert window.selected == ("data", "groups")
     active = window.section_buttons["data"]
