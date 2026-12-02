@@ -1337,8 +1337,11 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     if info_sheets:
         validate_info_sheets(info_sheets, tables)
         records, appearances, widths, selections = [], {}, {}, {}
+        date_rows = []
         for sheet in info_sheets:
             record = asdict(sheet)
+            if record.pop("has_date_row"):
+                date_rows.append(sheet.uid)
             selection = record.pop("selection")
             if selection is not None:
                 selections[sheet.uid] = selection
@@ -1358,6 +1361,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                 del record["worksheet"]
             records.append(record)
         data["info_sheets"] = records
+        if date_rows:
+            data["info_date_rows"] = date_rows
         if selections:
             data["info_selections"] = selections
         if widths:
@@ -1507,6 +1512,10 @@ def load_workspace(path, *, include_info=False):
                    for record in stored_info)):
         raise ValueError("Invalid Info sheet list.")
     info_ids = {record["uid"] for record in stored_info}
+    date_rows = obj.get("info_date_rows", [])
+    if not isinstance(date_rows, list) or any(not isinstance(uid, str) or uid not in info_ids for uid in date_rows):
+        raise ValueError("Invalid Info date row list.")
+    date_rows = set(date_rows)
     selections = obj.get("info_selections", {})
     if not isinstance(selections, dict) or set(selections) - info_ids:
         raise ValueError("Invalid Info sheet selections.")
@@ -1522,7 +1531,7 @@ def load_workspace(path, *, include_info=False):
             uid = record["uid"]
             appearance = NoteAppearance(**appearances[uid]) if uid in appearances else None
             selection = InfoSelection(**selections[uid]) if uid in selections else None
-            sheets.append(InfoSheet(**record, note_appearance=appearance, selection=selection,
+            sheets.append(InfoSheet(**record, note_appearance=appearance, selection=selection, has_date_row=uid in date_rows,
                                     widths=InfoWidths(**widths.get(uid, {}))))
     except TypeError as error:
         raise ValueError("Invalid saved Info sheet.") from error

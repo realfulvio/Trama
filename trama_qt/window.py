@@ -828,7 +828,7 @@ class MainWindow(QMainWindow):
         a("paste", tr("ribbon.paste"), lambda: self._workspace_clipboard("paste"), icon="clipboard-paste")
         a("paste_special", tr("command.paste_special"), lambda: self._sheet_call("paste", special=True),
           icon="clipboard-paste", shortcut="Ctrl+Shift+V")
-        a("paste_transpose", tr("command.paste_transpose"), lambda: self._sheet_call("paste", transpose=True),
+        a("paste_transpose", tr("command.paste_transpose"), lambda: self._workspace_clipboard("paste_transpose"),
           icon="arrow-up-down", shortcut="Ctrl+Shift+T")
         a("paste_table", tr("command.paste_as_new_table"), self.paste_table, icon="table-2")
         for key, shortcut in SELECTION_COMMANDS.items():
@@ -1348,6 +1348,8 @@ class MainWindow(QMainWindow):
             self.info_editor.clipboard_action(operation)
         elif self.selected and self.selected[0] == "graph":
             self.drawing.clipboard_action(operation)
+        elif operation == "paste_transpose":
+            self._sheet_call("paste", transpose=True)
         elif operation == "copy" and self.result_tabs is not None:
             self.result_tabs.currentWidget().copy()
         else:
@@ -1440,6 +1442,11 @@ class MainWindow(QMainWindow):
                     "insert_column", "create_numeric_series", "delete_rows", "delete_columns",
                     "exclude", "formula", "category_order"):
             self.actions[key].setEnabled(editable and idle)
+        if info and not info.notes_active and idle:
+            selection = info.constant_selection()
+            self.actions["paste_transpose"].setEnabled(selection is not None)
+            self.actions["insert_row"].setEnabled(info.can_insert_above())
+            self.actions["delete_rows"].setEnabled(selection is not None and selection.top < len(info.sheet.fields))
         worksheet = self.sheet.model() if editable and idle and self.sheet is not None else None
         self.actions["format_data_table"].setEnabled(worksheet is not None)
         self.actions["edit_column_titles"].setEnabled(worksheet is not None and bool(worksheet.title_columns))
@@ -3694,12 +3701,18 @@ class MainWindow(QMainWindow):
         self._apply_edit(title, lambda: self.project.clear(title, (top, left, bottom, right), target_rows=target_rows))
 
     def insert_row(self):
+        if self.selected and self.selected[0] == "info" and self.info_editor is not None:
+            self.info_editor.insert_above()
+            return
         title = self._active_table()
         if title is not None:
             row = max(0, self.sheet.currentIndex().row())
             self._apply_edit(title, lambda: self.project.insert_rows(title, row))
 
     def delete_rows(self):
+        if self.selected and self.selected[0] == "info" and self.info_editor is not None:
+            self.info_editor.remove_row()
+            return
         title = self._active_table()
         if title is None:
             return

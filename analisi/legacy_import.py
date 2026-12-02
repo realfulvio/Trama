@@ -395,7 +395,8 @@ def _zip_info(archive, ids, target, skipped, *, focused=None):
                 except ValueError:
                     pass  # A malformed view can still contain usable constants and notes.
             imported = InfoSheet(title, tuple(pairs), notes, note_styles=styles, widths=widths,
-                                 selection=_info_selection(sheet.get("selectedCellsRange")))
+                                 selection=_info_selection(sheet.get("selectedCellsRange")),
+                                 has_date_row=bool(pairs and sheet.get("experimentDate")))
             target.append(imported)
             if uid == focused:
                 selected = imported.uid

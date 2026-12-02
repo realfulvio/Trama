@@ -12,12 +12,12 @@ from io import StringIO
 from PySide6.QtCore import QEvent, QItemSelectionModel, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
+                               QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QTableWidgetSelectionRange, QTextEdit, QVBoxLayout, QWidget)
 
 from analisi.grid_data import clipboard_rows
 from analisi.i18n import active_language, tr, ui
-from analisi.info import MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSelection, InfoSheet, read_note_append
+from analisi.info import DEFAULT_INFO_FIELDS, MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSelection, InfoSheet, read_note_append
 
 from .flow import FlowLayout
 
@@ -25,8 +25,12 @@ _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Pro
             "Sheet name": "Nome del foglio", "Scope": "Ambito", "Entire project": "Tutto il progetto",
             "Properties…": "Proprietà…", "Move sheet up": "Sposta su", "Move sheet down": "Sposta giù",
             "Delete Info sheet…": "Elimina foglio Info…", "Import notes…": "Importa note…",
+            "The experiment date row cannot be deleted.": "La riga della data dell’esperimento non può essere eliminata.",
             "Constants": "Costanti", "Use constants in formulas": "Usa le costanti nelle formule", "Notes": "Note", "Delete row": "Elimina riga", "Bold": "Grassetto",
-            "Italic": "Corsivo", "Underline": "Sottolineato",
+            "Move row up": "Sposta riga su", "Move row down": "Sposta riga giù",
+            "Move row to top": "Sposta riga in cima", "Move row to bottom": "Sposta riga in fondo",
+            "Insert row above": "Inserisci riga sopra", "Cut": "Taglia", "Copy": "Copia", "Paste": "Incolla",
+            "Select all": "Seleziona tutto", "Italic": "Corsivo", "Underline": "Sottolineato",
             "An Info sheet supports up to 500 rows.": "Un foglio Info ha al massimo 500 righe.",
             "Info notes contain invalid text.": "Le note contengono caratteri non validi.",
             "Info notes exceed the size limit.": "Le note superano la dimensione massima."}
@@ -234,6 +238,8 @@ class InfoEditor(QWidget):
         self.table.setHorizontalHeaderLabels([ui("Constant"), ui("Value")])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ContiguousSelection)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._constants_menu_at)
         self.table.itemChanged.connect(self._cell_changed)
         column.addWidget(self.table, 1)
         column.addLayout(row)
@@ -317,7 +323,7 @@ class InfoEditor(QWidget):
             self._sizing = False
 
     # -- constants ----------------------------------------------------------------------------------
-    def _fill_table(self, current=None):
+    def _fill_table(self, current=None, *, current_column=0):
         self._loading = True
         self.table.setRowCount(len(self.sheet.fields))
         for index, pair in enumerate(self.sheet.fields):
@@ -326,7 +332,7 @@ class InfoEditor(QWidget):
         self._sync_entry_row()
         self._loading = False
         if current is not None:
-            self.table.setCurrentCell(min(current, self.table.rowCount() - 1), 0,
+            self.table.setCurrentCell(min(current, self.table.rowCount() - 1), current_column,
                                       QItemSelectionModel.SelectionFlag.ClearAndSelect)
 
     def _sync_entry_row(self):
@@ -397,7 +403,8 @@ class InfoEditor(QWidget):
         line = self.table.indexWidget(self.table.currentIndex())
         if self.notes_active or isinstance(line, QLineEdit):
             target = self.notes if self.notes_active else line
-            getattr(target, operation)()
+            if operation != "paste_transpose":
+                getattr(target, operation)()
             return
         block = self._selected_block()
         if block is None:
@@ -412,13 +419,14 @@ class InfoEditor(QWidget):
                 writer.writerow([] if values == [""] else values)
             clipboard.setText(text.getvalue()[:-2])
             return
-        if operation != "paste":
+        if operation not in {"paste", "paste_transpose"}:
             return
         text = clipboard.text()
         if not text:
             return
         try:
-            rows = clipboard_rows(text, max_columns=2 - left, max_rows=MAX_INFO_FIELDS - top)
+            rows = clipboard_rows(text, transpose=operation == "paste_transpose",
+                                  max_columns=2 - left, max_rows=MAX_INFO_FIELDS - top)
         except ValueError as exc:
             self.error(ui(str(exc)))
             return
@@ -484,20 +492,98 @@ class InfoEditor(QWidget):
             self._fill_table(len(self.sheet.fields) - 1)
             self.table.editItem(self.table.item(len(self.sheet.fields) - 1, 0))
 
+    def _single_row(self):
+        block = self._selected_block()
+        if block is not None and block.rowCount() == 1:
+            return block.topRow()
+        return -1
+
+    def _first_movable_row(self):
+        fields = self.sheet.fields
+        return int(bool(fields and (self.sheet.has_date_row or fields[0][0] == DEFAULT_INFO_FIELDS[0])))
+
+    def can_insert_above(self):
+        return (self._single_row() >= self._first_movable_row()
+                and len(self.sheet.fields) < MAX_INFO_FIELDS)
+
+    def insert_above(self):
+        if not self.can_insert_above():
+            return
+        row = self._single_row()
+        fields = self.sheet.fields
+        if self.commit(fields=fields[:row] + (("", ""),) + fields[row:]):
+            self._fill_table(row, current_column=self.table.currentColumn())
+
     def remove_row(self):
-        row = self.table.currentRow()
-        if 0 <= row < len(self.sheet.fields) and self.commit(
-                fields=self.sheet.fields[:row] + self.sheet.fields[row + 1:]):
-            self._fill_table(row)
+        block = self._selected_block()
+        if block is None or block.topRow() >= len(self.sheet.fields):
+            return
+        if block.topRow() < self._first_movable_row():
+            self.error(t("The experiment date row cannot be deleted."))
+            return
+        fields = self.sheet.fields
+        if self.commit(fields=fields[:block.topRow()] + fields[block.bottomRow() + 1:]):
+            self._fill_table(block.topRow(), current_column=self.table.currentColumn())
 
     def move_row(self, step):
-        row = self.table.currentRow()
+        row = self._single_row()
         target = row + step
-        if 0 <= row < len(self.sheet.fields) and 0 <= target < len(self.sheet.fields):
-            fields = list(self.sheet.fields)
-            fields[row], fields[target] = fields[target], fields[row]
-            if self.commit(fields=tuple(fields)):
-                self._fill_table(target)
+        first = self._first_movable_row()
+        fields = list(self.sheet.fields)
+        if not (first <= row <= len(fields) and first <= target < len(fields)):
+            return
+        if row == len(fields):
+            if step != -1 or len(fields) >= MAX_INFO_FIELDS:
+                return
+            fields.insert(target, ("", ""))
+        else:
+            fields.insert(target, fields.pop(row))
+        if self.commit(fields=tuple(fields)):
+            self._fill_table(target, current_column=self.table.currentColumn())
+
+    def _constants_menu_at(self, position):
+        index = self.table.indexAt(position)
+        if not index.isValid():
+            return
+        if not self.table.selectionModel().isSelected(index):
+            self.table.setCurrentCell(index.row(), index.column(), QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        menu = QMenu(self.table)
+        def action(label, callback, enabled=True):
+            entry = menu.addAction(label)
+            entry.setEnabled(enabled)
+            entry.triggered.connect(callback)
+
+        row = self._single_row()
+        first = self._first_movable_row()
+        count = len(self.sheet.fields)
+        last = count - 1
+        down = first <= row < last
+        action(t("Move row up"), lambda: self.move_row(-1), first < row <= count)
+        action(t("Move row down"), lambda: self.move_row(1), down)
+        action(t("Move row to top"), lambda: self.move_row(first - row), first < row < count)
+        action(t("Move row to bottom"), lambda: self.move_row(last - row), down)
+        menu.addSeparator()
+        action(t("Cut") + "\tCtrl+X", self._cut_constants)
+        action(t("Copy") + "\tCtrl+C", lambda: self.clipboard_action("copy"))
+        paste = bool(QGuiApplication.clipboard().text())
+        action(t("Paste") + "\tCtrl+V", lambda: self.clipboard_action("paste"), paste)
+        action(tr("command.paste_transpose") + "\tCtrl+Shift+T", lambda: self.clipboard_action("paste_transpose"), paste)
+        menu.addSeparator()
+        action(t("Select all") + "\tCtrl+A", self.table.selectAll)
+        menu.addSeparator()
+        action(t("Insert row above"), self.insert_above, self.can_insert_above())
+        block = self._selected_block()
+        action(t("Delete row"), self.remove_row, block is not None and block.topRow() < count)
+        menu.addSeparator()
+        action(t("Import notes…"), self.import_notes)
+        try:
+            menu.exec(self.table.viewport().mapToGlobal(position))
+        finally:
+            menu.deleteLater()
+
+    def _cut_constants(self):
+        self.clipboard_action("copy")
+        self.clear_selected_constants()
 
     # -- notes --------------------------------------------------------------------------------------
     def _notes_changed(self):
@@ -531,6 +617,12 @@ class InfoEditor(QWidget):
 
     def eventFilter(self, obj, event):
         if obj is self.table and event.type() == QEvent.Type.KeyPress:
+            if (event.key() == Qt.Key.Key_Menu or
+                    (event.key() == Qt.Key.Key_F10 and event.modifiers() == Qt.KeyboardModifier.ShiftModifier)):
+                index = self.table.currentIndex()
+                if index.isValid():
+                    self._constants_menu_at(self.table.visualRect(index).center())
+                return True
             if event.key() == Qt.Key.Key_Delete and event.modifiers() == Qt.KeyboardModifier.NoModifier:
                 self.clear_selected_constants()
                 return True

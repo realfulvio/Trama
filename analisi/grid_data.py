@@ -24,7 +24,7 @@ def clipboard_rows(text, *, max_columns=MAX_COLUMNS, max_rows=None, transpose=Fa
             width = max(width, len(row))
             height = len(rows) + 1
             if ((height if transpose else width) > max_columns or width * height > MAX_CELLS
-                    or (max_rows is not None and height > max_rows)):
+                    or (max_rows is not None and (width if transpose else height) > max_rows)):
                 raise ValueError("The clipboard block exceeds the table size limit.")
             rows.append(row)
     except csv.Error as error:

@@ -130,6 +130,7 @@ class InfoSheet:
     note_appearance: NoteAppearance | None = None
     widths: InfoWidths = field(default_factory=InfoWidths)
     selection: InfoSelection | None = None
+    has_date_row: bool = False
 
     def __post_init__(self):
         if self.selection is not None and not isinstance(self.selection, InfoSelection):
@@ -142,7 +143,7 @@ class InfoSheet:
             raise ValueError("Invalid Info sheet identifier.")
         if self.table is not None and (not isinstance(self.table, str) or not self.table):
             raise ValueError("Invalid linked data table.")
-        if type(self.floating) is not bool or type(self.use_constants) is not bool:
+        if type(self.floating) is not bool or type(self.use_constants) is not bool or type(self.has_date_row) is not bool:
             raise ValueError("Invalid Info sheet options.")
         if self.note_appearance is not None and (not self.floating or not isinstance(self.note_appearance, NoteAppearance)):
             raise ValueError("Invalid floating note appearance.")
@@ -166,7 +167,7 @@ class InfoSheet:
     @classmethod
     def new(cls, title, table=None):
         return cls(title, tuple((name, date.today().isoformat() if index == 0 else "")
-                                for index, name in enumerate(DEFAULT_INFO_FIELDS)), table=table)
+                                for index, name in enumerate(DEFAULT_INFO_FIELDS)), table=table, has_date_row=True)
 
     def floats_on(self, sheet_key):
         if not self.floating:

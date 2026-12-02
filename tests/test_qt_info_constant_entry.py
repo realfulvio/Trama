@@ -88,6 +88,54 @@ class InfoConstantEntryTests(unittest.TestCase):
         self.assertFalse(self.changes)
         self.assertEqual(editor.sheet.fields, (("Dose", "2,5"),))
 
+    def test_row_move_insert_and_delete_block_share_the_undo_history(self):
+        from PySide6.QtWidgets import QTableWidgetSelectionRange
+        fields = (("Experiment Date", "2026-01-25"), ("A", "1"), ("B", "2"), ("C", "3"))
+        editor = self.editor(fields)
+        editor.table.setCurrentCell(1, 1)
+        editor.move_row(2)
+        self.assertEqual(editor.sheet.fields, (fields[0], fields[2], fields[3], fields[1]))
+        self.assertEqual((editor.table.currentRow(), editor.table.currentColumn()), (3, 1))
+        editor.insert_above()
+        self.assertEqual(editor.sheet.fields[3:], (("", ""), fields[1]))
+        editor.table.setRangeSelected(QTableWidgetSelectionRange(2, 1, 4, 1), True)
+        self.assertFalse(editor.can_insert_above())
+        editor.move_row(-1)
+        editor.remove_row()
+        self.assertEqual(editor.sheet.fields, (fields[0], fields[2]))
+        self.assertEqual(len(self.changes), 3)
+        for _ in range(3):
+            editor.restore_edit(False)
+        self.assertEqual(editor.sheet.fields, fields)
+        editor.table.setCurrentCell(0, 0)
+        self.assertFalse(editor.can_insert_above())
+        editor.move_row(2)
+        self.assertEqual(editor.sheet.fields, fields)
+
+    def test_transpose_preserves_literal_values_and_checks_destination_dimensions(self):
+        editor = self.editor((("Initial", "0"),))
+        editor.table.setCurrentCell(0, 0)
+        self.app.clipboard().setText("A\tB\tC\r\n001\t2.0\t03")
+        editor.clipboard_action("paste_transpose")
+        self.assertEqual(editor.sheet.fields, (("A", "001"), ("B", "2.0"), ("C", "03")))
+        self.app.clipboard().setText("a\nb\nc")
+        editor.clipboard_action("paste_transpose")
+        self.app.clipboard().setText("\t".join(["v"] * (MAX_INFO_FIELDS + 1)))
+        editor.clipboard_action("paste_transpose")
+        self.assertEqual(len(self.errors), 2)
+        self.assertEqual(len(self.changes), 1)
+        editor.restore_edit(False)
+        self.assertEqual(editor.sheet.fields, (("Initial", "0"),))
+
+    def test_context_cut_preserves_the_other_cell_and_is_undoable(self):
+        editor = self.editor((("A", "01"), ("B", "02")))
+        editor.table.setCurrentCell(1, 0)
+        editor._cut_constants()
+        self.assertEqual(self.app.clipboard().text(), "B")
+        self.assertEqual(editor.sheet.fields[1], ("", "02"))
+        editor.restore_edit(False)
+        self.assertEqual(editor.sheet.fields[1], ("B", "02"))
+
     def test_enter_name_tab_and_value_in_new_row(self):
         editor = self.editor((("Initial", "5"),))
         table = editor.table
