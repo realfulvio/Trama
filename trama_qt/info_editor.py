@@ -481,7 +481,7 @@ class InfoEditor(QWidget):
             if self._is_date_cell(row, 1) and left <= 1 < left + len(values):
                 text = values[1 - left]
                 value = QDate.fromString(text, Qt.DateFormat.ISODate)
-                if not value.isValid():
+                if not value.isValid() or value.toString(Qt.DateFormat.ISODate) != text:
                     value = QLocale.system().toDate(text, ConstantDelegate.date_format())
                 if not value.isValid():
                     self.error(t("Enter a valid experiment date."))
