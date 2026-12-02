@@ -149,8 +149,8 @@ def slope_test(fit):
             SLOPE_DECISION: None, UNRESOLVED: None}
 
 
-def intercept_uncertainty(fit):
-    sx, error = regression_scales(fit)
+def intercept_uncertainty(fit, scales):
+    sx, error = scales
     se = np.hypot(error * np.sqrt(np.longdouble(fit.origin_variance)),
                   _product_ratio((error, fit.origin_x), (sx,)))
     half = stats.t.isf(.025, fit.df) * se
@@ -161,14 +161,78 @@ def intercept_uncertainty(fit):
             for key, value in values.items()}
 
 
-def estimate_table(fit, options, level):
+def _inverse_limits(fit, query, critical, sx, error, mean_y):
+    """Intersect the pointwise mean band with Y=query, keeping every component."""
+    mean_x = np.longdouble(fit.origin_x)
+    slope = np.longdouble(fit.summary["Slope"])
+    delta = np.longdouble(query)-mean_y
+    # Match X units to the query using the larger of slope and slope
+    # uncertainty. Otherwise distant queries can erase the leading term
+    # by underflow, or a nearly horizontal fit can make the X scale huge.
+    slope_scale = max(abs(slope), _product_ratio((critical, error), (sx,)))
+    coordinate_scale = max(sx, abs(delta)/slope_scale) if slope_scale else sx
+    response_scale = max(abs(delta), abs(slope*coordinate_scale), error)
+    if response_scale:
+        d, b = delta/response_scale, slope*coordinate_scale/response_scale
+        noise = _product_ratio((critical, error), (response_scale,))
+        slope_noise = _product_ratio((critical, error, coordinate_scale), (response_scale, sx))
+    else:
+        d = b = noise = slope_noise = np.longdouble(0)
+    try:
+        components, kind = quadratic_confidence_set(b*b-slope_noise**2, -2*d*b, d*d-noise**2*fit.origin_variance)
+    except OverflowError:
+        raise FieldError(Y_VALUE, tr("analysis.linear.estimates.range")) from None
+    limits = []
+    for lower, upper in components:
+        lower = float(lower) if np.isinf(lower) else _finite_float(mean_x+lower*coordinate_scale, Y_VALUE)
+        upper = float(upper) if np.isinf(upper) else _finite_float(mean_x+upper*coordinate_scale, Y_VALUE)
+        limits.append((lower, upper))
+    return limits, kind
+
+
+XCI_LOW = "X-intercept 95% CI lower"
+XCI_HIGH = "X-intercept 95% CI upper"
+XCI_LEFT = "X-intercept 95%: X ≤"
+XCI_RIGHT = "X-intercept 95%: X ≥"
+XCI_OR = "X-intercept 95%: or X ≥"
+XCI_ALL = "X-intercept 95%: all real values"
+XCI_FIELDS = (XCI_LOW, XCI_HIGH, XCI_LEFT, XCI_RIGHT, XCI_OR, XCI_ALL)
+
+
+def crossing_interval(fit, scales, crossing, resolved):
+    """Numeric summary suitable as input to another analysis, including split sets."""
+    unavailable = {XCI_LOW: None, XCI_HIGH: None}
+    if not resolved or not np.isfinite(crossing):
+        return unavailable
+    mean_y = (np.mean(np.asarray(fit.y, dtype=np.longdouble)) if fit.parameters == 2
+              else np.longdouble(fit.origin_y))
+    try:
+        limits, kind = _inverse_limits(fit, 0., stats.t.isf(.025, fit.df), *scales, mean_y)
+    except FieldError:
+        # A finite root can exceed the worksheet range while the fit remains usable.
+        return unavailable
+    if kind == "All real values":
+        return {XCI_ALL: None}
+    if kind == "Two unbounded intervals":
+        return {XCI_LEFT: limits[0][1], XCI_OR: limits[1][0]}
+    if not limits:
+        return unavailable
+    low, high = limits[0]
+    if np.isneginf(low):
+        return {XCI_LEFT: high}
+    if np.isposinf(high):
+        return {XCI_RIGHT: low}
+    return {XCI_LOW: low, XCI_HIGH: high}
+
+
+def estimate_table(fit, options, level, scales):
     values = check_options(options)
     critical = np.longdouble(stats.t.isf((100.0-level)/200.0, fit.df))
     mean_x = np.longdouble(fit.origin_x)
     mean_y = (np.mean(np.asarray(fit.y, dtype=np.longdouble)) if fit.parameters == 2
               else np.longdouble(fit.origin_y))
     slope = np.longdouble(fit.summary["Slope"])
-    sx, error = regression_scales(fit)
+    sx, error = scales
     rows = []
     if X_VALUE in values:
         query = values[X_VALUE]
@@ -188,30 +252,13 @@ def estimate_table(fit, options, level):
         query = values[Y_VALUE]
         delta = np.longdouble(query)-mean_y
         estimate = _finite_float(mean_x+delta/slope, Y_VALUE) if slope != 0 else np.nan
-        # Match X units to the query using the larger of slope and slope
-        # uncertainty. Otherwise distant queries can erase the leading term
-        # by underflow, or a nearly horizontal fit can make the X scale huge.
-        slope_scale = max(abs(slope), _product_ratio((critical, error), (sx,)))
-        coordinate_scale = max(sx, abs(delta)/slope_scale) if slope_scale else sx
-        response_scale = max(abs(delta), abs(slope*coordinate_scale), error)
-        if response_scale:
-            d, b = delta/response_scale, slope*coordinate_scale/response_scale
-            noise = _product_ratio((critical, error), (response_scale,))
-            slope_noise = _product_ratio((critical, error, coordinate_scale), (response_scale, sx))
-        else:
-            d = b = noise = slope_noise = np.longdouble(0)
-        try:
-            components, kind = quadratic_confidence_set(b*b-slope_noise**2, -2*d*b, d*d-noise**2*fit.origin_variance)
-        except OverflowError:
-            raise FieldError(Y_VALUE, tr("analysis.linear.estimates.range")) from None
+        components, kind = _inverse_limits(fit, query, critical, sx, error, mean_y)
         note = "Inverse pointwise mean-response confidence set; not clipped to observed X."
         if slope == 0:
             note += " No unique X estimate for a horizontal fitted line."
         elif estimate < np.min(fit.x) or estimate > np.max(fit.x):
             note += " Extrapolation beyond the observed X range."
         for number, (lower, upper) in enumerate(components, 1):
-            lower = float(lower) if np.isinf(lower) else _finite_float(mean_x+lower*coordinate_scale, Y_VALUE)
-            upper = float(upper) if np.isinf(upper) else _finite_float(mean_x+upper*coordinate_scale, Y_VALUE)
             rows.append(["X from Y", query, estimate, number, lower, upper, level, kind, note])
         if not components:
             rows.append(["X from Y", query, estimate, np.nan, np.nan, np.nan, level, kind,

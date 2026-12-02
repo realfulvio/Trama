@@ -74,6 +74,41 @@ class LinearDiagnosticsTests(unittest.TestCase):
             np.testing.assert_allclose(summary[["X-intercept", "Reciprocal slope"]].astype(float),
                                        expected, equal_nan=True)
 
+    def test_x_intercept_limits_agree_with_the_mean_confidence_band(self):
+        for y in ([12, 10, 7, 5, 4, 0], [-5, -2, 0, 2, 4, 7]):
+            frame = _frame(range(6), y)
+            report = _run(frame).tables["Regression"]["Value"]
+            model = sm.OLS(y, sm.add_constant(frame.X)).fit()
+            bounds = report[[est.XCI_LOW, est.XCI_HIGH]].astype(float).values
+            self.assertLess(bounds[0], report["X-intercept"])
+            self.assertLess(report["X-intercept"], bounds[1])
+            pred = model.get_prediction(sm.add_constant(bounds))
+            np.testing.assert_allclose(np.min(np.abs(pred.conf_int()), axis=1), 0, atol=1e-12)
+
+    def test_x_intercept_preserves_disconnected_and_unrestricted_sets(self):
+        frame = _frame(range(6), [6, 2, 8, 2, 8, 4])
+        results = _run(frame, **{est.INVERSE: True, est.Y_VALUE: 0}).tables
+        report, inverse = results["Regression"]["Value"], results[est.SHEET]
+        self.assertNotIn(est.XCI_LOW, report)
+        np.testing.assert_allclose([report[est.XCI_LEFT], report[est.XCI_OR]], [.81527409026758, 4.32159056257608])
+        np.testing.assert_allclose(inverse[["Lower", "Upper"]],
+                                   [[-np.inf, report[est.XCI_LEFT]], [report[est.XCI_OR], np.inf]])
+        report = _run(_frame(range(6), [1, 6, -3, 9, -1, 12])).tables["Regression"]["Value"]
+        self.assertEqual(list(report.index.intersection(est.XCI_FIELDS)), [est.XCI_ALL])
+
+    def test_x_intercept_uses_the_fixed_point_for_both_bounds(self):
+        frame = _frame([1, 2, 3, 4], [4, 8, 9, 13])
+        report = _run(frame, **{diag.FIX_POINT: True, diag.POINT_X: 2, diag.POINT_Y: 5}).tables["Regression"]["Value"]
+        bounds = [2-5/report[name] for name in ("Slope CI 95% low", "Slope CI 95% high")]
+        np.testing.assert_allclose(report[[est.XCI_LOW, est.XCI_HIGH]].astype(float), bounds, rtol=2e-14)
+        through_zero = _run(frame, **{diag.FIX_POINT: True, diag.POINT_X: 0, diag.POINT_Y: 0})
+        np.testing.assert_array_equal(through_zero.tables["Regression"]["Value"][[est.XCI_LOW, est.XCI_HIGH]], [0, 0])
+
+    def test_x_intercept_limits_are_blank_without_unique_crossing_or_residual_variation(self):
+        for y in ([5, 2, 4, 4, 2, 5], [2]*6, [1, 4, 7, 10, 13, 16]):
+            report = _run(_frame(range(6), y)).tables["Regression"]["Value"]
+            self.assertTrue(report[[est.XCI_LOW, est.XCI_HIGH]].isna().all())
+
     def test_slope_test_ordinary_fixed_and_horizontal_with_scatter(self):
         for frame, options, f, df, p, decision in (
                 (_frame(), {}, 49/3, 3, .02726185440936133, True),

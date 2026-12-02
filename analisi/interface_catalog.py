@@ -650,6 +650,12 @@ No measurable residual variation|Variabilità residua non misurabile
 Possible XY observations|Osservazioni XY possibili
 Y replicates per X|Repliche Y per X
 Missing observations|Osservazioni mancanti
+X-intercept 95% CI lower|Intersezione X: limite 95% inferiore
+X-intercept 95% CI upper|Intersezione X: limite 95% superiore
+X-intercept 95%: X ≤|Intersezione X al 95%: X ≤
+X-intercept 95%: X ≥|Intersezione X al 95%: X ≥
+X-intercept 95%: or X ≥|oppure X ≥
+X-intercept 95%: all real values|Intersezione X al 95%: tutti i valori reali
 X-intercept|Intersezione con l’asse X
 Reciprocal slope|Reciproco della pendenza
 Intercept SE|Errore standard dell’intercetta

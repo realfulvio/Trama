@@ -276,6 +276,9 @@ def linear_result(frame, options):
         value = numerator / slope if slope else np.nan
         summary[label] = value if np.isfinite(value) and (value != 0 or numerator == 0) else np.nan
     summary.update(linear_estimates.slope_test(fit))
+    scales = linear_estimates.regression_scales(fit)
+    summary.update(linear_estimates.crossing_interval(
+        fit, scales, summary["X-intercept"], summary[linear_estimates.SLOPE_F] is not None))
     summary.update(linear_replicates.sample_counts(source_rows, x_name, members, mode, fit.n))
     if group:
         summary[linear_replicates.MODE] = options[linear_replicates.MODE]
@@ -290,7 +293,7 @@ def linear_result(frame, options):
         if note:
             summary[NOTE_KEY] = note
         tables[RESIDUALS_SHEET] = residuals
-    summary.update(linear_estimates.intercept_uncertainty(fit))
+    summary.update(linear_estimates.intercept_uncertainty(fit, scales))
     if options.get(linear_departure.OPTION):
         summary.update(linear_departure.assess(fit, individual=options.get(linear_replicates.MODE)
                                                == linear_replicates.INDIVIDUAL))
@@ -310,7 +313,7 @@ def linear_result(frame, options):
             if fit.origin_x not in xs:
                 _, limits = band_table(fit, level, band, np.sort(np.append(xs, fit.origin_x)))
     if linear_estimates.requested(options):
-        tables[linear_estimates.SHEET] = linear_estimates.estimate_table(fit, options, level)
+        tables[linear_estimates.SHEET] = linear_estimates.estimate_table(fit, options, level, scales)
     observations = None
     if graph == GRAPH_FIT and options.get(regression_range.SHOW_OUTSIDE) is True and any(
             key in ranges for key in regression_range.FIT_FIELDS):
