@@ -65,3 +65,11 @@ Nel candidato Windows `570fb78` il test ha aperto lo stesso progetto con Trama i
 Entrambe le distribuzioni sono state provate in italiano al 100% e in inglese al 150% nativi. Nella schermata italiana alcune etichette della tabella dei risultati sono ancora in inglese, fra cui «Slope» e «Intercept». I 2.701 file comuni alle due distribuzioni hanno la stessa impronta. La disinstallazione ha conservato il progetto di prova e l’associazione predefinita dei file ALAB.
 
 [Regressione eseguita dalla cella con Trama installata, Windows al 100%](../media/qt-regression-from-active-editor-it.png)
+
+### Etichette dei risultati della regressione
+
+Sul sorgente `385520d`, il foglio italiano mostra «Pendenza», «Intercetta», «Errore standard della pendenza» e i limiti dell’intervallo di confidenza. Sono state verificate anche le intestazioni dei residui, le coordinate della curva, il livello della banda puntuale e le note di estrapolazione. Gli appunti conservano la riga originale `Slope` con valore −2. Nel progetto ALAB del test, le colonne dati chiamate dall’utente «Slope» e «Intercept» mantengono questi nomi e la ricetta riaperta restituisce la stessa pendenza.
+
+La prova è passata su Windows 11 a 96 e 144 DPI nativi in italiano e inglese. A entrambe le scale la prima colonna contiene per intero tutte le etichette del riepilogo. Sono passati 49 test per scala, oltre alle prove di copia e riapertura nelle quattro finestre. Su Linux sono passati 119 test in due gruppi.
+
+[Etichette italiane nel foglio di regressione, Windows al 150%](../media/qt-regression-labels-it-144dpi.png)
