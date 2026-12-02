@@ -43,3 +43,11 @@ Sul sorgente `34c88dc`, il clic sui pulsanti Risultati e Layout ha aperto le sez
 La verifica è passata sul desktop Windows 11 a 96 e 144 DPI nativi, in italiano con tema chiaro e in inglese con tema scuro. A entrambe le scale sono passati anche i 40 test sui comandi dei fogli, le scorciatoie e i titoli. A fine prova il desktop è tornato alla configurazione iniziale.
 
 [Sezione Risultati senza fogli, Windows al 150%](../media/qt-empty-results-it-144dpi.png)
+
+## Ordine dei fogli e modifiche in corso
+
+Sul sorgente `f475706` la barra ha aperto il foglio Info successivo alla seconda tabella dati. Ctrl+PagGiù si è fermato sulla seconda tabella, l’ultima della sezione Dati, mentre Alt+Sinistra ha riaperto il foglio lasciato in precedenza. Le prove sono partite da visite in ordine diverso dalla posizione dei fogli nel progetto.
+
+Nel foglio sorgente di una regressione, il test ha digitato 10 al posto di 2 nel primo valore di Y e ha premuto Ctrl+PagGiù direttamente nell’editor. Al termine del ricalcolo si è aperta la seconda tabella. Il nuovo valore era presente nel file ALAB e la pendenza era passata da 2 a −2. I quattro progetti salvati durante il collaudo, riaperti e ricalcolati separatamente, hanno restituito la stessa pendenza.
+
+Su Windows 11 il percorso è passato in italiano e inglese a entrambe le scale native (96 e 144 DPI), con 42 test Qt superati per scala. Il collaudo ha usato il sorgente.
