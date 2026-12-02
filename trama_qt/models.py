@@ -470,7 +470,7 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
     """A read-only result table; the row labels become the first column, as in the classic grid."""
 
     def __init__(self, frame, formatters=None, parent=None, *, backgrounds=None, number_formats=None,
-                 text_styles=None, header_labels=None, result_display=None):
+                 text_styles=None, header_labels=None, result_display=None, cell_labels=None):
         super().__init__(parent)
         self.text_styles = text_styles or TextStyles()
         self.frame = frame
@@ -480,6 +480,7 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
         self.default_index_title = not index_name
         self.formatters = formatters or {}
         self.backgrounds = backgrounds or {}
+        self.cell_labels = cell_labels or {}
         self.header_labels = header_labels or {}
         self.result_display = result_display
         self.metric_labels = ((frame["Metric"] if "Metric" in frame else frame.index).to_numpy(copy=False)
@@ -548,6 +549,10 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
             value = self.frame.index[row]
             if isinstance(value, tuple):
                 return " · ".join(display(part) for part in value)
+        if self.cell_labels and not copying:
+            label = self.cell_labels.get(name if column else None)
+            if label is not None:
+                return label(display(value))
         formatter = self.formatters.get(name)
         if formatter is None or (copying and isinstance(value, (float, np.floating, int, np.integer))):
             return display(value)

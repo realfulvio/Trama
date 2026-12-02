@@ -99,6 +99,7 @@ from .gallery import GalleryPage, g as gallery_text
 from .graph_axis_click import axis_at, right_y_axes
 from .labels import method_label
 from .report_dialog import text as report_text
+from . import linear_result_labels
 from .result_tabs import ResultTabs, result_cells, result_labels
 from . import rm_sphericity_dialog
 from analisi import missing_patterns
@@ -3208,6 +3209,8 @@ class MainWindow(QMainWindow):
                 view = FrameView(result_cells(run.method, title, frame), formatters,
                                  backgrounds=backgrounds, number_formats=number_formats,
                                  text_styles=text_styles, host=self, header_labels=headers,
+                                 cell_labels=(linear_result_labels.cell_labels(title)
+                                              if run.method == "Linear regression" else None),
                                  result_display=result_display.renderer(run.method, run.options, table=title))
                 if self.table_font != ("", None) or self.table_zoom != 100:
                     set_table_appearance(view, self.table_font, self.table_zoom)

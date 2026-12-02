@@ -612,6 +612,28 @@ X minimum|X minimo
 X maximum|X massimo
 Intercept|Intercetta
 Slope|Pendenza
+Slope SE|Errore standard della pendenza
+Slope CI 95% low|Limite inferiore dell’IC al 95% della pendenza
+Slope CI 95% high|Limite superiore dell’IC al 95% della pendenza
+Diagnostics note|Nota diagnostica
+Fitted Y|Y stimata
+Internally studentized residual|Residuo studentizzato internamente
+Cook's distance|Distanza di Cook
+Predicted|Valore previsto
+Extrapolated|Estrapolazione
+Input value|Valore di ingresso
+Confidence set|Insieme di confidenza
+Bounded|Limitato
+Half-line|Semiretta
+Empty|Vuoto
+Two unbounded intervals|Due intervalli illimitati
+All real values|Tutti i numeri reali
+Internally studentized residuals and Cook's distance are blank where the residual standard deviation is zero or leverage is one.|I residui studentizzati internamente e la distanza di Cook restano vuoti quando la deviazione standard residua è zero o il leverage è uno.
+Pointwise confidence interval for mean Y; not a prediction interval.|Intervallo di confidenza puntuale per la media di Y. Non è un intervallo di predizione.
+Inverse pointwise mean-response confidence set; not clipped to observed X.|Insieme di confidenza puntuale inverso per la risposta media, esteso anche oltre le X osservate.
+Extrapolation beyond the observed X range.|Estrapolazione oltre l’intervallo delle X osservate.
+No unique X estimate for a horizontal fitted line.|Con una retta orizzontale la stima di X non è univoca.
+The confidence band does not reach the selected Y.|La banda di confidenza non raggiunge il valore di Y selezionato.
 SD|Deviazione standard
 Null value|Valore sotto l’ipotesi nulla
 First row|Prima riga

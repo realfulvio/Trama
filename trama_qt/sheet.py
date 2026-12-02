@@ -1197,11 +1197,12 @@ class FrameView(FrozenPaneHooks, QTableView):
     """A result table with copy (tab-separated, decimal point as in the classic grid)."""
 
     def __init__(self, frame, formatters=None, parent=None, *, backgrounds=None, number_formats=None,
-                 text_styles=None, host=None, header_labels=None, result_display=None):
+                 text_styles=None, host=None, header_labels=None, result_display=None, cell_labels=None):
         super().__init__(parent)
         self.host = host
         self.setModel(FrameModel(frame, formatters, self, backgrounds=backgrounds, number_formats=number_formats,
-                                 text_styles=text_styles, header_labels=header_labels, result_display=result_display))
+                                 text_styles=text_styles, header_labels=header_labels, result_display=result_display,
+                                 cell_labels=cell_labels))
         _setup(self)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ContiguousSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

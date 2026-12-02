@@ -45,6 +45,51 @@ class ResultLabelTests(unittest.TestCase):
         view.copy()
         self.assertIn("Row\tGroup\tN\tMedian", self.app.clipboard().text())
 
+    def test_linear_regression_display_and_copy_use_the_same_unmodified_report(self):
+        from trama_qt.project import compute
+        from trama_qt.window import MainWindow
+
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        window = MainWindow()
+        self.addCleanup(self.close_window, window)
+        title, = window.project.add_tables({"Dati": pd.DataFrame({"Slope": [1., 2., 3.], "Intercept": [20., 14., 16.]})})
+        options = {"X": "Slope", "Y": "Intercept", "Residual diagnostics": True,
+                   "Band": "Prediction (new observation)", "Confidence level (%)": 92.5,
+                   "Curve X minimum": 0, "Curve X maximum": 4, "Curve points": 5,
+                   "Y confidence interval at X": True, "X value": 8.}
+        run = window.project.candidate(title, "Linear regression", options)
+        result = compute(run, window.project.input_frame(run))
+        window.project.add_result(run, result)
+        for language in ("it", "en"):
+            with self.subTest(language=language):
+                set_language(language)
+                window.show_sheet("result", 0)
+                tabs = window.result_tabs
+                widgets = dict(zip(result.tables, (tabs.widget(i) for i in range(tabs.count()))))
+                view = widgets["Regression"]
+                model = view.model()
+                it = language == "it"
+                self.assertIs(model.frame, result.tables["Regression"])
+                self.assertEqual(model.headerData(1, Qt.Orientation.Horizontal), "Valore" if it else "Value")
+                self.assertEqual(model.display_text(1, 0), "Pendenza" if it else "Slope")
+                self.assertEqual(model.display_text(2, 0), "Intercetta" if it else "Intercept")
+                self.assertEqual(model.display_text(1, 1), "-2")
+                view.selectAll()
+                view.copy()
+                self.assertIn("Slope\t-2\n", self.app.clipboard().text())
+                residuals = widgets["Residuals"].model()
+                self.assertEqual(residuals.headerData(1, Qt.Orientation.Horizontal), "Riga di origine" if it else "Source row")
+                curve = widgets["Curve coordinates"].model()
+                self.assertEqual(curve.display_text(0, 3), "Sì" if it else "True")
+                band = widgets["Pointwise prediction band"].model()
+                self.assertIn("92.5%", band.display_text(0, 5))
+                self.assertIn("alle coordinate della curva" if it else "the curve coordinates", band.display_text(0, 5))
+                estimates = widgets["Linear estimates"].model()
+                self.assertIn("Estrapolazione" if it else "Extrapolation", estimates.display_text(0, 9))
+                self.assertEqual(run.options["X"], "Slope")
+                self.assertEqual(run.options["Y"], "Intercept")
+
     def test_hierarchy_reports_and_saved_import_notes_follow_interface_language(self):
         from PySide6.QtWidgets import QLabel
         from analisi.legacy_recipes import restore_recipe

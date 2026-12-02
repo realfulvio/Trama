@@ -20,6 +20,7 @@ from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
 from analisi.xy_series import SHEET as XY_VALUES, SOURCE_ROW, X_DISTANCE, XY_METHOD, Y_COLUMN
 
+from . import linear_result_labels
 from .strings import qt
 
 MIXED_METHOD = "Mixed-effects model (REML)"
@@ -134,6 +135,8 @@ def result_labels(method, title, frame=None):
     if key is None:
         return str(title), {}
     headers = {name: qt(label) for name, label in _DISTRIBUTION_HEADERS.items()} if method == BOX_VIOLIN else {}
+    if method == "Linear regression":
+        headers = linear_result_labels.headers(title, frame)
     return qt(key), headers
 
 
