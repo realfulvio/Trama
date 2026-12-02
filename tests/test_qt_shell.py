@@ -3189,6 +3189,7 @@ class QtShellTests(unittest.TestCase):
         from zipfile import ZipFile
         from PySide6.QtCore import QPoint
         from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QSplitter
 
         source = self.folder / "column-widths.pzf"
         with ZipFile(source, "w") as archive:
@@ -3205,7 +3206,7 @@ class QtShellTests(unittest.TestCase):
         table = editor.table
 
         def assert_geometry(editor, panel, name, value):
-            sizes = editor.split.sizes()
+            sizes = editor.findChild(QSplitter).sizes()
             self.assertAlmostEqual(sizes[0] / sum(sizes), panel, delta=0.005)
             area = editor.table.viewport().width()
             for col, fraction in enumerate((name, value)):

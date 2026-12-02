@@ -9,11 +9,13 @@ from dataclasses import replace
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
+                               QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget)
 
 from analisi.i18n import active_language, tr, ui
 from analisi.info import MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSheet, read_note_append
+
+from .flow import FlowLayout
 
 _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Proprietà del foglio Info",
             "Sheet name": "Nome del foglio", "Scope": "Ambito", "Entire project": "Tutto il progetto",
@@ -208,7 +210,7 @@ class InfoEditor(QWidget):
         left = QWidget()
         column = QVBoxLayout(left)
         column.setContentsMargins(0, 0, 6, 0)
-        row = QHBoxLayout()
+        row = FlowLayout()
         for text, handler in ((ui("Add row"), self.add_row), (t("Delete row"), self.remove_row),
                               ("↑", lambda: self.move_row(-1)), ("↓", lambda: self.move_row(1))):
             button = QPushButton(text)
@@ -218,7 +220,6 @@ class InfoEditor(QWidget):
                 button.setToolTip(label)
             button.clicked.connect(handler)
             row.addWidget(button)
-        row.addStretch(1)
         self.table = QTableWidget(0, 2)
         self.table.setAccessibleName(t("Constants"))
         self.table.verticalHeader().hide()
@@ -237,7 +238,7 @@ class InfoEditor(QWidget):
         caption = QLabel(t("Notes"))
         caption.setObjectName("sectionTitle" if notes_only else "infoNotesHeading")
         column.addWidget(caption)
-        row = QHBoxLayout()
+        row = FlowLayout()
         self.notes = NoteTextEdit()
         self.notes_active = False
         self.notes.installEventFilter(self)
@@ -256,7 +257,6 @@ class InfoEditor(QWidget):
         importer = QPushButton(t("Import notes…"))
         importer.clicked.connect(self.import_notes)
         row.addWidget(importer)
-        row.addStretch(1)
         if notes_only:
             column.addLayout(row)
         else:
