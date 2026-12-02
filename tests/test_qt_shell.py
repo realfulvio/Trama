@@ -1596,7 +1596,7 @@ class QtShellTests(unittest.TestCase):
         path = self.folder / "power.alab"
         self.window.project.save(path)
         set_language("en")
-        self.window.open_path(path)
+        self.reopen(path)
         run, = self.window.project.runs
         self.assertEqual(run.options, recipe)
         matches = self.window.navigator.findItems(run.name, Qt.MatchFlag.MatchExactly | Qt.MatchFlag.MatchRecursive)
@@ -1776,7 +1776,7 @@ class QtShellTests(unittest.TestCase):
         path = self.folder / "tolerance.alab"
         self.window.project.save(path)
         set_language("en")
-        self.window.open_path(path)
+        self.reopen(path)
         restored, = self.window.project.runs
         self.assertEqual(restored.options, changed.options)
         matches = self.window.navigator.findItems(restored.name, Qt.MatchFlag.MatchExactly | Qt.MatchFlag.MatchRecursive)
