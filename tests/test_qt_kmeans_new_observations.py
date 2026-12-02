@@ -373,6 +373,7 @@ class QtKmeansNewObservationsTests(unittest.TestCase):
         first = self.assigned(run).copy()
         path = self.folder / "kmeans.alab"
         self.window.project.save(path)
+        self.assertEqual(json.loads(Path(path).read_text(encoding="utf-8"))["version"], 42)
         self.assertTrue(self.window.close_project())
         self.window.open_path(path)
         self.app.processEvents()

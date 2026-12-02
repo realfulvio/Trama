@@ -33,7 +33,7 @@ F1 apre le scorciatoie da tastiera. La scheda c'è solo per **K-means**, non per
 - Una riga con un valore mancante, escluso o non numerico in una colonna associata resta nella tabella senza gruppo, e
   l'esito nomina la variabile e la colonna (per esempio *Valore mancante in "X" (colonna "misura_x")*). Con la distanza
   **coseno** un vettore nullo, e con la **correlazione di Pearson** una riga costante, restano senza gruppo con il loro
-  motivo; le altre righe si assegnano normalmente.
+  motivo; le altre righe si assegnano normalmente. Se una distanza supera l’intervallo numerico, l’esito lo segnala e la riga resta senza gruppo.
 - **Modello per le nuove osservazioni**: per ogni variabile la colonna letta, la **traslazione** e il **divisore** della
   scala e i centri dei gruppi nelle **unità originali**.
 - **Regola per le nuove osservazioni**: regola, distanza, scala, trattamento dei pareggi, quante righe sono state
@@ -65,6 +65,7 @@ arrotondate della griglia. La distanza è quella del fit: **Euclidea** (la dista
 - Se modifichi **solo il foglio delle nuove osservazioni** si ricalcola l'assegnazione con il fit già fatto (nessun
   nuovo K-means).
 - Se modifichi il **foglio di stima**, o un'impostazione del fit, il K-means si stima di nuovo **una volta**.
+- I progetti che usano il secondo foglio richiedono il formato ALAB 42. Le versioni precedenti di Trama segnalano che il formato del progetto non è supportato.
 - Annulla/Ripeti di una modifica ai dati riporta l'assegnazione allo stato precedente in un passo.
 - Un calcolo annullato, un errore o un cambio di progetto non lasciano risultati parziali.
 - La ricetta (foglio, mappa, etichette, distanze per gruppo) si salva nel `.alab` e si riapre identica. Se rinomini il

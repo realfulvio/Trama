@@ -34,6 +34,8 @@ keyboard shortcuts. The tab exists for **K-means clustering** only, not for mode
   status names the variable and the column (for example *Missing value in "X" (column "misura_x")*). With the
   **cosine** distance a zero vector, and with the **Pearson correlation** a constant row, stay without a cluster with
   their reason; the other rows are assigned as usual.
+- A row whose distance to a center exceeds the numeric range is marked and remains unassigned.
+- Projects using the second worksheet require ALAB 42. Older readers reject this version rather than opening an incomplete analysis.
 - **New observation model**: for each variable the column read, the **shift** and **divisor** of the scaling, and the
   cluster centers in **original units**.
 - **New observation rule**: rule, distance, scaling, tie handling, how many rows were assigned, tied or not assigned,

@@ -27,7 +27,8 @@ def main():
     for name in ("README.en.md", "THIRD_PARTY_NOTICES.md", "AGENTS.md"):
         shutil.copy2(root / name, bundle / name)
     for name in ("features.md", "getting-started.md", "compatibility.md", "development.md", "legal.md",
-                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "kmeans-algorithms.md", "independent-roc-curves.md", "ancova-090.md",
+                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
+                 "independent-roc-curves.md", "ancova-090.md",
                  "ancova-estesa.md", "ancova-estesa.en.md",
                  "grouped-distributions.md", "grouped-series-styles.md", "qt-migration.md", "qt-canvas-095.md", "qt-gallery.md",
                  "project-tabs-qt.md", "qt-batch-export.md", "qt-graph-style-presets.md", "qt-report.md", "worksheet-join.md", "qt-recovery.md", "qt-analysis-templates.md",

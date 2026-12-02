@@ -1182,6 +1182,7 @@ BAR_PATTERN_VERSION = 38
 INTERVAL_VISIBILITY_VERSION = 39
 LEGEND_ENTRY_VISIBILITY_VERSION = 40
 GROUPED_LEGEND_ORDER_VERSION = 41
+KMEANS_NEW_OBSERVATIONS_VERSION = 42
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1199,7 +1200,7 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     so a detached copy of a project can be serialised away from the GUI thread (Qt recovery copies)."""
     from dataclasses import asdict
 
-    from . import rm_sphericity
+    from . import kmeans_new_observations, rm_sphericity
     from .category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, GROUPED_GRAPH, HORIZONTAL_BARS,
                                   INTERVAL_DIRECTION, LOWER_INTERVAL, STACK_BY_AXIS,
                                   UPPER_INTERVAL, grouped_bar_baseline, grouped_bar_spacing, grouped_right_series, grouped_series_order,
@@ -1351,6 +1352,9 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                     version = max(version, LEGEND_ENTRY_VISIBILITY_VERSION)
                 elif "interval_visible" in options:
                     version = max(version, INTERVAL_VISIBILITY_VERSION)
+    if any(method == kmeans_new_observations.METHOD and kmeans_new_observations.requested(options)
+           for table in tables.values() for method, options in table.analyses):
+        version = max(version, KMEANS_NEW_OBSERVATIONS_VERSION)
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
@@ -1526,7 +1530,7 @@ def load_workspace(path, *, include_info=False):
                 BAR_APPEARANCE_VERSION, BUBBLE_ENCODING_VERSION, XY_MULTI_SHEET_VERSION, LAYOUT_COMMON_LEGEND_VERSION,
                 GROUPED_SERIES_SUMMARY_VERSION, GROUPED_BAR_BLOCK_VERSION, GROUPED_AXIS_STACK_VERSION, REPEATED_METHOD_VERSION,
                 REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION,
-                LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION)
+                LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION, KMEANS_NEW_OBSERVATIONS_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])
