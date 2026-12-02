@@ -50,17 +50,27 @@ class IntervalCapChoice(QComboBox):
         except ValueError:
             length = None
         with QSignalBlocker(self):
-            if self.count() > 6:
+            if length not in self.lengths and length is not None and 0 < length <= 72:
+                if self.count() == 6:
+                    for dashed in (False, True):
+                        label = self.caption(dashed, tr("grouped.cap.custom"))
+                        self.addItem(self.itemIcon(5 if dashed else 2), label)
+                self.setCurrentIndex(7 if self.dashed else 6)
+                return
+            while self.count() > 6:
                 self.removeItem(6)
             if length in self.lengths:
                 self.setCurrentIndex(3 * self.dashed + self.lengths.index(length))
             else:
-                self.addItem(self.caption(self.dashed, tr("grouped.cap.custom")))
-                self.setCurrentIndex(6)
+                self.setCurrentIndex(-1)
 
     def choose(self, index):
+        if index < 0:
+            return
         if index < 6:
             self.dashed = index >= 3
             self.length_field.setText(str(self.lengths[index % 3]))
-            self.refresh()
-            self.preview()
+        else:
+            self.dashed = index == 7
+        self.refresh()
+        self.preview()

@@ -145,7 +145,7 @@ MESSAGES = {
     "grouped.cap.none": ("No cap", "Senza terminale"),
     "grouped.cap.short": ("Short cap", "Terminale corto"),
     "grouped.cap.normal": ("Regular cap", "Terminale normale"),
-    "grouped.cap.custom": ("Custom length", "Lunghezza personalizzata"),
+    "grouped.cap.custom": ("Keep this length", "Mantieni questa lunghezza"),
     "graph.series.interval_color": ("Interval color", "Colore dell’intervallo"),
     "graph.series.interval_width": ("Interval thickness (pt)", "Spessore dell’intervallo (pt)"),
     "graph.series.interval_caps": ("Cap length (pt)", "Lunghezza dei cappucci (pt)"),

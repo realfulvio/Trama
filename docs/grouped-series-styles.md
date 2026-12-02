@@ -36,7 +36,7 @@ Se hai personalizzato il nome di una serie, selezionala e spunta **Ripristina il
 
 Nel riquadro **Barre di errore**, togli la spunta per nascondere gli intervalli della serie selezionata. Le stime e i limiti restano nel foglio dei risultati. Rimettendo la spunta ritrovi direzione, colore e spessore. Il salvataggio con intervalli nascosti richiede ALAB 39.
 
-In **Formato grafico → Aspetto → Barre di errore**, scegli la serie e lo **Stile del terminale**. Le sei anteprime combinano il tratto continuo o tratteggiato con tre lunghezze (0, 4 e 8 pt). Per una misura diversa scrivi il valore in **Lunghezza dei cappucci (pt)**. La direzione superiore, inferiore o doppia si imposta separatamente. Un progetto con intervalli tratteggiati richiede ALAB 43.
+In **Formato grafico → Aspetto → Barre di errore**, scegli la serie e lo **Stile del terminale**. Le sei anteprime combinano il tratto continuo o tratteggiato con tre lunghezze (0, 4 e 8 pt). Per una misura diversa scrivi il valore in **Lunghezza dei cappucci (pt)**. Con una misura personalizzata puoi scegliere **Continua · Mantieni questa lunghezza** o **Tratteggiata · Mantieni questa lunghezza**. La direzione superiore, inferiore o doppia si imposta separatamente. Un progetto con intervalli tratteggiati richiede ALAB 43.
 
 Nella stessa scheda, **Colore dell’intervallo**, **Spessore dell’intervallo** e **Lunghezza dei cappucci** formattano solo l’intervallo della serie. Lascia un campo vuoto per mantenere l’aspetto predefinito. Imposta i cappucci a zero per mostrare solo il segmento. La formattazione indipendente richiede ALAB 23.
 
@@ -106,7 +106,7 @@ To replace a custom caption, select the series and check **Revert legend to colu
 
 Clear **Error bars** to hide the intervals for the selected data set. The results sheet retains its estimates and interval limits. Select the checkbox again to restore the previous direction, color and thickness. Saving hidden intervals requires ALAB 39.
 
-In **Format Graph → Appearance → Error bars**, select a data set and choose **Cap style**. The six previews combine a solid or dashed stroke with cap lengths of 0, 4 and 8 pt. Enter a different value in **Cap length (pt)** for a custom length. Use **Interval direction** to choose which ends to draw. Projects containing dashed intervals require ALAB 43.
+In **Format Graph → Appearance → Error bars**, select a data set and choose **Cap style**. The six previews combine a solid or dashed stroke with cap lengths of 0, 4 and 8 pt. Enter a different value in **Cap length (pt)** for a custom length. For a custom length, choose **Solid · Keep this length** or **Dashed · Keep this length** to change the stroke. Use **Interval direction** to choose which ends to draw. Projects containing dashed intervals require ALAB 43.
 
 Use **Interval color**, **Interval thickness** and **Cap length** to format the selected interval. Leave a field empty to keep its default. Set the cap length to zero to show just the segment. Independent interval formatting requires ALAB 23.
 
