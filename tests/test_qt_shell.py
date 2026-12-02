@@ -57,6 +57,29 @@ class QtShellTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = _app()
 
+    def test_reapplying_current_theme_avoids_restyling_every_widget(self):
+        from PySide6.QtTest import QSignalSpy
+        from unittest.mock import patch
+        from trama_qt import theme
+
+        previous = theme.STATE["dark"]
+        self.addCleanup(theme.apply, self.app, dark=previous)
+        theme.apply(self.app, dark=False)
+        light_sheet = self.app.styleSheet()
+        changed = QSignalSpy(theme.SIGNALS.changed)
+        with patch.object(self.app, "setStyleSheet", wraps=self.app.setStyleSheet) as install:
+            theme.apply(self.app, dark=False)
+            install.assert_not_called()
+            self.assertEqual(changed.count(), 1)
+            theme.apply(self.app, dark=True)
+            self.assertEqual(install.call_count, 1)
+            self.assertNotEqual(self.app.styleSheet(), light_sheet)
+            theme.apply(self.app, dark=True)
+            self.assertEqual(install.call_count, 1)
+            theme.apply(self.app, dark=False)
+            self.assertEqual(install.call_count, 2)
+            self.assertEqual(self.app.styleSheet(), light_sheet)
+
     def setUp(self):
         from trama_qt.window import MainWindow
         self.tmp = tempfile.TemporaryDirectory()

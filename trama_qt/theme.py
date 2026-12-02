@@ -1042,7 +1042,9 @@ def apply(app, *, dark=None):
         STATE["connected"] = True
     app.setPalette(palette())
     app.setFont(font())
-    app.setStyleSheet(stylesheet())
+    sheet = stylesheet()
+    if app.styleSheet() != sheet:
+        app.setStyleSheet(sheet)
     for window in app.topLevelWidgets():
         if window.isVisible():
             native_frame(window)
