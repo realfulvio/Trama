@@ -183,6 +183,28 @@ class InfoSheetTests(unittest.TestCase):
             self.assertEqual(result[0].notes, "Temperature 37 °C")
             self.assertEqual(result[0].note_styles, ((0, 11, NOTE_BOLD),))
 
+    def test_archive_experiment_date_is_independent_of_cached_cell_text(self):
+        for stored, rows, expected, typed in (
+                ("2024-02-29", [("Run", "009"), ("Batch", "003")], (("Run", "2024-02-29"), ("Batch", "003")), True),
+                ("2024-02-29", [], (("", "2024-02-29"),), True),
+                ("2023-02-29", [("Run", "009")], (("Run", "009"),), False),
+                ("20240229", [("Run", "009")], (("Run", "009"),), False),
+                (None, [("Run", "009")], (("Run", "009"),), False)):
+            with self.subTest(stored=stored, rows=rows), TemporaryDirectory() as directory:
+                path = Path(directory) / "study.pzf"
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("document.json", json.dumps({"sheets": {"info": ["study"]}}))
+                    archive.writestr("info/study/sheet.json", json.dumps({
+                        "@class": "InfoSheet", "uid": "study", "title": "Run", "experimentDate": stored,
+                        "constants": [{"name": k, "value": v} for k, v in rows]}))
+                sheets = []
+                load_tables(path, info_sheets=sheets)
+                self.assertEqual(sheets[0].fields, expected)
+                self.assertEqual(sheets[0].has_date_row, typed)
+                saved = Path(directory) / "saved.alab"
+                save_project(saved, {}, info_sheets=sheets)
+                self.assertEqual(load_workspace(saved, include_info=True)[-1], sheets)
+
     def test_info_selection_header_and_unusable_view_metadata(self):
         from analisi.info import InfoSelection
 

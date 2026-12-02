@@ -9,10 +9,10 @@ from collections import deque
 from dataclasses import replace
 from io import StringIO
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QDate, QEvent, QLocale, QItemSelectionModel, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QTableWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+                               QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QStyledItemDelegate, QTableWidget,
                                QTableWidgetItem, QTableWidgetSelectionRange, QTextEdit, QVBoxLayout, QWidget)
 
 from analisi.grid_data import clipboard_rows
@@ -26,6 +26,7 @@ _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Pro
             "Properties…": "Proprietà…", "Move sheet up": "Sposta su", "Move sheet down": "Sposta giù",
             "Delete Info sheet…": "Elimina foglio Info…", "Import notes…": "Importa note…",
             "The experiment date row cannot be deleted.": "La riga della data dell’esperimento non può essere eliminata.",
+            "Enter a valid experiment date.": "Inserisci una data valida per l’esperimento.",
             "Constants": "Costanti", "Use constants in formulas": "Usa le costanti nelle formule", "Notes": "Note", "Delete row": "Elimina riga", "Bold": "Grassetto",
             "Move row up": "Sposta riga su", "Move row down": "Sposta riga giù",
             "Move row to top": "Sposta riga in cima", "Move row to bottom": "Sposta riga in fondo",
@@ -200,6 +201,28 @@ class InfoDetails(QDialog):
         super().accept()
 
 
+class ConstantDelegate(QStyledItemDelegate):
+    @staticmethod
+    def date_format():
+        return QLocale.system().dateFormat(QLocale.FormatType.ShortFormat)
+
+    def displayText(self, value, locale):
+        if isinstance(value, QDate):
+            return QLocale.system().toString(value, self.date_format())
+        return super().displayText(value, locale)
+
+    def createEditor(self, parent, option, index):
+        if isinstance(index.data(Qt.ItemDataRole.EditRole), QDate):
+            editor = QDateEdit(parent)
+            editor.setLocale(QLocale.system())
+            editor.setDisplayFormat(self.date_format())
+            editor.setDateRange(QDate(1, 1, 1), QDate(9999, 12, 31))
+            editor.setCalendarPopup(True)
+            editor.setFrame(False)
+            return editor
+        return super().createEditor(parent, option, index)
+
+
 class InfoEditor(QWidget):
     """Constants and notes of one sheet. ``change(revised)`` stores a sheet and returns False when refused."""
 
@@ -233,6 +256,8 @@ class InfoEditor(QWidget):
             button.clicked.connect(handler)
             row.addWidget(button)
         self.table = QTableWidget(0, 2)
+        self.table.setItemDelegate(ConstantDelegate(self.table))
+        self.table.cellClicked.connect(self._open_date_cell)
         self.table.setAccessibleName(t("Constants"))
         self.table.verticalHeader().hide()
         self.table.setHorizontalHeaderLabels([ui("Constant"), ui("Value")])
@@ -328,12 +353,28 @@ class InfoEditor(QWidget):
         self.table.setRowCount(len(self.sheet.fields))
         for index, pair in enumerate(self.sheet.fields):
             for column, text in enumerate(pair):
-                self.table.setItem(index, column, QTableWidgetItem(text))
+                item = QTableWidgetItem(text)
+                if index == 0 and column == 1 and self._first_movable_row():
+                    value = QDate.fromString(text, Qt.DateFormat.ISODate)
+                    if value.isValid() and value.toString(Qt.DateFormat.ISODate) == text:
+                        item.setData(Qt.ItemDataRole.EditRole, value)
+                self.table.setItem(index, column, item)
         self._sync_entry_row()
         self._loading = False
         if current is not None:
             self.table.setCurrentCell(min(current, self.table.rowCount() - 1), current_column,
                                       QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
+    def _is_date_cell(self, row, column):
+        if (row, column) != (0, 1):
+            return False
+        item = self.table.item(row, column)
+        return item is not None and isinstance(item.data(Qt.ItemDataRole.EditRole), QDate)
+
+    def _open_date_cell(self, row, column):
+        if (self._is_date_cell(row, column) and len(self.table.selectedIndexes()) == 1
+                and self.table.state() != QAbstractItemView.State.EditingState):
+            self.table.editItem(self.table.item(row, column))
 
     def _sync_entry_row(self):
         fields = self.sheet.fields
@@ -391,13 +432,15 @@ class InfoEditor(QWidget):
         for row in rows:
             pair = list(fields[row])
             for column in columns:
-                pair[column] = ""
+                if not self._is_date_cell(row, column):
+                    pair[column] = ""
             fields[row] = tuple(pair)
         if self.commit(fields=tuple(fields)):
             with QSignalBlocker(self.table):
                 for row in rows:
                     for column in columns:
-                        self.table.item(row, column).setText("")
+                        if not self._is_date_cell(row, column):
+                            self.table.item(row, column).setText("")
 
     def clipboard_action(self, operation):
         line = self.table.indexWidget(self.table.currentIndex())
@@ -415,7 +458,9 @@ class InfoEditor(QWidget):
             text = StringIO(newline="")
             writer = csv.writer(text, dialect="excel-tab")
             for row in range(top, block.bottomRow() + 1):
-                values = [self.table.item(row, col).text() for col in range(left, block.rightColumn() + 1)]
+                values = [self.table.itemDelegate().displayText(
+                    self.table.item(row, col).data(Qt.ItemDataRole.DisplayRole), self.table.locale())
+                    for col in range(left, block.rightColumn() + 1)]
                 writer.writerow([] if values == [""] else values)
             clipboard.setText(text.getvalue()[:-2])
             return
@@ -433,6 +478,15 @@ class InfoEditor(QWidget):
         fields = list(self.sheet.fields)
         for row, values in enumerate(rows, top):
             pair = list(fields[row]) if row < len(fields) else ["", ""]
+            if self._is_date_cell(row, 1) and left <= 1 < left + len(values):
+                text = values[1 - left]
+                value = QDate.fromString(text, Qt.DateFormat.ISODate)
+                if not value.isValid():
+                    value = QLocale.system().toDate(text, ConstantDelegate.date_format())
+                if not value.isValid():
+                    self.error(t("Enter a valid experiment date."))
+                    return
+                values[1 - left] = value.toString(Qt.DateFormat.ISODate)
             pair[left:left + len(values)] = values
             if row == len(fields):
                 fields.append(tuple(pair))
@@ -478,7 +532,9 @@ class InfoEditor(QWidget):
             if not item.text():
                 return
             fields.append(["", ""])
-        fields[item.row()][item.column()] = item.text()
+        value = item.data(Qt.ItemDataRole.EditRole)
+        fields[item.row()][item.column()] = (value.toString(Qt.DateFormat.ISODate)
+                                             if isinstance(value, QDate) else item.text())
         if self.commit(fields=tuple(tuple(pair) for pair in fields)):
             self._sync_entry_row()
         else:
@@ -609,7 +665,9 @@ class InfoEditor(QWidget):
     def flush(self):
         """Include unfinished cell edits when saving or leaving the sheet by keyboard."""
         line = self.table.indexWidget(self.table.currentIndex())
-        if isinstance(line, QLineEdit) and line.isVisible():
+        if isinstance(line, QDateEdit) and line.isVisible():
+            line.interpretText()
+        if isinstance(line, (QLineEdit, QDateEdit)) and line.isVisible():
             self.table.commitData(line)
         self._flush_notes()
 

@@ -153,6 +153,45 @@ class InfoConstantEntryTests(unittest.TestCase):
         editor.restore_edit(False)
         self.assertEqual(editor.sheet.fields[1], ("B", "02"))
 
+    def test_experiment_date_opens_on_click_and_survives_clear_and_undo(self):
+        from PySide6.QtCore import QDate
+        from PySide6.QtWidgets import QDateEdit
+        editor = self.editor((("Experiment Date", "2024-02-29"), ("Text", "2024-02-29")))
+        table = editor.table
+        table.setFocus()
+        pos = table.visualItemRect(table.item(0, 1)).center()
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+        picker = table.indexWidget(table.currentIndex())
+        self.assertIsInstance(picker, QDateEdit)
+        self.assertTrue(picker.calendarPopup())
+        self.assertEqual(picker.date(), QDate(2024, 2, 29))
+        picker.setDate(QDate(2024, 2, 28))
+        QTest.keyClick(picker, Qt.Key.Key_Return)
+        self.app.processEvents()
+        self.assertEqual(editor.sheet.fields[0][1], "2024-02-28")
+        table.setCurrentCell(0, 1)
+        editor.clear_selected_constants()
+        self.assertEqual(len(self.changes), 1)
+        editor.restore_edit(False)
+        self.assertEqual(editor.sheet.fields[0][1], "2024-02-29")
+        self.assertIsInstance(table.item(0, 1).data(Qt.ItemDataRole.EditRole), QDate)
+        self.assertIsInstance(table.item(1, 1).data(Qt.ItemDataRole.EditRole), str)
+
+    def test_date_paste_is_atomic_and_ordinary_values_stay_literal(self):
+        fields = (("Experiment Date", "2024-02-29"), ("Batch", "003"))
+        editor = self.editor(fields)
+        editor.table.setCurrentCell(0, 1)
+        self.app.clipboard().setText("2024-02-30\n123")
+        editor.clipboard_action("paste")
+        self.assertEqual(editor.sheet.fields, fields)
+        self.assertFalse(self.changes)
+        self.assertEqual(len(self.errors), 1)
+        self.app.clipboard().setText("2024-03-01\n004")
+        editor.clipboard_action("paste")
+        self.assertEqual(editor.sheet.fields, (("Experiment Date", "2024-03-01"), ("Batch", "004")))
+        editor.restore_edit(False)
+        self.assertEqual(editor.sheet.fields, fields)
+
     def test_enter_name_tab_and_value_in_new_row(self):
         editor = self.editor((("Initial", "5"),))
         table = editor.table

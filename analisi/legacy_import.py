@@ -1,6 +1,7 @@
 """Read source tables from supported ZIP and XML project containers."""
 from collections import Counter
 import csv
+from datetime import date
 from io import StringIO
 import json
 import re
@@ -380,6 +381,17 @@ def _zip_info(archive, ids, target, skipped, *, focused=None):
             if not isinstance(fields, list) or len(fields) > MAX_INFO_FIELDS:
                 raise ValueError("Invalid legacy Info constant list.")
             pairs = [(_zip_info_text(row["name"]), _zip_info_text(row["value"])) for row in fields]
+            stored_date = sheet.get("experimentDate")
+            try:
+                experiment_date = date.fromisoformat(stored_date) if isinstance(stored_date, str) else None
+            except ValueError:
+                experiment_date = None
+            has_date = experiment_date is not None and experiment_date.isoformat() == stored_date
+            if has_date:
+                if pairs:
+                    pairs[0] = (pairs[0][0], stored_date)
+                else:
+                    pairs.append(("", stored_date))
             try:
                 notes, styles = archive_note(sheet.get("notesText", ""))
             except ValueError:
@@ -396,7 +408,7 @@ def _zip_info(archive, ids, target, skipped, *, focused=None):
                     pass  # A malformed view can still contain usable constants and notes.
             imported = InfoSheet(title, tuple(pairs), notes, note_styles=styles, widths=widths,
                                  selection=_info_selection(sheet.get("selectedCellsRange")),
-                                 has_date_row=bool(pairs and sheet.get("experimentDate")))
+                                 has_date_row=has_date)
             target.append(imported)
             if uid == focused:
                 selected = imported.uid
