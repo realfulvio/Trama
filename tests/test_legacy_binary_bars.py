@@ -172,6 +172,18 @@ class EditableBarTests(unittest.TestCase):
             source.write_bytes(_column_pzf(lower_level=365))
             self.assertNotIn(name, load_tables(source, restore_legacy=True))
 
+    def test_lower_only_graph_survives_an_accent_in_its_source_sheet_name(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "lower.pzf"
+            original = _column_pzf(show_upper=False)
+            # Keep record lengths valid while changing only the text of the sheet title.
+            source.write_bytes(original.replace(b"Observations\0", "Obsérvations\0".encode("cp1252")))
+            imported = load_tables(source, restore_legacy=True)
+            self.assertIn("Obsérvations", imported)
+            bars = imported["Imported graph data · Range columns"]
+            self.assertTrue(pd.isna(bars["Upper error"].iloc[0]))
+            self.assertEqual(bars["Lower error"].iloc[0], 1.5)
+
     def test_series_flag_four_still_requires_matching_drawing(self):
         with TemporaryDirectory() as directory:
             source = Path(directory) / "fixture.pzf"

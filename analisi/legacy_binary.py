@@ -85,17 +85,17 @@ def _index_encoding(payload):
     return f"cp{codepage}" if codepage in (1251, 1252) else "ascii"
 
 
-def _title(payload):
+def _title(payload, encoding):
     value = bytes(payload)
     if not value.endswith(b"\0") or b"\0" in value[:-1] or len(value) > 4096:
         raise _UnsupportedSheet("Unrecognized title storage")
-    return value[:-1].decode("ascii")
+    return value[:-1].decode(encoding)
 
 
-def _formatted_label(payload, fonts):
+def _formatted_label(payload, fonts, encoding="ascii"):
     plain, separator, formatting = payload.partition(b"\0")
     if not separator:
-        return plain.decode("ascii")
+        return plain.decode(encoding)
     if not formatting or len(formatting) % 3:
         raise _UnsupportedSheet("Unrecognized text formatting")
     parts = []
@@ -108,7 +108,7 @@ def _formatted_label(payload, fonts):
         if style == 0x41 and fonts.get(font - 1) not in (b"Arial", b"Symbol"):
             raise _UnsupportedSheet("Unrecognized font encoding")
         if font == 1 and fonts.get(0) not in (b"Symbol", b"Wingdings"):
-            parts.append(part.decode("ascii"))
+            parts.append(part.decode(encoding))
         elif fonts.get(font - 1) == b"Symbol" and part in (b"m", b"g"):
             parts.append("µ" if part == b"m" else "γ")
         else:
@@ -245,7 +245,7 @@ def _legacy_limit_values(records, count, x_id, role):
     return values
 
 
-def _indexed_row_titles(text, offsets, count, fonts, padding, *, packed_index=None):
+def _indexed_row_titles(text, offsets, count, fonts, encoding, padding, *, packed_index=None):
     if (text is None or offsets is None or len(text) < 4 or len(offsets) < 4
             or unpack_from("<I", text)[0] != len(text) - 4):
         raise _UnsupportedSheet("Unrecognized row title storage")
@@ -263,18 +263,18 @@ def _indexed_row_titles(text, offsets, count, fonts, padding, *, packed_index=No
                 or unpack_from("<I", packed_index, 4 * row)[0] != ((size << 16) | start)):
             raise _UnsupportedSheet("Invalid legacy grouped row title reference")
         value = bytes(text[4 + start:4 + start + size])
-        result[row] = _formatted_label(value, fonts)
+        result[row] = _formatted_label(value, fonts, encoding)
     return result
 
 
-def _row_titles(records, count, fonts):
+def _row_titles(records, count, fonts, encoding):
     cells, attributes, stride = _cell_storage(records, count, text=True)
     text = _record_once(records, 0x11, required=False)
     offsets = _record_once(records, 0xB6, required=False)
     if count == 0 and text is None and (offsets is None or
             (len(offsets) in (4, 8) and unpack_from("<I", offsets)[0] == 0)):
         return []
-    result = _indexed_row_titles(text, offsets, count, fonts, padding=4 if stride == 28 else 0)
+    result = _indexed_row_titles(text, offsets, count, fonts, encoding, padding=4 if stride == 28 else 0)
     for row, ((status, _, _), label) in enumerate(zip(cells, result, strict=True)):
         if (status not in (0, 1) or bool(status) != (label is not None)
                 or stride >= 16 and unpack_from("<2I", attributes, row * stride) != (0, status)):
@@ -282,7 +282,7 @@ def _row_titles(records, count, fonts):
     return result
 
 
-def _legacy_grouped_cells(records, count, role, name_payload, fonts):
+def _legacy_grouped_cells(records, count, role, name_payload, fonts, encoding):
     attributes = _record_once(records, 0x8F)
     if (len(attributes) != 24 or unpack_from("<4i", attributes) != (3, 0, -1, 1)
             or _record_once(records, 0x90) != b"\x01\x00"
@@ -297,7 +297,7 @@ def _legacy_grouped_cells(records, count, role, name_payload, fonts):
         if (text_size != len(text) - 4 or title_size != len(name_payload) - 1
                 or len(index) != 4 + 4 * count or unpack_from("<I", index)[0] != count):
             raise _UnsupportedSheet("Unrecognized legacy grouped row titles")
-        labels = _indexed_row_titles(text, offsets, count, fonts, padding=0, packed_index=index[4:])
+        labels = _indexed_row_titles(text, offsets, count, fonts, encoding, padding=0, packed_index=index[4:])
         for (status, width, value), (packed,), label in zip(
                 cells, Struct("<I").iter_unpack(index[4:]), labels, strict=True):
             if (width or status != int(label is not None) or (label is None and packed)
@@ -315,7 +315,7 @@ def _legacy_grouped_cells(records, count, role, name_payload, fonts):
     return values
 
 
-def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analysis_id=-1):
+def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, encoding="ascii", analysis_id=-1):
     layout = _record_once(metadata, 0x8E)
     legacy_layout = unpack_from("<7i", layout) if analysis_id == -1 and len(layout) == 28 else ()
     legacy_source = bool(legacy_layout) and legacy_layout[0] == -1
@@ -409,14 +409,14 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
     for uid in order:
         role, _, form, repeats, _, count, records = fields[uid]
         name_payload = _record_once(records, 9)
-        name = _title(name_payload)
+        name = _title(name_payload, encoding)
         if role == _ROW_TITLES:
             if legacy_limits:
                 labels = _legacy_limit_values(records, count, xs[0], role)
             elif legacy_grouped:
-                labels = _legacy_grouped_cells(records, count, role, name_payload, fonts)
+                labels = _legacy_grouped_cells(records, count, role, name_payload, fonts, encoding)
             else:
-                labels = _row_titles(records, count, fonts)
+                labels = _row_titles(records, count, fonts, encoding)
             if labels:
                 headers.append(name or "Row title")
                 kinds.append("text")
@@ -428,11 +428,11 @@ def _sheet_frame(sheet_id, metadata, datasets, remaining_cells, fonts, *, analys
             if (len(rich_title) < 4 or unpack_from("<I", rich_title)[0] != len(rich_text)
                     or rich_text.split(b"\0", 1)[0] != bytes(name_payload[:-1])):
                 raise _UnsupportedSheet("Unrecognized formatted title")
-            name = _formatted_label(rich_text, fonts)
+            name = _formatted_label(rich_text, fonts, encoding)
         if legacy_limits:
             values = _legacy_limit_values(records, count, xs[0], role)
         elif legacy_grouped:
-            values = _legacy_grouped_cells(records, count, role, name_payload, fonts)
+            values = _legacy_grouped_cells(records, count, role, name_payload, fonts, encoding)
         elif legacy:
             values = _legacy_values(records, count, xs[0] if legacy_xy else -1)
         else:
@@ -542,8 +542,8 @@ def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings
         metadata, datasets = sheets[uid]
         title = f"Data {uid + 1}"
         try:
-            title = _title(_record_once(metadata, 9)) or title
-            frame = _sheet_frame(uid, metadata, datasets, MAX_CELLS - cells, fonts)
+            title = _title(_record_once(metadata, 9), encoding) or title
+            frame = _sheet_frame(uid, metadata, datasets, MAX_CELLS - cells, fonts, encoding=encoding)
         except (_UnsupportedSheet, UnicodeDecodeError):
             skipped.append(title)
             continue

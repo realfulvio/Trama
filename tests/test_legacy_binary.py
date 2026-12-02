@@ -56,10 +56,12 @@ def sheet(uid, title, *, mode=10, links=(), datasets=(), layout=(0, 1), title_id
     return group(8, struct.pack("<H", uid), *records, *datasets, *notes)
 
 
-def document(source, *sheets, fonts=()):
+def document(source, *sheets, fonts=(), codepage=None):
     header = bytearray(10064)
     struct.pack_into("<i", header, 40, len(source))
     struct.pack_into("<" + "i" * len(source), header, 60, *source)
+    if codepage is not None:
+        header.extend(struct.pack("<I", codepage))
     font_records = [record(7, struct.pack("<I2x32s28x", index, name)) for index, name in enumerate(fonts)]
     project = group(2, header, group(6, b"", *font_records)) if fonts else group(2, header)
     footer = record(0x8003, bytes(64))
@@ -262,6 +264,22 @@ class LegacyBinaryTests(unittest.TestCase):
         frame = self.load(raw)["Column"]
         self.assertEqual(frame.attrs["table_format"], "column")
         self.assertNotIn("worksheet_roles", frame.attrs)
+
+    def test_sheet_series_and_row_names_use_the_document_encoding(self):
+        for codepage, encoding, names in (
+            (None, "cp1252", ("Essai été", "Température", "Après")),
+            (1251, "cp1251", ("Опыт", "Серия", "Утро")),
+        ):
+            with self.subTest(codepage=codepage):
+                title, series, label = (name.encode(encoding) for name in names)
+                raw = document([1], sheet(1, title, mode=61, links=[(0, 2, 2)], datasets=[
+                    dataset(1, 1, 256, b"", [(1, 0)], mode=12, text=[label]),
+                    dataset(2, 1, 8, series, [(1, 4), (1, 8)], mode=61, repeats=2,
+                            title_runs=[(len(series), 1, 1)]),
+                ]), fonts=[b"Arial"], codepage=codepage)
+                frame = self.load(raw)[names[0]]
+                self.assertEqual(frame.columns.tolist(), ["Row title", names[1] + " [1]", names[1] + " [2]"])
+                self.assertEqual(frame.iloc[0].tolist(), [names[2], 4, 8])
 
     def test_grouped_data_keeps_row_titles_and_replicate_coordinates(self):
         raw = document([1], sheet(
