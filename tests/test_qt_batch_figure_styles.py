@@ -401,15 +401,22 @@ class BatchFigureStylesTests(unittest.TestCase):
         # 1. Preview grows with the window; Esc clears it and leaves the project and library untouched.
         def preview_then_esc(dialog):
             self.assertIsNotNone(dialog._preview_figure)
-            dialog.resize(740, 510)
-            QTest.qWait(100)
-            compact = dialog.preview_image.pixmap().deviceIndependentSize()
-            dialog.resize(740, 680)
-            QTest.qWait(100)
-            large = dialog.preview_image.pixmap().deviceIndependentSize()
+            def fitted_preview(width, height):
+                dialog.resize(width, height)
+                QTest.qWait(100)
+                preview = dialog.preview_image
+                available = preview.contentsRect().size()
+                w, h = dialog._preview_figure.get_size_inches()
+                scale = min(available.width() / w, available.height() / h)
+                image = preview.pixmap().deviceIndependentSize()
+                # Allow one logical pixel for the renderer and fractional display scaling.
+                self.assertAlmostEqual(image.width(), w * scale, delta=1)
+                self.assertAlmostEqual(image.height(), h * scale, delta=1)
+                return image
+
+            compact = fitted_preview(740, 510)
+            large = fitted_preview(960, 680)
             self.assertGreater(large.height(), compact.height())
-            self.assertGreater(large.height(), 165)
-            self.assertLessEqual(large.width(), dialog.preview_image.contentsRect().width())
             # Original figure was never altered by the preview copy.
             self.assertEqual(to_hex(hom1.result.figure.axes[0].lines[0].get_color()), color1_before)
             dialog.resize(720, 500)
