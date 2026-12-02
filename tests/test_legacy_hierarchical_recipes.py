@@ -45,7 +45,7 @@ def fixture():
 
 
 def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evaluation=None, saved_groups=None,
-                  distance_views=(), plots=None, generated_evaluation=False, request_evaluation=True):
+                  distance_views=(), plots=None, generated_evaluation=False, request_evaluation=True, uncached_views=()):
     """Write only synthetic content, including an independently saved result view."""
     sheet, parameters, sources = fixture()
     frame = sources["source"]
@@ -101,6 +101,22 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evalua
             write("data/sets/evaluation-x.json", {"title": "Number of clusters"})
             write("data/sets/evaluation-y.json", {"title": label})
             archive.writestr("data/tables/evaluation-table/data.csv", values)
+        empty_results = []
+        for i, (name, graph_id) in enumerate(uncached_views):
+            key = f"empty-{i}"
+            metrics = name.startswith(("Elbow", "Silhouette"))
+            table = {"uid": key, "format": "xy" if metrics else "multivariable",
+                     "dataFormat": "y_single", "dataSets": ["A"]}
+            if metrics:
+                table.update(xDataSet="B", xDataSetFormat="y_single")
+            write(f"data/sheets/{key}/sheet.json", {"uid": key, "table": table})
+            archive.writestr(f"data/tables/{key}/data.csv", "")
+            write(f"analyses/tree/result_sheets/{key}.json",
+                  {"uid": key, "dataSheet": key, "graphId": graph_id, "name": name})
+            empty_results.append({"uid": key})
+            sheets.setdefault("graphs", []).append(key)
+            write(f"graphs/{key}/sheet.json", {"uid": key, "@class": "FENGraphSheet", "isAutoCreated": True,
+                                              "title": f"Chart {i}", "fenID": graph_id, "inputDataSets": []})
         write("document.json", {"sheets": sheets})
         write("data/sheets/source/sheet.json", {"title": "Expression", "table": {
             "uid": "matrix", "format": "multivariable", "dataFormat": "y_single",
@@ -108,7 +124,7 @@ def write_project(path, *, heatmap_sheet=None, graphs=(), row_only=False, evalua
         for uid, name in [("label", "Label"), *[(c, c) for c in "ABC"]]:
             write(f"data/sets/{uid}.json", {"title": name})
         archive.writestr("data/tables/matrix/data.csv", frame.to_csv(index=False, header=False))
-        result_sheets = [{"uid": "cached"}]
+        result_sheets = [{"uid": "cached"}, *empty_results]
         for key, name, data_uid, graph_id in distance_views:
             result_sheets.append({"uid": key})
             write(f"analyses/tree/result_sheets/{key}.json",
@@ -198,6 +214,51 @@ class HierarchicalRecipeTests(unittest.TestCase):
             invalid = Dataset(load_tables(source, restore_legacy=True)["Expression"])
             fallback = invalid.graph_styles[0]["hierarchical"]["row"]
             self.assertEqual(fallback, {"width": 2.})
+
+    def test_uncached_graph_sheets_keep_their_order_axis_and_link_after_reopening(self):
+        from trama_qt.project import Project, compute
+
+        views = (("Elbow plot (rows)", 7), ("Elbow plot (columns)", 8),
+                 ("Silhouette plot (rows)", 9), ("Silhouette plot (columns)", 10),
+                 ("Heatmap of distances (rows)", 11), ("Heatmap of distances (columns", 12))
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "study.prism"
+            saved = Path(directory) / "study.alab"
+            write_project(source, plots=["DENDROGRAM", "ELBOW_PLOT", "SILHOUETTE_PLOT", "DISTANCES"],
+                          uncached_views=views)
+            project = Project()
+            project.load(source)
+            ids = [r.uid for r in project.runs]
+            project.save(saved)
+            project = Project()
+            project.load(saved)
+            parent, *children = project.runs
+            self.assertEqual([r.uid for r in project.runs], ids)
+            self.assertEqual([r.name for r in children], [f"Chart {i}" for i in range(6)])
+            parent.result = compute(parent, project.input_frame(parent))
+            for i, child in enumerate(children):
+                axis = ("Row", "Column")[i % 2]
+                self.assertEqual(child.source.analysis_id, parent.uid)
+                self.assertEqual(child.source.table, f"{axis} Merges")
+                self.assertEqual(child.options["Hierarchy axis"], axis + "s")
+                result = compute(child, project.input_frame(child))
+                plot = result.figure.axes[0]
+                if i < 4:
+                    report, column = ("Elbow data", "WCSS") if i < 2 else ("Silhouette data", "Mean silhouette")
+                    expected = parent.result.tables[f"{axis} {report}"][column]
+                    np.testing.assert_allclose(plot.lines[0].get_ydata(), expected)
+                else:
+                    matrix = plot.images[0].get_array()
+                    self.assertEqual(matrix.shape, (4, 4) if i == 4 else (3, 3))
+                    np.testing.assert_allclose(matrix, matrix.T)
+
+    def test_uncached_graph_rejects_an_ambiguous_source_and_an_unrequested_plot(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "study.prism"
+            write_project(source, plots=["DENDROGRAM", "ELBOW_PLOT"], uncached_views=(
+                ("Elbow plot (rows)", 7), ("Elbow plot (columns)", 7), ("Heatmap of distances (rows)", 8)))
+            dataset = Dataset(load_tables(source, restore_legacy=True)["Expression"])
+            self.assertEqual([method for method, _ in dataset.analyses], ["Hierarchical clustering"])
 
     def test_legacy_elbow_graph_links_only_to_its_numbered_result_view(self):
         with TemporaryDirectory() as directory:

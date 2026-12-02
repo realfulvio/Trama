@@ -436,10 +436,12 @@ def _heatmap_presentation(graph, heatmap, color_orders, axes, *, distance_side=N
     return section
 
 
+_DISTANCE_VIEW_SIDES = {"Heatmap of distances (rows)": "row", "Heatmap of distances (columns)": "column",
+                        "Heatmap of distances (columns": "column"}  # Some projects omit the closing parenthesis.
+
+
 def _hierarchy_distance_views(archive, names, path, analysis):
     """Bind the saved matrix view to its analysis and graphic identifiers."""
-    directions = {"Heatmap of distances (rows)": "row", "Heatmap of distances (columns)": "column",
-                  "Heatmap of distances (columns": "column"}  # Some projects omit the closing parenthesis.
     views = {}
     for record in _list(analysis.get("resultSheets", [])):
         try:
@@ -448,7 +450,7 @@ def _hierarchy_distance_views(archive, names, path, analysis):
             if member not in names:
                 continue
             view = _json_object(archive, member)
-            side = directions.get(view.get("name"))
+            side = _DISTANCE_VIEW_SIDES.get(view.get("name"))
             graph_id = view.get("graphId")
             if side and view.get("uid") == uid and type(graph_id) is int and graph_id >= 0:
                 data = _identifier(view["dataSheet"])
@@ -704,8 +706,10 @@ def _link_hierarchy_scatter(graph, saved, cached, columns, style, title):
     variables = options["Variables"]
     if producer.attrs.get("excluded") or producer[variables].isna().any(axis=None):
         return False
-    order = _cluster_color_order(groups, options.get("Clusters" if axis == "Row" else "Column clusters"), len(cached),
-                                 options.get(GROUP_NUMBERING))
+    count = options.get("Clusters" if axis == "Row" else "Column clusters")
+    if options.get(f"{axis} cut") == "Cut height" and isinstance(groups, list):
+        count = len(groups)
+    order = _cluster_color_order(groups, count, len(cached), options.get(GROUP_NUMBERING))
     if order is None or list(cached.columns[-1:]) != [category]:
         return False
     labels = [f"Cluster {i + 1}" for i in order]
@@ -783,6 +787,38 @@ _HIERARCHY_METRIC_VIEWS = {
 }
 
 
+def _uncached_hierarchy_plot(archive, names, view, producer, recipe, plots):
+    """Match an empty generated result table to a plot the fitted analysis actually requested."""
+    name = view.get("name")
+    if name in _HIERARCHY_METRIC_VIEWS:
+        output, report, axis = _HIERARCHY_METRIC_VIEWS[name]
+        if not recipe.get(report):
+            return None
+        table_format = "xy"
+    else:
+        side = _DISTANCE_VIEW_SIDES.get(name)
+        if side is None or "DISTANCES" not in plots:
+            return None
+        axis = side.capitalize() + "s"
+        output = f"{side.capitalize()} distance heat map"
+        table_format = "multivariable"
+    if recipe["Direction"] not in (axis, "Rows and columns") or view.get("isInternal"):
+        return None
+    sheet_id = _identifier(view["dataSheet"])
+    sheet = _json_object(archive, f"data/sheets/{sheet_id}/sheet.json")
+    table = sheet["table"]
+    if sheet.get("uid") != sheet_id or table.get("format") != table_format:
+        return None
+    cache = f"data/tables/{_identifier(table['uid'])}/data.csv"
+    if cache not in names or archive.getinfo(cache).file_size != 0:
+        return None
+    try:
+        check_hierarchical_options(producer[0], {**recipe, "Graph output": output})
+    except ValueError:
+        return None
+    return *producer, (output, axis)
+
+
 def _register_hierarchy_metric(views, producer, options, name, frame, view):
     kind = _HIERARCHY_METRIC_VIEWS.get(name)
     if kind is None:
@@ -793,6 +829,9 @@ def _register_hierarchy_metric(views, producer, options, name, frame, view):
     datasets = frame.attrs["legacy_y"]
     if (not options.get(report) or options["Direction"] not in {axis, "Rows and columns"}
             or not x or len(datasets) != 1 or type(graph_id) is not int):
+        return
+    # For one cluster the native silhouette is undefined. Retain the saved point as a snapshot.
+    if output == HIERARCHY_SILHOUETTE_PLOT and len(frame) == 1:
         return
     if name in _HIERARCHY_GENERATED_VIEWS:
         _, mode, y_columns, minimum = _HIERARCHY_GENERATED_VIEWS[name]
@@ -806,7 +845,8 @@ def _register_hierarchy_metric(views, producer, options, name, frame, view):
 _HIERARCHY_GENERATED_VIEWS = {
     f"{output} ({axis})": (output, mode, columns, size)
     for output, mode, columns, size in (
-        (HIERARCHY_SILHOUETTE_PLOT, "y_single", ["Silhouette score"], 2),
+        ("Elbow plot", "y_single", ["WCSS"], 1),
+        (HIERARCHY_SILHOUETTE_PLOT, "y_single", ["Silhouette score"], 1),
         (HIERARCHY_GAP_PLOT, "y_sd", ["Gap statistics [Mean]", "Gap statistics [SD]"], 1),
     )
     for axis in ("rows", "columns")
@@ -848,6 +888,10 @@ def _link_hierarchy_metric(graph, uid, title, views, owners):
     source = _linked_plot_source(graph, uid, views, owners)
     if source is None:
         return False
+    return _append_hierarchy_plot(source, title)
+
+
+def _append_hierarchy_plot(source, title):
     producer, slot, (output, axis) = source
     options = producer.attrs["legacy_recipes"][slot][1]
     dual = options["Direction"] == "Rows and columns"
@@ -1251,6 +1295,8 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
     transformed_views = {}
     grouped_views = {}
     extracted_grouped_plots = {}
+    result_graph_counts = {}
+    uncached_hierarchy_views = {}
     hierarchy_metric_views = {}
     generated_hierarchy_views = {}
     hierarchy_scatters = {}
@@ -1361,8 +1407,23 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         graph_id, members = view
                         anova_grouped_views.setdefault(graph_id, []).append(
                             (sources[source], slot, options, grouped_primary, members))
-                saved = restore_view(archive, names, path, record, label, sheet, add, owners, view_sources,
+                view_id = _identifier(record.get("uid"))
+                view_path = f"{path}result_sheets/{view_id}.json"
+                if view_path not in names:
+                    continue
+                view = _json_object(archive, view_path)
+                graph_id = view.get("graphId")
+                numbered = type(graph_id) is int and graph_id >= 0
+                if numbered:
+                    result_graph_counts[graph_id] = result_graph_counts.get(graph_id, 0) + 1
+                saved = restore_view(archive, names, view, record, label, sheet, add, owners, view_sources,
                                      MAX_CELLS - cells)
+                if (saved is None and numbered and view.get("uid") == view_id and producer is not None
+                        and method == "Hierarchical clustering"):
+                    match = _uncached_hierarchy_plot(archive, names, view, producer, options,
+                                                     params["content"].get("graph", {}).get("plots", []))
+                    if match is not None:
+                        uncached_hierarchy_views[graph_id] = match
                 if saved is not None and uid in analysis_presentation and saved[3].get("isVisible"):
                     if uid not in analysis_snapshots or record.get("uid") == analysis_presentation[uid][1]:
                         analysis_snapshots[uid] = saved[2]
@@ -1396,7 +1457,7 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         if method == "Hierarchical clustering" and isinstance(results, dict):
                             axis = {"Clustered data (rows)": "Row", "Clustered data (columns)": "Column"}.get(name)
                             graph_id = view.get("graphId")
-                            if (axis is not None and type(graph_id) is int and options.get(f"{axis} cut") == "Count"
+                            if (axis is not None and type(graph_id) is int and options.get(f"{axis} cut") in ("Count", "Cut height")
                                     and options["Direction"] in {f"{axis}s", "Rows and columns"}):
                                 content = results.get("content")
                                 result_axis = content.get(axis.lower() + "s") if isinstance(content, dict) else None
@@ -1532,6 +1593,13 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                 matches = extracted_grouped_plots.get(key, ())
                 if len(matches) == 1 and _link_extracted_grouped_plot(*matches[0], key[1], label):
                     continue
+            graph_id = graph.get("fenID")
+            if (graph.get("@class") == "FENGraphSheet" and graph.get("uid") == uid
+                    and graph.get("isAutoCreated") is True and datasets == [] and "graph" not in graph
+                    and type(graph_id) is int and result_graph_counts.get(graph_id) == 1
+                    and graph_id in uncached_hierarchy_views):
+                if _append_hierarchy_plot(uncached_hierarchy_views[graph_id], label):
+                    continue
             generated = _generated_hierarchy_plot(graph, uid, label, generated_hierarchy_views, owners)
             if generated is not None:
                 dataset, output = generated
@@ -1626,7 +1694,10 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                         source.attrs.setdefault("legacy_graph_styles", {})[len(recipes)] = style
                         recipes.append((GROUPED_GRAPH, {**options, LEGACY_TITLE: label[:160]}))
                         continue
-                scatter = saved_scatter(graph, view_sources, MAX_CELLS - cells)
+                settings = graph.get("graph")
+                source = settings.get("dataSheet") if isinstance(settings, dict) else None
+                scatter = saved_scatter(graph, view_sources, MAX_CELLS - cells,
+                                        hierarchy=isinstance(source, str) and source in hierarchy_scatters)
                 if scatter is not None:
                     points, style, columns = scatter
                     source = graph["graph"]["dataSheet"]
@@ -2023,12 +2094,7 @@ def _link_layout_panel_data(layouts, graph_links, linked):
             options[LEGACY_PANEL_DATA] = links
 
 
-def restore_view(archive, names, path, record, analysis_title, analysis, add, owners, view_sources, remaining_cells):
-    view_id = _identifier(record.get("uid"))
-    view_path = f"{path}result_sheets/{view_id}.json"
-    if view_path not in names:
-        return
-    view = _json_object(archive, view_path)
+def restore_view(archive, names, view, record, analysis_title, analysis, add, owners, view_sources, remaining_cells):
     if view.get("isInternal") or not view.get("dataSheet"):
         return
     uid = _identifier(view["dataSheet"])
@@ -2036,7 +2102,7 @@ def restore_view(archive, names, path, record, analysis_title, analysis, add, ow
     frame = _zip_table(archive, names, sheet["table"], remaining_cells, result=True)
     if frame is None or frame.empty:
         return
-    name = view.get("name") or record.get("title") or view_id
+    name = view.get("name") or record.get("title") or record["uid"]
     if not view.get("isVisible") and not frame.attrs["legacy_x"]:
         return
     source_format = frame.attrs.get("table_format")

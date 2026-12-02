@@ -128,13 +128,15 @@ def appearance_record(raw):
     return style
 
 
-def saved_scatter(sheet, frames, remaining_cells):
+def saved_scatter(sheet, frames, remaining_cells, *, hierarchy=False):
     """Return data, styling and column identities for a saved multivariable scatter."""
     try:
         graph = sheet["graph"]
+        implicit = hierarchy and "gdoTypesExt" not in graph and graph.get("gdoTypesExtended") == {"defaults": ["symbols"]}
         if (graph["@class"] != "MVGraph" or sheet.get("drawings") or graph.get("gdoSettingsExt")
+                or graph.get("gdoSettingsExtended")
                 or graph["gdoTypes"] != {"defaults": ["symbols"]}
-                or graph["gdoTypesExt"] != {"defaults": ["symbols"]}):
+                or not implicit and graph.get("gdoTypesExt") != {"defaults": ["symbols"]}):
             return None
         frame = frames[graph["dataSheet"]]
         x, y = (_column(frame, graph[f"{axis}Variables"]) for axis in ("x", "y"))
@@ -142,7 +144,23 @@ def saved_scatter(sheet, frames, remaining_cells):
         category = _column(frame, [symbols["colorVariable"]])
         if len({x, y, category}) != 3 or not all(pd.api.types.is_numeric_dtype(frame[name]) for name in (x, y)):
             return None
-        legend, palette = _legend(graph, symbols)
+        if implicit:
+            # This representation stores a default scheme without explicit category colors.
+            legend, = graph["legends"]
+            colors = symbols["colormap"]
+            if (legend["@class"] != "CategoricalSymbolsLegend" or legend["children"] != []
+                    or symbols["isColorLegendEnabled"] is not True or colors["@class"] != "CategoricalColormap"
+                    or "colors" in colors):
+                return None
+            labels = set(frame[category].dropna().astype(str))
+            names = [f"Cluster {i + 1}" for i in range(len(labels))]
+            if len(names) > _MAX_GROUPS or set(names) != labels:
+                return None
+            palette = {name: HIERARCHY_PALETTE[i % len(HIERARCHY_PALETTE)] + "80" for i, name in enumerate(names)}
+            legend = _title(legend)
+            symbols = {**symbols, "rowSymbolSettings": {"common": symbols["rowSymbolSettings"]}}
+        else:
+            legend, palette = _legend(graph, symbols)
         style = appearance_record({
             "legend": legend, "palette": palette,
             **saved_circle_marker(symbols),

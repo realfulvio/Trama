@@ -331,6 +331,30 @@ class SavedHierarchyTests(unittest.TestCase):
         self.assertEqual(loaded.controls[GAP_REFERENCE][1].currentData(), COMPONENT_REFERENCE)
         self.assertEqual(loaded.controls[GAP_SEED][1].text(), "1")
 
+    def test_reopened_navigator_lists_each_generated_chart_separately(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tests.test_legacy_hierarchical_recipes import write_project
+        from trama_qt.project import Project
+        from trama_qt.window import MainWindow
+
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "study.prism"
+            saved = Path(directory) / "study.alab"
+            write_project(source, plots=["DENDROGRAM", "ELBOW_PLOT"], uncached_views=(
+                ("Elbow plot (rows)", 11), ("Elbow plot (columns)", 12)))
+            imported = Project()
+            imported.load(source)
+            imported.save(saved)
+            window = MainWindow()
+            self.addCleanup(window.close)
+            window.project.load(saved)
+            window.refresh()
+            sheets = [(window.project.runs[index].name, window.project.runs[index].source.table)
+                      for _, (kind, index), _ in window.navigator_entries
+                      if kind == "graph" and window.project.runs[index].source is not None]
+            self.assertEqual(sheets, [("Chart 0", "Row Merges"), ("Chart 1", "Column Merges")])
+
     def test_linked_graph_uses_the_localized_source_table_name(self):
         from PySide6.QtWidgets import QLabel
         from analisi.analysis_chain import ResultSource
