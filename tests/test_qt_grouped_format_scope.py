@@ -3,11 +3,14 @@ import os
 import unittest
 
 import pandas as pd
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QToolButton
 
 from analisi.category_graphs import BARS, category_graph
-from analisi.grouped_bar_style import BAR_APPEARANCE
+from analisi.grouped_bar_style import BAR_APPEARANCE, apply_appearance, bar_appearance
 from analisi.observation_labels import LABELS
+from analisi.presentation import graph_series
 from trama_qt.graph_format import GraphFormatDialog
 from trama_qt.grouped_format_scope import SeriesScopeDialog
 
@@ -81,6 +84,58 @@ class GroupedFormatScopeTests(unittest.TestCase):
         self.assertEqual(cap.currentIndex(), 4)
         cap.choose(2)
         self.assertEqual(dialog.read_style()["series"]["grouped:1:D"]["interval_caps"], 12.)
+
+    def test_selection_swatches_match_plotted_color_and_opacity(self):
+        preview_series = graph_series(self.dialog.preview_canvas.figure.axes[0])
+        for series, rgba in zip(preview_series, ((1, 0, 0, 1), (0, 1, 0, 0.5))):
+            for patch in series.artist.patches:
+                patch.set_facecolor(rgba)
+        picker = SeriesScopeDialog(self.dialog, (0,))
+        self.addCleanup(picker.deleteLater)
+        for i, rgba in enumerate(((255, 0, 0, 255), (0, 255, 0, 128))):
+            icon = picker.series_list.item(i).icon().pixmap(16, 16)
+            self.assertEqual(icon.toImage().pixelColor(8, 8).getRgb(), rgba)
+
+    def test_pattern_and_border_stay_visible_for_the_current_preview(self):
+        preview = graph_series(self.dialog.preview_canvas.figure.axes[0])
+        apply_appearance(preview[0].artist.patches[0], {"fill": "#ffffff", "pattern": "checker",
+                                                       "pattern_color": "#008800", "border": "#ff0000", "width": 2})
+        picker = SeriesScopeDialog(self.dialog, (0,))
+        self.addCleanup(picker.deleteLater)
+        for scale in (1., 1.5):
+            icon = picker.series_list.item(0).icon().pixmap(QSize(36, 14), scale)
+            self.assertEqual(icon.devicePixelRatio(), scale)
+            image = icon.toImage()
+            self.assertEqual(image.size(), QSize(36, 14) * scale)
+            colors = {image.pixelColor(x, y).name() for x in range(image.width()) for y in range(image.height())}
+            self.assertTrue({"#ff0000", "#008800", "#ffffff"} <= colors)
+
+    def test_first_observation_override_does_not_replace_the_series_swatch(self):
+        figure = self.dialog.preview_canvas.figure
+        first = graph_series(figure.axes[0])[0].artist.patches[0]
+        apply_appearance(first, {"fill": "#008800"})
+        figure._tramastat_individual_bar_defaults = [(first, bar_appearance(first))]
+        apply_appearance(first, {"fill": "#ff0000"})
+        picker = SeriesScopeDialog(self.dialog, (0,))
+        self.addCleanup(picker.deleteLater)
+        image = picker.series_list.item(0).icon().pixmap(36, 14).toImage()
+        self.assertEqual(image.pixelColor(18, 7).name(), "#008800")
+        self.assertEqual(first.get_facecolor(), (1., 0., 0., 1.))
+
+    def test_selection_commands_above_the_list_and_keyboard_confirmation(self):
+        picker = SeriesScopeDialog(self.dialog, (1,))
+        self.addCleanup(picker.deleteLater)
+        picker.show()
+        self.app.processEvents()
+        buttons = [picker.findChild(QToolButton, "scope_" + key)
+                   for key in ("all", "none", "even", "odd", "first", "second")]
+        self.assertTrue(all(b.geometry().bottom() < picker.series_list.y() for b in buttons))
+        self.assertTrue(all(left.x() < right.x() for left, right in zip(buttons, buttons[1:])))
+        self.assertEqual(picker.series_list.currentRow(), 1)
+        buttons[2].click()
+        QTest.keyClick(picker.series_list, Qt.Key.Key_Return)
+        self.assertEqual(picker.result(), picker.DialogCode.Accepted)
+        self.assertEqual(picker.selected(), (1, 3))
 
     def test_row_labels_follow_selected_series(self):
         d = self.dialog

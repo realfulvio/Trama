@@ -1,11 +1,40 @@
 """Choose which grouped data sets receive subsequent appearance edits."""
-from PySide6.QtCore import Qt, QSignalBlocker
+from PySide6.QtCore import Qt, QSignalBlocker, QSize
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QGridLayout, QLabel,
-                               QListWidget, QListWidgetItem, QPushButton, QVBoxLayout)
-from matplotlib.colors import to_hex
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel,
+                               QListWidget, QListWidgetItem, QPushButton, QToolButton, QVBoxLayout)
+from matplotlib.colors import to_rgba
+from matplotlib.patches import Rectangle
+from analisi.bar_tiles import BarTile
+from analisi.grouped_bar_style import PATTERNS
 from analisi.i18n import tr
+from analisi.presentation import graph_series
+from .bar_pattern_swatch import PatternSwatch
 from .theme import fit_dialog
+
+
+def _series_icon(artist, individual_defaults):
+    if getattr(artist, "patches", None):
+        patch = artist.patches[0]
+        if patch in individual_defaults:
+            patch = Rectangle((0, 0), 1, 1, **individual_defaults[patch])
+        hatch = patch.get_hatch()
+        name = next((effect.name for effect in patch.get_path_effects() if isinstance(effect, BarTile)), None)
+        if name is None:
+            name = next((key for key, code in PATTERNS.items() if hatch and code == hatch), "none")
+        return QIcon(PatternSwatch(name, QColor.fromRgbF(*patch.get_facecolor()),
+                                   QColor.fromRgbF(*to_rgba(patch.get_hatchcolor())),
+                                   QColor.fromRgbF(*patch.get_edgecolor()), patch.get_linewidth()))
+    if hasattr(artist, "get_color"):
+        color = artist.get_color()
+    else:
+        colors = artist.get_facecolors() if hasattr(artist, "get_facecolors") else ()
+        if not len(colors):
+            return QIcon()
+        color = colors[0]
+    pix = QPixmap(36, 14)
+    pix.fill(QColor.fromRgbF(*to_rgba(color)))
+    return QIcon(pix)
 
 
 class ScopeSelector(QComboBox):
@@ -27,46 +56,50 @@ class SeriesScopeDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("grouped.scope.select"))
         layout = QVBoxLayout(self)
+        shortcuts = QHBoxLayout()
+        layout.addLayout(shortcuts)
+        shortcuts.addWidget(QLabel(tr("grouped.scope.quick")))
+        for key in ("all", "none", "even", "odd", "first", "second"):
+            button = QToolButton()
+            button.setText(tr("grouped.scope." + key))
+            button.setAutoRaise(True)
+            button.setObjectName("scope_" + key)
+            button.clicked.connect(lambda _, k=key: self.select(k))
+            shortcuts.addWidget(button)
+        shortcuts.addStretch()
         self.series_list = QListWidget()
         self.series_list.setAccessibleName(self.windowTitle())
-        layout.addWidget(self.series_list)
+        self.series_list.setIconSize(QSize(36, 14))
+        layout.addWidget(self.series_list, 1)
+        preview = parent.preview_canvas
+        current = ({s.key: s.artist for s in graph_series(preview.figure.axes[0])}
+                   if preview is not None and preview.figure.axes else {})
+        figure = preview.figure if current else parent.axes.figure
+        defaults = dict(getattr(figure, "_tramastat_individual_bar_defaults", ()))
         for index, series in enumerate(parent.series):
             item = QListWidgetItem(series.name, self.series_list)
             item.setCheckState(Qt.CheckState.Checked if index in selected else Qt.CheckState.Unchecked)
-            artist = series.artist
-            if getattr(artist, "patches", None):
-                color = artist.patches[0].get_facecolor()
-            elif hasattr(artist, "get_color"):
-                color = artist.get_color()
-            else:
-                colors = artist.get_facecolors() if hasattr(artist, "get_facecolors") else ()
-                color = colors[0] if len(colors) else None
-            if color is not None:
-                pix = QPixmap(16, 16)
-                pix.fill(QColor(to_hex(color, keep_alpha=True)))
-                item.setIcon(QIcon(pix))
-        grid = QGridLayout()
-        layout.addLayout(grid)
-        for i, key in enumerate(("all", "none", "even", "odd", "first", "second")):
-            button = QPushButton(tr("grouped.scope." + key))
-            button.setObjectName("scope_" + key)
-            button.setAutoDefault(False)
-            button.clicked.connect(lambda _, k=key: self.select(k))
-            grid.addWidget(button, i // 3, i % 3)
+            item.setIcon(_series_icon(current.get(series.key, series.artist), defaults))
         self.count_label = QLabel()
         layout.addWidget(self.count_label)
-        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("axis_guides.btn.cancel"))
-        self.ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        cancel = QPushButton(tr("axis_guides.btn.cancel"))
+        cancel.setAutoDefault(False)
+        cancel.clicked.connect(self.reject)
+        actions.addWidget(cancel)
+        self.ok = QPushButton(tr("axis_guides.btn.ok"))
         self.ok.setDefault(True)
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
-        layout.addWidget(self.buttons)
+        self.ok.clicked.connect(self.accept)
+        actions.addWidget(self.ok)
+        layout.addLayout(actions)
+        self.series_list.setCurrentRow(selected[0] if selected else 0)
+        self.series_list.setFocus()
         if hasattr(parent.parent(), "show_shortcuts"):
             QShortcut(QKeySequence("F1"), self, parent.parent().show_shortcuts)
         self.series_list.itemChanged.connect(self.refresh)
         self.refresh()
-        fit_dialog(self, 400, 370)
+        fit_dialog(self, 560, 320)
 
     def selected(self):
         return tuple(i for i in range(self.series_list.count())
