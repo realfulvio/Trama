@@ -23,7 +23,7 @@ from analisi import alluvial_plot
 from analisi import mosaic_plot
 from analisi import waterfall_plot
 from analisi import lin_ccc
-from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
+from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_intervals, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
 from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, parallel_coordinates, result_display
 from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
@@ -1793,6 +1793,7 @@ class MainWindow(QMainWindow):
                   or (run.result is None and run.method in ANALYSIS_GRAPH_OPTIONS
                       and run.options.get(*ANALYSIS_GRAPH_OPTIONS[run.method]))
                   or (run.result is None and run.method == cox_outputs.METHOD and not cox_exact.is_exact(run.options)
+                      and run.options.get(cox_intervals.FORMAT) != cox_intervals.INTERVALS
                       and any(run.options.get(name) for name in cox_outputs.OUTPUT_FIELDS))
                   or (run.result is not None and run.result.figure is not None
                       and run_view(run.method) == "result")]

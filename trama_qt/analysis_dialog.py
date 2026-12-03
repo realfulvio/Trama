@@ -35,6 +35,9 @@ from analisi import (
     cluster_silhouette,
     cohen_kappa as kappa,
     cox_exact,
+    cox_intervals,
+    cox_intervals_catalog,
+    cox_intervals_labels,
     cox_strata,
     cox_outputs,
     interaction_plot_catalog,
@@ -74,6 +77,7 @@ from .kmeans_plot_choice import PlotExample
 from .kmeans_seed import SeedEditor
 from . import kmeans_preferences
 from . import cochran_q_dialog
+from . import cox_intervals_dialog
 from . import jonckheere_terpstra_dialog as jt_dialog
 from . import page_ordered_dialog as page_dialog
 from . import nominal_paired_dialog as nominal_dialog
@@ -284,6 +288,7 @@ class AnalysisDialog(QDialog):
         self.multinomial = None
         self.firth = None
         self.fine_gray = None
+        self.cox_intervals_note = None
         self.time_roc = None
         self.pca_supplementary = None
         self.kmeans_new = None
@@ -527,6 +532,7 @@ class AnalysisDialog(QDialog):
         self.multinomial = None
         self.firth = None
         self.fine_gray = None
+        self.cox_intervals_note = None
         self.time_roc = None
         self.pca_supplementary = None
         self.kmeans_new = None
@@ -764,6 +770,8 @@ class AnalysisDialog(QDialog):
                 saved = {**lin_ccc.defaults(self.data), **saved}  # a new analysis proposes its columns
         if self.method == "t-test":
             labels, captions = ttest_options.LABEL_KEYS, ttest_options.CHOICE_KEYS
+        if cox_method:
+            labels, captions = cox_intervals_catalog.LABEL_KEYS, cox_intervals_catalog.CHOICE_KEYS
         rank_method = self.method in (rank_tests.MANN_WHITNEY, rank_tests.WILCOXON)
         rank_legacy = (rank_method and self.current is not None and self.current[0] == self.method
                        and rank_tests.is_legacy(saved))
@@ -935,6 +943,8 @@ class AnalysisDialog(QDialog):
             if lin_method:
                 variable = label in lin_ccc.DATA_FIELDS
             if self.method == "t-test" and label in ("Design", ttest_options.INPUT):
+                variable = True
+            if cox_method and label in cox_intervals.DATA_FIELDS:
                 variable = True
             if self.method == ecdf_binding.METHOD and label == ecdf_binding.INPUT:
                 variable = True
@@ -1556,6 +1566,7 @@ class AnalysisDialog(QDialog):
             self._configure_paired_power(pages)
         if cox_method:
             self._configure_cox_fields(pages["diagnostics"], saved.get(cox_outputs.GRAPH_TERM))
+            self.cox_intervals_note = cox_intervals_dialog.attach(self, pages)
         if weibull_method:
             weibull_options.attach(self, pages)
         if metareg_method:
@@ -2393,7 +2404,9 @@ class AnalysisDialog(QDialog):
             if self.method == mcnemar_power.METHOD:
                 options = mcnemar_power.normalized_options(options)
             if self.method == cox_outputs.METHOD:
-                if cox_exact.is_exact(options):
+                if cox_intervals.is_counting(options):  # outputs, ties and column roles; the fit runs on the worker
+                    cox_intervals.check_options(options, self.data)
+                elif cox_exact.is_exact(options):
                     cox_exact.check_outputs(options)
                 else:
                     cox_outputs.graph_view(options)
@@ -2638,7 +2651,7 @@ class AnalysisDialog(QDialog):
         if self.method == mcnemar_power.METHOD:
             return translate_message(str(error), mcnemar_power.ERROR_PREFIX, convert={"field": field_label})
         if self.method == cox_outputs.METHOD:
-            return cox_outputs.cox_message(cox_exact.translate_error(error))
+            return cox_outputs.cox_message(cox_exact.translate_error(cox_intervals_labels.message(error)))
         if self.method == tolerance.TOLERANCE:
             return translate_message(error, tolerance.ERROR_PREFIX,
                                      convert={"field": lambda name: tr(tolerance.LABEL_KEYS.get(name, name))})
