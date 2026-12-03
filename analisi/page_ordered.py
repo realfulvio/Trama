@@ -43,6 +43,7 @@ MIN_CONDITIONS = 3
 MAX_CONDITIONS = 10
 MIN_BLOCKS = 2
 MAX_ROWS = 2_000_000
+MAX_CONSECUTIVE_FLOAT_INTEGER = 2 ** (np.finfo(float).nmant + 1)
 
 OPTIONS = {CONDITIONS: COLUMN_LIST, P_METHOD: (AUTOMATIC, EXACT, NORMAL)}
 DATA_FIELDS = (CONDITIONS,)
@@ -170,45 +171,67 @@ def _recipe(frame, options):
 
 def _blocks(frame, columns):
     rows = len(frame.index)
-    values = np.empty((rows, len(columns)), dtype=float)
+    values = np.full((rows, len(columns)), np.nan)
     missing = np.zeros(rows, dtype=bool)
     excluded = np.zeros(rows, dtype=bool)
     excluded_cells = frame.attrs.get("excluded_cells") or set()
+    for row, name in excluded_cells:
+        if name in columns and 0 <= row < rows:
+            excluded[row] = True
     for column, name in enumerate(columns):
         series = frame[name]
-        numeric = pd.api.types.is_numeric_dtype(series.dtype) and not pd.api.types.is_bool_dtype(series.dtype)
-        raw = series.to_numpy(dtype=float, copy=False, na_value=np.nan) if numeric else series.to_numpy(copy=False)
+        if _float_preserves_order(series):
+            number = series.to_numpy(dtype=float, copy=False, na_value=np.nan)
+            absent = np.isnan(number)
+            invalid = np.flatnonzero(~np.isfinite(number) & ~absent & ~excluded)
+            if invalid.size:
+                row = int(invalid[0])
+                raise FieldError(CONDITIONS, text("page.error.cell", name=name, row=row + 1, value=number[row]))
+            values[:, column] = number
+            missing |= absent
+            continue
+        raw = series.to_numpy(copy=False)
         for row, value in enumerate(raw):
-            if (row, name) in excluded_cells:
-                excluded[row] = True
+            if excluded[row]:
                 continue
-            number = _number(value, name, row + 1) if not numeric else _finite(value, name, row + 1)
+            number = _number(value, name, row + 1)
             if number is None:
                 missing[row] = True
             else:
+                # Keep the ordinary path vectorized in rankdata, without
+                # turning distinct large integers into tied observations.
+                if values.dtype.kind != "O" and type(number) is int and abs(number) > MAX_CONSECUTIVE_FLOAT_INTEGER:
+                    values = values.astype(object)
                 values[row, column] = number
     return values, missing, excluded
+
+
+def _float_preserves_order(series):
+    if pd.api.types.is_float_dtype(series):
+        return True
+    if not pd.api.types.is_integer_dtype(series):
+        return False
+    return all(pd.isna(end) or abs(int(end)) <= MAX_CONSECUTIVE_FLOAT_INTEGER
+               for end in (series.min(), series.max()))
 
 
 def _finite(value, name, row):
     if isinstance(value, (bool, np.bool_)):
         raise FieldError(CONDITIONS, text("page.error.boolean", name=name))
-    if value is None or (isinstance(value, (float, np.floating)) and math.isnan(value)):
+    if value is None or value is pd.NA or (isinstance(value, (float, np.floating)) and math.isnan(value)):
         return None
+    if isinstance(value, (int, np.integer)):
+        return int(value)
     try:
         number = float(value)
-    except (TypeError, ValueError):
-        return _number(value, name, row)
+    except (TypeError, ValueError, OverflowError):
+        raise FieldError(CONDITIONS, text("page.error.cell", name=name, row=row, value=value)) from None
     if not math.isfinite(number):
         raise FieldError(CONDITIONS, text("page.error.cell", name=name, row=row, value=value))
     return number
 
 
 def _number(value, name, row):
-    if isinstance(value, (bool, np.bool_)):
-        raise FieldError(CONDITIONS, text("page.error.boolean", name=name))
-    if value is None or value is pd.NA:
-        return None
     try:
         if pd.isna(value):
             return None
@@ -225,19 +248,14 @@ def _number(value, name, row):
         if number is None or not math.isfinite(number) or "," in token:
             raise FieldError(CONDITIONS, text("page.error.cell", name=name, row=row, value=token))
         return number
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        raise FieldError(CONDITIONS, text("page.error.cell", name=name, row=row, value=value)) from None
-    if not math.isfinite(number):
-        raise FieldError(CONDITIONS, text("page.error.cell", name=name, row=row, value=value))
-    return number
+    return _finite(value, name, row)
 
 
 def _statistic(matrix):
     """Return 2L/2, rank sums, null mean, null variance and whether every block is constant."""
     blocks, conditions = matrix.shape
-    twice = np.rint(stats.rankdata(matrix, axis=1, method="average") * 2).astype(np.int64)
+    ranks = np.asarray(stats.rankdata(matrix, axis=1, method="average"), dtype=float)
+    twice = (ranks * 2).astype(np.int64)
     positions = np.arange(1, conditions + 1, dtype=np.int64)
     observed = Fraction(int((twice * positions).sum()), 2)
     rank_sums = (twice.sum(axis=0) / 2).astype(float)

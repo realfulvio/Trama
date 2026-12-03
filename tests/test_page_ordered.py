@@ -128,6 +128,21 @@ class OracleTests(unittest.TestCase):
         self.assertEqual(int(result.tables[TEST].iloc[0]["N"]), 5)
         self.assertEqual(list(result.tables[CONDITIONS_SHEET]["Condition"]), COLUMNS)
 
+    def test_excluded_block_is_discarded_before_validating_other_cells(self):
+        frame = pd.DataFrame({"V1": [1, 2, "annotated"], "V2": [2, 3, 5], "V3": [3, 4, 6]})
+        frame.attrs["excluded_cells"] = {(2, "V2")}
+        result = _run(frame, COLUMNS, EXACT).tables[TEST].iloc[0]
+        self.assertEqual((result["N"], result["L"]), (2, 28.0))
+
+    def test_large_integer_observations_keep_their_order(self):
+        base = 2 ** 53
+        frame = Dataset(pd.DataFrame({
+            "V1": [base, base], "V2": [base + 1, base + 1], "V3": [base + 2, base + 2],
+        })).frame(mask_excluded=True)
+        result = _run(frame, COLUMNS, EXACT).tables[TEST].iloc[0]
+        self.assertEqual(result["L"], 28.0)
+        self.assertAlmostEqual(result["p"], 1 / 36)
+
     def test_constant_blocks_skip_enumeration_and_leave_the_normal_tail_empty(self):
         frame = pd.DataFrame({"V1": [5, 9], "V2": [5, 9], "V3": [5, 9]})
         exact = _run(frame, COLUMNS, EXACT)
