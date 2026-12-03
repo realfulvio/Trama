@@ -1841,7 +1841,7 @@ def restore_binary_views(data, sources, tables, cells, fonts, document_title, *,
                 "Legacy result provenance": saved,
             })]
     try:
-        records, unavailable = read_binary_graphs(data, include_without_preview=True)
+        records, unavailable = read_binary_graphs(data, include_without_preview=True, fonts=fonts)
     except ValueError as error:
         records, unavailable = [], [str(error)]
     graphs = [graph for graph in records if "preview" in graph]

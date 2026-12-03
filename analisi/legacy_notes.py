@@ -1,15 +1,25 @@
-"""Recover editable text and supported emphasis from imported notes."""
+"""Recover editable text and character formatting from imported notes."""
 from bisect import bisect_left
 import re
+from typing import NamedTuple
 
 from .info import (MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_COLORS, NOTE_ITALIC, NOTE_UNDERLINE,
                    NoteAppearance, _text)
+from .info_typography import note_font_size, note_typography
+from .worksheet_text import FONT, valid_value
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
 VIEW_NOTES = "legacy_view_notes"
 _RANGE = re.compile(r"(0|[1-9][0-9]{0,5})(?:~(0|[1-9][0-9]{0,5}))?")
 _INLINE = {"B": NOTE_BOLD, "I": NOTE_ITALIC, "U": NOTE_UNDERLINE}
 _POINT = re.compile(r"(\d{1,5});(\d{1,5})", re.ASCII)
+
+
+class ImportedNote(NamedTuple):
+    text: str
+    styles: tuple[tuple[int, int, int], ...] = ()
+    appearance: NoteAppearance | None = None
+    typography: tuple[tuple[int, int, str | None, float | None], ...] = ()
 
 
 def checked_text(value):
@@ -39,23 +49,24 @@ def archive_note(value):
     if not isinstance(value, dict):
         raise ValueError("Invalid imported formatted note.")
     source = checked_text(value.get("string"))
+    plain = ImportedNote(normalize_note_lines(source)[0])
     formatting = value.get("formatting")
     if not isinstance(formatting, list) or len(formatting) > MAX_NOTE_STYLES:
-        return normalize_note_lines(source)
+        return plain
     # Runs are indexed by Unicode characters, with an inclusive end or one index
     # for a single character. Bare carriage returns are paragraph breaks.
-    spans, stop = [], 0
+    spans, faces, stop = [], [], 0
     for run in formatting:
         if not isinstance(run, dict):
-            return normalize_note_lines(source)
+            return plain
         span, attributes = run.get("range"), run.get("attributes")
         match = _RANGE.fullmatch(span) if isinstance(span, str) else None
         if match is None or not isinstance(attributes, dict):
-            return normalize_note_lines(source)
+            return plain
         start, end = match.groups()
         first, last = int(start), int(end or start)
         if not stop <= first <= last < len(source):
-            return normalize_note_lines(source)
+            return plain
         stop = last + 1
         mask = NOTE_BOLD if attributes.get("fontWeight") == "bold" else 0
         if attributes.get("italic") is True:
@@ -64,7 +75,19 @@ def archive_note(value):
             mask |= NOTE_UNDERLINE
         if mask:
             spans.append((first, stop, mask))
-    return normalize_note_lines(source, spans)
+        try:
+            family = valid_value(FONT, attributes.get("fontFamily"))
+        except ValueError:
+            family = None
+        try:
+            size = note_font_size(attributes.get("fontSize"))
+        except ValueError:
+            size = None
+        if family is not None or size is not None:
+            faces.append((first, stop, family, size))
+    text, styles = normalize_note_lines(source, spans)
+    _, typography = normalize_note_lines(source, faces)
+    return ImportedNote(text, styles, typography=note_typography(typography, len(text), MAX_NOTE_STYLES))
 
 
 def archive_note_appearance(record):

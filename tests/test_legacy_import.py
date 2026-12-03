@@ -44,15 +44,17 @@ def write_notes_archive(path):
             ("excluded", "Old tool message", "0~2", True, False, "steel"),
         ]
         for uid, text, span, compatibility, collapsed, color in notes:
+            formatting = [{"range": span, "attributes": {"fontWeight": "bold", "underline": True,
+                                                         "fontFamily": "Georgia", "fontSize": 12.5}}]
+            if uid == "second":
+                formatting.append({"range": "5", "attributes": {"fontFamily": "Arial", "fontSize": 18.25}})
             archive.writestr(f"data/sheets/sheet/floating_notes/{uid}.json", json.dumps({
                 "@class": "FloatingNote", "uid": uid, "isCompatibilityNote": compatibility,
                 "isAuto": False, "isCollapsed": collapsed, "color": color,
                 "position": "180;140" if collapsed else "640;340", "positionCollapsed": "1030;725",
                 "size": {"width": 540 if collapsed else 520, "height": 300},
                 "screenWidth": {"width": 1600, "height": 900}, "screenDPI": 96,
-                "text": {"string": text, "formatting": [
-                    {"range": span, "attributes": {"fontWeight": "bold", "underline": True}},
-                ]},
+                "text": {"string": text, "formatting": formatting},
             }))
 
 
@@ -137,6 +139,8 @@ class LegacyImportTests(unittest.TestCase):
         self.assertEqual((second.notes, first.notes), ("Read α", "Unstyled warning"))
         self.assertEqual(second.note_styles, ((0, 4, NOTE_BOLD | NOTE_UNDERLINE),))
         self.assertEqual(first.note_styles, ())
+        self.assertEqual(second.note_typography, ((0, 4, "Georgia", 12.5), (5, 6, "Arial", 18.25)))
+        self.assertEqual(first.note_typography, ())
         self.assertEqual((first.table, second.table), ("Experiment", "Experiment"))
         self.assertEqual((second.note_appearance.color, first.note_appearance.color), ("blue", "orange"))
         self.assertTrue(second.note_appearance.collapsed)

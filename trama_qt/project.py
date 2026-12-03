@@ -810,10 +810,11 @@ class Project(WorksheetJoinSources, SheetCommands):
                     for sheet in info_sheets]
         for name, frame in tables.items():
             title = names[name]
-            for number, (text, styles, appearance) in enumerate(frame.attrs.get(WORKSHEET_NOTES, ()), 1):
+            for number, note in enumerate(frame.attrs.get(WORKSHEET_NOTES, ()), 1):
                 note_title = tr("worksheet.imported_note", name=title[:122], number=number)
-                incoming.append(InfoSheet(note_title, notes=text, table=title, note_styles=styles, floating=True,
-                                          note_appearance=appearance))
+                incoming.append(InfoSheet(note_title, notes=note.text, table=title, note_styles=note.styles,
+                                          floating=True, note_appearance=note.appearance,
+                                          note_typography=note.typography))
         sheets = {**self.info_sheets, **{sheet.uid: sheet for sheet in incoming}}
         validate_info_sheets(tuple(sheets.values()), occupied)
         contexts = info_contexts(sheets.values())
@@ -837,12 +838,13 @@ class Project(WorksheetJoinSources, SheetCommands):
                     run = runs[slot]
                     label, table, worksheet = run.name, None, f"{kind}:{run.uid}"
                 label = " ".join(label.splitlines())[:122]
-                for number, (text, styles, appearance) in enumerate(notes, 1):
+                for number, imported in enumerate(notes, 1):
                     if len(sheets) >= MAX_INFO_SHEETS:
                         break
-                    note = InfoSheet(tr("worksheet.imported_note", name=label, number=number), notes=text,
-                                     note_styles=styles, floating=True, use_constants=False,
-                                     table=table, worksheet=worksheet, note_appearance=appearance)
+                    note = InfoSheet(tr("worksheet.imported_note", name=label, number=number), notes=imported.text,
+                                     note_styles=imported.styles, floating=True, use_constants=False,
+                                     table=table, worksheet=worksheet, note_appearance=imported.appearance,
+                                     note_typography=imported.typography)
                     sheets[note.uid] = note
         self.info_sheets = sheets
         self.tables.update(datasets)

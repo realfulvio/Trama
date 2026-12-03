@@ -267,13 +267,28 @@ class InfoSheetTests(unittest.TestCase):
             {"range": "3", "attributes": attributes},
             {"range": "5", "attributes": {"underline": True}},
         ]}
-        self.assertEqual(archive_note(note), ("A\n🧪\nZ", (
+        formatted = archive_note(note)
+        self.assertEqual((formatted.text, formatted.styles), ("A\n🧪\nZ", (
             (0, 1, NOTE_ITALIC), (2, 3, NOTE_BOLD | NOTE_ITALIC | NOTE_UNDERLINE), (4, 5, NOTE_UNDERLINE),
         )))
         for invalid in ("1", "6", "4~3", "03", "-1", "2~8"):
             note["formatting"][-1]["range"] = invalid
             with self.subTest(range=invalid):
-                self.assertEqual(archive_note(note), ("A\n🧪\nZ", ()))
+                formatted = archive_note(note)
+                self.assertEqual((formatted.text, formatted.styles, formatted.typography), ("A\n🧪\nZ", (), ()))
+
+    def test_archive_note_retains_valid_typefaces_and_ignores_invalid_attributes(self):
+        from analisi.info import NOTE_BOLD, NOTE_ITALIC
+        from analisi.legacy_notes import archive_note
+
+        note = archive_note({"string": "A🧪\r\nB C", "formatting": [
+            {"range": "0~1", "attributes": {"fontFamily": "Georgia", "fontSize": 12.5, "fontWeight": "bold"}},
+            {"range": "4", "attributes": {"fontFamily": "", "fontSize": 18.25, "italic": True}},
+            {"range": "6", "attributes": {"fontFamily": "Arial", "fontSize": -1}},
+        ]})
+        self.assertEqual(note.text, "A🧪\nB C")
+        self.assertEqual(note.styles, ((0, 2, NOTE_BOLD), (3, 4, NOTE_ITALIC)))
+        self.assertEqual(note.typography, ((0, 2, "Georgia", 12.5), (3, 4, None, 18.25), (5, 6, "Arial", None)))
 
     def test_pzf_info_order_and_internal_backing_id_is_not_a_user_link(self):
         def binary_sheet(uid, title, value):

@@ -131,11 +131,14 @@ def legacy_xy_limits(*, layout_type=34, form=30, x_owner=1, blank=0x100000, widt
     return document([0], source)
 
 
-def worksheet_note(uid, text, *, color=3, flags=0, size_delta=0, older=False, xy=(180, 110)):
+def worksheet_note(uid, text, *, color=3, flags=0, size_delta=0, older=False, xy=(180, 110), typography=False):
     settings = bytearray(145 if older else 153)
     struct.pack_into("<8i", settings, 12, *xy, 540, 300, 1030, 725, color, flags)
     header = struct.pack("<4H10x", 0xFFFF, 2, 1, len(text) + size_delta)
-    emphasis = struct.pack("<HHIHIHIHI", 2, 1, 0, 2, 1, 1, 4, 2, 0)
+    if typography:
+        emphasis = struct.pack("<HHIHIHIHIHIHI", 2, 3, 0, 0, 2, 9, 12500, 2, 1, 1, 4, 2, 0)
+    else:
+        emphasis = struct.pack("<HHIHIHIHI", 2, 1, 0, 2, 1, 1, 4, 2, 0)
     body = group(0x98, header, record(0x2C, text), record(0x2D, emphasis))
     screen = struct.pack("<III", 1, 0, 0) if older else struct.pack("<IIII", 2, 1600, 900, 96)
     return group(0x96, struct.pack("<H", uid), record(0x97, settings), body, record(0xE9, screen))
@@ -197,6 +200,16 @@ class LegacyBinaryTests(unittest.TestCase):
         self.assertEqual(older[2].size, (540, 300))
         self.assertEqual(older[2].color, "yellow")
         self.assertIsNone(older[2].position)
+
+    def test_worksheet_note_recovers_typeface_from_the_font_table(self):
+        table = sheet(3, b"Experiment", links=[(0, 1, 1)],
+                      datasets=[dataset(1, 3, 8, b"Response", [(1, 3)])],
+                      notes=[worksheet_note(0, b"Read\r\nLimits", typography=True)])
+        raw = document([3], table, fonts=(b"Arial", b"Verdana", b"Georgia"))
+        note, = self.load(raw, restore=True)["Experiment"].attrs[WORKSHEET_NOTES]
+        self.assertEqual(note.text, "Read\nLimits")
+        self.assertEqual(note.styles, ((0, 4, 1),))
+        self.assertEqual(note.typography, ((0, 11, "Georgia", 12.5),))
 
     def test_index_and_dataset_links_preserve_order(self):
         unlisted = sheet(9, b"Result", mode=12)

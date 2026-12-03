@@ -59,6 +59,10 @@ Con il cursore nelle note di un foglio Info, i comandi **Carattere** e **Dimensi
 
 I fogli Info in formato binario compatibile importano anche la famiglia del carattere e la dimensione in punti quando i record le identificano. Nella verifica, le note dei sette campioni PZF conservano Arial a 12 punti insieme agli stili di origine. Nel foglio riaperto e nel PDF una prima riga modificata a 24,5 punti mantiene quella dimensione, mentre le righe successive conservano 12 punti.
 
+Negli archivi ZIP vengono letti carattere e dimensione dagli attributi di ogni intervallo. Lo stesso vale per le note fluttuanti sulle tabelle, sui risultati e sui grafici quando il formato d’origine contiene i dati. Il comando **Carattere** nella finestra della nota modifica il passaggio selezionato con gli stessi controlli dei fogli Info. La nota resta associata al proprio foglio anche dopo la riapertura di ALAB.
+
+Su quattro progetti di riferimento, la stessa nota ha ripreso Verdana a 9 punti dal PZF e dal suo archivio ZIP. Due altri PZF hanno conservato Arial a 12 punti. Un esempio sintetico con più stili verifica che il cambio di dimensione su un passaggio lasci intatti gli altri.
+
 ## Larghezza delle costanti e delle note
 
 In Classica Qt si può trascinare il divisore fra costanti e note oppure il bordo destro di ciascuna intestazione della tabella. Allargando una colonna, l’altra conserva la larghezza scelta. Quando le due superano lo spazio disponibile, compare lo scorrimento orizzontale. In un pannello stretto i pulsanti vanno a capo.

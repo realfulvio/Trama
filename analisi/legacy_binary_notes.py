@@ -2,8 +2,8 @@
 from struct import unpack_from
 
 from .info import MAX_INFO_SHEETS, NoteAppearance
-from .legacy_binary_info import _style_runs
-from .legacy_notes import checked_text, normalize_note_lines
+from .legacy_binary_info import binary_note_text
+from .legacy_notes import checked_text
 
 _COLORS = {1: "yellow", 3: "blue", 6: "orange", 7: "steel"}
 _COLLAPSED = 0x01
@@ -14,11 +14,12 @@ _PRESENTATION_FLAGS = 0x43
 class BinarySheetNotes:
     """Collect notes scoped to an indexed sheet while its records are read."""
 
-    def __init__(self, owner):
+    def __init__(self, owner, fonts):
         self._owner = (1, owner)
         self._note_path = (*self._owner, 0x96)
         self._body_path = (*self._note_path, 0x98)
         self._remaining = MAX_INFO_SHEETS
+        self._fonts = fonts
         self.reset()
 
     def reset(self):
@@ -33,7 +34,7 @@ class BinarySheetNotes:
             elif tag == 0x4096 and self._pending is not None:
                 uid, fields = self._pending
                 self._pending = None
-                note = _floating_note(fields, encoding, older_sheet=self._owner == (1, 8))
+                note = _floating_note(fields, encoding, self._fonts, older_sheet=self._owner == (1, 8))
                 if note is not None:
                     self.notes[uid] = note
                     self._remaining -= 1
@@ -45,7 +46,7 @@ class BinarySheetNotes:
             fields[tag] = None if tag in fields else payload
 
 
-def _floating_note(fields, encoding, *, older_sheet):
+def _floating_note(fields, encoding, fonts, *, older_sheet):
     settings, header, raw = (fields.get(tag) for tag in (0x97, 0x8098, 0x2C))
     older = older_sheet and settings is not None and len(settings) == 145
     if (settings is None or (not older and len(settings) != 153) or header is None or len(header) != 18
@@ -64,16 +65,15 @@ def _floating_note(fields, encoding, *, older_sheet):
         return None
     if not value.strip() or any(not char.isprintable() and char not in "\r\n\t\u00a0\u00ad" for char in value):
         return None
-    styles = fields.get(0x2D)
-    text, spans = normalize_note_lines(value, _style_runs(styles, count, len(value)) if styles else ())
+    note = binary_note_text(value, fields.get(0x2D), count, encoding, fonts)
     # Unknown flags can safely retain the editable text without opening a window automatically.
     if flags & ~_PRESENTATION_FLAGS:
-        return text, spans, None
+        return note
 
     screen, position, collapsed_position, size = fields.get(0xE9), None, None, None
     if older:
         if screen is None or len(screen) != 12 or unpack_from("<I", screen)[0] != 1:
-            return text, spans, None
+            return note
         # The older format has no saved DPI. It exports the dimensions at 96 DPI.
         _, screen_width, screen_height = unpack_from("<3I", screen)
         dpi = 96
@@ -91,4 +91,4 @@ def _floating_note(fields, encoding, *, older_sheet):
     if 48 <= dpi <= 768 and 1 <= width <= 32768 and 1 <= height <= 32768:
         size = tuple(max(1, min(32768, round(axis * 96 / dpi))) for axis in (width, height))
     appearance = NoteAppearance(position, collapsed_position, size, _COLORS.get(color), bool(flags & _COLLAPSED))
-    return text, spans, appearance
+    return note._replace(appearance=appearance)

@@ -94,8 +94,9 @@ class BinaryGraphTests(unittest.TestCase):
             [8, 4], first[:-2] + first_notes + first[-2:], second[:-2] + second_notes + second[-2:]))
         self.assertEqual(skipped, [])
         self.assertEqual([graph["id"] for graph in graphs], [8, 4])
-        (text, styles, state), = graphs[1]["notes"]
-        self.assertEqual((text, styles), ("Read café\nLimits", ((0, 4, 1),)))
+        note, = graphs[1]["notes"]
+        self.assertEqual((note.text, note.styles), ("Read café\nLimits", ((0, 4, 1),)))
+        state = note.appearance
         self.assertEqual(state.color, "blue")
         self.assertEqual(state.size, (540, 300))
         self.assertEqual(state.collapsed_position, (1030 / 1600, 725 / 900))

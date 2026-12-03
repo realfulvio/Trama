@@ -20,7 +20,7 @@ from .formula_windows import CONDITIONAL_CALLS, WINDOW_CALLS, WINDOW_CLAUSES, WI
 from .graph_legend import MAX_LEGEND_KEY_LENGTH, typed_group_token
 from .i18n import tr
 from .info import InfoSelection, InfoSheet, InfoWidths, MAX_INFO_FIELDS, MAX_INFO_SHEETS
-from .legacy_notes import WORKSHEET_NOTES, archive_note, archive_note_appearance, xml_note
+from .legacy_notes import WORKSHEET_NOTES, ImportedNote, archive_note, archive_note_appearance, xml_note
 from .legacy_project_metadata import saved_table_format
 from .variable_types import VARIABLE_TYPES
 
@@ -340,9 +340,9 @@ def _zip_sheet_notes(archive, sheet_path, ids, *, limit=MAX_INFO_SHEETS):
                 continue
             if note.get("isCompatibilityNote") is True or (note.get("isAuto") is True and note.get("isReadOnly") is True):
                 continue
-            text, styles = archive_note(note.get("text"))
-            if text.strip():
-                notes.append((text, styles, archive_note_appearance(note)))
+            formatted = archive_note(note.get("text"))
+            if formatted.text.strip():
+                notes.append(formatted._replace(appearance=archive_note_appearance(note)))
         except (KeyError, ValueError):
             continue
     return tuple(notes)
@@ -393,10 +393,10 @@ def _zip_info(archive, ids, target, skipped, *, focused=None):
                 else:
                     pairs.append(("", stored_date))
             try:
-                notes, styles = archive_note(sheet.get("notesText", ""))
+                note = archive_note(sheet.get("notesText", ""))
             except ValueError:
                 skipped.append(tr("import.skipped_info_note", name=title))
-                notes, styles = "", ()
+                note = ImportedNote("")
             view = sheet.get("uiState")
             widths = InfoWidths()
             if isinstance(view, dict):
@@ -406,7 +406,8 @@ def _zip_info(archive, ids, target, skipped, *, focused=None):
                                         view.get("columnValuesWidth", widths.value))
                 except ValueError:
                     pass  # A malformed view can still contain usable constants and notes.
-            imported = InfoSheet(title, tuple(pairs), notes, note_styles=styles, widths=widths,
+            imported = InfoSheet(title, tuple(pairs), note.text, note_styles=note.styles,
+                                 note_typography=note.typography, widths=widths,
                                  selection=_info_selection(sheet.get("selectedCellsRange")),
                                  has_date_row=has_date)
             target.append(imported)
@@ -582,7 +583,7 @@ def _xml_worksheet_notes(table, ns):
         except ValueError:
             continue
         if text.strip():
-            notes.append((text, styles, None))
+            notes.append(ImportedNote(text, styles))
     return tuple(notes)
 
 

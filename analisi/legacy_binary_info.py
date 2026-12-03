@@ -8,7 +8,7 @@ from .info import (InfoSheet, MAX_INFO_FIELDS, MAX_INFO_NAME, MAX_INFO_SHEETS, M
                    MAX_NOTE_STYLES, NOTE_STYLE_MASK)
 from .info_typography import note_typography
 from .legacy_binary import _records
-from .legacy_notes import normalize_note_lines
+from .legacy_notes import ImportedNote, normalize_note_lines
 
 _STYLE_ENTRY = Struct("<HI")
 
@@ -58,10 +58,6 @@ def _emphasis_runs(changes):
     return tuple(spans)
 
 
-def _style_runs(payload, count, text_size):
-    return _emphasis_runs(_formatting_changes(payload, count, text_size))
-
-
 def _typography_runs(changes, fonts, encoding, length):
     family = size = None
     spans = []
@@ -84,9 +80,16 @@ def _typography_runs(changes, fonts, encoding, length):
     return note_typography(spans, length, MAX_NOTE_STYLES)
 
 
+def binary_note_text(value, payload, count, encoding, fonts):
+    changes = _formatting_changes(payload, count, len(value)) if payload else ()
+    text, styles = normalize_note_lines(value, _emphasis_runs(changes))
+    _, typography = normalize_note_lines(value, _typography_runs(changes, fonts, encoding, len(value)))
+    return ImportedNote(text, styles, typography=typography)
+
+
 def _notes(records, formats, encoding, fonts):
     if not records:
-        return "", (), ()
+        return ImportedNote("")
     if (len(records) > 2 or records[0][0] != 0x802B or len(records[0][1]) != 18
             or bytes(records[0][1][:2]) != b"\xff\xff"):
         raise ValueError("Invalid legacy Info notes header.")
@@ -95,19 +98,16 @@ def _notes(records, formats, encoding, fonts):
     # stored in the same header and checked against the separate 0x2D child.
     count, _, size = unpack_from("<3H", records[0][1], 2)
     if len(records) == 1 and not size:
-        return "", (), ()
+        return ImportedNote("")
     if len(records) != 2 or records[1][0] != 0x2C or len(records[1][1]) != size:
         raise ValueError("Invalid legacy Info notes length.")
     value = bytes(records[1][1]).decode(encoding)
     if any(not char.isprintable() and char not in "\r\n\t\u00a0\u00ad" for char in value):
         raise ValueError("Unsupported characters in legacy Info notes.")
-    runs = _formatting_changes(formats[0], count, len(value)) if len(formats) == 1 else ()
-    text, spans = normalize_note_lines(value, _emphasis_runs(runs))
-    _, typography = normalize_note_lines(value, _typography_runs(runs, fonts, encoding, len(value)))
-    return text, spans, typography
+    return binary_note_text(value, formats[0] if len(formats) == 1 else None, count, encoding, fonts)
 
 
-def _sheet(records, title, encoding, notes, styles, typography):
+def _sheet(records, title, encoding, note):
     headers = [payload for tag, payload in records if tag == 0x6D]
     if len(headers) != 1 or len(headers[0]) != 20:
         raise ValueError("Invalid legacy Info header.")
@@ -119,7 +119,7 @@ def _sheet(records, title, encoding, notes, styles, typography):
                  for (_, name), (_, value) in zip(fields[::2], fields[1::2], strict=True))
     # The first header integer references an internal constants table. It is
     # not the optional link to a user worksheet.
-    return InfoSheet(title, rows, notes, note_styles=styles, note_typography=typography)
+    return InfoSheet(title, rows, note.text, note_styles=note.styles, note_typography=note.typography)
 
 
 def read_binary_info(data, target, skipped, fonts):
@@ -172,10 +172,10 @@ def read_binary_info(data, target, skipped, fonts):
                 raise ValueError("Invalid legacy Info sheet title.")
             title = _text(names[0], MAX_INFO_NAME, encoding) or title
             try:
-                notes, styles, typography = _notes(note_records[uid], note_formats[uid], encoding, fonts)
+                note = _notes(note_records[uid], note_formats[uid], encoding, fonts)
             except ValueError:
                 skipped.append(tr("import.skipped_info_note", name=title))
-                notes, styles, typography = "", (), ()
-            target.append(_sheet(records, title, encoding, notes, styles, typography))
+                note = ImportedNote("")
+            target.append(_sheet(records, title, encoding, note))
         except ValueError:
             skipped.append(title)

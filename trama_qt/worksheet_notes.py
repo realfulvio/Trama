@@ -142,6 +142,9 @@ class WorksheetNotes(QDialog):
         if self.editor is not None and self.editor.sheet.uid in self.project.info_sheets:
             self.editor.flush()
 
+    def show_shortcuts(self):
+        self.window.show_shortcuts()
+
     def change(self, sheet):
         if self.project is not self.window.project or sheet.uid not in self.project.info_sheets:
             return False

@@ -18,6 +18,52 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
     _close = shell.QtShellTests._close
     reopen = shell.QtShellTests.reopen
 
+    def test_imported_floating_note_typeface_survives_render_and_reopen(self):
+        from unittest.mock import patch
+        from PySide6.QtGui import QTextCursor
+        from PySide6.QtWidgets import QPushButton
+        from tests.test_legacy_import import write_notes_archive
+        from trama_qt.info_editor import read_note_contents
+        from trama_qt.text_format import TextFontDialog
+
+        source = self.folder / "notes.pzt"
+        write_notes_archive(source)
+        window = self.window
+        window.open_path(source)
+        window.open_sheet(("data", "Experiment"))
+        window.open_worksheet_notes()
+        dialog = window.worksheet_notes
+        self.assertTrue(dialog.details.isHidden())
+        dialog.collapse.click()
+        expected = ((0, 4, "Georgia", 12.5), (5, 6, "Arial", 18.25))
+        editor = dialog.editor
+        self.assertEqual(read_note_contents(editor.notes)[2], expected)
+        cursor = editor.notes.textCursor()
+        cursor.setPosition(0)
+        cursor.setPosition(4, QTextCursor.MoveMode.KeepAnchor)
+        editor.notes.setTextCursor(cursor)
+
+        def resize(font_dialog):
+            font_dialog.size.setEditText("24.5")
+            font_dialog.accept()
+            return font_dialog.result()
+
+        with patch.object(TextFontDialog, "exec", resize):
+            editor.findChild(QPushButton, "worksheetNoteFont").click()
+        expected = ((0, 4, "Georgia", 24.5), expected[1])
+        self.assertEqual(read_note_contents(editor.notes)[2], expected)
+        self.assertEqual(editor.sheet.note_typography, expected)
+        uid = dialog.editor.sheet.uid
+        native = self.folder / "notes.alab"
+        dialog.flush()
+        window.project.save(native)
+        self.reopen(native)
+        window.open_sheet(("data", "Experiment"))
+        window.open_worksheet_notes()
+        reopened = window.worksheet_notes.editor
+        self.assertEqual(reopened.sheet.uid, uid)
+        self.assertEqual(read_note_contents(reopened.notes)[2], expected)
+
     def test_select_edit_undo_restore_and_reopen(self):
         import pypdfium2 as pdfium
         from PySide6.QtGui import QTextCursor

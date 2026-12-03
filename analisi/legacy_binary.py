@@ -491,7 +491,7 @@ def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings
     fonts = {}
     current = None
     encoding = "ascii"
-    notes = BinarySheetNotes(8) if restore else None
+    notes = BinarySheetNotes(8, fonts) if restore else None
     notes_by_sheet = {}
     for tag, parents, payload in _records(data):
         if parents == (1,) and tag == 0x8002:

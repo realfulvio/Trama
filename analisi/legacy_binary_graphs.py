@@ -374,18 +374,23 @@ def _stored_pdf_preview(payload, remaining):
     return {"format": "pdf", "data": b64encode(payload).decode("ascii")}
 
 
-def read_binary_graphs(data, *, include_without_preview=False):
+def read_binary_graphs(data, *, include_without_preview=False, fonts=None):
     """Read indexed previews in navigator order, optionally including scenes without a preview."""
     from .legacy_binary import _records
 
     indexed, current = None, None
-    notes = BinarySheetNotes(18)
+    discover_fonts = fonts is None
+    fonts = {} if discover_fonts else fonts
+    notes = BinarySheetNotes(18, fonts)
     encoding = "ascii"
     for tag, parents, payload in _records(data):
         if parents == (1,) and tag == 0x8002:
             if indexed is not None:
                 raise ValueError("Duplicate legacy binary graph index.")
             indexed, encoding = _graph_index(payload)
+        elif discover_fonts and parents == (1, 2, 6) and tag == 7 and len(payload) == 66:
+            identifier, = unpack_from("<I", payload)
+            fonts[identifier] = bytes(payload[6:38]).split(b"\0", 1)[0]
         elif parents == (1,) and tag == 0x8012:
             current = None
             if indexed is None or len(payload) != 2:

@@ -377,6 +377,12 @@ class InfoEditor(QWidget):
         self.notes.emphasisShortcut.connect(self.toggle_style)
         self.notes.setAcceptRichText(False)
         self.notes.setTabChangesFocus(notes_only)
+        if notes_only:
+            font = QPushButton(tr("command.text_font"))
+            font.setObjectName("worksheetNoteFont")
+            font.setAutoDefault(False)
+            font.clicked.connect(self.choose_note_font)
+            row.addWidget(font)
         for text, key, mask in ((t("Bold"), "Ctrl+B", NOTE_BOLD), (t("Italic"), "Ctrl+I", NOTE_ITALIC),
                                 (t("Underline"), "Ctrl+U", NOTE_UNDERLINE)):
             button = QPushButton(text)
@@ -809,6 +815,18 @@ class InfoEditor(QWidget):
         self.notes.apply_typography(changes)
         if selected:
             self._flush_notes()
+
+    def choose_note_font(self):
+        from .text_format import TextFontDialog
+
+        cursor = self.notes.textCursor()
+        dialog = TextFontDialog(self.window(), self.notes.typography_states(), note=True)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.changes:
+                self.notes.setTextCursor(cursor)
+                self.format_typography(dialog.changes)
+        finally:
+            dialog.deleteLater()
 
     def import_notes(self):
         path, _ = QFileDialog.getOpenFileName(self, t("Import notes…"), "", "UTF-8 text (*.txt);;* (*)")
