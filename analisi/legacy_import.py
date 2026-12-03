@@ -408,7 +408,7 @@ def _zip_info(archive, ids, target, skipped, *, focused=None):
                     pass  # A malformed view can still contain usable constants and notes.
             imported = InfoSheet(title, tuple(pairs), note.text, note_styles=note.styles,
                                  note_typography=note.typography, note_colors=note.colors,
-                                 note_links=note.links, widths=widths,
+                                 note_links=note.links, note_alignments=note.alignments, widths=widths,
                                  selection=_info_selection(sheet.get("selectedCellsRange")),
                                  has_date_row=has_date)
             target.append(imported)

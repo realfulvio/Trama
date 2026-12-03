@@ -183,6 +183,41 @@ class InfoSheetTests(unittest.TestCase):
             self.assertEqual(result[0].notes, "Temperature 37 °C")
             self.assertEqual(result[0].note_styles, ((0, 11, NOTE_BOLD),))
 
+    def test_archive_info_recovers_paragraph_alignment_and_preserves_old_readers(self):
+        source = "First 🧪\r\nFlow\rRight\rTie"
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "aligned-info.pzt"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("document.json", json.dumps({"sheets": {"info": ["study"]}}))
+                archive.writestr("info/study/sheet.json", json.dumps({
+                    "@class": "InfoSheet", "uid": "study", "title": "Study", "constants": [],
+                    "notesText": {"string": source, "formatting": [
+                        {"range": "0~5", "attributes": {"horizontalAlignment": "center", "fontWeight": "bold"}},
+                        {"range": "6~8", "attributes": {"horizontalAlignment": "center"}},
+                        {"range": "9~13", "attributes": {"horizontalAlignment": "stretch"}},
+                        {"range": "14~19", "attributes": {"horizontalAlignment": "right"}},
+                        {"range": "20", "attributes": {"horizontalAlignment": "center"}},
+                        {"range": "21~22", "attributes": {"horizontalAlignment": "right"}},
+                    ]},
+                }))
+            result = []
+            load_tables(path, info_sheets=result)
+            sheet, = result
+            expected = ((0, 1, "center"), (1, 2, "justify"), (2, 3, "right"))
+            self.assertEqual(sheet.note_alignments, expected)
+            self.assertEqual(sheet.notes, "First 🧪\nFlow\nRight\nTie")
+            self.assertEqual(sheet.note_styles, ((0, 6, NOTE_BOLD),))
+            saved = Path(directory) / "aligned-info.alab"
+            save_project(saved, {}, info_sheets=result)
+            self.assertEqual(load_workspace(saved, include_info=True)[-1], result)
+            payload = json.loads(saved.read_text(encoding="utf-8"))
+            self.assertNotIn("note_alignments", payload["info_sheets"][0])
+            del payload["info_note_alignments"]
+            saved.write_text(json.dumps(payload), encoding="utf-8")
+            before, = load_workspace(saved, include_info=True)[-1]
+            self.assertEqual((before.notes, before.note_styles, before.note_alignments),
+                             (sheet.notes, sheet.note_styles, ()))
+
     def test_archive_experiment_date_is_independent_of_cached_cell_text(self):
         for stored, rows, expected, typed in (
                 ("2024-02-29", [("Run", "009"), ("Batch", "003")], (("Run", "2024-02-29"), ("Batch", "003")), True),
@@ -351,6 +386,34 @@ class InfoSheetTests(unittest.TestCase):
                 for sheet in result[1:]:
                     self.assertEqual(sheet.notes, "")
                     self.assertEqual(sheet.fields, (("Project", "Assay"),))
+
+    def test_binary_info_paragraph_styles_follow_the_text_runs(self):
+        payload = b"One\rSame\rLeft\r\rLast"
+        character_runs = (struct.pack("<H", 3)
+                          + struct.pack("<HIHI", 1, 0, 2, NOTE_BOLD)
+                          + struct.pack("<HIHI", 1, 9, 5, 1)
+                          + struct.pack("<HIHI", 1, 15, 5, 2))
+        paragraph_runs = tuple(record(0x2E, struct.pack("<4H", i, 1, 100, value))
+                               for i, value in enumerate((2, 0, 6)))
+        for records, expected in ((paragraph_runs, ((0, 2, "right"), (4, 5, "center"))),
+                                  ((*paragraph_runs, paragraph_runs[0]), ())):
+            with self.subTest(expected=expected), TemporaryDirectory() as directory:
+                header = struct.pack("<5H8x", 0xFFFF, 3, 3, len(payload), 0xC000)
+                note = group(0x2B, header, record(0x2C, payload), record(0x2D, character_runs), *records)
+                sheet = group(0x38, struct.pack("<H", 0), record(9, b"Study\0"), note,
+                              record(0x6D, struct.pack("<ii12x", -1, 0)))
+                content = bytearray(document([], sheet))
+                start = 8 + len(record(0x8001, bytes(12))) + struct.calcsize("<HI")
+                struct.pack_into("<I", content, start + 56, 1)
+                struct.pack_into("<i", content, start + 8060, 0)
+                source = Path(directory) / "aligned.pzf"
+                source.write_bytes(content)
+                sheets = []
+                load_tables(source, info_sheets=sheets)
+                imported, = sheets
+                self.assertEqual(imported.notes, "One\nSame\nLeft\n\nLast")
+                self.assertEqual(imported.note_styles, ((0, len(imported.notes), NOTE_BOLD),))
+                self.assertEqual(imported.note_alignments, expected)
 
     def test_binary_info_note_recovers_emphasis_and_keeps_malformed_styles_as_text(self):
         from analisi.info import NOTE_ITALIC, NOTE_UNDERLINE

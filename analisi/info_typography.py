@@ -1,10 +1,12 @@
-"""Character formatting shared by editable and printed Info notes."""
+"""Formatting shared by editable and printed Info notes."""
 
 from itertools import pairwise
 from math import isfinite
 from urllib.parse import urlsplit
 
-from .worksheet_text import COLOR, FONT, valid_value
+from .worksheet_text import ALIGNMENTS, COLOR, FONT, valid_value
+
+NOTE_ALIGNMENTS = (*ALIGNMENTS, "justify")
 
 
 def note_font_size(value):
@@ -77,6 +79,17 @@ def note_colors(spans, text_length, limit):
 
 def note_links(spans, text_length, limit):
     return _attribute_spans(spans, text_length, limit, note_url)
+
+
+def note_alignments(spans, text, limit):
+    """Keep the overrides as runs of paragraphs, including empty paragraphs."""
+    def alignment(value):
+        if not isinstance(value, str) or value not in NOTE_ALIGNMENTS:
+            raise ValueError("Invalid Info note paragraph alignment.")
+        return value
+
+    valid = _attribute_spans(spans, text.count("\n") + 1, limit, alignment)
+    return tuple(span for span in valid if span[2] != "left")
 
 
 def note_pieces(text, styles, typography, colors=(), links=()):

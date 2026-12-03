@@ -18,6 +18,73 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
     _close = shell.QtShellTests._close
     reopen = shell.QtShellTests.reopen
 
+    def test_alignment_formats_paragraphs_and_survives_save_and_print(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QTextCursor
+        from PySide6.QtPrintSupport import QPrinter
+        import pypdfium2 as pdfium
+        from trama_qt.printing import info_sheet, print_pages
+
+        window = self.window
+        sheet = InfoSheet("Study", notes="Left 🧪 label\nCenter row\nRight note",
+                          note_styles=((0, 4, NOTE_BOLD),))
+        window.project.update_info_sheets({sheet.uid: sheet})
+        window.open_sheet(("info", sheet.uid))
+        notes = window.info_editor.notes
+        window.activateWindow()
+        notes.setFocus()
+        self.app.processEvents()
+        third = notes.document().findBlockByNumber(2).position()
+        cursor = notes.textCursor()
+        cursor.setPosition(0)
+        cursor.setPosition(third, QTextCursor.MoveMode.KeepAnchor)
+        notes.setTextCursor(cursor)
+        self.assertTrue(window.actions["text_align_center"].isEnabled())
+        window.actions["text_align_center"].trigger()
+        self.assertEqual(window.info_editor.sheet.note_alignments, ((0, 2, "center"),))
+        self.assertTrue(window.actions["text_align_center"].isChecked())
+        window.undo()
+        self.assertEqual(window.info_editor.sheet.note_alignments, ())
+        window.undo(redo=True)
+        self.assertEqual(window.info_editor.sheet.note_alignments, ((0, 2, "center"),))
+
+        notes = window.info_editor.notes
+        second = notes.document().findBlockByNumber(1).position()
+        third = notes.document().findBlockByNumber(2).position()
+        for position, action in ((0, "text_align_left"), (third, "text_align_right")):
+            cursor = notes.textCursor()
+            cursor.setPosition(position)
+            notes.setTextCursor(cursor)
+            window.actions[action].trigger()
+        expected = ((1, 2, "center"), (2, 3, "right"))
+        self.assertEqual(window.info_editor.sheet.note_alignments, expected)
+        self.assertEqual(window.info_editor.sheet.note_styles, sheet.note_styles)
+
+        native = self.folder / "paragraphs.alab"
+        window.project.save(native)
+        self.reopen(native)
+        reopened = window.project.info_sheets[sheet.uid]
+        self.assertEqual(reopened.note_alignments, expected)
+        window.open_sheet(("info", sheet.uid))
+        doc = window.info_editor.notes.document()
+        self.assertEqual(doc.findBlock(second).blockFormat().alignment(), Qt.AlignmentFlag.AlignHCenter)
+        self.assertEqual(doc.findBlock(third).blockFormat().alignment(), Qt.AlignmentFlag.AlignRight)
+
+        path = self.folder / "paragraphs.pdf"
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(path))
+        print_pages(printer, info_sheet(reopened))
+        with pdfium.PdfDocument(path) as pdf, closing(pdf[0]) as page, closing(page.get_textpage()) as printed:
+            coordinates = {}
+            for index in range(printed.count_chars()):
+                letter = chr(pdfium.raw.FPDFText_GetUnicode(printed.raw, index))
+                if letter in "LCR":
+                    coordinates[letter] = printed.get_charbox(index)[0]
+            left, center, right = (coordinates[letter] for letter in "LCR")
+            self.assertLess(left + 100, center)
+            self.assertLess(center + 100, right)
+
     def test_imported_floating_note_typeface_survives_render_and_reopen(self):
         from unittest.mock import patch
         from PySide6.QtGui import QColor, QTextCursor

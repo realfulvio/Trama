@@ -63,6 +63,12 @@ Negli archivi ZIP vengono letti carattere e dimensione dagli attributi di ogni i
 
 Su quattro progetti di riferimento, la stessa nota ha ripreso Verdana a 9 punti dal PZF e dal suo archivio ZIP. Due altri PZF hanno conservato Arial a 12 punti. Un esempio sintetico con più stili verifica che il cambio di dimensione su un passaggio lasci intatti gli altri.
 
+## Allineamento dei paragrafi
+
+Con il cursore nelle note di un foglio Info, i pulsanti di allineamento della barra **Testo** agiscono sul paragrafo corrente o sui paragrafi selezionati. Il menu contestuale delle note offre anche **Giustificato**. Un solo **Annulla** ripristina gli allineamenti precedenti della selezione.
+
+Il progetto ALAB e la stampa in PDF conservano l’allineamento e la formattazione del testo. I fogli Info dei progetti ZIP e dei PZF binari compatibili recuperano gli allineamenti salvati. Un campione con tre paragrafi verifica centro, giustificato e destra. Un secondo campione binario verifica due paragrafi allineati a destra, il ritorno a sinistra con una riga vuota e un ultimo paragrafo centrato.
+
 ## Larghezza delle costanti e delle note
 
 In Classica Qt si può trascinare il divisore fra costanti e note oppure il bordo destro di ciascuna intestazione della tabella. Allargando una colonna, l’altra conserva la larghezza scelta. Quando le due superano lo spazio disponibile, compare lo scorrimento orizzontale. In un pannello stretto i pulsanti vanno a capo.

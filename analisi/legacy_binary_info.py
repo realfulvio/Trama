@@ -8,9 +8,11 @@ from .info import (InfoSheet, MAX_INFO_FIELDS, MAX_INFO_NAME, MAX_INFO_SHEETS, M
                    MAX_NOTE_STYLES, NOTE_STYLE_MASK)
 from .info_typography import note_colors, note_typography
 from .legacy_binary import _records
-from .legacy_notes import ImportedNote, normalize_note_lines
+from .legacy_notes import ImportedNote, normalize_note_lines, paragraph_alignments
 
 _STYLE_ENTRY = Struct("<HI")
+_PARAGRAPH_PROPERTY = Struct("<HH")
+_ALIGNMENT = {0: "left", 2: "right", 6: "center", 32: "justify"}
 
 
 def _text(payload, limit, encoding):
@@ -90,15 +92,37 @@ def _color_runs(changes):
             yield start, stop, color
 
 
-def binary_note_text(value, payload, count, encoding, fonts):
+def _paragraph_runs(changes, records):
+    styles = {}
+    for payload in records:
+        if len(payload) < _PARAGRAPH_PROPERTY.size:
+            return
+        index, count = _PARAGRAPH_PROPERTY.unpack_from(payload)
+        if index in styles or len(payload) != (count + 1) * _PARAGRAPH_PROPERTY.size:
+            return
+        properties = dict(_PARAGRAPH_PROPERTY.iter_unpack(payload[_PARAGRAPH_PROPERTY.size:]))
+        if len(properties) != count:
+            return
+        styles[index] = _ALIGNMENT.get(properties.get(100, 0), "left")
+    # Style attribute 5 selects a paragraph style until another run replaces it.
+    index = 0
+    for (start, props), (stop, _) in pairwise(changes):
+        index = props.get(5, index)
+        if index in styles:
+            yield start, stop, styles[index]
+
+
+def binary_note_text(value, payload, count, encoding, fonts, paragraphs=()):
     changes = _formatting_changes(payload, count, len(value)) if payload else ()
     text, styles = normalize_note_lines(value, _emphasis_runs(changes))
     _, typography = normalize_note_lines(value, _typography_runs(changes, fonts, encoding, len(value)))
     _, colors = normalize_note_lines(value, tuple(_color_runs(changes)))
-    return ImportedNote(text, styles, typography=typography, colors=note_colors(colors, len(text), MAX_NOTE_STYLES))
+    _, alignments = normalize_note_lines(value, tuple(_paragraph_runs(changes, paragraphs)))
+    return ImportedNote(text, styles, typography=typography, colors=note_colors(colors, len(text), MAX_NOTE_STYLES),
+                        alignments=paragraph_alignments(text, alignments))
 
 
-def _notes(records, formats, encoding, fonts):
+def _notes(records, formats, paragraphs, encoding, fonts):
     if not records:
         return ImportedNote("")
     if (len(records) > 2 or records[0][0] != 0x802B or len(records[0][1]) != 18
@@ -115,7 +139,9 @@ def _notes(records, formats, encoding, fonts):
     value = bytes(records[1][1]).decode(encoding)
     if any(not char.isprintable() and char not in "\r\n\t\u00a0\u00ad" for char in value):
         raise ValueError("Unsupported characters in legacy Info notes.")
-    return binary_note_text(value, formats[0] if len(formats) == 1 else None, count, encoding, fonts)
+    if len(paragraphs) > MAX_NOTE_STYLES:
+        paragraphs = ()
+    return binary_note_text(value, formats[0] if len(formats) == 1 else None, count, encoding, fonts, paragraphs)
 
 
 def _sheet(records, title, encoding, note):
@@ -131,11 +157,11 @@ def _sheet(records, title, encoding, note):
     # The first header integer references an internal constants table. It is
     # not the optional link to a user worksheet.
     return InfoSheet(title, rows, note.text, note_styles=note.styles, note_typography=note.typography,
-                     note_colors=note.colors)
+                     note_colors=note.colors, note_alignments=note.alignments)
 
 
 def read_binary_info(data, target, skipped, fonts):
-    order, groups, note_records, note_formats, current = (), {}, {}, {}, None
+    order, groups, note_records, note_formats, note_paragraphs, current = (), {}, {}, {}, {}, None
     for tag, parents, payload in _records(data):
         if parents == (1,) and tag == 0x8002:
             # The final 500-slot index orders the Info section.
@@ -152,6 +178,7 @@ def read_binary_info(data, target, skipped, fonts):
             groups = dict.fromkeys(order)
             note_records = {uid: [] for uid in order}
             note_formats = {uid: [] for uid in order}
+            note_paragraphs = {uid: [] for uid in order}
         elif parents == (1,) and tag == 0x8038:
             current = None
             if len(payload) == 2:
@@ -173,6 +200,10 @@ def read_binary_info(data, target, skipped, fonts):
             formats = note_formats[uid]
             if len(formats) < 2:
                 formats.append(payload)
+        elif isinstance(current, list) and parents == (1, 56, 43) and tag == 0x2E:
+            paragraphs = note_paragraphs[uid]
+            if len(paragraphs) <= MAX_NOTE_STYLES:
+                paragraphs.append(payload)
     for uid in order:
         title = f"Info sheet {uid + 1}"
         try:
@@ -184,7 +215,7 @@ def read_binary_info(data, target, skipped, fonts):
                 raise ValueError("Invalid legacy Info sheet title.")
             title = _text(names[0], MAX_INFO_NAME, encoding) or title
             try:
-                note = _notes(note_records[uid], note_formats[uid], encoding, fonts)
+                note = _notes(note_records[uid], note_formats[uid], note_paragraphs[uid], encoding, fonts)
             except ValueError:
                 skipped.append(tr("import.skipped_info_note", name=title))
                 note = ImportedNote("")

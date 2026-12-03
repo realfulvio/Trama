@@ -189,31 +189,49 @@ def table_sheet(title, model, *, worksheet=False):
     return TextSheet(title, html_chunks)
 
 
+def _note_piece_html(text, mask, family, size, color, url):
+    part = _html(text)
+    css = []
+    if family is not None:
+        css.append("font-family:'" + family.replace("\\", "\\\\").replace("'", "\\'") + "'")
+    if size is not None:
+        css.append(f"font-size:{size:g}pt")
+    if color is not None:
+        css.append(f"color:{color}")
+    if css:
+        part = f'<span style="{escape(";".join(css), quote=True)}">{part}</span>'
+    for flag, tag in ((NOTE_BOLD, "b"), (NOTE_ITALIC, "i"), (NOTE_UNDERLINE, "u")):
+        if mask & flag:
+            part = f"<{tag}>{part}</{tag}>"
+    if url is not None:
+        part = f'<a href="{escape(url, quote=True)}">{part}</a>'
+    return part
+
+
+def _note_paragraphs_html(sheet):
+    pieces = note_pieces(sheet.notes, sheet.note_styles, sheet.note_typography, sheet.note_colors, sheet.note_links)
+    if not sheet.note_alignments:
+        return f"<p>{''.join(_note_piece_html(*piece) for piece in pieces)}</p>"
+    paragraphs = [[]]
+    for text, *formatting in pieces:
+        parts = text.split("\n")
+        for index, part in enumerate(parts):
+            if index:
+                paragraphs.append([])
+            if part:
+                paragraphs[-1].append(_note_piece_html(part, *formatting))
+    alignments = {index: alignment for start, stop, alignment in sheet.note_alignments
+                  for index in range(start, stop)}
+    return "".join(f'<p align="{alignments.get(index, "left")}" style="margin:0">'
+                   f'{"".join(parts) or "&nbsp;"}</p>' for index, parts in enumerate(paragraphs))
+
+
 def info_sheet(sheet):
     def html_chunks(_width):
         title = f"<h1>{_html(sheet.title)}</h1>"
         linked = f"<p>{_html(tr('interface.linked_to', table=sheet.table))}</p>" if sheet.table else ""
         fields = "".join(f"<p><b>{_html(name)}</b> · {_html(value)}</p>" for name, value in sheet.fields)
-        spans = []
-        for text, mask, family, size, color, url in note_pieces(
-                sheet.notes, sheet.note_styles, sheet.note_typography, sheet.note_colors, sheet.note_links):
-            part = _html(text)
-            css = []
-            if family is not None:
-                css.append("font-family:'" + family.replace("\\", "\\\\").replace("'", "\\'") + "'")
-            if size is not None:
-                css.append(f"font-size:{size:g}pt")
-            if color is not None:
-                css.append(f"color:{color}")
-            if css:
-                part = f'<span style="{escape(";".join(css), quote=True)}">{part}</span>'
-            for flag, tag in ((NOTE_BOLD, "b"), (NOTE_ITALIC, "i"), (NOTE_UNDERLINE, "u")):
-                if mask & flag:
-                    part = f"<{tag}>{part}</{tag}>"
-            if url is not None:
-                part = f'<a href="{escape(url, quote=True)}">{part}</a>'
-            spans.append(part)
-        notes = f"<h2>{_html(ui('Notes'))}</h2><p>{''.join(spans)}</p>" if sheet.notes else ""
+        notes = f"<h2>{_html(ui('Notes'))}</h2>{_note_paragraphs_html(sheet)}" if sheet.notes else ""
         yield title + linked + fields + notes
 
     return TextSheet(sheet.title, html_chunks, metrics_scale=10 if sheet.note_typography else 1)

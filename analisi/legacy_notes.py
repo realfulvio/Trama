@@ -1,11 +1,11 @@
 """Recover editable text and character formatting from imported notes."""
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 import re
 from typing import NamedTuple
 
 from .info import (MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_COLORS, NOTE_ITALIC, NOTE_UNDERLINE,
                    NoteAppearance, _text)
-from .info_typography import note_colors, note_font_size, note_links, note_typography, note_url
+from .info_typography import NOTE_ALIGNMENTS, note_alignments, note_colors, note_font_size, note_links, note_typography, note_url
 from .worksheet_text import COLOR, FONT, valid_value
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
@@ -22,6 +22,7 @@ class ImportedNote(NamedTuple):
     typography: tuple[tuple[int, int, str | None, float | None], ...] = ()
     colors: tuple[tuple[int, int, str], ...] = ()
     links: tuple[tuple[int, int, str], ...] = ()
+    alignments: tuple[tuple[int, int, str], ...] = ()
 
 
 def checked_text(value):
@@ -45,6 +46,29 @@ def normalize_note_lines(source, spans=()):
     return text, tuple(normalized)
 
 
+def paragraph_alignments(text, spans):
+    """Translate archived character ranges to editable paragraph ranges."""
+    if not spans:
+        return ()
+    starts = [0, *(match.end() for match in re.finditer("\n", text))]
+    paragraphs = {}
+    for start, stop, alignment in spans:
+        first = bisect_right(starts, start) - 1
+        last = bisect_left(starts, stop)
+        for index in range(first, last):
+            if paragraphs.setdefault(index, alignment) != alignment:
+                paragraphs[index] = "left"
+    runs = []
+    for index, alignment in paragraphs.items():
+        if alignment == "left":
+            continue
+        if runs and runs[-1][1:] == (index, alignment):
+            runs[-1] = (runs[-1][0], index + 1, alignment)
+        else:
+            runs.append((index, index + 1, alignment))
+    return note_alignments(runs, text, MAX_NOTE_STYLES)
+
+
 def archive_note(value):
     if isinstance(value, str):
         value = {"string": value}
@@ -57,7 +81,7 @@ def archive_note(value):
         return plain
     # Runs are indexed by Unicode characters, with an inclusive end or one index
     # for a single character. Bare carriage returns are paragraph breaks.
-    spans, faces, colors, links, stop = [], [], [], [], 0
+    spans, faces, colors, links, alignments, stop = [], [], [], [], [], 0
     for run in formatting:
         if not isinstance(run, dict):
             return plain
@@ -98,13 +122,20 @@ def archive_note(value):
                 links.append((first, stop, note_url(attributes["urlLink"])))
             except ValueError:
                 pass
+        alignment = attributes.get("horizontalAlignment")
+        if alignment == "stretch":
+            alignment = "justify"
+        if alignment in NOTE_ALIGNMENTS:
+            alignments.append((first, stop, alignment))
     text, styles = normalize_note_lines(source, spans)
     _, colors = normalize_note_lines(source, colors)
     _, links = normalize_note_lines(source, links)
     _, typography = normalize_note_lines(source, faces)
+    _, alignments = normalize_note_lines(source, alignments)
     return ImportedNote(text, styles, typography=note_typography(typography, len(text), MAX_NOTE_STYLES),
                         colors=note_colors(colors, len(text), MAX_NOTE_STYLES),
-                        links=note_links(links, len(text), MAX_NOTE_STYLES))
+                        links=note_links(links, len(text), MAX_NOTE_STYLES),
+                        alignments=paragraph_alignments(text, alignments))
 
 
 def archive_note_appearance(record):

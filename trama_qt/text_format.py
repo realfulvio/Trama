@@ -20,7 +20,7 @@ from analisi.data import decimal_comma
 from analisi.info import NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE
 from analisi.i18n import active_language, tr
 from analisi.worksheet_text import (ALIGN, ALIGNMENTS, BOLD, COLOR, FONT, INHERITED, ITALIC, MAX_SIZE, MIN_SIZE, MIXED,
-                                    SIZE, SIZE_CHOICES, UNDERLINE, UNIFORM, TextState, TextStyles)
+                                    SIZE, SIZE_CHOICES, UNDERLINE, UNIFORM, TextState, TextStyles, valid_value)
 
 from .strings import qt
 
@@ -350,7 +350,7 @@ class TextFormat:
         for attribute, flag in NOTE_FLAGS.items():
             kind = UNIFORM if common & flag else MIXED if present & flag else INHERITED
             states[attribute] = TextState(kind, bool(common & flag))
-        states[ALIGN] = TextState(INHERITED)
+        states[ALIGN] = note.notes.paragraph_alignment_state()
         return states
 
     def graph_run(self):
@@ -392,7 +392,7 @@ class TextFormat:
                       (FONT, SIZE, COLOR, BOLD, ITALIC, UNDERLINE, ALIGN)}
         if note is not None:
             w.actions["text_color"].setEnabled(True)
-            for key in TOGGLES:
+            for key in (*TOGGLES, *ALIGN_ACTIONS):
                 w.actions[key].setEnabled(True)
         for key, attribute in TOGGLES.items():
             state = states[attribute]
@@ -423,6 +423,8 @@ class TextFormat:
         if attribute == SIZE:
             return f"{state.value:g} pt"
         if attribute == ALIGN:
+            if state.value == "justify":
+                return qt("qt.layout_note_justify")
             return tr(f"text.align.{state.value}")
         if attribute in (BOLD, ITALIC, UNDERLINE):
             return tr("text.state.on" if state.value else "text.state.off")
@@ -458,6 +460,9 @@ class TextFormat:
             return False
         note = self.note_editor()
         if note is not None:
+            if changes.keys() == {ALIGN} and not restore:
+                alignment = changes[ALIGN]
+                return note.format_alignment("left" if alignment is None else valid_value(ALIGN, alignment))
             if not changes or changes.keys() - {FONT, SIZE, COLOR} or restore:
                 return False
             return self._apply_note_typography(note, changes)

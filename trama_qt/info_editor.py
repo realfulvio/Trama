@@ -10,7 +10,8 @@ from dataclasses import replace
 from io import StringIO
 
 from PySide6.QtCore import QDate, QEvent, QLocale, QItemSelectionModel, QSignalBlocker, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QGuiApplication, QKeySequence, QShortcut,
+                           QTextBlockFormat, QTextCharFormat, QTextCursor)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QStyledItemDelegate, QTableWidget,
                                QTableWidgetItem, QTableWidgetSelectionRange, QTextEdit, QToolButton, QVBoxLayout, QWidget)
@@ -37,8 +38,11 @@ _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Pro
             "Select all": "Seleziona tutto", "Italic": "Corsivo", "Underline": "Sottolineato",
             "An Info sheet supports up to 500 rows.": "Un foglio Info ha al massimo 500 righe.",
             "Automatic text color": "Colore del testo automatico",
+            "Paragraph alignment": "Allineamento del paragrafo",
             "Info notes contain invalid text.": "Le note contengono caratteri non validi.",
             "Info notes exceed the size limit.": "Le note superano la dimensione massima."}
+_PARAGRAPH_ALIGNMENT = {"left": Qt.AlignmentFlag.AlignLeft, "center": Qt.AlignmentFlag.AlignHCenter,
+                        "right": Qt.AlignmentFlag.AlignRight, "justify": Qt.AlignmentFlag.AlignJustify}
 
 
 def t(text):
@@ -82,12 +86,19 @@ def note_char_format(mask, family=None, size=None, color=None, url=None):
     return style
 
 
-def write_formatted_note(editor, text, styles, typography=(), colors=(), links=()):
+def write_formatted_note(editor, text, styles, typography=(), colors=(), links=(), alignments=()):
     editor.setUndoRedoEnabled(False)
     editor.clear()
     cursor = QTextCursor(editor.document())
     for part, mask, family, size, color, url in note_pieces(text, styles, typography, colors, links):
         cursor.insertText(part, note_char_format(mask, family, size, color, url))
+    for start, stop, alignment in alignments:
+        block = editor.document().findBlockByNumber(start)
+        change = QTextBlockFormat()
+        change.setAlignment(_PARAGRAPH_ALIGNMENT[alignment])
+        for _ in range(start, stop):
+            QTextCursor(block).mergeBlockFormat(change)
+            block = block.next()
     editor.setUndoRedoEnabled(True)
 
 
@@ -136,6 +147,26 @@ def _append_span(spans, start, stop, *values):
         spans[-1] = (spans[-1][0], stop, *values)
     else:
         spans.append((start, stop, *values))
+
+
+def _paragraph_alignment(block):
+    flags = block.blockFormat().alignment()
+    for name in ("center", "right", "justify"):
+        if flags & _PARAGRAPH_ALIGNMENT[name]:
+            return name
+    return "left"
+
+
+def read_note_alignments(editor):
+    spans = []
+    block = editor.document().begin()
+    while block.isValid():
+        number = block.blockNumber()
+        alignment = _paragraph_alignment(block)
+        if alignment != "left":
+            _append_span(spans, number, number + 1, alignment)
+        block = block.next()
+    return tuple(spans)
 
 
 def read_note_contents(editor):
@@ -244,6 +275,36 @@ class NoteTextEdit(QTextEdit):
             common &= mask
             present |= mask
         return common, present
+
+    def _selected_paragraphs(self):
+        cursor = self.textCursor()
+        block = self.document().findBlock(cursor.selectionStart())
+        last_character = max(cursor.selectionStart(), cursor.selectionEnd() - 1)
+        while block.isValid() and block.position() <= last_character:
+            yield block
+            block = block.next()
+
+    def paragraph_alignment_state(self):
+        alignments = {_paragraph_alignment(block) for block in self._selected_paragraphs()}
+        if len(alignments) == 1:
+            return TextState(UNIFORM, next(iter(alignments)))
+        return TextState(MIXED)
+
+    def apply_paragraph_alignment(self, alignment):
+        alignment = alignment or "left"
+        change = QTextBlockFormat()
+        change.setAlignment(_PARAGRAPH_ALIGNMENT[alignment])
+        edit = QTextCursor(self.document())
+        edit.beginEditBlock()
+        modified = False
+        for block in self._selected_paragraphs():
+            if _paragraph_alignment(block) != alignment:
+                edit.setPosition(block.position())
+                edit.mergeBlockFormat(change)
+                modified = True
+        edit.endEditBlock()
+        self.setFocus()
+        return modified
 
     def _selection_formats(self, cursor):
         start, stop = cursor.selectionStart(), cursor.selectionEnd()
@@ -481,6 +542,7 @@ class InfoEditor(QWidget):
         self.notes.installEventFilter(self)
         self.table.installEventFilter(self)
         self.notes.selectionChanged.connect(self.emphasisChanged)
+        self.notes.cursorPositionChanged.connect(self.emphasisChanged)
         self.notes.currentCharFormatChanged.connect(lambda _: self.emphasisChanged.emit())
         self.notes.emphasisShortcut.connect(self.toggle_style)
         self.notes.linkActivated.connect(self.open_note_link)
@@ -870,7 +932,7 @@ class InfoEditor(QWidget):
     def _render_notes(self):
         self._loading = True
         write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
-                             self.sheet.note_colors, self.sheet.note_links)
+                             self.sheet.note_colors, self.sheet.note_links, self.sheet.note_alignments)
         self._loading = False
 
     def read_notes(self):
@@ -889,11 +951,12 @@ class InfoEditor(QWidget):
     def _flush_notes(self):
         self.timer.stop()
         text, styles, typography, colors, links = read_note_contents(self.notes)
+        alignments = read_note_alignments(self.notes)
         before = (self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
-                  self.sheet.note_colors, self.sheet.note_links)
-        if (text, styles, typography, colors, links) != before and not self.commit(
+                  self.sheet.note_colors, self.sheet.note_links, self.sheet.note_alignments)
+        if (text, styles, typography, colors, links, alignments) != before and not self.commit(
                 notes=text, note_styles=styles, note_typography=typography, note_colors=colors,
-                note_links=links):
+                note_links=links, note_alignments=alignments):
             self._render_notes()
 
     def eventFilter(self, obj, event):
@@ -942,6 +1005,13 @@ class InfoEditor(QWidget):
         if selected:
             self._flush_notes()
 
+    def format_alignment(self, alignment):
+        if self.notes.isReadOnly() or not self.notes.apply_paragraph_alignment(alignment):
+            return False
+        self._flush_notes()
+        self.emphasisChanged.emit()
+        return True
+
     def choose_note_color(self):
         if self.notes.isReadOnly():
             return
@@ -978,6 +1048,7 @@ class InfoEditor(QWidget):
         pointed = self.notes.cursorForPosition(position)
         if not cursor.selectionStart() <= pointed.position() <= cursor.selectionEnd():
             cursor = pointed
+        paragraph_cursor = cursor
         cursor, url = self.notes.link_selection(cursor)
         menu = self.notes.createStandardContextMenu()
         menu.addSeparator()
@@ -985,6 +1056,15 @@ class InfoEditor(QWidget):
             menu.addAction(qt("qt.note_link_open"), lambda: self.open_note_link(url))
             menu.addAction(qt("qt.note_link_copy"), lambda: QGuiApplication.clipboard().setText(url))
         if not self.notes.isReadOnly():
+            align = menu.addMenu(t("Paragraph alignment"))
+
+            def format_paragraph(value):
+                self.notes.setTextCursor(paragraph_cursor)
+                self.format_alignment(value)
+
+            for name in _PARAGRAPH_ALIGNMENT:
+                label = qt("qt.layout_note_justify") if name == "justify" else tr(f"text.align.{name}")
+                align.addAction(label, lambda name=name: format_paragraph(name))
             label = qt("qt.note_link_edit" if url else "qt.note_link_add")
             edit = menu.addAction(label, lambda: self.edit_note_link(cursor, url))
             edit.setEnabled(cursor.hasSelection())

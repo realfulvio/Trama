@@ -811,7 +811,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 note_title = tr("worksheet.imported_note", name=title[:122], number=number)
                 incoming.append(InfoSheet(note_title, notes=note.text, table=title, note_styles=note.styles,
                                           floating=True, note_appearance=note.appearance,
-                                          note_typography=note.typography, note_colors=note.colors, note_links=note.links))
+                                          note_typography=note.typography, note_colors=note.colors,
+                                          note_links=note.links, note_alignments=note.alignments))
         sheets = {**self.info_sheets, **{sheet.uid: sheet for sheet in incoming}}
         validate_info_sheets(tuple(sheets.values()), occupied)
         contexts = info_contexts(sheets.values())
@@ -842,7 +843,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                                      note_styles=imported.styles, floating=True, use_constants=False,
                                      table=table, worksheet=worksheet, note_appearance=imported.appearance,
                                      note_typography=imported.typography, note_colors=imported.colors,
-                                     note_links=imported.links)
+                                     note_links=imported.links, note_alignments=imported.alignments)
                     sheets[note.uid] = note
         self.info_sheets = sheets
         self.tables.update(datasets)
