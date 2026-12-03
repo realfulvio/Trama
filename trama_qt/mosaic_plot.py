@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QLabel, QToolTip
+from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QToolTip
 
 from analisi.i18n import tr, translate_message
 from analisi.mosaic_plot import (
@@ -34,6 +34,11 @@ class MosaicPlotBinding:
         self.count_box = dialog.controls[COUNT][1]
         self.color_box = dialog.controls[COLOR_MODE][1]
         self.values_box = dialog.controls[TILE_VALUES][1]
+
+        for field in (CATEGORY_X, TILE_VALUES):
+            dialog.rows[field][2].setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        for box in (self.x_box, self.y_box, self.count_box, self.color_box, self.values_box):
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
 
         if not saved:
             self._choose_default_categories()

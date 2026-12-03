@@ -15,7 +15,7 @@ os.environ.setdefault("MPLBACKEND", "QtAgg")
 
 import pandas as pd
 from matplotlib.backend_bases import MouseEvent
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -93,6 +93,24 @@ class QtMosaicPlotTests(unittest.TestCase):
         self.assertIn("Conteggio", dlg_err.banner.text())
         self.assertIn("2", dlg_err.banner.text())
         dlg_err.deleteLater()
+
+    def test_narrow_form_keeps_the_category_caption_visible_after_an_error(self):
+        long_name = "Categoria " + "molto lunga " * 20
+        frame = pd.DataFrame({long_name: ["A"], "Livello": ["B"], "Conteggio": [1]})
+        dialog = AnalysisDialog(None, frame, only=list(GRAPHING), current=(mp.METHOD, {}))
+        self.addCleanup(dialog.deleteLater)
+        dialog.resize(651, 464)
+        dialog.show()
+        self.app.processEvents()
+        _set_combo(dialog, mp.CATEGORY_Y, long_name)
+        dialog.accept()
+        self.app.processEvents()
+        scroll = dialog.tabs.currentWidget()
+        caption = dialog.rows[mp.CATEGORY_Y][0]
+        self.assertEqual(dialog.error_field, mp.CATEGORY_Y)
+        self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+        self.assertGreaterEqual(caption.mapTo(scroll.viewport(), QPoint()).x(), 0)
+        dialog.close()
 
     def test_mainwindow_link_edit_undo_redo_reuse_tooltips_a11y_alab_and_exports(self):
         with tempfile.TemporaryDirectory() as tmp:
