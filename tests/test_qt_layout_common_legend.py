@@ -165,7 +165,7 @@ class QtLayoutCommonLegendTests(unittest.TestCase):
         )
         root = Path(__file__).resolve().parent.parent
         env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_SCALE_FACTOR": "1.5",
-               "PYTHONPATH": f"{root}:{root / 'tests'}"}
+               "PYTHONPATH": os.pathsep.join((str(root), str(root / "tests")))}
         res = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
 
