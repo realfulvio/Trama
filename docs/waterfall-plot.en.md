@@ -1,6 +1,6 @@
 # Individual response waterfall (`Risposta per soggetto (waterfall)`)
 
-The **Individual response waterfall** command (available under **Analyze → Graphing**, **New graph** / `Ctrl+G`, command search, and Gallery) draws one independent bar starting from zero (`0`) for each valid observation. Unlike cumulative bridge waterfalls, every bar encodes one subject's own value or response change, extending below (or to the left of) zero for negative responses.
+The **Individual response waterfall** command (available under **Analyze → Graphing**, **Insert** and **New graph** / `Ctrl+G`, command search, and Gallery) draws one independent bar starting from zero (`0`) for each valid observation. Unlike cumulative bridge waterfalls, every bar encodes one subject's own value or response change, extending below (or to the left of) zero for negative responses.
 
 The source worksheet is never mutated or re-sorted.
 

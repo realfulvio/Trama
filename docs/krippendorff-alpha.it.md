@@ -92,7 +92,7 @@ Il bootstrap è per soggetti, non quello dei valori abbinabili descritto da Krip
 
 Il riepilogo mostra il **Periodo** subito dopo la Metrica e il foglio delle impostazioni lo registra come scritto (`2π = 6.283185307179586`). Se tutti i giudizi abbinabili sono lo stesso angolo modulo U, De = 0 e lo Stato lo dice.
 
-Dati di prova `tests/data/krippendorff_alpha/rapporto_circolare/dati.csv` (le righe *f* vuota e *d* con un solo giudizio sono omesse); `alfa-rapporto-circolare.alab` nella stessa cartella contiene le due analisi (circolare con 1.999 repliche, seme 2026):
+Dati di prova `tests/data/krippendorff_alpha/rapporto_circolare/dati.csv` (le righe *f* vuota e *d* con un solo giudizio sono omesse); [`alfa-rapporto-circolare.alab`](examples/alfa-rapporto-circolare.alab) nella stessa cartella contiene le due analisi (circolare con 1.999 repliche, seme 2026):
 
 | Metrica | Colonne | Soggetti | Giudizi | Do | De | α |
 |---|---|---|---|---|---|---|

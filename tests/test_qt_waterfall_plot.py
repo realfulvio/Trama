@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("MPLBACKEND", "QtAgg")
@@ -109,6 +110,12 @@ class QtWaterfallPlotTests(unittest.TestCase):
                 p.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
                 win.open_path(p)
                 _wait(self.app, win)
+                action = win.actions["waterfall_plot"]
+                self.assertTrue(action.isEnabled())
+                self.assertTrue(any(action in menu.menu().actions() for menu in win.menuBar().actions() if menu.menu()))
+                with patch.object(win, "analyze") as analyze:
+                    action.trigger()
+                    analyze.assert_called_once_with(method=wp.METHOD)
                 search = CommandSearchDialog(win)
                 search.query.setText(query_text)
                 search.refresh()

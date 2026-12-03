@@ -92,7 +92,7 @@ This is a bootstrap of subjects, not Krippendorff's bootstrap of pairable values
 
 The summary shows the **Period** right after the Metric and the settings sheet records it as typed (`2π = 6.283185307179586`). If every pairable rating is the same angle modulo U, De = 0 and the status says so.
 
-Fixture `tests/data/krippendorff_alpha/rapporto_circolare/dati.csv` (rows *f* blank and *d* with one rating are omitted); `alfa-rapporto-circolare.alab` in the same folder holds both analyses (circular with 1,999 resamples, seed 2026):
+Fixture `tests/data/krippendorff_alpha/rapporto_circolare/dati.csv` (rows *f* blank and *d* with one rating are omitted); [`alfa-rapporto-circolare.alab`](examples/alfa-rapporto-circolare.alab) in the same folder holds both analyses (circular with 1,999 resamples, seed 2026):
 
 | Metric | Columns | Subjects | Ratings | Do | De | α |
 |---|---|---|---|---|---|---|

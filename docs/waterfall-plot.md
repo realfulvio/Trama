@@ -1,6 +1,6 @@
 # Risposta per soggetto (waterfall) (`Individual response waterfall`)
 
-Il comando **Risposta per soggetto (waterfall)** (`Individual response waterfall`), disponibile in **Analizza → Grafici**, **Nuovo grafico** (`Ctrl+G`), ricerca rapida comandi e Galleria, traccia una barra indipendente per ogni soggetto valido a partire dallo zero (`0`). Non costruisce ponti cumulativi: ciascuna barra rappresenta il valore o la variazione di risposta individuale, con estensione sotto (o a sinistra) dello zero per i valori negativi.
+Il comando **Risposta per soggetto (waterfall)** (`Individual response waterfall`), disponibile in **Analizza → Grafici**, **Inserisci** e **Nuovo grafico** (`Ctrl+G`), ricerca rapida comandi e Galleria, traccia una barra indipendente per ogni soggetto valido a partire dallo zero (`0`). Non costruisce ponti cumulativi: ciascuna barra rappresenta il valore o la variazione di risposta individuale, con estensione sotto (o a sinistra) dello zero per i valori negativi.
 
 Il foglio dati di origine non viene mai modificato né riordinato.
 
