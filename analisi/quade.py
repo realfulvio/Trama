@@ -15,7 +15,8 @@ define F in those cases.
 
 The exact test reassigns each block's weighted scores among its conditions. Distinct reorderings
 are equally likely. Their product is compared with 200,000 before any permutation is generated.
-Scores are multiplied by 4 and the squares of the column totals are compared as Python integers.
+Scores are stored at four times their value so the F statistic and permutation comparisons can
+use exact integer sums.
 Monte Carlo uses the same scores, PCG64, and ``(tail + 1) / (replications + 1)``. Cancellation
 raises before a result is returned.
 """
@@ -145,7 +146,8 @@ def quade(frame, options, cancel=None):
     """Summary, weighted rank sums and the cells that discarded a block. No figure."""
     _check_cancel(cancel)
     plan = _plan(frame, options, cancel)
-    _check_cancel(cancel)
+    scores = _scores(plan["blocks"], plan["spans"], len(plan["columns"]), cancel)
+    plan.update(scores=scores, totals=[sum(column) for column in zip(*scores, strict=True)])
     outcome = _infer(plan, cancel)
     return Result({
         SUMMARY: _summary_frame(plan, outcome),
@@ -206,7 +208,8 @@ def _read(frame, block, columns, cancel):
     raw = [frame[name].to_numpy(copy=False) for name in columns]
     blocks = []
     discarded = []
-    discarded_blocks = set()
+    discarded_blocks = 0
+    spans = []
     for row in range(len(frame.index)):
         if row % _CANCEL_ROWS == 0:
             _check_cancel(cancel)
@@ -216,31 +219,33 @@ def _read(frame, block, columns, cancel):
         for index, column in enumerate(raw):
             if (row, columns[index]) in excluded:
                 discarded.append({BLOCK_LABEL: label, CONDITION: columns[index], REASON: REASON_EXCLUDED})
-                discarded_blocks.add(label)
                 blocked = True
                 continue
             value = _number(column[row], columns[index], row + 1)
             if value is None:
                 discarded.append({BLOCK_LABEL: label, CONDITION: columns[index], REASON: REASON_MISSING})
-                discarded_blocks.add(label)
                 blocked = True
             else:
                 values.append(value)
-        if not blocked:
-            blocks.append({"label": label, "values": values})
-    spans = [_span(block["values"], block["label"], columns) for block in blocks]
-    range_ranks = _midranks(spans)
-    k = len(columns)
-    center = Fraction(k + 1, 2)
-    scores = []
-    for rank, block in zip(range_ranks, blocks, strict=True):
-        ranks = _midranks(block["values"])
-        scores.append(tuple(rank * (item - center) for item in ranks))
-    totals = [sum(column) for column in zip(*scores, strict=True)]
+        if blocked:
+            discarded_blocks += 1
+        else:
+            blocks.append(values)
+            spans.append(_span(values, label, columns))
     return {
-        "scores": scores, "totals": totals, "blocks": blocks, "discarded": discarded,
-        "discarded_blocks": len(discarded_blocks), "range_ranks": range_ranks,
+        "blocks": blocks, "discarded": discarded, "discarded_blocks": discarded_blocks, "spans": spans,
     }
+
+
+def _scores(blocks, spans, width, cancel):
+    range_ranks = _doubled_midranks(spans)
+    center = width + 1
+    scores = []
+    for row, (rank, values) in enumerate(zip(range_ranks, blocks, strict=True)):
+        if row % _CANCEL_ROWS == 0:
+            _check_cancel(cancel)
+        scores.append(tuple(rank * (item - center) for item in _doubled_midranks(values)))
+    return scores
 
 
 def _infer(plan, cancel):
@@ -248,14 +253,16 @@ def _infer(plan, cancel):
     scores = plan["scores"]
     k = len(plan["columns"])
     b = len(scores)
-    a_value = sum((value * value for row in scores for value in row), Fraction(0))
+    a_value = sum(_square(row) for row in scores)
     totals = plan["totals"]
-    b_value = sum((value * value for value in totals), Fraction(0)) / b
-    residual = _residual(scores)
+    b_numerator = _square(totals)
+    # Multiply A - B by the number of blocks before subtracting. With integer
+    # scores the difference stays exact even when the residual is very small.
+    residual = b * a_value - b_numerator
     degrees_1 = k - 1
     degrees_2 = (b - 1) * (k - 1)
     state = STATUS_OK if residual > 0 else (STATUS_CONSTANT if a_value == 0 else STATUS_ZERO)
-    statistic = None if residual == 0 else (b - 1) * b_value / residual
+    statistic = None if residual == 0 else float(Fraction((b - 1) * b_numerator, residual))
     probability = None if statistic is None else float(stats.f.sf(float(statistic), degrees_1, degrees_2))
     outcome = {
         "state": state, "f": None if statistic is None else float(statistic),
@@ -335,15 +342,14 @@ def _monte_carlo(plan, outcome, cancel):
                                  limit=MAX_MONTE_CARLO_WORK))
         return outcome
     _check_cancel(cancel)
-    observed = _square(_scaled_totals(plan["totals"]))
-    prepared = [_scaled(row) for row in plan["scores"]]
+    observed = _square(plan["totals"])
     generator = np.random.Generator(np.random.PCG64(int(plan["seed"])))
     extremes = 0
     width = len(plan["columns"])
     for _draw in range(draws):
         _check_cancel(cancel)
         total = [0] * width
-        for step, row in enumerate(prepared):
+        for step, row in enumerate(plan["scores"]):
             if step % _CANCEL_ROWS == 0:
                 _check_cancel(cancel)
             order = generator.permutation(len(row))
@@ -359,8 +365,10 @@ def _monte_carlo(plan, outcome, cancel):
 
 
 def _exact_tail(scores, totals, expected, cancel):
-    choices = [_distinct(_scaled(row)) for row in scores]
-    observed = _square(_scaled_totals(totals))
+    # Constant blocks affect the ranks, but their zero scores have only one
+    # permutation. Skipping them here bounds recursion by the assignment limit.
+    choices = [_distinct(row) for row in scores if any(row)]
+    observed = _square(totals)
     width = len(totals)
     tail = seen = 0
 
@@ -385,6 +393,8 @@ def _exact_tail(scores, totals, expected, cancel):
 def _assignment_count(scores):
     total = 1
     for row in scores:
+        if not any(row):
+            continue
         step = _distinct_count(row)
         if step > MAX_EXACT_ASSIGNMENTS or total > MAX_EXACT_ASSIGNMENTS // step:
             return None
@@ -422,32 +432,6 @@ def _distinct(row):
     return found
 
 
-def _residual(scores):
-    """Sum of squared deviations from the column means. Zero is exact, not a rounded float."""
-    width = len(scores[0])
-    rows = len(scores)
-    residual = Fraction(0)
-    for column in range(width):
-        values = [row[column] for row in scores]
-        mean = sum(values, Fraction(0)) / rows
-        residual += sum(((value - mean) ** 2 for value in values), Fraction(0))
-    return residual
-
-
-def _scaled(row):
-    scaled = []
-    for value in row:
-        item = value * 4
-        if item.denominator != 1:
-            raise RuntimeError("a Quade score was not a multiple of 1/4")
-        scaled.append(int(item))
-    return tuple(scaled)
-
-
-def _scaled_totals(totals):
-    return _scaled(tuple(totals))
-
-
 def _square(values):
     return sum(value * value for value in values)
 
@@ -463,8 +447,8 @@ def _span(values, label, columns):
     return span
 
 
-def _midranks(values):
-    """Average ranks. Sorting keeps a sheet of tens of thousands of blocks practical."""
+def _doubled_midranks(values):
+    """Twice the average rank of each value, represented as an integer."""
     order = sorted(range(len(values)), key=values.__getitem__)
     ranks = [None] * len(values)
     start = 0
@@ -472,7 +456,7 @@ def _midranks(values):
         stop = start + 1
         while stop < len(order) and values[order[stop]] == values[order[start]]:
             stop += 1
-        rank = Fraction(start + 1 + stop, 2)
+        rank = start + 1 + stop
         for index in order[start:stop]:
             ranks[index] = rank
         start = stop
@@ -508,7 +492,7 @@ def _summary_frame(plan, outcome):
 def _condition_frame(plan):
     return pd.DataFrame({
         CONDITION: list(plan["columns"]),
-        TOTAL: [float(value) for value in plan["totals"]],
+        TOTAL: [value / 4 for value in plan["totals"]],
     })
 
 

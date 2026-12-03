@@ -1032,12 +1032,7 @@ class AnalysisDialog(QDialog):
                 widget = page_dialog.ConditionOrder(offered, saved.get(label, ()))
             elif kind == nominal.ORDER_LIST:
                 widget = nominal_dialog.CategoryOrder(saved.get(label, ()))
-            elif kind == skillings.COLUMN_LIST:
-                import pandas as pd
-                offered = [name for name in numeric if name in self.data.columns
-                           and not pd.api.types.is_bool_dtype(self.data[name])]
-                widget = skillings_dialog.ConditionOrder(offered, saved.get(label, ()))
-            elif kind == quade.COLUMN_LIST:
+            elif kind in (skillings.COLUMN_LIST, quade.COLUMN_LIST):
                 import pandas as pd
                 offered = [name for name in numeric if name in self.data.columns
                            and not pd.api.types.is_bool_dtype(self.data[name])]

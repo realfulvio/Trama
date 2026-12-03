@@ -7,8 +7,7 @@ Real window, isolated preferences. English light drives a rejected order, the ex
 result, an edit, undo and redo, an exclusion and a reopened project. Italian covers the
 captions. Both window sizes, light and dark.
 
-Windows native at 100% (96 DPI) and 150% (144 DPI) is not part of this run: NON PROVATO.
-The sizes below are the offscreen window, not a system scale.
+Each run reports the Qt platform, scale and window sizes of its environment.
 """
 import argparse
 import os
@@ -86,6 +85,13 @@ class QuadeSmoke:
         ok = widget.grab().save(str(target))
         self.expect(ok and target.exists() and target.stat().st_size > 0, f"failed to capture {target.name}")
 
+    def resize(self, window, width, height):
+        screen = window.screen()
+        if screen is not None:
+            bounds = screen.availableGeometry()
+            width, height = min(width, bounds.width()), min(height, bounds.height())
+        window.resize(width, height)
+
     def run_language(self, lang, *, dark=False, full=False):
         from . import theme
         from .analysis_dialog import AnalysisDialog
@@ -99,12 +105,12 @@ class QuadeSmoke:
         window = MainWindow()
         self.window = window
         window.project.dirty = False
-        window.resize(1024, 768)
+        self.resize(window, 1024, 768)
         window.show()
         self._pump(0.2)
         screen = window.screen().geometry() if window.screen() else None
         self.note(f"theme={'dark' if dark else 'light'}, dpr={window.devicePixelRatioF():.2f}, "
-                  f"screen={screen}, offscreen size=1024x768")
+                  f"screen={screen}, window={window.width()}x{window.height()}")
         csv_path = self.folder / f"completo-{tag}.csv"
         csv_path.write_bytes(EXAMPLE.read_bytes())
         window.open_path(csv_path)
@@ -170,7 +176,7 @@ class QuadeSmoke:
             self.expect("Condizioni" in captions, f"Italian conditions caption missing in {captions}")
             self.expect("Blocchi scartati" in captions, f"Italian discarded caption missing in {captions}")
         self.shot(window, f"{tag}-result-1024x768")
-        window.resize(1600, 1000)
+        self.resize(window, 1600, 1000)
         self._pump(0.15)
 
         def peek(dialog):
@@ -220,7 +226,7 @@ class QuadeSmoke:
             self._pump(0.1)
             reopened = MainWindow()
             self.window = reopened
-            reopened.resize(1600, 1000)
+            self.resize(reopened, 1600, 1000)
             reopened.show()
             reopened.open_path(project_path)
             self.wait(reopened)
@@ -261,11 +267,6 @@ class QuadeSmoke:
                 f"scipy={scipy.__version__}, matplotlib={matplotlib.__version__}, "
                 f"QPA={self.app.platformName()}, dpr="
                 f"{(self.app.primaryScreen().devicePixelRatio() if self.app.primaryScreen() else 'n/a')}"
-            )
-            self.notes.append(
-                "Windows native 100% (96 DPI) and 150% (144 DPI): NON PROVATO. "
-                "This run is offscreen Qt. The 1024x768 and 1600x1000 sizes are the window, "
-                "not a system scale."
             )
             self.run_language("en", dark=False, full=True)
             self.run_language("it", dark=False, full=False)

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -25,7 +26,6 @@ from analisi.skillings_mack import METHOD as SKILLINGS
 from analisi.workbench import GRAPH_METHODS, GROUPS
 from tests.quade_extract import collect
 
-PACKET = Path("/tmp/grok-quade")
 DATA = Path(__file__).resolve().parent / "data" / "quade"
 LEVELS = ["A", "B", "C"]
 
@@ -45,7 +45,7 @@ class PacketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "risultato.json"
             target.write_text(json.dumps(collect(), allow_nan=False), encoding="utf-8")
-            completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(target)],
+            completed = subprocess.run([sys.executable, str(DATA / "verifica.py"), str(target)],
                                        capture_output=True, text=True, check=False)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("PASS", completed.stdout)
@@ -72,6 +72,22 @@ class PacketTests(unittest.TestCase):
         other = quade(shifted, _options()).tables[SUMMARY].iloc[0]
         self.assertAlmostEqual(float(other["F"]), float(forward[SUMMARY].iloc[0]["F"]))
         self.assertEqual(int(other["Tail count"]), int(forward[SUMMARY].iloc[0]["Tail count"]))
+
+    def test_exact_with_many_constant_blocks(self):
+        frame = pd.DataFrame([[2, 2, 2]] * 1500 + [[1, 2, 3], [1, 2, 3]], columns=LEVELS)
+        summary = quade(frame, _options(**{BLOCK: ""})).tables[SUMMARY].iloc[0]
+        self.assertEqual(summary["Complete blocks"], 1502)
+        self.assertEqual(summary["Assignments"], 36)
+        self.assertEqual(summary["Tail count"], 6)
+        self.assertAlmostEqual(summary["Permutation p"], 1 / 6)
+
+    def test_counts_discarded_rows_with_duplicate_labels(self):
+        frame = pd.read_csv(DATA / "completo.csv")
+        frame.loc[[1, 2], "ID"] = "same label"
+        frame.attrs["excluded_cells"] = {(1, "A"), (2, "B")}
+        result = quade(frame, _options()).tables
+        self.assertEqual(result[SUMMARY].iloc[0]["Discarded blocks"], 2)
+        self.assertEqual(result["Discarded blocks"]["Block"].tolist(), ["same label", "same label"])
 
     def test_exact_over_budget_does_not_enumerate(self):
         generator = np.random.default_rng(1)

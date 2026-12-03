@@ -1,0 +1,73 @@
+{
+  "completo": {
+    "status": "ok",
+    "complete": 4,
+    "skipped": {},
+    "totals": [
+      -8.0,
+      1.0,
+      7.0
+    ],
+    "F": 2.7142857142857144,
+    "df1": 2,
+    "df2": 6,
+    "p_f": 0.144703125,
+    "assignments": 1296,
+    "tail": 204,
+    "p_exact": 0.1574074074074074
+  },
+  "pareggi": {
+    "status": "ok",
+    "complete": 4,
+    "skipped": {
+      "T5": "missing",
+      "T6": "excluded"
+    },
+    "totals": [
+      0.25,
+      -4.0,
+      3.75
+    ],
+    "F": 0.5227765726681128,
+    "df1": 2,
+    "df2": 6,
+    "p_f": 0.6176016756134355,
+    "assignments": 54,
+    "tail": 48,
+    "p_exact": 0.8888888888888888
+  },
+  "costante": {
+    "status": "constant",
+    "complete": 3,
+    "skipped": {},
+    "totals": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "F": null,
+    "df1": 2,
+    "df2": 4,
+    "p_f": null,
+    "assignments": 1,
+    "tail": 1,
+    "p_exact": 1.0
+  },
+  "residuo-nullo": {
+    "status": "zero_residual",
+    "complete": 3,
+    "skipped": {},
+    "totals": [
+      -6.0,
+      0.0,
+      6.0
+    ],
+    "F": null,
+    "df1": 2,
+    "df2": 4,
+    "p_f": null,
+    "assignments": 216,
+    "tail": 6,
+    "p_exact": 0.027777777777777776
+  }
+}
