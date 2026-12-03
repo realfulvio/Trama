@@ -321,6 +321,10 @@ def scatter_matrix_figure(
     method: str,
     missing: str,
     max_points: int = MAX_SCATTER_POINTS,
+    source_positions: np.ndarray | None = None,
+    source_spans: tuple | None = None,
+    source_dataset_uid: str | None = None,
+    source_length: int | None = None,
 ) -> Figure:
     """Render a k × k scatter matrix reusing precomputed correlation results (2 <= k <= 8)."""
     k = len(names)
@@ -522,6 +526,14 @@ def scatter_matrix_figure(
         "max_points": max_points,
         "any_sampled": any_sampled,
         "panels": panels_meta,
+        "source_positions": (
+            np.arange(len(matrix), dtype=np.int32)
+            if source_positions is None
+            else np.asarray(source_positions, dtype=np.int32)
+        ),
+        "source_spans": source_spans,
+        "source_dataset_uid": source_dataset_uid,
+        "source_length": int(len(matrix) if source_length is None else source_length),
     }
     return figure
 

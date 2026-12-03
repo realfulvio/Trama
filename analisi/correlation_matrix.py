@@ -19,6 +19,7 @@ from .scatter_matrix import (
     selected_graph,
     validate_scatter_variables,
 )
+from .worksheet_row_identity import current_spans
 
 
 CORRELATION_MATRIX = "Correlation matrix"
@@ -218,9 +219,11 @@ def correlation_matrix(frame, options):
 
     matrix = np.column_stack([_column(frame, name, "Variables") for name in names])
     finite = np.isfinite(matrix)
+    source_positions = np.arange(len(frame), dtype=np.int32)
     if missing == MISSING[1]:
         complete = finite.all(axis=1)
         matrix, finite = matrix[complete], finite[complete]
+        source_positions = source_positions[complete]
     valid = finite.astype(np.int64)
     counts = valid.T @ valid
     shape = counts.shape
@@ -275,7 +278,19 @@ def correlation_matrix(frame, options):
         settings["Spearman p values"] = p_values
     tables["Settings"] = _report(settings)
     if graph_choice == GRAPH_SCATTER:
-        figure = scatter_matrix_figure(names, matrix, finite, counts, r, method=method, missing=missing)
+        figure = scatter_matrix_figure(
+            names,
+            matrix,
+            finite,
+            counts,
+            r,
+            method=method,
+            missing=missing,
+            source_positions=source_positions,
+            source_spans=current_spans(frame),
+            source_dataset_uid=frame.attrs.get("dataset_uid"),
+            source_length=len(frame),
+        )
     elif graph_choice == GRAPH_HEATMAP:
         figure = _heat_map(r, names)
     else:

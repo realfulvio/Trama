@@ -1063,6 +1063,8 @@ class MainWindow(QMainWindow):
         from .row_filter import RowFilterController
         self.row_filter = RowFilterController(self)
         self.row_filter.create_actions()
+        from .scatter_matrix_selection import ScatterSelectionController
+        self.scatter_selection = ScatterSelectionController(self)
         self.command_menus = build_menus(self)
         self.search_dialog = None
 
@@ -3294,6 +3296,7 @@ class MainWindow(QMainWindow):
 
     def _attach_scatter_matrix_interactions(self, page, canvas, run):
         from analisi.scatter_matrix import scatter_text
+        from analisi.scatter_selection import selection_text
         from .scatter_matrix_zoom import ScatterPanelDialog, scatter_pair_entries
 
         figure = canvas.figure
@@ -3301,6 +3304,31 @@ class MainWindow(QMainWindow):
         pairs = scatter_pair_entries(figure)
         if not scatter_data or not pairs:
             return
+
+        banner_widget = QWidget()
+        banner_row = QHBoxLayout(banner_widget)
+        banner_row.setContentsMargins(0, 0, 0, 0)
+        banner_row.setSpacing(6)
+        selection_label = QLabel()
+        selection_label.setObjectName("infoBanner")
+        selection_label.setWordWrap(True)
+        selection_label.setTextFormat(Qt.TextFormat.PlainText)
+        banner_row.addWidget(selection_label, 1)
+        clear_btn = QPushButton(theme.icon("x", None, 16), selection_text("clear_selection"))
+        clear_btn.setObjectName("scatterMatrixClearSelection")
+        clear_btn.setAutoDefault(False)
+        clear_btn.clicked.connect(lambda _checked=False: (
+            self.scatter_selection.clear_selection(self.project, run),
+            self.scatter_selection.sync_matrix_page(self, page, canvas, run, redraw=True),
+        ))
+        banner_row.addWidget(clear_btn)
+        banner_widget.hide()
+        page.add(banner_widget, 0)
+        page.scatter_selection_banner = banner_widget
+        page.scatter_selection_label = selection_label
+        page.scatter_selection_clear_btn = clear_btn
+        self.scatter_selection.sync_matrix_page(self, page, canvas, run, redraw=False)
+
         tools = self.plot_tools
         pair_combo = QComboBox()
         pair_combo.setObjectName("scatterZoomPair")
@@ -3332,13 +3360,21 @@ class MainWindow(QMainWindow):
                 if idx >= 0:
                     pair_combo.setCurrentIndex(idx)
             dialog = ScatterPanelDialog(
-                self, scatter_data, row_idx, col_idx, shortcuts_callback=self.show_shortcuts,
+                self,
+                scatter_data,
+                row_idx,
+                col_idx,
+                shortcuts_callback=self.show_shortcuts,
+                selection_controller=self.scatter_selection,
+                run=run,
+                project=self.project,
             )
             try:
                 dialog.exec()
             finally:
                 dialog.deleteLater()
             if self.page is page:
+                self.scatter_selection.sync_matrix_page(self, page, canvas, run, redraw=True)
                 canvas.setFocus()
 
         if hasattr(page, "scatter_zoom_action"):
@@ -5942,6 +5978,7 @@ class MainWindow(QMainWindow):
                 self.status(qt("qt.failed"))
                 self.error(error)
                 return
+            self.scatter_selection.reconcile_run(self.project, candidate)
             message = qt("qt.complete", method=method_label(candidate.method))
             if result.style_warning:
                 message += f" {result.style_warning}"
@@ -5995,6 +6032,7 @@ class MainWindow(QMainWindow):
                     self.status(qt("qt.cancelled"))
                 else:
                     errors = self.project.apply_refresh(job, outcomes)
+                    self.scatter_selection.reconcile_project(self.project)
                     self.status(qt("qt.update_failed", count=len(errors), first=translate_message(errors[0], "xy.error.")) if errors
                                 else qt("qt.updated", count=len(outcomes)))
                     if reopen_analysis_field_error and errors:
