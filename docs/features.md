@@ -106,6 +106,8 @@ Trasformazioni, normalizzazione, baseline anche con repliche, frazioni del total
 
 Il grafico a mosaico rappresenta le frequenze di due variabili categoriche con tessere di area proporzionale ai conteggi. Puoi colorarle per categoria o per residuo di Pearson e leggere i valori osservati e attesi dal grafico o dalla tabella dei risultati.
 
+Il [grafico alluviale](alluvial-plot.md) rappresenta i flussi di osservazioni su 2 o 3 stadi categorici ordinabili dall’utente (con eventuale colonna di conteggio a interi positivi). Puoi riordinare livelli e stadi, passare tra conteggi e percentuali e risalire direttamente dal percorso alle righe sorgenti nel foglio dati.
+
 Le [coordinate parallele](parallel-coordinates.md) mostrano i profili contemporanei di più variabili. Puoi riordinare e invertire gli assi, passare dalla scala per variabile a quella comune e selezionare un’osservazione per leggere i valori originali. Il [grafico della risposta per soggetto](waterfall-plot.md) ordina valori o variazioni individuali e mostra la posizione di ogni soggetto rispetto alle soglie scelte.
 
 Le [serie XY miste](xy-mixed-series.md) combinano punti, linee, gradini e barre raggruppate sui due assi Y. Formato grafico controlla la larghezza in unità X e l’Ispettore permette di cambiare colore, etichetta e visibilità delle serie supportate. Barre e gradini restano vettoriali nelle esportazioni.
