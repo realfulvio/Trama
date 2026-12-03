@@ -38,6 +38,7 @@ from analisi import (
     cox_strata,
     cox_outputs,
     interaction_plot_catalog,
+    mosaic_plot_catalog,
     raincloud_plot_catalog,
     waterfall_plot_catalog,
 )
@@ -129,6 +130,7 @@ from . import interaction_plot as interaction_binding
 from . import precision_recall as precision_options
 from . import raincloud_plot as raincloud_binding
 from . import pareto_plot as pareto_binding
+from . import mosaic_plot as mosaic_binding
 from . import waterfall_plot as waterfall_binding
 from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
@@ -296,6 +298,7 @@ class AnalysisDialog(QDialog):
         self.precision = None  # Precision–recall curve (trama_qt.precision_recall)
         self.raincloud = None  # Raincloud plot (trama_qt.raincloud_plot)
         self.pareto = None  # Pareto plot (trama_qt.pareto_plot)
+        self.mosaic = None  # Mosaic plot (trama_qt.mosaic_plot)
         self.parallel = None  # Parallel coordinates (trama_qt.parallel_coordinates)
         self.waterfall = None  # Individual response waterfall (trama_qt.waterfall_plot)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
@@ -378,6 +381,8 @@ class AnalysisDialog(QDialog):
             self.banner.setText(self.raincloud.message(error))
         if error and self.pareto is not None:
             self.banner.setText(self.pareto.message(error))
+        if error and self.mosaic is not None:
+            self.banner.setText(self.mosaic.message(error))
         if error and self.parallel is not None:
             self.banner.setText(self.parallel.message(error))
         if error and self.waterfall is not None:
@@ -500,6 +505,7 @@ class AnalysisDialog(QDialog):
         self.precision = None
         self.raincloud = None
         self.pareto = None
+        self.mosaic = None
         self.parallel = None
         self.waterfall = None
         self.calibration = None
@@ -739,6 +745,8 @@ class AnalysisDialog(QDialog):
             captions = raincloud_plot_catalog.CHOICE_KEYS
         if self.method == waterfall_binding.METHOD:
             captions = waterfall_plot_catalog.CHOICE_KEYS
+        if self.method == mosaic_binding.METHOD:
+            captions = mosaic_plot_catalog.CHOICE_KEYS
         if self.method == XY_METHOD and not saved and self.graph_type_source is None:
             roles = xy_source_roles(self.data, self.data.attrs.get("table_format", ""))
             if roles and len(roles["x"]) == 2:
@@ -1457,6 +1465,7 @@ class AnalysisDialog(QDialog):
         self.precision = precision_options.attach(self)
         self.raincloud = raincloud_binding.attach(self, saved)
         self.pareto = pareto_binding.attach(self, saved)
+        self.mosaic = mosaic_binding.attach(self, saved)
         self.waterfall = waterfall_binding.attach(self, saved)
         self.calibration = calibration_options.attach(self)
         self.reshape = reshape_editor.attach(self, pages, saved)
@@ -2120,6 +2129,8 @@ class AnalysisDialog(QDialog):
             options = self.ecdf.ordered(options)  # series in the order they were ticked
         if self.pareto is not None:
             options = self.pareto.canonical(options)
+        if self.mosaic is not None:
+            options = self.mosaic.canonical(options)
         if self.parallel is not None:
             options = self.parallel.ordered(options)
         if self.waterfall is not None:
@@ -2226,6 +2237,8 @@ class AnalysisDialog(QDialog):
                 self.raincloud.check(options)
             if self.pareto is not None:
                 self.pareto.check(options)
+            if self.mosaic is not None:
+                self.mosaic.check(options)
             if self.parallel is not None:
                 self.parallel.check(options)
             if self.waterfall is not None:
@@ -2471,6 +2484,8 @@ class AnalysisDialog(QDialog):
             return self.raincloud.message(error)
         if self.pareto is not None:
             return self.pareto.message(error)
+        if self.mosaic is not None:
+            return self.mosaic.message(error)
         if self.parallel is not None:
             return self.parallel.message(error)
         if self.waterfall is not None:

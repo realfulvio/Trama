@@ -114,6 +114,7 @@ class CatalogTests(unittest.TestCase):
             "XY series": {"X": "x", "Y columns": ["y", "z"]},
             "Parts of whole graph": {"Values": "x", "Graph style": "Donut"},
             "Pareto plot": {"Category": "Group", "Weight": "x", "Threshold": 80},
+            "Mosaic plot": {"X category": "Group", "Y category": "Factor"},
             "Individual response waterfall": {"Value mode": "Percent change", "Initial": "x", "Final": "y", "ID": "Subject", "Group": "Group", "Color by group": True, "Sort order": "Descending", "Orientation": "Vertical", "Lower threshold": -30, "Upper threshold": 20},
             "Compare observed distribution with expected": {"Observed counts": "x"},
             "Column graph": {"Variables": ["x", "z"], "Graph style": "Individual points", "Interval": "SEM"},

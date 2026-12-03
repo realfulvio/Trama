@@ -1758,6 +1758,13 @@ from .waterfall_plot_catalog import MESSAGES as _WATERFALL_MESSAGES  # noqa: E40
 CAPTIONS.update(_WATERFALL_CAPTIONS)
 MESSAGES.update(_WATERFALL_MESSAGES)
 
+# Mosaic plot: captions and engine/UI messages live in their own section.
+from .mosaic_plot_catalog import CAPTIONS as _MOSAIC_CAPTIONS  # noqa: E402
+from .mosaic_plot_catalog import MESSAGES as _MOSAIC_MESSAGES  # noqa: E402
+
+CAPTIONS.update(_MOSAIC_CAPTIONS)
+MESSAGES.update(_MOSAIC_MESSAGES)
+
 # Two-way ANOVA from cell summaries: captions and engine messages live in their own section.
 from .summary_twoway_catalog import CAPTIONS as _SUMMARY_TWOWAY_CAPTIONS  # noqa: E402
 from .summary_twoway_catalog import MESSAGES as _SUMMARY_TWOWAY_MESSAGES  # noqa: E402

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
 from analisi import krippendorff_alpha
+from analisi import mosaic_plot
 from analisi import waterfall_plot
 from analisi import lin_ccc
 from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
@@ -2839,7 +2840,7 @@ class MainWindow(QMainWindow):
                 preview = FigureViewport(
                     preview, canvas, bubble_guides=paper is None and hasattr(figure, BUBBLE_ARTISTS),
                     fit_legend=paper is None and run is not None and bool(figure.axes) and (
-                        run.method in {ancova_profile_plot.METHOD, parallel_coordinates.METHOD}
+                        run.method in {ancova_profile_plot.METHOD, mosaic_plot.METHOD, parallel_coordinates.METHOD}
                         or bool(getattr(figure.axes[0], "_tramastat_ecdf_bands", ()))
                     ),
                 )
@@ -3287,6 +3288,8 @@ class MainWindow(QMainWindow):
                 self._attach_missing_patterns_graph_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, parallel_coordinates.ATTR_DATA, None):
                 self._attach_parallel_coordinates_interactions(page, canvas, run)
+            if kind == "graph" and getattr(result.figure, mosaic_plot.ATTR_DATA, None):
+                self._attach_mosaic_plot_interactions(page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:
@@ -3524,6 +3527,11 @@ class MainWindow(QMainWindow):
 
     def _attach_parallel_coordinates_interactions(self, page, canvas, run):
         from .parallel_coordinates import attach_graph_interactions
+
+        attach_graph_interactions(self, page, canvas, run)
+
+    def _attach_mosaic_plot_interactions(self, page, canvas, run):
+        from .mosaic_plot import attach_graph_interactions
 
         attach_graph_interactions(self, page, canvas, run)
 
