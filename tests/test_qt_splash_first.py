@@ -62,12 +62,16 @@ class SplashFirstTests(unittest.TestCase):
         self.assertEqual(seen["loaded_at_splash"], [])
         self.assertIn("numpy", seen["loaded_at_window"])  # the stack did load, after the splash
 
-    def test_the_splash_image_is_the_one_of_the_theme(self):
+    def test_the_splash_uses_the_branded_panel_with_its_own_background(self):
+        from PySide6.QtGui import QImage
+
         from trama_qt import app, theme
 
         logo = app.splash_logo()
-        self.assertEqual(logo, theme.ASSETS / "brand" / "trama-wordmark-light.png")
-        self.assertTrue(logo.is_file())
+        self.assertEqual(logo, theme.ASSETS / "brand" / "trama-wordmark-panel.png")
+        image = QImage(str(logo))
+        self.assertFalse(image.isNull())
+        self.assertEqual(image.pixelColor(image.width() // 2, image.height() // 8).alpha(), 255)
 
 
 if __name__ == "__main__":

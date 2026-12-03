@@ -32,7 +32,7 @@ def splash_logo():
     roots = [Path(__file__).resolve().parent.parent / "assets"]
     if bundle:
         roots.insert(0, Path(bundle) / "assets")
-    return next((root for root in roots if root.is_dir()), roots[-1]) / "brand" / "trama-wordmark-light.png"
+    return next((root for root in roots if root.is_dir()), roots[-1]) / "brand" / "trama-wordmark-panel.png"
 
 
 def main(argv=None):
