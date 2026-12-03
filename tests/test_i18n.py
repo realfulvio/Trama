@@ -135,6 +135,15 @@ class MainWindowCoverage(unittest.TestCase):
                                ("Compact Letter Display…", "Lettere compatte…")):
             self.assertEqual(translate("it", KEY_BY_LABEL[label]), italian)
 
+    def test_cox_interval_field_captions_use_the_shared_label_map(self):
+        self.addCleanup(i18n.set_language, i18n.active_language())
+        for language in ("it", "en"):
+            i18n.set_language(language)
+            for caption, key in (("Time format", "coxint.field.format"),
+                                 ("Standard errors", "coxint.field.variance")):
+                with self.subTest(language=language, caption=caption):
+                    self.assertEqual(i18n.ui(caption), translate(language, key))
+
     def test_navigator_and_bar_labels(self):
         for label in ("Family", "Search results", "Data + Results", "Data Tables", "Info", "Results", "Graphs",
                       "Layouts", "New Data Table…", "New Info Sheet…", "New Analysis…", "New Graph…",
