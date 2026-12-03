@@ -1,6 +1,6 @@
 # Iniziare con Trama
 
-[Presentazione](../README.md) · [Funzionalità](features.md)
+[Presentazione](../README.md) · [Funzionalità](features.md) · [Indice delle guide](indice.md)
 
 ## Aprire la versione Windows
 

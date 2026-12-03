@@ -57,7 +57,7 @@ The full map, with the status of each feature, is on the website: [tramastat.org
 
 ## Documentation and development
 
-[Getting started](docs/getting-started.md) · [Features](docs/features.md) · [Classic Qt](docs/qt-migration.md) · [Compatibility](docs/compatibility.md) · [Development](docs/development.md)
+[Getting started](docs/getting-started.md) · [Features](docs/features.md) · [Guide index](docs/index.en.md) · [Classic Qt](docs/qt-migration.md) · [Compatibility](docs/compatibility.md) · [Development](docs/development.md)
 
 [MIT license](LICENSE) · [Third-party credits](THIRD_PARTY_NOTICES.md) · [Legal and validation notes](docs/legal.md)
 

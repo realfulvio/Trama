@@ -6,6 +6,7 @@ Trama è un programma scientifico usato in ambienti dove contano prima di tutto 
 
 - **Precisione.** A schermo si vedono tutte le cifre previste dal formato numerico della cella o del risultato. Non ridurre mai la precisione mostrata per estetica. Copia scrive sempre le cifre memorizzate (`plain_text`).
 - **Comandi.** Nessun comando deve sparire dai menu. Una funzione nuova va aggiunta in `MENUS` (`trama_qt/classic_bar.py`). Se ha una barra, va anche in `GROUPS`.
+- **Guide.** Una guida nuova in `docs/` va aggiunta nella sezione giusta di [docs/indice.md](docs/indice.md) e di [docs/index.en.md](docs/index.en.md). Note di rilascio, verifiche e note interne non vanno nell'indice.
 - **Lingue.** Ogni testo visibile passa da `qt(...)` (`trama_qt/strings.py`) o da `tr(...)` e ha la versione inglese e quella italiana.
 
 ## Convenzioni dell'interfaccia Classica
