@@ -25,13 +25,13 @@ from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENT
                                      GROUPED_BAR_SPACING, GROUPED_SERIES_COMPATIBLE_STYLES, GROUPED_SERIES_ORDER, HORIZONTAL_BARS,
                                      INTERVAL_DIRECTIONS, LEFT_SIDE, RIGHT_AXIS_FIELDS, RIGHT_SIDE,
                                      RIGHT_TICK_FIELDS, SHOW_RIGHT_TITLE, SHOW_UNUSED_LEFT_AXIS,
-                                     SERIES_SIDE, SERIES_SIDES, VERTICAL_BARS,
+                                     SERIES_BOUNDARY_SPACING, SERIES_DIVIDERS, SERIES_SIDE, SERIES_SIDES, VERTICAL_BARS,
                                      LOWER_INTERVAL, RELATIVE_PLACEMENTS, SERIES_DRAW_STYLES, SERIES_INTERVAL_DIRECTION,
                                      SERIES_PLACEMENT, SERIES_STYLE, STACK_BY_AXIS, STACK_PREVIOUS, UPPER_INTERVAL,
                                      STACKED_PLACEMENTS, BARS as GROUPED_BARS, RAW as GROUPED_RAW,
                                      LINE_SYMBOLS as GROUPED_LINE_SYMBOLS, SYMBOLS as GROUPED_SYMBOLS,
                                      category_graph, grouped_right_series, grouped_series_names, grouped_series_summaries,
-                                     prune_series_styles, series_interval_directions,
+                                     prune_series_styles, series_boundary_spacing, series_interval_directions,
                                      series_placements, transpose_grouped_bar_style)
 from analisi.field_error import FieldError
 from analisi.graph_annotations import ANNOTATIONS
@@ -335,6 +335,9 @@ class GraphFormatDialog(QDialog):
         self.grouped_cap_presets = grouped_options.get(CAP_PRESETS)
         self.grouped_style_map = dict(grouped_options.get(SERIES_STYLE) or {})
         self.grouped_placement_map = dict(grouped_options.get(SERIES_PLACEMENT) or {})
+        self.grouped_boundary_spacing = dict(series_boundary_spacing(grouped_options))
+        self.grouped_dividers = deepcopy(style.get(SERIES_DIVIDERS) or {})
+        self.grouped_data_sets = None
         self.grouped_interval_map = dict(grouped_options.get(SERIES_INTERVAL_DIRECTION) or {})
         self.grouped_summary_map = dict(grouped_series_summaries(grouped_options))
         self._grouped_raw = grouped_options.get("Input", GROUPED_RAW) == GROUPED_RAW
@@ -2014,11 +2017,11 @@ class GraphFormatDialog(QDialog):
     # -- reading ------------------------------------------------------------------------------------
     def _focus(self, tab, widget=None):
         pages = (self.settings_page, self.axes_page, self.appearance_page, self.references_page)
-        page = pages[tab] if tab < len(pages) else self.tabs.widget(tab)
+        page = tab if isinstance(tab, QWidget) else (pages[tab] if tab < len(pages) else self.tabs.widget(tab))
         self.tabs.setCurrentWidget(page)
         if widget is not None:
-            scroll = self.series_scroll if tab == 2 and self.series_scroll is not None else page
-            if scroll.isAncestorOf(widget):
+            scroll = self.series_scroll if page is self.appearance_page and self.series_scroll is not None else page
+            if hasattr(scroll, "ensureWidgetVisible") and scroll.isAncestorOf(widget):
                 scroll.ensureWidgetVisible(widget)
             widget.setFocus()
             if isinstance(widget, QLineEdit):
@@ -2131,6 +2134,9 @@ class GraphFormatDialog(QDialog):
             label_records.append(rec)
         if label_records:
             style[LABELS] = validate_labels(label_records)
+        if self.grouped_data_sets is not None:
+            if dividers := self.grouped_data_sets.read_dividers():
+                style[SERIES_DIVIDERS] = dividers
         references = []
         for line in self.references.toPlainText().splitlines():
             if not line.strip():
@@ -2272,6 +2278,12 @@ class GraphFormatDialog(QDialog):
         placements = series_placements({SERIES_PLACEMENT: self.grouped_placement_map})
         if placements := {name: placements[name] for name in names if name in placements}:
             options[SERIES_PLACEMENT] = placements
+        if self.grouped_data_sets is not None:
+            self.grouped_data_sets.store_boundary()
+        options.pop(SERIES_BOUNDARY_SPACING, None)
+        boundary = series_boundary_spacing({SERIES_BOUNDARY_SPACING: self.grouped_boundary_spacing})
+        if boundary := {name: boundary[name] for name in names if name in boundary}:
+            options[SERIES_BOUNDARY_SPACING] = boundary
         options.pop(SERIES_INTERVAL_DIRECTION, None)
         directions = series_interval_directions({SERIES_INTERVAL_DIRECTION: self.grouped_interval_map})
         if directions := {name: directions[name] for name in names if name in directions}:
@@ -2314,7 +2326,8 @@ class GraphFormatDialog(QDialog):
         new = {k: v for k, v in (options.get(SERIES_STYLE) or {}).items() if v and v != AS_GRAPH}
         previous = self.grouped["options"]
         return old != new or any(previous.get(key, {}) != options.get(key, {})
-                                 for key in (GROUPED_SERIES_ORDER, SERIES_PLACEMENT, GROUPED_BAR_SPACING, SERIES_INTERVAL_DIRECTION, SERIES_SUMMARY,
+                                 for key in (GROUPED_SERIES_ORDER, SERIES_PLACEMENT, GROUPED_BAR_SPACING,
+                                             SERIES_BOUNDARY_SPACING, SERIES_INTERVAL_DIRECTION, SERIES_SUMMARY,
                                              BAR_DIRECTION, BAR_BASELINE, SERIES_SIDE, *RIGHT_AXIS_FIELDS))
 
     def _prepare_grouped(self, style, options):
@@ -2413,6 +2426,17 @@ class GraphFormatDialog(QDialog):
         elif isinstance(error, FieldError) and self.grouped_draw is not None:
             if error.field == GROUPED_BAR_SPACING and self.spacing_enabled is not None:
                 self._focus(self.spacing_tab, self.spacing_enabled)
+            elif error.field == SERIES_BOUNDARY_SPACING and self.grouped_data_sets is not None:
+                self._focus(self.grouped_data_sets, self.grouped_data_sets.spacing_percent)
+            elif (isinstance(error.field, tuple) and len(error.field) == 3
+                  and error.field[0] == SERIES_DIVIDERS and self.grouped_data_sets is not None):
+                _, name, field_key = error.field
+                widget = {
+                    "color": self.grouped_data_sets.divider_color,
+                    "width": self.grouped_data_sets.divider_width,
+                    "line_style": self.grouped_data_sets.divider_style,
+                }.get(field_key, self.grouped_data_sets.divider_enabled)
+                self.grouped_data_sets._focus_series_field(name, widget)
             elif error.field == BAR_DIRECTION and self.bar_direction is not None:
                 self._focus(self.spacing_tab, self.bar_direction)
             elif error.field == BAR_BASELINE and self.bar_baseline is not None:
@@ -2532,6 +2556,7 @@ class GraphFormatDialog(QDialog):
             reset_drawing = options.pop(SERIES_STYLE, None)
             reset_placement = options.pop(SERIES_PLACEMENT, None)
             reset_spacing = options.pop(GROUPED_BAR_SPACING, None)
+            reset_boundary = options.pop(SERIES_BOUNDARY_SPACING, None)
             reset_intervals = options.pop(SERIES_INTERVAL_DIRECTION, None)
             reset_direction = options.pop(BAR_DIRECTION, None) == HORIZONTAL_BARS
             reset_baseline = options.pop(BAR_BASELINE, None)
@@ -2540,7 +2565,8 @@ class GraphFormatDialog(QDialog):
                 options.pop(key, None)
             if reset_direction:
                 style = transpose_grouped_bar_style(style)
-            if any((reset_drawing, reset_placement, reset_spacing, reset_intervals, reset_direction, reset_baseline, reset_right)):
+            if any((reset_drawing, reset_placement, reset_spacing, reset_boundary, reset_intervals,
+                    reset_direction, reset_baseline, reset_right)):
                 try:
                     self._prepare_grouped(style, options)
                 except ValueError as error:

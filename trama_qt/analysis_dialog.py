@@ -92,7 +92,8 @@ from analisi.scatter_matrix import GRAPH_FIELD, GRAPH_HEATMAP, GRAPH_NONE, GRAPH
 from analisi.select_transform import SELECT_TRANSFORM, check_options as check_select_transform
 from analisi.category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH,
                                      GROUPED_SERIES_COMPATIBLE_STYLES,
-                                     INTERVAL_DIRECTION, POINTS as GROUPED_POINTS, RANGE as GROUPED_RANGE, SERIES_PLACEMENT, SERIES_STYLE,
+                                     INTERVAL_DIRECTION, POINTS as GROUPED_POINTS, RANGE as GROUPED_RANGE,
+                                     SERIES_BOUNDARY_SPACING, SERIES_PLACEMENT, SERIES_STYLE,
                                      STACKED_PLACEMENTS, SUMMARIES, has_series_style_overrides)
 from analisi.grouped_series_catalog import translate_grouped_error
 from analisi.xy_series import X_DISTANCE, XY_METHOD, check_xy_options, retain_recipe_options
@@ -2234,20 +2235,23 @@ class AnalysisDialog(QDialog):
         if self.method == GROUPED_GRAPH:
             saved = self._saved()
             saved_placements = saved.get(SERIES_PLACEMENT)
-            if has_series_style_overrides(saved) or saved_placements:
+            saved_boundary = saved.get(SERIES_BOUNDARY_SPACING)
+            if has_series_style_overrides(saved) or saved_placements or saved_boundary:
                 placement = options.get("Placement of groups")
                 graph_style = options.get("Graph style", GROUPED_BARS)
                 incompatible = (
                     placement in STACKED_PLACEMENTS
                     or graph_style not in GROUPED_SERIES_COMPATIBLE_STYLES
                 )
-                bar_placement = (
-                    not incompatible and graph_style != GROUPED_BARS and isinstance(saved_placements, dict)
-                    and not BAR_BLOCK_PLACEMENTS.isdisjoint(saved_placements.values())
+                bar_only = (
+                    not incompatible and graph_style != GROUPED_BARS and (
+                        (isinstance(saved_placements, dict) and not BAR_BLOCK_PLACEMENTS.isdisjoint(saved_placements.values()))
+                        or bool(saved_boundary)
+                    )
                 )
-                if incompatible or bar_placement:
-                    prefix = "grouped.placement" if saved_placements else "grouped.confirm"
-                    message = "grouped.placement.reset_bars_body" if bar_placement else f"{prefix}.reset_body"
+                if incompatible or bar_only:
+                    prefix = "grouped.placement" if (saved_placements or saved_boundary) else "grouped.confirm"
+                    message = "grouped.placement.reset_bars_body" if bar_only else f"{prefix}.reset_body"
                     answer = QMessageBox.question(
                         self,
                         tr(f"{prefix}.reset_title"),
@@ -2262,13 +2266,16 @@ class AnalysisDialog(QDialog):
                 if incompatible:
                     options[SERIES_STYLE] = {}
                     options[SERIES_PLACEMENT] = {}
+                    options[SERIES_BOUNDARY_SPACING] = {}
                 else:
                     if SERIES_STYLE in saved:
                         options[SERIES_STYLE] = deepcopy(saved[SERIES_STYLE])
                     if saved_placements:
                         options[SERIES_PLACEMENT] = {
                             name: mode for name, mode in saved_placements.items() if mode not in BAR_BLOCK_PLACEMENTS
-                        } if bar_placement else deepcopy(saved_placements)
+                        } if bar_only else deepcopy(saved_placements)
+                    if saved_boundary:
+                        options[SERIES_BOUNDARY_SPACING] = {} if bar_only else deepcopy(saved_boundary)
         if self.method in kmeans_options.METHODS:
             changes = {}
             if self.remember_kmeans_fit.isChecked():

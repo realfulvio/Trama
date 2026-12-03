@@ -255,7 +255,8 @@ def validated_style(style):
     _record(style, {"title", "xlabel", "ylabel", "xscale", "yscale", "grid", "grid_minor",
                     "accent", "axis", "frame", "font_family", *FONT_SIZES, "legend", LEGEND_OPTIONS_KEY, "series",
                     XY_SERIES_ORDER, "groups", "reference_lines", AXIS_GUIDES, AXIS_BANDS, ANNOTATIONS, SHAPES, PANEL_KEY,
-                    "hierarchical", "bubble", AXIS_BREAKS, LINKED_AXES, POINTS, BAR_STYLES, LABELS, TABLES},
+                    "hierarchical", "bubble", AXIS_BREAKS, LINKED_AXES, POINTS, BAR_STYLES, LABELS, TABLES,
+                    "series_dividers"},
             "Invalid graph style.")
     for key in ("title", "xlabel", "ylabel"):
         if key in style and not _text(style[key]):
@@ -305,6 +306,10 @@ def validated_style(style):
     validate_shapes(style.get(SHAPES, []))
     if TABLES in style:
         validate_tables(style[TABLES])
+    if "series_dividers" in style:
+        from .category_graphs import validate_series_dividers
+
+        style["series_dividers"] = validate_series_dividers(style["series_dividers"])
     if PANEL_KEY in style:
         normalize_panel_styles(style[PANEL_KEY])
     refs = style.get("reference_lines", [])
@@ -1086,19 +1091,24 @@ def _draw_overlays(figure, axes, style):
     The first panel is the graph's own Axes and keeps the artists the Inspector reads. The other panels
     clip each copy to their range, so an overlay shows only where it has content.
     """
+    from .category_graphs import SERIES_DIVIDERS, draw_series_dividers
+
     record = normalise_axis_breaks(style.get(AXIS_BREAKS))
     panels = segment_axes(figure) or [axes]
     count = len(panels)
     guides = normalise_guides(list(style.get(AXIS_GUIDES, ())))
     bands = normalise_bands(list(style.get(AXIS_BANDS, ())))
+    dividers_cfg = style.get(SERIES_DIVIDERS) or {}
     split = count > 1
     for index, panel in enumerate(panels):
         before = set(panel.get_children())
+        dividers = draw_series_dividers(panel, axes, dividers_cfg, LINE_STYLES)
         references = _reference_artists(panel, _panel_references(style.get("reference_lines", []), record, index, count))
         shapes = draw_shapes(panel, style.get(SHAPES, []))
         annotations = draw_annotations(panel, style.get(ANNOTATIONS, []))
         apply_axis_guides_and_bands(panel, panel_guides(guides, record, index, count) if split else guides, bands)
         if index == 0:
+            axes._tramastat_grouped_dividers_artists = dividers
             axes._tramastat_references = references
             axes._tramastat_shapes = shapes
             axes._tramastat_annotations = annotations
@@ -1400,9 +1410,11 @@ def apply_style(figure, style):
     clear_axis_guides_and_bands(axes)
     clear_axis_breaks(figure)
     clear_linked_axes(axes)
-    for artist in (*getattr(axes, "_tramastat_references", ()), *getattr(axes, "_tramastat_annotations", ()),
+    for artist in (*getattr(axes, "_tramastat_grouped_dividers_artists", ()),
+                   *getattr(axes, "_tramastat_references", ()), *getattr(axes, "_tramastat_annotations", ()),
                    *getattr(axes, "_tramastat_shapes", ())):
         artist.remove()
+    axes._tramastat_grouped_dividers_artists = ()
     ellipses = getattr(axes, "_tramastat_confidence_ellipses", None)
     changed_bounds = ellipses and ellipses.show(
         axes, not confidence_ellipses_hidden(axes, _primary_scales(axes, style, defaults)))
@@ -1410,6 +1422,9 @@ def apply_style(figure, style):
         _apply_axis(axes, dimension, style, previous, defaults["axes"][dimension])
     if changed_bounds:
         axes.autoscale_view()
+    from .category_graphs import apply_grouped_boundary_visibility
+
+    apply_grouped_boundary_visibility(axes, style)
     axes.set_axisbelow(True if style.get("grid") or style.get("grid_minor") else defaults["axisbelow"])
     for (artist, label, font), key, size in zip(defaults["texts"], ("title", "xlabel", "ylabel"),
                                                 ("title_size", "label_size", "label_size"), strict=True):

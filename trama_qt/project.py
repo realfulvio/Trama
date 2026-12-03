@@ -106,9 +106,10 @@ from .sheet_commands import RunSheetRename, SheetCommands
 from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENTS, BAR_DIRECTION,
                                      BARS as GROUPED_BARS, GROUPED_GRAPH,
                                      GROUPED_SERIES_COMPATIBLE_STYLES, HORIZONTAL_BARS, RIGHT_AXIS_FIELDS, RIGHT_SIDE,
-                                     GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, SERIES_INTERVAL_DIRECTION,
+                                     GROUPED_BAR_SPACING, GROUPED_SERIES_ORDER, SERIES_BOUNDARY_SPACING,
+                                     SERIES_INTERVAL_DIRECTION,
                                      RAW as GROUPED_RAW, SERIES_PLACEMENT, SERIES_SIDE, SERIES_STYLE, STACKED_PLACEMENTS,
-                                     grouped_series_summaries, series_interval_directions,
+                                     grouped_series_summaries, series_boundary_spacing, series_interval_directions,
                                      grouped_right_series, grouped_series_names, grouped_series_order, grouped_style_after_parameter_change,
                                      prune_series_styles, series_placements, transpose_grouped_bar_style)
 from analisi.grouped_summaries import SERIES_SUMMARY
@@ -1510,6 +1511,13 @@ class Project(WorksheetJoinSources, SheetCommands):
             right = {key: options.pop(key, run.options.get(key)) for key in RIGHT_AXIS_FIELDS}
             summary_overrides = options.pop(SERIES_SUMMARY, run.options.get(SERIES_SUMMARY, {}))
             options = prune_series_styles(options, names)
+            if placement in STACKED_PLACEMENTS or graph_style != GROUPED_BARS:
+                options.pop(SERIES_BOUNDARY_SPACING, None)
+            else:
+                record = options.pop(SERIES_BOUNDARY_SPACING, run.options.get(SERIES_BOUNDARY_SPACING, {}))
+                boundary = series_boundary_spacing({SERIES_BOUNDARY_SPACING: record})
+                if boundary := {name: boundary[name] for name in names if name in boundary}:
+                    options[SERIES_BOUNDARY_SPACING] = boundary
             if placement in STACKED_PLACEMENTS or graph_style not in GROUPED_SERIES_COMPATIBLE_STYLES:
                 options.pop(SERIES_STYLE, None)
                 options.pop(SERIES_PLACEMENT, None)

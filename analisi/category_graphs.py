@@ -7,7 +7,7 @@ import re
 from sys import float_info
 
 from matplotlib.collections import LineCollection
-from matplotlib.colors import to_rgba
+from matplotlib.colors import is_color_like, to_rgba
 from matplotlib.textpath import TextToPath
 from matplotlib.ticker import FixedFormatter
 import numpy as np
@@ -62,6 +62,12 @@ STACKED_PLACEMENTS = frozenset({STACKED, PERCENT_STACKED})
 SERIES_PLACEMENT = "Series placement"
 GROUPED_SERIES_ORDER = "Grouped series order"
 GROUPED_BAR_SPACING = "Grouped bar spacing"
+SERIES_BOUNDARY_SPACING = "Series boundary spacing"
+SERIES_DIVIDERS = "series_dividers"
+DIVIDER_STYLES = ("solid", "dashed", "dotted", "dash-dot")
+DEFAULT_DIVIDER_COLOR = "#657486"
+DEFAULT_DIVIDER_WIDTH = 1.0
+DEFAULT_DIVIDER_STYLE = "dashed"
 BAR_BASELINE = "Bar baseline"
 BAR_DIRECTION = "Bar direction"
 VERTICAL_BARS, HORIZONTAL_BARS = BAR_DIRECTIONS = ("Vertical bars", "Horizontal bars")
@@ -653,6 +659,323 @@ def grouped_bar_spacing(options):
         raise FieldError(GROUPED_BAR_SPACING, "Choose valid percentages for the grouped bar spacing.")
     return {key: value / 100 for key, value in settings.items()}
 
+
+def series_boundary_spacing(options, names=None):
+    """Read per-series spacing percentages (0-500%) relative to the preceding position."""
+    raw = options.get(SERIES_BOUNDARY_SPACING, {})
+    if not isinstance(raw, dict) or len(raw) > MAX_CATEGORIES or any(
+        not isinstance(name, str) or not name or len(name) > 1024
+        or type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= 500
+        for name, value in raw.items()
+    ):
+        raise FieldError(SERIES_BOUNDARY_SPACING, "Choose percentages from 0 to 500 for the spacing between series.")
+    if names is None:
+        return {name: float(value) for name, value in raw.items()}
+    return {name: float(raw[name]) for name in names if name in raw}
+
+
+def validate_series_dividers(dividers):
+    """Validate per-series separator line overrides stored in graph style."""
+    if not isinstance(dividers, dict) or len(dividers) > MAX_CATEGORIES:
+        raise ValueError("Invalid series separator settings.")
+    cleaned = {}
+    for name, cfg in dividers.items():
+        if not isinstance(name, str) or not name or len(name) > 1024 or not isinstance(cfg, dict):
+            raise ValueError("Invalid series separator settings.")
+        if cfg.keys() - {"color", "width", "line_style"}:
+            raise ValueError("Invalid series separator settings.")
+        entry = {}
+        if "color" in cfg:
+            color = cfg["color"]
+            if (not isinstance(color, str) or not color.strip() or len(color) > 40
+                    or color.strip().lower() == "none" or not is_color_like(color)):
+                raise FieldError((SERIES_DIVIDERS, name, "color"),
+                                 "Enter a valid separator color, for example #657486.")
+            entry["color"] = color.strip()
+        if "width" in cfg:
+            width = cfg["width"]
+            if type(width) not in (int, float) or not isfinite(width) or not 0.1 <= width <= 72:
+                raise FieldError((SERIES_DIVIDERS, name, "width"),
+                                 "Enter a separator thickness between 0.1 and 72 points.")
+            entry["width"] = float(width)
+        if "line_style" in cfg:
+            line_style = cfg["line_style"]
+            if not isinstance(line_style, str) or line_style not in DIVIDER_STYLES:
+                raise FieldError((SERIES_DIVIDERS, name, "line_style"),
+                                 "Choose a valid separator line style.")
+            entry["line_style"] = line_style
+        cleaned[name] = entry
+    return cleaned
+
+
+def _grouped_boundary_plan(previous_positions, observed, bar_series_mask, names, row_names,
+                           by_row, placements, spacing, base_width, horizontal):
+    """Capture slot geometry so boundary spacing and divider positions adapt to data and visibility."""
+    n_rows, n_series = previous_positions.shape
+    use_spacing = spacing is not None
+    starts = ([0, *(i for i, name in enumerate(names[1:], 1) if placements.get(name) == NEW_BLOCK), len(names)]
+              if use_spacing else [0, len(names)])
+    use_blocks = use_spacing and not BAR_BLOCK_PLACEMENTS.isdisjoint(placements.values())
+    groups = []
+    prev_row_base_end = None
+    for first, last in zip(starts[:-1], starts[1:], strict=True):
+        first_row = True
+        for row, row_name in enumerate(row_names):
+            members_at = {}
+            for series in range(first, last):
+                members_at.setdefault(previous_positions[row, series], []).append(series)
+            occupied = []
+            for members in members_at.values():
+                if use_spacing:
+                    width = 1.0 if observed[row, members].any() else spacing["empty"]
+                    if width:
+                        occupied.append((members, float(width)))
+                else:
+                    occupied.append((members, float(base_width)))
+            if not occupied:
+                continue
+            if use_spacing:
+                inter_gap = 0.0
+                if groups:
+                    inter_gap = spacing["adjacent"]
+                    if first_row or not use_blocks or len(members_at) > 1:
+                        inter_gap += spacing["groups"]
+            else:
+                first_center = previous_positions[row, occupied[0][0][0]]
+                last_center = previous_positions[row, occupied[-1][0][0]]
+                row_base_start = float(first_center - base_width / 2.0)
+                row_base_end = float(last_center + base_width / 2.0)
+                inter_gap = row_base_start if not groups else (row_base_start - prev_row_base_end)
+                prev_row_base_end = row_base_end
+            first_row = False
+            slots = []
+            for idx, (members, width) in enumerate(occupied):
+                if idx == 0:
+                    base_gap = 0.0
+                    bound_target = None
+                else:
+                    prev_members, prev_width = occupied[idx - 1]
+                    if use_spacing:
+                        base_gap = spacing["adjacent"] + (
+                            spacing["groups"] if placements.get(names[members[0]]) == GAP_BEFORE else 0.0
+                        )
+                    else:
+                        prev_center = previous_positions[row, prev_members[0]]
+                        curr_center = previous_positions[row, members[0]]
+                        base_gap = float((curr_center - width / 2.0) - (prev_center + prev_width / 2.0))
+                    bound_target = (
+                        names[members[0]]
+                        if (members[0] > first and prev_members[-1] == members[0] - 1)
+                        else None
+                    )
+                slots.append((members, width, base_gap, bound_target))
+            groups.append((row, row_name, inter_gap, tuple(slots)))
+    if not groups:
+        raise FieldError("Variables", "The selected variables have no observations.")
+    return {
+        "shape": (n_rows, n_series),
+        "names": tuple(names),
+        "by_row": bool(by_row),
+        "use_spacing": use_spacing,
+        "use_blocks": bool(use_blocks),
+        "horizontal": bool(horizontal),
+        "trailing": float(spacing["trailing"]) if use_spacing else None,
+        "leading": float(spacing["leading"]) if use_spacing else 0.0,
+        "observed": np.asarray(observed, dtype=bool),
+        "bar_mask": np.asarray(bar_series_mask, dtype=bool),
+        "groups": tuple(groups),
+    }
+
+
+def _resolve_grouped_boundary_layout(plan, boundary_spacing, visible_mask):
+    """Compute slot positions, category ticks, limits, and active boundary midpoints."""
+    n_rows, n_series = plan["shape"]
+    positions = np.full((n_rows, n_series), np.nan)
+    ticks, labels = [], []
+    dividers = {}
+    observed_bar = plan["observed"] & plan["bar_mask"][None, :] & np.asarray(visible_mask, dtype=bool)[None, :]
+    names = plan["names"]
+    by_row = plan["by_row"]
+    cursor = plan["leading"]
+    for row, row_name, inter_gap, slots in plan["groups"]:
+        cursor += inter_gap
+        start = cursor
+        prev_has_bar = False
+        for idx, (members, width, base_gap, bound_target) in enumerate(slots):
+            if len(members) == 1:
+                curr_has_bar = bool(observed_bar[row, members[0]])
+            else:
+                curr_has_bar = bool(observed_bar[row, members].any())
+            if idx > 0:
+                if bound_target is not None and prev_has_bar and curr_has_bar:
+                    pct = boundary_spacing.get(bound_target, 100.0)
+                    gap = base_gap * (pct / 100.0)
+                    dividers.setdefault(bound_target, []).append(cursor + gap / 2.0)
+                else:
+                    gap = base_gap
+                cursor += gap
+            center = cursor + width / 2.0
+            if len(members) == 1:
+                positions[row, members[0]] = center
+            else:
+                positions[row, members] = center
+            cursor += width
+            prev_has_bar = curr_has_bar
+            if not by_row:
+                ticks.append(center)
+                labels.append(names[members[0]])
+        if by_row:
+            ticks.append((start + cursor) / 2.0)
+            labels.append(row_name)
+    limits = (0.0, cursor + plan["trailing"]) if plan["use_spacing"] else None
+    return positions, (ticks, labels), limits, dividers
+
+
+def _shift_grouped_artists(axes, old_pos, new_pos, plan, ticks, limits, style):
+    """Translate grouped bars, intervals, points, lines, ticks, and limits to ``new_pos``."""
+    meta = getattr(axes, "_tramastat_grouped", None) or {}
+    handles = meta.get("handles", {})
+    observed = plan["observed"]
+    horizontal = plan["horizontal"]
+    coord_idx = 1 if horizontal else 0
+    for s_idx, name in enumerate(plan["names"]):
+        handle = handles.get(name)
+        if handle is None:
+            continue
+        dx = new_pos[:, s_idx] - old_pos[:, s_idx]
+        s_meta = getattr(handle, "_tramastat_grouped_series", None) or {}
+        draw_style = s_meta.get("draw_style", BARS)
+        drawn = np.flatnonzero(observed[:, s_idx])
+        if draw_style == BARS:
+            for patch, row in zip(handle.patches, drawn, strict=True):
+                shift = float(dx[row])
+                if shift:
+                    if horizontal:
+                        patch.set_y(patch.get_y() + shift)
+                    else:
+                        patch.set_x(patch.get_x() + shift)
+        elif draw_style == SYMBOLS:
+            offsets = np.array(handle.get_offsets(), dtype=float, copy=True)
+            if len(offsets):
+                offsets[:, coord_idx] += dx[drawn]
+                handle.set_offsets(offsets)
+        elif draw_style == LINE_SYMBOLS:
+            if horizontal:
+                handle.set_ydata(new_pos[:, s_idx])
+            else:
+                handle.set_xdata(new_pos[:, s_idx])
+        err = s_meta.get("errorbar")
+        if err is not None:
+            err_rows = getattr(err, "_tramastat_interval_rows", None)
+            if err_rows is not None:
+                plotted_rows, low_rows, high_rows = err_rows
+                _, caps, whiskers = err.lines
+                for cap, c_rows in zip(caps, (low_rows, high_rows), strict=True):
+                    if len(c_rows):
+                        if horizontal:
+                            cap.set_ydata(np.asarray(cap.get_ydata(), dtype=float) + dx[c_rows])
+                        else:
+                            cap.set_xdata(np.asarray(cap.get_xdata(), dtype=float) + dx[c_rows])
+                for whisker in whiskers:
+                    segs = np.asarray(whisker.get_segments(), dtype=float)
+                    if len(segs):
+                        segs[:, :, coord_idx] += dx[plotted_rows, None]
+                        whisker.set_segments(segs)
+        pts = s_meta.get("points")
+        if pts is not None:
+            point_rows = s_meta.get("point_rows")
+            if point_rows is not None and len(point_rows):
+                offsets = np.array(pts.get_offsets(), dtype=float, copy=True)
+                offsets[:, coord_idx] += dx[point_rows]
+                pts.set_offsets(offsets)
+    if horizontal:
+        axes.set_yticks(*ticks)
+        ticklabels = axes.get_yticklabels()
+    else:
+        axes.set_xticks(*ticks, rotation=30 if len(ticks[1]) > 8 else 0)
+        ticklabels = axes.get_xticklabels()
+        if plan["use_blocks"]:
+            axes.xaxis.set_major_formatter(_BlockLabels(ticks[1]))
+    for label in ticklabels:
+        label.set_parse_math(False)
+    category_axis = "y" if horizontal else "x"
+    if "min" not in style.get("axis", {}).get(category_axis, {}):
+        if limits is not None:
+            if horizontal:
+                axes.set_ylim(limits[1], limits[0])
+            else:
+                axes.set_xlim(*limits)
+        else:
+            siblings = axes.get_shared_x_axes().get_siblings(axes) if not horizontal else (axes,)
+            for sibling in siblings:
+                sibling.relim()
+            axes.autoscale_view(scalex=not horizontal, scaley=horizontal)
+
+
+def apply_grouped_boundary_visibility(axes, style):
+    """Recompute active boundary gaps and dividers when series visibility changes in ``style``."""
+    plan = getattr(axes, "_tramastat_grouped_boundary_plan", None)
+    if plan is None:
+        return
+    series_options = style.get("series", {})
+    new_visible = tuple(
+        series_options.get(f"grouped:1:{name}", {}).get("visible", True)
+        for name in plan["names"]
+    )
+    if new_visible == plan["visible"]:
+        return
+    new_pos, ticks, limits, dividers = _resolve_grouped_boundary_layout(
+        plan, plan["boundary_spacing"], new_visible
+    )
+    if plan["has_custom_boundary"]:
+        _shift_grouped_artists(axes, plan["positions"], new_pos, plan, ticks, limits, style)
+        plan["positions"] = new_pos
+    plan["visible"] = new_visible
+    axes._tramastat_grouped_dividers = dividers
+
+
+def draw_series_dividers(panel, primary, style_dividers, line_styles):
+    """Draw configured separator lines behind bars along active boundaries."""
+    dividers = getattr(primary, "_tramastat_grouped_dividers", None)
+    if not dividers or not style_dividers:
+        return []
+    horizontal = bool(getattr(primary, "_tramastat_horizontal_bars", False))
+    transform = panel.get_yaxis_transform() if horizontal else panel.get_xaxis_transform()
+    artists = []
+    for name, coords in dividers.items():
+        cfg = style_dividers.get(name)
+        if cfg is None or not coords:
+            continue
+        color = cfg.get("color", DEFAULT_DIVIDER_COLOR)
+        width = float(cfg.get("width", DEFAULT_DIVIDER_WIDTH))
+        linestyle = line_styles[cfg.get("line_style", DEFAULT_DIVIDER_STYLE)]
+        values = np.asarray(coords, dtype=float)
+        segs = np.empty((len(values), 2, 2), dtype=float)
+        if horizontal:
+            segs[:, 0, 0] = 0.0
+            segs[:, 1, 0] = 1.0
+            segs[:, :, 1] = values[:, None]
+        else:
+            segs[:, 0, 1] = 0.0
+            segs[:, 1, 1] = 1.0
+            segs[:, :, 0] = values[:, None]
+        collection = LineCollection(
+            segs,
+            colors=color,
+            linewidths=width,
+            linestyles=linestyle,
+            transform=transform,
+            zorder=1.8,
+            clip_on=True,
+            label="_nolegend_",
+        )
+        collection.set_clip_path(panel.patch)
+        collection.set_gid(f"trama-series-divider:{name}")
+        collection._tramastat_grouped_divider = True
+        panel.add_collection(collection, autolim=False)
+        artists.append(collection)
+    return artists
+
 def grouped_bar_baseline(options):
     baseline = options.get(BAR_BASELINE, 0)
     if type(baseline) not in (int, float) or abs(baseline) > float_info.max or not isfinite(baseline):
@@ -838,14 +1161,15 @@ def grouped_series_names(frame, options):
 
 
 def grouped_style_after_parameter_change(style, options, frame=None):
-    """Retain ``grouped:1:<name>`` style and label entries for series that stay selected."""
+    """Retain ``grouped:1:<name>`` style, label, and divider entries for series that stay selected."""
     from .observation_labels import LABELS
 
     if not isinstance(style, dict) or frame is None:
         return style
     has_series = isinstance(style.get("series"), dict)
     has_labels = isinstance(style.get(LABELS), list)
-    if not has_series and not has_labels:
+    has_dividers = isinstance(style.get(SERIES_DIVIDERS), dict)
+    if not has_series and not has_labels and not has_dividers:
         return style
     names = set(grouped_series_names(frame, options))
     if not names:
@@ -873,6 +1197,16 @@ def grouped_style_after_parameter_change(style, options, frame=None):
             updated[LABELS] = labels
         else:
             updated.pop(LABELS, None)
+    if has_dividers:
+        dividers = {
+            name: dict(cfg) if isinstance(cfg, dict) else cfg
+            for name, cfg in style[SERIES_DIVIDERS].items()
+            if name in names
+        }
+        if dividers:
+            updated[SERIES_DIVIDERS] = dividers
+        else:
+            updated.pop(SERIES_DIVIDERS, None)
     return updated
 
 
@@ -938,6 +1272,9 @@ def _draw_intervals(axes, categories, center, lower, upper, color, direction, ho
         for cap, values, shown in zip(artist.lines[1], (start, end), (show_lower[plotted], show_upper[plotted]), strict=True):
             cap.set_data(locations[shown], values[shown])
         axes.update_datalim(np.vstack((lower_vertices, upper_vertices)))
+        artist._tramastat_interval_rows = (
+            np.flatnonzero(plotted), np.flatnonzero(plotted & show_lower), np.flatnonzero(plotted & show_upper)
+        )
         return artist
     midpoint = start + (end - start) / 2
     x, y = (midpoint, locations) if horizontal else (locations, midpoint)
@@ -946,6 +1283,9 @@ def _draw_intervals(axes, categories, center, lower, upper, color, direction, ho
     for cap, shown in zip(artist.lines[1], (show_lower[plotted], show_upper[plotted]), strict=True):
         if not shown.all():
             cap.set_data(np.asarray(cap.get_xdata())[shown], np.asarray(cap.get_ydata())[shown])
+    artist._tramastat_interval_rows = (
+        np.flatnonzero(plotted), np.flatnonzero(plotted & show_lower), np.flatnonzero(plotted & show_upper)
+    )
     return artist
 
 
@@ -999,6 +1339,7 @@ def _draw_series(axes, series, summaries, style, width, show_points, placement, 
                              markerfacecolor=color, markeredgecolor=color, label=series.name, zorder=4)
     if style not in {RANGE, PAIRED}:
         err = _draw_intervals(axes, x, center, lower, upper, color, interval_direction, horizontal)
+    point_rows = None
     if show_points:
         points = [(location + _spread(values, placement, width, rng), values)
                   for location, values in zip(x, series.values, strict=True) if len(values)]
@@ -1006,6 +1347,7 @@ def _draw_series(axes, series, summaries, style, width, show_points, placement, 
             x_points, y_points = (np.concatenate(parts) for parts in zip(*points, strict=True))
             pts = axes.scatter(*coordinates(x_points, y_points), s=26, color=color, edgecolors="white", linewidths=.6,
                                label=series.name if style in {POINTS, PAIRED} else "_nolegend_", zorder=3.5)
+            point_rows = np.repeat(np.arange(len(x), dtype=np.int64), [len(values) for values in series.values])
     if grouped_track and primary is not None:
         series_rows = None
         if rows is not None:
@@ -1016,6 +1358,7 @@ def _draw_series(axes, series, summaries, style, width, show_points, placement, 
             "draw_style": style,
             "errorbar": err,
             "points": pts,
+            "point_rows": point_rows,
             "default_color": color,
             "rows": series_rows,
             "horizontal": bool(horizontal),
@@ -1136,6 +1479,9 @@ def category_graph(frame, options, *, grouped=False):
     spacing = grouped_bar_spacing(options)
     if spacing and (not grouped or style != BARS):
         raise FieldError(GROUPED_BAR_SPACING, "Custom spacing is available for grouped bar graphs.")
+    boundary_spacing = series_boundary_spacing(options)
+    if boundary_spacing and (not grouped or style != BARS or stacked):
+        raise FieldError(SERIES_BOUNDARY_SPACING, "Per-series boundary spacing requires a grouped bar graph without global stacks.")
     raw_series_styles = options.get(SERIES_STYLE)
     if raw_series_styles is not None:
         if not isinstance(raw_series_styles, dict) or len(raw_series_styles) > MAX_CATEGORIES:
@@ -1279,8 +1625,45 @@ def category_graph(frame, options, *, grouped=False):
         ticks, legend = (category_centers, row_names), True
         for plot, offset in zip(plots, offsets, strict=True):
             plot.x = category_centers + offset
+    series_supports_per_series = grouped and style in GROUPED_SERIES_COMPATIBLE_STYLES
+    effective_styles = {
+        plot.name: series_overrides.get(plot.name, style) if series_supports_per_series else style
+        for plot in plots
+    }
     bar_blocks = not BAR_BLOCK_PLACEMENTS.isdisjoint(custom.values())
-    if spacing or bar_blocks:
+    if grouped and style == BARS and not stacked:
+        if spacing is None and bar_blocks:
+            spacing = {name: value / 100 for name, value in BAR_SPACING_DEFAULTS.items()}
+        if spacing is not None:
+            width = 1.
+        boundary_subset = series_boundary_spacing(options, drawing_order)
+        has_custom_boundary = any(pct != 100.0 for pct in boundary_subset.values())
+        plan = _grouped_boundary_plan(
+            np.asarray([plot.x for plot in plots]).T,
+            np.isfinite(np.asarray(summaries)[:, :, 0]).T,
+            [effective_styles[name] == BARS for name in drawing_order],
+            drawing_order,
+            row_names,
+            legend,
+            custom,
+            spacing,
+            width,
+            horizontal,
+        )
+        initial_visible = (True,) * len(drawing_order)
+        positions, ticks, limits, dividers = _resolve_grouped_boundary_layout(plan, boundary_subset, initial_visible)
+        if spacing is not None or has_custom_boundary:
+            for plot, position in zip(plots, positions.T, strict=True):
+                plot.x = position
+        if limits is not None:
+            (axes.set_ylim if horizontal else axes.set_xlim)(*limits)
+        plan["positions"] = positions
+        plan["visible"] = initial_visible
+        plan["boundary_spacing"] = boundary_subset
+        plan["has_custom_boundary"] = has_custom_boundary
+        axes._tramastat_grouped_boundary_plan = plan
+        axes._tramastat_grouped_dividers = dividers
+    elif spacing or bar_blocks:
         if spacing is None:
             spacing = {name: value / 100 for name, value in BAR_SPACING_DEFAULTS.items()}
         positions, ticks, limits = grouped_bar_geometry(
@@ -1312,12 +1695,7 @@ def category_graph(frame, options, *, grouped=False):
             (axes.set_xlim if horizontal else axes.set_ylim)(0, 100)
     else:
         anchors = {}
-        series_supports_per_series = grouped and style in GROUPED_SERIES_COMPATIBLE_STYLES
         grouped_handles = {}
-        effective_styles = {
-            plot.name: series_overrides.get(plot.name, style) if series_supports_per_series else style
-            for plot in plots
-        }
         for previous, name in zip(drawing_order, drawing_order[1:]):
             if custom.get(name) == STACK_BY_AXIS:
                 if effective_styles[previous] != BARS or effective_styles[name] != BARS:
