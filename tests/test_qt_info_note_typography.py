@@ -1,0 +1,87 @@
+"""The Text toolbar edits Info notes and keeps typography in saved and printed projects."""
+
+import json
+import unittest
+from contextlib import closing
+from ctypes import byref
+from math import hypot
+
+from analisi.info import InfoSheet, NOTE_BOLD, NOTE_ITALIC
+from analisi.worksheet_text import FONT, SIZE, UNIFORM
+from tests import test_qt_shell as shell
+
+
+@unittest.skipIf(shell.QApplication is None, "PySide6 is not available")
+class QtInfoNoteTypographyTests(unittest.TestCase):
+    setUpClass = classmethod(shell.QtShellTests.setUpClass.__func__)
+    setUp = shell.QtShellTests.setUp
+    _close = shell.QtShellTests._close
+    reopen = shell.QtShellTests.reopen
+
+    def test_select_edit_undo_restore_and_reopen(self):
+        import pypdfium2 as pdfium
+        from PySide6.QtGui import QTextCursor
+        from PySide6.QtPrintSupport import QPrinter
+        from trama_qt.printing import info_sheet, print_pages
+
+        window = self.window
+        text = "A🧪\nBravó"
+        sheet = InfoSheet("Run", notes=text, note_styles=((0, 2, NOTE_BOLD), (3, 8, NOTE_ITALIC)),
+                          note_typography=((0, 3, "Arial", 12.5), (3, 8, "Calibri", 23)))
+        window.project.update_info_sheets({sheet.uid: sheet})
+        window.open_sheet(("info", sheet.uid))
+        editor = window.info_editor
+        window.activateWindow()
+        editor.notes.setFocus()
+        self.app.processEvents()
+        cursor = editor.notes.textCursor()
+        cursor.setPosition(0)
+        cursor.setPosition(3, QTextCursor.MoveMode.KeepAnchor)
+        editor.notes.setTextCursor(cursor)
+        controls = window.text_format.toolbar_controls
+        self.assertTrue(controls.font.isEnabled())
+        self.assertTrue(controls.size.isEnabled())
+        state = window.text_format.states()[SIZE]
+        self.assertEqual((state.kind, state.value), (UNIFORM, 12.5))
+        controls.size.setEditText("31.5 pt")
+        controls.size.lineEdit().setModified(True)
+        controls.size.lineEdit().returnPressed.emit()
+        after = ((0, 2, "Arial", 31.5), (2, 3, "Arial", 12.5), (3, 8, "Calibri", 23))
+        self.assertEqual(editor.sheet.note_typography, after)
+        self.assertEqual(editor.read_notes(), (text, sheet.note_styles))
+
+        window.undo()
+        self.assertEqual(editor.sheet.note_typography, sheet.note_typography)
+        window.undo(redo=True)
+        self.assertEqual(editor.sheet.note_typography, after)
+        editor.notes.setTextCursor(cursor)
+        self.assertTrue(window.text_format.apply({FONT: None, SIZE: None}))
+        self.assertEqual(editor.sheet.note_typography, after[1:])
+        window.undo()
+        self.assertEqual(editor.sheet.note_typography, after)
+
+        saved = self.folder / "typography.alab"
+        editor.flush()
+        window.project.save(saved)
+        serialized = json.loads(saved.read_text(encoding="utf-8"))
+        self.assertNotIn("note_typography", serialized["info_sheets"][0])
+        self.assertEqual(serialized["info_note_typography"][sheet.uid], [list(span) for span in after])
+        self.reopen(saved)
+        window.open_sheet(("info", sheet.uid))
+        reopened = window.info_editor.sheet
+        self.assertEqual(reopened.note_typography, after)
+        self.assertEqual(window.info_editor.read_notes(), (text, sheet.note_styles))
+        output = self.folder / "typography.pdf"
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(output))
+        print_pages(printer, info_sheet(reopened))
+        with pdfium.PdfDocument(output) as pdf:
+            with closing(pdf[0]) as page, closing(page.get_textpage()) as printed:
+                content = printed.get_text_range()
+                for word, points in (("A", 31.5), ("Bravó", 23)):
+                    index = content.index(word)
+                    matrix = pdfium.raw.FS_MATRIX()
+                    self.assertTrue(pdfium.raw.FPDFText_GetMatrix(printed.raw, index, byref(matrix)))
+                    size = pdfium.raw.FPDFText_GetFontSize(printed.raw, index) * hypot(matrix.c, matrix.d)
+                    self.assertAlmostEqual(size, points, delta=.15)

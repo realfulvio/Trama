@@ -6,6 +6,7 @@ entries here cover the few captions the Qt window adds. English is the fallback.
 from analisi.i18n import active_language
 
 _TEXT = {
+    "qt.info_note_default_font": ("Default note font", "Carattere predefinito delle note"),
     "qt.imported_xy_error_bars": ("Error bars", "Barre d’errore"),
     "qt.imported_xy_error_series": ("Series", "Serie"),
     "qt.imported_xy_error_direction": ("Default direction", "Direzione predefinita"),

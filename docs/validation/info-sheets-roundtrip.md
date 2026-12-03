@@ -53,6 +53,12 @@ Sul commit `3c15066` il collaudo ha confrontato il progetto importato con una no
 
 [Schermata della selezione con stili misti, Windows al 150%](../media/info-note-emphasis-it.png)
 
+## Carattere e dimensione delle note
+
+Con il cursore nelle note di un foglio Info, i comandi **Carattere** e **Dimensione** della barra **Testo** agiscono sulla selezione o sul testo che si scriverà. La modifica si può annullare in un passo. Il progetto ALAB conserva famiglia e dimensione per ogni passaggio. I lettori precedenti recuperano testo e stili di enfasi.
+
+I fogli Info in formato binario compatibile importano anche la famiglia del carattere e la dimensione in punti quando i record le identificano. Nella verifica, le note dei sette campioni PZF conservano Arial a 12 punti insieme agli stili di origine. Nel foglio riaperto e nel PDF una prima riga modificata a 24,5 punti mantiene quella dimensione, mentre le righe successive conservano 12 punti.
+
 ## Larghezza delle costanti e delle note
 
 In Classica Qt si può trascinare il divisore fra costanti e note oppure il bordo destro di ciascuna intestazione della tabella. Allargando una colonna, l’altra conserva la larghezza scelta. Quando le due superano lo spazio disponibile, compare lo scorrimento orizzontale. In un pannello stretto i pulsanti vanno a capo.

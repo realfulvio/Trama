@@ -6,6 +6,7 @@ from struct import Struct, unpack_from
 from .i18n import tr
 from .info import (InfoSheet, MAX_INFO_FIELDS, MAX_INFO_NAME, MAX_INFO_SHEETS, MAX_INFO_VALUE,
                    MAX_NOTE_STYLES, NOTE_STYLE_MASK)
+from .info_typography import note_typography
 from .legacy_binary import _records
 from .legacy_notes import normalize_note_lines
 
@@ -21,12 +22,12 @@ def _text(payload, limit, encoding):
     return raw[:-1].decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _style_runs(payload, count, text_size):
+def _formatting_changes(payload, count, text_size):
     if not 1 <= count <= min(MAX_NOTE_STYLES, text_size) or len(payload) < 2:
         return ()
     if unpack_from("<H", payload)[0] != count:
         return ()
-    runs, offset, mask = [], 2, 0
+    runs, offset = [], 2
     for index in range(count):
         if offset + _STYLE_ENTRY.size > len(payload):
             return ()
@@ -37,24 +38,55 @@ def _style_runs(payload, count, text_size):
             return ()
         if runs and start <= runs[-1][0]:
             return ()
-        # Attributes carry forward until a run overrides them. Attribute 2
-        # contains emphasis bits, including an explicit zero to clear them.
-        styles = [value for kind, value in _STYLE_ENTRY.iter_unpack(payload[offset:end]) if kind == 2]
-        if len(styles) > 1:
+        properties = list(_STYLE_ENTRY.iter_unpack(payload[offset:end]))
+        if sum(kind == 2 for kind, _ in properties) > 1:
             return ()
-        if styles:
-            mask = styles[0] & NOTE_STYLE_MASK
-        runs.append((start, mask))
+        runs.append((start, dict(properties)))
         offset = end
     if offset != len(payload):
         return ()
-    runs.append((text_size, 0))
-    return tuple((start, end, mode) for (start, mode), (end, _) in pairwise(runs) if mode)
+    return (*runs, (text_size, {}))
 
 
-def _notes(records, formats, encoding):
+def _emphasis_runs(changes):
+    mask = 0
+    spans = []
+    for (start, props), (stop, _) in pairwise(changes):
+        mask = props.get(2, mask) & NOTE_STYLE_MASK
+        if mask:
+            spans.append((start, stop, mask))
+    return tuple(spans)
+
+
+def _style_runs(payload, count, text_size):
+    return _emphasis_runs(_formatting_changes(payload, count, text_size))
+
+
+def _typography_runs(changes, fonts, encoding, length):
+    family = size = None
+    spans = []
+    for (start, props), (stop, _) in pairwise(changes):
+        # Attribute 0 is the font identifier. The point size has an old integer
+        # field and a precise value in thousandths of a point in newer records.
+        if 0 in props or start == 0 and {1, 9}.intersection(props):
+            raw = fonts.get(props.get(0, 0))
+            try:
+                family = raw.decode(encoding) if raw else None
+                if family is not None:
+                    note_typography(((0, 1, family, None),), 1, 1)
+            except ValueError:
+                family = None
+        if 9 in props or 1 in props:
+            points = props[9] / 1000 if 9 in props else props[1]
+            size = points if 1 <= points <= 512 and abs(props.get(1, points) - points) < 1 else None
+        if family is not None or size is not None:
+            spans.append((start, stop, family, size))
+    return note_typography(spans, length, MAX_NOTE_STYLES)
+
+
+def _notes(records, formats, encoding, fonts):
     if not records:
-        return "", ()
+        return "", (), ()
     if (len(records) > 2 or records[0][0] != 0x802B or len(records[0][1]) != 18
             or bytes(records[0][1][:2]) != b"\xff\xff"):
         raise ValueError("Invalid legacy Info notes header.")
@@ -63,17 +95,19 @@ def _notes(records, formats, encoding):
     # stored in the same header and checked against the separate 0x2D child.
     count, _, size = unpack_from("<3H", records[0][1], 2)
     if len(records) == 1 and not size:
-        return "", ()
+        return "", (), ()
     if len(records) != 2 or records[1][0] != 0x2C or len(records[1][1]) != size:
         raise ValueError("Invalid legacy Info notes length.")
     value = bytes(records[1][1]).decode(encoding)
     if any(not char.isprintable() and char not in "\r\n\t\u00a0\u00ad" for char in value):
         raise ValueError("Unsupported characters in legacy Info notes.")
-    spans = _style_runs(formats[0], count, len(value)) if len(formats) == 1 else ()
-    return normalize_note_lines(value, spans)
+    runs = _formatting_changes(formats[0], count, len(value)) if len(formats) == 1 else ()
+    text, spans = normalize_note_lines(value, _emphasis_runs(runs))
+    _, typography = normalize_note_lines(value, _typography_runs(runs, fonts, encoding, len(value)))
+    return text, spans, typography
 
 
-def _sheet(records, title, encoding, notes, styles):
+def _sheet(records, title, encoding, notes, styles, typography):
     headers = [payload for tag, payload in records if tag == 0x6D]
     if len(headers) != 1 or len(headers[0]) != 20:
         raise ValueError("Invalid legacy Info header.")
@@ -85,10 +119,10 @@ def _sheet(records, title, encoding, notes, styles):
                  for (_, name), (_, value) in zip(fields[::2], fields[1::2], strict=True))
     # The first header integer references an internal constants table. It is
     # not the optional link to a user worksheet.
-    return InfoSheet(title, rows, notes, note_styles=styles)
+    return InfoSheet(title, rows, notes, note_styles=styles, note_typography=typography)
 
 
-def read_binary_info(data, target, skipped):
+def read_binary_info(data, target, skipped, fonts):
     order, groups, note_records, note_formats, current = (), {}, {}, {}, None
     for tag, parents, payload in _records(data):
         if parents == (1,) and tag == 0x8002:
@@ -138,10 +172,10 @@ def read_binary_info(data, target, skipped):
                 raise ValueError("Invalid legacy Info sheet title.")
             title = _text(names[0], MAX_INFO_NAME, encoding) or title
             try:
-                notes, styles = _notes(note_records[uid], note_formats[uid], encoding)
+                notes, styles, typography = _notes(note_records[uid], note_formats[uid], encoding, fonts)
             except ValueError:
                 skipped.append(tr("import.skipped_info_note", name=title))
-                notes, styles = "", ()
-            target.append(_sheet(records, title, encoding, notes, styles))
+                notes, styles, typography = "", (), ()
+            target.append(_sheet(records, title, encoding, notes, styles, typography))
         except ValueError:
             skipped.append(title)

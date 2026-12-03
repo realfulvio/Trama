@@ -368,6 +368,7 @@ class InfoSheetTests(unittest.TestCase):
                 imported, = result
                 self.assertEqual(imported.notes, "Aé\nµ")
                 self.assertEqual(imported.note_styles, expected)
+                self.assertEqual(imported.note_typography, ((0, 4, None, 12),) if expected else ())
                 saved = Path(directory) / "notes.alab"
                 save_project(saved, {}, info_sheets=result)
                 _, _, reopened = load_workspace(saved, include_info=True)

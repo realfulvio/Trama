@@ -25,11 +25,11 @@ def normalize_note_lines(source, spans=()):
         return text, tuple(spans)
     removed_breaks = [match.start() for match in re.finditer(r"\r\n", source)]
     normalized = []
-    for first, last, mask in spans:
+    for first, last, *values in spans:
         start = first - bisect_left(removed_breaks, first)
         stop = last - bisect_left(removed_breaks, last)
         if start < stop:
-            normalized.append((start, stop, mask))
+            normalized.append((start, stop, *values))
     return text, tuple(normalized)
 
 

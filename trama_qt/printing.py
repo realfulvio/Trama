@@ -14,6 +14,7 @@ from PIL.ImageQt import ImageQt
 from analisi.figure_export import DEFAULT_DPI, MAX_MM, MM, export_figure
 from analisi.i18n import tr, ui
 from analisi.info import NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE
+from analisi.info_typography import note_pieces
 from analisi.layout_geometry import PT
 from analisi.legacy_pdf_preview import pdf_dimensions, render_pdf
 from analisi.legacy_zip_layout import imported_paper
@@ -79,13 +80,14 @@ def figure_sheet(project, ref):
 
 
 class TextSheet:
-    """Paginate document text with Qt's text layout at 72 logical units per inch."""
+    """Paginate in points, with optional finer metrics for fractional font sizes."""
 
-    def __init__(self, title, html_chunks):
+    def __init__(self, title, html_chunks, *, metrics_scale=1):
         self.title, self.html_chunks = title, html_chunks
         self._size, self._pages = None, ()
+        self._metrics_scale = metrics_scale
         self._metrics_device = QImage(1, 1, QImage.Format.Format_RGB32)
-        points_per_metre = round(PT * 1000 / MM)
+        points_per_metre = round(metrics_scale * PT * 1000 / MM)
         self._metrics_device.setDotsPerMeterX(points_per_metre)
         self._metrics_device.setDotsPerMeterY(points_per_metre)
 
@@ -93,6 +95,7 @@ class TextSheet:
         if self._size == (width, height):
             return self._pages
         pages = []
+        scale = self._metrics_scale
         for html in self.html_chunks(width):
             document = QTextDocument()
             document.documentLayout().setPaintDevice(self._metrics_device)
@@ -103,15 +106,17 @@ class TextSheet:
             option = document.defaultTextOption()
             option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
             document.setDefaultTextOption(option)
-            document.setPageSize(QSizeF(width, height))
+            document.setPageSize(QSizeF(width * scale, height * scale))
             document.setHtml(html)
-            pages.extend(self._page(document, number) for number in range(document.pageCount()))
+            pages.extend(self._page(document, number, scale) for number in range(document.pageCount()))
         self._size, self._pages = (width, height), pages
         return pages
 
     @staticmethod
-    def _page(document, number):
+    def _page(document, number, scale):
         def draw(painter, width, height):
+            painter.scale(1 / scale, 1 / scale)
+            width, height = width * scale, height * scale
             offset = number * height
             painter.translate(0, -offset)
             document.drawContents(painter, QRectF(0, offset, width, height))
@@ -188,20 +193,24 @@ def info_sheet(sheet):
         title = f"<h1>{_html(sheet.title)}</h1>"
         linked = f"<p>{_html(tr('interface.linked_to', table=sheet.table))}</p>" if sheet.table else ""
         fields = "".join(f"<p><b>{_html(name)}</b> · {_html(value)}</p>" for name, value in sheet.fields)
-        spans, position = [], 0
-        for start, end, mask in sheet.note_styles:
-            spans.append(_html(sheet.notes[position:start]))
-            part = _html(sheet.notes[start:end])
+        spans = []
+        for text, mask, family, size in note_pieces(sheet.notes, sheet.note_styles, sheet.note_typography):
+            part = _html(text)
+            css = []
+            if family is not None:
+                css.append("font-family:'" + family.replace("\\", "\\\\").replace("'", "\\'") + "'")
+            if size is not None:
+                css.append(f"font-size:{size:g}pt")
+            if css:
+                part = f'<span style="{escape(";".join(css), quote=True)}">{part}</span>'
             for flag, tag in ((NOTE_BOLD, "b"), (NOTE_ITALIC, "i"), (NOTE_UNDERLINE, "u")):
                 if mask & flag:
                     part = f"<{tag}>{part}</{tag}>"
             spans.append(part)
-            position = end
-        spans.append(_html(sheet.notes[position:]))
         notes = f"<h2>{_html(ui('Notes'))}</h2><p>{''.join(spans)}</p>" if sheet.notes else ""
         yield title + linked + fields + notes
 
-    return TextSheet(sheet.title, html_chunks)
+    return TextSheet(sheet.title, html_chunks, metrics_scale=10 if sheet.note_typography else 1)
 
 
 def _page_size(printer):

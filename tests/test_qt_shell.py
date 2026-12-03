@@ -3503,7 +3503,7 @@ class QtShellTests(unittest.TestCase):
         bold = window.actions["text_bold"]
         italic = window.actions["text_italic"]
         self.assertTrue(bold.isEnabled())
-        self.assertFalse(window.actions["text_font"].isEnabled())
+        self.assertTrue(window.actions["text_font"].isEnabled())
         QTest.keyClicks(editor.notes, "a")
         QTest.keyClick(editor.notes, Qt.Key.Key_B, Qt.KeyboardModifier.ControlModifier)
         self.assertTrue(bold.isChecked())

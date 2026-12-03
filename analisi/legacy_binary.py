@@ -559,7 +559,7 @@ def load_legacy_binary(path, *, restore=False, info_sheets=None, import_warnings
     if info_sheets is not None:
         from .legacy_binary_info import read_binary_info
 
-        read_binary_info(data, info_sheets, skipped)
+        read_binary_info(data, info_sheets, skipped, fonts)
     if restore:
         from .legacy_restore import restore_binary_views
 

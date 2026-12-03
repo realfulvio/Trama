@@ -12,7 +12,7 @@ analysis is recalculated, so the cost follows the number of ranges selected, not
 """
 from dataclasses import dataclass
 
-from PySide6.QtGui import QColor, QFontDatabase
+from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QInputDialog, QLabel,
                                QMenu, QVBoxLayout)
 
@@ -132,20 +132,30 @@ class ToolbarTextControls:
         self.controller.apply({SIZE: points})
         self.controller.update()
 
-    def update(self, target, states):
+    def update(self, target, states, *, note_defaults=None):
+        enabled = target is not None or note_defaults is not None
+        default = qt("qt.info_note_default_font") if note_defaults is not None else tr("text.dialog.reset")
         for field in (self.font, self.size):
-            field.setEnabled(target is not None)
+            field.setEnabled(enabled)
+            if field.itemText(0) != default:
+                field.setItemText(0, default)
         self.font.setCurrentIndex(-1)
         self.size.setCurrentIndex(-1)
-        if target is None:
+        if not enabled:
             self.font.setEditText("")
             self.size.setEditText("")
             return
         font, size = states[FONT], states[SIZE]
         mixed = tr("text.state.mixed")
-        family = font.value if font.kind == UNIFORM else target.view.font().family()
+        if note_defaults is None:
+            default_family = target.view.font().family()
+            points = _selection_size(target, size)
+        else:
+            default_family, default_size = note_defaults
+            points = size.value if size.kind == UNIFORM else default_size
+        family = font.value if font.kind == UNIFORM else default_family
         self.font.setEditText(mixed if font.kind == MIXED else family)
-        self.size.setEditText(mixed if size.kind == MIXED else self._format_size(_selection_size(target, size)))
+        self.size.setEditText(mixed if size.kind == MIXED else self._format_size(points))
 
 
 @dataclass(frozen=True)
@@ -174,7 +184,7 @@ class TextTarget:
 class TextFontDialog(QDialog):
     """Font family and size of the selection; each can be left as it is or sent back to the table default."""
 
-    def __init__(self, parent, states):
+    def __init__(self, parent, states, *, note=False):
         super().__init__(parent)
         self.setWindowTitle(tr("text.dialog.title"))
         self.changes = {}
@@ -183,7 +193,8 @@ class TextFontDialog(QDialog):
         layout.addLayout(form)
         self.family = QComboBox()
         self.family.addItem(tr("text.dialog.keep"), _KEEP)
-        self.family.addItem(tr("text.dialog.reset"), _INHERIT)
+        default = qt("qt.info_note_default_font") if note else tr("text.dialog.reset")
+        self.family.addItem(default, _INHERIT)
         families = QFontDatabase.families()
         for name in families:
             self.family.addItem(name, name)
@@ -198,7 +209,7 @@ class TextFontDialog(QDialog):
         self.size = QComboBox()
         self.size.setEditable(True)
         self.size.addItem(tr("text.dialog.size_keep"), _KEEP)
-        self.size.addItem(tr("text.dialog.reset"), _INHERIT)
+        self.size.addItem(default, _INHERIT)
         for size in SIZE_CHOICES:
             self.size.addItem(f"{size:g}", float(size))
         state = states[SIZE]
@@ -207,9 +218,10 @@ class TextFontDialog(QDialog):
         elif state.kind == INHERITED:
             self.size.setCurrentIndex(1)
         form.addRow(tr("worksheet.font_size"), self.size)
-        note = QLabel(tr("text.dialog.note"))
-        note.setWordWrap(True)
-        layout.addWidget(note)
+        if not note:
+            explanation = QLabel(tr("text.dialog.note"))
+            explanation.setWordWrap(True)
+            layout.addWidget(explanation)
         self.problem = QLabel()
         self.problem.setObjectName("errorBanner")
         self.problem.setWordWrap(True)
@@ -221,6 +233,11 @@ class TextFontDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        if hasattr(parent, "show_shortcuts"):
+            QShortcut(QKeySequence("F1"), self, parent.show_shortcuts)
+        self.note = note
+        self.initial_family = self.family.currentData()
+        self.initial_size = self.size.currentText()
 
     def _size(self):
         text = self.size.currentText().strip()
@@ -231,13 +248,15 @@ class TextFontDialog(QDialog):
 
     def accept(self):
         try:
-            size = self._size()
+            size = _KEEP if self.note and self.size.currentText() == self.initial_size else self._size()
         except ValueError as error:
             self.problem.setText(str(error))
             self.problem.show()
             self.size.setFocus()
             return
         family = self.family.currentData()
+        if self.note and family == self.initial_family:
+            family = _KEEP
         if family != _KEEP:
             self.changes[FONT] = None if family == _INHERIT else family
         if size != _KEEP:
@@ -320,7 +339,18 @@ class TextFormat:
     def states(self, target=None):
         """``{attribute: TextState}`` of the selection, or None when no command applies."""
         target = target or self.target()
-        return target.styles.states(target.keys, target.top, target.stop) if target is not None else None
+        if target is not None:
+            return target.styles.states(target.keys, target.top, target.stop)
+        note = self.note_editor()
+        if note is None:
+            return None
+        common, present = note.notes.emphasis()
+        states = note.notes.typography_states()
+        for attribute, flag in NOTE_FLAGS.items():
+            kind = UNIFORM if common & flag else MIXED if present & flag else INHERITED
+            states[attribute] = TextState(kind, bool(common & flag))
+        states[COLOR] = states[ALIGN] = TextState(INHERITED)
+        return states
 
     def graph_run(self):
         w = self.window
@@ -344,26 +374,22 @@ class TextFormat:
         locked = bool(w.selected and w.gallery is None and w.project.sheet_locked(w.selected))
         target = self.target() if idle and not locked else None
         states = self.states(target)
+        note = self.note_editor()
         graph = idle and self.graph_run() is not None
-        self.last = (target is not None, states)
+        self.last = (target is not None or note is not None, states)
         for key in ACTIONS:
             w.actions[key].setEnabled(target is not None)
         w.actions["linked_table_selection"].setEnabled(target is not None)
         w.actions["text_graph"].setEnabled(graph)
         for key in ("text_font", "text_size"):
-            w.actions[key].setEnabled(target is not None or graph)
+            w.actions[key].setEnabled(target is not None or graph or note is not None)
         for key in ("text_grow", "text_shrink"):
-            w.actions[key].setEnabled(target is not None)
+            w.actions[key].setEnabled(target is not None or note is not None)
         if states is None:
             states = {attribute: type("S", (), {"kind": INHERITED, "value": None})() for attribute in
                       (FONT, SIZE, COLOR, BOLD, ITALIC, UNDERLINE, ALIGN)}
-        note = self.note_editor()
         if note is not None:
-            common, present = note.notes.emphasis()
-            for key, attribute in TOGGLES.items():
-                flag = NOTE_FLAGS[attribute]
-                kind = UNIFORM if common & flag else MIXED if present & flag else INHERITED
-                states[attribute] = TextState(kind, bool(common & flag))
+            for key in TOGGLES:
                 w.actions[key].setEnabled(True)
         for key, attribute in TOGGLES.items():
             state = states[attribute]
@@ -380,7 +406,11 @@ class TextFormat:
             self.toolbar_controls.font.setToolTip(w.actions["text_font"].toolTip())
             state = self._words(states[SIZE], SIZE)
             self.toolbar_controls.size.setToolTip(f"{qt('qt.toolbar_size_tip')} · {state}")
-            self.toolbar_controls.update(target, states)
+            defaults = None
+            if note is not None:
+                font = note.notes.document().defaultFont()
+                defaults = font.family(), font.pointSizeF()
+            self.toolbar_controls.update(target, states, note_defaults=defaults)
 
     def _words(self, state, attribute):
         if state.kind == MIXED:
@@ -423,6 +453,11 @@ class TextFormat:
         w = self.window
         if w.busy() or w.gallery is not None:
             return False
+        note = self.note_editor()
+        if note is not None:
+            if not changes or changes.keys() - {FONT, SIZE} or restore:
+                return False
+            return self._apply_note_typography(note, changes)
         target = self.target()
         if target is None:
             return False
@@ -442,6 +477,21 @@ class TextFormat:
         w.update_title()
         w.update_actions()
         w.status(tr("text.status.restored" if restore else "text.status.applied", cells=target.cells))
+        return True
+
+    def _apply_note_typography(self, note, changes, cursor=None):
+        w = self.window
+        if (w.info_editor is not note or w.selected != ("info", note.sheet.uid)
+                or w.project.sheet_locked(w.selected) or w.busy() or w.gallery is not None):
+            return False
+        if cursor is not None:
+            note.notes.setTextCursor(cursor)
+        try:
+            note.format_typography(changes)
+        except ValueError as error:
+            w.error(error)
+            return False
+        self.update()
         return True
 
     def redraw(self):
@@ -489,10 +539,15 @@ class TextFormat:
         states = self.states()
         if states is None:
             return
-        dialog = TextFontDialog(self.window, states)
+        note = self.note_editor()
+        cursor = note.notes.textCursor() if note is not None else None
+        dialog = TextFontDialog(self.window, states, note=note is not None)
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted and dialog.changes:
-                self.apply(dialog.changes)
+                if note is not None:
+                    self._apply_note_typography(note, dialog.changes, cursor)
+                else:
+                    self.apply(dialog.changes)
         finally:
             dialog.deleteLater()
 
@@ -505,21 +560,32 @@ class TextFormat:
             return
         state = states[SIZE]
         start = state.value if state.kind == UNIFORM else 10.0
+        note = self.note_editor()
+        cursor = note.notes.textCursor() if note is not None else None
         size, accepted = QInputDialog.getDouble(self.window, tr("command.text_size"), tr("worksheet.font_size"),
                                                 float(start), MIN_SIZE, MAX_SIZE, 1)
         if accepted:
-            self.apply({SIZE: size})
+            if note is not None:
+                self._apply_note_typography(note, {SIZE: size}, cursor)
+            else:
+                self.apply({SIZE: size})
 
     def step_size(self, step):
         target = self.target()
+        note = self.note_editor()
         if target is not None:
             size = _selection_size(target, self.states(target)[SIZE])
-            self.apply({SIZE: min(MAX_SIZE, max(MIN_SIZE, size + step))})
+        elif note is not None:
+            state = self.states()[SIZE]
+            size = state.value if state.kind == UNIFORM else note.notes.document().defaultFont().pointSizeF()
+        else:
+            return
+        self.apply({SIZE: min(MAX_SIZE, max(MIN_SIZE, size + step))})
 
     def _fill_sizes(self):
         menu = self.size_menu
         menu.clear()
-        if self.target() is None:
+        if self.target() is None and self.note_editor() is None:
             if self.graph_run() is not None:
                 menu.addAction(self.window.actions["text_graph"])
             return
@@ -531,7 +597,8 @@ class TextFormat:
             action.triggered.connect(lambda _checked=False, size=size: self.apply({SIZE: float(size)}))
         menu.addSeparator()
         menu.addAction(tr("command.text_size_other"), self.choose_size)
-        menu.addAction(tr("text.dialog.reset_size"), lambda: self.apply({SIZE: None}))
+        default = qt("qt.info_note_default_font") if self.note_editor() is not None else tr("text.dialog.reset_size")
+        menu.addAction(default, lambda: self.apply({SIZE: None}))
 
     def restore(self):
         self.apply(None, restore=True)

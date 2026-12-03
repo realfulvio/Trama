@@ -1,4 +1,4 @@
-"""Info sheets on Qt: name and scope, constants, and notes with bold, italic and underline.
+"""Info sheets on Qt: name and scope, constants, and editable formatted notes.
 
 Same ``InfoSheet`` records as the classic window (``analisi.info_widget`` needs Tk). Note styles are
 ``(start, end, mask)`` spans counted in Python characters, so supplementary characters (counted twice by Qt)
@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
 from analisi.grid_data import clipboard_rows
 from analisi.i18n import active_language, tr, ui
 from analisi.info import DEFAULT_INFO_FIELDS, MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSelection, InfoSheet, read_note_append
+from analisi.info_typography import note_font_size, note_pieces
+from analisi.worksheet_text import FONT, INHERITED, MIXED, SIZE, UNIFORM, TextState, valid_value
 
 from .flow import FlowLayout
 
@@ -50,24 +52,24 @@ def _spans(masks):
     return tuple(spans)
 
 
-def note_char_format(mask):
+def note_char_format(mask, family=None, size=None):
     style = QTextCharFormat()
     style.setFontWeight(QFont.Weight.Bold if mask & NOTE_BOLD else QFont.Weight.Normal)
     style.setFontItalic(bool(mask & NOTE_ITALIC))
     style.setFontUnderline(bool(mask & NOTE_UNDERLINE))
+    if family is not None:
+        style.setFontFamilies([family])
+    if size is not None:
+        style.setFontPointSize(size)
     return style
 
 
-def write_formatted_note(editor, text, styles):
+def write_formatted_note(editor, text, styles, typography=()):
     editor.setUndoRedoEnabled(False)
     editor.clear()
     cursor = QTextCursor(editor.document())
-    position = 0
-    for start, end, mask in styles:
-        cursor.insertText(text[position:start], note_char_format(0))
-        cursor.insertText(text[start:end], note_char_format(mask))
-        position = end
-    cursor.insertText(text[position:], note_char_format(0))
+    for part, mask, family, size in note_pieces(text, styles, typography):
+        cursor.insertText(part, note_char_format(mask, family, size))
     editor.setUndoRedoEnabled(True)
 
 
@@ -77,24 +79,49 @@ def note_style_mask(style):
             | (NOTE_UNDERLINE if style.fontUnderline() else 0))
 
 
+def note_typeface(style):
+    families = style.fontFamilies() if style.hasProperty(QTextCharFormat.Property.FontFamilies) else None
+    family = families[0] if families else None
+    size = style.fontPointSize() if style.hasProperty(QTextCharFormat.Property.FontPointSize) else None
+    return family, size
+
+
 def read_formatted_note(editor):
     """Read plain text and emphasis spans indexed by Python characters."""
-    masks, parts, block = [], [], editor.document().begin()
+    text, styles, _ = read_note_contents(editor)
+    return text, styles
+
+
+def _note_fragments(editor):
+    block = editor.document().begin()
     while block.isValid():
         if block.blockNumber() > 0:
             # Qt associates the preceding paragraph separator with this block.
-            parts.append("\n")
-            masks.append(note_style_mask(block.charFormat()))
+            yield "\n", block.charFormat()
         fragments = block.begin()
         while not fragments.atEnd():
             fragment = fragments.fragment()
-            text = fragment.text()
-            parts.append(text)
-            masks.extend([note_style_mask(fragment.charFormat())] * len(text))
+            yield fragment.text(), fragment.charFormat()
             fragments += 1
         block = block.next()
+
+
+def read_note_contents(editor):
+    masks, parts, typography = [], [], []
+    start = 0
+    for part, style in _note_fragments(editor):
+        stop = start + len(part)
+        parts.append(part)
+        masks.extend([note_style_mask(style)] * len(part))
+        family, size = note_typeface(style)
+        if family is not None or size is not None:
+            if typography and typography[-1][1:] == (start, family, size):
+                typography[-1] = (typography[-1][0], stop, family, size)
+            else:
+                typography.append((start, stop, family, size))
+        start = stop
     text = "".join(parts)
-    return text, _spans(masks) if len(text) <= MAX_INFO_NOTES else ()
+    return (text, _spans(masks), tuple(typography)) if len(text) <= MAX_INFO_NOTES else (text, (), ())
 
 
 class NoteTextEdit(QTextEdit):
@@ -120,26 +147,90 @@ class NoteTextEdit(QTextEdit):
         if not cursor.hasSelection():
             mask = note_style_mask(self.currentCharFormat())
             return mask, mask
+        common, present = NOTE_BOLD | NOTE_ITALIC | NOTE_UNDERLINE, 0
+        for _, _, _, style in self._selection_formats(cursor):
+            mask = note_style_mask(style)
+            common &= mask
+            present |= mask
+        return common, present
+
+    def _selection_formats(self, cursor):
         start, stop = cursor.selectionStart(), cursor.selectionEnd()
         block = self.document().findBlock(start)
-        common, present = NOTE_BOLD | NOTE_ITALIC | NOTE_UNDERLINE, 0
         while block.isValid() and block.position() <= stop:
             if start <= block.position() - 1 < stop:
-                mask = note_style_mask(block.charFormat())
-                common &= mask
-                present |= mask
+                yield block.position() - 1, block.position(), block, block.charFormat()
             fragments = block.begin()
             while not fragments.atEnd():
                 fragment = fragments.fragment()
                 if fragment.position() >= stop:
                     break
                 if fragment.position() + fragment.length() > start:
-                    mask = note_style_mask(fragment.charFormat())
-                    common &= mask
-                    present |= mask
+                    yield (max(start, fragment.position()), min(stop, fragment.position() + fragment.length()),
+                           None, fragment.charFormat())
                 fragments += 1
             block = block.next()
-        return common, present
+
+    def typography_states(self):
+        cursor = self.textCursor()
+        styles = ([style for _, _, _, style in self._selection_formats(cursor)] if cursor.hasSelection()
+                  else [self.currentCharFormat()])
+        families, sizes = set(), set()
+        for style in styles:
+            family, size = note_typeface(style)
+            families.add(family)
+            sizes.add(size)
+
+        def summarize(values):
+            if len(values) > 1:
+                return TextState(MIXED)
+            value = next(iter(values), None)
+            return TextState(INHERITED) if value is None else TextState(UNIFORM, value)
+
+        return {FONT: summarize(families), SIZE: summarize(sizes)}
+
+    def apply_typography(self, changes):
+        changes = dict(changes)
+        if changes.get(FONT) is not None:
+            valid_value(FONT, changes[FONT])
+        if changes.get(SIZE) is not None:
+            note_font_size(changes[SIZE])
+
+        def formatted(style):
+            result = QTextCharFormat(style)
+            if FONT in changes:
+                if changes[FONT] is None:
+                    result.clearProperty(QTextCharFormat.Property.FontFamilies)
+                else:
+                    result.setFontFamilies([changes[FONT]])
+            if SIZE in changes:
+                if changes[SIZE] is None:
+                    result.clearProperty(QTextCharFormat.Property.FontPointSize)
+                else:
+                    result.setFontPointSize(changes[SIZE])
+            return result
+
+        cursor = self.textCursor()
+        if not cursor.hasSelection():
+            self.setCurrentCharFormat(formatted(self.currentCharFormat()))
+        else:
+            spans = list(self._selection_formats(cursor))
+            edit = QTextCursor(self.document())
+            edit.beginEditBlock()
+            for start, stop, block, style in spans:
+                updated = formatted(style)
+                if updated == style:
+                    continue
+                if block is not None:
+                    edit.setPosition(block.position())
+                    edit.setBlockCharFormat(updated)
+                else:
+                    edit.setPosition(start)
+                    edit.setPosition(stop, QTextCursor.MoveMode.KeepAnchor)
+                    edit.setCharFormat(updated)
+            edit.endEditBlock()
+            self.setTextCursor(cursor)
+        self.setFocus()
 
     def toggle_emphasis(self, bit):
         common, _ = self.emphasis()
@@ -651,7 +742,7 @@ class InfoEditor(QWidget):
 
     def _render_notes(self):
         self._loading = True
-        write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles)
+        write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography)
         self._loading = False
 
     def read_notes(self):
@@ -669,9 +760,10 @@ class InfoEditor(QWidget):
 
     def _flush_notes(self):
         self.timer.stop()
-        text, styles = self.read_notes()
-        if (text, styles) != (self.sheet.notes, self.sheet.note_styles) and not self.commit(notes=text,
-                                                                                            note_styles=styles):
+        text, styles, typography = read_note_contents(self.notes)
+        before = self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography
+        if (text, styles, typography) != before and not self.commit(notes=text, note_styles=styles,
+                                                                   note_typography=typography):
             self._render_notes()
 
     def eventFilter(self, obj, event):
@@ -711,6 +803,12 @@ class InfoEditor(QWidget):
         self.notes.toggle_emphasis(mask)
         if selected:
             self.flush()
+
+    def format_typography(self, changes):
+        selected = self.notes.textCursor().hasSelection()
+        self.notes.apply_typography(changes)
+        if selected:
+            self._flush_notes()
 
     def import_notes(self):
         path, _ = QFileDialog.getOpenFileName(self, t("Import notes…"), "", "UTF-8 text (*.txt);;* (*)")

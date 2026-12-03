@@ -1376,7 +1376,7 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         data["sheet_metadata"] = validate_sheet_metadata(sheet_metadata)
     if info_sheets:
         validate_info_sheets(info_sheets, tables)
-        records, appearances, widths, selections = [], {}, {}, {}
+        records, appearances, widths, selections, typography = [], {}, {}, {}, {}
         date_rows = []
         for sheet in info_sheets:
             record = asdict(sheet)
@@ -1391,6 +1391,9 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             appearance = record.pop("note_appearance")
             if appearance is not None:
                 appearances[sheet.uid] = appearance
+            font_spans = record.pop("note_typography")
+            if font_spans:
+                typography[sheet.uid] = font_spans
             if not sheet.note_styles:
                 del record["note_styles"]
             if not sheet.floating:
@@ -1407,6 +1410,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             data["info_selections"] = selections
         if widths:
             data["info_widths"] = widths
+        if typography:
+            data["info_note_typography"] = typography
         if appearances:
             data["note_appearances"] = appearances
     contexts = info_contexts(info_sheets)
@@ -1567,6 +1572,9 @@ def load_workspace(path, *, include_info=False):
     appearances = obj.get("note_appearances", {})
     if not isinstance(appearances, dict) or set(appearances) - info_ids:
         raise ValueError("Invalid floating note appearance list.")
+    typography = obj.get("info_note_typography", {})
+    if not isinstance(typography, dict) or set(typography) - info_ids:
+        raise ValueError("Invalid Info note typography.")
     try:
         sheets = []
         for record in stored_info:
@@ -1574,7 +1582,7 @@ def load_workspace(path, *, include_info=False):
             appearance = NoteAppearance(**appearances[uid]) if uid in appearances else None
             selection = InfoSelection(**selections[uid]) if uid in selections else None
             sheets.append(InfoSheet(**record, note_appearance=appearance, selection=selection, has_date_row=uid in date_rows,
-                                    widths=InfoWidths(**widths.get(uid, {}))))
+                                    widths=InfoWidths(**widths.get(uid, {})), note_typography=typography.get(uid, ())))
     except TypeError as error:
         raise ValueError("Invalid saved Info sheet.") from error
     contexts = info_contexts(sheets)
