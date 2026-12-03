@@ -222,11 +222,15 @@ class PrintTests(unittest.TestCase):
 
     def test_dark_theme_uses_paper_ink_and_preserves_note_color(self):
         from ctypes import byref, c_uint
-        from trama_qt import theme
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QPalette
         from trama_qt.printing import info_sheet, print_pages
 
-        self.addCleanup(theme.apply, self.app, dark=theme.STATE["dark"])
-        theme.apply(self.app, dark=True)
+        previous = self.app.palette()
+        self.addCleanup(self.app.setPalette, previous)
+        dark_palette = QPalette(previous)
+        dark_palette.setColor(QPalette.ColorRole.Text, Qt.GlobalColor.white)
+        self.app.setPalette(dark_palette)
         sheet = InfoSheet("Paper", notes="Signal", note_colors=((0, 6, "#268049"),))
         output = self.folder / "paper.pdf"
         print_pages(self.printer(output), info_sheet(sheet))
