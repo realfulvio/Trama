@@ -495,6 +495,24 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
                 self.assertEqual(dendrogram.axes[0].get_title(), tree)
                 self.assertEqual(dendrogram.axes[0].get_ylabel(), distance)
 
+    def test_cluster_count_plots_localize_generated_captions(self):
+        from analisi.i18n import active_language, set_language
+
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        options = {**self.options, "Direction": "Rows and columns"}
+        for output, caption, metric in (
+            ("Elbow plot", "Grafico a gomito", "WCSS"),
+            ("Silhouette plot", "Grafico della silhouette", "Silhouette media"),
+        ):
+            with self.subTest(output=output):
+                result = hierarchical_result(self.frame, {**options, "Graph output": output})
+                row_axis, column_axis = result.figure.axes
+                self.assertEqual(row_axis.get_title(), f"{caption} (righe)")
+                self.assertEqual(column_axis.get_title(), f"{caption} (colonne)")
+                self.assertEqual(row_axis.get_xlabel(), "Numero di gruppi")
+                self.assertEqual(column_axis.get_ylabel(), metric)
+
     def test_dual_heatmap_axes_align_and_values_follow_both_leaf_orders(self):
         options = {**self.options, "Direction": "Rows and columns", "Graph output": "Heat map",
                    "Column clusters": 2, "Scale columns": "Center", "Scaled data": True}

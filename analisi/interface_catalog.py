@@ -515,6 +515,8 @@ Elbow data|Dati del grafico a gomito
 Elbow plot|Grafico a gomito
 Silhouette data|Dati della silhouette
 Silhouette plot|Grafico della silhouette
+Number of clusters|Numero di gruppi
+Mean silhouette|Silhouette media
 Clustered data plot|Grafico dei dati per gruppo
 Define clusters by count or height to plot clustered data.|Definisci i gruppi per numero o altezza per mostrare il grafico dei dati.
 Choose an axis with clusters defined by count or height.|Scegli una direzione con gruppi definiti per numero o altezza.

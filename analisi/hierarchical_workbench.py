@@ -535,7 +535,9 @@ def _cluster_count_plot(reports, output):
                 ax.axvline(chosen["Number of clusters"].iat[0], color="#b65a39", linewidth=0.8, zorder=0)
         else:
             ax.plot(counts, table[metric], marker="o", markersize=3)
-        ax.set(title=f"{output} ({axis.lower()}s)", xlabel="Number of clusters", ylabel=metric)
+        direction = ui(f"{axis}s").lower()
+        ax.set(title=f"{ui(output)} ({direction})", xlabel=ui("Number of clusters"),
+               ylabel=ui(metric) if silhouette else metric)
         if silhouette or gap:
             ax.set_xlim(0.8, max(1.2, len(table) + 0.2))
             ax.xaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1, prune="both"))
