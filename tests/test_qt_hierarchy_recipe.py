@@ -185,6 +185,67 @@ class SavedHierarchyTests(unittest.TestCase):
         actual = analyse(method, self.frame, options)
         pd.testing.assert_frame_equal(actual.tables["Merges"], expected.tables["Merges"])
 
+    def test_imported_scatter_stays_linked_when_cut_adds_more_than_forty_groups(self):
+        from time import monotonic, sleep
+        from unittest.mock import patch
+
+        from matplotlib.colors import to_rgba
+        from analisi.analysis_chain import ResultSource
+        from analisi.legacy_mv_scatter import APPEARANCE, CLUSTERED_SCATTER
+        from analisi.legacy_restore import SAVED_XY
+        from trama_qt.analysis_dialog import AnalysisDialog
+        from trama_qt.project import compute
+        from trama_qt.window import MainWindow
+
+        window = MainWindow()
+        self.addCleanup(window.close)
+        self.addCleanup(lambda: setattr(window.project, "dirty", False))
+        size = 43
+        x = np.arange(size, dtype=float)
+        frame = pd.DataFrame({"Length": x, "Depth": x % 13})
+        title, = window.project.add_tables({"Measures": frame})
+        recipe = {"Variables": list(frame.columns), "Direction": "Rows", "Row cut": "Count", "Clusters": 2}
+        parent = window.project.candidate(title, "Hierarchical clustering", recipe)
+        index, _ = window.project.add_result(parent, compute(parent, frame))
+        source = ResultSource(parent.uid, "Assignments")
+        axis = {"title": "Saved axis", "low": -1, "high": 45, "start": 0, "step": 5, "reversed": False}
+        palette = {"Cluster 1": "#008855bb", "Cluster 2": "#dd770099"}
+        style = {"palette": palette, "size": 6, "width": 0, "edge": "#000000ff", "legend": "Clusters",
+                 "x": axis, "y": axis}
+        scatter = {"x": "Length", "y": "Depth", "labels": list(palette), "hierarchy": True}
+        child = window.project.candidate(title, SAVED_XY, {APPEARANCE: style, CLUSTERED_SCATTER: scatter}, source=source)
+        child_index, _ = window.project.add_result(child, compute(child, window.project.input_frame(child)))
+        self.assertIsNotNone(child.result.figure.axes[0].get_legend())
+        window.open_sheet(("result", index))
+
+        def set_full_cut(dialog):
+            dialog.controls["Clusters"][1].setText(str(size))
+            dialog.accept()
+            return dialog.result is not None
+
+        with patch.object(AnalysisDialog, "exec", set_full_cut):
+            window.change_parameters()
+        deadline = monotonic() + 15
+        while window.job is not None and monotonic() < deadline:
+            self.app.processEvents()
+            sleep(.01)
+        self.assertIsNone(window.job)
+        updated = window.project.runs[child_index]
+        self.assertFalse(updated.calculation_error, updated.calculation_error)
+        self.assertEqual(updated.source, source)
+        window.open_sheet(("graph", child_index))
+        self.assertEqual(window.selected, ("graph", child_index))
+        data = updated.result.tables["Saved XY coordinates"]
+        self.assertEqual(data["Series"].nunique(), size)
+        np.testing.assert_array_equal(data["X"], x)
+        axes, scale = updated.result.figure.axes
+        points, = axes.collections
+        np.testing.assert_array_equal(points.get_array(), np.arange(1, size + 1))
+        np.testing.assert_allclose(points.to_rgba(1), to_rgba(palette["Cluster 1"]))
+        self.assertEqual(axes.get_xlim(), (-1, 45))
+        self.assertEqual(scale.get_ylabel(), "Clusters")
+        np.testing.assert_array_equal(scale.get_yticks()[[0, -1]], [1, size])
+
     def test_radio_direction_restores_the_recipe_and_switches_cut_fields_from_the_keyboard(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest

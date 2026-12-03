@@ -5,6 +5,8 @@ import re
 
 import numpy as np
 import pandas as pd
+from matplotlib import colormaps
+from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.ticker import FixedLocator
 
 from .analysis_chain import RESULT_CONTEXT
@@ -12,7 +14,7 @@ from .hierarchical_workbench import PALETTE as HIERARCHY_PALETTE, AssignmentCoor
 
 APPEARANCE = "Imported scatter appearance"
 CLUSTERED_SCATTER = "Imported cluster scatter columns"
-_MAX_GROUPS = 40
+MAX_LEGEND_GROUPS = 40
 _MAX_TICKS = 200
 
 
@@ -84,7 +86,7 @@ def _axis(axis, expected):
 def _legend(graph, symbols):
     legend, = graph["legends"]
     if (legend["@class"] != "CategoricalSymbolsLegend" or symbols["isColorLegendEnabled"] is not True
-            or not isinstance(legend["children"], list) or not 1 <= len(legend["children"]) <= _MAX_GROUPS):
+            or not isinstance(legend["children"], list) or not 1 <= len(legend["children"]) <= MAX_LEGEND_GROUPS):
         raise ValueError("Unsupported saved scatter legend.")
     entries = list(legend["children"])
     if any(entry["@class"] != "SymbolLegend" or entry.get("symbolShape") != "circleFill" for entry in entries):
@@ -117,7 +119,7 @@ def appearance_record(raw):
     if not isinstance(raw, dict):
         raise ValueError("Invalid saved scatter appearance.")
     palette = raw.get("palette")
-    if not isinstance(palette, dict) or not 1 <= len(palette) <= _MAX_GROUPS:
+    if not isinstance(palette, dict) or not 1 <= len(palette) <= MAX_LEGEND_GROUPS:
         raise ValueError("Invalid saved scatter palette.")
     style = {
         "palette": {_text(key): _rgba(value) for key, value in palette.items()},
@@ -154,7 +156,7 @@ def saved_scatter(sheet, frames, remaining_cells, *, hierarchy=False):
                 return None
             labels = set(frame[category].dropna().astype(str))
             names = [f"Cluster {i + 1}" for i in range(len(labels))]
-            if len(names) > _MAX_GROUPS or set(names) != labels:
+            if len(names) > MAX_LEGEND_GROUPS or set(names) != labels:
                 return None
             palette = {name: HIERARCHY_PALETTE[i % len(HIERARCHY_PALETTE)] + "80" for i, name in enumerate(names)}
             legend = category
@@ -236,8 +238,8 @@ def clustered_points(frame, binding, palette):
                or int(value) != value for value in extra_groups):
             raise ValueError("The linked result has an unknown cluster label.")
         for group_id in sorted(map(int, extra_groups)):
-            if not len(labels) < group_id <= _MAX_GROUPS:
-                raise ValueError("The linked scatter can show up to forty clusters.")
+            if not len(labels) < group_id <= len(frame):
+                raise ValueError("The linked result has an unknown cluster label.")
             label = names[group_id] = f"Cluster {group_id}"
             palette[label] = HIERARCHY_PALETTE[(group_id - 1) % len(HIERARCHY_PALETTE)] + "80"
     mapped = groups.map(names)
@@ -247,6 +249,29 @@ def clustered_points(frame, binding, palette):
     if observations is not None:
         points["Observation"] = observations[keep]
     return points
+
+
+def draw_hierarchy_color_scale(figure, axes, data, style, labels):
+    """Keep the saved marker colors and identify dense cuts by their group numbers."""
+    numbers = {label: group for group, label in enumerate(labels, 1)}
+    extra_labels = style["palette"].keys() - numbers.keys()
+    for label in extra_labels:
+        numbers[label] = int(label.removeprefix("Cluster "))
+    last_group = max(numbers.values())
+    colors = ["none"] * last_group
+    gradient = colormaps["viridis"]
+    for label, number in numbers.items():
+        colors[number - 1] = (gradient((number - 1) / (last_group - 1))
+                              if label in extra_labels else style["palette"][label])
+    boundaries = np.arange(last_group + 1) + .5
+    artist = axes.scatter(data["X"], data["Y"], c=data["Series"].map(numbers),
+                          cmap=ListedColormap(colors), norm=BoundaryNorm(boundaries, last_group),
+                          s=style["size"] ** 2, edgecolors=style["edge"], linewidths=style["width"])
+    ticks = np.rint(np.linspace(1, last_group, 8)).astype(int)
+    scale = figure.colorbar(artist, ax=axes, label=style["legend"], ticks=ticks)
+    scale.ax.minorticks_off()
+    scale.solids.set_rasterized(False)
+    scale.ax.yaxis.label.set_parse_math(False)
 
 
 def apply_axes(axes, style):

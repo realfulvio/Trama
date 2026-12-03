@@ -1309,7 +1309,8 @@ def _classic_analysis(method, frame, options, predict, run, *, outside=None, can
 
 def _imported_xy(frame, options, layout_data=None):
     from .legacy_binary_range import BINARY_XY_RANGE, render_binary_range
-    from .legacy_mv_scatter import APPEARANCE, CLUSTERED_SCATTER, appearance_record, apply_axes, clustered_points
+    from .legacy_mv_scatter import (APPEARANCE, CLUSTERED_SCATTER, MAX_LEGEND_GROUPS, appearance_record,
+                                    apply_axes, clustered_points, draw_hierarchy_color_scale)
     from .legacy_xml_binding_layout import XML_BINDING_XY, render_binding_graph
     from .legacy_xml_qc import XML_QC, render_qc_graph
     from .legacy_xml_xy import XML_ERROR_BARS, render_xml_error_graph
@@ -1365,6 +1366,11 @@ def _imported_xy(frame, options, layout_data=None):
         raise ValueError("The saved graph has no complete XY points.")
     figure, axes = _plot(options.get(LEGACY_TITLE, "Imported XY graph"), options.get("X label", "X"),
                          options.get("Y label", "Y"))
+    binding = options.get(CLUSTERED_SCATTER)
+    if binding is not None and binding.get("hierarchy") is True and data["Dataset"].nunique() > MAX_LEGEND_GROUPS:
+        draw_hierarchy_color_scale(figure, axes, data, style, binding["labels"])
+        apply_axes(axes, style)
+        return Result({"Saved XY coordinates": data}, figure)
     colors = {}
     markers, captions = [], []
     error_columns = ["Y minus", "Y plus"]

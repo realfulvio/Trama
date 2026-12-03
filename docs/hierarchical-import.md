@@ -47,6 +47,8 @@ Compatible saved Gap plots link to their matching Merges results and recalculate
 
 Choose **Graph output → Clustered data plot** to show observations in their original units, colored according to the count or height cut. Trama uses the first two measurements along each fitted direction. With one measurement, it plots that measurement against the cluster number. An uncut direction is omitted when the other direction has a cut. With many clusters the plot uses a numeric color scale. To choose another pair of measurements, run **Scatter / confidence ellipse** from an **Assignments** result and select the coordinates and grouping column.
 
+A compatible imported scatter plot keeps its coordinates, marker colors and saved axes when you change the cut. When more than 40 groups are visible, the group numbers appear on a color scale. The coordinates and group labels remain available in the results table.
+
 ## Working with an imported analysis
 
 1. Open the imported analysis or graph in the project navigator.
