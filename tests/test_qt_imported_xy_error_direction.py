@@ -1,8 +1,11 @@
-"""Edit error-bar directions on a recovered XY graph through the Qt dialog."""
+"""Edit error bars on a recovered XY graph through the Qt dialog."""
 
 import unittest
 from copy import deepcopy
+from math import sqrt
 from unittest.mock import patch
+
+from pandas.testing import assert_frame_equal
 
 from analisi.legacy_project_metadata import XML_ERROR_BARS
 from analisi.legacy_xy_intervals import BOTH, LOWER, UPPER
@@ -196,3 +199,77 @@ class QtImportedXYErrorDirectionTests(unittest.TestCase):
 
         with patch.object(GraphFormatDialog, "exec", check_moved_row):
             window.format_graph()
+
+    def test_change_the_measure_for_one_series(self):
+        from PySide6.QtWidgets import QDialog
+        from trama_qt.graph_format import GraphFormatDialog
+
+        source = self.folder / "asymmetric.pzf"
+        source.write_bytes(template(binary=True, replicates=3, measures=(1, 2),
+                                    directions=((BOTH, UPPER), (UPPER, BOTH))))
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        window.open_sheet(("graph", 0))
+        self.wait()
+        run, = window.project.runs
+        before = deepcopy(run.options)
+        points = run.result.tables["Saved XY coordinates"].copy()
+        position = window.project.history.position
+
+        def segment(dialog):
+            bars = next(item for item in dialog.imported_error_preview.figure.axes[0].containers
+                        if item.get_label() == "A")
+            return bars.lines[2][0].get_segments()[0][:, 1]
+
+        def edit(dialog):
+            dialog.tabs.setCurrentIndex(dialog.imported_error_tab_index)
+            series, measure = dialog.imported_error_series, dialog.imported_error_measure
+            series.setCurrentText("A")
+            self.assertEqual(measure.value(), "sd")
+            measure.set("sem")
+            self.assertAlmostEqual(segment(dialog)[1] - 5, sqrt(13) / sqrt(3))
+            measure.set("ci95")
+            self.assertAlmostEqual(segment(dialog)[1] - 5, 4.3026527297 * sqrt(13 / 3), places=8)
+            measure.set("range")
+            self.assertEqual(segment(dialog).tolist(), [2, 9])
+            series.setCurrentText("B")
+            self.assertEqual(measure.value(), "sem")
+            series.setCurrentText("A")
+            self.assertEqual(measure.value(), "range")
+            self.assertEqual(run.options, before)
+
+        def apply(dialog):
+            edit(dialog)
+            dialog.accept()
+            return QDialog.result(dialog)
+
+        def cancel(dialog):
+            edit(dialog)
+            dialog.reject()
+            return QDialog.DialogCode.Rejected
+
+        with patch.object(GraphFormatDialog, "exec", cancel):
+            window.format_graph()
+        self.assertEqual(window.project.history.position, position)
+        assert_frame_equal(run.result.tables["Saved XY coordinates"], points)
+        with patch.object(GraphFormatDialog, "exec", apply):
+            window.format_graph()
+        self.assertEqual(window.project.history.position, position + 1)
+
+        expected = points.copy()
+        expected.loc[expected["Series"].eq("A"), "Y minus"] = [3., 3., 0.]
+        expected.loc[expected["Series"].eq("A"), "Y plus"] = 4.
+        assert_frame_equal(run.result.tables["Saved XY coordinates"], expected)
+        window.undo()
+        self.wait()
+        self.assertEqual(run.options, before)
+        assert_frame_equal(run.result.tables["Saved XY coordinates"], points)
+        window.undo(redo=True)
+        self.wait()
+        saved = self.folder / "asymmetric.alab"
+        window.project.save(saved)
+        self.reopen(saved)
+        window.open_sheet(("graph", 0))
+        self.wait()
+        assert_frame_equal(window.project.runs[0].result.tables["Saved XY coordinates"], expected)

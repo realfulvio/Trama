@@ -19,6 +19,7 @@ _TEXT = {
     "qt.note_link_open_error": ("Could not open the link.", "Impossibile aprire il collegamento."),
     "qt.imported_xy_error_bars": ("Error bars", "Barre d’errore"),
     "qt.imported_xy_error_series": ("Series", "Serie"),
+    "qt.imported_xy_error_measure": ("Error bar measure", "Misura delle barre"),
     "qt.imported_xy_error_direction": ("Default direction", "Direzione predefinita"),
     "qt.imported_xy_error_row": ("Source worksheet row", "Riga del foglio sorgente"),
     "qt.imported_xy_error_point_direction": ("Direction for this row", "Direzione per questa riga"),

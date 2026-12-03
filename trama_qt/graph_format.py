@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.colors import is_color_like, to_hex
 from matplotlib.figure import Figure
-from PySide6.QtCore import QLocale, Qt, QTimer
+from PySide6.QtCore import QLocale, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
@@ -38,7 +38,7 @@ from analisi.graph_annotations import ANNOTATIONS
 from analisi.grouped_series_catalog import translate_grouped_error
 from analisi.grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
 from analisi.legacy_project_metadata import XML_ERROR_BARS
-from analisi.legacy_xy_intervals import BOTH, DIRECTIONS, LOWER, UPPER
+from analisi.legacy_xy_intervals import BOTH, DIRECTIONS, LOWER, MEASURES, UPPER
 from analisi.legacy_xml_xy import render_xml_error_graph
 from analisi.linked_tables import TABLES
 from analisi.graph_legend import LEGEND_OPTIONS_KEY
@@ -155,6 +155,8 @@ KEPT = ("groups", ANNOTATIONS, SHAPES, PANEL_KEY, "hierarchical", "bubble", POIN
 GROUPED_ROW_LABEL_STYLES = frozenset({GROUPED_BARS, GROUPED_SYMBOLS, GROUPED_LINE_SYMBOLS})
 ERROR_DIRECTION_LABELS = {UPPER: "grouped.interval.upper", LOWER: "grouped.interval.lower",
                           BOTH: "grouped.interval.both"}
+ERROR_MEASURE_LABELS = {"sd": "grouped.summary.sd", "sem": "grouped.summary.sem",
+                        "ci95": "grouped.summary.mean_ci", "range": "grouped.summary.mean_range"}
 INHERIT_ERROR_DIRECTION = "inherit"
 
 
@@ -484,6 +486,7 @@ class GraphFormatDialog(QDialog):
         layout.addLayout(form)
         series = self.imported_errors["options"][XML_ERROR_BARS]["series"]
         self.imported_error_directions = [item["default"] for item in series]
+        self.imported_error_measures = [item.get("measure", "sd") for item in series]
         self.imported_error_changes = [dict(item["changes"]) for item in series]
         frame = self.imported_errors["frame"]
         self.imported_error_row_tokens = row_tokens(frame, range(len(frame)))
@@ -496,7 +499,12 @@ class GraphFormatDialog(QDialog):
             self.imported_error_series.addItem(name if labels.count(name) == 1 else f"{name} · {item['dataset']}")
         self.imported_error_direction = Choice(DIRECTIONS, ERROR_DIRECTION_LABELS)
         self.imported_error_direction.setObjectName("importedErrorDirection")
+        measure_label = qt("qt.imported_xy_error_measure")
+        self.imported_error_measure = Choice(MEASURES.values(), ERROR_MEASURE_LABELS)
+        self.imported_error_measure.setObjectName("importedErrorMeasure")
+        self.imported_error_measure.setAccessibleName(measure_label)
         form.addRow(qt("qt.imported_xy_error_series"), self.imported_error_series)
+        form.addRow(measure_label, self.imported_error_measure)
         form.addRow(qt("qt.imported_xy_error_direction"), self.imported_error_direction)
         self.imported_error_row = QSpinBox()
         self.imported_error_row.setObjectName("importedErrorRow")
@@ -523,15 +531,16 @@ class GraphFormatDialog(QDialog):
         layout.addWidget(self.imported_error_preview, 1)
         self._select_imported_error_series(0)
         self.imported_error_series.currentIndexChanged.connect(self._select_imported_error_series)
-        self.imported_error_direction.currentIndexChanged.connect(self._set_imported_error_direction)
+        self.imported_error_direction.currentIndexChanged.connect(self._set_imported_error_series_settings)
+        self.imported_error_measure.currentIndexChanged.connect(self._set_imported_error_series_settings)
         self.imported_error_row.valueChanged.connect(self._select_imported_error_row)
         self.imported_error_point_direction.currentIndexChanged.connect(self._set_imported_error_point_direction)
         self.tabs.currentChanged.connect(self._preview_imported_error_tab)
 
     def _select_imported_error_series(self, index):
-        self.imported_error_direction.blockSignals(True)
-        self.imported_error_direction.set(self.imported_error_directions[index])
-        self.imported_error_direction.blockSignals(False)
+        with QSignalBlocker(self.imported_error_direction), QSignalBlocker(self.imported_error_measure):
+            self.imported_error_direction.set(self.imported_error_directions[index])
+            self.imported_error_measure.set(self.imported_error_measures[index])
         if self.imported_error_row_tokens:
             self._select_imported_error_row(self.imported_error_row.value())
 
@@ -543,8 +552,10 @@ class GraphFormatDialog(QDialog):
         self.imported_error_point_direction.set(direction)
         self.imported_error_point_direction.blockSignals(False)
 
-    def _set_imported_error_direction(self, _index):
-        self.imported_error_directions[self.imported_error_series.currentIndex()] = self.imported_error_direction.value()
+    def _set_imported_error_series_settings(self, _index):
+        series = self.imported_error_series.currentIndex()
+        self.imported_error_directions[series] = self.imported_error_direction.value()
+        self.imported_error_measures[series] = self.imported_error_measure.value()
         self.preview()
 
     def _set_imported_error_point_direction(self, _index):
@@ -571,9 +582,12 @@ class GraphFormatDialog(QDialog):
 
     def _imported_error_options(self):
         options = deepcopy(self.imported_errors["options"])
-        for item, direction, changes in zip(options[XML_ERROR_BARS]["series"], self.imported_error_directions,
-                                            self.imported_error_changes, strict=True):
+        for item, direction, measure, changes in zip(
+                options[XML_ERROR_BARS]["series"], self.imported_error_directions, self.imported_error_measures,
+                self.imported_error_changes, strict=True):
             item["default"] = direction
+            if "measure" in item or measure != "sd":
+                item["measure"] = measure
             item["changes"] = [[row, side] for row, side in changes.items()]
         return options
 

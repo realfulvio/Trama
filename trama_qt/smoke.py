@@ -924,6 +924,10 @@ def _xy_series_layers_scenario(smoke, window):
     from .xy_series_layers_smoke import check_xy_series_layers
     check_xy_series_layers(smoke, window)
 
+def _imported_xy_errors_scenario(smoke, window):
+    from .imported_xy_error_smoke import check_imported_xy_errors
+    check_imported_xy_errors(smoke, window)
+
 def _grouped_series_scenario(smoke, window):
     from .grouped_series_smoke import check_grouped_series
     check_grouped_series(smoke, window)
@@ -987,6 +991,7 @@ SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-exce
              "qt-layout-background": _layout_background_scenario, "qt-layout-copy-center": _layout_copy_center_scenario,
              "qt-layout-rulers": _layout_rulers_scenario, "qt-graph-axis-click": _graph_axis_click_scenario,
              "qt-graph-legend-direct": _graph_legend_direct_scenario, "qt-xy-series-layers": _xy_series_layers_scenario,
+             "qt-imported-xy-errors": _imported_xy_errors_scenario,
              "qt-grouped-series": _grouped_series_scenario, "qt-grouped-placement": _grouped_placement_scenario,
              "qt-grouped-bar-spacing": _grouped_spacing_scenario, "qt-grouped-bar-style": _grouped_bar_style_scenario,
              "qt-bar-series-appearance": _bar_series_appearance_scenario, "qt-filled-selection": _filled_selection_scenario,

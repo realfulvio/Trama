@@ -1,8 +1,11 @@
-# Public beta history
+# Public release history
 
-The public repository begins with **Trama 0.73.0 beta**. All 0.x versions are
-beta builds; no final stable release has been declared.
+The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
+the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.128 beta — Editable error bars for imported XY replicate graphs](release-128.md).
+- [0.127 beta — Quade, Rosner, hurdle and quantile regression](release-127.md).
+- [0.126 stable — Fixes and stability](release-126.md).
 - [0.117 beta — Bubble and grouped charts, linked Excel, layout tools, AR(1) and linked coefficients](release-117.md).
 - [0.116 beta — Move tables on figures and test linear lack of fit](release-116.md).
 - [0.115 beta — Resolve linked file conflicts row by row](release-115.md).
