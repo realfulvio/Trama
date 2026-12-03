@@ -81,4 +81,4 @@ Sui casi del pacchetto le stime e le perdite coincidono con `quantreg::rq` (meto
 
 ## Prestazioni
 
-Container Linux, Python 3.13: 50.000 righe, 6 predittori (8 coefficienti), 3 quantili in circa 2,9 s con un picco di memoria Python/NumPy di circa 26 MiB; la stessa ricetta una seconda volta circa 0,1 s. Bootstrap su 2.000 righe, 199 repliche, 3 quantili: circa 12 s. Annullare ferma il calcolo in meno di 0,2 s. Il bootstrap è limitato a 20 milioni di righe × repliche × quantili. Lo script è `tests/bench_quantile.py`.
+Container Linux, Python 3.13: 50.000 righe, 6 predittori (8 coefficienti), 3 quantili in circa 2,9 s con un picco di memoria Python/NumPy di circa 26 MiB; la stessa ricetta una seconda volta circa 0,1 s. Bootstrap su 2.000 righe, 199 repliche, 3 quantili: circa 12 s. Annullare ferma il calcolo alla fine della stima o della replica in corso: meno di 1 s sulle 50.000 righe, pochi centesimi di secondo nel bootstrap. Il bootstrap è limitato a 20 milioni di righe × repliche × quantili. Lo script è `tests/bench_quantile.py`.

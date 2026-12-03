@@ -81,4 +81,4 @@ On the delivered cases estimates and losses match `quantreg::rq` (method `br`) a
 
 ## Performance
 
-Linux container, Python 3.13: 50,000 rows, 6 predictors (8 coefficients), 3 quantiles in about 2.9 s with a Python/NumPy memory peak of about 26 MiB; the same recipe a second time about 0.1 s. Bootstrap on 2,000 rows, 199 replicates, 3 quantiles: about 12 s. Cancelling stops the calculation in under 0.2 s. The bootstrap is limited to 20 million rows × replicates × quantiles. The script is `tests/bench_quantile.py`.
+Linux container, Python 3.13: 50,000 rows, 6 predictors (8 coefficients), 3 quantiles in about 2.9 s with a Python/NumPy memory peak of about 26 MiB; the same recipe a second time about 0.1 s. Bootstrap on 2,000 rows, 199 replicates, 3 quantiles: about 12 s. Cancelling stops the calculation at the end of the current fit or replicate: under 1 s on the 50,000 rows, a few hundredths of a second in the bootstrap. The bootstrap is limited to 20 million rows × replicates × quantiles. The script is `tests/bench_quantile.py`.
