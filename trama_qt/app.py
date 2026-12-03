@@ -120,6 +120,9 @@ def main(argv=None):
         elif only == "qt-skillings-mack":
             from .skillings_mack_smoke import SkillingsMackSmoke
             status = "PASS" if SkillingsMackSmoke(folder).run() == 0 else "FAIL"
+        elif only == "qt-quade":
+            from .quade_smoke import QuadeSmoke
+            status = "PASS" if QuadeSmoke(folder).run() == 0 else "FAIL"
         elif only == "qt-rank-graphs":
             from .rank_graphs_smoke import RankGraphsSmoke
             status = "PASS" if RankGraphsSmoke(folder).run() == 0 else "FAIL"

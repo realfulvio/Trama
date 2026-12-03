@@ -87,6 +87,7 @@ from .mood_median import METHOD as MOOD_MEDIAN, OPTIONS as MOOD_MEDIAN_OPTIONS, 
 from .jonckheere_terpstra import METHOD as JONCKHEERE, OPTIONS as JONCKHEERE_OPTIONS, jonckheere_terpstra
 from .page_ordered import METHOD as PAGE, OPTIONS as PAGE_OPTIONS, page_ordered
 from .skillings_mack import METHOD as SKILLINGS, OPTIONS as SKILLINGS_OPTIONS, skillings_mack
+from .quade import METHOD as QUADE, OPTIONS as QUADE_OPTIONS, quade
 from .competing_risks_workbench import (COMPETING_RISKS, OPTIONS as COMPETING_RISKS_OPTIONS,
                                         competing_risks)
 from .fine_gray import METHOD as FINE_GRAY, OPTIONS as FINE_GRAY_OPTIONS, fine_gray
@@ -352,6 +353,7 @@ METHODS = {
     JONCKHEERE: JONCKHEERE_OPTIONS,
     PAGE: PAGE_OPTIONS,
     SKILLINGS: SKILLINGS_OPTIONS,
+    QUADE: QUADE_OPTIONS,
     "Correlation": {"X": None, "Y": None, "Method": ("Pearson", "Spearman", "Kendall"), **SINGLE_EXTRA},
     CORRELATE_CONTROL: CONTROL_OPTIONS,
     COMPARE_INDEPENDENT: INDEPENDENT_OPTIONS,
@@ -538,7 +540,7 @@ GROUPS = {
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
                               FIRTH_LOGIT),
     "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", BRUNNER_MUNZEL, "Wilcoxon signed-rank",
-                         "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, SKILLINGS, "One-way ANOVA", SUMMARY_ANOVA,
+                         "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, SKILLINGS, QUADE, "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
                          "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
                          "Bland–Altman", ba_repeated.METHOD, LIN_CCC, icc.METHOD, "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC,
@@ -1636,6 +1638,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return page_ordered(frame, o, cancel=cancel)
     if method == SKILLINGS:
         return skillings_mack(frame, o, cancel=cancel)
+    if method == QUADE:
+        return quade(frame, o, cancel=cancel)
     if method == MOOD_MEDIAN:
         return mood_median(frame, o, cancel=cancel)
     if method == COHEN_KAPPA:

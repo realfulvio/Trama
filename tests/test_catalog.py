@@ -150,6 +150,8 @@ class CatalogTests(unittest.TestCase):
                 "Conditions": ["x", "y", "z"], "p-value method": "Normal approximation"},
             "Skillings–Mack test": {"Block": "Subject", "Conditions": ["x", "y", "z"],
                                     "p-value method": "Asymptotic"},
+            "Quade test": {"Block": "Subject", "Conditions": ["x", "y", "z"],
+                           "p-value method": "F approximation"},
             "ROC curve": {"Control": "x", "Patient": "z", "Direction": "Automatic"},
             "Compare paired ROC curves": {"Control A": "x", "Control B": "y", "Patient A": "z", "Patient B": "p",
                                           "Direction A": "Higher in patients", "Direction B": "Higher in patients"},

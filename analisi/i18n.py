@@ -7134,3 +7134,13 @@ _IT.update(_SM_IT)
 for _key in ("sm.method", "sm.field.block", "sm.field.conditions", "sm.field.method",
              "sm.field.permutations", "sm.field.seed"):
     KEY_BY_LABEL.setdefault(_SM_EN[_key], _key)
+
+# Quade's test. Only the method and its recipe fields join the label map, so a shared English
+# word such as Automatic or Seed keeps the caption it already had.
+from .quade_text import EN as _QUADE_EN, IT as _QUADE_IT  # noqa: E402
+
+_EN.update(_QUADE_EN)
+_IT.update(_QUADE_IT)
+for _key in ("quade.method", "quade.field.block", "quade.field.conditions", "quade.field.method",
+             "quade.field.permutations", "quade.field.seed"):
+    KEY_BY_LABEL.setdefault(_QUADE_EN[_key], _key)

@@ -48,6 +48,7 @@ _SOURCES = (
     ("page_ordered", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("nominal_paired", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("skillings_mack", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("quade", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("variance_assumptions", ("LABEL_KEYS",), ()),
     ("variance_ratio", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("xy_errors", ("XY_ERROR_LABEL_KEYS",), ("XY_ERROR_CHOICE_KEYS",)),
