@@ -411,6 +411,7 @@ class RecoveryWindowTests(unittest.TestCase):
         label = window.recovery.label.text()
         self.assertIn("failed", label)
         self.assertIn(last.split()[-1], label)  # The time of the last good copy stays visible.
+        self.assertEqual(window.recovery.label.toolTip(), f"{label}\n\n{window.recovery.failure}")
         self.assertEqual(sum("could not be written" in message for message in messages), 1)
         failing[0] = False
         self.advance(30, window)

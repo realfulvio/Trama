@@ -58,7 +58,8 @@ class Smoke:
                 continue
             if isinstance(child, QToolButton) and child.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly:
                 continue  # Its label is in the tooltip by design, as on the Tk Classica toolbar.
-            if isinstance(child, StatusLabel) and child.toolTip() == child.text():
+            if isinstance(child, StatusLabel) and (child.toolTip() == child.text()
+                                                   or child.toolTip().startswith(child.text() + "\n")):
                 continue  # Status labels paint an ellipsis and keep the full message in the tooltip.
             if isinstance(child, QAbstractButton) and child.text():
                 needed = child.minimumSizeHint().width()

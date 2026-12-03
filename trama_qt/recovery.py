@@ -37,6 +37,7 @@ from . import theme
 from .recovery_store import (HEARTBEAT, INTERVALS, MAX_COPIES, MAX_SNAPSHOT_BYTES, MAX_TOTAL_BYTES, MiB, Leases,
                              RecoveryBusy, RecoveryDamaged, RecoveryLimitError, RecoveryStore, load_settings,
                              original_state, save_settings)
+from .status_label import StatusLabel
 
 _TEXT = {
     "recover": ("Recover projects…", "Recupera progetti…"),
@@ -206,7 +207,7 @@ class RecoveryController(QObject):
     # -- window ------------------------------------------------------------------------------------------------
     def attach(self, window):
         self.window = window
-        self.label = QLabel("")
+        self.label = StatusLabel("")
         self.label.setObjectName("muted")
         self.label.setAccessibleName(r("settings_title"))
         window.statusBar().insertPermanentWidget(1, self.label)  # After the message, before the cell.
@@ -231,7 +232,8 @@ class RecoveryController(QObject):
         else:
             text = r("status.on", interval=self.interval)
         self.label.setText(text)
-        self.label.setToolTip(self.suspended or self.failure or str(self.root))
+        details = self.suspended or self.failure or str(self.root)
+        self.label.setToolTip(f"{text}\n\n{details}")
 
     def configure(self, enabled, interval):
         self.enabled, self.interval = bool(enabled), interval
