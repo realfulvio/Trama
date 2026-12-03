@@ -221,7 +221,7 @@ def assignment_count(sizes):
 
 
 def twice_j(values, groups, group_count=None):
-    """Integer 2J for ``values`` labelled by ``groups`` (codes 0 .. k-1), via equal-response blocks."""
+    """Integer 2J for ``values`` labelled by ``groups`` (codes 0 .. k-1), by splitting the ordered groups."""
     values = np.asarray(values, dtype=np.float64)
     groups = np.asarray(groups)
     if values.shape != groups.shape or values.ndim != 1:
@@ -230,7 +230,7 @@ def twice_j(values, groups, group_count=None):
         return 0
     k = int(group_count if group_count is not None else int(groups.max()) + 1)
     order = np.argsort(values, kind="mergesort")
-    return _twice_from_sorted(values[order], groups[order], k)
+    return _twice_from_sorted(values[order], groups[order], 0, k)
 
 
 def check_options(frame, options):
@@ -498,22 +498,20 @@ def _enumerate(sizes, visit, cancel):
     walk(0, list(range(n)))
 
 
-def _twice_from_sorted(sorted_values, sorted_groups, k):
-    change = np.empty(len(sorted_values), dtype=bool)
-    change[0] = True
-    change[1:] = sorted_values[1:] != sorted_values[:-1]
-    block_id = np.cumsum(change) - 1
-    counts = np.zeros((int(block_id[-1]) + 1, k), dtype=np.int64)
-    np.add.at(counts, (block_id, sorted_groups.astype(np.intp, copy=False)), 1)
-    seen = np.zeros_like(counts)
-    if len(counts) > 1:
-        seen[1:] = np.cumsum(counts[:-1], axis=0)
-    prefix_seen = np.zeros_like(counts)
-    prefix_block = np.zeros_like(counts)
-    if k > 1:
-        prefix_seen[:, 1:] = np.cumsum(seen[:, :-1], axis=1)
-        prefix_block[:, 1:] = np.cumsum(counts[:, :-1], axis=1)
-    return int(np.sum(counts * (2 * prefix_seen + prefix_block), dtype=np.int64))
+def _twice_from_sorted(values, groups, first, stop):
+    """Count across each split once, with memory proportional to the sample size."""
+    if stop - first < 2 or len(values) < 2:
+        return 0
+    middle = (first + stop) // 2
+    lower = groups < middle
+    earlier, later = values[lower], values[~lower]
+    # The slices remain sorted by response. Equal responses contribute one
+    # to 2J; strictly smaller responses in earlier groups contribute two.
+    left = np.searchsorted(earlier, later, side="left")
+    right = np.searchsorted(earlier, later, side="right")
+    across = int(left.sum() + right.sum())
+    return (across + _twice_from_sorted(earlier, groups[lower], first, middle)
+            + _twice_from_sorted(later, groups[~lower], middle, stop))
 
 
 def _cross_pairs(sizes):

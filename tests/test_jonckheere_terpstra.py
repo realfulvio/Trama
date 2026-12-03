@@ -103,6 +103,22 @@ class OracleTests(unittest.TestCase):
             self.assertEqual(jt.twice_j(values[order], codes[order], len(sizes)), brute_twice(samples)[0])
             self.assertEqual(jt._cross_pairs(sizes), brute_twice(samples)[1])
 
+    def test_many_groups_with_distinct_responses_stay_within_memory(self):
+        groups = jt.MAX_LEVELS
+        size = 200
+        codes = np.repeat(np.arange(groups), size)
+        values = np.arange(len(codes), dtype=float)
+        # One tie straddles the middle boundary of the ordered groups.
+        values[len(codes) // 2] = values[len(codes) // 2 - 1]
+        tracemalloc.start()
+        try:
+            twice = jt.twice_j(values, codes, groups)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(twice, groups * (groups - 1) * size**2 - 1)
+        self.assertLess(peak, 16 * 1024**2)
+
     def test_shuffling_rows_keeps_j_and_wide_columns_match(self):
         frame = dose().sample(frac=1, random_state=3)
         self.assertEqual(float(run(frame).tables[jt.TEST_SHEET].iloc[0]["J"]), 25.5)
