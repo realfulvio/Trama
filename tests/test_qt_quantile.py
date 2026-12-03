@@ -193,7 +193,7 @@ class QtQuantileTests(unittest.TestCase):
         self.assertIn("quantile_regression", analyze)
         self.assertEqual(analyze.index("quantile_regression"), analyze.index("linear") + 1)
         regression = GROUPS["Regression and Curves"]
-        self.assertEqual(regression.index(qr.METHOD), regression.index("Multiple regression") + 1)
+        self.assertEqual(regression.index(qr.METHOD), regression.index("Multiple regression") + 2)  # after NB2
         self.window.show_sheet("data", "categorica")
         self.app.processEvents()
         action = self.window.actions["quantile_regression"]

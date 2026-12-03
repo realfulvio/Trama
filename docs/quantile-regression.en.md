@@ -1,6 +1,6 @@
 # Quantile regression
 
-**Analyze → Quantile regression…** (Italian: Analizza → Regressione quantile…; in the list of the analysis dialog it sits under *Regression and Curves*, right after multiple regression) estimates how a **quantile** of the response, such as the median or the 90th percentile, changes with the predictors. Use it when a part of the distribution matters more than the mean, or when the spread changes with the predictors or there are outliers.
+**Analyze → Quantile regression…** (Italian: Analizza → Regressione quantile…; in the list of the analysis dialog it sits under *Regression and Curves*, after multiple regression and negative binomial regression) estimates how a **quantile** of the response, such as the median or the 90th percentile, changes with the predictors. Use it when a part of the distribution matters more than the mean, or when the spread changes with the predictors or there are outliers.
 
 It is available in the Classic Qt interface. The result is recalculated when the sheet changes, is saved in the project (`.alab`) with its recipe, tables export to CSV and the graph to PNG, SVG and PDF. Ready-made example: `docs/examples/Regressione-quantile.alab`.
 

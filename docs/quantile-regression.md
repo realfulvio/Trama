@@ -1,6 +1,6 @@
 # Regressione quantile
 
-**Analizza → Regressione quantile…** (inglese: Analyze → Quantile regression…; nell'elenco del dialogo di analisi sta sotto *Regressione e curve*, subito dopo la regressione multipla) stima come cambia un **quantile** della risposta, per esempio la mediana o il 90° percentile, in funzione dei predittori. Si usa quando interessa una parte della distribuzione e non la media, o quando la variabilità cambia con i predittori o ci sono valori anomali.
+**Analizza → Regressione quantile…** (inglese: Analyze → Quantile regression…; nell'elenco del dialogo di analisi sta sotto *Regressione e curve*, dopo la regressione multipla e la binomiale negativa) stima come cambia un **quantile** della risposta, per esempio la mediana o il 90° percentile, in funzione dei predittori. Si usa quando interessa una parte della distribuzione e non la media, o quando la variabilità cambia con i predittori o ci sono valori anomali.
 
 La funzione è disponibile nell'interfaccia Classica Qt. Il risultato si ricalcola quando cambia il foglio, si salva nel progetto (`.alab`) con la ricetta, le tabelle si esportano in CSV e il grafico in PNG, SVG e PDF. Esempio pronto: `docs/examples/Regressione-quantile.alab`.
 
