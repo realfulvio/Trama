@@ -58,7 +58,7 @@ MENUS = (
               "sheet_zoom_in", "sheet_zoom_out", "sheet_zoom_reset", "freeze_panes", "unfreeze_panes", "|",
               "filter_rows", "clear_row_filter", "|",
               "theme_system", "theme_light", "theme_dark")),
-    ("Insert", ("new_table", "new_info", "sheet_notes", "insert_row", "insert_column",
+    ("Insert", ("new_table", "new_info", "sheet_notes", "note_link", "insert_row", "insert_column",
                 "create_numeric_series", "formula", "|",
                 "new_graph", "parallel_coordinates", "waterfall_plot", "alluvial_plot", "new_layout", "place_layout_graph", "insert_layout_text", "pairwise", "compact_letters",
                 "annotations", "shapes", "|",

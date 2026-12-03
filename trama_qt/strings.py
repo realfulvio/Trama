@@ -7,6 +7,16 @@ from analisi.i18n import active_language
 
 _TEXT = {
     "qt.info_note_default_font": ("Default note font", "Carattere predefinito delle note"),
+    "qt.note_link": ("Link in note…", "Collegamento nella nota…"),
+    "qt.note_link_open": ("Open link", "Apri collegamento"),
+    "qt.note_link_copy": ("Copy link address", "Copia indirizzo del collegamento"),
+    "qt.note_link_add": ("Add link…", "Aggiungi collegamento…"),
+    "qt.note_link_edit": ("Edit link…", "Modifica collegamento…"),
+    "qt.note_link_remove": ("Remove link", "Rimuovi collegamento"),
+    "qt.note_link_address": ("Web address", "Indirizzo web"),
+    "qt.note_link_select": ("Select the text for the link.", "Seleziona il testo del collegamento."),
+    "qt.note_link_invalid": ("Enter a complete HTTP or HTTPS address.", "Inserisci un indirizzo HTTP o HTTPS completo."),
+    "qt.note_link_open_error": ("Could not open the link.", "Impossibile aprire il collegamento."),
     "qt.imported_xy_error_bars": ("Error bars", "Barre d’errore"),
     "qt.imported_xy_error_series": ("Series", "Serie"),
     "qt.imported_xy_error_direction": ("Default direction", "Direzione predefinita"),

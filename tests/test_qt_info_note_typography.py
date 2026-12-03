@@ -37,7 +37,7 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
         dialog.collapse.click()
         expected = ((0, 4, "Georgia", 12.5), (5, 6, "Arial", 18.25))
         editor = dialog.editor
-        self.assertEqual(read_note_contents(editor.notes)[2:], (expected, ((0, 4, "#2045bc"),)))
+        self.assertEqual(read_note_contents(editor.notes)[2:4], (expected, ((0, 4, "#2045bc"),)))
         cursor = editor.notes.textCursor()
         cursor.setPosition(0)
         cursor.setPosition(4, QTextCursor.MoveMode.KeepAnchor)
@@ -76,7 +76,7 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
         window.open_worksheet_notes()
         reopened = window.worksheet_notes.editor
         self.assertEqual(reopened.sheet.uid, uid)
-        self.assertEqual(read_note_contents(reopened.notes)[2:], (expected, ((0, 4, "#186838"),)))
+        self.assertEqual(read_note_contents(reopened.notes)[2:4], (expected, ((0, 4, "#186838"),)))
 
     def test_note_color_updates_selection_and_pdf_while_keeping_other_attributes(self):
         from ctypes import c_uint

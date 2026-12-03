@@ -1377,7 +1377,7 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     if info_sheets:
         validate_info_sheets(info_sheets, tables)
         records, appearances, widths, selections, typography, note_colors = [], {}, {}, {}, {}, {}
-        date_rows = []
+        date_rows, note_links = [], {}
         for sheet in info_sheets:
             record = asdict(sheet)
             if record.pop("has_date_row"):
@@ -1397,6 +1397,9 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             color_spans = record.pop("note_colors")
             if color_spans:
                 note_colors[sheet.uid] = color_spans
+            link_spans = record.pop("note_links")
+            if link_spans:
+                note_links[sheet.uid] = link_spans
             if not sheet.note_styles:
                 del record["note_styles"]
             if not sheet.floating:
@@ -1417,6 +1420,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             data["info_note_typography"] = typography
         if note_colors:
             data["info_note_colors"] = note_colors
+        if note_links:
+            data["info_note_links"] = note_links
         if appearances:
             data["note_appearances"] = appearances
     contexts = info_contexts(info_sheets)
@@ -1583,6 +1588,9 @@ def load_workspace(path, *, include_info=False):
     note_colors = obj.get("info_note_colors", {})
     if not isinstance(note_colors, dict) or set(note_colors) - info_ids:
         raise ValueError("Invalid Info note colors.")
+    note_links = obj.get("info_note_links", {})
+    if not isinstance(note_links, dict) or set(note_links) - info_ids:
+        raise ValueError("Invalid Info note links.")
     try:
         sheets = []
         for record in stored_info:
@@ -1591,7 +1599,7 @@ def load_workspace(path, *, include_info=False):
             selection = InfoSelection(**selections[uid]) if uid in selections else None
             sheets.append(InfoSheet(**record, note_appearance=appearance, selection=selection, has_date_row=uid in date_rows,
                                     widths=InfoWidths(**widths.get(uid, {})), note_typography=typography.get(uid, ()),
-                                    note_colors=note_colors.get(uid, ())))
+                                    note_colors=note_colors.get(uid, ()), note_links=note_links.get(uid, ())))
     except TypeError as error:
         raise ValueError("Invalid saved Info sheet.") from error
     contexts = info_contexts(sheets)

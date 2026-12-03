@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from .info import (MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_COLORS, NOTE_ITALIC, NOTE_UNDERLINE,
                    NoteAppearance, _text)
-from .info_typography import note_colors, note_font_size, note_typography
+from .info_typography import note_colors, note_font_size, note_links, note_typography, note_url
 from .worksheet_text import COLOR, FONT, valid_value
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
@@ -21,6 +21,7 @@ class ImportedNote(NamedTuple):
     appearance: NoteAppearance | None = None
     typography: tuple[tuple[int, int, str | None, float | None], ...] = ()
     colors: tuple[tuple[int, int, str], ...] = ()
+    links: tuple[tuple[int, int, str], ...] = ()
 
 
 def checked_text(value):
@@ -56,7 +57,7 @@ def archive_note(value):
         return plain
     # Runs are indexed by Unicode characters, with an inclusive end or one index
     # for a single character. Bare carriage returns are paragraph breaks.
-    spans, faces, colors, stop = [], [], [], 0
+    spans, faces, colors, links, stop = [], [], [], [], 0
     for run in formatting:
         if not isinstance(run, dict):
             return plain
@@ -92,11 +93,18 @@ def archive_note(value):
                 colors.append((first, stop, valid_value(COLOR, rgba[:7])))
             except ValueError:
                 pass
+        if "urlLink" in attributes:
+            try:
+                links.append((first, stop, note_url(attributes["urlLink"])))
+            except ValueError:
+                pass
     text, styles = normalize_note_lines(source, spans)
     _, colors = normalize_note_lines(source, colors)
+    _, links = normalize_note_lines(source, links)
     _, typography = normalize_note_lines(source, faces)
     return ImportedNote(text, styles, typography=note_typography(typography, len(text), MAX_NOTE_STYLES),
-                        colors=note_colors(colors, len(text), MAX_NOTE_STYLES))
+                        colors=note_colors(colors, len(text), MAX_NOTE_STYLES),
+                        links=note_links(links, len(text), MAX_NOTE_STYLES))
 
 
 def archive_note_appearance(record):

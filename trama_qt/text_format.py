@@ -283,6 +283,7 @@ class TextFormat:
         for key, attribute in TOGGLES.items():
             w._action(key, tr(f"command.{key}"), lambda attribute=attribute: self.toggle(attribute)).setCheckable(True)
         w._action("text_color", tr("command.text_color"), self.choose_color)
+        w._action("note_link", qt("qt.note_link"), self.note_link, shortcut="Ctrl+Shift+K")
         for key, value in ALIGN_ACTIONS.items():
             w._action(key, tr(f"command.{key}"), lambda value=value: self.toggle_alignment(value)).setCheckable(True)
         w._action("text_restore", tr("command.text_restore"), self.restore)
@@ -380,6 +381,7 @@ class TextFormat:
         for key in ACTIONS:
             w.actions[key].setEnabled(target is not None)
         w.actions["linked_table_selection"].setEnabled(target is not None)
+        w.actions["note_link"].setEnabled(note is not None)
         w.actions["text_graph"].setEnabled(graph)
         for key in ("text_font", "text_size"):
             w.actions[key].setEnabled(target is not None or graph or note is not None)
@@ -522,6 +524,11 @@ class TextFormat:
             return
         state = states[ALIGN]
         self.apply({ALIGN: None if state.kind == UNIFORM and state.value == value else value})
+
+    def note_link(self):
+        note = self.note_editor()
+        if note is not None and not note.link_from_caret():
+            self.window.status(qt("qt.note_link_select"))
 
     def choose_color(self):
         note = self.note_editor()

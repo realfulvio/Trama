@@ -194,8 +194,8 @@ def info_sheet(sheet):
         linked = f"<p>{_html(tr('interface.linked_to', table=sheet.table))}</p>" if sheet.table else ""
         fields = "".join(f"<p><b>{_html(name)}</b> · {_html(value)}</p>" for name, value in sheet.fields)
         spans = []
-        for text, mask, family, size, color in note_pieces(
-                sheet.notes, sheet.note_styles, sheet.note_typography, sheet.note_colors):
+        for text, mask, family, size, color, url in note_pieces(
+                sheet.notes, sheet.note_styles, sheet.note_typography, sheet.note_colors, sheet.note_links):
             part = _html(text)
             css = []
             if family is not None:
@@ -209,6 +209,8 @@ def info_sheet(sheet):
             for flag, tag in ((NOTE_BOLD, "b"), (NOTE_ITALIC, "i"), (NOTE_UNDERLINE, "u")):
                 if mask & flag:
                     part = f"<{tag}>{part}</{tag}>"
+            if url is not None:
+                part = f'<a href="{escape(url, quote=True)}">{part}</a>'
             spans.append(part)
         notes = f"<h2>{_html(ui('Notes'))}</h2><p>{''.join(spans)}</p>" if sheet.notes else ""
         yield title + linked + fields + notes

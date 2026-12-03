@@ -9,19 +9,21 @@ from collections import deque
 from dataclasses import replace
 from io import StringIO
 
-from PySide6.QtCore import QDate, QEvent, QLocale, QItemSelectionModel, QSignalBlocker, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QStyledItemDelegate, QTableWidget,
+from PySide6.QtCore import QDate, QEvent, QLocale, QItemSelectionModel, QSignalBlocker, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+                               QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QStyledItemDelegate, QTableWidget,
                                QTableWidgetItem, QTableWidgetSelectionRange, QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
 from analisi.grid_data import clipboard_rows
 from analisi.i18n import active_language, tr, ui
 from analisi.info import DEFAULT_INFO_FIELDS, MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSelection, InfoSheet, read_note_append
-from analisi.info_typography import note_font_size, note_pieces
+from analisi.info_typography import note_font_size, note_pieces, note_url
 from analisi.worksheet_text import COLOR, FONT, INHERITED, MIXED, SIZE, UNIFORM, TextState, valid_value
 
 from .flow import FlowLayout
+from .strings import qt
+from .theme import fit_dialog
 
 _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Proprietà del foglio Info",
             "Sheet name": "Nome del foglio", "Scope": "Ambito", "Entire project": "Tutto il progetto",
@@ -53,7 +55,18 @@ def _spans(masks):
     return tuple(spans)
 
 
-def note_char_format(mask, family=None, size=None, color=None):
+def _set_link(style, url):
+    style.setAnchor(bool(url))
+    if url:
+        style.setAnchorHref(url)
+    else:
+        style.clearProperty(QTextCharFormat.Property.AnchorHref)
+    if not style.fontUnderline():
+        style.setUnderlineStyle(QTextCharFormat.UnderlineStyle.DotLine if url
+                                else QTextCharFormat.UnderlineStyle.NoUnderline)
+
+
+def note_char_format(mask, family=None, size=None, color=None, url=None):
     style = QTextCharFormat()
     style.setFontWeight(QFont.Weight.Bold if mask & NOTE_BOLD else QFont.Weight.Normal)
     style.setFontItalic(bool(mask & NOTE_ITALIC))
@@ -64,15 +77,17 @@ def note_char_format(mask, family=None, size=None, color=None):
         style.setFontPointSize(size)
     if color is not None:
         style.setForeground(QColor(color))
+    if url is not None:
+        _set_link(style, url)
     return style
 
 
-def write_formatted_note(editor, text, styles, typography=(), colors=()):
+def write_formatted_note(editor, text, styles, typography=(), colors=(), links=()):
     editor.setUndoRedoEnabled(False)
     editor.clear()
     cursor = QTextCursor(editor.document())
-    for part, mask, family, size, color in note_pieces(text, styles, typography, colors):
-        cursor.insertText(part, note_char_format(mask, family, size, color))
+    for part, mask, family, size, color, url in note_pieces(text, styles, typography, colors, links):
+        cursor.insertText(part, note_char_format(mask, family, size, color, url))
     editor.setUndoRedoEnabled(True)
 
 
@@ -96,7 +111,7 @@ def note_ink(style):
 
 def read_formatted_note(editor):
     """Read plain text and emphasis spans indexed by Python characters."""
-    text, styles, _, _ = read_note_contents(editor)
+    text, styles, _, _, _ = read_note_contents(editor)
     return text, styles
 
 
@@ -114,39 +129,46 @@ def _note_fragments(editor):
         block = block.next()
 
 
+def _append_span(spans, start, stop, *values):
+    if all(value is None for value in values):
+        return
+    if spans and spans[-1][1:] == (start, *values):
+        spans[-1] = (spans[-1][0], stop, *values)
+    else:
+        spans.append((start, stop, *values))
+
+
 def read_note_contents(editor):
-    masks, parts, typography, colors = [], [], [], []
+    masks, parts, typography, colors, links = [], [], [], [], []
     start = 0
     for part, style in _note_fragments(editor):
         stop = start + len(part)
         parts.append(part)
         masks.extend([note_style_mask(style)] * len(part))
-        family, size = note_typeface(style)
-        if family is not None or size is not None:
-            if typography and typography[-1][1:] == (start, family, size):
-                typography[-1] = (typography[-1][0], stop, family, size)
-            else:
-                typography.append((start, stop, family, size))
-        color = note_ink(style)
-        if color is not None:
-            if colors and colors[-1][1:] == (start, color):
-                colors[-1] = (colors[-1][0], stop, color)
-            else:
-                colors.append((start, stop, color))
+        _append_span(typography, start, stop, *note_typeface(style))
+        _append_span(colors, start, stop, note_ink(style))
+        _append_span(links, start, stop, style.anchorHref() or None)
         start = stop
     text = "".join(parts)
     if len(text) > MAX_INFO_NOTES:
-        return text, (), (), ()
-    return text, _spans(masks), tuple(typography), tuple(colors)
+        return text, (), (), (), ()
+    return text, _spans(masks), tuple(typography), tuple(colors), tuple(links)
 
 
 class NoteTextEdit(QTextEdit):
     """Emphasis at the insertion point or across the current selection."""
 
     emphasisShortcut = Signal(int)
+    linkActivated = Signal(str)
+    _link_press = None
     _keys = {Qt.Key.Key_B: NOTE_BOLD, Qt.Key.Key_I: NOTE_ITALIC, Qt.Key.Key_U: NOTE_UNDERLINE}
 
     def event(self, event):
+        if event.type() == QEvent.Type.KeyPress and (
+                event.key() == Qt.Key.Key_Menu or
+                event.key() == Qt.Key.Key_F10 and event.modifiers() == Qt.KeyboardModifier.ShiftModifier):
+            self.customContextMenuRequested.emit(self.cursorRect().center())
+            return True
         if (event.type() in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress)
                 and event.modifiers() == Qt.KeyboardModifier.ControlModifier
                 and event.key() in self._keys and not self.isReadOnly()):
@@ -156,6 +178,59 @@ class NoteTextEdit(QTextEdit):
                 self.emphasisShortcut.emit(self._keys[event.key()])
             return True
         return super().event(event)
+
+    def mousePressEvent(self, event):
+        self._link_press = None
+        if (event.button() == Qt.MouseButton.LeftButton
+                and event.modifiers() == Qt.KeyboardModifier.ControlModifier):
+            position = event.position().toPoint()
+            if url := self.anchorAt(position):
+                self._link_press = position, url
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._link_press is not None:
+            start, url = self._link_press
+            self._link_press = None
+            position = event.position().toPoint()
+            if (event.modifiers() == Qt.KeyboardModifier.ControlModifier
+                    and (position - start).manhattanLength() < QApplication.startDragDistance()
+                    and self.anchorAt(position) == url):
+                self.linkActivated.emit(url)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def link_selection(self, cursor):
+        """Use the current selection, or the complete link at the caret."""
+        if cursor.hasSelection():
+            links = {style.anchorHref() for _, _, _, style in self._selection_formats(cursor)}
+            return cursor, next(iter(links)) if len(links) == 1 else ""
+        document = QTextCursor(self.document())
+        document.select(QTextCursor.SelectionType.Document)
+        links = []
+        for start, stop, _, style in self._selection_formats(document):
+            _append_span(links, start, stop, style.anchorHref() or None)
+        index = cursor.position()
+        span = next(((start, stop, url) for start, stop, url in links if start <= index < stop), None)
+        if span is None:
+            span = next(((start, stop, url) for start, stop, url in links if stop == index), None)
+        if span is None:
+            return cursor, ""
+        start, stop, url = span
+        cursor.setPosition(start)
+        cursor.setPosition(stop, QTextCursor.MoveMode.KeepAnchor)
+        return cursor, url
+
+    def apply_link(self, cursor, url):
+        if cursor.hasSelection() and not self.isReadOnly():
+            def formatted(style):
+                result = QTextCharFormat(style)
+                _set_link(result, url)
+                return result
+            self._apply_format(formatted, cursor)
 
     def emphasis(self):
         """Return the bits set throughout the selection and those set anywhere in it."""
@@ -234,7 +309,9 @@ class NoteTextEdit(QTextEdit):
                     result.setForeground(QColor(changes[COLOR]))
             return result
 
-        cursor = self.textCursor()
+        self._apply_format(formatted, self.textCursor())
+
+    def _apply_format(self, formatted, cursor):
         if not cursor.hasSelection():
             self.setCurrentCharFormat(formatted(self.currentCharFormat()))
         else:
@@ -265,7 +342,14 @@ class NoteTextEdit(QTextEdit):
         elif bit == NOTE_ITALIC:
             delta.setFontItalic(enabled)
         elif bit == NOTE_UNDERLINE:
-            delta.setFontUnderline(enabled)
+            def formatted(style):
+                result = QTextCharFormat(style)
+                result.setFontUnderline(enabled)
+                if style.isAnchor() and not enabled:
+                    result.setUnderlineStyle(QTextCharFormat.UnderlineStyle.DotLine)
+                return result
+            self._apply_format(formatted, self.textCursor())
+            return
         self.mergeCurrentCharFormat(delta)
         self.setFocus()
 
@@ -399,6 +483,9 @@ class InfoEditor(QWidget):
         self.notes.selectionChanged.connect(self.emphasisChanged)
         self.notes.currentCharFormatChanged.connect(lambda _: self.emphasisChanged.emit())
         self.notes.emphasisShortcut.connect(self.toggle_style)
+        self.notes.linkActivated.connect(self.open_note_link)
+        self.notes.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.notes.customContextMenuRequested.connect(self._notes_menu_at)
         self.notes.setAcceptRichText(False)
         self.notes.setTabChangesFocus(notes_only)
         if notes_only:
@@ -783,7 +870,7 @@ class InfoEditor(QWidget):
     def _render_notes(self):
         self._loading = True
         write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
-                             self.sheet.note_colors)
+                             self.sheet.note_colors, self.sheet.note_links)
         self._loading = False
 
     def read_notes(self):
@@ -801,10 +888,12 @@ class InfoEditor(QWidget):
 
     def _flush_notes(self):
         self.timer.stop()
-        text, styles, typography, colors = read_note_contents(self.notes)
-        before = self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography, self.sheet.note_colors
-        if (text, styles, typography, colors) != before and not self.commit(
-                notes=text, note_styles=styles, note_typography=typography, note_colors=colors):
+        text, styles, typography, colors, links = read_note_contents(self.notes)
+        before = (self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
+                  self.sheet.note_colors, self.sheet.note_links)
+        if (text, styles, typography, colors, links) != before and not self.commit(
+                notes=text, note_styles=styles, note_typography=typography, note_colors=colors,
+                note_links=links):
             self._render_notes()
 
     def eventFilter(self, obj, event):
@@ -883,6 +972,67 @@ class InfoEditor(QWidget):
                 self.format_typography(dialog.changes)
         finally:
             dialog.deleteLater()
+
+    def _notes_menu_at(self, position):
+        cursor = self.notes.textCursor()
+        pointed = self.notes.cursorForPosition(position)
+        if not cursor.selectionStart() <= pointed.position() <= cursor.selectionEnd():
+            cursor = pointed
+        cursor, url = self.notes.link_selection(cursor)
+        menu = self.notes.createStandardContextMenu()
+        menu.addSeparator()
+        if url:
+            menu.addAction(qt("qt.note_link_open"), lambda: self.open_note_link(url))
+            menu.addAction(qt("qt.note_link_copy"), lambda: QGuiApplication.clipboard().setText(url))
+        if not self.notes.isReadOnly():
+            label = qt("qt.note_link_edit" if url else "qt.note_link_add")
+            edit = menu.addAction(label, lambda: self.edit_note_link(cursor, url))
+            edit.setEnabled(cursor.hasSelection())
+            if url:
+                menu.addAction(qt("qt.note_link_remove"), lambda: self.set_note_link(cursor, None))
+        try:
+            menu.exec(self.notes.viewport().mapToGlobal(position))
+        finally:
+            menu.deleteLater()
+
+    def link_from_caret(self):
+        cursor, url = self.notes.link_selection(self.notes.textCursor())
+        if self.notes.isReadOnly() or not cursor.hasSelection():
+            return False
+        self.edit_note_link(cursor, url)
+        return True
+
+    def edit_note_link(self, cursor, previous):
+        parent = self.window()
+        dialog = QInputDialog(parent)
+        dialog.setWindowTitle(qt("qt.note_link_edit" if previous else "qt.note_link_add"))
+        dialog.setLabelText(qt("qt.note_link_address"))
+        dialog.setTextValue(previous)
+        fit_dialog(dialog, 430, dialog.sizeHint().height())
+        if hasattr(parent, "show_shortcuts"):
+            QShortcut(QKeySequence("F1"), dialog, parent.show_shortcuts)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                try:
+                    url = note_url(dialog.textValue().strip())
+                except ValueError:
+                    self.error(qt("qt.note_link_invalid"))
+                else:
+                    self.set_note_link(cursor, url)
+        finally:
+            dialog.deleteLater()
+
+    def set_note_link(self, cursor, url):
+        self.notes.apply_link(cursor, url)
+        self._flush_notes()
+
+    def open_note_link(self, address):
+        try:
+            url = QUrl(note_url(address), QUrl.ParsingMode.StrictMode)
+        except ValueError:
+            url = QUrl()
+        if not url.isValid() or not QDesktopServices.openUrl(url):
+            self.error(qt("qt.note_link_open_error"))
 
     def import_notes(self):
         path, _ = QFileDialog.getOpenFileName(self, t("Import notes…"), "", "UTF-8 text (*.txt);;* (*)")
