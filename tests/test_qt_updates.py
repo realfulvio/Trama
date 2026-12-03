@@ -27,7 +27,7 @@ class ReleaseSelectionTests(unittest.TestCase):
     def test_numeric_version_order_and_correct_package(self):
         releases = [release("0.120.10"), release("0.120.2"), release("0.121.0", draft=True)]
         for installed in (False, True):
-            update = newer_release(releases, installed=installed, current="0.120.1")
+            update = newer_release(releases, installed=installed, current="0.120.1", channel="beta")
             self.assertEqual(update.version, "0.120.10")
             self.assertTrue(update.download_url.endswith(windows_asset_name(update.version, installed)))
 
@@ -38,7 +38,7 @@ class ReleaseSelectionTests(unittest.TestCase):
         self.assertIsNone(newer_release(releases, installed=True, current="0.121.0"))
 
     def test_missing_or_unexpected_package_still_gives_release_notes(self):
-        newest = release("0.123.0", setup=False)
+        newest = release("0.123.0", beta=False, setup=False)
         self.assertIsNone(newer_release([newest], installed=True, current="0.122.0").download_url)
         newest["assets"][0]["browser_download_url"] = "https://example.com/untrusted.zip"
         update = newer_release([newest], installed=False, current="0.122.0")
@@ -94,7 +94,7 @@ class UpdatesDialogTests(unittest.TestCase):
     def test_installed_download_and_notes_from_menu_actions(self):
         major, minor, patch_number = VERSION.split(".")
         version = f"{major}.{int(minor) + 1}.{patch_number}"
-        self.server.data = json.dumps([release(version)]).encode()
+        self.server.data = json.dumps([release(version, beta=False)]).encode()
         dialog = self.show(installed=True)
         self.assertTrue(dialog.download.isVisible())
         self.assertIn(version, dialog.message.text())
@@ -103,6 +103,30 @@ class UpdatesDialogTests(unittest.TestCase):
             self.assertTrue(open_url.call_args.args[0].toString().endswith(windows_asset_name(version, True)))
             dialog.notes.click()
             self.assertEqual(open_url.call_args.args[0].toString(), f"{RELEASES_URL}/tag/v{version}")
+
+    def test_stable_dialog_ignores_a_newer_beta(self):
+        major, minor, _ = map(int, VERSION.split("."))
+        version = f"{major}.{minor + 1}.0"
+        self.server.data = json.dumps([release(f"{major}.{minor + 2}.0"), release(version, beta=False)]).encode()
+        with patch.object(self.updates, "RELEASE_CHANNEL", "stable"):
+            dialog = self.show()
+        self.assertEqual(dialog.release.version, version)
+        self.assertFalse(dialog.release.beta)
+        self.assertTrue(dialog.download.isVisible())
+
+    def test_failed_browser_launch_does_not_replace_a_later_network_error(self):
+        major, minor, _ = map(int, VERSION.split("."))
+        self.server.data = json.dumps([release(f"{major}.{minor + 1}.0", beta=False)]).encode()
+        dialog = self.show()
+        with patch.object(self.updates.QDesktopServices, "openUrl", return_value=False):
+            dialog.download.click()
+        self.assertEqual(dialog.error.text(), self.updates.qt("qt.update_open_failed"))
+
+        self.server.status = 503
+        dialog.check()
+        self.wait(dialog)
+        self.assertTrue(dialog.error.isVisible())
+        self.assertEqual(dialog.error.text(), self.updates.qt("qt.update_check_failed"))
 
     def test_error_can_retry_and_no_update_shows_latest(self):
         self.server.status = 503

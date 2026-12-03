@@ -4,7 +4,7 @@
 
 **From data to figures, in one project.** Free, open-source statistics and scientific graphing for Windows.
 
-> **BETA.** All published 0.x builds are beta releases: errors and incomplete functionality are possible. A stable release is not available yet.
+> The [release notes](https://github.com/realfulvio/Trama/releases) identify stable and beta versions.
 
 Trama brings worksheets, statistical analyses and publication-ready graphs together. Paste from Excel, choose a method, polish the figure and keep everything in one `.alab` project. MIT-licensed source code, no account, no telemetry.
 
@@ -50,7 +50,7 @@ The full map, with the status of each feature, is on the website: [tramastat.org
 
 ## Limits, stated plainly
 
-- This is a beta: coverage is partial and we do not claim equivalence with other programs. An established package may offer options, formats, support and maturity that Trama does not.
+- The [feature map](https://tramastat.org/en/features/) lists the supported analyses, formats, and workflows.
 - The portable package is for Windows 10/11 x64 only.
 - No clinical validation or regulatory certification. Always verify results; tests demonstrate the cases tried, not every possible use.
 - Importing other programs' formats (PZFX, PZF, PZT) works for verified subsets: editability depends on the file. See [compatibility](docs/compatibility.md) before migrating an archive.
@@ -61,4 +61,4 @@ The full map, with the status of each feature, is on the website: [tramastat.org
 
 [MIT license](LICENSE) · [Third-party credits](THIRD_PARTY_NOTICES.md) · [Legal and validation notes](docs/legal.md)
 
-*Screenshots use synthetic data and are real captures of Trama 0.112.0 on Windows 11. Trama is an independent beta project; Microsoft, Windows and Excel are trademarks of their respective owners, mentioned to identify platforms and workflows.*
+*Screenshots use synthetic data and are real captures of Trama 0.112.0 on Windows 11. Microsoft, Windows and Excel are trademarks of their respective owners, mentioned to identify platforms and workflows.*

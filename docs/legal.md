@@ -26,7 +26,7 @@ Le figure della presentazione usano dati sintetici, salvo diversa attribuzione e
 
 ## Indipendenza e marchi
 
-**Trama è un progetto indipendente in fase beta.** Le build0.x pubblicate finora sono versioni di sviluppo, con funzionalità incomplete e possibili errori; la prima versione definitiva non è ancora disponibile.
+**Trama è un progetto indipendente.** Le note di rilascio indicano il canale stabile o beta di ogni versione.
 
 Microsoft, Windows ed Excel sono nomi o marchi dei rispettivi titolari. Sono citati per identificare piattaforme, formati e flussi di interoperabilità; non per attribuire a Trama una provenienza, un'approvazione o un'equivalenza certificata. Nome e simbolo Trama identificano questo progetto; non viene dichiarata una registrazione del marchio o una verifica mondiale della disponibilità del nome.
 

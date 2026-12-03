@@ -9,7 +9,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QPushButton, QVBoxLayout
 
-from analisi._version import VERSION
+from analisi._version import RELEASE_CHANNEL, VERSION_LABEL
 from analisi.windows_release import INSTALLER_APP_ID, RELEASES_API, RELEASES_URL, newer_release
 from . import theme
 from .strings import qt
@@ -45,7 +45,7 @@ class UpdatesDialog(QDialog):
 
         layout = QVBoxLayout(self)
         current = qt("qt.installed_edition" if self.installed else "qt.portable_edition")
-        layout.addWidget(QLabel(qt("qt.current_version", version=VERSION, edition=current)))
+        layout.addWidget(QLabel(qt("qt.current_version", version=VERSION_LABEL, edition=current)))
         self.message = QLabel()
         self.message.setTextFormat(Qt.TextFormat.PlainText)
         self.message.setWordWrap(True)
@@ -105,9 +105,10 @@ class UpdatesDialog(QDialog):
                     or reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) != 200):
                 raise ValueError("Could not retrieve releases")
             releases = json.loads(bytes(reply.readAll()))
-            self.release = newer_release(releases, installed=self.installed)
+            self.release = newer_release(releases, installed=self.installed, channel=RELEASE_CHANNEL)
         except (ValueError, UnicodeError):
             self.message.hide()
+            self.error.setText(qt("qt.update_check_failed"))
             self.error.show()
             self.retry.show()
             return

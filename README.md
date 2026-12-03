@@ -4,7 +4,7 @@
 
 **Dai dati alla figura, in un solo progetto.** Statistica e grafici scientifici gratuiti e open source per Windows.
 
-> **BETA.** Le versioni 0.x sono build beta: possono contenere errori e alcune funzioni sono incomplete. Non esiste ancora una versione stabile.
+> Le [note di rilascio](https://github.com/realfulvio/Trama/releases) distinguono le versioni stabili dalle beta.
 
 Trama riunisce fogli dati, analisi statistiche e grafici per pubblicazione. Incolli da Excel, scegli il metodo, curi la figura e conservi tutto nello stesso progetto `.alab`. Codice sotto licenza MIT, nessun account, nessuna telemetria.
 
@@ -50,7 +50,7 @@ La mappa completa, con lo stato di ogni funzione, è sul sito: [tramastat.org/fu
 
 ## Limiti, scritti chiaramente
 
-- È una beta: la copertura è parziale e non dichiariamo equivalenza con altri programmi. Un pacchetto affermato può offrire opzioni, formati, supporto e maturità che Trama non ha.
+- La [mappa delle funzionalità](https://tramastat.org/funzionalita/) indica quali analisi, formati e flussi di lavoro sono supportati.
 - Il pacchetto portabile è solo per Windows 10/11 a 64 bit.
 - Nessuna validazione clinica né certificazione regolatoria. Verifica sempre i risultati; i test dimostrano i casi provati, non ogni uso possibile.
 - L'importazione di formati di altri programmi (PZFX, PZF, PZT) funziona su sottoinsiemi verificati: l'editabilità dipende dal file. Vedi la [compatibilità](docs/compatibility.md) prima di migrare un archivio.
@@ -61,4 +61,4 @@ La mappa completa, con lo stato di ogni funzione, è sul sito: [tramastat.org/fu
 
 [Licenza MIT](LICENSE) · [Crediti e componenti di terze parti](THIRD_PARTY_NOTICES.md) · [Note legali e validazione](docs/legal.md)
 
-*Le schermate usano dati sintetici e sono catture reali di Trama 0.112.0 su Windows 11. Trama è un progetto indipendente in fase beta; Microsoft, Windows ed Excel sono marchi dei rispettivi titolari, citati per identificare piattaforme e flussi di lavoro.*
+*Le schermate usano dati sintetici e sono catture reali di Trama 0.112.0 su Windows 11. Microsoft, Windows ed Excel sono marchi dei rispettivi titolari, citati per identificare piattaforme e flussi di lavoro.*

@@ -32,7 +32,7 @@ from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_tra
                                    copy_layout_panels, layout_shifts, panel_rectangle, plan_panels,
                                    replacement_geometry, targets_fit)
 from analisi.xy_series import SERIES_SOURCES, XY_METHOD
-from analisi._version import VERSION
+from analisi._version import RELEASE_CHANNEL, VERSION_LABEL
 from analisi.analysis_chain import ChainCancelled
 from analisi.ar1 import MixedModelCancelled
 from analisi.axis_breaks import AXIS_BREAKS
@@ -1397,7 +1397,8 @@ class MainWindow(QMainWindow):
         if self.selected and self.selected[0] == "data":
             title = f"{self.selected[1]} — {title}"
         marker = "• " if self.project.dirty else ""
-        self.setWindowTitle(f"{marker}{title} — Trama beta")
+        application = "Trama beta" if RELEASE_CHANNEL == "beta" else "Trama"
+        self.setWindowTitle(f"{marker}{title} — {application}")
         self._sync_tabs()
 
     def _sync_tabs(self):
@@ -7095,7 +7096,7 @@ class MainWindow(QMainWindow):
         dialog.deleteLater()
 
     def about(self):
-        QMessageBox.about(self, qt("qt.about"), qt("qt.about_text", version=VERSION, qt=PYSIDE_VERSION))
+        QMessageBox.about(self, qt("qt.about"), qt("qt.about_text", version=VERSION_LABEL, qt=PYSIDE_VERSION))
 
     # == window events ===========================================================================
     def dragEnterEvent(self, event):

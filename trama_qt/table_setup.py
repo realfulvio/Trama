@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QCheckBox, QComboB
                                QRadioButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem,
                                QToolButton, QVBoxLayout, QWidget)
 
-from analisi._version import RELEASE_CHANNEL, VERSION
+from analisi._version import VERSION_LABEL
 from analisi.data import MAX_COLUMNS
 from analisi.i18n import tr
 from analisi.table_templates import (EXAMPLE_KEYS, GROUPED_FORMATS, TEMPLATES, XY_EXAMPLES, XY_FORMATS,
@@ -220,7 +220,7 @@ class TableSetup(QWidget):
         sidebar.addWidget(self.types, 1)
         sidebar.addStretch()
         sidebar.addWidget(self._button(tr("setup.quick_start"), self._quick_start, "book-open"))
-        sidebar.addWidget(QLabel(tr("setup.version", version=f"{VERSION} {RELEASE_CHANNEL}")))
+        sidebar.addWidget(QLabel(tr("setup.version", version=VERSION_LABEL)))
         return panel
 
     def _projects(self, open_project, open_path, create_info, recover):
