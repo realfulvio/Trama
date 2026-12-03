@@ -13,6 +13,7 @@ from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
 from analisi import cochran_q, cochran_q_labels, ecdf_graph
 from analisi import jonckheere_terpstra, jonckheere_terpstra_labels
+from analisi import page_ordered, page_ordered_labels
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import parallel_coordinates
 from analisi import fine_gray, fine_gray_labels, fleiss_kappa, fleiss_kappa_labels
@@ -144,6 +145,8 @@ def result_labels(method, title, frame=None):
         return cochran_q_labels.labels(title, frame)
     if method == jonckheere_terpstra.METHOD:
         return jonckheere_terpstra_labels.labels(title, frame)
+    if method == page_ordered.METHOD:
+        return page_ordered_labels.labels(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.labels(title, frame)
     if method == parallel_coordinates.METHOD:
@@ -230,6 +233,8 @@ def result_cells(method, title, frame):
         return cochran_q_labels.cells(title, frame)
     if method == jonckheere_terpstra.METHOD:
         return jonckheere_terpstra_labels.cells(title, frame)
+    if method == page_ordered.METHOD:
+        return page_ordered_labels.cells(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.cells(title, frame)
     if method == parallel_coordinates.METHOD:

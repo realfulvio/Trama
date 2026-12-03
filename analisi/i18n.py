@@ -7060,3 +7060,12 @@ _IT.update(_JT_IT)
 for _key in ("jt.method", "jt.field.format", "jt.field.columns", "jt.field.response", "jt.field.group",
              "jt.field.order", "jt.field.alternative", "jt.field.method", "jt.field.permutations", "jt.field.seed"):
     KEY_BY_LABEL.setdefault(_JT_EN[_key], _key)
+
+# Page's test for ordered repeated measures. Only the method and its recipe fields join the label map,
+# so a shared English word such as Exact keeps the caption it already had.
+from .page_ordered_text import EN as _PAGE_EN, IT as _PAGE_IT  # noqa: E402
+
+_EN.update(_PAGE_EN)
+_IT.update(_PAGE_IT)
+for _key in ("page.method", "page.field.conditions", "page.field.method"):
+    KEY_BY_LABEL.setdefault(_PAGE_EN[_key], _key)

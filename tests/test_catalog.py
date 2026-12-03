@@ -141,6 +141,8 @@ class CatalogTests(unittest.TestCase):
             "Repeated measures ANOVA": {"Response": "y", "Factors": ["Group"], "Subject": "Subject",
                                         "Sphericity correction": "None"},
             "Friedman": {"Response": "y", "Group": "Group", "Subject": "Subject"},
+            "Page's test for ordered repeated measures": {
+                "Conditions": ["x", "y", "z"], "p-value method": "Normal approximation"},
             "ROC curve": {"Control": "x", "Patient": "z", "Direction": "Automatic"},
             "Compare paired ROC curves": {"Control A": "x", "Control B": "y", "Patient A": "z", "Patient B": "p",
                                           "Direction A": "Higher in patients", "Direction B": "Higher in patients"},
