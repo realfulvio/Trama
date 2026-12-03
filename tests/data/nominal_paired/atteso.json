@@ -1,0 +1,180 @@
+{
+  "tolleranze": {
+    "abs_tol": 1e-12,
+    "rel_tol": 1e-10
+  },
+  "casi": {
+    "ciclo": {
+      "livelli": [
+        "A",
+        "B",
+        "C"
+      ],
+      "matrice": [
+        [
+          10,
+          8,
+          0
+        ],
+        [
+          0,
+          9,
+          8
+        ],
+        [
+          8,
+          0,
+          7
+        ]
+      ],
+      "prima": [
+        18,
+        17,
+        15
+      ],
+      "dopo": [
+        18,
+        17,
+        15
+      ],
+      "delta_dopo_meno_prima": [
+        0,
+        0,
+        0
+      ],
+      "n": 50,
+      "discordanti": 24,
+      "scarti": 1,
+      "stuart_maxwell": {
+        "chi2": 0.0,
+        "gdl": 2,
+        "p": 1.0
+      },
+      "bowker": {
+        "chi2": 24.0,
+        "gdl": 3,
+        "gdl_nominali": 3,
+        "p": 2.497997772465202e-05
+      }
+    },
+    "disconnesso": {
+      "livelli": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "matrice": [
+        [
+          20,
+          9,
+          0,
+          0
+        ],
+        [
+          3,
+          15,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          10,
+          2
+        ],
+        [
+          0,
+          0,
+          6,
+          9
+        ]
+      ],
+      "prima": [
+        29,
+        18,
+        12,
+        15
+      ],
+      "dopo": [
+        23,
+        24,
+        16,
+        11
+      ],
+      "delta_dopo_meno_prima": [
+        -6,
+        6,
+        4,
+        -4
+      ],
+      "n": 74,
+      "discordanti": 20,
+      "scarti": 0,
+      "stuart_maxwell": {
+        "chi2": 5.0,
+        "gdl": 2,
+        "p": 0.0820849986238988
+      },
+      "bowker": {
+        "chi2": 5.0,
+        "gdl": 2,
+        "gdl_nominali": 6,
+        "p": 0.0820849986238988
+      }
+    },
+    "diagonale": {
+      "livelli": [
+        "A",
+        "B",
+        "C"
+      ],
+      "matrice": [
+        [
+          5,
+          0,
+          0
+        ],
+        [
+          0,
+          7,
+          0
+        ],
+        [
+          0,
+          0,
+          4
+        ]
+      ],
+      "prima": [
+        5,
+        7,
+        4
+      ],
+      "dopo": [
+        5,
+        7,
+        4
+      ],
+      "delta_dopo_meno_prima": [
+        0,
+        0,
+        0
+      ],
+      "n": 16,
+      "discordanti": 0,
+      "scarti": 0,
+      "stuart_maxwell": {
+        "chi2": 0.0,
+        "gdl": 0,
+        "p": null
+      },
+      "bowker": {
+        "chi2": 0.0,
+        "gdl": 0,
+        "gdl_nominali": 3,
+        "p": null
+      }
+    }
+  }
+}

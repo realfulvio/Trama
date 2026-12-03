@@ -8,14 +8,14 @@ the rows and After is on the columns. The confirmed category order only arranges
 Stuart–Maxwell tests equality of the two margins. d_i = r_i − c_i and
 V_ij = −(n_ij + n_ji) for i ≠ j, V_ii = r_i + c_i − 2 n_ii. Each connected piece of the
 discordant network (an edge when n_ij + n_ji > 0) drops one reference category. The reduced
-block is solved in double precision with ``numpy.linalg.solve``, and the pieces add
+block is solved with ``numpy.linalg.solve`` or exact elimination if poorly conditioned. The pieces add
 (size − 1) degrees of freedom. A level that only agrees with itself stays in the table and
 adds none.
 
 Bowker tests symmetry: (n_ij − n_ji)² / (n_ij + n_ji) for every i < j with a positive
 denominator. The nominal degrees of freedom are k(k − 1) / 2. The p-value uses the effective
 degrees of freedom, the number of those informative pairs, and is approximate. Both p-values
-are chi-square upper tails from the same series as the assignment oracle. There is no continuity
+are chi-square upper tails. There is no continuity
 correction, no exact test and no mid-p. With no discordant pairs both statistics are 0, both
 degrees of freedom are 0 and both p-values stay empty.
 
@@ -28,6 +28,7 @@ import math
 
 import numpy as np
 import pandas as pd
+from scipy.special import gammaincc
 
 from .analysis_chain import ChainCancelled
 from .contingency import COUNT_MATRIX, OBSERVATIONS, default_count_matrix
@@ -162,22 +163,10 @@ def nominal_paired(frame, options, cancel=None):
 
 
 def tail_chisq(stat, df):
-    """Upper chi-square tail for an integer df. df 0 has no tail; a zero statistic has tail 1.
-
-    The series is the assignment oracle, not SciPy: an even df starts from exp(−z) and an odd
-    df from erfc(sqrt(z)), with z = stat / 2.
-    """
+    """Upper chi-square tail for positive degrees of freedom."""
     if df == 0:
         return None
-    if stat == 0:
-        return 1.0
-    z = float(stat) / 2.0
-    tail = math.erfc(math.sqrt(z)) if df % 2 else math.exp(-z)
-    start = 1 if df % 2 else 2
-    for degree in range(start, df, 2):
-        a = degree / 2.0
-        tail += math.exp(a * math.log(z) - z - math.lgamma(a + 1.0))
-    return tail
+    return float(gammaincc(df / 2, stat / 2))
 
 
 class _Table:
@@ -440,18 +429,36 @@ def _stuart_maxwell(matrix, row_sums, column_sums):
         if all(differences[index] == 0 for index in kept):
             continue
         size = len(kept)
-        block = np.empty((size, size), dtype=np.float64)
-        rhs = np.empty(size, dtype=np.float64)
+        block = np.empty((size, size), dtype=np.int64)
+        rhs = np.array([differences[i] for i in kept], dtype=np.int64)
         for row, i in enumerate(kept):
-            rhs[row] = differences[i]
             for column, j in enumerate(kept):
                 if i == j:
                     block[row, column] = row_sums[i] + column_sums[i] - 2 * int(matrix[i, i])
                 else:
                     block[row, column] = -(int(matrix[i, j]) + int(matrix[j, i]))
-        solution = np.linalg.solve(block, rhs)
-        statistic += float(rhs @ solution)
+        # A small bridge between large groups can make the result depend on which
+        # category grounds the covariance. Keep exact counts for those blocks.
+        if np.linalg.cond(block) < 1e5:
+            statistic += float(rhs @ np.linalg.solve(block, rhs))
+        else:
+            statistic += _exact_quadratic(block, rhs)
     return statistic, degrees
+
+
+def _exact_quadratic(block, rhs):
+    """Eliminate a positive-definite integer block, summing its Schur contributions."""
+    rows = [list(map(Fraction, row + [value])) for row, value in zip(block.tolist(), rhs.tolist())]
+    statistic = Fraction(0)
+    for column, row in enumerate(rows):
+        pivot = row[column]
+        statistic += row[-1] ** 2 / pivot
+        for remaining in rows[column + 1:]:
+            factor = remaining[column] / pivot
+            if factor:
+                for j in range(column + 1, len(row)):
+                    remaining[j] -= factor * row[j]
+    return float(statistic)
 
 
 def _components(matrix):

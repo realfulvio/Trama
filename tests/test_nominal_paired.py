@@ -1,9 +1,11 @@
 """Stuart–Maxwell and Bowker: the assignment oracle, the component degrees of freedom, and the recipe."""
 from fractions import Fraction
+from itertools import permutations
 import json
 import math
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import tracemalloc
@@ -30,7 +32,6 @@ from analisi.workbench import GROUPS, GRAPH_METHODS, analyse
 from tests.nominal_paired_extract import case_from_result, cases
 
 DATA = Path(__file__).resolve().parent / "data" / "nominal_paired"
-ORACLE = Path("/tmp/grok-confronti-nominali")
 VALUES = {
     "df": 2, "effective": 3, "nominal": 6, "zeros": 1, "sparse": "A → B (3)",
     "removed": "Zed", "added": "Aye", "count": 40, "limit": 32, "field": "Before",
@@ -64,7 +65,7 @@ def _quadratic(cov, difference):
 class OracleTests(unittest.TestCase):
     def test_the_three_assignment_cases_match_atteso(self):
         actual = cases()
-        reference = json.loads((ORACLE / "atteso.json").read_text(encoding="utf-8"))
+        reference = json.loads((DATA / "atteso.json").read_text(encoding="utf-8"))
         self.assertEqual(set(actual), set(reference["casi"]))
         for name, expected in reference["casi"].items():
             got = actual[name]
@@ -91,10 +92,30 @@ class OracleTests(unittest.TestCase):
             path = Path(folder) / "risultato.json"
             path.write_text(json.dumps({"casi": cases()}, allow_nan=False), encoding="utf-8")
             completed = subprocess.run(
-                ["/usr/bin/python3", str(ORACLE / "verifica.py"), str(path)],
+                [sys.executable, str(DATA / "verifica.py"), str(path)],
                 check=False, capture_output=True, text=True)
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         self.assertIn("PASS", completed.stdout)
+
+    def test_large_counts_with_small_bridges_keep_the_same_statistic_in_any_order(self):
+        counts = np.array([[0, 4_503_599_627_370_479, 0, 0],
+                           [4_503_599_627_370_418, 0, 0, 0],
+                           [6, 0, 0, 0], [0, 3, 0, 0]], dtype=np.int64)
+        weights = counts + counts.T
+        covariance = np.diag(weights.sum(axis=1)) - weights
+        difference = counts.sum(axis=1) - counts.sum(axis=0)
+        expected, degrees = _quadratic(covariance.tolist(), difference.tolist())
+        frame = pd.DataFrame(counts, columns=list("ABCD")).assign(Labels=list("ABCD"))
+        for order in permutations("ABCD"):
+            with self.subTest(order=order):
+                result = nominal_paired(frame, {FORMAT: COUNT_MATRIX, ROW_LABELS: "Labels",
+                                                COUNT_COLUMNS: list("ABCD"), ORDER: list(order)})
+                stuart = result.tables[TEST_SHEET].iloc[0]
+                self.assertAlmostEqual(stuart[STATISTIC], float(expected), places=11)
+                self.assertEqual(stuart[DF], degrees)
+
+    def test_large_degrees_of_freedom_never_produce_a_p_value_above_one(self):
+        self.assertEqual(tail_chisq(20.0, 496), 1.0)
 
     def test_empty_p_is_missing_and_not_nan(self):
         result = nominal_paired(pd.read_csv(DATA / "diagonale.csv"), {

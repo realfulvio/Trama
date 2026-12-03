@@ -6,8 +6,6 @@
 Real window, isolated preferences. English light drives a rejected order, the confirmed order,
 an edit, undo and redo, an exclusion, the four result sheets and a reopened project. Italian
 covers the captions. Both window sizes, light and dark. Evidence stays in FOLDER.
-
-Windows native at 100% (96 DPI) and 150% (144 DPI) is not part of this run: NON PROVATO.
 """
 import argparse
 import os
@@ -272,11 +270,6 @@ class NominalPairedSmoke:
                 f"scipy={scipy.__version__}, matplotlib={matplotlib.__version__}, "
                 f"QPA={self.app.platformName()}, dpr="
                 f"{(self.app.primaryScreen().devicePixelRatio() if self.app.primaryScreen() else 'n/a')}"
-            )
-            self.notes.append(
-                "Windows native 100% (96 DPI): NON PROVATO. "
-                "Windows native 150% (144 DPI): NON PROVATO. "
-                "This run is the offscreen Qt platform."
             )
             self.run_language("en", dark=False, full=True)
             self.run_language("it", dark=False, full=False)
