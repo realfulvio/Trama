@@ -95,7 +95,7 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 - [Correlazione intraclasse (ICC)](icc.it.md) · [English](icc.md)
 - [Bland–Altman con misure ripetute](bland-altman-repeated.it.md) · [English](bland-altman-repeated.md)
 - [Regressione di Passing–Bablok](passing-bablok.md)
-- [Regressione di Deming](deming-multiseries-093.md) (in inglese)
+- [Regressione di Deming](deming-multiseries-093.it.md) · [English](deming-multiseries-093.md)
 - [Confronto appaiato di due rette di Deming](deming-paired.md)
 
 ## Regressione e curve
@@ -123,19 +123,19 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 - [Mancato adattamento con repliche](replicate-lack-of-fit.md) (italiano e inglese)
 - [Calibrazione di Padé (1,1)](pade-calibration.md)
 - [Operazioni sulle curve](curve-pipeline.md) (in inglese)
-- [Meta-analisi](meta-analysis.md) (in inglese)
+- [Meta-analisi](meta-analysis.it.md) · [English](meta-analysis.md)
 - [Meta-regressione (REML)](meta-regression.md) (in inglese)
 
 ## Sopravvivenza
 
 - [Bande simultanee di Kaplan–Meier](survival-simultaneous-bands.md) (italiano e inglese)
 - [Log-rank pesato](weighted-logrank.md) (italiano e inglese)
-- [Sopravvivenza media ristretta (RMST)](restricted-mean-survival.md) (in inglese)
+- [Sopravvivenza media ristretta (RMST)](restricted-mean-survival.it.md) · [English](restricted-mean-survival.md)
 - [Cox con pareggi esatti](cox-exact-ties.md) (in inglese)
 - [Cox: diagnostica](cox-fit-diagnostics.md)
 - [Cox: test dei rischi proporzionali](cox-ph-test.md)
 - [Cox stratificato](cox-strata.md)
-- [Rischi competitivi](competing-risks.md) (in inglese)
+- [Rischi competitivi](competing-risks.it.md) · [English](competing-risks.md)
 - [Regressione di Fine–Gray](fine-gray.it.md) · [English](fine-gray.md)
 - [Regressione di Weibull AFT](weibull-aft.md) (in inglese)
 

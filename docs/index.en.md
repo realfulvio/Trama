@@ -95,7 +95,7 @@ Guides grouped by topic. Some exist only in Italian: the entry says so.
 - [Intraclass correlation (ICC)](icc.md) · [Italiano](icc.it.md)
 - [Bland–Altman with repeated pairs](bland-altman-repeated.md) · [Italiano](bland-altman-repeated.it.md)
 - [Passing–Bablok regression](passing-bablok.md) (in Italian)
-- [Deming regression](deming-multiseries-093.md)
+- [Deming regression](deming-multiseries-093.md) · [Italiano](deming-multiseries-093.it.md)
 - [Paired comparison of two Deming lines](deming-paired.md) (in Italian)
 
 ## Regression and curves
@@ -123,19 +123,19 @@ Guides grouped by topic. Some exist only in Italian: the entry says so.
 - [Lack of fit with replicates](replicate-lack-of-fit.md) (English and Italian)
 - [Padé (1,1) calibration](pade-calibration.md) (in Italian)
 - [Curve operations](curve-pipeline.md)
-- [Meta-analysis](meta-analysis.md)
+- [Meta-analysis](meta-analysis.md) · [Italiano](meta-analysis.it.md)
 - [Meta-regression (REML)](meta-regression.md)
 
 ## Survival
 
 - [Kaplan–Meier simultaneous bands](survival-simultaneous-bands.md) (English and Italian)
 - [Weighted log-rank](weighted-logrank.md) (English and Italian)
-- [Restricted mean survival time (RMST)](restricted-mean-survival.md)
+- [Restricted mean survival time (RMST)](restricted-mean-survival.md) · [Italiano](restricted-mean-survival.it.md)
 - [Cox with exact ties](cox-exact-ties.md)
 - [Cox: diagnostics](cox-fit-diagnostics.md) (in Italian)
 - [Cox: proportional hazards test](cox-ph-test.md) (in Italian)
 - [Stratified Cox](cox-strata.md) (in Italian)
-- [Competing risks](competing-risks.md)
+- [Competing risks](competing-risks.md) · [Italiano](competing-risks.it.md)
 - [Fine–Gray regression](fine-gray.md) · [Italiano](fine-gray.it.md)
 - [Weibull AFT regression](weibull-aft.md)
 

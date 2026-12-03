@@ -1,81 +1,72 @@
-# Deming regression: known SDs, several series and projections — 0.93
+# Deming regression
 
-Choose **Regression and Curves → Deming regression**. The dialog has three tabs, **Variables**, **Uncertainty** and **Output**. Four new canonical options sit beside the historical ones:
+[Guide index](index.en.md) · [Italiano](deming-multiseries-093.it.md)
 
-| Option | Values | Default |
-| --- | --- | --- |
-| `Uncertainty input` | `Variance ratio`, `Known SDs` | `Variance ratio` |
-| `X error SD`, `Y error SD` | finite numbers greater than 0, in the units of each axis | — (only with `Known SDs`) |
-| `Y series` | up to 12 columns, none of them the X column | empty |
-| `Show projections` | on or off | off |
+Use **Regression and Curves → Deming regression** when both X and Y are measured with error, typically when comparing two measurement methods on the same samples. Ordinary regression assumes X has no error; when it does, the ordinary slope is pulled towards zero. Deming regression accounts for the error on both axes.
 
-`X`, `Y`, `Y / X error variance`, `Parameter intervals`, `Confidence level (%)` and `Identity line` keep their names, defaults and meaning.
+To compare two methods without assumptions on the error distribution see [Passing–Bablok regression](passing-bablok.md); to compare the slopes of two Deming fits on the same samples, [Paired Deming comparison](deming-paired.md).
 
-A recipe saved before 0.93 has none of the new keys. It runs the historical analysis: one Y, the sheets `Deming regression`, `Data` and `Pairs` with the same columns, and the same figure. A new recipe that leaves the four options at their defaults is saved without them, unless the recipe being edited already had them, so reopening and saving an old project does not rewrite its recipes.
+## Data and options
 
-```json
-{"X": "Dose", "Y": "A", "Uncertainty input": "Known SDs", "X error SD": 2.0, "Y error SD": 1.0,
- "Y series": ["A", "B $"], "Show projections": true, "Parameter intervals": "Jackknife (t)",
- "Confidence level (%)": 95.0, "Identity line": true}
-```
+The dialog has three pages, **Variables**, **Uncertainty** and **Output**.
 
-Saved values stay canonical English in both languages (`Known SDs`, not its Italian caption). Series names are the literal column names, so `B $` needs no escape and is never read as mathtext.
+| Field | What it does |
+|---|---|
+| X, Y | The two numeric columns. Only rows with both values are used. |
+| Y series | Optional, up to 12 columns: several Y fitted separately against the same X. Empty means the single Y. |
+| Uncertainty input | **Variance ratio** (default) or **Known SDs**. |
+| Y / X error variance | With Variance ratio: the ratio λ between the measurement-error variances of Y and X. 1 means the two methods are equally precise. |
+| X error SD, Y error SD | With Known SDs: the measurement-error standard deviations of each method, in its own units (from repeatability studies, not from the spread of the data). Trama uses λ = (SD_Y / SD_X)². |
+| Parameter intervals | **None** (default) or **Jackknife (t)**. |
+| Confidence level (%) | Default 95. |
+| Identity line | Draws the line y = x, useful when comparing methods on the same scale. |
+| Show projections | Joins each point to the spot on the line where the Deming model places it. |
 
-## Known SDs
+With several Y series the same uncertainty applies to all of them, so it makes sense only when the series have similar units and precision.
 
-The two SDs are the **measurement-error** standard deviations of X and Y, each in the units of its own axis. They are not the spread of the data. The ratio used by the fit is
+## Example
 
-λ = (SD_Y / SD_X)²
+Ten samples measured with methods A (X) and B (Y):
 
-formed as one division and one square, so multiplying both SDs by the same factor (`1e-80`, say) gives exactly the same λ and exactly the same fit. The fit depends on the SDs only through λ. A λ that cannot be represented (below the smallest or above the largest normal double) is refused on **Y error SD**, never rounded to 0 or to infinity.
+| A | 52 | 68 | 75 | 91 | 104 | 118 | 133 | 147 | 160 | 182 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B | 55 | 70 | 80 | 95 | 110 | 121 | 140 | 155 | 166 | 191 |
 
-With Known SDs the field **Y / X error variance** is hidden and left out of the recipe; with Variance ratio the SD fields are hidden and left out. The report sheet shows the ratio that was used and, for a single series, the two SDs after it.
+With **Variance ratio** 1 and **Jackknife (t)**:
 
-## Several Y series
+| | Estimate | SE | 95% CI |
+|---|---:|---:|---|
+| Slope | 1.0449 | 0.0095 | 1.0235 to 1.0663 |
+| Intercept | 0.221 | 1.127 | −2.329 to 2.771 |
 
-**Y series** lists the columns to fit against the shared X. Each series is an independent Deming fit with its own complete pairs and the same uncertainty and interval settings. The shared ratio only makes sense when the responses have comparable units and precision; the dialog says so beside the list.
+The interval of the slope does not include 1, so B reads about 4.5% higher than A across the range (a proportional difference); the interval of the intercept includes 0, so there is no evidence of a constant offset. With **Known SDs** 2 (A) and 3 (B), λ = 2.25 and the slope becomes 1.0448: here the result hardly depends on λ, because the data lie close to a line.
 
-* `Deming regression` has one row per series, with `Series`, `N`, `Slope`, `Intercept` and `Y / X measurement error variance`. With Parameter intervals set to Jackknife (t) the existing interval columns follow, and an `Interval status` column appears when at least one series cannot give an interval (fewer than four complete pairs, a degenerate leave-one-out fit, more than 100 000 pairs). The full-sample fit of that series is always kept.
-* `Data` has `Series`, `X` and `Y`. `Pairs` has `Series`, `Source row`, `X`, `Y`, `Fitted Y` and the vertical residual, in the order of the series and of the source rows. A missing cell is a missing pair, never zero.
-* A series with fewer than three complete pairs, non-numeric or infinite data, or a degenerate fit (X and Y must both vary, with a nonzero covariance) stops the analysis with an error that names the series and keeps the focus on **Y series**. The X column, a column listed twice and a column that is not in the sheet are refused on the same field.
-* Switching a series off (deselecting it) recalculates the others unchanged: each fit is computed once and reused by the tables, the intervals and the figure.
-* Leaving **Y series** empty uses the single **Y** and the historical sheets, with the SDs added to the report when they are chosen.
+## How it is computed
 
-## Projections
+Deming regression finds the line that minimises λ·(x − x\*)² + (y − y\*)², where (x\*, y\*) is the point on the line attributed to each observation. With λ = 1 these are the perpendicular distances (orthogonal regression). The result depends on the SDs only through λ.
 
-With **Show projections** on, each observed point (x, y) is joined to its projection on the fitted line y = a + b·x. With r = y − a − b·x the projected point is
+The **Jackknife (t)** intervals refit the line leaving out one pair at a time and use the spread of those fits with a t distribution on n − 1 degrees of freedom. They need at least four pairs.
 
-x* = x + b·r / (λ + b²),  y* = y − λ·r / (λ + b²) = a + b·x*
+With **Show projections** each point is joined to
 
-which minimises λ·(x − x*)² + (y − y*)², the metric of the Deming model. For λ = 1 these are the Euclidean perpendiculars. A point that lies on the line projects onto itself, a zero-length segment. For |b| > 1 the weights are formed without squaring b, so a very steep fit does not overflow; a result that is not finite stops the analysis instead of being drawn.
+x\* = x + b·r / (λ + b²),  y\* = a + b·x\*,  with r = y − a − b·x.
 
-`Pairs` gains `Projected X` and `Projected Y`, after the residual. The existing vertical residual stays in the table.
+## Results
 
-## The figure
+Sheet names stay in English in both languages.
 
-* One series without projections is drawn exactly as in earlier versions.
-* Projection segments are one `LineCollection` per series, in the colour of the series and below the points. They are the only line collections of the axes.
-* Several series get their own colour and marker, their own fitted line and one legend entry each, up to 12 distinct pairs before they repeat. Legend text and axis labels are literal: a name containing `$` is not parsed as mathtext.
-* **Identity line** draws a single dashed line over the union of the X and Y values actually used by every series, and both axes are limited to it. Without it each fitted line spans the X range of its own series.
+* **Deming regression**: N, slope, intercept, the λ used (and the SDs, with Known SDs), and with the jackknife the SE and interval of slope and intercept. With several series, one row per series; **Interval status** explains a missing interval.
+* **Data**: the values used.
+* **Pairs**: each pair with its source row, fitted Y, vertical residual and, with projections, the projected point.
 
-## Export and reopening
+The graph shows the points, the fitted line and optionally the identity line and the projections; with several series each has its own colour, marker and line.
 
-PNG, SVG and PDF export the figure. The sheets export to CSV with their canonical English column names in both languages, and **Use Result as Data** copies a result sheet (`Pairs`, say) into an editable table. A `.alab` project keeps the recipe and recalculates after reopening, after an edited cell and after an excluded cell, each series from its own complete pairs.
+## Reading the result
 
-## Smoke and tests
+* To compare two methods, look at both intervals: slope ≠ 1 means a proportional difference, intercept ≠ 0 a constant one.
+* A good fit does not mean the methods agree well enough for practice. For the size of the differences between them, use a Bland–Altman analysis.
+* λ matters most when the data are scattered. If you do not know the precision of each method, λ = 1 is the usual starting point, but say so in the report.
 
-* `tests/test_deming_multiseries.py` checks the engine: λ from SDs and its scale invariance, the projection formula against an independent whitened-SVD oracle and exact rational arithmetic, zero-length segments, negative and very steep slopes, independent series, jackknife per series, every refusal and the unchanged historical path.
-* `tests/test_deming_dialog.py` drives the real Analyze dialog in English and Italian: tabs, fields that appear and disappear, recipes, errors that stay on their field and page, and the catalog.
-* `TRAMASTAT_SMOKE_ONLY=deming-multiseries python tramastat.py --smoke DIR` runs the desktop path (also part of the full smoke): Analyze, a field error corrected in the dialog, figure, exports, Use Result as Data, save and reopen, an edited and an excluded cell, a series switched off, the historical recipe, and the dialog in Italian and in the Modern theme.
+## Reference
 
-## Choices made
-
-| Choice | Reason |
-| --- | --- |
-| `Y series` empty means the single `Y`; it never repeats `Y` implicitly | Keeps the historical recipe and sheets unchanged and gives one meaning to the list. |
-| The ratio is shared by all series | The specification asks for the same uncertainty settings for every series; the dialog states when that is reasonable. |
-| Segments use the metric λ·dx² + dy², not Euclidean distance | They are the points the Deming model assumes; they coincide with perpendiculars only for λ = 1. |
-| The fit and every interval stay those of `exploration.deming` and the existing jackknife | The new features add no estimator and no new test of significance. |
-| New keys at their defaults are not written to a recipe that did not have them | An old project saved again keeps the same recipes. |
-
-Out of scope for 0.93: SDs per point, R² and a different ratio per series. A later Qt option compares the slope and intercept of two series that are paired by row: [Paired Deming comparison](deming-paired.md).
+Linnet K. Evaluation of regression procedures for methods comparison studies. *Clin Chem* 1993;39:424–432. [doi:10.1093/clinchem/39.3.424](https://doi.org/10.1093/clinchem/39.3.424)
