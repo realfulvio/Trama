@@ -1,111 +1,99 @@
 # ANCOVA con medie aggiustate
 
-In **Analyze → Group Comparison → ANCOVA** (in italiano **Analizza → Confronto tra gruppi → ANCOVA**) si confrontano i livelli di un fattore tenendo conto di una covariata numerica. Il modello è la regressione lineare della risposta sulla covariata con un'intercetta per gruppo. Il risultato principale sono le **medie aggiustate**: il valore atteso della risposta di ciascun gruppo a uno stesso valore della covariata, la **X di riferimento**.
+[Indice delle guide](indice.md) · [English](ancova-090.en.md)
 
-Le chiavi della ricetta sono canoniche inglesi in entrambe le lingue; la lingua cambia solo etichette e messaggi.
+Usa **Confronto tra gruppi → ANCOVA (medie aggiustate)** quando confronti dei gruppi su una risposta numerica ma i gruppi partono da valori diversi di un'altra grandezza che la influenza, la **covariata**. Per esempio: tre diete confrontate sul peso finale, con soggetti che non avevano tutti lo stesso peso iniziale. L'ANCOVA confronta i gruppi **allo stesso valore della covariata**, invece di confrontare le medie grezze.
+
+Questa pagina riguarda l'ANCOVA con un fattore e una covariata. Per più fattori, due covariate o interazioni con le covariate usa l'**ANOVA multifattoriale** con le covariate: vedi [ANCOVA estesa](ancova-estesa.md).
+
+## Dati
+
+Tre colonne nello stesso foglio, una riga per osservazione:
+
+| Campo | A cosa serve |
+|---|---|
+| Risposta | La grandezza da confrontare. Numerica. |
+| Covariata | La grandezza di cui tenere conto. Numerica. |
+| Gruppo | L'etichetta del gruppo. Testo o numeri; `1`, `1.0` e `"1"` restano gruppi distinti se nel foglio sono diversi. |
+
+Le righe con una cella vuota o esclusa in uno dei tre campi restano fuori. Testo o valori infiniti in Risposta o Covariata sono un errore, e il dialogo indica il campo.
+
+Servono da 2 a 12 gruppi, almeno 3 osservazioni complete per gruppo e, in ogni gruppo, almeno due valori diversi della covariata. Il limite è 50.000 osservazioni.
+
+## Esempio
+
+Peso finale (kg) di 15 soggetti con tre diete, con il peso iniziale come covariata:
+
+| Dieta | Peso iniziale | Peso finale |
+|---|---:|---:|
+| A | 20, 24, 28, 32, 36 | 31, 34, 38, 41, 43 |
+| B | 26, 30, 34, 38, 42 | 40, 42, 47, 49, 53 |
+| C | 18, 22, 27, 30, 35 | 30, 31, 36, 39, 41 |
+
+Le medie grezze del peso finale sono 37,4 (A), 46,2 (B) e 35,4 (C): B sembra avanti di 8,8 kg su A. Ma il gruppo B partiva anche più pesante (media 34 contro 28). Con **Modello delle pendenze = Comune** e X di riferimento vuota (la media della covariata, 29,4667):
+
+| Dieta | Media aggiustata | ES | IC 95% |
+|---|---:|---:|---|
+| A | 38,527 | 0,371 | 37,711 – 39,344 |
+| B | 42,715 | 0,403 | 41,828 – 43,602 |
+| C | 37,757 | 0,384 | 36,913 – 38,602 |
+
+La pendenza comune è 0,769: ogni kg di peso iniziale vale circa 0,77 kg di peso finale. A parità di peso iniziale B supera A di 4,19 kg (IC 95% da 2,95 a 5,43, p di Holm 0,000026), cioè meno della metà della differenza grezza. A e C non differiscono in modo netto (0,77 kg, p 0,17). Il test delle pendenze uguali dà F = 0,768 con 2 e 9 gdl, p = 0,49: nulla fa pensare che le rette abbiano pendenze diverse.
 
 ## Opzioni
 
-Il dialogo ha tre schede: **Variables**, **Model**, **Comparisons** (*Variabili*, *Modello*, *Confronti*).
+| Campo | A cosa serve |
+|---|---|
+| Modello delle pendenze | **Comune** (predefinito): una sola pendenza per tutti i gruppi. **Per gruppo**: ogni gruppo ha la sua. |
+| X di riferimento | Il valore della covariata a cui si confrontano i gruppi. Vuoto vuol dire la media di tutti i valori completi della covariata. La virgola decimale va bene. |
+| Dominio del riferimento | **Intervallo comune** (predefinito): il riferimento deve cadere nell'intervallo di covariata che tutti i gruppi hanno osservato. **Consenti estrapolazione**: può uscirne, e le medie lo segnalano. |
+| Confronti | **Tutte le coppie** (predefinito), **Contro il controllo** o **Nessuno**. |
+| Gruppo di controllo | Compare solo con **Contro il controllo**. |
+| Correzione | **Holm** (predefinita), **Bonferroni** o **Nessuna**, per i p dei confronti. |
+| Livello di confidenza (%) | Predefinito 95. |
+| Grafico | **Rette adattate** (predefinito), **Medie aggiustate** o **Residui**. |
 
-| Chiave canonica | Italiano | Valore iniziale |
-| --- | --- | --- |
-| `Response` | Risposta | vuoto |
-| `Covariate` | Covariata | vuoto |
-| `Group` | Gruppo | vuoto |
-| `Slope model` | Modello delle pendenze | `Common` |
-| `Reference X` | X di riferimento | vuoto (media della covariata) |
-| `Reference domain` | Dominio del riferimento | `Common range` |
-| `Comparisons` | Confronti | `All pairs` |
-| `Control group` | Gruppo di controllo | vuoto |
-| `Adjustment` | Correzione | `Holm` |
-| `Confidence level (%)` | Livello di confidenza (%) | `95` |
-| `Graph` | Grafico | `Fitted lines` |
+**Comune o per gruppo?** Con la pendenza comune la differenza fra due gruppi è la stessa a ogni valore della covariata, e la media aggiustata la riassume bene. Con le pendenze per gruppo le rette non sono parallele: la differenza cambia lungo la covariata e la media aggiustata vale solo alla X di riferimento scelta. Trama calcola sempre il test delle pendenze uguali ma non sceglie il modello al posto tuo: la scelta va fatta guardando il disegno dello studio e il grafico, non solo il p.
 
-Valori ammessi:
+## Come si calcola
 
-- `Slope model`: `Common` (*Comune*) o `By group` (*Per gruppo*).
-- `Reference domain`: `Common range` (*Intervallo comune*) o `Allow extrapolation` (*Consenti estrapolazione*).
-- `Comparisons`: `All pairs` (*Tutte le coppie*), `Against control` (*Contro il controllo*) o `None` (*Nessuno*).
-- `Adjustment`: `Holm`, `Bonferroni` o `None` (*Nessuna*).
-- `Graph`: `Fitted lines` (*Rette adattate*), `Adjusted means` (*Medie aggiustate*) o `Residuals` (*Residui*).
+Con z = X − Xᵣ (la covariata centrata sul riferimento), il modello è una regressione lineare con un'intercetta per gruppo:
 
-Il valore nella ricetta resta sempre quello inglese, anche con l'interfaccia in italiano: lo stesso `.alab` produce lo stesso risultato nelle due lingue. `Reference X` vuoto vale `null` nella ricetta; la virgola decimale è accettata in input. **Gruppo di controllo** compare solo con *Contro il controllo* e **Correzione** non si applica con *Nessuno*: i campi nascosti non entrano nella ricetta. Cambiando la colonna del gruppo, un controllo che non esiste più viene svuotato.
+| Modello | Retta del gruppo j |
+|---|---|
+| Comune | Y = aⱼ + b · z |
+| Per gruppo | Y = aⱼ + bⱼ · z |
 
-## Modello
+In entrambi i casi la media aggiustata del gruppo j è aⱼ, cioè il valore della sua retta in Xᵣ. La stima è ai minimi quadrati ordinari.
 
-Con *z* = *X* − *X*ᵣ (la covariata centrata sul riferimento) e *D* la matrice degli indicatori di gruppo:
+**Test** (foglio **ANCOVA tests**):
 
-- **Common**: matrice di progetto `[D, z]`. Una pendenza comune a tutti i gruppi; le medie aggiustate sono i coefficienti di *D* e la differenza fra due gruppi è la stessa a ogni *X*.
-- **By group**: matrice `[D, D·z]`. Ogni gruppo ha la sua pendenza; le medie aggiustate sono ancora i coefficienti di *D*, cioè i valori adattati **in** *X*ᵣ. La differenza fra gruppi dipende da *X*, quindi ha senso solo al riferimento scelto.
+* **Equal slopes**: test F che confronta il modello comune con quello per gruppo, con k − 1 gradi di libertà al numeratore per k gruppi.
+* **Groups at reference**: test F che i gruppi abbiano la stessa media aggiustata in Xᵣ, nel modello scelto.
 
-La stima è OLS su una QR con colonne equilibrate; la covarianza è s²(AᵀA)⁻¹ calcolata dal fattore triangolare, quindi le varianze non escono negative per arrotondamento. La scelta fra i due modelli è dell'utente: il test sulle pendenze uguali è una diagnostica, non un passaggio automatico.
+**Confronti.** Ogni confronto è la differenza **Primo − Secondo** fra due medie aggiustate, con errore standard dalla covarianza completa dei coefficienti, intervallo t al livello scelto e p. Gli intervalli sono **puntuali**: non sono corretti per i confronti multipli. La correzione di Holm o Bonferroni si applica solo ai p.
 
-**X di riferimento.** Vuoto = media di tutti i valori completi della covariata. Con **Common range** il riferimento deve cadere nell'intervallo di covariata condiviso da tutti i gruppi (dal massimo dei minimi al minimo dei massimi); con **Allow extrapolation** può uscirne, e le righe delle medie aggiustate lo segnalano in `Extrapolated`. Un riferimento troppo lontano dai dati per un calcolo stabile è comunque rifiutato.
+**Adattamento esatto.** Se i residui sono praticamente nulli (somma dei quadrati residua non oltre 10⁻¹² volte quella totale), Trama li tratta come zero: errori standard 0, intervalli, t, F e p vuoti, stato **Exact fit**.
 
-**Test.** Due test F annidati sulle righe complete:
+## Risultati
 
-- `Equal slopes`: Common contro By group (*q* = *k* − 1 gradi di libertà al numeratore).
-- `Groups at reference`: i gruppi hanno la stessa media aggiustata a *X*ᵣ, nel modello scelto.
+I nomi dei fogli dei risultati restano in inglese anche con l'interfaccia in italiano.
 
-**Confronti.** Differenze **Primo − Secondo** fra medie aggiustate, con la covarianza completa dei coefficienti, intervalli *t* **puntuali** al livello scelto (non bande simultanee) e p grezzo. `All pairs` produce tutte le coppie nell'ordine dei gruppi; `Against control` confronta ogni altro gruppo con il controllo. La correzione per confronti multipli (**Holm** o **Bonferroni**) agisce solo sui p finiti; con `None` il p corretto coincide con il grezzo. Con `Comparisons = None` il foglio `ANCOVA contrasts` non viene prodotto.
-
-Si assume: osservazioni indipendenti, una sola varianza d'errore per tutti i gruppi, relazione lineare fra covariata e risposta dentro ogni gruppo. Il grafico dei residui aiuta a giudicarlo, ma non è un test.
-
-**Adattamento esatto.** Se la somma dei quadrati residua è al più 1·10⁻¹² volte la somma dei quadrati totale, i residui sono trattati come zero: `RSS`, `MSE` ed errori standard valgono 0, mentre intervalli, *t*, *F* e *p* restano vuoti e `Status` è `Exact fit`, senza numeri fuorvianti.
-
-## Fogli
-
-I fogli sono in inglese, come gli altri report.
-
-| Foglio | Contenuto |
-| --- | --- |
-| `ANCOVA model` | Una riga: `N, Groups, Residual df, RSS, MSE, Reference X, Common lower, Common upper, Slope model, Status, Note`. |
-| `ANCOVA tests` | `Test, F, Numerator df, Denominator df, p, Status`: `Equal slopes` e `Groups at reference`. |
-| `Adjusted means` | `Group, N, Reference X, Mean, SE, Lower, Upper, Extrapolated, Slope, Status`, una riga per gruppo. |
-| `ANCOVA contrasts` | `First, Second, Difference, SE, df, Lower, Upper, t, p, Adjusted p, Status`; assente con `Comparisons = None`. |
-| `ANCOVA fitted` | `Source row, Observed, Fitted, Residual, Group, Covariate`, una riga per osservazione usata. |
-
-`Source row` conserva l'indice della tabella anche se è testuale, ripetuto o non consecutivo. L'identità del gruppo è tipizzata: `1`, `1.0` e `"1"` restano gruppi distinti quando i dati li distinguono.
+* **ANCOVA model**: N, gruppi, gradi di libertà residui, RSS, MSE, X di riferimento, intervallo comune della covariata, modello e una nota.
+* **ANCOVA tests**: F, gradi di libertà, p e stato dei due test.
+* **Adjusted means**: per ogni gruppo N, media aggiustata, ES, intervallo, pendenza e **Extrapolated** se il riferimento è fuori dai valori osservati in quel gruppo.
+* **ANCOVA contrasts**: i confronti, con p grezzo e corretto. Non c'è con **Confronti = Nessuno**.
+* **ANCOVA fitted**: per ogni osservazione usata la riga d'origine, il valore osservato, quello adattato e il residuo.
 
 ## Grafici
 
-- **Fitted lines**: punti per gruppo, retta adattata di ciascuno sul suo intervallo di covariata, rombo bianco sulla media aggiustata e linea verticale tratteggiata alla X di riferimento. Per un gruppo che non osserva il riferimento la retta continua con un tratto puntinato fino al riferimento (*Extrapolated to the reference*).
-- **Adjusted means**: la media aggiustata di ogni gruppo con il suo intervallo di confidenza puntuale; i marcatori vuoti indicano i gruppi estrapolati.
-- **Residuals**: residui contro valori adattati, uno stile per gruppo, con il riferimento a zero.
+* **Rette adattate**: i punti di ogni gruppo, la sua retta sull'intervallo di covariata che ha osservato, un rombo sulla media aggiustata e una linea tratteggiata alla X di riferimento. Se un gruppo non arriva al riferimento, la retta prosegue punteggiata fino a lì.
+* **Medie aggiustate**: le medie con il loro intervallo; un marcatore vuoto indica un gruppo estrapolato.
+* **Residui**: residui contro valori adattati, uno stile per gruppo.
 
-I grafici si aprono nelle viste normali di Trama e supportano Inspector, esportazione vettoriale e raster, salvataggio nel progetto e ricalcolo.
+## Come leggere il risultato
 
-## Limiti
-
-- da **2 a 12 gruppi** con valori completi;
-- almeno **3 osservazioni complete per gruppo**, con almeno due valori di covariata distinguibili in ciascuno;
-- al massimo **50.000 osservazioni** complete;
-- celle vuote o righe escluse restano fuori dal calcolo; testo, infiniti o dati complessi in risposta o covariata sono un errore sul campo.
-
-## Errori
-
-Gli errori che il dialogo può già conoscere restano nel dialogo, con il messaggio che nomina il campo e il focus su di esso (traduzione in italiano inclusa).
-
-| Condizione | Campo |
-| --- | --- |
-| Colonna vuota, assente o ripetuta (nomi di colonna non univoci: Risposta) | Risposta, Covariata o Gruppo |
-| Dati con testo, infiniti, complessi o interi oltre la precisione | il campo della colonna |
-| Meno di 2 o più di 12 gruppi; gruppo con meno di 3 righe | Gruppo |
-| Covariata costante in un gruppo, o modello non identificabile | Covariata |
-| Gruppi senza intervallo comune | Dominio del riferimento |
-| Riferimento fuori dall'intervallo comune | X di riferimento |
-| Riferimento troppo lontano per un calcolo stabile; valori non rappresentabili | X di riferimento |
-| Confidenza non numerica o fuori da 0–100 (estremi esclusi) | Livello di confidenza (%) |
-| Controllo mancante, sconosciuto o ambiguo | Gruppo di controllo |
-
-## Ricalcolo e ricette
-
-La ricetta salva le chiavi canoniche e i valori inglesi (`Reference X` come numero o `null`). Alla riapertura il dialogo riproduce le scelte nella lingua corrente. Se una ricalcolazione non riesce (per esempio perché i dati sono cambiati e un gruppo ha perso righe), il risultato precedente resta visibile con l'indicazione che non è aggiornato e l'esportazione è bloccata finché il dialogo di ricalcolo non produce un risultato valido.
-
-## Verifica
-
-- 54 test unitari sul motore (`tests/test_ancova.py`), con un oracolo statsmodels congelato in `tests/data/ancova/`.
-- 6 test Tk sul dialogo (`tests/test_ancova_dialog.py`).
-- Smoke mirato: `TRAMASTAT_SMOKE_ONLY=ancova python tramastat.py --smoke DIR`; fa parte anche dello smoke completo.
-- Windows e DPI reali: **non provati** in questa consegna.
+* Il modello presuppone osservazioni indipendenti, un legame lineare fra covariata e risposta in ogni gruppo e la stessa varianza dell'errore in tutti i gruppi. Il grafico dei residui aiuta a giudicarlo; non è un test.
+* La covariata dovrebbe essere misurata prima del trattamento, o comunque non esserne influenzata. Se il trattamento cambia anche la covariata, aggiustare per essa toglie una parte dell'effetto che vuoi misurare.
+* Se i gruppi occupano zone diverse della covariata e si sovrappongono poco, le medie aggiustate dipendono dalle rette prolungate oltre i dati. Per questo il riferimento, di base, deve stare nell'intervallo comune.
+* Con pendenze diverse, riporta sempre la X di riferimento insieme alle differenze: a un altro valore della covariata le differenze cambiano.

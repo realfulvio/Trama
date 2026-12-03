@@ -1,79 +1,84 @@
 # Bland–Altman for repeated pairs
 
-Choose **Analyze → Group Comparison → Bland–Altman for repeated pairs** (IT: *Bland–Altman per coppie ripetute*) when two methods measure the **same subject more than once**, for example two glucose meters used on each patient at several visits. Each worksheet row holds one pair already matched by you: First and Second measured together on one subject at one occasion. Trama never pairs values from different rows.
+[Guide index](index.en.md) · [Italiano](bland-altman-repeated.it.md)
 
-The classic **Bland–Altman** analysis treats every row as an independent subject. Its menu entry, options, sheets and saved recipes are unchanged.
+Use **Group Comparison → Bland–Altman for repeated pairs** when two methods measure the **same subject more than once**, for example two glucose meters used on each patient at several visits. The ordinary **Bland–Altman** analysis treats every row as a different subject; with repeated measurements that makes the limits of agreement too narrow, because it ignores that pairs from the same subject resemble each other.
 
-## What is estimated
+## Data
 
-The analysis uses the random-intercept model of the differences that Bland and Altman (2007) describe for a quantity that may vary between occasions:
+One row per pair: the subject, optionally the occasion (visit, day), and the two measurements taken together. You do the pairing; Trama never pairs values from different rows.
 
-    d = First − Second (or log First − log Second) = bias + subject effect + within-subject error
-
-| Quantity | Formula (subject *s* has *m*ₛ pairs, mean difference *d̄*ₛ; *N* pairs, *g* subjects) |
+| Field | What it does |
 |---|---|
-| Bias | Σ *m*ₛ *d̄*ₛ / *N*, the mean of all pairs |
-| MS within | Σ squared deviations from *d̄*ₛ / (*N* − *g*) |
-| MS between | Σ *m*ₛ (*d̄*ₛ − bias)² / (*g* − 1) |
-| *m*₀ | (*N*² − Σ *m*ₛ²) / ((*g* − 1) *N*) |
-| Within-subject variance | MS within |
-| Between-subject variance | max(0, (MS between − MS within) / *m*₀); the raw value is kept in *Between-subject variance (unconstrained)*, and *Between-subject estimate* says **At boundary (set to 0)** when it was negative |
-| Limits of agreement | bias ± *z* · √(within + between), *z* = Φ⁻¹((1 + coverage/100)/2) |
-
-The limits describe where the difference of **one new pair on one new subject** is expected to fall. They are not confidence intervals.
-
-**Log ratio** works on log First − log Second. Bias and limits are reported as ratios First / Second (exp of the log values, also listed as *Bias (log)*, *Lower limit (log)*, *Upper limit (log)*); the variance components stay on the log scale. A ratio that would overflow or underflow is left empty with a note, never replaced by a large finite number.
-
-## Fields
-
-| Field | Meaning |
-|---|---|
-| Subject | Required. Names are literal: `P1` and `P1 ` are different subjects, and text `1` differs from the number 1. |
-| Occasion | Optional. Copied to the Pairs sheet. Two used pairs with the same Subject and Occasion are refused on this field (the message names both rows). Pairs with a blank occasion are never compared. |
-| First, Second | Numeric, two different columns. Text, infinite values and magnitudes beyond 1e100 are refused on the field with the row number. Log ratio refuses zero and negative values the same way. |
-| Mode | **Difference** (default) or **Log ratio**. |
-| Coverage | Percentage strictly between 0 and 100, default 95. |
+| Subject | Required. Labels are taken literally: `P1` and `P1 ` (with a space) are different subjects. |
+| Occasion | Optional. Two pairs with the same subject and occasion are refused, with both row numbers. |
+| First, Second | The two methods, in two different numeric columns. |
+| Mode | **Difference** (First − Second, default) or **Log ratio** (log First − log Second, reported as a ratio). |
+| Coverage | The share of new differences the limits should contain, default 95%. |
 | Confidence intervals | **None** (default) or **Subject bootstrap**. |
-| Confidence level (%), Bootstrap replicates, Seed | Shown and saved only with Subject bootstrap. Level between 0 and 100; replicates from 199 to 20,000; seed from 0 to 4,294,967,295. |
+| Confidence level (%), Bootstrap replicates, Seed | Shown with the bootstrap. Replicates from 199 to 20,000. The same seed gives the same intervals. |
 | Graph | **Pairs** (default) or **Subject diagnostics**. |
 
-At least three subjects with complete pairs and at least one subject with two complete pairs are needed. Subjects with a single pair are allowed: they contribute to the bias and to the between-subject part.
+You need at least three subjects and at least one subject with two pairs. Subjects with a single pair are allowed.
 
-## Blank and excluded cells
-
-An excluded cell reaches the analysis as an empty cell. A row with an empty Subject, First or Second is not used; it is listed in the **Excluded rows** sheet with its source row (counted from 1), subject, occasion and reason (`First is blank or excluded`, …). Completely empty rows are ignored. The sheet appears only when at least one row is excluded, and *Excluded rows* in the Agreement sheet counts them.
-
-## Sheets
-
-- **Agreement**: one row with bias, the two variance components, the limits and every intermediate value (MS within and between, degrees of freedom, *m*₀, *z*), interval columns and a Note.
-- **Subjects**: one row per subject in order of first use: pairs, first source row, mean difference (or mean log ratio and its ratio), within-subject SD (empty with one pair) and mean of the pair averages.
-- **Pairs**: one row per used pair in worksheet order with *Source row*, subject, occasion, First, Second, abscissa and difference (or log ratio and ratio).
-
-## Subject bootstrap
-
-The *g* subjects (in order of first use) are drawn with replacement with `Generator(PCG64(seed))`, one vector `integers(0, g, size=g)` per replicate, replicate after replicate. Every draw is a new subject carrying all of its pairs. The estimator runs on the per-subject summaries of the drawn subjects, so no row is copied (an independent test recomputes replicates by copying the rows). A replicate in which every drawn subject has one pair cannot estimate the within-subject variance: it is counted as invalid, listed in *Invalid replicates* (first 20 numbers) and left out. The percentile intervals use the linear quantile rule on the valid replicates. With fewer than 90 % valid replicates the intervals stay empty and the Note says why; the estimates are still reported.
-
-The replicates are split into blocks that start from the exact generator state of their first replicate, so the result is identical with one process or with the shared multicore pool (**Settings → Processes**). The calculation can be cancelled: the last confirmed result and recipe are kept.
-
-## Graphs
-
-- **Pairs**: each pair at the mean of First and Second (geometric mean in Log ratio) against the difference (ratio, on a ratio axis); bias, two limits, zero (or one) line and, with the bootstrap, shaded intervals of the bias and of each limit. The title gives the number of pairs and subjects.
-- **Subject diagnostics**: the within-subject SD of each subject with two or more pairs against its mean magnitude, the marker growing with its pairs and labelled with their number, and the pooled within-subject SD. Subjects with one pair are counted in the legend.
-
-Every element is an ordinary editable graph object (Inspector, Format Graph, export to PNG, SVG, PDF and TIFF).
-
-## Reading the result, and limits of the model
-
-- The model assumes that the bias is constant across the range, that subject effects and within-subject errors are independent and roughly normal, and that the within-subject variance is the same for every subject.
-- If the Pairs graph fans out, or the Subject diagnostics show the within-subject SD growing with the magnitude, the spread depends on the size of the measurement: try **Log ratio**, which turns a proportional error into a constant one, or report the limits for limited ranges.
-- A trend of the differences with the magnitude means the bias is not constant; the limits then mix different biases.
-- The bootstrap intervals describe the uncertainty of bias and limits with few subjects; they do not widen the limits themselves.
-- The width of the limits alone never shows that two methods are interchangeable. Compare the limits with a clinically acceptable difference chosen before looking at the data.
-
-## Reference
-
-Bland JM, Altman DG. Agreement between methods of measurement with multiple observations per individual. *J Biopharm Stat* 2007;17:571–582. [doi:10.1080/10543400701329422](https://doi.org/10.1080/10543400701329422) (section on a quantity that may vary).
+A row with an empty or excluded Subject, First or Second is not used and is listed in **Excluded rows** with the reason.
 
 ## Example
 
-`docs/examples/Bland-Altman-ripetute.alab` holds the synthetic table `glicemia ripetuta` (column names with spaces and symbols, one incomplete pair, one subject with a single pair) and the analysis with a 999-replicate subject bootstrap.
+`docs/examples/Bland-Altman-ripetute.alab`: glucose in mg/dl measured with methods A and B on 6 patients at several visits, 14 complete pairs (one incomplete row is left out).
+
+| | Value |
+|---|---:|
+| Bias (A − B) | 4.57 mg/dl |
+| Within-subject variance | 3.41 |
+| Between-subject variance | 5.24 |
+| Total SD | 2.94 |
+| 95% limits of agreement | −1.19 to 10.33 mg/dl |
+| Bootstrap 95% CI of the bias | 2.75 to 6.07 |
+
+Method A reads on average 4.6 mg/dl higher than B, and for a new patient measured once with both methods the difference is expected between −1.2 and 10.3 mg/dl. Whether that is acceptable depends on the clinical use, not on the statistics.
+
+## How it is computed
+
+The model is the one of Bland and Altman (2007) for a quantity that may change between occasions: each difference is bias + subject effect + within-subject error. Subject s has mₛ pairs with mean difference d̄ₛ; there are N pairs and g subjects.
+
+| Quantity | Formula |
+|---|---|
+| Bias | mean of all N differences |
+| MS within | sum of squared deviations from each d̄ₛ / (N − g) |
+| MS between | Σ mₛ (d̄ₛ − bias)² / (g − 1) |
+| m₀ | (N² − Σ mₛ²) / ((g − 1) N) |
+| Within-subject variance | MS within |
+| Between-subject variance | (MS between − MS within) / m₀, set to 0 if negative |
+| Limits of agreement | bias ± z · √(within + between), with z = 1.96 for 95% |
+
+When the between-subject estimate comes out negative it is set to 0; the sheet keeps the raw value and says **At boundary (set to 0)**.
+
+The limits say where the difference of **one new pair on one new subject** should fall. They are not confidence intervals.
+
+With **Log ratio**, bias and limits are given as ratios First / Second (and also on the log scale); the variances stay on the log scale. Zero and negative values are refused in this mode.
+
+**Subject bootstrap.** Subjects are resampled with replacement, each with all its pairs, and the whole calculation is repeated. The percentile intervals show how uncertain the bias and the limits are with this number of subjects; they do not widen the limits. A replicate where every drawn subject has only one pair cannot estimate the within-subject variance and is skipped. If fewer than 90% of the replicates are usable, the intervals stay empty with a note.
+
+## Results
+
+* **Agreement**: bias, the two variances, the limits, all the intermediate values (MS, degrees of freedom, m₀, z), the bootstrap intervals and a note.
+* **Subjects**: for each subject the number of pairs, the mean difference and the within-subject SD.
+* **Pairs**: each pair used, with its source row, mean of the two methods and difference.
+* **Excluded rows**: only when something was left out.
+
+## Graphs
+
+* **Pairs**: each pair at the mean of the two methods (geometric mean with Log ratio) against the difference, with the bias, the limits, the zero line and, with the bootstrap, shaded intervals.
+* **Subject diagnostics**: each subject's within-subject SD against its mean value, with the pooled SD. Use it to see whether the spread grows with the size of the measurement.
+
+## Reading the result
+
+* The model assumes a bias that is the same across the range, roughly normal subject effects and errors, and the same within-subject variance for every subject.
+* If the Pairs graph fans out, or the within-subject SD grows with the value, the error is proportional: try **Log ratio**.
+* If the differences trend with the size of the measurement, the bias is not constant and the limits mix different biases.
+* Narrow limits alone do not prove two methods are interchangeable. Decide beforehand what difference is acceptable and compare the limits with it.
+
+## Reference
+
+Bland JM, Altman DG. Agreement between methods of measurement with multiple observations per individual. *J Biopharm Stat* 2007;17:571–582. [doi:10.1080/10543400701329422](https://doi.org/10.1080/10543400701329422)
