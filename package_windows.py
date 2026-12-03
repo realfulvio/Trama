@@ -27,7 +27,7 @@ def main():
     for name in ("README.en.md", "THIRD_PARTY_NOTICES.md", "AGENTS.md"):
         shutil.copy2(root / name, bundle / name)
     for name in ("features.md", "getting-started.md", "getting-started.en.md", "indice.md", "index.en.md", "compatibility.md", "development.md", "legal.md",
-                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
+                 "competing-risks.md", "competing-risks.it.md", "fine-gray.md", "fine-gray.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
                  "grouped-row-labels.md", "grouped-row-labels.en.md",
                  "independent-roc-curves.md", "ancova-090.md", "ancova-090.en.md",
                  "ancova-estesa.md", "ancova-estesa.en.md",
@@ -49,7 +49,7 @@ def main():
                  "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md", "pareto-plot.md",
                  "tolerance-intervals-093.md", "tolerance-intervals-093.it.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md",
                  "ols-model-comparison.md",
-                 "restricted-mean-survival.md", "cohen-kappa.md", "cohen-kappa.it.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
+                 "restricted-mean-survival.md", "restricted-mean-survival.it.md", "cohen-kappa.md", "cohen-kappa.it.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
                  "survival-simultaneous-bands.md", "linked-axes.md",
                  "point-style.md", "observation-labels.md", "anova-marginal-means.md", "release-106.md", "release-105.md", "release-104.md", "release-103.md", "release-102.md", "release-101.md", "release-100.md", "release-099.md", "release-098.md", "release-097.md", "release-094.md",
                  "release-093.md", "validation-093.md",
@@ -61,8 +61,8 @@ def main():
                  "release-085.md", "validation-085.md",
                  "formula-windows.md", "distribution-formulas.md", "confidence-ellipses.md",
                  "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "rm-anova-sphericity.it.md", "kmeans-stability.md",
-                 "curve-pipeline.md", "deming-multiseries-093.md", "exact-binomial.md", "repeated-measures-correlation.md",
-                 "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
+                 "curve-pipeline.md", "deming-multiseries-093.md", "deming-multiseries-093.it.md", "exact-binomial.md", "repeated-measures-correlation.md",
+                 "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-analysis.it.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
                  "cox-ph-test.md", "cox-strata.md", "nb2-regression.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "bland-altman-repeated.it.md", "icc.md", "icc.it.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
