@@ -457,9 +457,22 @@ class FrozenPanes(QObject):
         view = self.view
         horizontal, vertical = view.horizontalHeader(), view.verticalHeader()
         width, height = self.extent
-        rows = self._fitting(vertical, self.rows, view.viewport().height() + height)
-        columns = self._fitting(horizontal, self.columns, view.viewport().width() + width,
-                                column_boundaries(view.model()))
+        viewport = view.viewport().size()
+        room_width, room_height = viewport.width() + width, viewport.height() + height
+        # A resize can clip the viewport to zero while the previous fixed area still occupies the header.
+        # Adding that whole area back would overestimate the room and release the panes one section at a time.
+        if width and viewport.width() == 0:
+            scrollbar = view.verticalScrollBar()
+            room_width = view.contentsRect().width() - self.natural[0]
+            if scrollbar.isVisible():
+                room_width -= scrollbar.width()
+        if height and viewport.height() == 0:
+            scrollbar = view.horizontalScrollBar()
+            room_height = view.contentsRect().height() - self.natural[1]
+            if scrollbar.isVisible():
+                room_height -= scrollbar.height()
+        rows = self._fitting(vertical, self.rows, room_height)
+        columns = self._fitting(horizontal, self.columns, room_width, column_boundaries(view.model()))
         top_span = self._span(vertical, rows)
         if rows and top_span == 0:
             rows = 0
