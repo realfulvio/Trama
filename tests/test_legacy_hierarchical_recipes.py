@@ -153,26 +153,30 @@ class HierarchicalRecipeTests(unittest.TestCase):
             "@class": "CategoricalAxisSegment", "labelsFormat": "values", "startLevelIndex": 1,
             "levelsIntervalFixed": True, "levelsInterval": 2, "labelsSettings": {
                 "isVisible": True, "rotationAngle": 90, "textColor": "#121212ff",
-                "font": {"family": "DejaVu Sans", "size": 11}}}]}
+                "font": {"family": "DejaVu Sans", "size": 11, "weight": "bold"}}}]}
         sheet = {"uid": "tree-view", "graph": {"dataSheet": "tree-data", "axisX": distance, "axisY": leaves,
                  "gdoSettingsExt": {"dendrogram": {
                      "@class": "DendrogramFigure::Settings", "branchesLink": "/rows/dendrogram"}}}}
         with TemporaryDirectory() as directory:
             source = Path(directory) / "tree.prismt"
-            write_project(source, row_only=True, graphs=(("tree-view", "tree-data", sheet),))
-            dataset = Dataset(load_tables(source, restore_legacy=True)["Expression"])
-            method, options = dataset.analyses[0]
-            self.assertEqual(options["Dendrogram orientation"], "Horizontal")
-            result = analyse(method, dataset.frame(), options)
-            apply_style(result.figure, dataset.graph_styles[0])
-            tree = describe_hierarchical_artists(result.figure)["row"]
-            axis = tree["axes"]
-            self.assertEqual(axis.get_xlim(), (0, 10))
-            np.testing.assert_allclose(axis.get_yticks(), [1.5, 3.5])
-            self.assertEqual([tick.get_text() for tick in axis.get_yticklabels()],
-                             [dataset.frame()["Label"].iloc[tree["leaf_order"][i]] for i in (1, 3)])
-            for tick in axis.get_yticklabels():
-                self.assertEqual((tick.get_color(), tick.get_rotation(), tick.get_fontsize()), ("#121212", 90, 11))
+            for mode in ("values", "levels"):
+                with self.subTest(labels_format=mode):
+                    leaves["segments_ext"][0]["labelsFormat"] = mode
+                    write_project(source, row_only=True, graphs=(("tree-view", "tree-data", sheet),))
+                    dataset = Dataset(load_tables(source, restore_legacy=True)["Expression"])
+                    method, options = dataset.analyses[0]
+                    self.assertEqual(options["Dendrogram orientation"], "Horizontal")
+                    result = analyse(method, dataset.frame(), options)
+                    apply_style(result.figure, dataset.graph_styles[0])
+                    tree = describe_hierarchical_artists(result.figure)["row"]
+                    axis = tree["axes"]
+                    self.assertEqual(axis.get_xlim(), (0, 10))
+                    np.testing.assert_allclose(axis.get_yticks(), [1.5, 3.5])
+                    self.assertEqual([tick.get_text() for tick in axis.get_yticklabels()],
+                                     [dataset.frame()["Label"].iloc[tree["leaf_order"][i]] for i in (1, 3)])
+                    for tick in axis.get_yticklabels():
+                        self.assertEqual((tick.get_color(), tick.get_rotation(), tick.get_fontsize()), ("#121212", 90, 11))
+                        self.assertEqual(tick.get_fontweight(), "bold")
 
     def test_saved_category_colors_follow_cluster_membership_in_native_order(self):
         tree = {"uid": "tree-view", "title": "Branches", "graph": {

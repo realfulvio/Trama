@@ -268,7 +268,10 @@ def _categorical_axis_labels(axis, orientation):
     if not isinstance(segment, dict) or segment.get("@class") != "CategoricalAxisSegment":
         return {}
     settings = segment.get("labelsSettings")
-    if not isinstance(settings, dict) or segment.get("labelsFormat") != "values":
+    # Archive levels can refer to a saved vector of variable names rather than
+    # the explicit value indices. Either representation attaches the display
+    # settings to the categorical axis, independently of leaf numbering.
+    if not isinstance(settings, dict) or segment.get("labelsFormat") not in ("values", "levels"):
         return {}
     labels = {}
     visible = settings.get("isVisible")
