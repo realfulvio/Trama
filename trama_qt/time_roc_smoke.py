@@ -20,7 +20,7 @@ import json
 import math
 import os
 from pathlib import Path
-import subprocess
+import runpy
 import sys
 import tempfile
 import time
@@ -98,9 +98,13 @@ def expected():
 
 def verify(path):
     """The packet verifier on a candidate file: (passed, output)."""
-    result = subprocess.run([sys.executable, "-I", str(DATA / "verifica.py"), str(path)], capture_output=True,
-                            text=True)
-    return result.returncode == 0, (result.stdout + result.stderr).strip()
+    # The frozen application's executable cannot launch a standalone Python script.
+    compare = runpy.run_path(str(DATA / "verifica.py"))["compare"]
+    try:
+        compare(expected(), json.loads(path.read_text(encoding="utf-8-sig")))
+    except (OSError, ValueError, TypeError) as error:
+        return False, f"FAIL — {error}"
+    return True, "PASS"
 
 
 class TimeRocSmoke(Smoke):

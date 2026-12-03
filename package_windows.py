@@ -134,7 +134,7 @@ def main():
                  "Fine-Gray.alab", "ROC-dipendente-dal-tempo.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab",
                  "Etichette-righe-grafici-raggruppati.alab", "Coordinate-parallele.alab",
                  "Cascata-risposta-individuale.alab", "alfa-rapporto-circolare.alab",
-                 "Spaziatura-separatori-serie.alab"):
+                 "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

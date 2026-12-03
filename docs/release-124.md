@@ -7,6 +7,8 @@
 - **Risposta per soggetto.** Il grafico a cascata mostra il valore, la differenza o la variazione percentuale di ogni soggetto. Puoi ordinare le barre e aggiungere soglie e colori per gruppo.
 - **Concordanza di Lin.** Confronta misure appaiate con il coefficiente di concordanza, l’intervallo di confidenza e il grafico con la retta di identità.
 - **Alfa di Krippendorff.** Le metriche Rapporto e Circolare si aggiungono alle opzioni esistenti. Per la metrica Circolare puoi impostare il periodo.
+- **ROC dipendente dal tempo.** Stima l’AUC a diversi orizzonti con pesi per la censura e intervalli bootstrap facoltativi. Il progetto conserva le curve ROC e il grafico dell’AUC nel tempo.
+- **Jonckheere–Terpstra.** Verifica una tendenza tra tre o più gruppi indipendenti in un ordine scelto, con calcolo esatto, approssimazione normale o permutazioni Monte Carlo.
 
 ## English
 
@@ -15,3 +17,5 @@
 - **Individual response waterfall.** Plot each subject’s value, difference or percentage change. Sort the bars and add thresholds and group colors.
 - **Lin’s concordance.** Compare paired measurements using the concordance coefficient, its confidence interval and a graph with the identity line.
 - **Krippendorff’s alpha.** Add ratio and circular distance metrics to the available choices. Set the period for the circular metric.
+- **Time-dependent ROC.** Estimate AUC at several time horizons using censoring weights and optional bootstrap intervals. The project keeps the ROC curves and the AUC-over-time graph.
+- **Jonckheere–Terpstra.** Test for a trend across three or more independent groups in a specified order, using exact, normal approximation, or Monte Carlo permutation p values.

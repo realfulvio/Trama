@@ -233,7 +233,9 @@ class JonckheereTerpstraSmoke:
                 f"QPA={self.app.platformName()}, dpr="
                 f"{(self.app.primaryScreen().devicePixelRatio() if self.app.primaryScreen() else 'n/a')}"
             )
-            self.notes.append("Windows 96 DPI and 144 DPI: NON PROVATO")
+            screen = self.app.primaryScreen()
+            if screen is not None:
+                self.notes.append(f"platform {self.app.platformName()}, device pixel ratio {screen.devicePixelRatio()}")
             self.run_language("en", dark=False, full=True)
             self.run_language("it", dark=False, full=False)
             self.run_language("it", dark=True, full=False)
