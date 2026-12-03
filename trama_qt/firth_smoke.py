@@ -29,7 +29,7 @@ os.environ.setdefault("MPLBACKEND", "QtAgg")  # before pyplot can be imported an
 
 import pandas as pd  # noqa: E402
 from PySide6 import __version__ as PYSIDE_VERSION  # noqa: E402
-from PySide6.QtCore import QRect, Qt  # noqa: E402
+from PySide6.QtCore import QRect, Qt, QTimer  # noqa: E402
 from PySide6.QtWidgets import QDialog, QFileDialog  # noqa: E402
 
 from analisi import firth_logit as fl  # noqa: E402
@@ -119,13 +119,27 @@ class FirthSmoke(Smoke):
     def ask(self, command, script):
         from .analysis_dialog import AnalysisDialog
         seen = []
+        execute = AnalysisDialog.exec
 
         def exec_(dialog):
             seen.append(dialog)
-            dialog.show()
-            self.app.processEvents()
-            accepted = script(dialog)
-            return QDialog.DialogCode.Accepted if accepted and dialog.result else QDialog.DialogCode.Rejected
+            errors = []
+
+            def drive():
+                try:
+                    if script(dialog) and dialog.result:
+                        dialog.done(QDialog.DialogCode.Accepted)
+                    else:
+                        dialog.reject()
+                except Exception as error:
+                    errors.append(error)
+                    dialog.reject()
+
+            QTimer.singleShot(0, drive)
+            outcome = execute(dialog)
+            if errors:
+                raise errors[0]
+            return outcome
 
         with mock.patch.object(AnalysisDialog, "exec", exec_):
             command()
@@ -169,7 +183,6 @@ class FirthSmoke(Smoke):
                 QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Tab)
                 self.expect(dialog.focusWidget() is not focus, "Tab did not move the focus")
                 self.expect(dialog.run_button.isDefault(), "Run is not the default button")
-                from PySide6.QtCore import QTimer
                 from PySide6.QtWidgets import QApplication
                 from .shortcuts_dialog import ShortcutsDialog
                 seen = []
