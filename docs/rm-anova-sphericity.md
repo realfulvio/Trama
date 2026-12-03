@@ -49,7 +49,7 @@ Synthetic data, one row per measurement (45 rows): `Participant` P1–P5, `Visit
 
 ### What fractional degrees of freedom mean
 
-A mean square is a chi-square variable divided by its degrees of freedom only when the covariance has the sphericity structure. When it does not, the ratio is approximately an F ratio, and the approximation is better with fewer, fractional degrees of freedom. A value such as `1.135` is not a counting error and is not rounded: p is computed with it exactly. Do not round it to 1 by hand.
+A mean square is a chi-square variable divided by its degrees of freedom only when the covariance has the sphericity structure. When it does not, the ratio only approximately follows an F distribution, and the approximation is good only after both degrees of freedom are multiplied by ε. That is why they become fractional. A value such as `1.135` is not a counting error and is not rounded: p is computed with it exactly. Do not round it to 1 by hand.
 
 ## Huynh–Feldt and Lower bound
 

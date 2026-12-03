@@ -57,7 +57,7 @@ La mappa completa, con lo stato di ogni funzione, è sul sito: [tramastat.org/fu
 
 ## Documentazione e sviluppo
 
-[Guida rapida](docs/getting-started.md) · [Funzionalità](docs/features.md) · [Classica Qt](docs/qt-migration.md) · [Compatibilità](docs/compatibility.md) · [Sviluppo](docs/development.md)
+[Guida rapida](docs/getting-started.md) · [Funzionalità](docs/features.md) · [Indice delle guide](docs/indice.md) · [Classica Qt](docs/qt-migration.md) · [Compatibilità](docs/compatibility.md) · [Sviluppo](docs/development.md)
 
 [Licenza MIT](LICENSE) · [Crediti e componenti di terze parti](THIRD_PARTY_NOTICES.md) · [Note legali e validazione](docs/legal.md)
 
