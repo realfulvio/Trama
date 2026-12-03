@@ -3,7 +3,7 @@ import numpy as np
 from matplotlib.ticker import PercentFormatter
 from scipy import stats
 
-from . import (auc_peaks, cox_outputs, design, exploration, independent_roc, inference, logistic_diagnostics, lognormal_anova, mlr_weighting,
+from . import (auc_peaks, cox_intervals, cox_outputs, design, exploration, independent_roc, inference, logistic_diagnostics, lognormal_anova, mlr_weighting,
                mcnemar_power, models, ols_diagnostics, operations, pca_graphs, pca_overlays, pca_regression, pca_reports, pca_supplementary, power_plan,
                pca_retention, trend_anova, unequal_anova, variance_assumptions, roc as roc_module)
 from . import plot_function as function_plot
@@ -124,10 +124,14 @@ EXTRA_METHODS = {
                             logistic_diagnostics.LOGISTIC_CUTOFF: logistic_diagnostics.DEFAULT_CUTOFF,
                             logistic_diagnostics.LOGISTIC_PROFILES: cox_outputs.PROFILE_LIST,
                             logistic_diagnostics.LOGISTIC_CI: logistic_diagnostics.DEFAULT_LEVEL},
-    "Cox regression": {"Time": None, "Event": None, "Predictors": MULTIPLE,
+    # Single time (the default, also for recipes without the key) or intervals (start, stop] with a subject column;
+    # see cox_intervals. Time is the end of the interval in the second format.
+    "Cox regression": {**cox_intervals.DATA_OPTIONS, "Time": None, "Event": None, "Predictors": MULTIPLE,
                        "Categorical predictors": OPTIONAL_MULTIPLE,
                        # Exact (conditional) fits the coefficient and model sheets only; see cox_exact.
                        "Ties": ("Efron", "Breslow", "Exact (conditional)"),
+                       # Intervals only: robust standard errors clustered by subject.
+                       **cox_intervals.VARIANCE_OPTIONS,
                        # Recipes without the status codes and the new outputs keep the original sheets.
                        **cox_outputs.OPTIONS},
     "Kolmogorov–Smirnov": {"First": None, "Second": None},

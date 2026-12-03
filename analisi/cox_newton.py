@@ -158,6 +158,15 @@ def fit(time, design, status, ties="efron", maxiter=100, strata=None):
     """
     problem = _Problem(time, design, status, ties) if strata is None else _Stratified(time, design, status, ties,
                                                                                        strata)
+    return solve(problem, maxiter)
+
+
+def solve(problem, maxiter=100):
+    """Newton–Raphson from zero with step halving on any object with ``p`` and ``evaluate(beta, derivatives)``.
+
+    ``evaluate`` returns (log likelihood, score, information); the interval fit of ``cox_intervals`` uses the same
+    iteration and the same stopping rules as ``fit``.
+    """
     p = problem.p
     beta = np.zeros(p)
     llf, score, information = problem.evaluate(beta)

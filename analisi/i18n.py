@@ -6095,6 +6095,12 @@ _IT.update(_FIRTH_IT)
 for _key in ("firth.method", "firth.field.event", "firth.field.inference"):
     KEY_BY_LABEL.setdefault(_FIRTH_EN[_key], _key)
 
+# Cox regression on intervals (start, stop]: captions, result labels and engine messages in a leaf module.
+from .cox_intervals_catalog import EN as _COXINT_EN, IT as _COXINT_IT
+
+_EN.update(_COXINT_EN)
+_IT.update(_COXINT_IT)
+
 # Repeat analysis on other sheets…: the feature keeps its texts in a leaf module; only the menu command joins the
 # table, so the classic menu translates it through ui() like its neighbours.
 from .repeat_analysis_text import _TEXT as _REPEAT_TEXT
