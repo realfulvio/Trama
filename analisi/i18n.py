@@ -6984,8 +6984,8 @@ if _TROC_PAIR_CLASH:
     raise RuntimeError("Time-dependent AUC comparison catalog keys already in use: " + ", ".join(_TROC_PAIR_CLASH))
 _EN.update(_TROC_PAIR_EN)
 _IT.update(_TROC_PAIR_IT)
-KEY_BY_LABEL.setdefault(_TROC_PAIR_EN["trocc.method"], "trocc.method")
-KEY_BY_LABEL.setdefault(_TROC_PAIR_EN["trocc.auc_graph"], "trocc.auc_graph")
+for _key in ("trocc.method", "trocc.auc_graph", "trocc.field.score_a", "trocc.field.score_b"):
+    KEY_BY_LABEL.setdefault(_TROC_PAIR_EN[_key], _key)
 
 # Heterogeneous REML covariances (CSH, ARH1, UN): dialog notes, result sheets, headers, reasons and messages.
 from .mixed_covariance_text import EN as _MIXED_COVARIANCE_EN, IT as _MIXED_COVARIANCE_IT  # noqa: E402
