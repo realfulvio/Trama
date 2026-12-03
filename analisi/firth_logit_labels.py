@@ -28,9 +28,10 @@ def caption(title):
 
 
 def headers(frame):
-    """Display names for the columns of ``frame`` that have one; predictor columns keep their worksheet name."""
-    return {name: tr(f"firth.header.{name}") for name in frame.columns
-            if isinstance(name, str) and tr(f"firth.header.{name}") != f"firth.header.{name}"}
+    """Display names for the row index and result columns covered by the catalog."""
+    names = (*frame.columns, frame.index.name)
+    return {name: label for name in names
+            if isinstance(name, str) and (label := tr(f"firth.header.{name}")) != f"firth.header.{name}"}
 
 
 def labels(title, frame=None):

@@ -552,6 +552,13 @@ class QtFirthTests(unittest.TestCase):
         self.assertIn("non era nei dati di stima", shown["Reason"].iloc[3])
         # The stored tables keep the canonical English words.
         self.assertEqual(self.table(run, fl.NEW_PREDICTIONS)["Status"].iloc[3], fl.UNKNOWN_LEVEL)
+        self.window.open_sheet(("result", self.window.project.runs.index(run)))
+        self.wait()
+        for title, visible_header in ((fl.NEW_PREDICTIONS, "Riga"), (fl.MODEL_FIT, "Modello")):
+            page = list(run.result.tables).index(title)
+            table = self.window.result_tabs.widget(page).model()
+            self.assertEqual(table.headerData(0, Qt.Orientation.Horizontal), visible_header)
+            self.assertEqual(table.plain_header(0), run.result.tables[title].index.name)
 
 
 if __name__ == "__main__":
