@@ -4,6 +4,7 @@ Offscreen like ``test_qt_shell``; the pure session bookkeeping runs without Qt. 
 sheet name and the same internal identifiers with different data, so a mix-up between tabs shows at once.
 """
 from concurrent.futures import Future
+import json
 from pathlib import Path
 from shutil import copy2
 import tempfile
@@ -507,6 +508,63 @@ class ProjectTabsTests(unittest.TestCase):
         self.assertEqual(window.selected, selected)
         self.assertTrue(project.dirty)
         self.assertEqual(self.bar.count(), 1)
+
+    def test_save_protects_externally_revised_project_and_allows_save_as(self):
+        window = self.window
+        self.open(self.a)
+        self.type_cell(0, 1, "123")
+        self.wait()
+        revised = self.b.read_bytes()
+        self.a.write_bytes(revised)
+
+        self.assertFalse(window.save())
+        self.assertEqual(self.a.read_bytes(), revised)
+        self.assertTrue(window.project.dirty)
+        self.assertEqual(self.cell(window.project, 0, 1), 123)
+        self.assertIn("changed on disk", self.errors[-1])
+
+        copy = self.folder / "local-copy.alab"
+        with mock.patch("trama_qt.window.QFileDialog.getSaveFileName", return_value=(str(copy), "")):
+            self.assertTrue(window.save(as_new=True))
+        self.assertEqual(load_project(copy)["Misure"].raw.iloc[0, 1], 123)
+        self.assertEqual(self.a.read_bytes(), revised)
+
+    def test_save_protects_a_file_revised_while_serializing(self):
+        window = self.window
+        self.open(self.a)
+        self.type_cell(0, 1, "123")
+        self.wait()
+        revised = self.b.read_bytes()
+        dump = json.dump
+
+        def revise_after_writing_candidate(data, stream, **options):
+            dump(data, stream, **options)
+            self.a.write_bytes(revised)
+
+        with mock.patch("analisi.data.json.dump", side_effect=revise_after_writing_candidate):
+            self.assertFalse(window.save())
+        self.assertEqual(self.a.read_bytes(), revised)
+        self.assertTrue(window.project.dirty)
+        self.assertEqual(set(self.folder.iterdir()), {self.a, self.b})
+        self.assertIn("changed on disk", self.errors[-1])
+
+    def test_open_leaves_the_active_tab_if_the_project_changes_while_loading(self):
+        from trama_qt.project import load_workspace
+
+        window = self.window
+        self.open(self.b)
+        active = window.project
+
+        def revise_after_read(path, **options):
+            workspace = load_workspace(path, **options)
+            self.a.write_bytes(self.b.read_bytes())
+            return workspace
+
+        with mock.patch("trama_qt.project.load_workspace", side_effect=revise_after_read):
+            window.open_path(self.a)
+        self.assertIs(window.project, active)
+        self.assertEqual(self.bar.count(), 1)
+        self.assertIn("changed while it was being opened", self.errors[-1])
 
     def test_last_close_leaves_an_empty_tab_and_a_new_project_number(self):
         window = self.window

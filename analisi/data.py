@@ -1519,7 +1519,7 @@ def project_bytes(tables, *, layouts=(), info_sheets=None, sheet_metadata=None):
     return data
 
 
-def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=None):
+def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=None, before_replace=None):
     import os
     from tempfile import NamedTemporaryFile
 
@@ -1533,6 +1533,8 @@ def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=N
             json.dump(data, handle, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         if tmp.stat().st_size > MAX_ENTRY:
             raise ValueError("The project exceeds the 32 MiB limit.")
+        if before_replace is not None:
+            before_replace()
         os.replace(tmp, path)
     finally:
         if tmp is not None:

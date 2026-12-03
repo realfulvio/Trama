@@ -7,7 +7,6 @@ that the Qt interface never imports Tk.
 from copy import copy, deepcopy
 from dataclasses import dataclass, field, replace
 import json
-import os
 from pathlib import Path
 import threading
 from uuid import uuid4
@@ -123,6 +122,8 @@ from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENT
                                      prune_series_styles, series_placements, transpose_grouped_bar_style)
 from analisi.grouped_summaries import SERIES_SUMMARY
 from .graph_style_presets import TRANSFERABLE, plan_preset_batch
+from .recovery_store import original_state, source_stamp
+from .sessions import canonical
 from .strings import qt
 
 PROJECT_SUFFIXES = {".alab", ".prism", ".prismt", ".pzf", ".pzt", ".pzfx", ".xml"}
@@ -381,14 +382,6 @@ class Snapshot:
         if len(data) > MAX_ENTRY:
             raise ValueError("The project exceeds the 32 MiB limit.")
         return data
-
-
-def _file_stamp(path):
-    try:
-        status = os.stat(path)
-    except (OSError, TypeError):
-        return None
-    return [status.st_size, status.st_mtime_ns]
 
 
 @dataclass(frozen=True, eq=False)
@@ -735,7 +728,10 @@ class Project(WorksheetJoinSources, SheetCommands):
         """Open a project or import a data file into this project. Returns the titles added."""
         path = Path(path)
         if path.suffix.lower() == ".alab":
+            stamp = source_stamp(path)
             loaded, layouts, info_sheets = load_workspace(path, include_info=True)
+            if stamp is None or source_stamp(path) != stamp:
+                raise ValueError(qt("qt.project_changed_on_open", name=path.name))
             folder = path.absolute().parent if link_folder is None else Path(link_folder).absolute()
             for dataset in loaded.values():
                 if dataset.source_link is not None and dataset.source_link.relative:
@@ -754,14 +750,14 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.history.clear()
             self.source_link_checks.clear()
             self.dirty = False
-            self.source_stamp = _file_stamp(path)
+            self.source_stamp = stamp
             return list(loaded)
         info_sheets = []
         tables = load_tables(path, restore_legacy=True, info_sheets=info_sheets,
                              initial_sheet=initial_sheet, import_warnings=import_warnings)
         if path.suffix.lower() in PROJECT_SUFFIXES and not self.tables:
             self.origin = path
-            self.source_stamp = _file_stamp(path)
+            self.source_stamp = source_stamp(path)
         return self.add_tables(tables, info_sheets)
 
     @staticmethod
@@ -973,6 +969,16 @@ class Project(WorksheetJoinSources, SheetCommands):
         path = Path(path)
         if path.suffix.lower() != ".alab":
             raise ValueError(tr("error.alab_name"))
+        before_replace = None
+        if self.path is not None and self.source_stamp is not None and canonical(path) == canonical(self.path):
+            stamp = self.source_stamp
+
+            def check_original():
+                if original_state(path, stamp) not in {"unchanged", "missing"}:
+                    raise OSError(qt("qt.project_changed_on_save", name=path.name))
+
+            check_original()
+            before_replace = check_original
         self.sync_links(persist=True)
         tables = dict(self.tables)
         for title, dataset in self.tables.items():
@@ -980,14 +986,14 @@ class Project(WorksheetJoinSources, SheetCommands):
                 tables[title] = copy(dataset)
                 tables[title].source_link = dataset.source_link.with_relative(path.absolute().parent)
         save_project(path, tables, layouts=self._layouts_for_save(), info_sheets=tuple(self.info_sheets.values()),
-                     sheet_metadata=self.sheet_metadata)
+                     sheet_metadata=self.sheet_metadata, before_replace=before_replace)
         for title, dataset in tables.items():
             if dataset.source_link is not None:
                 self.tables[title].source_link = dataset.source_link
         self.path = path
         self.dirty = False
         self.recovered_from = self.recovered_title = self.recovery_base_title = self.save_suggestion = None
-        self.source_stamp = _file_stamp(path)
+        self.source_stamp = source_stamp(path)
 
     def snapshot(self):
         """What a recovery copy holds, detached from the live project: data, formulas, exclusions, Info, recipes,
