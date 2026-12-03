@@ -8,7 +8,7 @@ import math
 import re
 from uuid import uuid4
 
-from .info_typography import note_typography
+from .info_typography import note_colors, note_typography
 from .sheet_metadata import KINDS
 
 
@@ -133,6 +133,7 @@ class InfoSheet:
     selection: InfoSelection | None = None
     has_date_row: bool = False
     note_typography: tuple[tuple[int, int, str | None, float | None], ...] = ()
+    note_colors: tuple[tuple[int, int, str], ...] = ()
 
     def __post_init__(self):
         if self.selection is not None and not isinstance(self.selection, InfoSelection):
@@ -160,6 +161,7 @@ class InfoSheet:
             raise ValueError("Info notes exceed the size limit or contain invalid text.")
         object.__setattr__(self, "note_styles", _note_styles(self.note_styles, len(self.notes)))
         object.__setattr__(self, "note_typography", note_typography(self.note_typography, len(self.notes), MAX_NOTE_STYLES))
+        object.__setattr__(self, "note_colors", note_colors(self.note_colors, len(self.notes), MAX_NOTE_STYLES))
         if (not isinstance(self.fields, (list, tuple)) or len(self.fields) > MAX_INFO_FIELDS
                 or any(not isinstance(pair, (list, tuple)) or len(pair) != 2
                        or not _text(pair[0], MAX_INFO_NAME) or not _text(pair[1], MAX_INFO_VALUE)

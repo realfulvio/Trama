@@ -47,6 +47,7 @@ def write_notes_archive(path):
             formatting = [{"range": span, "attributes": {"fontWeight": "bold", "underline": True,
                                                          "fontFamily": "Georgia", "fontSize": 12.5}}]
             if uid == "second":
+                formatting[0]["attributes"]["textColor"] = "#2045bcff"
                 formatting.append({"range": "5", "attributes": {"fontFamily": "Arial", "fontSize": 18.25}})
             archive.writestr(f"data/sheets/sheet/floating_notes/{uid}.json", json.dumps({
                 "@class": "FloatingNote", "uid": uid, "isCompatibilityNote": compatibility,

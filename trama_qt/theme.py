@@ -423,6 +423,12 @@ def stylesheet():
     QToolButton#primary:pressed {{ background: {t['accent']}; }}
     QToolButton#primary:disabled {{ background: {t['field']}; border-color: {t['field']}; color: {t['text3']}; }}
     QToolButton::menu-indicator {{ image: none; width: 0; }}
+    QToolButton#infoNoteColor {{ background: {t['panel']}; border: 1px solid {t['field']};
+        border-bottom-color: {t['field_hover']}; padding: 6px 12px; }}
+    QToolButton#infoNoteColor:hover {{ background: {t['hover']}; border-color: {t['field_hover']}; }}
+    QToolButton#infoNoteColor:focus {{ border-color: {t['accent']}; }}
+    QToolButton#infoNoteColor::menu-button {{ width: 18px; border-left: 1px solid {t['field']}; }}
+    QToolButton#infoNoteColor::menu-arrow {{ image: url({down}); width: 12px; height: 12px; }}
 
     QPushButton {{ background: {t['panel']}; border: 1px solid {t['field']}; border-bottom-color: {t['field_hover']};
         border-radius: 0px; padding: 6px 14px; }}

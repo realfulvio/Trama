@@ -282,13 +282,16 @@ class InfoSheetTests(unittest.TestCase):
         from analisi.legacy_notes import archive_note
 
         note = archive_note({"string": "A🧪\r\nB C", "formatting": [
-            {"range": "0~1", "attributes": {"fontFamily": "Georgia", "fontSize": 12.5, "fontWeight": "bold"}},
-            {"range": "4", "attributes": {"fontFamily": "", "fontSize": 18.25, "italic": True}},
-            {"range": "6", "attributes": {"fontFamily": "Arial", "fontSize": -1}},
+            {"range": "0~1", "attributes": {"fontFamily": "Georgia", "fontSize": 12.5, "fontWeight": "bold",
+                                              "textColor": "#2045BCFF"}},
+            {"range": "4", "attributes": {"fontFamily": "", "fontSize": 18.25, "italic": True,
+                                           "textColor": "#ff000080"}},
+            {"range": "6", "attributes": {"fontFamily": "Arial", "fontSize": -1, "textColor": "#007F35ff"}},
         ]})
         self.assertEqual(note.text, "A🧪\nB C")
         self.assertEqual(note.styles, ((0, 2, NOTE_BOLD), (3, 4, NOTE_ITALIC)))
         self.assertEqual(note.typography, ((0, 2, "Georgia", 12.5), (3, 4, None, 18.25), (5, 6, "Arial", None)))
+        self.assertEqual(note.colors, ((0, 2, "#2045bc"), (5, 6, "#007f35")))
 
     def test_pzf_info_order_and_internal_backing_id_is_not_a_user_link(self):
         def binary_sheet(uid, title, value):

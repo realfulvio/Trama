@@ -5,8 +5,8 @@ from typing import NamedTuple
 
 from .info import (MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_COLORS, NOTE_ITALIC, NOTE_UNDERLINE,
                    NoteAppearance, _text)
-from .info_typography import note_font_size, note_typography
-from .worksheet_text import FONT, valid_value
+from .info_typography import note_colors, note_font_size, note_typography
+from .worksheet_text import COLOR, FONT, valid_value
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
 VIEW_NOTES = "legacy_view_notes"
@@ -20,6 +20,7 @@ class ImportedNote(NamedTuple):
     styles: tuple[tuple[int, int, int], ...] = ()
     appearance: NoteAppearance | None = None
     typography: tuple[tuple[int, int, str | None, float | None], ...] = ()
+    colors: tuple[tuple[int, int, str], ...] = ()
 
 
 def checked_text(value):
@@ -55,7 +56,7 @@ def archive_note(value):
         return plain
     # Runs are indexed by Unicode characters, with an inclusive end or one index
     # for a single character. Bare carriage returns are paragraph breaks.
-    spans, faces, stop = [], [], 0
+    spans, faces, colors, stop = [], [], [], 0
     for run in formatting:
         if not isinstance(run, dict):
             return plain
@@ -85,9 +86,17 @@ def archive_note(value):
             size = None
         if family is not None or size is not None:
             faces.append((first, stop, family, size))
+        rgba = attributes.get("textColor")
+        if isinstance(rgba, str) and len(rgba) == 9 and rgba[-2:].lower() == "ff":
+            try:
+                colors.append((first, stop, valid_value(COLOR, rgba[:7])))
+            except ValueError:
+                pass
     text, styles = normalize_note_lines(source, spans)
+    _, colors = normalize_note_lines(source, colors)
     _, typography = normalize_note_lines(source, faces)
-    return ImportedNote(text, styles, typography=note_typography(typography, len(text), MAX_NOTE_STYLES))
+    return ImportedNote(text, styles, typography=note_typography(typography, len(text), MAX_NOTE_STYLES),
+                        colors=note_colors(colors, len(text), MAX_NOTE_STYLES))
 
 
 def archive_note_appearance(record):

@@ -194,13 +194,16 @@ def info_sheet(sheet):
         linked = f"<p>{_html(tr('interface.linked_to', table=sheet.table))}</p>" if sheet.table else ""
         fields = "".join(f"<p><b>{_html(name)}</b> · {_html(value)}</p>" for name, value in sheet.fields)
         spans = []
-        for text, mask, family, size in note_pieces(sheet.notes, sheet.note_styles, sheet.note_typography):
+        for text, mask, family, size, color in note_pieces(
+                sheet.notes, sheet.note_styles, sheet.note_typography, sheet.note_colors):
             part = _html(text)
             css = []
             if family is not None:
                 css.append("font-family:'" + family.replace("\\", "\\\\").replace("'", "\\'") + "'")
             if size is not None:
                 css.append(f"font-size:{size:g}pt")
+            if color is not None:
+                css.append(f"color:{color}")
             if css:
                 part = f'<span style="{escape(";".join(css), quote=True)}">{part}</span>'
             for flag, tag in ((NOTE_BOLD, "b"), (NOTE_ITALIC, "i"), (NOTE_UNDERLINE, "u")):

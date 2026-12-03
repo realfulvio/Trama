@@ -136,7 +136,8 @@ def worksheet_note(uid, text, *, color=3, flags=0, size_delta=0, older=False, xy
     struct.pack_into("<8i", settings, 12, *xy, 540, 300, 1030, 725, color, flags)
     header = struct.pack("<4H10x", 0xFFFF, 2, 1, len(text) + size_delta)
     if typography:
-        emphasis = struct.pack("<HHIHIHIHIHIHI", 2, 3, 0, 0, 2, 9, 12500, 2, 1, 1, 4, 2, 0)
+        emphasis = (struct.pack("<HHIHIHIHIHI", 2, 4, 0, 0, 2, 9, 12500, 2, 1, 8, 0xFFBC4520)
+                    + struct.pack("<HIHI", 1, 4, 2, 0))
     else:
         emphasis = struct.pack("<HHIHIHIHI", 2, 1, 0, 2, 1, 1, 4, 2, 0)
     body = group(0x98, header, record(0x2C, text), record(0x2D, emphasis))
@@ -210,6 +211,7 @@ class LegacyBinaryTests(unittest.TestCase):
         self.assertEqual(note.text, "Read\nLimits")
         self.assertEqual(note.styles, ((0, 4, 1),))
         self.assertEqual(note.typography, ((0, 11, "Georgia", 12.5),))
+        self.assertEqual(note.colors, ((0, 11, "#2045bc"),))
 
     def test_index_and_dataset_links_preserve_order(self):
         unlisted = sheet(9, b"Result", mode=12)

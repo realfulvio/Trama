@@ -6,7 +6,7 @@ from struct import Struct, unpack_from
 from .i18n import tr
 from .info import (InfoSheet, MAX_INFO_FIELDS, MAX_INFO_NAME, MAX_INFO_SHEETS, MAX_INFO_VALUE,
                    MAX_NOTE_STYLES, NOTE_STYLE_MASK)
-from .info_typography import note_typography
+from .info_typography import note_colors, note_typography
 from .legacy_binary import _records
 from .legacy_notes import ImportedNote, normalize_note_lines
 
@@ -80,11 +80,22 @@ def _typography_runs(changes, fonts, encoding, length):
     return note_typography(spans, length, MAX_NOTE_STYLES)
 
 
+def _color_runs(changes):
+    color = None
+    for (start, props), (stop, _) in pairwise(changes):
+        if 8 in props:
+            r, g, b, alpha = props[8].to_bytes(4, "little")
+            color = f"#{r:02x}{g:02x}{b:02x}" if alpha == 255 else None
+        if color is not None:
+            yield start, stop, color
+
+
 def binary_note_text(value, payload, count, encoding, fonts):
     changes = _formatting_changes(payload, count, len(value)) if payload else ()
     text, styles = normalize_note_lines(value, _emphasis_runs(changes))
     _, typography = normalize_note_lines(value, _typography_runs(changes, fonts, encoding, len(value)))
-    return ImportedNote(text, styles, typography=typography)
+    _, colors = normalize_note_lines(value, tuple(_color_runs(changes)))
+    return ImportedNote(text, styles, typography=typography, colors=note_colors(colors, len(text), MAX_NOTE_STYLES))
 
 
 def _notes(records, formats, encoding, fonts):
@@ -119,7 +130,8 @@ def _sheet(records, title, encoding, note):
                  for (_, name), (_, value) in zip(fields[::2], fields[1::2], strict=True))
     # The first header integer references an internal constants table. It is
     # not the optional link to a user worksheet.
-    return InfoSheet(title, rows, note.text, note_styles=note.styles, note_typography=note.typography)
+    return InfoSheet(title, rows, note.text, note_styles=note.styles, note_typography=note.typography,
+                     note_colors=note.colors)
 
 
 def read_binary_info(data, target, skipped, fonts):

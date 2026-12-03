@@ -10,16 +10,16 @@ from dataclasses import replace
 from io import StringIO
 
 from PySide6.QtCore import QDate, QEvent, QLocale, QItemSelectionModel, QSignalBlocker, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QStyledItemDelegate, QTableWidget,
-                               QTableWidgetItem, QTableWidgetSelectionRange, QTextEdit, QVBoxLayout, QWidget)
+                               QTableWidgetItem, QTableWidgetSelectionRange, QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
 from analisi.grid_data import clipboard_rows
 from analisi.i18n import active_language, tr, ui
 from analisi.info import DEFAULT_INFO_FIELDS, MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSelection, InfoSheet, read_note_append
 from analisi.info_typography import note_font_size, note_pieces
-from analisi.worksheet_text import FONT, INHERITED, MIXED, SIZE, UNIFORM, TextState, valid_value
+from analisi.worksheet_text import COLOR, FONT, INHERITED, MIXED, SIZE, UNIFORM, TextState, valid_value
 
 from .flow import FlowLayout
 
@@ -34,6 +34,7 @@ _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Pro
             "Insert row above": "Inserisci riga sopra", "Cut": "Taglia", "Copy": "Copia", "Paste": "Incolla",
             "Select all": "Seleziona tutto", "Italic": "Corsivo", "Underline": "Sottolineato",
             "An Info sheet supports up to 500 rows.": "Un foglio Info ha al massimo 500 righe.",
+            "Automatic text color": "Colore del testo automatico",
             "Info notes contain invalid text.": "Le note contengono caratteri non validi.",
             "Info notes exceed the size limit.": "Le note superano la dimensione massima."}
 
@@ -52,7 +53,7 @@ def _spans(masks):
     return tuple(spans)
 
 
-def note_char_format(mask, family=None, size=None):
+def note_char_format(mask, family=None, size=None, color=None):
     style = QTextCharFormat()
     style.setFontWeight(QFont.Weight.Bold if mask & NOTE_BOLD else QFont.Weight.Normal)
     style.setFontItalic(bool(mask & NOTE_ITALIC))
@@ -61,15 +62,17 @@ def note_char_format(mask, family=None, size=None):
         style.setFontFamilies([family])
     if size is not None:
         style.setFontPointSize(size)
+    if color is not None:
+        style.setForeground(QColor(color))
     return style
 
 
-def write_formatted_note(editor, text, styles, typography=()):
+def write_formatted_note(editor, text, styles, typography=(), colors=()):
     editor.setUndoRedoEnabled(False)
     editor.clear()
     cursor = QTextCursor(editor.document())
-    for part, mask, family, size in note_pieces(text, styles, typography):
-        cursor.insertText(part, note_char_format(mask, family, size))
+    for part, mask, family, size, color in note_pieces(text, styles, typography, colors):
+        cursor.insertText(part, note_char_format(mask, family, size, color))
     editor.setUndoRedoEnabled(True)
 
 
@@ -86,9 +89,14 @@ def note_typeface(style):
     return family, size
 
 
+def note_ink(style):
+    brush = style.foreground()
+    return brush.color().name() if brush.style() == Qt.BrushStyle.SolidPattern else None
+
+
 def read_formatted_note(editor):
     """Read plain text and emphasis spans indexed by Python characters."""
-    text, styles, _ = read_note_contents(editor)
+    text, styles, _, _ = read_note_contents(editor)
     return text, styles
 
 
@@ -107,7 +115,7 @@ def _note_fragments(editor):
 
 
 def read_note_contents(editor):
-    masks, parts, typography = [], [], []
+    masks, parts, typography, colors = [], [], [], []
     start = 0
     for part, style in _note_fragments(editor):
         stop = start + len(part)
@@ -119,9 +127,17 @@ def read_note_contents(editor):
                 typography[-1] = (typography[-1][0], stop, family, size)
             else:
                 typography.append((start, stop, family, size))
+        color = note_ink(style)
+        if color is not None:
+            if colors and colors[-1][1:] == (start, color):
+                colors[-1] = (colors[-1][0], stop, color)
+            else:
+                colors.append((start, stop, color))
         start = stop
     text = "".join(parts)
-    return (text, _spans(masks), tuple(typography)) if len(text) <= MAX_INFO_NOTES else (text, (), ())
+    if len(text) > MAX_INFO_NOTES:
+        return text, (), (), ()
+    return text, _spans(masks), tuple(typography), tuple(colors)
 
 
 class NoteTextEdit(QTextEdit):
@@ -175,11 +191,12 @@ class NoteTextEdit(QTextEdit):
         cursor = self.textCursor()
         styles = ([style for _, _, _, style in self._selection_formats(cursor)] if cursor.hasSelection()
                   else [self.currentCharFormat()])
-        families, sizes = set(), set()
+        families, sizes, colors = set(), set(), set()
         for style in styles:
             family, size = note_typeface(style)
             families.add(family)
             sizes.add(size)
+            colors.add(note_ink(style))
 
         def summarize(values):
             if len(values) > 1:
@@ -187,7 +204,7 @@ class NoteTextEdit(QTextEdit):
             value = next(iter(values), None)
             return TextState(INHERITED) if value is None else TextState(UNIFORM, value)
 
-        return {FONT: summarize(families), SIZE: summarize(sizes)}
+        return {FONT: summarize(families), SIZE: summarize(sizes), COLOR: summarize(colors)}
 
     def apply_typography(self, changes):
         changes = dict(changes)
@@ -195,6 +212,8 @@ class NoteTextEdit(QTextEdit):
             valid_value(FONT, changes[FONT])
         if changes.get(SIZE) is not None:
             note_font_size(changes[SIZE])
+        if changes.get(COLOR) is not None:
+            valid_value(COLOR, changes[COLOR])
 
         def formatted(style):
             result = QTextCharFormat(style)
@@ -208,6 +227,11 @@ class NoteTextEdit(QTextEdit):
                     result.clearProperty(QTextCharFormat.Property.FontPointSize)
                 else:
                     result.setFontPointSize(changes[SIZE])
+            if COLOR in changes:
+                if changes[COLOR] is None:
+                    result.clearForeground()
+                else:
+                    result.setForeground(QColor(changes[COLOR]))
             return result
 
         cursor = self.textCursor()
@@ -383,6 +407,16 @@ class InfoEditor(QWidget):
             font.setAutoDefault(False)
             font.clicked.connect(self.choose_note_font)
             row.addWidget(font)
+        ink = QToolButton()
+        ink.setText(tr("command.text_color"))
+        ink.setToolTip(tr("command.text_color"))
+        ink.setObjectName("infoNoteColor")
+        ink.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        automatic = QMenu(ink)
+        automatic.addAction(t("Automatic text color"), lambda: self.format_typography({COLOR: None}))
+        ink.setMenu(automatic)
+        ink.clicked.connect(self.choose_note_color)
+        row.addWidget(ink)
         for text, key, mask in ((t("Bold"), "Ctrl+B", NOTE_BOLD), (t("Italic"), "Ctrl+I", NOTE_ITALIC),
                                 (t("Underline"), "Ctrl+U", NOTE_UNDERLINE)):
             button = QPushButton(text)
@@ -748,7 +782,8 @@ class InfoEditor(QWidget):
 
     def _render_notes(self):
         self._loading = True
-        write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography)
+        write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
+                             self.sheet.note_colors)
         self._loading = False
 
     def read_notes(self):
@@ -766,10 +801,10 @@ class InfoEditor(QWidget):
 
     def _flush_notes(self):
         self.timer.stop()
-        text, styles, typography = read_note_contents(self.notes)
-        before = self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography
-        if (text, styles, typography) != before and not self.commit(notes=text, note_styles=styles,
-                                                                   note_typography=typography):
+        text, styles, typography, colors = read_note_contents(self.notes)
+        before = self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography, self.sheet.note_colors
+        if (text, styles, typography, colors) != before and not self.commit(
+                notes=text, note_styles=styles, note_typography=typography, note_colors=colors):
             self._render_notes()
 
     def eventFilter(self, obj, event):
@@ -811,10 +846,31 @@ class InfoEditor(QWidget):
             self.flush()
 
     def format_typography(self, changes):
+        if self.notes.isReadOnly():
+            return
         selected = self.notes.textCursor().hasSelection()
         self.notes.apply_typography(changes)
         if selected:
             self._flush_notes()
+
+    def choose_note_color(self):
+        if self.notes.isReadOnly():
+            return
+        cursor = self.notes.textCursor()
+        state = self.notes.typography_states()[COLOR]
+        start = QColor(state.value) if state.kind == UNIFORM else self.notes.palette().text().color()
+        parent = self.window()
+        dialog = QColorDialog(start, parent)
+        dialog.setWindowTitle(tr("command.text_color").rstrip("…"))
+        dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog)
+        if hasattr(parent, "show_shortcuts"):
+            QShortcut(QKeySequence("F1"), dialog, parent.show_shortcuts)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.notes.setTextCursor(cursor)
+                self.format_typography({COLOR: dialog.selectedColor().name()})
+        finally:
+            dialog.deleteLater()
 
     def choose_note_font(self):
         from .text_format import TextFontDialog

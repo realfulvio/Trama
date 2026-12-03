@@ -349,7 +349,7 @@ class TextFormat:
         for attribute, flag in NOTE_FLAGS.items():
             kind = UNIFORM if common & flag else MIXED if present & flag else INHERITED
             states[attribute] = TextState(kind, bool(common & flag))
-        states[COLOR] = states[ALIGN] = TextState(INHERITED)
+        states[ALIGN] = TextState(INHERITED)
         return states
 
     def graph_run(self):
@@ -389,6 +389,7 @@ class TextFormat:
             states = {attribute: type("S", (), {"kind": INHERITED, "value": None})() for attribute in
                       (FONT, SIZE, COLOR, BOLD, ITALIC, UNDERLINE, ALIGN)}
         if note is not None:
+            w.actions["text_color"].setEnabled(True)
             for key in TOGGLES:
                 w.actions[key].setEnabled(True)
         for key, attribute in TOGGLES.items():
@@ -455,7 +456,7 @@ class TextFormat:
             return False
         note = self.note_editor()
         if note is not None:
-            if not changes or changes.keys() - {FONT, SIZE} or restore:
+            if not changes or changes.keys() - {FONT, SIZE, COLOR} or restore:
                 return False
             return self._apply_note_typography(note, changes)
         target = self.target()
@@ -523,6 +524,11 @@ class TextFormat:
         self.apply({ALIGN: None if state.kind == UNIFORM and state.value == value else value})
 
     def choose_color(self):
+        note = self.note_editor()
+        if note is not None:
+            note.choose_note_color()
+            self.update()
+            return
         states = self.states()
         if states is None:
             return

@@ -7,7 +7,7 @@ from ctypes import byref
 from math import hypot
 
 from analisi.info import InfoSheet, NOTE_BOLD, NOTE_ITALIC
-from analisi.worksheet_text import FONT, SIZE, UNIFORM
+from analisi.worksheet_text import COLOR, FONT, SIZE, UNIFORM
 from tests import test_qt_shell as shell
 
 
@@ -20,8 +20,8 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
 
     def test_imported_floating_note_typeface_survives_render_and_reopen(self):
         from unittest.mock import patch
-        from PySide6.QtGui import QTextCursor
-        from PySide6.QtWidgets import QPushButton
+        from PySide6.QtGui import QColor, QTextCursor
+        from PySide6.QtWidgets import QColorDialog, QPushButton, QToolButton
         from tests.test_legacy_import import write_notes_archive
         from trama_qt.info_editor import read_note_contents
         from trama_qt.text_format import TextFontDialog
@@ -37,7 +37,7 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
         dialog.collapse.click()
         expected = ((0, 4, "Georgia", 12.5), (5, 6, "Arial", 18.25))
         editor = dialog.editor
-        self.assertEqual(read_note_contents(editor.notes)[2], expected)
+        self.assertEqual(read_note_contents(editor.notes)[2:], (expected, ((0, 4, "#2045bc"),)))
         cursor = editor.notes.textCursor()
         cursor.setPosition(0)
         cursor.setPosition(4, QTextCursor.MoveMode.KeepAnchor)
@@ -53,6 +53,20 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
         expected = ((0, 4, "Georgia", 24.5), expected[1])
         self.assertEqual(read_note_contents(editor.notes)[2], expected)
         self.assertEqual(editor.sheet.note_typography, expected)
+        color = editor.findChild(QToolButton, "infoNoteColor")
+
+        def choose_green(dialog):
+            dialog.setCurrentColor(QColor("#186838"))
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(QColorDialog, "exec", choose_green):
+            color.click()
+        self.assertEqual(editor.sheet.note_colors, ((0, 4, "#186838"),))
+        color.menu().actions()[0].trigger()
+        self.assertEqual(editor.sheet.note_colors, ())
+        with patch.object(QColorDialog, "exec", choose_green):
+            color.click()
         uid = dialog.editor.sheet.uid
         native = self.folder / "notes.alab"
         dialog.flush()
@@ -62,7 +76,58 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
         window.open_worksheet_notes()
         reopened = window.worksheet_notes.editor
         self.assertEqual(reopened.sheet.uid, uid)
-        self.assertEqual(read_note_contents(reopened.notes)[2], expected)
+        self.assertEqual(read_note_contents(reopened.notes)[2:], (expected, ((0, 4, "#186838"),)))
+
+    def test_note_color_updates_selection_and_pdf_while_keeping_other_attributes(self):
+        from ctypes import c_uint
+        import pypdfium2 as pdfium
+        from PySide6.QtGui import QTextCursor
+        from PySide6.QtPrintSupport import QPrinter
+        from trama_qt.printing import info_sheet, print_pages
+
+        window = self.window
+        sheet = InfoSheet("Run", notes="🧪\nSignal", note_styles=((2, 8, NOTE_BOLD),),
+                          note_colors=((0, 1, "#2045BC"),))
+        window.project.update_info_sheets({sheet.uid: sheet})
+        window.open_sheet(("info", sheet.uid))
+        editor = window.info_editor
+        window.activateWindow()
+        editor.notes.setFocus()
+        self.app.processEvents()
+        cursor = editor.notes.textCursor()
+        cursor.setPosition(3)
+        cursor.movePosition(QTextCursor.MoveOperation.End, QTextCursor.MoveMode.KeepAnchor)
+        editor.notes.setTextCursor(cursor)
+        self.assertTrue(window.actions["text_color"].isEnabled())
+        self.assertTrue(window.text_format.apply({COLOR: "#268049"}))
+        expected = ((0, 1, "#2045bc"), (2, 8, "#268049"))
+        self.assertEqual(editor.sheet.note_colors, expected)
+        self.assertEqual(editor.sheet.note_styles, sheet.note_styles)
+        window.undo()
+        self.assertEqual(editor.sheet.note_colors, sheet.note_colors)
+        window.undo(redo=True)
+        self.assertEqual(editor.sheet.note_colors, expected)
+
+        saved = self.folder / "note-colors.alab"
+        window.project.save(saved)
+        serialized = json.loads(saved.read_text(encoding="utf-8"))
+        self.assertNotIn("note_colors", serialized["info_sheets"][0])
+        self.assertEqual(serialized["info_note_colors"][sheet.uid], [list(span) for span in expected])
+        self.reopen(saved)
+        reopened = window.project.info_sheets[sheet.uid]
+        self.assertEqual(reopened.note_colors, expected)
+        output = self.folder / "note-colors.pdf"
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(output))
+        print_pages(printer, info_sheet(reopened))
+        with pdfium.PdfDocument(output) as pdf:
+            with closing(pdf[0]) as page, closing(page.get_textpage()) as printed:
+                index = printed.get_text_range().index("Signal")
+                channels = [c_uint() for _ in range(4)]
+                self.assertTrue(pdfium.raw.FPDFText_GetFillColor(
+                    printed.raw, index, *(byref(channel) for channel in channels)))
+                self.assertEqual([channel.value for channel in channels], [38, 128, 73, 255])
 
     def test_select_edit_undo_restore_and_reopen(self):
         import pypdfium2 as pdfium
