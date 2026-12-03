@@ -349,6 +349,16 @@ class QtWaterfallPlotTests(unittest.TestCase):
             re_run = reopened.project.runs[idx]
             self.assertEqual(re_run.options, recipe)
             self.assertEqual(re_run.result.tables[wp.RESPONSES_SHEET]["Source row"].tolist(), [10, 1, 3, 4, 2, 8])
+            self.assertEqual(re_run.result.figure.axes[0].get_title(), "Waterfall · Qt")
+            reopened.open_sheet(("graph", h_idx))
+            _wait(self.app, reopened)
+            axes = reopened.project.runs[h_idx].result.figure.axes[0]
+            self.assertEqual(axes.get_title(), "Risposta per soggetto")
+            self.assertEqual(axes.get_xlabel(), "Variazione percentuale (finale rispetto a iniziale, %)")
+            self.assertEqual(axes.get_ylabel(), "ID")
+            legend = [text.get_text() for text in axes.get_legend().get_texts()]
+            self.assertIn("Soglia inferiore (-30)", legend)
+            self.assertIn("Soglia superiore (20)", legend)
             grp_a_re = next(g for g in graph_groups(re_run.result.figure.axes[0]) if g.key == "waterfall:group:str:A")
             self.assertAlmostEqual(float(grp_a_re.artists[0][0].get_facecolor()[0][0]), 0x2B / 255.0, places=2)
             # Verify Italian localization of result tabs, headers, and cell status/class labels.

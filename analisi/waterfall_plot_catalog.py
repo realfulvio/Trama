@@ -29,6 +29,20 @@ CHOICE_KEYS = {
 
 _E = "waterfall.error."
 MESSAGES = {
+    "waterfall.graph.title": ("Individual response waterfall", "Risposta per soggetto"),
+    "waterfall.graph.subject": ("Subject", "Soggetto"),
+    "waterfall.graph.percent": (
+        "Percent change ({final} vs {initial}, %)",
+        "Variazione percentuale ({final} rispetto a {initial}, %)",
+    ),
+    "waterfall.graph.missing_group": ("(Missing)", "(Mancante)"),
+    "waterfall.graph.above": ("Above (≥ {limit})", "Sopra (≥ {limit})"),
+    "waterfall.graph.below": ("Below (≤ {limit})", "Sotto (≤ {limit})"),
+    "waterfall.graph.positive": ("Positive (> 0)", "Positivo (> 0)"),
+    "waterfall.graph.zero": ("Zero (0)", "Zero (0)"),
+    "waterfall.graph.negative": ("Negative (< 0)", "Negativo (< 0)"),
+    "waterfall.graph.lower": ("Lower threshold ({limit})", "Soglia inferiore ({limit})"),
+    "waterfall.graph.upper": ("Upper threshold ({limit})", "Soglia superiore ({limit})"),
     "waterfall.choice.precalculated": ("Precalculated value", "Valore già calcolato"),
     "waterfall.choice.difference": ("Difference (Final − Initial)", "Differenza (Finale − Iniziale)"),
     "waterfall.choice.percent_change": (

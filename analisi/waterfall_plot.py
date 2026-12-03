@@ -13,6 +13,7 @@ from .category_graphs import COLORS
 from .category_order import ranks
 from .data import decimal_comma
 from .graph_legend import MAX_LEGEND_KEY_LENGTH, apply_legend_options, typed_group_token
+from .i18n import tr
 from .presentation import GraphGroup, register_groups
 from .processing import FieldError
 from .reporting import Result, _plot, _report
@@ -515,7 +516,7 @@ def _assign_group_buckets(frame, group_col, sorted_groups, valid_idx, sorted_idx
     if has_missing:
         missing_idx = len(buckets)
         token_to_bucket["missing"] = missing_idx
-        buckets.append(("waterfall:group:missing", "(Missing)", "waterfall-group", COLOR_MISSING_GROUP))
+        buckets.append(("waterfall:group:missing", tr("waterfall.graph.missing_group"), "waterfall-group", COLOR_MISSING_GROUP))
 
     bar_bucket = np.empty(len(sorted_idx), dtype=np.intp)
     missing_idx = token_to_bucket.get("missing", -1)
@@ -676,7 +677,7 @@ def _value_axis_label(params, scale_exp):
     elif mode == DIFFERENCE:
         base = f"{params['final_col']} − {params['initial_col']}"
     else:
-        base = f"Percent change ({params['final_col']} vs {params['initial_col']}, %)"
+        base = tr("waterfall.graph.percent", final=params["final_col"], initial=params["initial_col"])
     return f"{base} (×10^{scale_exp})" if scale_exp is not None else base
 
 
@@ -706,10 +707,13 @@ def waterfall_plot(frame, options):
     elif lower is not None or upper is not None:
         bucket_specs = []
         if upper is not None:
-            bucket_specs.append(("waterfall:class:above", f"Above (≥ {upper:g})", "waterfall-class", COLOR_ABOVE, CLASS_ABOVE))
-        bucket_specs.append(("waterfall:class:intermediate", "Intermediate", "waterfall-class", COLOR_INTERMEDIATE, CLASS_INTERMEDIATE))
+            label = tr("waterfall.graph.above", limit=f"{upper:g}")
+            bucket_specs.append(("waterfall:class:above", label, "waterfall-class", COLOR_ABOVE, CLASS_ABOVE))
+        bucket_specs.append(("waterfall:class:intermediate", tr("waterfall.class.Intermediate"),
+                             "waterfall-class", COLOR_INTERMEDIATE, CLASS_INTERMEDIATE))
         if lower is not None:
-            bucket_specs.append(("waterfall:class:below", f"Below (≤ {lower:g})", "waterfall-class", COLOR_BELOW, CLASS_BELOW))
+            label = tr("waterfall.graph.below", limit=f"{lower:g}")
+            bucket_specs.append(("waterfall:class:below", label, "waterfall-class", COLOR_BELOW, CLASS_BELOW))
         cls_to_idx = {spec[4]: idx for idx, spec in enumerate(bucket_specs)}
         all_bar_bucket = np.array([cls_to_idx[c] for c in classes], dtype=np.intp)
         present = [idx for idx in range(len(bucket_specs)) if (all_bar_bucket == idx).any()]
@@ -718,9 +722,9 @@ def waterfall_plot(frame, options):
         bar_bucket = np.array([remap[b] for b in all_bar_bucket], dtype=np.intp)
     else:
         sign_specs = (
-            ("waterfall:sign:positive", "Positive (> 0)", "waterfall-bar", COLOR_POSITIVE),
-            ("waterfall:sign:zero", "Zero (0)", "waterfall-bar", COLOR_ZERO),
-            ("waterfall:sign:negative", "Negative (< 0)", "waterfall-bar", COLOR_NEGATIVE),
+            ("waterfall:sign:positive", tr("waterfall.graph.positive"), "waterfall-bar", COLOR_POSITIVE),
+            ("waterfall:sign:zero", tr("waterfall.graph.zero"), "waterfall-bar", COLOR_ZERO),
+            ("waterfall:sign:negative", tr("waterfall.graph.negative"), "waterfall-bar", COLOR_NEGATIVE),
         )
         all_bar_bucket = np.where(sorted_vals > 0.0, 0, np.where(sorted_vals < 0.0, 2, 1))
         present = [idx for idx in range(3) if (all_bar_bucket == idx).any()]
@@ -746,12 +750,12 @@ def waterfall_plot(frame, options):
         plot_lower = lower
         plot_upper = upper
 
-    subject_axis_title = params["id_col"] if params["id_col"] is not None else "Subject"
+    subject_axis_title = params["id_col"] if params["id_col"] is not None else tr("waterfall.graph.subject")
     value_axis_title = _value_axis_label(params, scale_exp)
     x_label = value_axis_title if horizontal else subject_axis_title
     y_label = subject_axis_title if horizontal else value_axis_title
 
-    figure, axes = _plot(METHOD, x_label, y_label)
+    figure, axes = _plot(tr("waterfall.graph.title"), x_label, y_label)
     axes.title.set_parse_math(False)
     axes.xaxis.label.set_parse_math(False)
     axes.yaxis.label.set_parse_math(False)
@@ -812,7 +816,7 @@ def waterfall_plot(frame, options):
 
     # Optional lower & upper threshold reference lines.
     if plot_lower is not None:
-        low_label = f"Lower threshold ({lower:g})"
+        low_label = tr("waterfall.graph.lower", limit=f"{lower:g}")
         low_line = (
             axes.axvline(plot_lower, color=LOWER_LINE_COLOR, linestyle="--", linewidth=1.35, zorder=3.2, label=low_label)
             if horizontal
@@ -824,7 +828,7 @@ def waterfall_plot(frame, options):
         legend_entries.append(("gid:waterfall-threshold-lower", low_line, low_line, low_label))
 
     if plot_upper is not None:
-        high_label = f"Upper threshold ({upper:g})"
+        high_label = tr("waterfall.graph.upper", limit=f"{upper:g}")
         high_line = (
             axes.axvline(plot_upper, color=UPPER_LINE_COLOR, linestyle="--", linewidth=1.35, zorder=3.2, label=high_label)
             if horizontal
