@@ -24,6 +24,7 @@ from analisi import mixed_covariance_labels, rm_sphericity
 from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regression_labels, multinomial_logit,
                      multinomial_logit_labels)
 from analisi import kmeans_new_observations, kmeans_new_observations_labels
+from analisi import firth_logit, firth_logit_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import mosaic_plot, mosaic_plot_labels
 from analisi import waterfall_plot, waterfall_plot_labels
@@ -140,6 +141,8 @@ def result_labels(method, title, frame=None):
         return qt("qt.xy_series_values"), {name: ui(name) for name in (SOURCE_ROW, Y_COLUMN, X_DISTANCE)}
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.labels(title, frame)
+    if method == firth_logit.METHOD:
+        return firth_logit_labels.labels(title, frame)
     if method == meta_regression.METHOD:
         return meta_regression_labels.labels(title, frame)
     if method == cochran_q.METHOD:
@@ -230,6 +233,8 @@ def result_cells(method, title, frame):
         return frame.assign(Center=frame["Center"].map(ui), Interval=frame["Interval"].map(intervals))
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.cells(title, frame)
+    if method == firth_logit.METHOD:
+        return firth_logit_labels.cells(title, frame)
     if method == meta_regression.METHOD:
         return meta_regression_labels.cells(title, frame)
     if method == cochran_q.METHOD:

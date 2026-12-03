@@ -135,7 +135,7 @@ from . import waterfall_plot as waterfall_binding
 from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
-from . import fine_gray_dialog, meta_regression_dialog, multinomial_dialog, time_roc_dialog
+from . import fine_gray_dialog, firth_dialog, meta_regression_dialog, multinomial_dialog, time_roc_dialog
 from analisi import meta_regression as metareg
 from . import kmeans_new_observations_dialog, pca_supplementary_dialog
 from . import worksheet_join as join_editor
@@ -274,6 +274,7 @@ class AnalysisDialog(QDialog):
         self.join_sources, self.join_left = join_sources, join_left
         self.join = None
         self.multinomial = None
+        self.firth = None
         self.fine_gray = None
         self.time_roc = None
         self.pca_supplementary = None
@@ -512,6 +513,7 @@ class AnalysisDialog(QDialog):
         self.reshape = None
         self.join = None
         self.multinomial = None
+        self.firth = None
         self.fine_gray = None
         self.time_roc = None
         self.pca_supplementary = None
@@ -615,6 +617,9 @@ class AnalysisDialog(QDialog):
         if self.method == multinomial_dialog.engine.METHOD:
             page_specs = (("variables", tr("mnl.tab.data")), ("options", tr("mnl.tab.model")),
                           ("prediction", tr("mnl.tab.prediction")), ("graph", tr("mnl.tab.graph")))
+        if self.method == firth_dialog.engine.METHOD:
+            page_specs = (("variables", tr("firth.tab.data")), ("options", tr("firth.tab.model")),
+                          ("prediction", tr("firth.tab.prediction")), ("graph", tr("firth.tab.graph")))
         if self.method == fine_gray_dialog.engine.METHOD:
             page_specs = (("variables", tr("fg.tab.data")), ("options", tr("fg.tab.model")),
                           ("prediction", tr("fg.tab.prediction")))
@@ -798,7 +803,7 @@ class AnalysisDialog(QDialog):
                       **linear_fit.CONSTRAINT_OPTIONS, **METHODS[self.method]}
         else:
             fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
-                                           multinomial_dialog.engine.METHOD,
+                                           multinomial_dialog.engine.METHOD, firth_dialog.engine.METHOD,
                                            fine_gray_dialog.engine.METHOD,
                                            time_roc_dialog.engine.METHOD} else METHODS[self.method]
         if hierarchy_method:
@@ -1479,6 +1484,7 @@ class AnalysisDialog(QDialog):
             self._sync_extraction_fields()
         self.join = join_editor.attach(self, pages, saved)
         self.multinomial = multinomial_dialog.attach(self, pages, saved)
+        self.firth = firth_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
         self.time_roc = time_roc_dialog.attach(self, pages, saved)
         self.pca_supplementary = pca_supplementary_dialog.attach(self, pages, saved)
@@ -1957,6 +1963,8 @@ class AnalysisDialog(QDialog):
             return self.join.focus(name, error)
         if self.multinomial is not None:
             return self.multinomial.focus(name, error)
+        if self.firth is not None:
+            return self.firth.focus(name, error)
         if self.fine_gray is not None:
             return self.fine_gray.focus(name, error)
         if self.time_roc is not None:
@@ -1996,6 +2004,8 @@ class AnalysisDialog(QDialog):
             return self.join.options()
         if self.multinomial is not None:
             return self.multinomial.options()
+        if self.firth is not None:
+            return self.firth.options()
         if self.fine_gray is not None:
             return self.fine_gray.options()
         if self.time_roc is not None:
@@ -2286,6 +2296,8 @@ class AnalysisDialog(QDialog):
                 self.join.check(options)
             if self.multinomial is not None:
                 self.multinomial.check(options)
+            if self.firth is not None:
+                self.firth.check(options)
             if self.fine_gray is not None:
                 self.fine_gray.check(options)
             if self.time_roc is not None:
@@ -2511,6 +2523,8 @@ class AnalysisDialog(QDialog):
             return join_editor.message(error)
         if self.method == multinomial_dialog.engine.METHOD:
             return multinomial_dialog.message(error, field)
+        if self.method == firth_dialog.engine.METHOD:
+            return firth_dialog.message(error, field)
         if self.method == fine_gray_dialog.engine.METHOD:
             return fine_gray_dialog.message(error, field)
         if self.method == time_roc_dialog.engine.METHOD:

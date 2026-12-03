@@ -1,5 +1,5 @@
 """Resolve the right worksheet of a join in either desktop interface."""
-from . import kmeans_new_observations, multinomial_logit, pca_supplementary, worksheet_join
+from . import firth_logit, kmeans_new_observations, multinomial_logit, pca_supplementary, worksheet_join
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
 
@@ -10,7 +10,7 @@ def side_title(method, options):
     other analysis, and when no sheet is chosen."""
     if method == worksheet_join.METHOD:
         return worksheet_join.right_title(options)
-    if method == multinomial_logit.METHOD:
+    if method in (multinomial_logit.METHOD, firth_logit.METHOD):
         return multinomial_logit.prediction_title(options)
     if method == pca_supplementary.METHOD:
         return pca_supplementary.sheet_title(options)
@@ -23,6 +23,7 @@ def side_field(method):
     """The recipe field that holds ``side_title``."""
     return {worksheet_join.METHOD: worksheet_join.RIGHT_SHEET,
             multinomial_logit.METHOD: multinomial_logit.PREDICT_SHEET,
+            firth_logit.METHOD: firth_logit.PREDICT_SHEET,
             pca_supplementary.METHOD: pca_supplementary.SHEET,
             kmeans_new_observations.METHOD: kmeans_new_observations.SHEET}.get(method)
 
@@ -52,17 +53,16 @@ class WorksheetJoinSources:
         return None
 
     def prediction_problem(self, run):
-        """Why the prediction worksheet of a multinomial model cannot be read, or None: the exact title is the identity
-        of the sheet, and a missing one is never replaced by another."""
+        """Why the prediction worksheet of a multinomial or Firth logistic model cannot be read, or None: the exact
+        title is the identity of the sheet, and a missing one is never replaced by another."""
+        engine = firth_logit if run.method == firth_logit.METHOD else multinomial_logit
         title = multinomial_logit.prediction_title(run.options)
         if title is None:
             return None
         if title not in self.tables or stored_legacy_view(self.tables[title]):
-            return FieldError(multinomial_logit.PREDICT_SHEET,
-                              multinomial_logit.message("predict_missing", name=title))
+            return FieldError(engine.PREDICT_SHEET, engine.message("predict_missing", name=title))
         if run.source is None and title == run.title:
-            return FieldError(multinomial_logit.PREDICT_SHEET,
-                              multinomial_logit.message("predict_same", name=title))
+            return FieldError(engine.PREDICT_SHEET, engine.message("predict_same", name=title))
         return None
 
     def supplementary_problem(self, run):
@@ -94,7 +94,7 @@ class WorksheetJoinSources:
         """The evaluated second worksheet of an analysis (excluded cells blank), read on the window thread so the
         worker gets a consistent copy: the right sheet of a join or the prediction sheet of a multinomial model. The
         FieldError of a source that cannot be read; None for other runs and when no sheet is chosen."""
-        if run.method == multinomial_logit.METHOD:
+        if run.method in (multinomial_logit.METHOD, firth_logit.METHOD):
             title = multinomial_logit.prediction_title(run.options)
             if title is None:
                 return None

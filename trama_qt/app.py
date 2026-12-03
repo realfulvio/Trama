@@ -140,6 +140,10 @@ def main(argv=None):
             from .fine_gray_smoke import run as fine_gray_smoke  # Fine–Gray only: EN/IT, --theme, --size WxH.
             status = fine_gray_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                      size=_option(argv, "--size"))
+        elif only == "qt-firth-logit":
+            from .firth_smoke import run as firth_smoke  # Firth logistic regression only: EN/IT, --theme, --size WxH.
+            status = firth_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                 size=_option(argv, "--size"))
         elif only == "qt-fleiss-kappa":
             from .fleiss_kappa_smoke import run as fleiss_smoke  # Fleiss' kappa only: EN/IT, --theme, --size WxH.
             status = fleiss_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

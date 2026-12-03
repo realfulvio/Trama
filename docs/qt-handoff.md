@@ -15,6 +15,16 @@ Regole fisse: niente merge e niente cambio di versione da parte di Claude; la gr
 
 ## Avanzamenti
 
+### Regressione logistica di Firth, pacchetto Trama-Claude-Logistica-Firth (ramo `claude/logistica-firth`, base `codex/trama-124-candidate` a7fe386, 2026-12-03)
+
+PR draft verso `codex/trama-124-candidate`. Guida: `docs/firth-logit.md`; esempio `docs/examples/Logistica-Firth.alab`.
+
+- Nuovo metodo **Analizza → Regressione logistica di Firth…** (*Firth logistic regression*), in *Regression and Curves* dopo la multinomiale. Motore `analisi/firth_logit.py` (scoring di Fisher sullo score modificato, leve dal Cholesky p×p, base standardizzata, profili con penalità sul disegno completo, cache LRU di 4 stime con profili per livello, `STATS` per i test), testi EN/IT in `analisi/firth_logit_catalog.py`, traduzione delle tabelle in `analisi/firth_logit_labels.py`. Riusa da `multinomial_logit` lettura righe, categorie, disegno e lettori della predizione.
+- Ricetta: `Response`, `Event class`, `Predictors`, `Categorical predictors`, `Reference levels`, `Intercept only`, `Intervals and tests` (`Profile penalized likelihood` | `Wald`), `Confidence level (%)`, `Prediction sheet`, `Prediction columns`, `Show graph`, `Graph predictor`, `Graph fixed values`.
+- Condiviso toccato (solo aggancio): `workbench.py` (OPTIONS, GROUPS, dispatch), `parallel_analyses.LOCAL_METHODS`, `worksheet_join_app.py` (side_title/side_field/join_data), `family_workflow.py`, `i18n.py`, `window.py`, `classic_bar.py`, `analysis_dialog.py`, `result_tabs.py`, `app.py` (`--only qt-firth-logit`), un caso in `tests/test_catalog.py`.
+- Test: `tests/test_firth_logit.py`, `tests/test_qt_firth.py`; smoke `python -m trama_qt.firth_smoke CARTELLA [--dark] [--size 1024x768]`; benchmark `python tests/bench_firth.py`; adattatore JSON `python tests/firth_adapter.py risultato.json` poi `python tests/data/firth_logit/verifica.py risultato.json`.
+- Packaging: aggiungere `firth-logit.md` e `Logistica-Firth.alab` a `package_windows.py` (non toccato qui).
+
 ### Regressione logistica multinomiale, pacchetto Logistica-multinomiale (ramo `claude/logistica-multinomiale`, base `codex/trama-118-intake` decb94f, 2026-11-30)
 
 PR draft verso `codex/trama-118-intake`. Windows NON PROVATO. Guida per chi usa il programma: `docs/multinomial-logit.md`.

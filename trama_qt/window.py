@@ -77,6 +77,7 @@ from analisi.survival_plot import SURVIVAL_GRAPH
 from analisi.text_import import TEXT_SUFFIXES
 from analisi.ordinal_logit import GRAPH as ORDINAL_GRAPH, ORDINAL_LOGIT
 from analisi.multinomial_logit import GRAPH as MULTINOMIAL_GRAPH, METHOD as MULTINOMIAL_LOGIT
+from analisi.firth_logit import GRAPH as FIRTH_GRAPH, METHOD as FIRTH_LOGIT
 from analisi.tolerance_intervals import SHOW_GRAPH as TOLERANCE_GRAPH, TOLERANCE
 from analisi.weibull_aft import METHOD as WEIBULL_AFT, SHOW_GRAPH as WEIBULL_GRAPH
 from analisi.workbench import GRAPH_METHODS
@@ -138,6 +139,7 @@ ANALYSIS_GRAPH_OPTIONS = {
     WEIBULL_AFT: (WEIBULL_GRAPH, False),
     ORDINAL_LOGIT: (ORDINAL_GRAPH, False),
     MULTINOMIAL_LOGIT: (MULTINOMIAL_GRAPH, False),
+    FIRTH_LOGIT: (FIRTH_GRAPH, False),
     rmst.METHOD: (rmst.SHOW_GRAPH, rmst.DEFAULTS[rmst.SHOW_GRAPH]),
     kappa.METHOD: (kappa.SHOW_GRAPH, kappa.DEFAULTS[kappa.SHOW_GRAPH]),
     fleiss_kappa.METHOD: (fleiss_kappa.SHOW_GRAPH, fleiss_kappa.DEFAULTS[fleiss_kappa.SHOW_GRAPH]),
@@ -1047,6 +1049,7 @@ class MainWindow(QMainWindow):
                              ("survival", "Kaplan–Meier survival"), ("contingency", "Contingency table")):
             a(name, method_label(method), lambda method=method: self.analyze(method=method))
         a("multinomial", method_label(MULTINOMIAL_LOGIT) + "…", lambda: self.analyze(method=MULTINOMIAL_LOGIT))
+        a("firth_logit", method_label(FIRTH_LOGIT) + "…", lambda: self.analyze(method=FIRTH_LOGIT))
         a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
         a("parallel_coordinates", tr("parallel.menu"), lambda: self.analyze(method=parallel_coordinates.METHOD),
           icon="chart-line")
@@ -1588,7 +1591,8 @@ class MainWindow(QMainWindow):
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
         for key in ("analyze", "new_graph", "parallel_coordinates", "waterfall_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
-                    "multinomial", "survival", "contingency", "correlation_matrix", "monte_carlo", "transpose_xy"):
+                    "multinomial", "firth_logit", "survival", "contingency", "correlation_matrix", "monte_carlo",
+                    "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
         for key in ("power", "paired_power", "simulate", "plot_function", "paste_table", "load_example",
                     "new_table", "new_info"):

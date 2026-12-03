@@ -6086,6 +6086,15 @@ for _key in ("mnl.method", "mnl.field.order", "mnl.field.reference", "mnl.field.
              "mnl.field.graph_values"):
     KEY_BY_LABEL.setdefault(_MNL_EN[_key], _key)
 
+# Firth logistic regression: captions, hints, result labels and engine messages in a leaf module, merged like the
+# multinomial ones; only the method name and its own field names join the label map.
+from .firth_logit_catalog import EN as _FIRTH_EN, IT as _FIRTH_IT
+
+_EN.update(_FIRTH_EN)
+_IT.update(_FIRTH_IT)
+for _key in ("firth.method", "firth.field.event", "firth.field.inference"):
+    KEY_BY_LABEL.setdefault(_FIRTH_EN[_key], _key)
+
 # Repeat analysis on other sheets…: the feature keeps its texts in a leaf module; only the menu command joins the
 # table, so the classic menu translates it through ui() like its neighbours.
 from .repeat_analysis_text import _TEXT as _REPEAT_TEXT

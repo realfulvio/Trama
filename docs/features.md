@@ -60,6 +60,7 @@ Il [test binomiale esatto](exact-binomial.md) confronta due conteggi osservati c
 - [Regressione di Passing–Bablok](passing-bablok.md) nel dialogo Qt, accanto a Deming. Metrica tangente, intervalli analitici, retta di identità facoltativa e limite di lavoro prima di allocare le pendenze. La finestra classica non la propone come comando nuovo.
 - [Regressione logistica ordinale](ordinal-logit.md) a odds proporzionali con ordine esplicito, soglie e probabilità stimate per profilo.
 - [Regressione logistica multinomiale](multinomial-logit.md) per classi senza ordine: classe di riferimento e livelli scelti, probabilità e previsioni su un altro foglio, grafico delle probabilità.
+- [Regressione logistica di Firth](firth-logit.md) per due esiti con campioni piccoli, eventi rari o separazione: stime penalizzate sempre finite, intervalli e test del profilo di verosimiglianza penalizzata (o Wald), previsioni su un altro foglio, grafico della probabilità.
 - 118 equazioni a catalogo in 14 famiglie; pesi osservati e IRLS dove supportati, vincoli, diagnostica e bande puntuali.
 - [Intervalli dei parametri nei fit non lineari](nonlinear-parameter-intervals.md): Wald a livello configurabile e profili extra-SS asimmetrici nei fit indipendenti, inclusi i pesi osservati e quelli finali congelati IRLS, con stati per ciascun estremo e annullamento.
 - [Profili dei parametri per equazioni personalizzate](custom-parameter-profiles.md), con coefficienti fissi, vincoli, SD relative, stati per ogni estremo e annullamento.
