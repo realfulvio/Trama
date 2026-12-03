@@ -6,6 +6,11 @@ entries here cover the few captions the Qt window adds. English is the fallback.
 from analisi.i18n import active_language
 
 _TEXT = {
+    "qt.imported_xy_error_bars": ("Error bars", "Barre d’errore"),
+    "qt.imported_xy_error_series": ("Series", "Serie"),
+    "qt.imported_xy_error_direction": ("Default direction", "Direzione predefinita"),
+    "qt.imported_xy_error_overrides": ("Saved exceptions for individual points stay with their worksheet rows.",
+                                      "Le eccezioni dei singoli punti restano associate alle righe del foglio."),
     "qt.format_data_table": ("Format data table…", "Formato tabella dati…"),
     "qt.format_table_tip": ("Edit the table headings and column widths", "Modifica le intestazioni e la larghezza delle colonne"),
     "qt.table_format_tab": ("Table format", "Formato tabella"),

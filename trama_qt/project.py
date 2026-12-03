@@ -77,6 +77,7 @@ from analisi.legacy_fit_graph import FIT_GRAPH_SPEC, FIT_INTERVAL_BAND
 from analisi.nonlinear_calibration import PADE_DRAWING
 from analisi.legacy_xml_qc import QC_REFERENCE
 from analisi.legacy_layout_edit import LEGACY_EDITABLE_PANELS, LEGACY_PANEL_DATA, LEGACY_PANEL_EDITS
+from analisi.legacy_project_metadata import XML_ERROR_BARS
 from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
                                    LEGACY_GRAPH_STYLE, LEGACY_LAYOUT_GRID, LEGACY_NOTES, LEGACY_PREVIEW, LEGACY_TITLE,
                                    SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT, SAVED_BINARY_RESULT,
@@ -2221,6 +2222,11 @@ class Project(WorksheetJoinSources, SheetCommands):
             return None
         return {"frame": self.input_frame(run), "options": deepcopy(run.options)}
 
+    def imported_error_format_inputs(self, run):
+        if run.method == SAVED_XY and XML_ERROR_BARS in run.options:
+            return {"frame": self.input_frame(run), "options": deepcopy(run.options)}
+        return None
+
     def record_shapes(self, run, style):
         """One step of the graph's drawing history when ``style`` changes its shapes."""
         before_pos = run.shape_history.position
@@ -2349,11 +2355,14 @@ class Project(WorksheetJoinSources, SheetCommands):
                 store_column_ids(ds.raw, current_ids(ds.raw))
 
     def apply_format(self, run, style, *, xy_update=None, xy_result=None,
-                     grouped_update=None, grouped_result=None):
+                     grouped_update=None, grouped_result=None, imported_error_edit=None):
         before_options, before_style = deepcopy(run.options), deepcopy(run.style)
         grouped = run.method == GROUPED_GRAPH
         grouped_changed = grouped and grouped_update is not None
         xy_changed = run.method == XY_METHOD and xy_update is not None and xy_update != before_options
+        imported_error_changed = (run.method == SAVED_XY and XML_ERROR_BARS in run.options
+                                  and imported_error_edit is not None and imported_error_edit[0] != before_options)
+        xy_recipe_changed = xy_changed or imported_error_changed
         bubble_changed = (before_style or {}).get("bubble") != (style or {}).get("bubble")
         if run.method == XY_METHOD and xy_update is not None:
             self._pin_xy_source_ids(xy_update)
@@ -2367,9 +2376,12 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = grouped_update
             run.result = grouped_result
             self.tables[run.title].analyses[run.slot] = (run.method, run.options)
+        elif imported_error_changed:
+            run.options, run.result = imported_error_edit
+            self.tables[run.title].analyses[run.slot] = (run.method, run.options)
         else:
             apply_style(run.result.figure, style)
-        if not (grouped or bubble_changed):
+        if not (grouped or bubble_changed or imported_error_changed):
             self.record_shapes(run, style)
         run.style = style
         run.result.style_warning = graph_warning(run.result.figure, style)
@@ -2387,12 +2399,12 @@ class Project(WorksheetJoinSources, SheetCommands):
                 run.options if grouped_changed else None,
                 before_style, style,
             )
-        elif run.method == XY_METHOD and xy_update is not None:
-            if xy_changed or (before_style or {}) != (style or {}):
+        elif (run.method == XY_METHOD and xy_update is not None) or imported_error_changed:
+            if xy_recipe_changed or (before_style or {}) != (style or {}):
                 self.history.record_format(
                     run.uid, "Format graph",
-                    before_options if xy_changed else None,
-                    run.options if xy_changed else None,
+                    before_options if xy_recipe_changed else None,
+                    run.options if xy_recipe_changed else None,
                     before_style, style,
                 )
         elif bubble_changed:
@@ -3340,7 +3352,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             if change.uid in self.sheet_metadata.get("frozen_runs", {}):
                 return False
             return any(run.uid == change.uid and (run.method in (GROUPED_GRAPH, XY_METHOD)
-                       or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options) for run in self.runs)
+                       or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options
+                       or run.method == SAVED_XY and XML_ERROR_BARS in run.options) for run in self.runs)
         return isinstance(change, (RunSheetRename, LayoutChange))
 
     def undo(self, *, redo=False):

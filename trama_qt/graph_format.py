@@ -37,6 +37,9 @@ from analisi.field_error import FieldError
 from analisi.graph_annotations import ANNOTATIONS
 from analisi.grouped_series_catalog import translate_grouped_error
 from analisi.grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
+from analisi.legacy_project_metadata import XML_ERROR_BARS
+from analisi.legacy_xy_intervals import BOTH, DIRECTIONS, LOWER, UPPER
+from analisi.legacy_xml_xy import render_xml_error_graph
 from analisi.linked_tables import TABLES
 from analisi.graph_legend import LEGEND_OPTIONS_KEY
 from analisi.graph_shapes import SHAPES
@@ -293,12 +296,14 @@ class _SeriesSourceDialog(QDialog):
 class GraphFormatDialog(QDialog):
     """Returns ``result`` (the new style); for XY / Grouped also ``*_update`` and ``*_result``."""
 
-    def __init__(self, parent, axes, style, *, xy=None, grouped=None, initial_axis=None):
+    def __init__(self, parent, axes, style, *, xy=None, grouped=None, imported_errors=None, initial_axis=None):
         super().__init__(parent)
         self.setWindowTitle(tr("graph.format.title"))
         self.axes, self.style, self.xy, self.grouped = axes, deepcopy(style), xy, grouped
         self.result = self.xy_update = self.xy_result = None
         self.grouped_update = self.grouped_result = None
+        self.imported_errors = imported_errors
+        self.imported_error_edit = None
         self.series = graph_series(axes)
         self.series_values = deepcopy(style.get("series", {}))
         options = (xy or {}).get("options") or {}
@@ -390,6 +395,8 @@ class GraphFormatDialog(QDialog):
             self._bar_arrangement(grouped_options)
         self.settings_page, self.axes_page, self.appearance_page, self.references_page = (
             self.tabs.widget(i) for i in range(4))
+        if self.imported_errors is not None:
+            self._imported_error_bars()
         if self.grouped is not None:
             from .grouped_appearance_panel import arrange_grouped_appearance
             arrange_grouped_appearance(self)
@@ -399,11 +406,11 @@ class GraphFormatDialog(QDialog):
             self._update_xy_preview()
         buttons = QDialogButtonBox()
         buttons.addButton(tr("graph.format.reset"), QDialogButtonBox.ButtonRole.ResetRole).clicked.connect(self.reset)
-        if self.grouped is not None or self.xy is not None:
+        if self.grouped is not None or self.xy is not None or self.imported_errors is not None:
             self.preview_button = buttons.addButton(tr("graph.format.preview"), QDialogButtonBox.ButtonRole.ActionRole)
             self.preview_button.setObjectName("formatPreviewButton")
             self.preview_button.setToolTip(tr("graph.format.preview_hint"))
-            self.preview_button.clicked.connect(self.preview)
+            self.preview_button.clicked.connect(self._preview_button_clicked)
         self.followup = None
         if self.grouped is not None and hasattr(parent, "change_graph_type"):
             change = buttons.addButton(qt("qt.change_graph_type"), QDialogButtonBox.ButtonRole.ActionRole)
@@ -464,6 +471,71 @@ class GraphFormatDialog(QDialog):
         scroll.setWidget(page)
         self.tabs.addTab(scroll, title)
         return page
+
+    def _imported_error_bars(self):
+        page = self._tab(qt("qt.imported_xy_error_bars"))
+        self.imported_error_tab_index = self.tabs.count() - 1
+        layout = QVBoxLayout(page)
+        form = QFormLayout()
+        layout.addLayout(form)
+        series = self.imported_errors["options"][XML_ERROR_BARS]["series"]
+        self.imported_error_directions = [item["default"] for item in series]
+        self.imported_error_series = QComboBox()
+        self.imported_error_series.setObjectName("importedErrorSeries")
+        self.imported_error_series.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.imported_error_series.setMinimumContentsLength(12)
+        labels = [str(item["label"]) for item in series]
+        for item, name in zip(series, labels, strict=True):
+            self.imported_error_series.addItem(name if labels.count(name) == 1 else f"{name} · {item['dataset']}")
+        self.imported_error_direction = Choice(DIRECTIONS, {UPPER: "grouped.interval.upper",
+                                                             LOWER: "grouped.interval.lower",
+                                                             BOTH: "grouped.interval.both"})
+        self.imported_error_direction.setObjectName("importedErrorDirection")
+        form.addRow(qt("qt.imported_xy_error_series"), self.imported_error_series)
+        form.addRow(qt("qt.imported_xy_error_direction"), self.imported_error_direction)
+        if any(item["changes"] for item in series):
+            note = QLabel(qt("qt.imported_xy_error_overrides"))
+            note.setObjectName("infoBanner")
+            note.setWordWrap(True)
+            layout.addWidget(note)
+        self.imported_error_preview = FigureCanvasQTAgg(Figure(figsize=(4.4, 3.0), dpi=76))
+        self.imported_error_preview.setObjectName("importedErrorPreview")
+        self.imported_error_preview.setMinimumSize(240, 200)
+        layout.addWidget(self.imported_error_preview, 1)
+        self.imported_error_direction.set(self.imported_error_directions[0])
+        self.imported_error_series.currentIndexChanged.connect(self._select_imported_error_series)
+        self.imported_error_direction.currentIndexChanged.connect(self._set_imported_error_direction)
+        self.tabs.currentChanged.connect(self._preview_imported_error_tab)
+
+    def _select_imported_error_series(self, index):
+        self.imported_error_direction.blockSignals(True)
+        self.imported_error_direction.set(self.imported_error_directions[index])
+        self.imported_error_direction.blockSignals(False)
+
+    def _set_imported_error_direction(self, _index):
+        self.imported_error_directions[self.imported_error_series.currentIndex()] = self.imported_error_direction.value()
+        self.preview()
+
+    def _preview_imported_error_tab(self, index):
+        if index == self.imported_error_tab_index:
+            self.preview()
+
+    def _preview_button_clicked(self):
+        if self.imported_errors is not None and self.tabs.currentIndex() != self.imported_error_tab_index:
+            self.tabs.setCurrentIndex(self.imported_error_tab_index)
+        else:
+            self.preview()
+
+    def _imported_error_options(self):
+        options = deepcopy(self.imported_errors["options"])
+        for item, direction in zip(options[XML_ERROR_BARS]["series"], self.imported_error_directions, strict=True):
+            item["default"] = direction
+        return options
+
+    def _imported_error_result(self, options, style):
+        result = render_xml_error_graph(self.imported_errors["frame"], options)
+        apply_style(result.figure, style)
+        return result
 
     def _appearance(self):
         page = self._tab(tr("graph.format.appearance"))
@@ -2368,13 +2440,16 @@ class GraphFormatDialog(QDialog):
         if self.preview_canvas is None:
             return
         _opts, result = self._xy_result_for(style, options)
-        canvas = self.preview_canvas
+        self._show_preview_figure(self.preview_canvas, result.figure)
+
+    @staticmethod
+    def _show_preview_figure(canvas, figure):
         dpi = canvas.figure._original_dpi
-        result.figure._original_dpi = dpi
-        result.figure.set_dpi(dpi * canvas.device_pixel_ratio)
-        result.figure.set_size_inches(canvas.width() / dpi, canvas.height() / dpi, forward=False)
-        result.figure.set_canvas(canvas)
-        canvas.figure = result.figure
+        figure._original_dpi = dpi
+        figure.set_dpi(dpi * canvas.device_pixel_ratio)
+        figure.set_size_inches(canvas.width() / dpi, canvas.height() / dpi, forward=False)
+        figure.set_canvas(canvas)
+        canvas.figure = figure
         canvas.draw_idle()
 
     def _update_xy_preview(self):
@@ -2394,6 +2469,9 @@ class GraphFormatDialog(QDialog):
                 if "ylabel" not in self.style and style.get("ylabel") == self.axes.get_ylabel():
                     style.pop("ylabel")
                 self._render_xy_preview(style, self._xy_options(style))
+            elif self.imported_errors is not None:
+                result = self._imported_error_result(self._imported_error_options(), self.read_style())
+                self._show_preview_figure(self.imported_error_preview, result.figure)
             else:
                 options = self._grouped_options()
                 self._render_grouped_preview(self._grouped_style(self.read_style(), options), options)
@@ -2509,6 +2587,10 @@ class GraphFormatDialog(QDialog):
                         self._focus(1, self.breaks_button)
                         raise ValueError(translate_breaks_error(ValueError(reason)))
                 self._check_linked(style)
+                if self.imported_errors is not None:
+                    options = self._imported_error_options()
+                    if options != self.imported_errors["options"]:
+                        self.imported_error_edit = options, self._imported_error_result(options, style)
             else:
                 if "ylabel" not in self.style and style["ylabel"] == self.axes.get_ylabel():
                     style.pop("ylabel")

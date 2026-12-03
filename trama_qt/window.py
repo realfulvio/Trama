@@ -4642,11 +4642,12 @@ class MainWindow(QMainWindow):
         style, xy = self.project.format_inputs(run)
         try:
             grouped = self.project.grouped_format_inputs(run)
+            imported_errors = self.project.imported_error_format_inputs(run)
         except ValueError as error:
             self.error(error)
             return
         dialog = GraphFormatDialog(self, run.result.figure.axes[0], style, xy=xy, grouped=grouped,
-                                   initial_axis=axis)
+                                   imported_errors=imported_errors, initial_axis=axis)
         if position is not None:
             page, series_key = position
             dialog.tabs.setCurrentIndex(page)
@@ -4664,6 +4665,7 @@ class MainWindow(QMainWindow):
                     xy_result=dialog.xy_result,
                     grouped_update=dialog.grouped_update,
                     grouped_result=dialog.grouped_result,
+                    imported_error_edit=dialog.imported_error_edit,
                 )
         except ValueError as error:
             self.error(error)
