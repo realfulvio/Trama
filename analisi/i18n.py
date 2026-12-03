@@ -7154,3 +7154,12 @@ _IT.update(_QUADE_IT)
 for _key in ("quade.method", "quade.field.block", "quade.field.conditions", "quade.field.method",
              "quade.field.permutations", "quade.field.seed"):
     KEY_BY_LABEL.setdefault(_QUADE_EN[_key], _key)
+
+# Generalized ESD (Rosner). Only the method and its recipe fields join the label map.
+from .rosner_esd_text import EN as _ROSNER_EN, IT as _ROSNER_IT  # noqa: E402
+
+_EN.update(_ROSNER_EN)
+_IT.update(_ROSNER_IT)
+for _key in ("rosner.method", "rosner.field.columns", "rosner.field.titles", "rosner.field.suspects",
+             "rosner.field.alpha", "rosner.action.source", "rosner.note.small_n", "rosner.status.no_source"):
+    KEY_BY_LABEL.setdefault(_ROSNER_EN[_key], _key)

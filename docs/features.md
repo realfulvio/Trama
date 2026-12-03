@@ -41,7 +41,7 @@ Test t indipendenti, appaiati e di Welch; test t lognormali per dati positivi, c
 
 I test esatti hanno limiti di calcolo dichiarati; quando è prevista una scelta automatica il risultato indica il metodo usato e l'eventuale motivo dell'approssimazione. I modelli misti REML gestiscono dati mancanti e offrono correzioni Satterthwaite e Kenward–Roger nei disegni supportati.
 
-Sono disponibili normalità e Q–Q, screening di outlier ROUT su modello costante e Grubbs, tabelle di contingenza e misure diagnostiche. Per le tabelle 2×2 sono disponibili, fra gli altri, intervalli Koopman per il rischio relativo e Baptista–Pike per l'odds ratio.
+Sono disponibili normalità e Q–Q, screening di outlier ROUT su modello costante e Grubbs, il [test ESD generalizzato di Rosner](rosner-esd.it.md) per più valori anomali in colonna, tabelle di contingenza e misure diagnostiche. Per le tabelle 2×2 sono disponibili, fra gli altri, intervalli Koopman per il rischio relativo e Baptista–Pike per l'odds ratio.
 
 Il [test binomiale esatto](exact-binomial.md) confronta due conteggi osservati con una proporzione attesa e riporta i valori p e l’intervallo di Clopper–Pearson.
 

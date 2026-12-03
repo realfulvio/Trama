@@ -38,6 +38,7 @@ from analisi.ar1 import MixedModelCancelled
 from analisi.axis_breaks import AXIS_BREAKS
 from analisi.field_error import FieldError
 from analisi.jonckheere_terpstra import METHOD as JONCKHEERE_TERPSTRA
+from analisi.rosner_esd import METHOD as ROSNER_ESD
 from analisi.graph_legend import LEGEND_OPTIONS_KEY, legend_drawing_size, visible_legends
 from analisi.grouped_bar_style import BAR_STYLES, apply_bar_styles, bars_at, grouped_bars
 from analisi.i18n import (LANGUAGE_NAMES, config_path, load_preferences, save_language, save_preferences, tr,
@@ -3219,6 +3220,9 @@ class MainWindow(QMainWindow):
                     and alluvial_plot.PATHS_SHEET in result.tables):
                 page.alluvial_show_rows_action = QAction(tr("alluvial.select.show_rows"), page)
                 page.command(page.alluvial_show_rows_action)
+            if run.method == ROSNER_ESD and result is not None:
+                page.rosner_source_action = QAction(tr("rosner.action.source"), page)
+                page.command(page.rosner_source_action)
         if pca_page and run.source is not None:
             page.command(self.actions["source_analysis"])
         elif imported_pca_input:
@@ -3271,6 +3275,9 @@ class MainWindow(QMainWindow):
                 if run.method in KMEANS_METHODS and title == FIT_DIAGNOSTICS_TABLE:
                     formatters = {FIT_REASON: ui, FIT_SOURCE: ui}
                 backgrounds = self.project.tables[run.title].result_backgrounds.get(run.slot, {}).get(title, {})
+                if run.method == ROSNER_ESD:
+                    from .rosner_esd_dialog import backgrounds as rosner_backgrounds
+                    backgrounds = {**rosner_backgrounds(frame), **backgrounds}
                 number_formats = self.project.tables[run.title].result_number_formats.get(run.slot, {}).get(title, {})
                 text_styles = self.project.tables[run.title].result_text_styles.get(run.slot, {}).get(title)
                 caption, headers = result_labels(run.method, title, frame)
@@ -3299,6 +3306,13 @@ class MainWindow(QMainWindow):
                 self._attach_missing_patterns_result_interactions(page, results, run)
             if run.method == alluvial_plot.METHOD:
                 self._attach_alluvial_plot_result_interactions(page, results, run)
+            if run.method == ROSNER_ESD and hasattr(page, "rosner_source_action"):
+                from .rosner_esd_dialog import open_source
+                page.rosner_source_action.triggered.connect(lambda _checked=False, run=run: open_source(self, run))
+                for index in range(results.tabs.count()):
+                    view = results.tabs.widget(index)
+                    if view is not None and hasattr(view, "doubleClicked"):
+                        view.doubleClicked.connect(lambda _index, run=run: open_source(self, run))
             page.add(results, 1)
         elif result.figure is not None:
             try:

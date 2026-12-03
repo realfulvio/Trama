@@ -49,6 +49,7 @@ def main():
                  "qt-batch-figure-styles.md", "ecdf-graph.md", "ecdf-graph.en.md", "interaction-plot.md", "raincloud-plot.md",
                  "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md",
                  "jonckheere-terpstra.md", "jonckheere-terpstra.it.md",
+                 "rosner-esd.md", "rosner-esd.it.md",
                  "page-ordered-repeated.md", "page-ordered-repeated.it.md",
                  "skillings-mack.md", "skillings-mack.it.md",
                  "quade.md", "quade.it.md", "alluvial-plot.md", "alluvial-plot.en.md",

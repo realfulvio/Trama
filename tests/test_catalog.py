@@ -238,6 +238,7 @@ class CatalogTests(unittest.TestCase):
                                        "Join right keys": ["Group"], "Join type": "Left",
                                        "Join cardinality": "Many-to-one"},
             "Identify outliers": {"Variables": ["x", "y", "z"], "Method": "ROUT", "Q (%)": 1.},
+            "Generalized ESD test (Rosner)": {"Columns": ["x", "y", "z"], "Maximum suspects": 1, "Alpha": 0.05},
             "Power and sample size": {"Goal": "Sample size", "Design": "Independent t", "Standardized effect": .5,
                                       "Alpha": .05, "Target power": .8, "ANOVA groups": 3},
             "Power for paired proportions": {"Goal": "Sample size", "Alpha (%)": 5, "Target power": .8,

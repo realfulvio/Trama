@@ -17,6 +17,7 @@ from analisi import page_ordered, page_ordered_labels
 from analisi import nominal_paired, nominal_paired_labels
 from analisi import skillings_mack, skillings_mack_labels
 from analisi import quade, quade_labels
+from analisi import rosner_esd, rosner_esd_labels
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import parallel_coordinates
 from analisi import fine_gray, fine_gray_labels, fleiss_kappa, fleiss_kappa_labels
@@ -165,6 +166,8 @@ def result_labels(method, title, frame=None):
         return skillings_mack_labels.labels(title, frame)
     if method == quade.METHOD:
         return quade_labels.labels(title, frame)
+    if method == rosner_esd.METHOD:
+        return rosner_esd_labels.labels(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.labels(title, frame)
     if method == parallel_coordinates.METHOD:
@@ -271,6 +274,8 @@ def result_cells(method, title, frame):
         return skillings_mack_labels.cells(title, frame)
     if method == quade.METHOD:
         return quade_labels.cells(title, frame)
+    if method == rosner_esd.METHOD:
+        return rosner_esd_labels.cells(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.cells(title, frame)
     if method == parallel_coordinates.METHOD:

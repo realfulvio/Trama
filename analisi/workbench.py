@@ -126,6 +126,7 @@ from .paired_graphs import (BEFORE_AFTER, BEFORE_AFTER_OPTIONS, TRAJECTORIES, TR
                             paired_test_figure, paired_plot_options)
 from .spline_fit import SPLINE_FIT
 from .outlier_screening import OPTIONS as OUTLIER_OPTIONS, OUTLIERS, identify_outliers
+from .rosner_esd import METHOD as ROSNER, OPTIONS as ROSNER_OPTIONS, rosner_esd
 from .parameter_intervals import (OPTIONS as PARAMETER_CI_OPTIONS, WALD, settings as parameter_ci_settings,
                                   parameter_outputs, ProfileBudget, REPORT_LOG_IC50,
                                   TRANSFORMED_PARAMETERS, has_ic50, log_ic50_table)
@@ -511,6 +512,7 @@ METHODS = {
     META_ANALYSIS: META_OPTIONS,
     META_REGRESSION: META_REGRESSION_OPTIONS,
     OUTLIERS: OUTLIER_OPTIONS,
+    ROSNER: ROSNER_OPTIONS,
     MONTE_CARLO: MONTE_CARLO_OPTIONS,
     SELECT_TRANSFORM: SELECT_OPTIONS,
     TRANSPOSE_XY: TRANSPOSE_OPTIONS,
@@ -528,7 +530,7 @@ GROUPS = {
     "Data Processing": ("Transform", "Transform concentrations (X)", "Normalize", REFERENCE_NORMALIZATION, "Prune rows",
                         "Remove baseline and column math", "Fraction of total", EXTRACT_REARRANGE, SELECT_TRANSFORM,
                         "Reshape replicates", RESHAPE_LONG_WIDE, TRANSPOSE_XY, WORKSHEET_JOIN,
-                        "Outlier test (Grubbs)", OUTLIERS),
+                        "Outlier test (Grubbs)", OUTLIERS, ROSNER),
     "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
                                     RMCORR, PARTIAL_CORRELATION,
@@ -1890,6 +1892,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return meta_regression(frame, o, cancel=cancel)
     if method == OUTLIERS:
         return identify_outliers(frame, o)
+    if method == ROSNER:
+        return rosner_esd(frame, o, cancel=cancel)
     if method == MONTE_CARLO:
         return monte_carlo(frame, o)
     if method == INDEPENDENT_ROC:
