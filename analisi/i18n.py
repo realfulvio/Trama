@@ -6100,6 +6100,10 @@ from .cox_intervals_catalog import EN as _COXINT_EN, IT as _COXINT_IT
 
 _EN.update(_COXINT_EN)
 _IT.update(_COXINT_IT)
+# Only the two captions no other dialog has join the label map (Subject ID and Start keep the keys they have; the
+# Cox dialog translates its own fields through cox_intervals_catalog.LABEL_KEYS).
+for _key in ("coxint.field.format", "coxint.field.variance"):
+    KEY_BY_LABEL.setdefault(_COXINT_EN[_key], _key)
 
 # Repeat analysis on other sheets…: the feature keeps its texts in a leaf module; only the menu command joins the
 # table, so the classic menu translates it through ui() like its neighbours.
