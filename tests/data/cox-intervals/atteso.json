@@ -1,0 +1,690 @@
+{
+  "intervalli_breslow": {
+    "riepilogo": {
+      "soggetti": 49,
+      "intervalli": 85,
+      "eventi": 24,
+      "loglik0": -60.4446900519985,
+      "loglik": -58.4125747302404
+    },
+    "coefficienti": [
+      {
+        "termine": "X",
+        "beta": 0.33780709419771,
+        "se": 0.17882556917798,
+        "hr": 1.40187004845359,
+        "ci_low": 0.987395529311123,
+        "ci_high": 1.99032664663001
+      },
+      {
+        "termine": "ArmB",
+        "beta": 0.103876645857427,
+        "se": 0.439939811949107,
+        "hr": 1.1094635895445,
+        "ci_low": 0.468420191440359,
+        "ci_high": 2.62778906421604
+      }
+    ],
+    "rischio": [
+      {
+        "strato": "Nord",
+        "tempo": 6,
+        "a_rischio": 23,
+        "eventi": 4,
+        "H0": 0.158499368975266
+      },
+      {
+        "strato": "Nord",
+        "tempo": 8,
+        "a_rischio": 18,
+        "eventi": 1,
+        "H0": 0.210145245929227
+      },
+      {
+        "strato": "Nord",
+        "tempo": 9,
+        "a_rischio": 15,
+        "eventi": 1,
+        "H0": 0.274011058803155
+      },
+      {
+        "strato": "Nord",
+        "tempo": 10,
+        "a_rischio": 13,
+        "eventi": 1,
+        "H0": 0.354977351003682
+      },
+      {
+        "strato": "Nord",
+        "tempo": 11,
+        "a_rischio": 11,
+        "eventi": 1,
+        "H0": 0.443224274154109
+      },
+      {
+        "strato": "Nord",
+        "tempo": 13,
+        "a_rischio": 9,
+        "eventi": 2,
+        "H0": 0.7139683135187
+      },
+      {
+        "strato": "Nord",
+        "tempo": 16,
+        "a_rischio": 3,
+        "eventi": 1,
+        "H0": 1.28178129483107
+      },
+      {
+        "strato": "Sud",
+        "tempo": 5,
+        "a_rischio": 24,
+        "eventi": 2,
+        "H0": 0.0708826014862274
+      },
+      {
+        "strato": "Sud",
+        "tempo": 6,
+        "a_rischio": 21,
+        "eventi": 1,
+        "H0": 0.109948071267544
+      },
+      {
+        "strato": "Sud",
+        "tempo": 8,
+        "a_rischio": 19,
+        "eventi": 1,
+        "H0": 0.155467982094359
+      },
+      {
+        "strato": "Sud",
+        "tempo": 10,
+        "a_rischio": 15,
+        "eventi": 3,
+        "H0": 0.31127051241073
+      },
+      {
+        "strato": "Sud",
+        "tempo": 11,
+        "a_rischio": 10,
+        "eventi": 1,
+        "H0": 0.400445465333475
+      },
+      {
+        "strato": "Sud",
+        "tempo": 12,
+        "a_rischio": 9,
+        "eventi": 3,
+        "H0": 0.692363171700713
+      },
+      {
+        "strato": "Sud",
+        "tempo": 14,
+        "a_rischio": 6,
+        "eventi": 1,
+        "H0": 0.866849826484497
+      },
+      {
+        "strato": "Sud",
+        "tempo": 16,
+        "a_rischio": 2,
+        "eventi": 1,
+        "H0": 1.48882456603984
+      }
+    ]
+  },
+  "intervalli_efron": {
+    "riepilogo": {
+      "soggetti": 49,
+      "intervalli": 85,
+      "eventi": 24,
+      "loglik0": -59.4279707397067,
+      "loglik": -57.1620828483586
+    },
+    "coefficienti": [
+      {
+        "termine": "X",
+        "beta": 0.354719418654002,
+        "se": 0.17877358694294,
+        "hr": 1.42578055072729,
+        "ci_low": 1.00433901323478,
+        "ci_high": 2.0240677221975
+      },
+      {
+        "termine": "ArmB",
+        "beta": 0.118639875729766,
+        "se": 0.440589415868639,
+        "hr": 1.12596435817392,
+        "ci_low": 0.474782007749481,
+        "ci_high": 2.67026912390277
+      }
+    ],
+    "rischio": [
+      {
+        "strato": "Nord",
+        "tempo": 6,
+        "a_rischio": 23,
+        "eventi": 4,
+        "H0": 0.170537925305901
+      },
+      {
+        "strato": "Nord",
+        "tempo": 8,
+        "a_rischio": 18,
+        "eventi": 1,
+        "H0": 0.221511316560103
+      },
+      {
+        "strato": "Nord",
+        "tempo": 9,
+        "a_rischio": 15,
+        "eventi": 1,
+        "H0": 0.284568934586556
+      },
+      {
+        "strato": "Nord",
+        "tempo": 10,
+        "a_rischio": 13,
+        "eventi": 1,
+        "H0": 0.364790586297589
+      },
+      {
+        "strato": "Nord",
+        "tempo": 11,
+        "a_rischio": 11,
+        "eventi": 1,
+        "H0": 0.451932211121416
+      },
+      {
+        "strato": "Nord",
+        "tempo": 13,
+        "a_rischio": 9,
+        "eventi": 2,
+        "H0": 0.736563558585698
+      },
+      {
+        "strato": "Nord",
+        "tempo": 16,
+        "a_rischio": 3,
+        "eventi": 1,
+        "H0": 1.31881775392694
+      },
+      {
+        "strato": "Sud",
+        "tempo": 5,
+        "a_rischio": 24,
+        "eventi": 2,
+        "H0": 0.0708863605239001
+      },
+      {
+        "strato": "Sud",
+        "tempo": 6,
+        "a_rischio": 21,
+        "eventi": 1,
+        "H0": 0.109254239160005
+      },
+      {
+        "strato": "Sud",
+        "tempo": 8,
+        "a_rischio": 19,
+        "eventi": 1,
+        "H0": 0.154033564671909
+      },
+      {
+        "strato": "Sud",
+        "tempo": 10,
+        "a_rischio": 15,
+        "eventi": 3,
+        "H0": 0.321758832604118
+      },
+      {
+        "strato": "Sud",
+        "tempo": 11,
+        "a_rischio": 10,
+        "eventi": 1,
+        "H0": 0.409516727732002
+      },
+      {
+        "strato": "Sud",
+        "tempo": 12,
+        "a_rischio": 9,
+        "eventi": 3,
+        "H0": 0.754146192835523
+      },
+      {
+        "strato": "Sud",
+        "tempo": 14,
+        "a_rischio": 6,
+        "eventi": 1,
+        "H0": 0.927586661517194
+      },
+      {
+        "strato": "Sud",
+        "tempo": 16,
+        "a_rischio": 2,
+        "eventi": 1,
+        "H0": 1.55635371694193
+      }
+    ]
+  },
+  "intervalli_robusto": {
+    "riepilogo": {
+      "soggetti": 49,
+      "intervalli": 85,
+      "eventi": 24,
+      "loglik0": -59.4279707397067,
+      "loglik": -57.1620828483586
+    },
+    "coefficienti": [
+      {
+        "termine": "X",
+        "beta": 0.354719418654002,
+        "se": 0.160422239696226,
+        "hr": 1.42578055072729,
+        "ci_low": 1.04112057237213,
+        "ci_high": 1.95255980217592
+      },
+      {
+        "termine": "ArmB",
+        "beta": 0.118639875729766,
+        "se": 0.389454592740146,
+        "hr": 1.12596435817392,
+        "ci_low": 0.524831983177457,
+        "ci_high": 2.41562209719474
+      }
+    ],
+    "rischio": [
+      {
+        "strato": "Nord",
+        "tempo": 6,
+        "a_rischio": 23,
+        "eventi": 4,
+        "H0": 0.170537925305901
+      },
+      {
+        "strato": "Nord",
+        "tempo": 8,
+        "a_rischio": 18,
+        "eventi": 1,
+        "H0": 0.221511316560103
+      },
+      {
+        "strato": "Nord",
+        "tempo": 9,
+        "a_rischio": 15,
+        "eventi": 1,
+        "H0": 0.284568934586556
+      },
+      {
+        "strato": "Nord",
+        "tempo": 10,
+        "a_rischio": 13,
+        "eventi": 1,
+        "H0": 0.364790586297589
+      },
+      {
+        "strato": "Nord",
+        "tempo": 11,
+        "a_rischio": 11,
+        "eventi": 1,
+        "H0": 0.451932211121416
+      },
+      {
+        "strato": "Nord",
+        "tempo": 13,
+        "a_rischio": 9,
+        "eventi": 2,
+        "H0": 0.736563558585698
+      },
+      {
+        "strato": "Nord",
+        "tempo": 16,
+        "a_rischio": 3,
+        "eventi": 1,
+        "H0": 1.31881775392694
+      },
+      {
+        "strato": "Sud",
+        "tempo": 5,
+        "a_rischio": 24,
+        "eventi": 2,
+        "H0": 0.0708863605239001
+      },
+      {
+        "strato": "Sud",
+        "tempo": 6,
+        "a_rischio": 21,
+        "eventi": 1,
+        "H0": 0.109254239160005
+      },
+      {
+        "strato": "Sud",
+        "tempo": 8,
+        "a_rischio": 19,
+        "eventi": 1,
+        "H0": 0.154033564671909
+      },
+      {
+        "strato": "Sud",
+        "tempo": 10,
+        "a_rischio": 15,
+        "eventi": 3,
+        "H0": 0.321758832604118
+      },
+      {
+        "strato": "Sud",
+        "tempo": 11,
+        "a_rischio": 10,
+        "eventi": 1,
+        "H0": 0.409516727732002
+      },
+      {
+        "strato": "Sud",
+        "tempo": 12,
+        "a_rischio": 9,
+        "eventi": 3,
+        "H0": 0.754146192835523
+      },
+      {
+        "strato": "Sud",
+        "tempo": 14,
+        "a_rischio": 6,
+        "eventi": 1,
+        "H0": 0.927586661517194
+      },
+      {
+        "strato": "Sud",
+        "tempo": 16,
+        "a_rischio": 2,
+        "eventi": 1,
+        "H0": 1.55635371694193
+      }
+    ]
+  },
+  "singoli_efron": {
+    "riepilogo": {
+      "soggetti": 48,
+      "intervalli": 48,
+      "eventi": 24,
+      "loglik0": -59.3018194543798,
+      "loglik": -57.893200697167
+    },
+    "coefficienti": [
+      {
+        "termine": "X",
+        "beta": 0.290862122166443,
+        "se": 0.18503032899512,
+        "hr": 1.33758014858246,
+        "ci_low": 0.930725714738952,
+        "ci_high": 1.92228561599771
+      },
+      {
+        "termine": "ArmB",
+        "beta": 0.117776325696875,
+        "se": 0.438883336693874,
+        "hr": 1.12499245132088,
+        "ci_low": 0.475961072937514,
+        "ci_high": 2.65905782529218
+      }
+    ],
+    "rischio": [
+      {
+        "strato": "Nord",
+        "tempo": 6,
+        "a_rischio": 23,
+        "eventi": 4,
+        "H0": 0.18117256110574
+      },
+      {
+        "strato": "Nord",
+        "tempo": 8,
+        "a_rischio": 17,
+        "eventi": 1,
+        "H0": 0.23970079609027
+      },
+      {
+        "strato": "Nord",
+        "tempo": 9,
+        "a_rischio": 14,
+        "eventi": 1,
+        "H0": 0.307711573701677
+      },
+      {
+        "strato": "Nord",
+        "tempo": 10,
+        "a_rischio": 13,
+        "eventi": 1,
+        "H0": 0.385144329282243
+      },
+      {
+        "strato": "Nord",
+        "tempo": 11,
+        "a_rischio": 11,
+        "eventi": 1,
+        "H0": 0.470792018606256
+      },
+      {
+        "strato": "Nord",
+        "tempo": 13,
+        "a_rischio": 9,
+        "eventi": 2,
+        "H0": 0.716655615667959
+      },
+      {
+        "strato": "Nord",
+        "tempo": 16,
+        "a_rischio": 3,
+        "eventi": 1,
+        "H0": 1.22349538654143
+      },
+      {
+        "strato": "Sud",
+        "tempo": 5,
+        "a_rischio": 24,
+        "eventi": 2,
+        "H0": 0.0724642955165648
+      },
+      {
+        "strato": "Sud",
+        "tempo": 6,
+        "a_rischio": 21,
+        "eventi": 1,
+        "H0": 0.112281386759693
+      },
+      {
+        "strato": "Sud",
+        "tempo": 8,
+        "a_rischio": 19,
+        "eventi": 1,
+        "H0": 0.157168221245904
+      },
+      {
+        "strato": "Sud",
+        "tempo": 10,
+        "a_rischio": 15,
+        "eventi": 3,
+        "H0": 0.326926314912001
+      },
+      {
+        "strato": "Sud",
+        "tempo": 11,
+        "a_rischio": 10,
+        "eventi": 1,
+        "H0": 0.410917579488702
+      },
+      {
+        "strato": "Sud",
+        "tempo": 12,
+        "a_rischio": 9,
+        "eventi": 3,
+        "H0": 0.74086634732174
+      },
+      {
+        "strato": "Sud",
+        "tempo": 14,
+        "a_rischio": 6,
+        "eventi": 1,
+        "H0": 0.907559655067894
+      },
+      {
+        "strato": "Sud",
+        "tempo": 16,
+        "a_rischio": 2,
+        "eventi": 1,
+        "H0": 1.51104214198078
+      }
+    ]
+  },
+  "spezzati_efron": {
+    "riepilogo": {
+      "soggetti": 48,
+      "intervalli": 96,
+      "eventi": 24,
+      "loglik0": -59.3018194543798,
+      "loglik": -57.893200697167
+    },
+    "coefficienti": [
+      {
+        "termine": "X",
+        "beta": 0.290862122166444,
+        "se": 0.18503032899512,
+        "hr": 1.33758014858246,
+        "ci_low": 0.930725714738952,
+        "ci_high": 1.92228561599771
+      },
+      {
+        "termine": "ArmB",
+        "beta": 0.117776325696875,
+        "se": 0.438883336693874,
+        "hr": 1.12499245132088,
+        "ci_low": 0.475961072937513,
+        "ci_high": 2.65905782529218
+      }
+    ],
+    "rischio": [
+      {
+        "strato": "Nord",
+        "tempo": 6,
+        "a_rischio": 23,
+        "eventi": 4,
+        "H0": 0.18117256110574
+      },
+      {
+        "strato": "Nord",
+        "tempo": 8,
+        "a_rischio": 17,
+        "eventi": 1,
+        "H0": 0.23970079609027
+      },
+      {
+        "strato": "Nord",
+        "tempo": 9,
+        "a_rischio": 14,
+        "eventi": 1,
+        "H0": 0.307711573701677
+      },
+      {
+        "strato": "Nord",
+        "tempo": 10,
+        "a_rischio": 13,
+        "eventi": 1,
+        "H0": 0.385144329282243
+      },
+      {
+        "strato": "Nord",
+        "tempo": 11,
+        "a_rischio": 11,
+        "eventi": 1,
+        "H0": 0.470792018606256
+      },
+      {
+        "strato": "Nord",
+        "tempo": 13,
+        "a_rischio": 9,
+        "eventi": 2,
+        "H0": 0.716655615667959
+      },
+      {
+        "strato": "Nord",
+        "tempo": 16,
+        "a_rischio": 3,
+        "eventi": 1,
+        "H0": 1.22349538654143
+      },
+      {
+        "strato": "Sud",
+        "tempo": 5,
+        "a_rischio": 24,
+        "eventi": 2,
+        "H0": 0.0724642955165647
+      },
+      {
+        "strato": "Sud",
+        "tempo": 6,
+        "a_rischio": 21,
+        "eventi": 1,
+        "H0": 0.112281386759693
+      },
+      {
+        "strato": "Sud",
+        "tempo": 8,
+        "a_rischio": 19,
+        "eventi": 1,
+        "H0": 0.157168221245904
+      },
+      {
+        "strato": "Sud",
+        "tempo": 10,
+        "a_rischio": 15,
+        "eventi": 3,
+        "H0": 0.326926314912001
+      },
+      {
+        "strato": "Sud",
+        "tempo": 11,
+        "a_rischio": 10,
+        "eventi": 1,
+        "H0": 0.410917579488702
+      },
+      {
+        "strato": "Sud",
+        "tempo": 12,
+        "a_rischio": 9,
+        "eventi": 3,
+        "H0": 0.74086634732174
+      },
+      {
+        "strato": "Sud",
+        "tempo": 14,
+        "a_rischio": 6,
+        "eventi": 1,
+        "H0": 0.907559655067894
+      },
+      {
+        "strato": "Sud",
+        "tempo": 16,
+        "a_rischio": 2,
+        "eventi": 1,
+        "H0": 1.51104214198078
+      }
+    ]
+  },
+  "invalidi": {
+    "sovrapposto": {
+      "esito": "errore_strutturale",
+      "id": "S01"
+    },
+    "evento_non_terminale": {
+      "esito": "errore_strutturale",
+      "id": "S02"
+    },
+    "strato_variabile": {
+      "esito": "errore_strutturale",
+      "id": "S03"
+    },
+    "intervallo_vuoto": {
+      "esito": "errore_strutturale",
+      "id": "S04"
+    }
+  }
+}

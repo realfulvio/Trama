@@ -1,0 +1,8 @@
+Caso,ID,Inizio,Fine,Evento,X,Arm,Sito
+sovrapposto,S01,0,4,0,0,A,Nord
+sovrapposto,S01,3,8,1,1,A,Nord
+evento_non_terminale,S02,0,4,1,0,A,Nord
+evento_non_terminale,S02,4,8,0,1,A,Nord
+strato_variabile,S03,0,4,0,0,A,Nord
+strato_variabile,S03,4,8,1,1,A,Sud
+intervallo_vuoto,S04,4,4,1,1,B,Sud

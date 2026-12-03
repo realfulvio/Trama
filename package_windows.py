@@ -27,7 +27,7 @@ def main():
     for name in ("README.en.md", "THIRD_PARTY_NOTICES.md", "AGENTS.md"):
         shutil.copy2(root / name, bundle / name)
     for name in ("features.md", "getting-started.md", "compatibility.md", "development.md", "legal.md",
-                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "time-dependent-roc.md", "time-dependent-roc.it.md", "time-dependent-auc-comparison.md",
+                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "cox-intervals.md", "cox-intervals.it.md", "time-dependent-roc.md", "time-dependent-roc.it.md", "time-dependent-auc-comparison.md",
                  "time-dependent-auc-comparison.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
                  "grouped-row-labels.md", "grouped-row-labels.en.md",
                  "independent-roc-curves.md", "ancova-090.md",
@@ -98,7 +98,7 @@ def main():
     # drawings are research evidence, not approved redistribution assets.
     for folder in ("agreement-and-competing-risks", "kmeans-algorithms", "workflows-093", "kmeans-stability-096", "hartigan-wong-092", "pca-import-091", "pca-regression-090", "pca-regression-087", "pca-overlays-089", "categorical-scatter-088", "pca-reports-087", "anova-ellipses-085", "anova-terms-083", "anova-ss-types", "rm-sphericity", "hierarchical-style-084", "conditional-hierarchical", "graph-legends", "experiment-families", "variance-ratio-079", "hierarchical-import", "analysis-chains", "fdr-axis", "startup", "custom-parameter-profiles", "global-custom-parameter-profiles", "nonlinear-parameter-intervals", "homepage", "interface-themes", "summary-unequal-anova", "linear-point-estimates", "pca-selection-070",
                    "anova-diagnostics-070", "variance-assumptions-070", "reference-normalization",
-                   "logistic-validation-096", "cox-fit-diagnostics", "anova-marginal-means", "text-format", "linked-tables",
+                   "logistic-validation-096", "cox-fit-diagnostics", "cox-intervals", "anova-marginal-means", "text-format", "linked-tables",
                    "source-link", "homepage-112", "worksheet-titles"):
         source = root / "docs" / "media" / folder
         if source.is_dir():
@@ -135,7 +135,7 @@ def main():
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
                  "Filtri-e-dispersione.alab", "Profilo-dati-mancanti.alab", "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab",
-                 "Fine-Gray.alab", "ROC-dipendente-dal-tempo.alab", "Confronto-AUC-temporali.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab",
+                 "Fine-Gray.alab", "Cox-intervalli.alab", "ROC-dipendente-dal-tempo.alab", "Confronto-AUC-temporali.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab",
                  "Etichette-righe-grafici-raggruppati.alab", "Coordinate-parallele.alab",
                  "Cascata-risposta-individuale.alab", "alfa-rapporto-circolare.alab",
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
