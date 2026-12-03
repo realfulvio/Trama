@@ -65,6 +65,7 @@ from analisi import nonlinear_calibration as calibration
 from analisi import ordinal_logit as ordinal
 from analisi import paired_proportions as paired
 from analisi import nominal_paired as nominal
+from analisi import skillings_mack as skillings
 from analisi import cochran_q as cochran
 from .hierarchy_cuts import AxisCut
 from .cluster_choices import KMEANS_ROWS, HIERARCHY_ROWS, SCALE_DETAILS, ClusterChoices
@@ -75,6 +76,7 @@ from . import cochran_q_dialog
 from . import jonckheere_terpstra_dialog as jt_dialog
 from . import page_ordered_dialog as page_dialog
 from . import nominal_paired_dialog as nominal_dialog
+from . import skillings_mack_dialog as skillings_dialog
 from analisi import missing_patterns
 from . import missing_patterns_dialog
 from analisi import parallel_coordinates
@@ -537,6 +539,7 @@ class AnalysisDialog(QDialog):
         jt_method = self.method == jonckheere.METHOD
         page_method = self.method == page_engine.METHOD
         nominal_method = self.method == nominal.METHOD
+        skillings_method = self.method == skillings.METHOD
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
@@ -612,6 +615,9 @@ class AnalysisDialog(QDialog):
         if nominal_method:
             page_specs = (("variables", tr(nominal.TAB_KEYS["Data"])),
                           ("options", tr(nominal.TAB_KEYS["Test"])))
+        if skillings_method:
+            page_specs = (("variables", tr(skillings.TAB_KEYS["Data"])),
+                          ("options", tr(skillings.TAB_KEYS["Test"])))
         if self.method == "Multiple regression":
             page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")), ("compare", tr("mlr.cmp.tab")))
         if self.method == "Multifactor ANOVA":
@@ -708,6 +714,9 @@ class AnalysisDialog(QDialog):
         if nominal_method:
             labels, captions = nominal.LABEL_KEYS, nominal.CHOICE_KEYS
             saved = {**nominal.defaults(self.data), **saved}
+        if skillings_method:
+            labels, captions = skillings.LABEL_KEYS, skillings.CHOICE_KEYS
+            saved = {**skillings.defaults(self.data), **saved}
         if metareg_method:
             labels, captions = metareg.LABEL_KEYS, metareg.CHOICE_KEYS
         if cochran_method:
@@ -893,6 +902,8 @@ class AnalysisDialog(QDialog):
                 variable = label in page_engine.DATA_FIELDS
             if nominal_method:
                 variable = label in nominal.DATA_FIELDS
+            if skillings_method:
+                variable = label in skillings.DATA_FIELDS
             if metareg_method:
                 variable = label in metareg.DATA_FIELDS
             if cochran_method:
@@ -984,6 +995,11 @@ class AnalysisDialog(QDialog):
                 widget = page_dialog.ConditionOrder(offered, saved.get(label, ()))
             elif kind == nominal.ORDER_LIST:
                 widget = nominal_dialog.CategoryOrder(saved.get(label, ()))
+            elif kind == skillings.COLUMN_LIST:
+                import pandas as pd
+                offered = [name for name in numeric if name in self.data.columns
+                           and not pd.api.types.is_bool_dtype(self.data[name])]
+                widget = skillings_dialog.ConditionOrder(offered, saved.get(label, ()))
             elif kind == missing_patterns.ORDERED_COLUMNS:
                 widget = missing_patterns_dialog.OrderedColumnPicker(columns, saved.get(label, ()))
             elif kind == parallel_coordinates.ORDERED_COLUMNS:
@@ -1187,6 +1203,7 @@ class AnalysisDialog(QDialog):
                                                  cochran_q_dialog.ConditionOrder, jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
                                                  page_dialog.ConditionOrder,
                                                  nominal_dialog.CategoryOrder,
+                                                 skillings_dialog.ConditionOrder,
                                                  krippendorff_alpha_dialog.CategoryOrder,
                                                  missing_patterns_dialog.OrderedColumnPicker,
                                                  parallel_binding.AxisOrderTable,
@@ -1532,6 +1549,8 @@ class AnalysisDialog(QDialog):
             page_dialog.attach(self, pages)
         if nominal_method:
             nominal_dialog.attach(self, pages)
+        if skillings_method:
+            skillings_dialog.attach(self, pages)
         if missing_patterns_method:
             missing_patterns_dialog.attach(self, pages)
         self.parallel = parallel_binding.attach(self, pages, saved)
@@ -2081,7 +2100,8 @@ class AnalysisDialog(QDialog):
                                       meta_regression_dialog.MultilineText, cochran_q_dialog.ConditionOrder,
                                       missing_patterns_dialog.OrderedColumnPicker,
                                       parallel_binding.AxisOrderTable, jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
-                                      page_dialog.ConditionOrder, nominal_dialog.CategoryOrder)):
+                                      page_dialog.ConditionOrder, nominal_dialog.CategoryOrder,
+                                      skillings_dialog.ConditionOrder)):
                 options[name] = control.values()
             elif isinstance(control, SeedEditor):
                 options.update(control.values())
@@ -2288,6 +2308,8 @@ class AnalysisDialog(QDialog):
                 page_engine.check_options(self.data, options)
             if self.method == nominal.METHOD:
                 nominal.check_options(self.data, options)
+            if self.method == skillings.METHOD:
+                skillings.check_options(self.data, options)
             if self.method == "Interpolate a standard curve":
                 calibration.check_calibration_options(self.data, options)
             if self.method == XY_METHOD:
@@ -2608,6 +2630,8 @@ class AnalysisDialog(QDialog):
             return page_dialog.message(error)
         if self.method == nominal.METHOD:
             return nominal_dialog.message(error)
+        if self.method == skillings.METHOD:
+            return skillings_dialog.message(error)
         if self.method == XY_METHOD:
             return translate_message(error, "xy.error.")
         if self.method == "Multiple regression":

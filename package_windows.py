@@ -50,6 +50,7 @@ def main():
                  "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md",
                  "jonckheere-terpstra.md", "jonckheere-terpstra.it.md",
                  "page-ordered-repeated.md", "page-ordered-repeated.it.md",
+                 "skillings-mack.md", "skillings-mack.it.md",
                  "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
                  "waterfall-plot.md", "waterfall-plot.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md", "firth-logit.md",

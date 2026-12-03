@@ -147,6 +147,8 @@ class CatalogTests(unittest.TestCase):
             "Friedman": {"Response": "y", "Group": "Group", "Subject": "Subject"},
             "Page's test for ordered repeated measures": {
                 "Conditions": ["x", "y", "z"], "p-value method": "Normal approximation"},
+            "Skillings–Mack test": {"Block": "Subject", "Conditions": ["x", "y", "z"],
+                                    "p-value method": "Asymptotic"},
             "ROC curve": {"Control": "x", "Patient": "z", "Direction": "Automatic"},
             "Compare paired ROC curves": {"Control A": "x", "Control B": "y", "Patient A": "z", "Patient B": "p",
                                           "Direction A": "Higher in patients", "Direction B": "Higher in patients"},

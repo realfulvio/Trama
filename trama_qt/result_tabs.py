@@ -15,6 +15,7 @@ from analisi import cochran_q, cochran_q_labels, ecdf_graph
 from analisi import jonckheere_terpstra, jonckheere_terpstra_labels
 from analisi import page_ordered, page_ordered_labels
 from analisi import nominal_paired, nominal_paired_labels
+from analisi import skillings_mack, skillings_mack_labels
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import parallel_coordinates
 from analisi import fine_gray, fine_gray_labels, fleiss_kappa, fleiss_kappa_labels
@@ -154,6 +155,8 @@ def result_labels(method, title, frame=None):
         return page_ordered_labels.labels(title, frame)
     if method == nominal_paired.METHOD:
         return nominal_paired_labels.labels(title, frame)
+    if method == skillings_mack.METHOD:
+        return skillings_mack_labels.labels(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.labels(title, frame)
     if method == parallel_coordinates.METHOD:
@@ -250,6 +253,8 @@ def result_cells(method, title, frame):
         return page_ordered_labels.cells(title, frame)
     if method == nominal_paired.METHOD:
         return nominal_paired_labels.cells(title, frame)
+    if method == skillings_mack.METHOD:
+        return skillings_mack_labels.cells(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.cells(title, frame)
     if method == parallel_coordinates.METHOD:
