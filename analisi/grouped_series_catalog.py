@@ -253,6 +253,56 @@ MESSAGES = {
         "Update the preview with the current settings.",
         "Aggiorna l’anteprima con le impostazioni correnti.",
     ),
+    "grouped.boundary.title": ("Distance from previous data set", "Distanza dalla serie precedente"),
+    "grouped.boundary.normal": ("Normal spacing", "Spazio normale"),
+    "grouped.boundary.custom": ("Custom", "Personalizzato"),
+    "grouped.boundary.percent": ("Distance (%)", "Distanza (%)"),
+    "grouped.boundary.show_divider": ("Show separator", "Mostra separatore"),
+    "grouped.boundary.divider_color": ("Color", "Colore"),
+    "grouped.boundary.divider_width": ("Thickness (pt)", "Spessore (pt)"),
+    "grouped.boundary.divider_style": ("Line style", "Tratto"),
+    "grouped.boundary.color_hint": ("#657486 (default)", "#657486 (predefinito)"),
+    "grouped.boundary.width_hint": ("1 (default)", "1 (predefinito)"),
+    "grouped.boundary.reason_not_bars": (
+        "Available only for grouped bar graphs.",
+        "Disponibile solo per i grafici a barre raggruppate.",
+    ),
+    "grouped.boundary.reason_stacked": (
+        "Stacked and 100% stacked bars share one position without boundaries between series.",
+        "Le barre impilate e impilate al 100% condividono una sola posizione senza confini tra le serie.",
+    ),
+    "grouped.boundary.reason_first": (
+        "The first series has no preceding series.",
+        "La prima serie non ha una serie precedente.",
+    ),
+    "grouped.boundary.reason_block": (
+        "The start of a separate block has no boundary with the previous series.",
+        "L’inizio di un blocco separato non ha un confine con la serie precedente.",
+    ),
+    "grouped.boundary.reason_shared": (
+        "This series shares the same position as the previous series.",
+        "Questa serie condivide la stessa posizione della serie precedente.",
+    ),
+    "grouped.boundary.error_percent": (
+        "Choose percentages from 0 to 500 for the spacing between series.",
+        "Scegli percentuali da 0 a 500 per la distanza dalla serie precedente.",
+    ),
+    "grouped.boundary.error_graph": (
+        "Per-series boundary spacing requires a grouped bar graph without global stacks.",
+        "La distanza tra serie richiede un grafico a barre raggruppate senza impilamento globale.",
+    ),
+    "grouped.boundary.error_color": (
+        "Enter a valid separator color, for example #657486.",
+        "Inserisci un colore valido per il separatore, ad esempio #657486.",
+    ),
+    "grouped.boundary.error_width": (
+        "Enter a separator thickness between 0.1 and 72 points.",
+        "Inserisci uno spessore del separatore tra 0,1 e 72 punti.",
+    ),
+    "grouped.boundary.error_style": (
+        "Choose a valid separator line style.",
+        "Scegli un tratto valido per il separatore.",
+    ),
 }
 
 _ENGLISH_TO_KEY = {
@@ -292,6 +342,16 @@ _ENGLISH_TO_KEY = {
         "grouped.error.incompatible_style",
     "Choose a valid per-series drawing style.":
         "grouped.error.invalid_series_style",
+    "Choose percentages from 0 to 500 for the spacing between series.":
+        "grouped.boundary.error_percent",
+    "Per-series boundary spacing requires a grouped bar graph without global stacks.":
+        "grouped.boundary.error_graph",
+    "Enter a valid separator color, for example #657486.":
+        "grouped.boundary.error_color",
+    "Enter a separator thickness between 0.1 and 72 points.":
+        "grouped.boundary.error_width",
+    "Choose a valid separator line style.":
+        "grouped.boundary.error_style",
 }
 
 

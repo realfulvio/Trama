@@ -1185,6 +1185,7 @@ GROUPED_LEGEND_ORDER_VERSION = 41
 KMEANS_NEW_OBSERVATIONS_VERSION = 42
 DASHED_INTERVAL_VERSION = 43
 GROUPED_ROW_TITLE_LABELS_VERSION = 44
+GROUPED_SERIES_DIVIDER_VERSION = 45
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1204,10 +1205,10 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
 
     from . import kmeans_new_observations, rm_sphericity
     from .category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, GROUPED_GRAPH, HORIZONTAL_BARS,
-                                  INTERVAL_DIRECTION, LOWER_INTERVAL, STACK_BY_AXIS,
+                                  INTERVAL_DIRECTION, LOWER_INTERVAL, SERIES_DIVIDERS, STACK_BY_AXIS,
                                   UPPER_INTERVAL, grouped_bar_baseline, grouped_bar_spacing, grouped_right_series, grouped_series_order,
-                                  grouped_series_summaries, has_series_style_overrides, series_interval_directions,
-                                  series_placements)
+                                  grouped_series_summaries, has_series_style_overrides, series_boundary_spacing,
+                                  series_interval_directions, series_placements)
     from .presentation import GROUPED_PREFIX, INTERVAL_STYLE_FIELDS
     from .grouped_bar_style import BAR_APPEARANCE, BAR_STYLES, EXTENDED_PATTERNS
     from .bubble import BUBBLE, MULTIVARIATE_OPTIONS
@@ -1363,6 +1364,11 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
            for table in tables.values() for style in table.graph_styles.values()
            for record in (style or {}).get("observation_labels", ())):
         version = max(version, GROUPED_ROW_TITLE_LABELS_VERSION)
+    if (any(method == GROUPED_GRAPH and series_boundary_spacing(options)
+            for table in tables.values() for method, options in table.analyses)
+            or any((style or {}).get(SERIES_DIVIDERS)
+                   for table in tables.values() for style in table.graph_styles.values())):
+        version = max(version, GROUPED_SERIES_DIVIDER_VERSION)
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
@@ -1539,7 +1545,7 @@ def load_workspace(path, *, include_info=False):
                 GROUPED_SERIES_SUMMARY_VERSION, GROUPED_BAR_BLOCK_VERSION, GROUPED_AXIS_STACK_VERSION, REPEATED_METHOD_VERSION,
                 REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION,
                 LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION, KMEANS_NEW_OBSERVATIONS_VERSION,
-                DASHED_INTERVAL_VERSION, GROUPED_ROW_TITLE_LABELS_VERSION)
+                DASHED_INTERVAL_VERSION, GROUPED_ROW_TITLE_LABELS_VERSION, GROUPED_SERIES_DIVIDER_VERSION)
     if version not in versions or len(obj["tables"]) > 256:
         raise ValueError("Unsupported project version or size.")
     stored_info = obj.get("info_sheets", [])
@@ -1655,6 +1661,12 @@ def load_workspace(path, *, include_info=False):
             raise ValueError("Invalid saved analysis settings.")
         data.analyses = [saved_analysis(method, options, row_frame=data.raw) for method, options in entries]
         for method, options in data.analyses:
+            if method == "Grouped graph":
+                from .category_graphs import SERIES_BOUNDARY_SPACING, series_boundary_spacing
+
+                if SERIES_BOUNDARY_SPACING in options and version < GROUPED_SERIES_DIVIDER_VERSION:
+                    raise ValueError("Series boundary spacing requires project format version 45 or later.")
+                series_boundary_spacing(options)
             if method == "XY series" and "Series sources" in options:
                 if version < XY_MULTI_SHEET_VERSION:
                     raise ValueError("Multi-sheet XY series require project format version 30 or later.")
@@ -1695,6 +1707,8 @@ def load_workspace(path, *, include_info=False):
                 raise ValueError("Graph style references an unknown analysis.")
             if version < XY_SERIES_ORDER_VERSION and isinstance(style, dict) and XY_SERIES_ORDER in style:
                 raise ValueError("XY series drawing order requires project format version 15 or later.")
+            if version < GROUPED_SERIES_DIVIDER_VERSION and isinstance(style, dict) and "series_dividers" in style:
+                raise ValueError("Series separator lines require project format version 45 or later.")
             data.graph_styles[int(index)] = validated_style(style)
         if table["title"] in result:
             raise ValueError("Duplicate data table title.")

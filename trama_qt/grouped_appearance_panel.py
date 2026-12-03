@@ -241,6 +241,7 @@ def arrange_grouped_appearance(dialog):
 
     from .grouped_data_sets import GroupedDataSets
     sets = GroupedDataSets(dialog, appearance)
+    dialog.grouped_data_sets = sets
     dialog.tabs.addTab(sets, tr("grouped_bar.datasets"))
 
     notes = QWidget()
@@ -275,6 +276,8 @@ def arrange_grouped_appearance(dialog):
         dialog.spacing_tab = dialog.tabs.indexOf(old_tabs[4])
     def place_preview(index):
         page = dialog.tabs.widget(index)
+        if page is sets:
+            sets.refresh_boundary()
         target = dialog.series_columns
         stretch = 2
         if page is sets:
