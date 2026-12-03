@@ -64,6 +64,22 @@ def pick(dialog, name, names):
         item.setCheckState(Qt.CheckState.Checked if item.text() in names else Qt.CheckState.Unchecked)
 
 
+def legacy_distance(value, saved):
+    """Units in the last place between a reopened cell and the base one; ``None`` when they cannot match.
+
+    The base sheets were computed on Linux. Another BLAS or another order of the sums (Windows) moves the last
+    bits, so the check accepts 64 ulp and the report says whether the cells are identical."""
+    if value == saved or (isinstance(value, float) and isinstance(saved, float)
+                          and math.isnan(value) and math.isnan(saved)):
+        return 0
+    if isinstance(value, (int, float)) and isinstance(saved, (int, float)) and math.isfinite(saved):
+        return round(abs(value - saved) / math.ulp(saved)) if saved else None
+    return None
+
+
+LEGACY_ULP = 64
+
+
 def _number(text):
     """A count or a time as the packet writes it: whole values as integers (the CSV writes ``49.0``)."""
     value = float(text)
@@ -96,6 +112,11 @@ class IntervalsSmoke(Smoke):
 
     def note(self, text):
         self.notes.append(f"[{self.language}] {text}")
+
+    def passed(self, problems, text):
+        """Write ``text`` only when no problem was added since ``problems``."""
+        if len(self.problems) == problems:
+            self.note(text)
 
     def expect(self, condition, text):
         if not condition:
@@ -252,6 +273,7 @@ class IntervalsSmoke(Smoke):
             self.app.processEvents()
 
     def recalculate(self, title, index):
+        problems = len(self.problems)
         window = self.window
         project = window.project
         before = project.runs[index].result.tables[ci.COEFFICIENTS].copy()
@@ -269,7 +291,8 @@ class IntervalsSmoke(Smoke):
         self.wait()
         self.expect(project.runs[index].result.tables[ci.COEFFICIENTS].equals(before),
                     "undo did not restore the coefficients")
-        self.note("editing a covariate refitted the model; undo restored it bit for bit")
+        self.passed(problems, "editing a covariate refitted the model; undo restored it bit for bit")
+        problems = len(self.problems)
         # An excluded cell drops the whole subject and lists it.
         window.open_sheet(("data", title))
         subject = str(project.tables[title].frame()["ID"].iat[2])
@@ -284,7 +307,7 @@ class IntervalsSmoke(Smoke):
             window.open_sheet(("result", index))
             window.result_tabs.setCurrentIndex(list(tables).index(ci.EXCLUDED_SHEET))
             self.shot(window, "page-excluded-subjects")
-            self.note(f"excluding the X cell of row 3 left out subject {subject} "
+            self.passed(problems, f"excluding the X cell of row 3 left out subject {subject} "
                       f"({int(tables[ci.MODEL].loc['Subjects', 'Value'])} subjects)")
         window.undo()
         self.wait()
@@ -295,6 +318,7 @@ class IntervalsSmoke(Smoke):
         from .window import MainWindow
         if self.saved is None:
             return
+        problems = len(self.problems)
         other = MainWindow()
         other.error = lambda error: self.problem(f"error shown on reopen: {error}")
         other.show()
@@ -310,7 +334,7 @@ class IntervalsSmoke(Smoke):
                 except AssertionError as error:
                     self.problem(f"reopened {name} differs: {error}")
             self.shot(other, "reopened")
-            self.note("saved project reopened with identical sheets")
+            self.passed(problems, "saved project reopened with identical sheets")
         finally:
             other.project.dirty = False
             other.close()
@@ -320,6 +344,7 @@ class IntervalsSmoke(Smoke):
     def legacy(self):
         """A project saved by the base version, single-time recipe without the new keys."""
         from .window import MainWindow
+        problems = len(self.problems)
         other = MainWindow()
         other.error = lambda error: self.problem(f"error shown on the legacy project: {error}")
         other.show()
@@ -332,17 +357,21 @@ class IntervalsSmoke(Smoke):
             self.expect(ci.FORMAT not in run.options, f"the legacy recipe gained keys: {run.options}")
             reference = json.loads((DATA / "legacy-singolo-base.json").read_text(encoding="utf-8"))
             self.expect(list(run.result.tables) == list(reference), f"legacy sheets {list(run.result.tables)}")
+            worst = 0
             for name, stored in reference.items():
                 frame = run.result.tables[name]
-                rows = [list(row) for row in frame.itertuples(index=False)]
-                same = (list(map(str, frame.columns)) == stored["columns"] and list(frame.index) == stored["index"]
-                        and all(a == b or (isinstance(a, float) and isinstance(b, float)
-                                           and math.isnan(a) and math.isnan(b))
-                                for row, saved in zip(rows, stored["data"], strict=True)
-                                for a, b in zip(row, saved, strict=True)))
-                self.expect(same, f"legacy {name} differs from the base version")
+                self.expect(list(map(str, frame.columns)) == stored["columns"] and list(frame.index) == stored["index"],
+                            f"legacy {name}: other rows or columns than the base version")
+                distances = [legacy_distance(value, saved)
+                             for row, saved_row in zip(frame.itertuples(index=False), stored["data"], strict=True)
+                             for value, saved in zip(row, saved_row, strict=True)]
+                bad = [d for d in distances if d is None or d > LEGACY_ULP]
+                self.expect(not bad, f"legacy {name} differs from the base version beyond {LEGACY_ULP} ulp")
+                worst = max([worst, *(d for d in distances if d is not None)])
             self.shot(other, "legacy-single-time")
-            self.note("project saved by the base version (single time) reopened with the base sheets, bit for bit")
+            same = "bit for bit" if worst == 0 else f"within {worst} ulp of the base computed on Linux"
+            self.passed(problems, "project saved by the base version (single time) reopened with the base "
+                                  f"sheets, {same}")
         finally:
             other.project.dirty = False
             other.close()
