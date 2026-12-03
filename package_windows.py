@@ -60,7 +60,7 @@ def main():
                  "pca-reports.md", "pca-supplementary.md", "pca-supplementary.en.md", "release-086.md", "validation-086.md",
                  "release-085.md", "validation-085.md",
                  "formula-windows.md", "distribution-formulas.md", "confidence-ellipses.md",
-                 "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "kmeans-stability.md",
+                 "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "rm-anova-sphericity.it.md", "kmeans-stability.md",
                  "curve-pipeline.md", "deming-multiseries-093.md", "exact-binomial.md", "repeated-measures-correlation.md",
                  "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
                  "cox-ph-test.md", "cox-strata.md", "nb2-regression.md",
@@ -74,8 +74,8 @@ def main():
                  "release-077.md", "validation-077.md", "release-076.md", "validation-076.md", "startup-screen.md", "release-075.md", "validation-075.md", "release-074.md", "validation-074.md", "release-history.md", "release-071.md", "release-072.md", "release-073.md", "validation-073.md", "interface-themes.md", "summary-unequal-anova.md", "validation-tost-086.md", "linear-point-estimates.md",
                  "nonlinear-parameter-intervals.md", "custom-parameter-profiles.md", "global-custom-parameter-profiles.md", "global-custom-070.md", "lognormal-tests-070.md", "equivalence-tost-071.md", "pca-selection-070.md",
                  "weighted-multiple-regression-070.md", "anova-diagnostics-070.md", "variance-assumptions-070.md",
-                 "heatmap-colors-072.md", "robust-curve-073.md", "reference-normalization.md",
-                 "nonlinear-inverse-intervals-073.md", "pade-calibration.md", "heatmap-layout.md", "correlation-details.md", "spearman-exact-extended.md", "lognormality.md", "summary-anova.md", "qq-panels.md", "lognormal-anova.md", "summary-ttest.md"):
+                 "heatmap-colors-072.md", "robust-curve-073.md", "robust-curve-073.it.md", "reference-normalization.md",
+                 "nonlinear-inverse-intervals-073.md", "pade-calibration.md", "heatmap-layout.md", "correlation-details.md", "spearman-exact-extended.md", "lognormality.md", "lognormality.it.md", "summary-anova.md", "qq-panels.md", "lognormal-anova.md", "summary-ttest.md"):
         (bundle / "docs").mkdir(exist_ok=True)
         if (root / "docs" / name).is_file():
             shutil.copy2(root / "docs" / name, bundle / "docs" / name)

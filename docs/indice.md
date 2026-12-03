@@ -46,7 +46,7 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 
 ## Distribuzioni e statistiche descrittive
 
-- [Normale e lognormale](lognormality.md) (in inglese)
+- [Distribuzione normale e lognormale](lognormality.it.md) · [English](lognormality.md)
 - [Pannelli Q–Q](qq-panels.md) (in inglese)
 - [Distribuzione cumulativa empirica (ECDF)](ecdf-graph.md) · [English](ecdf-graph.en.md)
 - [Intervalli di tolleranza](tolerance-intervals-093.md) (in inglese)
@@ -76,7 +76,7 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 - [Covariate nell'ANOVA multifattoriale](covariate-anova.md) (in inglese)
 - [ANCOVA con medie aggiustate](ancova-090.md)
 - [ANCOVA estesa](ancova-estesa.md) · [English](ancova-estesa.en.md)
-- [ANOVA per misure ripetute e sfericità](rm-anova-sphericity.md) (in inglese)
+- [ANOVA a misure ripetute e sfericità](rm-anova-sphericity.it.md) · [English](rm-anova-sphericity.md)
 - [Controllo delle false scoperte](fdr-control.md)
 - [Proporzioni appaiate (McNemar)](paired-proportions.md) (in inglese)
 - [Q di Cochran](cochran-q.it.md) · [English](cochran-q.md)
@@ -119,7 +119,7 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 - [Covarianze eterogenee nel modello misto REML](reml-covarianze.md) · [English](reml-covarianze.en.md)
 - [Coefficienti collegati](coefficient-links.md) (italiano e inglese)
 - [Equazioni condizionali (modelli a tratti)](conditional-equations-081.md) (italiano e inglese)
-- [Fit robusto di curve](robust-curve-073.md) (in inglese)
+- [Adattamento robusto di curve](robust-curve-073.it.md) · [English](robust-curve-073.md)
 - [Mancato adattamento con repliche](replicate-lack-of-fit.md) (italiano e inglese)
 - [Calibrazione di Padé (1,1)](pade-calibration.md)
 - [Operazioni sulle curve](curve-pipeline.md) (in inglese)

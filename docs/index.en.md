@@ -46,7 +46,7 @@ Guides grouped by topic. Some exist only in Italian: the entry says so.
 
 ## Distributions and descriptive statistics
 
-- [Normal and lognormal](lognormality.md)
+- [Normal and lognormal](lognormality.md) · [Italiano](lognormality.it.md)
 - [Q–Q panels](qq-panels.md)
 - [Empirical cumulative distribution (ECDF)](ecdf-graph.en.md) · [Italiano](ecdf-graph.md)
 - [Tolerance intervals](tolerance-intervals-093.md)
@@ -76,7 +76,7 @@ Guides grouped by topic. Some exist only in Italian: the entry says so.
 - [Covariates in multifactor ANOVA](covariate-anova.md)
 - [ANCOVA with adjusted means](ancova-090.md) (in Italian)
 - [Extended ANCOVA](ancova-estesa.en.md) · [Italiano](ancova-estesa.md)
-- [Repeated measures ANOVA and sphericity](rm-anova-sphericity.md)
+- [Repeated measures ANOVA and sphericity](rm-anova-sphericity.md) · [Italiano](rm-anova-sphericity.it.md)
 - [False discovery rate](fdr-control.md) (in Italian)
 - [Paired proportions (McNemar)](paired-proportions.md)
 - [Cochran's Q](cochran-q.md) · [Italiano](cochran-q.it.md)
@@ -119,7 +119,7 @@ Guides grouped by topic. Some exist only in Italian: the entry says so.
 - [Heterogeneous covariances in REML mixed models](reml-covarianze.en.md) · [Italiano](reml-covarianze.md)
 - [Linked coefficients](coefficient-links.md) (English and Italian)
 - [Conditional equations (piecewise models)](conditional-equations-081.md) (English and Italian)
-- [Robust curve fit](robust-curve-073.md)
+- [Robust curve fit](robust-curve-073.md) · [Italiano](robust-curve-073.it.md)
 - [Lack of fit with replicates](replicate-lack-of-fit.md) (English and Italian)
 - [Padé (1,1) calibration](pade-calibration.md) (in Italian)
 - [Curve operations](curve-pipeline.md)
