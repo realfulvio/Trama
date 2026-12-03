@@ -1,0 +1,7 @@
+id,s_x,s_z,s_area,s_esposizione
+piano-a,-1,0,Nord,0.75
+piano-b,1.25,0.8,Sud,2
+piano-c,0,-1.5,Nord,1.5
+livello-nuovo,0,0,Est,1
+esposizione-nulla,0,0,Nord,0
+z-manca,0,,Sud,1

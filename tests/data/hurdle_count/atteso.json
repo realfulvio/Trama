@@ -1,0 +1,211 @@
+{
+  "poisson": {
+    "status": "ok",
+    "n": 480,
+    "n_positive": 270,
+    "alpha": null,
+    "ll_positive": -292.820597907521,
+    "ll_count": -597.679088609075,
+    "ll": -890.499686516596,
+    "aic": 1792.99937303319,
+    "bic": 1818.0420896566,
+    "positive_beta": {
+      "intercetta": -0.167852165717897,
+      "Z": 0.727940130200864,
+      "Sud": 0.665755954898788
+    },
+    "count_beta": {
+      "intercetta": 1.03788020084114,
+      "X": 0.164722148955093,
+      "Sud": -0.382087926173763
+    },
+    "predictions": [
+      {
+        "id": "piano-a",
+        "status": "ok",
+        "p_positive": 0.458135205225982,
+        "mean_positive": 2.15325858622495,
+        "mean": 0.986483564304774,
+        "mass": [
+          0.541864794774018,
+          0.163743486546828,
+          0.14702900728557,
+          0.0880137970239121,
+          0.039514796822647,
+          0.0141924945472889
+        ],
+        "tail": 0.00564162299973625
+      },
+      {
+        "id": "piano-b",
+        "status": "ok",
+        "p_positive": 0.746542405722326,
+        "mean_positive": 4.77631458053092,
+        "mean": 3.56572137743618,
+        "mass": [
+          0.253457594277674,
+          0.0313364686585268,
+          0.0741787345716272,
+          0.117062428074,
+          0.138553307889219,
+          0.13119166887541
+        ],
+        "tail": 0.254219797653543
+      },
+      {
+        "id": "piano-c",
+        "status": "ok",
+        "p_positive": 0.221014803159873,
+        "mean_positive": 4.29706976539953,
+        "mean": 0.949716028364019,
+        "mass": [
+          0.778985196840127,
+          0.0137539221465303,
+          0.0291228228991203,
+          0.0411101553228576,
+          0.0435237221814921,
+          0.0368631911537138
+        ],
+        "tail": 0.056640989456159
+      },
+      {
+        "id": "livello-nuovo",
+        "status": "unknown_level",
+        "p_positive": null,
+        "mean_positive": null,
+        "mean": null,
+        "mass": null,
+        "tail": null
+      },
+      {
+        "id": "esposizione-nulla",
+        "status": "invalid_exposure",
+        "p_positive": null,
+        "mean_positive": null,
+        "mean": null,
+        "mass": null,
+        "tail": null
+      },
+      {
+        "id": "z-manca",
+        "status": "missing_predictor",
+        "p_positive": null,
+        "mean_positive": null,
+        "mean": null,
+        "mass": null,
+        "tail": null
+      }
+    ]
+  },
+  "nb2": {
+    "status": "ok",
+    "n": 480,
+    "n_positive": 270,
+    "alpha": 0.74889352075286,
+    "ll_positive": -292.820597907521,
+    "ll_count": -518.879373547048,
+    "ll": -811.69997145457,
+    "aic": 1637.39994290914,
+    "bic": 1666.61644563645,
+    "positive_beta": {
+      "intercetta": -0.167852165717897,
+      "Z": 0.727940130200864,
+      "Sud": 0.665755954898788
+    },
+    "count_beta": {
+      "intercetta": 0.800920936736959,
+      "X": 0.193294060591042,
+      "Sud": -0.408171463814157
+    },
+    "predictions": [
+      {
+        "id": "piano-a",
+        "status": "ok",
+        "p_positive": 0.458135205225982,
+        "mean_positive": 2.25076320109302,
+        "mean": 1.03115386104784,
+        "mass": [
+          0.541864794774018,
+          0.197058456784014,
+          0.116818627312489,
+          0.0659371088007877,
+          0.0362821586595839,
+          0.0196555838861582
+        ],
+        "tail": 0.0223832697829495
+      },
+      {
+        "id": "piano-b",
+        "status": "ok",
+        "p_positive": 0.746542405722326,
+        "mean_positive": 4.52646063858332,
+        "mean": 3.37919481453541,
+        "mass": [
+          0.253457594277674,
+          0.14733516186007,
+          0.127054306342433,
+          0.104321339481222,
+          0.0835030495198782,
+          0.0658053390476928
+        ],
+        "tail": 0.21852320947103
+      },
+      {
+        "id": "piano-c",
+        "status": "ok",
+        "p_positive": 0.221014803159873,
+        "mean_positive": 4.11272733280088,
+        "mean": 0.908973621909217,
+        "mass": [
+          0.778985196840127,
+          0.0486752957154497,
+          0.0406078570598128,
+          0.0322561347758021,
+          0.0249781341961757,
+          0.0190430837568856
+        ],
+        "tail": 0.0554542976557473
+      },
+      {
+        "id": "livello-nuovo",
+        "status": "unknown_level",
+        "p_positive": null,
+        "mean_positive": null,
+        "mean": null,
+        "mass": null,
+        "tail": null
+      },
+      {
+        "id": "esposizione-nulla",
+        "status": "invalid_exposure",
+        "p_positive": null,
+        "mean_positive": null,
+        "mean": null,
+        "mass": null,
+        "tail": null
+      },
+      {
+        "id": "z-manca",
+        "status": "missing_predictor",
+        "p_positive": null,
+        "mean_positive": null,
+        "mean": null,
+        "mass": null,
+        "tail": null
+      }
+    ]
+  },
+  "solo-zeri": {
+    "error": "no_positive"
+  },
+  "separazione": {
+    "error": "separation"
+  },
+  "positivi-unitari": {
+    "error": "positive_boundary"
+  },
+  "conteggio-frazionario": {
+    "error": "noninteger_count",
+    "source_row": 13
+  }
+}

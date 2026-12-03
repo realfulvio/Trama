@@ -191,6 +191,9 @@ class CatalogTests(unittest.TestCase):
             "Quantile regression": {"Response": "y", "Predictors": ["x", "Factor"],
                                     "Categorical predictors": ["Factor"], "Quantiles": [0.25, 0.5, 0.75],
                                     "Show graph": False},
+            "Hurdle count regression": {"Count": "Visits", "Zero predictors": [], "Zero intercept only": True,
+                                        "Count predictors": ["z"], "Count categorical predictors": [],
+                                        "Count distribution": "Zero-truncated Poisson", "Show graph": False},
             "Cox regression": {"Time": "x", "Event": "Event", "Predictors": ["z"],
                                "Categorical predictors": [], "Ties": "Efron"},
             "Competing risks": {"Time": "x", "Status": "Event", "Group": "Group", "Censor code": "0",
@@ -302,6 +305,8 @@ class CatalogTests(unittest.TestCase):
                                              "R3": ["a", "c", "b", "c"]})
                 if name == "Cochran's Q for repeated measures":
                     selected = pd.DataFrame({"T1": [0, 0, 1, 0], "T2": [1, 0, 1, 1], "T3": [1, 1, 1, 0]})
+                if name == "Hurdle count regression":
+                    selected = data.assign(Visits=[0, 1, 3, 0, 2, 0, 5, 1, 0, 2, 4, 0, 1, 3, 0, 2])
                 if name in {"Ordinal logistic regression", "Multinomial logistic regression"}:
                     selected = data.assign(Stage=np.tile(["Low", "Medium", "High", "Medium"], 4))
                 if name == "Friedman":

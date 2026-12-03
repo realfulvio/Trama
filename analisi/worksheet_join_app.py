@@ -1,6 +1,6 @@
 """Resolve the right worksheet of a join in either desktop interface."""
-from . import (firth_logit, kmeans_new_observations, multinomial_logit, pca_supplementary, quantile_regression,
-               worksheet_join)
+from . import (firth_logit, hurdle_count, kmeans_new_observations, multinomial_logit,
+               pca_supplementary, quantile_regression, worksheet_join)
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
 
@@ -11,7 +11,7 @@ def side_title(method, options):
     other analysis, and when no sheet is chosen."""
     if method == worksheet_join.METHOD:
         return worksheet_join.right_title(options)
-    if method in (multinomial_logit.METHOD, firth_logit.METHOD, quantile_regression.METHOD):
+    if method in (multinomial_logit.METHOD, firth_logit.METHOD, hurdle_count.METHOD, quantile_regression.METHOD):
         return multinomial_logit.prediction_title(options)
     if method == pca_supplementary.METHOD:
         return pca_supplementary.sheet_title(options)
@@ -26,6 +26,7 @@ def side_field(method):
             multinomial_logit.METHOD: multinomial_logit.PREDICT_SHEET,
             firth_logit.METHOD: firth_logit.PREDICT_SHEET,
             quantile_regression.METHOD: quantile_regression.PREDICT_SHEET,
+            hurdle_count.METHOD: hurdle_count.PREDICT_SHEET,
             pca_supplementary.METHOD: pca_supplementary.SHEET,
             kmeans_new_observations.METHOD: kmeans_new_observations.SHEET}.get(method)
 
@@ -58,6 +59,7 @@ class WorksheetJoinSources:
         """Why the prediction worksheet of a multinomial or Firth logistic model cannot be read, or None: the exact
         title is the identity of the sheet, and a missing one is never replaced by another."""
         engine = {firth_logit.METHOD: firth_logit,
+                  hurdle_count.METHOD: hurdle_count,
                   quantile_regression.METHOD: quantile_regression}.get(run.method, multinomial_logit)
         title = multinomial_logit.prediction_title(run.options)
         if title is None:
@@ -97,7 +99,7 @@ class WorksheetJoinSources:
         """The evaluated second worksheet of an analysis (excluded cells blank), read on the window thread so the
         worker gets a consistent copy: the right sheet of a join or the prediction sheet of a multinomial model. The
         FieldError of a source that cannot be read; None for other runs and when no sheet is chosen."""
-        if run.method in (multinomial_logit.METHOD, firth_logit.METHOD, quantile_regression.METHOD):
+        if run.method in (multinomial_logit.METHOD, firth_logit.METHOD, hurdle_count.METHOD, quantile_regression.METHOD):
             title = multinomial_logit.prediction_title(run.options)
             if title is None:
                 return None

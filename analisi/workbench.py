@@ -101,6 +101,7 @@ from .ordinal_logit import ORDINAL_LOGIT, OPTIONS as ORDINAL_LOGIT_OPTIONS, ordi
 from .multinomial_logit import METHOD as MULTINOMIAL_LOGIT, OPTIONS as MULTINOMIAL_LOGIT_OPTIONS, multinomial_logit
 from .firth_logit import METHOD as FIRTH_LOGIT, OPTIONS as FIRTH_LOGIT_OPTIONS, firth_logit
 from .quantile_regression import METHOD as QUANTILE_REGRESSION, OPTIONS as QUANTILE_REGRESSION_OPTIONS, quantile_regression
+from .hurdle_count import METHOD as HURDLE_COUNT, OPTIONS as HURDLE_COUNT_OPTIONS, hurdle_count
 from .variance_ratio import METHOD as VARIANCE_RATIO, SHOW as VARIANCE_SHOW, analysis as variance_ratio_analysis, attach_ttest
 from .summary_anova import METHOD as SUMMARY_ANOVA, OPTIONS as SUMMARY_ANOVA_OPTIONS, summary_anova
 from .summary_twoway import METHOD as SUMMARY_TWOWAY, OPTIONS as SUMMARY_TWOWAY_OPTIONS, summary_twoway
@@ -346,6 +347,7 @@ METHODS = {
     MULTINOMIAL_LOGIT: MULTINOMIAL_LOGIT_OPTIONS,
     FIRTH_LOGIT: FIRTH_LOGIT_OPTIONS,
     QUANTILE_REGRESSION: QUANTILE_REGRESSION_OPTIONS,
+    HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
     SUMMARY_TTEST: SUMMARY_TTEST_OPTIONS,
@@ -538,7 +540,7 @@ GROUPS = {
                                     "Area under curve", "Principal component analysis",
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
-                              NB2, QUANTILE_REGRESSION, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
+                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
@@ -1676,6 +1678,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return firth_logit(frame, o, join_data=join_data, cancel=cancel)
     if method == QUANTILE_REGRESSION:
         return quantile_regression(frame, o, join_data=join_data, cancel=cancel)
+    if method == HURDLE_COUNT:
+        return hurdle_count(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:
         return rmst(frame, o)
     if method == SUMMARY_ANOVA:

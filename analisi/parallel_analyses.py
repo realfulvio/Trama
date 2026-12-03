@@ -33,6 +33,7 @@ from .monte_carlo import MONTE_CARLO
 from .multinomial_logit import METHOD as MULTINOMIAL_LOGIT
 from .firth_logit import METHOD as FIRTH_LOGIT
 from .quantile_regression import METHOD as QUANTILE_REGRESSION
+from .hurdle_count import METHOD as HURDLE_COUNT
 from .paired_graphs import BEFORE_AFTER
 from .parallel import process_count, run_tasks
 from .worksheet_join import METHOD as WORKSHEET_JOIN
@@ -41,7 +42,7 @@ from .xy_series import XY_METHOD
 
 LOCAL_METHODS = frozenset({MONTE_CARLO, KMEANS_STABILITY, LOGISTIC_VALIDATION, XY_METHOD, SAVED_XY, SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT,
                            SAVED_BINARY_RESULT, SAVED_EDITABLE_GRAPH, FOREST_PLOT, BEFORE_AFTER, HEAT_MAP,
-                           WORKSHEET_JOIN, MULTINOMIAL_LOGIT, FIRTH_LOGIT, QUANTILE_REGRESSION})
+                           WORKSHEET_JOIN, MULTINOMIAL_LOGIT, FIRTH_LOGIT, HURDLE_COUNT, QUANTILE_REGRESSION})
 
 
 def analysis_task(job, cancel=None):
