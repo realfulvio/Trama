@@ -36,6 +36,7 @@ from analisi.parallel_coordinates import (
     style_after_parameter_change as parallel_style,
 )
 from analisi.raincloud_plot import METHOD as RAINCLOUD_PLOT, style_after_parameter_change as raincloud_style
+from analisi.waterfall_plot import METHOD as WATERFALL_PLOT, style_after_parameter_change as waterfall_style
 from analisi.graph_annotations import ANNOTATIONS
 from analisi.graph_shapes import SHAPES
 from analisi import linked_tables
@@ -1485,6 +1486,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             style = parallel_style(style, run.options, options)
         elif method == run.method == RAINCLOUD_PLOT:
             style = raincloud_style(style, run.options, options)
+        elif method == run.method == WATERFALL_PLOT:
+            style = waterfall_style(style, run.options, options)
         elif method == run.method == "Kaplan–Meier survival":
             style = survival_style(style, run.options, options)
         elif method == run.method == GROUPED_GRAPH:

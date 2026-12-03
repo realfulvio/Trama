@@ -138,6 +138,7 @@ from .parallel_coordinates import (
     OPTIONS as PARALLEL_COORDINATES_OPTIONS,
     parallel_coordinates,
 )
+from .waterfall_plot import METHOD as WATERFALL_PLOT, OPTIONS as WATERFALL_PLOT_OPTIONS, waterfall_plot
 from .reporting import Result, _plot, _report
 from .worksheet_row_identity import ROW_SPANS
 from .point_style import attach_points, positions_of
@@ -352,6 +353,7 @@ METHODS = {
     LIN_CCC: LIN_CCC_OPTIONS,
     PARTS_GRAPH: PARTS_OPTIONS,
     PARETO_PLOT: PARETO_PLOT_OPTIONS,
+    WATERFALL_PLOT: WATERFALL_PLOT_OPTIONS,
     GOODNESS_OF_FIT: GOODNESS_OPTIONS,
     "Linear regression": {"X": None, "Y": None, **LINEAR_OPTIONS, **dict.fromkeys(regression_range.FIELDS, TEXT)},
     COMPARE_LINES: COMPARE_LINES_OPTIONS,
@@ -526,7 +528,7 @@ GROUPS = {
     "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, "Hierarchical clustering",
                    HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
     "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP,
-                 PARTS_GRAPH, PARETO_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, BUBBLE,
+                 PARTS_GRAPH, PARETO_PLOT, WATERFALL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, BUBBLE,
                  PARALLEL_COORDINATES, BEFORE_AFTER, TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
     "Study Design and Simulation": ("Power and sample size", mcnemar_power.METHOD, "Simulate data", MONTE_CARLO),
 }
@@ -1688,6 +1690,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return parts_graph(frame, o)
     if method == PARETO_PLOT:
         return pareto_plot(frame, o)
+    if method == WATERFALL_PLOT:
+        return waterfall_plot(frame, o)
     if method == GOODNESS_OF_FIT:
         return goodness_of_fit(frame, o)
     if method == "Linear regression":

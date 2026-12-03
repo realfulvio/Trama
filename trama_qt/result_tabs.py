@@ -22,6 +22,7 @@ from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regre
                      multinomial_logit_labels)
 from analisi import kmeans_new_observations, kmeans_new_observations_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
+from analisi import waterfall_plot, waterfall_plot_labels
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
 from analisi.xy_series import SHEET as XY_VALUES, SOURCE_ROW, X_DISTANCE, XY_METHOD, Y_COLUMN
@@ -164,6 +165,8 @@ def result_labels(method, title, frame=None):
         return pca_supplementary_labels.labels(title, frame)
     if method == kmeans_new_observations.METHOD and title in kmeans_new_observations.SHEETS:
         return kmeans_new_observations_labels.labels(title, frame)
+    if method == waterfall_plot.METHOD:
+        return waterfall_plot_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         return str(title), {RANGE_TESTED: ui(RANGE_TESTED), "Discovery": tr("fdr.legend.discovery")}
     if method == "Kaplan–Meier survival":
@@ -275,6 +278,8 @@ def result_cells(method, title, frame):
         return pca_supplementary_labels.cells(title, frame)
     if method == kmeans_new_observations.METHOD and title in kmeans_new_observations.SHEETS:
         return kmeans_new_observations_labels.cells(title, frame)
+    if method == waterfall_plot.METHOD:
+        return waterfall_plot_labels.cells(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         if RANGE_TESTED in frame:
             states = {True: ui("Range test performed"), False: ui("Range test skipped")}
