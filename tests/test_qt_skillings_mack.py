@@ -120,6 +120,18 @@ class DialogTests(unittest.TestCase):
         QTest.keyClick(fresh, Qt.Key.Key_Escape)
         self.assertIsNone(fresh.result)
 
+    def test_numeric_only_worksheet_and_full_seed_can_start_from_qt(self):
+        frame = pd.read_csv(CSV).drop(columns="Blocco")
+        dialog = self.dialog(frame)
+        fill(dialog, **{P_METHOD: MONTE_CARLO})
+        dialog.controls[PERMUTATIONS][1].setText("6")
+        dialog.controls[SEED][1].setText(str(2 ** 64 - 1))
+        dialog.accept()
+        self.assertIsNotNone(dialog.result)
+        self.assertIsNone(dialog.result[1][BLOCK])
+        self.assertEqual(dialog.result[1][CONDITIONS], LEVELS)
+        self.assertEqual(dialog.result[1][SEED], 2 ** 64 - 1)
+
     def test_a_short_order_keeps_the_dialog_open_on_the_field(self):
         dialog = self.dialog()
         fill(dialog, **{CONDITIONS: ["A", "B"]})

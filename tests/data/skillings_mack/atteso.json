@@ -1,0 +1,211 @@
+{
+  "completo": {
+    "condizioni": [
+      "A",
+      "B",
+      "C"
+    ],
+    "inclusi": 4,
+    "scartati": [],
+    "cooccorrenze": [
+      [
+        4,
+        4,
+        4
+      ],
+      [
+        4,
+        4,
+        4
+      ],
+      [
+        4,
+        4,
+        4
+      ]
+    ],
+    "somme": [
+      -5.196152422706632,
+      -1.7320508075688772,
+      6.928203230275509
+    ],
+    "componenti": [
+      [
+        "A",
+        "B",
+        "C"
+      ]
+    ],
+    "q": 6.499999999999998,
+    "gdl": 2,
+    "p_chi2": 0.03877420783172204,
+    "assegnazioni": 1296,
+    "coda": 54,
+    "p_esatto": 0.041666666666666664,
+    "esito": "ok"
+  },
+  "incompleto": {
+    "condizioni": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "inclusi": 4,
+    "scartati": [
+      "R5",
+      "R6"
+    ],
+    "cooccorrenze": [
+      [
+        2,
+        1,
+        1,
+        1
+      ],
+      [
+        1,
+        2,
+        1,
+        1
+      ],
+      [
+        1,
+        1,
+        3,
+        3
+      ],
+      [
+        1,
+        1,
+        3,
+        3
+      ]
+    ],
+    "somme": [
+      -2.732050807568877,
+      0.1339745962155614,
+      -0.1339745962155614,
+      2.732050807568877
+    ],
+    "componenti": [
+      [
+        "A",
+        "B",
+        "C",
+        "D"
+      ]
+    ],
+    "q": 3.227644052838328,
+    "gdl": 3,
+    "p_chi2": 0.357840868394535,
+    "assegnazioni": 72,
+    "coda": 28,
+    "p_esatto": 0.3888888888888889,
+    "esito": "ok"
+  },
+  "disconnesso": {
+    "condizioni": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "inclusi": 4,
+    "scartati": [],
+    "cooccorrenze": [
+      [
+        2,
+        2,
+        0,
+        0
+      ],
+      [
+        2,
+        2,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        2,
+        2
+      ],
+      [
+        0,
+        0,
+        2,
+        2
+      ]
+    ],
+    "somme": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "componenti": [
+      [
+        "A",
+        "B"
+      ],
+      [
+        "C",
+        "D"
+      ]
+    ],
+    "q": null,
+    "gdl": null,
+    "p_chi2": null,
+    "assegnazioni": null,
+    "coda": null,
+    "p_esatto": null,
+    "esito": "disegno_disconnesso"
+  },
+  "costante": {
+    "condizioni": [
+      "A",
+      "B",
+      "C"
+    ],
+    "inclusi": 2,
+    "scartati": [],
+    "cooccorrenze": [
+      [
+        2,
+        2,
+        2
+      ],
+      [
+        2,
+        2,
+        2
+      ],
+      [
+        2,
+        2,
+        2
+      ]
+    ],
+    "somme": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "componenti": [
+      [
+        "A",
+        "B",
+        "C"
+      ]
+    ],
+    "q": 0.0,
+    "gdl": 2,
+    "p_chi2": null,
+    "assegnazioni": 1,
+    "coda": 1,
+    "p_esatto": 1.0,
+    "esito": "costante"
+  }
+}

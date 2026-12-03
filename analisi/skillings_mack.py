@@ -21,7 +21,6 @@ permutation is generated. Monte Carlo draws the same reassignments with PCG64 an
 from collections import Counter
 from fractions import Fraction
 import math
-from itertools import permutations
 
 import numpy as np
 import pandas as pd
@@ -42,6 +41,7 @@ AUTOMATIC, EXACT, MONTE_CARLO, ASYMPTOTIC = (
 )
 P_METHODS = (AUTOMATIC, EXACT, MONTE_CARLO, ASYMPTOTIC)
 COLUMN_LIST = "sm-columns"
+OPTIONAL = "Optional"
 
 MIN_CONDITIONS, MAX_CONDITIONS = 3, 12
 MAX_EXACT_ASSIGNMENTS = 200_000
@@ -77,7 +77,7 @@ STATUS_MONTE_CARLO = text("sm.status.monte_carlo")
 STATUS_EMPTY = text("sm.status.empty")
 
 OPTIONS = {
-    BLOCK: None,
+    BLOCK: OPTIONAL,
     CONDITIONS: COLUMN_LIST,
     P_METHOD: P_METHODS,
     PERMUTATIONS: DEFAULT_PERMUTATIONS,
@@ -195,9 +195,9 @@ def _plan(frame, options, cancel):
         raise FieldError(CONDITIONS, text("sm.error.rows", count=len(frame.index), limit=MAX_ROWS))
     if frame.columns.duplicated().any():
         raise FieldError(CONDITIONS, text("sm.error.duplicate", name=str(frame.columns[frame.columns.duplicated()][0])))
-    block = options.get(BLOCK, "")
-    if not isinstance(block, str) or block not in frame.columns:
-        raise FieldError(BLOCK, text("sm.error.block") if not block else text("sm.error.missing", name=block))
+    block = options.get(BLOCK)
+    if block is not None and (not isinstance(block, str) or (block and block not in frame.columns)):
+        raise FieldError(BLOCK, text("sm.error.missing", name=block))
     raw = options.get(CONDITIONS, [])
     if isinstance(raw, str) or not isinstance(raw, (list, tuple)):
         raise FieldError(CONDITIONS, text("sm.error.count", count=0))
@@ -235,7 +235,7 @@ def _read(frame, block, columns, cancel):
     blocks = []
     missing_total = excluded_total = 0
     excluded = _excluded(frame)
-    labels = frame[block].to_numpy(copy=False)
+    labels = frame[block].to_numpy(copy=False) if block else None
     raw = [frame[name].to_numpy(copy=False) for name in columns]
     rows = len(frame.index)
     for row in range(rows):
@@ -254,7 +254,7 @@ def _read(frame, block, columns, cancel):
                 observed.append((index, value))
         missing_total += missing
         excluded_total += excluded_count
-        label = _label(labels[row], row)
+        label = _label(None if labels is None else labels[row], row)
         record = {
             "label": label, "observed": len(observed), "missing": missing,
             "excluded": excluded_count, "included": len(observed) >= 2,
@@ -286,9 +286,6 @@ def _infer(plan, cancel):
     if constant:
         q_value = 0.0
     degrees = len(plan["columns"]) - 1 if connected else None
-    assignments = _assignment_count(plan["included"]) if connected and not _disconnected_skip(plan) else None
-    if not connected:
-        assignments = None
     outcome = {
         "q": q_value, "df": degrees, "p_chi2": None, "p_perm": None,
         "assignments": None, "tail": None, "replications": None, "seed": plan["seed"],
@@ -300,9 +297,11 @@ def _infer(plan, cancel):
         outcome["note"] = text("sm.note.disconnected", count=len(plan["components"]), names=names)
         return outcome
     if constant:
-        return _constant_outcome(plan, outcome, assignments if assignments is not None else 1)
+        return _constant_outcome(plan, outcome)
     if plan["method"] == MONTE_CARLO:
         return _monte_carlo(plan, outcome, matrix, cancel)
+    assignments = (_assignment_count(plan["included"]) if plan["method"] in (EXACT, AUTOMATIC)
+                   else None)
     within_budget = assignments is not None
     if plan["method"] == ASYMPTOTIC or (plan["method"] == AUTOMATIC and not within_budget):
         outcome.update(
@@ -318,7 +317,7 @@ def _infer(plan, cancel):
             note=text("sm.note.exact_budget", limit=MAX_EXACT_ASSIGNMENTS, df=degrees),
         )
         return outcome
-    tail, total = _exact_tail(plan, matrix, q_value, cancel)
+    tail, total = _exact_tail(plan, matrix, q_value, assignments, cancel)
     probability = float(Fraction(tail, total))
     outcome.update(
         effective=EXACT, p_chi2=_tail_chi_square(q_value, degrees), p_perm=probability,
@@ -330,13 +329,9 @@ def _infer(plan, cancel):
     return outcome
 
 
-def _disconnected_skip(plan):
-    return len(plan["components"]) != 1
-
-
-def _constant_outcome(plan, outcome, assignments):
+def _constant_outcome(plan, outcome):
     requested = plan["method"]
-    outcome.update(q=0.0, assignments=assignments, tail=1 if requested != MONTE_CARLO else None)
+    outcome.update(q=0.0, assignments=1, tail=1 if requested != MONTE_CARLO else None)
     if requested == MONTE_CARLO:
         outcome.update(
             effective=MONTE_CARLO, p_perm=1.0, replications=0, status=STATUS_MONTE_CARLO,
@@ -391,52 +386,67 @@ def _monte_carlo(plan, outcome, matrix, cancel):
     return outcome
 
 
-def _exact_tail(plan, matrix, observed, cancel):
+def _exact_tail(plan, matrix, observed, expected, cancel):
     choices = []
+    size = len(plan["columns"])
     for block in plan["included"]:
-        _check_cancel(cancel)
-        choices.append(_reassignments(block["indices"], block["values"], len(plan["columns"])))
-    total_scores = [0.0] * len(plan["columns"])
+        if not block["constant"]:
+            choices.append(_reassignments(block["indices"], block["values"], size, cancel))
+    # Factor the same reduced Laplacian once for the whole reference distribution.
+    reduced = np.asarray(matrix, dtype=float)[:-1, :-1]
+    inverse = np.linalg.solve(reduced, np.eye(size - 1))
     tail = 0
     seen = 0
 
-    def walk(index):
+    def walk(index, total_scores):
         nonlocal tail, seen
         if index == len(choices):
-            if _quadratic(matrix, total_scores) >= observed - _TAIL_TOLERANCE:
+            if seen % 256 == 0:
+                _check_cancel(cancel)
+            reduced_scores = np.asarray(total_scores[:-1])
+            if reduced_scores @ inverse @ reduced_scores >= observed - _TAIL_TOLERANCE:
                 tail += 1
             seen += 1
             return
-        if index % 2 == 0:
-            _check_cancel(cancel)
         for choice in choices[index]:
-            for column, score in enumerate(choice):
-                total_scores[column] += score
-            walk(index + 1)
-            for column, score in enumerate(choice):
-                total_scores[column] -= score
+            walk(index + 1, tuple(left + right for left, right in zip(total_scores, choice, strict=True)))
 
-    walk(0)
-    expected = _assignment_count(plan["included"])
+    walk(0, (0.0,) * size)
     if seen != expected:
         raise RuntimeError(f"enumerated {seen} Skillings–Mack reassignments, expected {expected}")
     return tail, seen
 
 
-def _reassignments(indices, values, size):
-    found = []
-    seen = set()
-    for perm in permutations(values):
-        if perm in seen:
-            continue
-        seen.add(perm)
-        found.append(_scores(list(zip(indices, perm, strict=True)), size))
-    return found
+def _reassignments(indices, values, size, cancel=None):
+    """Generate each distinct assignment of the observed midrank scores once."""
+    original = _scores(list(zip(indices, values, strict=True)), size)
+    counts = Counter(original[index] for index in indices)
+    choices = []
+    assignment = [0.0] * size
+
+    def fill(position):
+        if position == len(indices):
+            if len(choices) % 256 == 0:
+                _check_cancel(cancel)
+            choices.append(tuple(assignment))
+            return
+        index = indices[position]
+        for score in counts:
+            if counts[score]:
+                counts[score] -= 1
+                assignment[index] = score
+                fill(position + 1)
+                counts[score] += 1
+
+    fill(0)
+    return choices
 
 
 def _assignment_count(blocks):
     total = 1
     for block in blocks:
+        if block["constant"]:
+            continue
         step = _distinct_count(block["values"])
         if step > MAX_EXACT_ASSIGNMENTS or total > MAX_EXACT_ASSIGNMENTS // step:
             return None
@@ -532,7 +542,8 @@ def _summary_frame(plan, outcome):
         ASSIGNMENTS: whole(outcome["assignments"]),
         TAIL_COUNT: whole(outcome["tail"]),
         REPLICATIONS: whole(outcome["replications"]),
-        SEED_COLUMN: whole(outcome["seed"] if plan["method"] == MONTE_CARLO else None),
+        # Text preserves all 64 bits in the grid, CSV, and project exports.
+        SEED_COLUMN: [str(outcome["seed"]) if plan["method"] == MONTE_CARLO else None],
         INCLUDED: whole(len(plan["included"])),
         DISCARDED_COUNT: whole(discarded),
         MISSING_CELLS: whole(plan["missing"]),

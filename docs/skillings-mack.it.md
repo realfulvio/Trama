@@ -1,6 +1,6 @@
 # Test di Skillings–Mack
 
-Il comando è in **Confronto tra gruppi → Test di Skillings–Mack** (in inglese *Skillings–Mack test*), accanto a Friedman e a Page. Ogni riga è un blocco e ogni colonna selezionata è una condizione: da tre a dodici colonne numeriche distinte, nell’ordine che si conferma. La colonna blocco dà solo il nome alle righe. Non c’è un grafico.
+Il comando **Confronto tra gruppi → Test di Skillings–Mack** è accanto a Friedman e Page. Ogni riga è un blocco. Seleziona da tre a dodici colonne numeriche distinte, una per condizione, e conferma l’ordine. La colonna **Blocco** è facoltativa. Quando è vuota, il foglio dei risultati usa i numeri delle righe di origine.
 
 Un blocco con almeno due osservazioni finite è messo in rango su quelle osservazioni. I pareggi usano il rango medio e il rango cresce con il valore. Un blocco con meno di due osservazioni finite resta nel foglio **Blocchi** con il motivo e non entra in Q. Una cella mancante e una cella esclusa si contano a parte; ciascuna toglie solo quell’osservazione, non il resto del blocco.
 
@@ -22,7 +22,7 @@ Se il disegno delle co-occorrenze ha più di una componente, la cella **Componen
 |---|---|
 | Asintotico | La coda del chi-quadro. |
 | Permutazione esatta | La coda superiore sulle riassegnazioni distinte dei valori osservati entro ciascun blocco. La covarianza non si ricalcola. Il prodotto dei coefficienti multinomiali si confronta con 200.000 prima di generare una permutazione. Oltre quel limite il valore p esatto resta vuoto e la nota dice perché; la coda del chi-quadro è comunque mostrata. |
-| Permutazione Monte Carlo | Le stesse riassegnazioni, estratte con un seme salvato. p = (coda + 1) / (repliche + 1). Annulla ferma il worker e non conserva un risultato parziale. |
+| Permutazione Monte Carlo | Riassegnazioni casuali con seme salvato, da 0 a 2⁶⁴ − 1. p = (coda + 1) / (repliche + 1). Annulla ferma il calcolo prima di salvare un risultato. |
 | Automatico | L’esatto quando il numero di riassegnazioni non supera 200.000, compreso il valore p esatto 1 per i blocchi costanti; altrimenti la coda del chi-quadro, e la nota indica il metodo usato. |
 
 Il riepilogo mostra il metodo richiesto e quello effettivo, Q, i gradi di libertà, entrambi i valori p quando sono stati calcolati, e il numero di assegnazioni o le repliche.

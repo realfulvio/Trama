@@ -257,11 +257,6 @@ class SkillingsMackSmoke:
                 f"QPA={self.app.platformName()}, dpr="
                 f"{(self.app.primaryScreen().devicePixelRatio() if self.app.primaryScreen() else 'n/a')}"
             )
-            self.notes.append(
-                "Windows native 100% (96 DPI): NON PROVATO. "
-                "Windows native 150% (144 DPI): NON PROVATO. "
-                "This run is the offscreen Qt platform."
-            )
             self.run_language("en", dark=False, full=True)
             self.run_language("it", dark=False, full=False)
             self.run_language("it", dark=True, full=False)

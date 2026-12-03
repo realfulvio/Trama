@@ -139,7 +139,7 @@ def main():
                  "Etichette-righe-grafici-raggruppati.alab", "Coordinate-parallele.alab",
                  "Cascata-risposta-individuale.alab", "alfa-rapporto-circolare.alab",
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
-                 "Page-misure-ripetute.alab", "Selezione-area-matrice-dispersione.alab",
+                 "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Logistica-Firth.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():

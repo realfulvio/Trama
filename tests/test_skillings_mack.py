@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -30,7 +31,6 @@ from analisi.workbench import GRAPH_METHODS, GROUPS, METHODS
 from tests.skillings_mack_extract import case_from_result, cases
 
 DATA = Path(__file__).resolve().parent / "data" / "skillings_mack"
-PACKET = Path("/tmp/grok-skillings-mack")
 COLUMNS = ["A", "B", "C"]
 
 
@@ -51,7 +51,7 @@ def _summary(result):
 class PacketTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.expected = json.loads((PACKET / "atteso.json").read_text(encoding="utf-8"))
+        cls.expected = json.loads((DATA / "atteso.json").read_text(encoding="utf-8"))
 
     def test_text_catalogs_match(self):
         self.assertEqual(set(EN), set(IT))
@@ -82,7 +82,7 @@ class PacketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "risultato.json"
             path.write_text(json.dumps(payload, allow_nan=False), encoding="utf-8")
-            completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(path)],
+            completed = subprocess.run([sys.executable, str(DATA / "verifica.py"), str(path)],
                                        check=False, capture_output=True, text=True)
         self.assertEqual(completed.stdout.strip(), "PASS", completed.stderr)
 
@@ -217,6 +217,26 @@ class PacketTests(unittest.TestCase):
         self.assertEqual(float(_summary(varied)[P_PERM]), float(_summary(again)[P_PERM]))
         tail = int(_summary(varied)["Tail count"])
         self.assertEqual(float(_summary(varied)[P_PERM]), float(Fraction(tail + 1, 100)))
+
+    def test_exact_uses_only_distinct_reassignments_including_constant_blocks(self):
+        size = 1_200
+        columns = [f"C{i}" for i in range(12)]
+        frame = pd.DataFrame(0, columns=columns, index=range(size))
+        frame.loc[0, columns[-1]] = 1
+        result = skillings_mack(frame, {CONDITIONS: columns, P_METHOD: EXACT})
+        summary = _summary(result)
+        self.assertEqual(int(summary["Included blocks"]), size)
+        self.assertEqual(int(summary["Assignments"]), 12)
+        self.assertEqual(int(summary["Tail count"]), 12)
+        self.assertEqual(float(summary[P_PERM]), 1.0)
+        self.assertEqual(result.tables["Blocks"]["Block"].iloc[[0, -1]].tolist(), ["1", "1200"])
+
+    def test_monte_carlo_preserves_the_full_unsigned_seed(self):
+        high = 2 ** 64 - 1
+        result = _run(_frame("completo"), MONTE_CARLO, **{PERMUTATIONS: 6, SEED: high})
+        summary = _summary(result)
+        self.assertEqual(summary["Seed"], str(high))
+        self.assertEqual(int(summary["Replications"]), 6)
 
     def test_cancel_raises_before_a_result_is_returned(self):
         cancel = threading.Event()
