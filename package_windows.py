@@ -26,7 +26,8 @@ def main():
     shutil.copy2(root / "LICENSE", bundle / "LICENSE")
     for name in ("README.en.md", "THIRD_PARTY_NOTICES.md", "AGENTS.md"):
         shutil.copy2(root / name, bundle / name)
-    for name in ("features.md", "getting-started.md", "compatibility.md", "development.md", "legal.md",
+    current_release_notes = f"release-{int(VERSION.split('.')[1]):03d}.md"
+    for name in (current_release_notes, "features.md", "getting-started.md", "compatibility.md", "development.md", "legal.md",
                  "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "cox-intervals.md", "cox-intervals.it.md", "time-dependent-roc.md", "time-dependent-roc.it.md", "time-dependent-auc-comparison.md",
                  "time-dependent-auc-comparison.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
                  "grouped-row-labels.md", "grouped-row-labels.en.md",
