@@ -37,7 +37,7 @@ def main():
                  "qt-excel-workbook.md", "worksheet-number-format.md", "worksheet-conditional-formatting.md",
                  "worksheet-conditional-formatting.en.md", "repeat-analysis.md",
                  "worksheet-rows-and-series.md", "summary-twoway-anova.md", "text-format.md", "linked-tables.md",
-                 "release-126.md", "release-125.md", "release-124.md", "release-123.md", "release-122.md", "release-121.md", "release-120.md", "release-119.md", "release-118.md", "cell-search.md", "worksheet-row-filters.md", "scatter-matrix.md", "missing-data-patterns.md", "missing-data-patterns.en.md", "covariate-anova.md", "partial-correlation.md",
+                 "release-127.md", "release-126.md", "release-125.md", "release-124.md", "release-123.md", "release-122.md", "release-121.md", "release-120.md", "release-119.md", "release-118.md", "cell-search.md", "worksheet-row-filters.md", "scatter-matrix.md", "missing-data-patterns.md", "missing-data-patterns.en.md", "covariate-anova.md", "partial-correlation.md",
                  "release-117.md", "coefficient-links.md", "weighted-logrank.md",
                  "release-116.md", "replicate-lack-of-fit.md",
                  "release-115.md", "release-114.md", "release-113.md", "release-112.md", "source-link.md", "source-link-xlsx.md", "source-link-batch.md",
@@ -144,7 +144,8 @@ def main():
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
-                 "Logistica-Firth.alab", "Regressione-quantile.alab", "Regressione-hurdle.alab"):
+                 "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab",
+                 "Regressione-quantile.alab", "Regressione-hurdle.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)
