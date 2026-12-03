@@ -44,10 +44,10 @@ def main():
                  "rank-graphs.md", "release-111.md", "release-110.md", "release-109-1.md", "release-109.md", "release-108.md",
                  "release-107.md", "worksheet-sort-rows.md", "deming-paired.md",
                  "validation-deming-paired.md",
-                 "cluster-silhouette-092.md", "paired-proportions.md", "cochran-q.md", "cochran-q.it.md", "power-from-summary.md", "mcnemar-power.md",
+                 "cluster-silhouette-092.md", "paired-proportions.md", "paired-proportions.it.md", "cochran-q.md", "cochran-q.it.md", "power-from-summary.md", "mcnemar-power.md",
                  "qt-batch-figure-styles.md", "ecdf-graph.md", "ecdf-graph.en.md", "interaction-plot.md", "raincloud-plot.md",
                  "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md", "pareto-plot.md",
-                 "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md",
+                 "tolerance-intervals-093.md", "tolerance-intervals-093.it.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md",
                  "ols-model-comparison.md",
                  "restricted-mean-survival.md", "cohen-kappa.md", "cohen-kappa.it.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
                  "survival-simultaneous-bands.md", "linked-axes.md",
@@ -72,8 +72,8 @@ def main():
                  "release-079.md", "validation-079.md", "analysis-chains.md",
                  "release-078.md", "validation-078.md", "fdr-control.md", "axis-guides.md", "axis-breaks.md",
                  "release-077.md", "validation-077.md", "release-076.md", "validation-076.md", "startup-screen.md", "release-075.md", "validation-075.md", "release-074.md", "validation-074.md", "release-history.md", "release-071.md", "release-072.md", "release-073.md", "validation-073.md", "interface-themes.md", "summary-unequal-anova.md", "validation-tost-086.md", "linear-point-estimates.md",
-                 "nonlinear-parameter-intervals.md", "custom-parameter-profiles.md", "global-custom-parameter-profiles.md", "global-custom-070.md", "lognormal-tests-070.md", "equivalence-tost-071.md", "pca-selection-070.md",
-                 "weighted-multiple-regression-070.md", "anova-diagnostics-070.md", "variance-assumptions-070.md",
+                 "nonlinear-parameter-intervals.md", "custom-parameter-profiles.md", "global-custom-parameter-profiles.md", "global-custom-070.md", "lognormal-tests-070.md", "equivalence-tost-071.md", "equivalence-tost-071.it.md", "pca-selection-070.md",
+                 "weighted-multiple-regression-070.md", "anova-diagnostics-070.md", "variance-assumptions-070.md", "variance-assumptions-070.it.md",
                  "heatmap-colors-072.md", "robust-curve-073.md", "robust-curve-073.it.md", "reference-normalization.md",
                  "nonlinear-inverse-intervals-073.md", "pade-calibration.md", "heatmap-layout.md", "correlation-details.md", "correlation-details.it.md", "spearman-exact-extended.md", "lognormality.md", "lognormality.it.md", "summary-anova.md", "qq-panels.md", "lognormal-anova.md", "summary-ttest.md", "summary-ttest.en.md", "qt-anova-095.md", "qt-anova-095.en.md"):
         (bundle / "docs").mkdir(exist_ok=True)
