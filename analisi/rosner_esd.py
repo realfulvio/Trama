@@ -18,7 +18,7 @@ Alpha applies separately to each column. The critical-value approximation is mor
 N = 25. View-only row filters are not applied: exclusions and missing cells are.
 """
 
-from math import isfinite, sqrt
+from math import frexp, hypot, isfinite, sqrt
 
 import numpy as np
 import pandas as pd
@@ -182,9 +182,14 @@ def _screen(frame, name, recipe, cancel):
     limit = min(MAX_SUSPECTS, count // 4)
     if suspects > limit:
         return {**base, STOPPING: None, FLAGGED_COUNT: 0, STATUS: STATUS_R_LIMIT, NOTE: ""}, []
-    origin = float(values[0][2])
-    centered = np.asarray([float(item[2]) - origin for item in values], dtype=np.float64)
-    if np.all(centered == 0.0):
+    observed = [item[2] for item in values]
+    if all(isinstance(value, int) for value in observed):
+        # Subtract the integer offset before converting, so a sheet with small
+        # differences between large integers keeps those differences.
+        center = observed[0]
+        observed = [value - center for value in observed]
+    numbers = np.asarray(observed, dtype=np.float64)
+    if np.all(numbers == numbers[0]):
         return {**base, STOPPING: None, FLAGGED_COUNT: 0, STATUS: STATUS_CONSTANT, NOTE: ""}, []
     alpha = recipe["alpha"]
     alive = np.arange(count)
@@ -192,9 +197,14 @@ def _screen(frame, name, recipe, cancel):
     status = STATUS_OK
     for step in range(1, suspects + 1):
         _check_cancel(cancel)
-        part = centered[alive]
-        mean = float(part.mean())
-        delta = part - mean
+        part = numbers[alive]
+        # Scaling by a power of two preserves representable differences while
+        # keeping the squared deviations finite. Recompute the scale after
+        # removing a suspect so small residual values remain distinguishable.
+        _, exponent = frexp(float(np.max(np.abs(part))))
+        delta = np.ldexp(part, -exponent)
+        delta -= delta[0]
+        delta -= delta.mean()
         sse = float(np.dot(delta, delta))
         if sse == 0.0:
             status = STATUS_REMAINDER
@@ -204,7 +214,8 @@ def _screen(frame, name, recipe, cancel):
         chosen = int(np.argmax(deviation))
         remaining = int(len(part))
         critical_t = float(stats.t.isf(alpha / (2 * remaining), remaining - 2))
-        lam = (remaining - 1) * critical_t / sqrt(remaining * (remaining - 2 + critical_t * critical_t))
+        limit = (remaining - 1) / sqrt(remaining)
+        lam = limit * (critical_t / hypot(sqrt(remaining - 2), critical_t) if isfinite(critical_t) else 1.0)
         statistic = float(deviation[chosen] / sd)
         source, identity, original = values[int(alive[chosen])]
         computed.append({
@@ -231,6 +242,8 @@ def _eligible(frame, name, identities, cancel):
             _check_cancel(cancel)
         if (row, name) in excluded:
             continue
+        if isinstance(original, (bool, np.bool_)):
+            raise FieldError(COLUMNS, text("rosner.error.boolean", name=name))
         if isfinite(value):
             kept.append((row + 1, identities[row], _original_number(original, value)))
             continue

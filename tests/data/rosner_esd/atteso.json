@@ -1,0 +1,280 @@
+{
+  "mascheramento": {
+    "n": 30,
+    "r": 4,
+    "status": "ok",
+    "flagged": 3,
+    "steps": [
+      {
+        "step": 1,
+        "n": 30,
+        "source_row": 30,
+        "id": "p30",
+        "value": 4.2,
+        "R": 2.36894142456798,
+        "lambda": 2.90847305974097,
+        "exceeds": false,
+        "flagged": true
+      },
+      {
+        "step": 2,
+        "n": 29,
+        "source_row": 29,
+        "id": "p29",
+        "value": 4.1,
+        "R": 2.62608029091714,
+        "lambda": 2.89270471122896,
+        "exceeds": false,
+        "flagged": true
+      },
+      {
+        "step": 3,
+        "n": 28,
+        "source_row": 28,
+        "id": "p28",
+        "value": 4.0,
+        "R": 3.01894352771192,
+        "lambda": 2.87620913433757,
+        "exceeds": true,
+        "flagged": true
+      },
+      {
+        "step": 4,
+        "n": 27,
+        "source_row": 17,
+        "id": "p17",
+        "value": 2.4,
+        "R": 2.33803091962273,
+        "lambda": 2.85892285137134,
+        "exceeds": false,
+        "flagged": false
+      }
+    ]
+  },
+  "controllo": {
+    "n": 30,
+    "r": 4,
+    "status": "ok",
+    "flagged": 0,
+    "steps": [
+      {
+        "step": 1,
+        "n": 30,
+        "source_row": 1,
+        "id": "p01",
+        "value": 1.0,
+        "R": 1.64708931931649,
+        "lambda": 2.90847305974097,
+        "exceeds": false,
+        "flagged": false
+      },
+      {
+        "step": 2,
+        "n": 29,
+        "source_row": 2,
+        "id": "p02",
+        "value": 2.0,
+        "R": 1.64421661464117,
+        "lambda": 2.89270471122896,
+        "exceeds": false,
+        "flagged": false
+      },
+      {
+        "step": 3,
+        "n": 28,
+        "source_row": 3,
+        "id": "p03",
+        "value": 3.0,
+        "R": 1.64114281940804,
+        "lambda": 2.87620913433757,
+        "exceeds": false,
+        "flagged": false
+      },
+      {
+        "step": 4,
+        "n": 27,
+        "source_row": 4,
+        "id": "p04",
+        "value": 4.0,
+        "R": 1.63784604970665,
+        "lambda": 2.85892285137134,
+        "exceeds": false,
+        "flagged": false
+      }
+    ]
+  },
+  "grubbs": {
+    "n": 30,
+    "r": 1,
+    "status": "ok",
+    "flagged": 0,
+    "steps": [
+      {
+        "step": 1,
+        "n": 30,
+        "source_row": 30,
+        "id": "p30",
+        "value": 4.2,
+        "R": 2.36894142456798,
+        "lambda": 2.90847305974097,
+        "exceeds": false,
+        "flagged": false
+      }
+    ]
+  },
+  "pareggio": {
+    "n": 18,
+    "r": 4,
+    "status": "constant_remainder",
+    "flagged": 2,
+    "steps": [
+      {
+        "step": 1,
+        "n": 18,
+        "source_row": 1,
+        "id": "p01",
+        "value": -12.0,
+        "R": 2.91547594742265,
+        "lambda": 2.65159912012979,
+        "exceeds": true,
+        "flagged": true
+      },
+      {
+        "step": 2,
+        "n": 17,
+        "source_row": 2,
+        "id": "p02",
+        "value": 12.0,
+        "R": 3.88057000058133,
+        "lambda": 2.61996363983444,
+        "exceeds": true,
+        "flagged": true
+      }
+    ]
+  },
+  "costante": {
+    "n": 15,
+    "r": 3,
+    "status": "constant",
+    "flagged": 0,
+    "steps": []
+  },
+  "offset": {
+    "n": 30,
+    "r": 4,
+    "status": "ok",
+    "flagged": 3,
+    "steps": [
+      {
+        "step": 1,
+        "n": 30,
+        "source_row": 30,
+        "id": "p30",
+        "value": 1000000000105.0,
+        "R": 2.36894142456798,
+        "lambda": 2.90847305974097,
+        "exceeds": false,
+        "flagged": true
+      },
+      {
+        "step": 2,
+        "n": 29,
+        "source_row": 29,
+        "id": "p29",
+        "value": 1000000000102.5,
+        "R": 2.62608029091714,
+        "lambda": 2.89270471122896,
+        "exceeds": false,
+        "flagged": true
+      },
+      {
+        "step": 3,
+        "n": 28,
+        "source_row": 28,
+        "id": "p28",
+        "value": 1000000000100.0,
+        "R": 3.01894352771192,
+        "lambda": 2.87620913433757,
+        "exceeds": true,
+        "flagged": true
+      },
+      {
+        "step": 4,
+        "n": 27,
+        "source_row": 17,
+        "id": "p17",
+        "value": 1000000000060.0,
+        "R": 2.33803091962273,
+        "lambda": 2.85892285137134,
+        "exceeds": false,
+        "flagged": false
+      }
+    ]
+  },
+  "mancanti": {
+    "n": 30,
+    "r": 4,
+    "status": "ok",
+    "flagged": 3,
+    "steps": [
+      {
+        "step": 1,
+        "n": 30,
+        "source_row": 31,
+        "id": "p31",
+        "value": 4.2,
+        "R": 2.36894142456798,
+        "lambda": 2.90847305974097,
+        "exceeds": false,
+        "flagged": true
+      },
+      {
+        "step": 2,
+        "n": 29,
+        "source_row": 30,
+        "id": "p30",
+        "value": 4.1,
+        "R": 2.62608029091714,
+        "lambda": 2.89270471122896,
+        "exceeds": false,
+        "flagged": true
+      },
+      {
+        "step": 3,
+        "n": 28,
+        "source_row": 29,
+        "id": "p29",
+        "value": 4.0,
+        "R": 3.01894352771192,
+        "lambda": 2.87620913433757,
+        "exceeds": true,
+        "flagged": true
+      },
+      {
+        "step": 4,
+        "n": 27,
+        "source_row": 17,
+        "id": "p17",
+        "value": 2.4,
+        "R": 2.33803091962273,
+        "lambda": 2.85892285137134,
+        "exceeds": false,
+        "flagged": false
+      }
+    ]
+  },
+  "insufficiente": {
+    "n": 14,
+    "r": 3,
+    "status": "insufficient",
+    "flagged": 0,
+    "steps": []
+  },
+  "r_non_valido": {
+    "n": 30,
+    "r": 8,
+    "status": "r_exceeds_limit",
+    "flagged": 0,
+    "steps": []
+  }
+}

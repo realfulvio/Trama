@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -21,7 +22,6 @@ from analisi.rosner_esd_text import EN, IT
 from analisi.workbench import GRAPH_METHODS, GROUPS
 from tests.rosner_extract import collect
 
-PACKET = Path("/tmp/grok-esd-rosner")
 DATA = Path(__file__).resolve().parent / "data" / "rosner_esd"
 
 
@@ -40,7 +40,7 @@ class PacketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "risultato.json"
             target.write_text(json.dumps(collect(), allow_nan=False), encoding="utf-8")
-            completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(target)],
+            completed = subprocess.run([sys.executable, str(DATA / "verifica.py"), str(target)],
                                        capture_output=True, text=True, check=False)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("PASS", completed.stdout)
@@ -64,6 +64,25 @@ class PacketTests(unittest.TestCase):
         self.assertTrue(np.allclose(left["R"], right["R"]))
         self.assertTrue(np.allclose(left["Lambda"], right["Lambda"]))
         self.assertEqual(left["Source row"].tolist(), right["Source row"].tolist())
+
+    def test_extreme_scales_keep_the_selected_rows_and_statistics(self):
+        values = np.asarray([-1.0, 0.15, 0.1, 0.16, 0.14, 0.12, 0.11, 0.08, 0.17, 0.2, 0.3, 0.2, 0.05, 0.21, 0.13, 1.3])
+        options = {COLUMNS: ["A"], SUSPECTS: 2, ALPHA: 0.05}
+        expected = rosner_esd(pd.DataFrame({"A": values}), options).tables["Steps"]
+        for scale in (np.ldexp(1.0, -900), np.ldexp(1.0, 1023)):
+            with self.subTest(scale=scale):
+                steps = rosner_esd(pd.DataFrame({"A": values * scale}), options).tables["Steps"]
+                self.assertEqual(steps["Source row"].tolist(), expected["Source row"].tolist())
+                np.testing.assert_allclose(steps["R"].to_numpy(dtype=float), expected["R"].to_numpy(dtype=float), rtol=2e-14)
+                self.assertEqual(steps["Flagged"].tolist(), expected["Flagged"].tolist())
+
+    def test_a_large_integer_offset_keeps_distinct_observations(self):
+        values = [0, 1, 4, 3, 1, 0, 1, 2, 3, 4, 2, 20, 1, 0, 2, 3]
+        options = {COLUMNS: ["A"], SUSPECTS: 2, ALPHA: 0.05}
+        expected = rosner_esd(pd.DataFrame({"A": values}), options).tables["Steps"]
+        steps = rosner_esd(pd.DataFrame({"A": [2 ** 60 + value for value in values]}), options).tables["Steps"]
+        self.assertEqual(steps["Source row"].tolist(), expected["Source row"].tolist())
+        np.testing.assert_allclose(steps["R"].to_numpy(dtype=float), expected["R"].to_numpy(dtype=float), rtol=2e-14)
 
     def test_an_excluded_cell_is_not_counted_as_missing(self):
         frame = _frame("mancanti.csv")
