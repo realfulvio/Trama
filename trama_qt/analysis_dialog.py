@@ -39,6 +39,7 @@ from analisi import (
     cox_outputs,
     interaction_plot_catalog,
     mosaic_plot_catalog,
+    alluvial_plot_catalog,
     raincloud_plot_catalog,
     waterfall_plot_catalog,
 )
@@ -81,6 +82,8 @@ from analisi import missing_patterns
 from . import missing_patterns_dialog
 from analisi import parallel_coordinates
 from . import parallel_coordinates as parallel_binding
+from analisi import alluvial_plot
+from . import alluvial_plot as alluvial_binding
 from analisi import fleiss_kappa as fleiss
 from . import fleiss_kappa_dialog
 from analisi import krippendorff_alpha as kripp
@@ -305,6 +308,7 @@ class AnalysisDialog(QDialog):
         self.raincloud = None  # Raincloud plot (trama_qt.raincloud_plot)
         self.pareto = None  # Pareto plot (trama_qt.pareto_plot)
         self.mosaic = None  # Mosaic plot (trama_qt.mosaic_plot)
+        self.alluvial = None  # Alluvial plot (trama_qt.alluvial_plot)
         self.parallel = None  # Parallel coordinates (trama_qt.parallel_coordinates)
         self.waterfall = None  # Individual response waterfall (trama_qt.waterfall_plot)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
@@ -389,6 +393,8 @@ class AnalysisDialog(QDialog):
             self.banner.setText(self.pareto.message(error))
         if error and self.mosaic is not None:
             self.banner.setText(self.mosaic.message(error))
+        if error and self.alluvial is not None:
+            self.banner.setText(self.alluvial.message(error))
         if error and self.parallel is not None:
             self.banner.setText(self.parallel.message(error))
         if error and self.waterfall is not None:
@@ -512,6 +518,7 @@ class AnalysisDialog(QDialog):
         self.raincloud = None
         self.pareto = None
         self.mosaic = None
+        self.alluvial = None
         self.parallel = None
         self.waterfall = None
         self.calibration = None
@@ -543,6 +550,7 @@ class AnalysisDialog(QDialog):
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
+        alluvial_method = self.method == alluvial_plot.METHOD
         parallel_method = self.method == parallel_coordinates.METHOD
         fleiss_method = self.method == fleiss.METHOD
         kripp_method = self.method == kripp.METHOD
@@ -736,6 +744,12 @@ class AnalysisDialog(QDialog):
                 saved = {**parallel_coordinates.defaults(self.data), **saved}
             for page, title in (("variables", "Data"), ("options", "Options")):
                 self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(parallel_coordinates.TAB_KEYS[title]))
+        if alluvial_method:
+            labels, captions = alluvial_plot.LABEL_KEYS, alluvial_plot_catalog.CHOICE_KEYS
+            if alluvial_plot.STAGES not in saved:
+                saved = {**alluvial_plot.defaults(self.data), **saved}
+            for page, title in (("variables", "Data"), ("options", "Options")):
+                self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(alluvial_plot.TAB_KEYS[title]))
         if fleiss_method:
             labels, captions = fleiss.LABEL_KEYS, fleiss.CHOICE_KEYS
             if fleiss.RATERS not in saved and fleiss.CATEGORIES not in saved:
@@ -912,6 +926,8 @@ class AnalysisDialog(QDialog):
                 variable = label in missing_patterns.DATA_FIELDS
             if parallel_method:
                 variable = label in parallel_coordinates.DATA_FIELDS
+            if alluvial_method:
+                variable = label in alluvial_plot.DATA_FIELDS
             if fleiss_method:
                 variable = label in fleiss.DATA_FIELDS
             if kripp_method:
@@ -1004,6 +1020,14 @@ class AnalysisDialog(QDialog):
                 widget = missing_patterns_dialog.OrderedColumnPicker(columns, saved.get(label, ()))
             elif kind == parallel_coordinates.ORDERED_COLUMNS:
                 widget = parallel_binding.AxisOrderTable(columns, self.data, saved)
+            elif kind == alluvial_plot.STAGE_COLUMNS:
+                widget = alluvial_binding.StageOrderEditor(columns, saved.get(label, ()))
+            elif kind == alluvial_plot.STAGE_ORDERS:
+                widget = alluvial_binding.LevelOrdersEditor(
+                    self.data,
+                    list(saved.get(alluvial_plot.STAGES) or ()),
+                    saved.get(label),
+                )
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
                 widget = _AcceptOnReturn() if self.method == partial_correlation.METHOD else QListWidget()
                 widget.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -1207,6 +1231,8 @@ class AnalysisDialog(QDialog):
                                                  krippendorff_alpha_dialog.CategoryOrder,
                                                  missing_patterns_dialog.OrderedColumnPicker,
                                                  parallel_binding.AxisOrderTable,
+                                                 alluvial_binding.StageOrderEditor,
+                                                 alluvial_binding.LevelOrdersEditor,
                                                  FunctionCurves, TransposeSets, ols_compare_panel.InteractionList,
                                                  coefficient_links.SingleParameterEditor)))
             if self.method == kmeans_options.SELECTION and label in ("Minimum k", "Maximum k"):
@@ -1505,6 +1531,7 @@ class AnalysisDialog(QDialog):
         self.pareto = pareto_binding.attach(self, saved)
         self.mosaic = mosaic_binding.attach(self, saved)
         self.waterfall = waterfall_binding.attach(self, saved)
+        self.alluvial = alluvial_binding.attach(self, pages, saved)
         self.calibration = calibration_options.attach(self)
         self.reshape = reshape_editor.attach(self, pages, saved)
         select_editor.attach(self, pages, saved)
@@ -2099,7 +2126,8 @@ class AnalysisDialog(QDialog):
             elif isinstance(control, (Profiles, ordinal_options.OrderEditor, weibull_options.Times, kappa_options.CategoryOrder,
                                       meta_regression_dialog.MultilineText, cochran_q_dialog.ConditionOrder,
                                       missing_patterns_dialog.OrderedColumnPicker,
-                                      parallel_binding.AxisOrderTable, jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
+                                      parallel_binding.AxisOrderTable, alluvial_binding.StageOrderEditor,
+                                      alluvial_binding.LevelOrdersEditor, jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
                                       page_dialog.ConditionOrder, nominal_dialog.CategoryOrder,
                                       skillings_dialog.ConditionOrder)):
                 options[name] = control.values()
@@ -2180,6 +2208,8 @@ class AnalysisDialog(QDialog):
             options = self.pareto.canonical(options)
         if self.mosaic is not None:
             options = self.mosaic.canonical(options)
+        if self.alluvial is not None:
+            options = self.alluvial.canonical(options)
         if self.parallel is not None:
             options = self.parallel.ordered(options)
         if self.waterfall is not None:
@@ -2288,6 +2318,8 @@ class AnalysisDialog(QDialog):
                 self.pareto.check(options)
             if self.mosaic is not None:
                 self.mosaic.check(options)
+            if self.alluvial is not None:
+                self.alluvial.check(options)
             if self.parallel is not None:
                 self.parallel.check(options)
             if self.waterfall is not None:
@@ -2541,6 +2573,8 @@ class AnalysisDialog(QDialog):
             return self.pareto.message(error)
         if self.mosaic is not None:
             return self.mosaic.message(error)
+        if self.alluvial is not None:
+            return self.alluvial.message(error)
         if self.parallel is not None:
             return self.parallel.message(error)
         if self.waterfall is not None:

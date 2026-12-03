@@ -12,6 +12,7 @@ from analisi.i18n import active_language, tr, ui
 
 # Engine modules (no Tk) that publish label and choice tables, with the attribute names they use.
 _SOURCES = (
+    ("alluvial_plot", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("anova_diagnostics", ("LABEL_KEYS",), ("GRAPH_CHOICE_KEYS", "TEST_CHOICE_KEYS")),
     ("ols_diagnostics", ("LABEL_KEYS",), ()),
     ("ols_compare", ("LABEL_KEYS",), ()),

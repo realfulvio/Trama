@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
 from analisi import krippendorff_alpha
+from analisi import alluvial_plot
 from analisi import mosaic_plot
 from analisi import waterfall_plot
 from analisi import lin_ccc
@@ -1057,6 +1058,8 @@ class MainWindow(QMainWindow):
           icon="chart-line")
         a("waterfall_plot", method_label(waterfall_plot.METHOD) + "…",
           lambda: self.analyze(method=waterfall_plot.METHOD), icon="chart-column")
+        a("alluvial_plot", tr("alluvial.menu"),
+          lambda: self.analyze(method=alluvial_plot.METHOD), icon="spline")
         self.drawing = GraphDrawing(self)  # Pointer tools of the graph canvas: actions before the ribbon.
         self.drawing.create_actions()
         self.table_move = LinkedTableCanvas(self)
@@ -1071,6 +1074,8 @@ class MainWindow(QMainWindow):
         self.row_filter.create_actions()
         from .scatter_matrix_selection import ScatterSelectionController
         self.scatter_selection = ScatterSelectionController(self)
+        from .alluvial_plot import AlluvialSelectionController
+        self.alluvial_selection = AlluvialSelectionController(self)
         self.command_menus = build_menus(self)
         self.search_dialog = None
 
@@ -1592,7 +1597,7 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "new_graph", "parallel_coordinates", "waterfall_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+        for key in ("analyze", "new_graph", "parallel_coordinates", "waterfall_plot", "alluvial_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "survival", "contingency", "correlation_matrix", "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -2846,7 +2851,7 @@ class MainWindow(QMainWindow):
                 preview = FigureViewport(
                     preview, canvas, bubble_guides=paper is None and hasattr(figure, BUBBLE_ARTISTS),
                     fit_legend=paper is None and run is not None and bool(figure.axes) and (
-                        run.method in {ancova_profile_plot.METHOD, mosaic_plot.METHOD, parallel_coordinates.METHOD}
+                        run.method in {ancova_profile_plot.METHOD, mosaic_plot.METHOD, parallel_coordinates.METHOD, alluvial_plot.METHOD}
                         or bool(getattr(figure.axes[0], "_tramastat_ecdf_bands", ()))
                     ),
                 )
@@ -3187,6 +3192,9 @@ class MainWindow(QMainWindow):
             if result is not None and result.figure is not None and getattr(result.figure, "_trama_missing_data", None):
                 page.missing_detail_action = QAction(tr("missing_patterns.detail.graph_action"), page)
                 page.command(page.missing_detail_action)
+            if result is not None and result.figure is not None and getattr(result.figure, alluvial_plot.ATTR_DATA, None):
+                page.alluvial_show_rows_action = QAction(tr("alluvial.select.show_rows"), page)
+                page.command(page.alluvial_show_rows_action)
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
@@ -3196,6 +3204,10 @@ class MainWindow(QMainWindow):
                     and missing_patterns.PATTERNS_SHEET in result.tables):
                 page.missing_detail_action = QAction(tr("missing_patterns.detail.action"), page)
                 page.command(page.missing_detail_action)
+            if (run.method == alluvial_plot.METHOD and result is not None
+                    and alluvial_plot.PATHS_SHEET in result.tables):
+                page.alluvial_show_rows_action = QAction(tr("alluvial.select.show_rows"), page)
+                page.command(page.alluvial_show_rows_action)
         page.finish_actions(graph_inspector=self.actions["inspector"] if kind == "graph" else None)
         if (kind == "saved-layout" and result is not None
                 and editable_positioned_slots(run.options.get(ZIP_LAYOUT), occupied=False)
@@ -3268,6 +3280,8 @@ class MainWindow(QMainWindow):
             result_position()
             if run.method == missing_patterns.METHOD:
                 self._attach_missing_patterns_result_interactions(page, results, run)
+            if run.method == alluvial_plot.METHOD:
+                self._attach_alluvial_plot_result_interactions(page, results, run)
             page.add(results, 1)
         elif result.figure is not None:
             try:
@@ -3296,6 +3310,8 @@ class MainWindow(QMainWindow):
                 self._attach_parallel_coordinates_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, mosaic_plot.ATTR_DATA, None):
                 self._attach_mosaic_plot_interactions(page, canvas, run)
+            if kind == "graph" and getattr(result.figure, alluvial_plot.ATTR_DATA, None):
+                self._attach_alluvial_plot_interactions(page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:
@@ -3540,6 +3556,16 @@ class MainWindow(QMainWindow):
         from .mosaic_plot import attach_graph_interactions
 
         attach_graph_interactions(self, page, canvas, run)
+
+    def _attach_alluvial_plot_interactions(self, page, canvas, run):
+        from .alluvial_plot import attach_graph_interactions
+
+        attach_graph_interactions(self, page, canvas, run)
+
+    def _attach_alluvial_plot_result_interactions(self, page, results, run):
+        from .alluvial_plot import attach_result_interactions
+
+        attach_result_interactions(self, page, results, run)
 
     def _connect_imported_layout_panels(self, page, canvas, run, index, occupied, empty):
         project, original = self.project, run.options
@@ -6054,9 +6080,10 @@ class MainWindow(QMainWindow):
                     if reopen_analysis_field_error and errors:
                         for index, run in enumerate(self.project.runs):
                             outcome = outcomes.get(run.uid)
-                            # Jonckheere–Terpstra stores an explicit group order. A level that
-                            # appears or disappears reopens the dialog on that field.
-                            if ((run.method in ANALYSIS_GRAPH_OPTIONS or run.method == JONCKHEERE_TERPSTRA)
+                            # Jonckheere–Terpstra and Alluvial plot store explicit level orders. A level that
+                            # appears or disappears reopens the dialog on that field when needed.
+                            if ((run.method in ANALYSIS_GRAPH_OPTIONS
+                                 or run.method in {JONCKHEERE_TERPSTRA, alluvial_plot.METHOD})
                                     and run.result is not None and outcome is not None
                                     and isinstance(outcome.error, FieldError)):
                                 recovery = index, run, outcome.error
