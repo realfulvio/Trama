@@ -25,7 +25,7 @@ import pandas as pd
 from .analysis_chain import ChainCancelled, MAX_ANALYSIS_NODES, ResultSource
 from .analysis_labels import clean_label, valid_label
 from .data import Dataset, _worksheet_roles, info_references, save_project
-from .info import InfoSheet, MAX_INFO_SHEETS, info_contexts
+from .info import MAX_INFO_SHEETS, info_contexts
 from .linked_tables import TABLES, remap_sources
 from .pairwise_graph import SECTION, read_section
 from .presentation import Layout
@@ -786,8 +786,8 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
             while new_uid in used_uids:
                 new_uid = uuid4().hex
             used_uids.add(new_uid)
-            out_infos.append(InfoSheet(new_names.snapshot_titles[new_title], shared.fields, shared.notes,
-                                       new_title, new_uid, shared.note_styles))
+            out_infos.append(replace(shared, title=new_names.snapshot_titles[new_title], table=new_title,
+                                     uid=new_uid, floating=False, note_appearance=None, selection=None))
             snapshot_ids[new_title] = new_uid
     if not renew:
         out_infos.extend(by_uid[uid] for uid in plan.global_infos)

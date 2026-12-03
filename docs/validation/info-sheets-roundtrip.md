@@ -69,6 +69,8 @@ Con il cursore nelle note di un foglio Info, i pulsanti di allineamento della ba
 
 Il progetto ALAB e la stampa in PDF conservano l’allineamento e la formattazione del testo. I fogli Info dei progetti ZIP e dei PZF binari compatibili recuperano gli allineamenti salvati. Un campione con tre paragrafi verifica centro, giustificato e destra. Un secondo campione binario verifica due paragrafi allineati a destra, il ritorno a sinistra con una riga vuota e un ultimo paragrafo centrato.
 
+Quando **Duplica famiglia** crea una copia locale dell’unico foglio Info di progetto, la copia conserva caratteri, colori, collegamenti, allineamenti e l’impostazione delle costanti.
+
 ## Larghezza delle costanti e delle note
 
 In Classica Qt si può trascinare il divisore fra costanti e note oppure il bordo destro di ciascuna intestazione della tabella. Allargando una colonna, l’altra conserva la larghezza scelta. Quando le due superano lo spazio disponibile, compare lo scorrimento orizzontale. In un pannello stretto i pulsanti vanno a capo.

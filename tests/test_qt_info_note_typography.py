@@ -18,6 +18,54 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
     _close = shell.QtShellTests._close
     reopen = shell.QtShellTests.reopen
 
+    def test_duplicate_family_preserves_the_global_info_note(self):
+        from unittest.mock import patch
+        from PySide6.QtCore import Qt
+        from trama_qt.family import FamilyDialog
+
+        window = self.window
+        shell.QtShellTests.open_example(self)
+        sheet = InfoSheet("Protocol", (("Date", "2026-12-04"),), "Title\nRead protocol",
+                          note_styles=((0, 5, NOTE_BOLD),),
+                          note_typography=((0, 5, "Arial", 15),),
+                          note_colors=((0, 5, "#228866"),),
+                          note_links=((6, 19, "https://example.org/protocol"),),
+                          note_alignments=((0, 1, "center"), (1, 2, "right")),
+                          has_date_row=True, use_constants=False)
+        window.project.update_info_sheets({sheet.uid: sheet})
+        window.open_sheet(("data", "groups"))
+
+        def duplicate(dialog):
+            dialog.name.setText("Repeat")
+            dialog.accept()
+            return FamilyDialog.DialogCode.Accepted
+
+        with patch.object(FamilyDialog, "exec", duplicate):
+            window.actions["duplicate_family"].trigger()
+            shell.QtShellTests.wait(self)
+
+        copied, = (info for info in window.project.info_sheets.values() if info.table == "Repeat")
+        self.assertNotEqual(copied.uid, sheet.uid)
+        self.assertEqual(window.project.info_sheets[sheet.uid], sheet)
+        self.assertEqual(copied.notes, sheet.notes)
+        self.assertEqual(copied.note_styles, sheet.note_styles)
+        self.assertEqual(copied.note_typography, sheet.note_typography)
+        self.assertEqual(copied.note_colors, sheet.note_colors)
+        self.assertEqual(copied.note_links, sheet.note_links)
+        self.assertEqual(copied.note_alignments, sheet.note_alignments)
+        self.assertEqual(copied.has_date_row, sheet.has_date_row)
+        self.assertFalse(copied.use_constants)
+        self.assertNotIn("date", window.project.tables["Repeat"].info)
+
+        native = self.folder / "family-with-info.alab"
+        window.project.save(native)
+        self.reopen(native)
+        self.assertEqual(window.project.info_sheets[copied.uid], copied)
+        window.open_sheet(("info", copied.uid))
+        first = window.info_editor.notes.document().firstBlock()
+        self.assertEqual(first.blockFormat().alignment(), Qt.AlignmentFlag.AlignHCenter)
+        self.assertEqual(first.next().blockFormat().alignment(), Qt.AlignmentFlag.AlignRight)
+
     def test_alignment_formats_paragraphs_and_survives_save_and_print(self):
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QTextCursor
