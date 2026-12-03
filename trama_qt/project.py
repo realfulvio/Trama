@@ -2234,10 +2234,34 @@ class Project(WorksheetJoinSources, SheetCommands):
             return None
         return {"frame": self.input_frame(run), "options": deepcopy(run.options)}
 
-    def imported_error_format_inputs(self, run):
-        if run.method == SAVED_XY and XML_ERROR_BARS in run.options:
-            return {"frame": self.input_frame(run), "options": deepcopy(run.options)}
+    @staticmethod
+    def _imported_error_style_key(run):
+        if run.method != SAVED_XY:
+            return None
+        if XML_ERROR_BARS in run.options:
+            return XML_ERROR_BARS
+        zip_style = run.options.get(ZIP_SPARSE_XY)
+        if isinstance(zip_style, dict) and zip_style.get("replicate_intervals") is True:
+            return ZIP_SPARSE_XY
         return None
+
+    def imported_error_format_inputs(self, run):
+        key = self._imported_error_style_key(run)
+        if key is not None:
+            return {"frame": self.input_frame(run), "options": deepcopy(run.options), "style_key": key}
+        return None
+
+    def _imported_error_layouts(self, graph):
+        link = graph.options.get(LEGACY_GRAPH_LINK)
+        if self._imported_error_style_key(graph) != ZIP_SPARSE_XY or not isinstance(link, str):
+            return []
+        layouts = []
+        for run in self.runs:
+            panels = run.options.get(LEGACY_PANEL_DATA)
+            if (run.method == SAVED_BINARY_LAYOUT and isinstance(panels, dict) and link in panels.values()
+                    and any(source is graph for source in self.layout_panel_graphs(run).values())):
+                layouts.append(run)
+        return layouts
 
     def record_shapes(self, run, style):
         """One step of the graph's drawing history when ``style`` changes its shapes."""
@@ -2372,8 +2396,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         grouped = run.method == GROUPED_GRAPH
         grouped_changed = grouped and grouped_update is not None
         xy_changed = run.method == XY_METHOD and xy_update is not None and xy_update != before_options
-        imported_error_changed = (run.method == SAVED_XY and XML_ERROR_BARS in run.options
-                                  and imported_error_edit is not None and imported_error_edit[0] != before_options)
+        imported_error_changed = (imported_error_edit is not None and self._imported_error_style_key(run) is not None
+                                  and imported_error_edit[0] != before_options)
         xy_recipe_changed = xy_changed or imported_error_changed
         bubble_changed = (before_style or {}).get("bubble") != (style or {}).get("bubble")
         if run.method == XY_METHOD and xy_update is not None:
@@ -2422,6 +2446,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         elif bubble_changed:
             self.history.record_style_batch(tr("bubble.style.title"), {run.uid: before_style}, {run.uid: style})
         self.dirty = True
+        return self._imported_error_layouts(run) if imported_error_changed else []
 
     def change_graph_style_option(self, run, key, value, label):
         """Store a single drawing-style edit in the figure-style history."""
@@ -3365,7 +3390,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 return False
             return any(run.uid == change.uid and (run.method in (GROUPED_GRAPH, XY_METHOD)
                        or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options
-                       or run.method == SAVED_XY and XML_ERROR_BARS in run.options) for run in self.runs)
+                       or self._imported_error_style_key(run) is not None) for run in self.runs)
         return isinstance(change, (RunSheetRename, LayoutChange))
 
     def undo(self, *, redo=False):
@@ -3436,7 +3461,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 self.undo_changed_data = False
                 self.undo_style_uids = (run.uid,)
                 return None, []
-            if target_options is not None and target_options != run.options:
+            options_changed = target_options is not None and target_options != run.options
+            if options_changed:
                 temp = Run(run.method, run.title, target_options, slot=run.slot, style=target_style,
                            uid=run.uid, source=run.source, label=run.label)
                 fresh = compute(temp, self.input_frame(temp), pairwise=self.pairwise_snapshot(temp),
@@ -3462,7 +3488,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.dirty = True
             self.undo_changed_data = False
             self.undo_style_uids = (run.uid,)
-            return None, []
+            return None, self._imported_error_layouts(run) if options_changed else []
         if isinstance(change, StyleBatchChange):
             by_uid = {run.uid: run for run in self.runs}
             target_styles = change.after if redo else change.before

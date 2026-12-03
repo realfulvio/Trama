@@ -4373,6 +4373,8 @@ class MainWindow(QMainWindow):
             if (was_moving and prev_selected is not None and prev_selected[0] == "graph"
                     and self.selected == prev_selected and self.table_move.problem() is None):
                 self.table_move.start(True, selected=selected_table)
+            if affected:
+                self.refresh_runs(affected)
             return
         if title is None:
             return
@@ -4714,11 +4716,12 @@ class MainWindow(QMainWindow):
             series_index = next((i for i, series in enumerate(dialog.series) if series.key == series_key), -1)
             if series_index >= 0:
                 dialog.selector.setCurrentIndex(series_index)
+        dependents = []
         try:
             if dialog.exec() != GraphFormatDialog.DialogCode.Accepted or dialog.result is None:
                 return
             if dialog.grouped is None or dialog.grouped_update is not None or dialog.result != (run.style or {}):
-                self.project.apply_format(
+                dependents = self.project.apply_format(
                     run,
                     dialog.result,
                     xy_update=dialog.xy_update,
@@ -4735,6 +4738,8 @@ class MainWindow(QMainWindow):
         self.show_sheet(*self.selected)
         self.update_actions()
         self.status(qt("qt.style_applied"))
+        if dependents:
+            self.refresh_runs(dependents)
         if dialog.followup == "type":
             self.change_graph_type()
         elif dialog.followup == "apply":

@@ -37,9 +37,8 @@ from analisi.field_error import FieldError
 from analisi.graph_annotations import ANNOTATIONS
 from analisi.grouped_series_catalog import translate_grouped_error
 from analisi.grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
-from analisi.legacy_project_metadata import XML_ERROR_BARS
+from analisi.legacy_restore import SAVED_XY
 from analisi.legacy_xy_intervals import BOTH, DIRECTIONS, LOWER, MEASURES, UPPER
-from analisi.legacy_xml_xy import render_xml_error_graph
 from analisi.linked_tables import TABLES
 from analisi.graph_legend import LEGEND_OPTIONS_KEY
 from analisi.graph_shapes import SHAPES
@@ -58,6 +57,7 @@ from analisi.probability_scale import FRACTION_SCALE, PERCENT_SCALE, PROBABILITY
 from analisi.qq_panels import PANEL_KEY
 from analisi.series_layers import XY_SERIES_ORDER
 from analisi.worksheet_row_identity import row_tokens
+from analisi.workbench import analyse
 from analisi.xy_series import (BAR_WIDTH, BARS, DRAW_STYLES, RECIPE_KEYS, SCALES as XY_SCALES, SERIES_SOURCES,
                                SIDES, STEP, _is_compatible_column, assign_colors, new_series_id, parse_bar_width,
                                prune_options, resolve_xy_entries, series_entries_from_options, xy_series)
@@ -484,7 +484,7 @@ class GraphFormatDialog(QDialog):
         layout = QVBoxLayout(page)
         form = QFormLayout()
         layout.addLayout(form)
-        series = self.imported_errors["options"][XML_ERROR_BARS]["series"]
+        series = self.imported_errors["options"][self.imported_errors["style_key"]]["series"]
         self.imported_error_directions = [item["default"] for item in series]
         self.imported_error_measures = [item.get("measure", "sd") for item in series]
         self.imported_error_changes = [dict(item["changes"]) for item in series]
@@ -495,8 +495,9 @@ class GraphFormatDialog(QDialog):
         self.imported_error_series.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.imported_error_series.setMinimumContentsLength(12)
         labels = [str(item["label"]) for item in series]
-        for item, name in zip(series, labels, strict=True):
-            self.imported_error_series.addItem(name if labels.count(name) == 1 else f"{name} · {item['dataset']}")
+        for index, (item, name) in enumerate(zip(series, labels, strict=True), 1):
+            dataset = item.get("dataset", index)
+            self.imported_error_series.addItem(name if labels.count(name) == 1 else f"{name} · {dataset}")
         self.imported_error_direction = Choice(DIRECTIONS, ERROR_DIRECTION_LABELS)
         self.imported_error_direction.setObjectName("importedErrorDirection")
         measure_label = qt("qt.imported_xy_error_measure")
@@ -583,7 +584,8 @@ class GraphFormatDialog(QDialog):
     def _imported_error_options(self):
         options = deepcopy(self.imported_errors["options"])
         for item, direction, measure, changes in zip(
-                options[XML_ERROR_BARS]["series"], self.imported_error_directions, self.imported_error_measures,
+                options[self.imported_errors["style_key"]]["series"],
+                self.imported_error_directions, self.imported_error_measures,
                 self.imported_error_changes, strict=True):
             item["default"] = direction
             if "measure" in item or measure != "sd":
@@ -592,7 +594,7 @@ class GraphFormatDialog(QDialog):
         return options
 
     def _imported_error_result(self, options, style):
-        result = render_xml_error_graph(self.imported_errors["frame"], options)
+        result = analyse(SAVED_XY, self.imported_errors["frame"], options)
         apply_style(result.figure, style)
         return result
 

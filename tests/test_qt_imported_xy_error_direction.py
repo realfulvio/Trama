@@ -11,6 +11,7 @@ from analisi.legacy_project_metadata import XML_ERROR_BARS
 from analisi.legacy_xy_intervals import BOTH, LOWER, UPPER
 from tests import test_qt_shell as shell
 from tests.test_legacy_xml_error_bars import template
+from tests.test_legacy_zip_sparse_xy import _write as write_zip_project
 
 
 def intervals(run):
@@ -273,3 +274,67 @@ class QtImportedXYErrorDirectionTests(unittest.TestCase):
         window.open_sheet(("graph", 0))
         self.wait()
         assert_frame_equal(window.project.runs[0].result.tables["Saved XY coordinates"], expected)
+
+    def test_edit_zip_replicates_updates_the_linked_panel(self):
+        from PySide6.QtWidgets import QDialog
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT, SAVED_XY
+        from analisi.legacy_zip_xy import ZIP_SPARSE_XY
+        from trama_qt.graph_format import GraphFormatDialog
+
+        source = self.folder / "linked-replicates.pzt"
+        write_zip_project(source, intervals={205: (4, 2, 1), 206: (2, 0, 2)}, layout_link=9,
+                          second_source=True, detail_intervals={215: (4, 0, 2), 216: (3, 1, 2)},
+                          extended_page=True)
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        graph = next(run for run in project.runs if run.method == SAVED_XY and run.title == "Signals")
+        layout, = [run for run in project.runs if run.method == SAVED_BINARY_LAYOUT]
+        self.assertEqual([item["label"] for item in graph.options[ZIP_SPARSE_XY]["series"]], ["B", "A"])
+        window.open_sheet(("saved-layout", project.runs.index(layout)))
+        self.wait()
+
+        def segment(axes):
+            series = axes.containers[1]
+            return series.lines[2][0].get_segments()[0][:, 1].tolist()
+
+        before = segment(layout.result.figure.axes[0])
+        self.assertEqual(before, [2, 9])
+        independent = layout.result.figure.axes[1].containers[1].lines[2][0].get_segments()[0].tolist()
+        window.open_sheet(("graph", project.runs.index(graph)))
+        self.wait()
+
+        def apply(dialog):
+            dialog.tabs.setCurrentIndex(dialog.imported_error_tab_index)
+            dialog.imported_error_series.setCurrentText("A")
+            self.assertEqual(dialog.imported_error_measure.value(), "range")
+            dialog.imported_error_measure.set("sem")
+            dialog.imported_error_point_direction.set(LOWER)
+            self.assertEqual(segment(layout.result.figure.axes[0]), before)
+            expected = segment(dialog.imported_error_preview.figure.axes[0])
+            self.assertAlmostEqual(expected[0], 5 - sqrt(13 / 3))
+            self.assertEqual(expected[1], 5)
+            dialog.accept()
+            return QDialog.result(dialog)
+
+        with patch.object(GraphFormatDialog, "exec", apply):
+            window.format_graph()
+        self.wait()
+        expected = segment(graph.result.figure.axes[0])
+        self.assertEqual(segment(layout.result.figure.axes[0]), expected)
+        self.assertEqual(layout.result.figure.axes[1].containers[1].lines[2][0].get_segments()[0].tolist(), independent)
+        window.undo()
+        self.wait()
+        self.assertEqual(segment(layout.result.figure.axes[0]), before)
+        window.undo(redo=True)
+        self.wait()
+        self.assertEqual(segment(layout.result.figure.axes[0]), expected)
+
+        saved = self.folder / "linked-replicates.alab"
+        project.save(saved)
+        self.reopen(saved)
+        index = next(i for i, run in enumerate(window.project.runs) if run.method == SAVED_BINARY_LAYOUT)
+        window.open_sheet(("saved-layout", index))
+        self.wait()
+        self.assertEqual(segment(window.project.runs[index].result.figure.axes[0]), expected)
