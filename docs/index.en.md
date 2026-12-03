@@ -1,12 +1,12 @@
 # Guide index
 
-[Overview](../README.en.md) · [Getting started](getting-started.md) · [Italiano](indice.md)
+[Overview](../README.en.md) · [Getting started](getting-started.en.md) · [Italiano](indice.md)
 
 Guides grouped by topic. Some exist only in Italian: the entry says so.
 
 ## Getting started
 
-- [Getting started](getting-started.md) (in Italian)
+- [Getting started](getting-started.en.md) · [Italiano](getting-started.md)
 - [Features](features.md) (in Italian)
 - [The Classic Qt interface](qt-migration.md) (in Italian)
 - [Start screen](startup-screen.md) (in Italian)
@@ -54,7 +54,7 @@ Guides grouped by topic. Some exist only in Italian: the entry says so.
 
 ## Group comparisons
 
-- [t test from summaries](summary-ttest.md) (in Italian)
+- [t test from summaries](summary-ttest.en.md) · [Italiano](summary-ttest.md)
 - [Lognormal t tests and ratios](lognormal-tests-070.md)
 - [Permutation test for means](mean-permutation-test.md)
 - [Yuen test (trimmed means)](yuen-trimmed-means.md) (in Italian)
@@ -67,7 +67,7 @@ Guides grouped by topic. Some exist only in Italian: the entry says so.
 - [Unequal-variance ANOVA from summaries](summary-unequal-anova.md)
 - [Two-way ANOVA from summaries](summary-twoway-anova.md)
 - [Lognormal one-way ANOVA](lognormal-anova.md)
-- [Multifactor ANOVA](qt-anova-095.md) (in Italian)
+- [Multifactor ANOVA](qt-anova-095.en.md) · [Italiano](qt-anova-095.md)
 - [ANOVA: choosing the terms](anova-terms-083.md)
 - [ANOVA: Type I, II and III sums of squares](anova-ss-types.md)
 - [ANOVA: planned contrasts](anova-planned-contrasts.md)
@@ -85,7 +85,7 @@ Guides grouped by topic. Some exist only in Italian: the entry says so.
 
 ## Correlation and agreement
 
-- [Detailed correlation](correlation-details.md)
+- [Detailed correlation](correlation-details.md) · [Italiano](correlation-details.it.md)
 - [Exact Spearman](spearman-exact-extended.md)
 - [Partial correlation](partial-correlation.md)
 - [Repeated-measures correlation](repeated-measures-correlation.md)

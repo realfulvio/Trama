@@ -26,7 +26,7 @@ def main():
     shutil.copy2(root / "LICENSE", bundle / "LICENSE")
     for name in ("README.en.md", "THIRD_PARTY_NOTICES.md", "AGENTS.md"):
         shutil.copy2(root / name, bundle / name)
-    for name in ("features.md", "getting-started.md", "indice.md", "index.en.md", "compatibility.md", "development.md", "legal.md",
+    for name in ("features.md", "getting-started.md", "getting-started.en.md", "indice.md", "index.en.md", "compatibility.md", "development.md", "legal.md",
                  "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
                  "grouped-row-labels.md", "grouped-row-labels.en.md",
                  "independent-roc-curves.md", "ancova-090.md", "ancova-090.en.md",
@@ -75,7 +75,7 @@ def main():
                  "nonlinear-parameter-intervals.md", "custom-parameter-profiles.md", "global-custom-parameter-profiles.md", "global-custom-070.md", "lognormal-tests-070.md", "equivalence-tost-071.md", "pca-selection-070.md",
                  "weighted-multiple-regression-070.md", "anova-diagnostics-070.md", "variance-assumptions-070.md",
                  "heatmap-colors-072.md", "robust-curve-073.md", "robust-curve-073.it.md", "reference-normalization.md",
-                 "nonlinear-inverse-intervals-073.md", "pade-calibration.md", "heatmap-layout.md", "correlation-details.md", "spearman-exact-extended.md", "lognormality.md", "lognormality.it.md", "summary-anova.md", "qq-panels.md", "lognormal-anova.md", "summary-ttest.md"):
+                 "nonlinear-inverse-intervals-073.md", "pade-calibration.md", "heatmap-layout.md", "correlation-details.md", "correlation-details.it.md", "spearman-exact-extended.md", "lognormality.md", "lognormality.it.md", "summary-anova.md", "qq-panels.md", "lognormal-anova.md", "summary-ttest.md", "summary-ttest.en.md", "qt-anova-095.md", "qt-anova-095.en.md"):
         (bundle / "docs").mkdir(exist_ok=True)
         if (root / "docs" / name).is_file():
             shutil.copy2(root / "docs" / name, bundle / "docs" / name)

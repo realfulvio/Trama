@@ -1,51 +1,56 @@
 # Test t non appaiato da riepiloghi
 
-In **Confronto tra gruppi → Test t non appaiato da riepiloghi**, confronta due
-gruppi indipendenti quando disponi di media aritmetica, dispersione e numerosità,
-senza dover ricostruire osservazioni individuali.
+[Indice delle guide](indice.md) · [English](summary-ttest.en.md)
 
-Puoi usare una riga per gruppo oppure sottocolonne denominate `A [Mean]`,
-`A [SD]`, `A [N]` e così via. Sono accettati SD, SEM o CV (%); scegli il tipo
-effettivamente presente. Con SEM la conversione è SD = SEM × √N; con CV (%) è
-SD = |media| × CV/100. Una media zero non consente di convertire CV in SD.
+Usa **Confronto tra gruppi → Test t non appaiato da riepiloghi** quando devi confrontare due gruppi indipendenti ma hai solo media, dispersione e numerosità di ciascuno, per esempio presi da un articolo. Se hai i singoli valori, usa il test t normale: permette anche di controllare la distribuzione dei dati.
 
-Servono esattamente due gruppi completi, con N intero ≥ 2 e almeno una SD
-positiva. Le righe incomplete o con una cella necessaria esclusa non sono usate;
-il foglio **Omitted groups** le identifica con la riga sorgente, numerata da 1.
-Il totale N non può superare 2^53. N non determina l'allocazione di osservazioni
-artificiali: anche numerosità grandi occupano solo due righe di riepilogo.
+## Dati
 
-**Welch**, predefinito, usa varianze separate e gradi di libertà di
-Welch–Satterthwaite. **Student** usa la varianza aggregata e N₁ + N₂ − 2 gradi di
-libertà. Il test è bilaterale. La differenza è sempre **prima media meno seconda
-media**, nell'ordine dei gruppi completi del foglio o delle sottocolonne
-selezionate. Le due etichette e righe sorgente sono riportate nel risultato.
+Due modi, scelti in **Dati in ingresso**:
 
-**Differenza ipotizzata**, inizialmente zero, imposta l'ipotesi nulla. Il grafico
-e l'intervallo di confidenza stimano la differenza delle medie nella sua scala
-originale; non sono intervalli di predizione. Il livello di confidenza cambia
-l'intervallo e la soglia di significatività, senza cambiare il valore p.
+* **Gruppi nelle righe**: una riga per gruppo, con colonne per **Gruppo** (facoltativa), **Media**, **Dispersione** e **Numerosità campionaria**.
+* **Sottocolonne di riepilogo**: colonne con nomi del tipo `A [Mean]`, `A [SD]`, `A [N]`, una terna per gruppo, da scegliere in **Variabili**; **Riga dei riepiloghi** dice quale riga leggere.
 
-Per evitare overflow intermedi, il calcolo centra le medie e scala differenze
-e SD prima di calcolare SE, t e gradi di libertà. Se un valore finale non è
-rappresentabile nelle unità originali resta vuoto con una nota; l'inferenza
-scalata resta disponibile. Un SE o una statistica non rappresentabile produce
-un errore esplicito, non un valore p sostitutivo.
+**Tipo di dispersione** dice cosa contiene la colonna: **Deviazione standard**, **Errore standard** (della media) o **CV (%)**. Trama la converte in DS: DS = ES × √N, oppure DS = |media| × CV / 100 (con media zero il CV non si può convertire). Controlla bene questa scelta: scambiare DS ed ES cambia molto il risultato.
 
-Salvataggio `.alab`, ricalcolo dopo modifica, uso dei risultati come dati e
-export CSV/PNG/SVG/PDF seguono il normale ciclo del progetto. Se un'esclusione
-lascia un solo gruppo, il risultato diventa non disponibile; Annulla ripristina
-i dati e il calcolo. Non viene presentato un risultato vecchio come attuale.
-Il dialogo è in italiano e inglese; ricette, tabelle e figura usano le chiavi e
-i testi canonici inglesi.
+Servono esattamente due gruppi completi, ognuno con N intero di almeno 2, e almeno una DS positiva. Le righe con una cella vuota o esclusa vengono saltate ed elencate nel foglio **Omitted groups**.
 
-Questa analisi non copre test appaiati, test unilaterali, test non parametrici,
-medie geometriche o inferenza ricostruita da errori senza N. I riepiloghi non
-consentono di valutare normalità, dipendenza tra osservazioni o valori anomali.
-La scelta del disegno resta una decisione sperimentale.
+## Opzioni
 
-Le verifiche numeriche confrontano Student e Welch con i test sulle osservazioni
-originali e con gli intervalli di SciPy; per Student controllano inoltre
-l'identità t² = F dell'ANOVA a due gruppi. Il riferimento pubblico alle formule
-e ai parametri è [SciPy: ttest_ind_from_stats](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.ttest_ind_from_stats.html).
+| Campo | A cosa serve |
+|---|---|
+| Disegno | **Welch** (predefinito): varianze separate, gradi di libertà di Welch–Satterthwaite. **Student**: varianza comune, N₁ + N₂ − 2 gradi di libertà. |
+| Differenza ipotizzata | La differenza sotto l'ipotesi nulla, di base 0. |
+| Livello di confidenza (%) | Predefinito 95. Cambia l'intervallo, non il p. |
 
+Il test è bilaterale. La differenza è sempre **primo gruppo meno secondo**, nell'ordine in cui compaiono nel foglio.
+
+**Welch o Student?** Welch va bene sia con varianze uguali sia con varianze diverse e costa pochissimo quando sono uguali: è la scelta più sicura. Student è giusto solo se le due varianze sono davvero simili.
+
+## Esempio
+
+Pressione sistolica in due gruppi di un articolo: placebo media 142,0, DS 12,0, N 24; farmaco media 134,5, DS 15,0, N 20.
+
+| Disegno | Differenza | ES | gdl | t | p | IC 95% |
+|---|---:|---:|---:|---:|---:|---|
+| Welch | 7,5 | 4,153 | 36,17 | 1,806 | 0,079 | da −0,92 a 15,92 |
+| Student | 7,5 | 4,069 | 42 | 1,843 | 0,072 | da −0,71 a 15,71 |
+
+Il farmaco abbassa la media di 7,5 mmHg, ma l'intervallo comprende lo zero: con questi numeri la differenza non è dimostrata. Inserendo gli errori standard (2,449 e 3,354) con **Errore standard** si ottiene lo stesso risultato.
+
+## Risultati
+
+I nomi dei fogli dei risultati restano in inglese anche con l'interfaccia in italiano.
+
+* **t-test**: i due gruppi con le loro righe d'origine, differenza, ES, intervallo, differenza ipotizzata, t, gdl, p e una nota se qualcosa non è rappresentabile.
+* **Summaries used**: media, DS e N davvero usati, dopo la conversione.
+* **Omitted groups**: le righe saltate e il motivo.
+* **Settings**: le scelte fatte.
+
+Il grafico mostra la differenza delle medie con il suo intervallo.
+
+## Come leggere il risultato
+
+* Il test presuppone gruppi indipendenti e medie circa normali. Dai riepiloghi non si può controllare la distribuzione, la presenza di valori anomali o se le misure sono appaiate: va verificato nella fonte dei dati.
+* Per gruppi appaiati (le stesse persone prima e dopo) questo test non va bene: servono le differenze individuali.
+* L'intervallo stima la differenza fra le medie, non dove cadrà una nuova osservazione.

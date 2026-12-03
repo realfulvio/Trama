@@ -6,7 +6,7 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 
 ## Primi passi
 
-- [Guida rapida](getting-started.md)
+- [Guida rapida](getting-started.md) · [English](getting-started.en.md)
 - [Funzionalità](features.md)
 - [L'interfaccia Classica Qt](qt-migration.md)
 - [Schermata di avvio](startup-screen.md)
@@ -54,7 +54,7 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 
 ## Confronti fra gruppi
 
-- [Test t da riepiloghi](summary-ttest.md)
+- [Test t da riepiloghi](summary-ttest.md) · [English](summary-ttest.en.md)
 - [Test t lognormali e rapporti](lognormal-tests-070.md) (in inglese)
 - [Test di permutazione sulle medie](mean-permutation-test.md) (in inglese)
 - [Test di Yuen (medie troncate)](yuen-trimmed-means.md)
@@ -67,7 +67,7 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 - [ANOVA a varianze diverse da riepiloghi](summary-unequal-anova.md) (in inglese)
 - [ANOVA a due vie da riepiloghi](summary-twoway-anova.md) (in inglese)
 - [ANOVA lognormale a una via](lognormal-anova.md) (in inglese)
-- [ANOVA multifattoriale](qt-anova-095.md)
+- [ANOVA multifattoriale](qt-anova-095.md) · [English](qt-anova-095.en.md)
 - [ANOVA: scelta dei termini](anova-terms-083.md) (in inglese)
 - [ANOVA: somme dei quadrati di tipo I, II e III](anova-ss-types.md) (in inglese)
 - [ANOVA: contrasti pianificati](anova-planned-contrasts.md) (in inglese)
@@ -85,7 +85,7 @@ Le guide sono raggruppate per argomento. Alcune esistono solo in inglese: lo dic
 
 ## Correlazione e concordanza
 
-- [Correlazione dettagliata](correlation-details.md) (in inglese)
+- [Correlazione dettagliata](correlation-details.it.md) · [English](correlation-details.md)
 - [Spearman esatto](spearman-exact-extended.md) (in inglese)
 - [Correlazione parziale](partial-correlation.md) (in inglese)
 - [Correlazione per misure ripetute](repeated-measures-correlation.md) (in inglese)

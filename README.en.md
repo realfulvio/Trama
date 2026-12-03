@@ -20,7 +20,7 @@ Windows 10/11 x64 · Installer and portable ZIP · Italian and English interface
 
 **Help → Check for updates…** opens the download in your browser when a new release is available. The installer upgrades the existing installation. For the portable edition, extract the new ZIP to a folder of your choice.
 
-[Getting started](docs/getting-started.md).
+[Getting started](docs/getting-started.en.md).
 
 ## What it looks like
 
@@ -57,7 +57,7 @@ The full map, with the status of each feature, is on the website: [tramastat.org
 
 ## Documentation and development
 
-[Getting started](docs/getting-started.md) · [Features](docs/features.md) · [Guide index](docs/index.en.md) · [Classic Qt](docs/qt-migration.md) · [Compatibility](docs/compatibility.md) · [Development](docs/development.md)
+[Getting started](docs/getting-started.en.md) · [Features](docs/features.md) · [Guide index](docs/index.en.md) · [Classic Qt](docs/qt-migration.md) · [Compatibility](docs/compatibility.md) · [Development](docs/development.md)
 
 [MIT license](LICENSE) · [Third-party credits](THIRD_PARTY_NOTICES.md) · [Legal and validation notes](docs/legal.md)
 
