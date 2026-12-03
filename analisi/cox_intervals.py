@@ -245,10 +245,13 @@ def read_intervals(frame, options, cancel=None):
     def excluded(column):
         return excluded_cells.get(column, nothing)
 
-    statuses = code_statuses(source, event_name, options).to_numpy(dtype=float)
+    excluded_event = excluded(event_name)
+    status_source = source.assign(**{event_name: source[event_name].mask(excluded_event)}) if excluded_event.any() else source
+    statuses = code_statuses(status_source, event_name, options).to_numpy(dtype=float)
     start, start_present, start_bad = _numbers(source[start_name])
     stop, stop_present, stop_bad = _numbers(source[stop_name])
-    id_present = _present(source[subject_name])
+    excluded_id = excluded(subject_name)
+    id_present = _present(source[subject_name]) & ~excluded_id
     event_present = np.isfinite(statuses)
     # (column, present, unreadable) of every cell that can exclude its subject, in the order they are reported.
     cells = [(start_name, start_present, nothing), (stop_name, stop_present, nothing),
@@ -266,7 +269,7 @@ def read_intervals(frame, options, cancel=None):
     if stratum_name:
         strata_present = _present(source[stratum_name])
         cells.append((stratum_name, strata_present, nothing))
-    used = id_present | excluded(subject_name)
+    used = id_present | excluded_id
     for column, present, _ in cells:
         used |= present | excluded(column)
     rows = np.flatnonzero(used)  # an entirely blank row is not an interval
@@ -275,7 +278,7 @@ def read_intervals(frame, options, cancel=None):
     missing_id = rows[~id_present[rows]]
     if len(missing_id):
         row = int(missing_id[0])
-        state = "excluded" if excluded(subject_name)[row] else "empty"
+        state = "excluded" if excluded_id[row] else "empty"
         raise StructureError(SUBJECT, EN["coxint.error.no_subject"].format(row=row + 1, state=state), None,
                              (row + 1,), "missing_subject")
     labels = np.empty(n, dtype=object)
@@ -323,7 +326,7 @@ def read_intervals(frame, options, cancel=None):
     if stratum_name:
         strata_labels = np.empty(n, dtype=object)
         strata_labels[rows] = _labels(source[stratum_name].to_numpy(dtype=object)[rows])
-        labelled = rows[strata_present[rows]]
+        labelled = rows[(strata_present & ~excluded(stratum_name))[rows]]
         pairs = pd.DataFrame({"subject": codes[labelled], "stratum": strata_labels[labelled]})
         counts = pairs.groupby("subject", sort=False)["stratum"].nunique()
         changing = counts.index[counts.to_numpy() > 1]

@@ -186,6 +186,28 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(caught.exception.field, ci.SUBJECT)
         self.assertIn("Row 4", str(caught.exception))
 
+    def test_an_excluded_subject_id_cannot_identify_an_interval(self):
+        frame = read("intervalli")
+        frame.attrs["excluded_cells"] = {(3, "ID")}
+        with self.assertRaises(ci.StructureError) as caught:
+            ci.read_intervals(frame, options())
+        self.assertEqual((caught.exception.field, caught.exception.kind), (ci.SUBJECT, "missing_subject"))
+        self.assertIn("is excluded", str(caught.exception))
+
+    def test_excluded_event_and_stratum_cells_are_ignored_by_structure_checks(self):
+        frame = read("intervalli")
+        rows = np.flatnonzero(frame["ID"] == "S05")
+        self.assertEqual(len(rows), 2)
+        for column, value in (("Evento", 7), ("Sito", "Altrove")):
+            with self.subTest(column=column):
+                edited = frame.copy()
+                edited.loc[rows[0], column] = value
+                edited.attrs["excluded_cells"] = {(int(rows[0]), column)}
+                result = ci.read_intervals(edited, options())
+                self.assertNotIn("S05", result.subject)
+                self.assertEqual(result.excluded["Subject"].tolist(), ["S05"])
+                self.assertEqual(result.excluded["Problem"].tolist(), [ci.EXCLUDED_CELL])
+
     def test_bounds_must_be_finite_and_start_nonnegative(self):
         for column, value, field, kind in (("Inizio", -1, ci.START, "negative_start"),
                                            ("Fine", np.inf, "Time", "invalid_bound"),
