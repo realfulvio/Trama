@@ -6920,7 +6920,7 @@ from .fleiss_kappa_text import EN as _FLEISS_EN, IT as _FLEISS_IT  # noqa: E402
 
 _EN.update(_FLEISS_EN)
 _IT.update(_FLEISS_IT)
-for _key in ("fleiss.method", "fleiss.name.raters", "fleiss.name.categories"):
+for _key in ("fleiss.method", "fleiss.name.raters", "fleiss.name.categories", "fleiss.field.per_category"):
     KEY_BY_LABEL.setdefault(_FLEISS_EN[_key], _key)
 
 # Fine–Gray regression for competing risks: captions, notes, result words and the exact engine messages.
@@ -6928,7 +6928,8 @@ from .fine_gray_text import EN as _FINE_GRAY_EN, IT as _FINE_GRAY_IT  # noqa: E4
 
 _EN.update(_FINE_GRAY_EN)
 _IT.update(_FINE_GRAY_IT)
-KEY_BY_LABEL.setdefault(_FINE_GRAY_EN["fg.method"], "fg.method")
+for _key in ("fg.method", "fg.field.cause", "fg.field.level_order"):
+    KEY_BY_LABEL.setdefault(_FINE_GRAY_EN[_key], _key)
 
 # Krippendorff's alpha with missing ratings: captions, notes, result words and the exact engine messages.
 from .krippendorff_alpha_text import EN as _KRIPP_EN, IT as _KRIPP_IT  # noqa: E402
@@ -6949,7 +6950,21 @@ if _LIN_CLASH:
     raise RuntimeError("Lin's CCC catalog keys already in use: " + ", ".join(_LIN_CLASH))
 _EN.update(_LIN_EN)
 _IT.update(_LIN_IT)
-KEY_BY_LABEL.setdefault(_LIN_EN["lin.method"], "lin.method")
+for _key in ("lin.method", "lin.name.x", "lin.name.y"):
+    KEY_BY_LABEL.setdefault(_LIN_EN[_key], _key)
+
+# The recipe names also serve as captions in generic configuration views.
+for _key, _en, _it in (
+    ("missing_patterns.name.row_id", "Row ID", "Identificativo di riga"),
+    ("missing_patterns.name.max_plotted", "Max plotted patterns", "Massimo numero di pattern nel grafico"),
+    ("kripp.name.period", "Period", "Periodo"),
+    ("lin.name.id", "Row identifier", "Identificativo di riga"),
+    ("parallel.name.id", "ID column", "Colonna identificativa"),
+    ("parallel.name.display_limit", "Display limit", "Limite di visualizzazione"),
+):
+    _EN[_key] = _en
+    _IT[_key] = _it
+    KEY_BY_LABEL.setdefault(_en, _key)
 
 # Time-dependent ROC for survival data: captions, notes, result words and the exact engine messages.
 from .time_roc_text import EN as _TIME_ROC_EN, IT as _TIME_ROC_IT  # noqa: E402
