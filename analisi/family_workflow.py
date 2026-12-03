@@ -31,7 +31,8 @@ from .pairwise_graph import SECTION, read_section
 from .presentation import Layout
 from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
-from . import firth_logit, kmeans_new_observations, multinomial_logit, pca_supplementary, worksheet_join
+from . import (firth_logit, kmeans_new_observations, multinomial_logit, pca_supplementary, quantile_regression,
+               worksheet_join)
 from .worksheet_join_app import side_title
 from .xy_series import SERIES_SOURCES, XY_METHOD, xy_source_references
 
@@ -683,6 +684,7 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
                          dataset.analyses[slot][1], mapping, old_count, new_count, link_map,
                          table_names if dataset.analyses[slot][0] in (worksheet_join.METHOD,
                                                                      multinomial_logit.METHOD, firth_logit.METHOD,
+                                                                     quantile_regression.METHOD,
                                                                      XY_METHOD) else None,
                          sheet_uid_map=sheet_uid_map,
                      ))

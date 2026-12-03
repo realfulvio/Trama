@@ -148,7 +148,7 @@ from . import waterfall_plot as waterfall_binding
 from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
-from . import (fine_gray_dialog, firth_dialog, meta_regression_dialog, multinomial_dialog,
+from . import (fine_gray_dialog, firth_dialog, meta_regression_dialog, multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
 from analisi import meta_regression as metareg
 from . import kmeans_new_observations_dialog, pca_supplementary_dialog
@@ -289,6 +289,7 @@ class AnalysisDialog(QDialog):
         self.join = None
         self.multinomial = None
         self.firth = None
+        self.quantile = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -533,6 +534,7 @@ class AnalysisDialog(QDialog):
         self.join = None
         self.multinomial = None
         self.firth = None
+        self.quantile = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -653,6 +655,10 @@ class AnalysisDialog(QDialog):
         if self.method == firth_dialog.engine.METHOD:
             page_specs = (("variables", tr("firth.tab.data")), ("options", tr("firth.tab.model")),
                           ("prediction", tr("firth.tab.prediction")), ("graph", tr("firth.tab.graph")))
+        if self.method == quantile_dialog.engine.METHOD:
+            page_specs = (("variables", tr("qr.tab.data")), ("options", tr("qr.tab.model")),
+                          ("bootstrap", tr("qr.tab.bootstrap")), ("prediction", tr("qr.tab.prediction")),
+                          ("graph", tr("qr.tab.graph")))
         if self.method == fine_gray_dialog.engine.METHOD:
             page_specs = (("variables", tr("fg.tab.data")), ("options", tr("fg.tab.model")),
                           ("prediction", tr("fg.tab.prediction")))
@@ -854,6 +860,7 @@ class AnalysisDialog(QDialog):
         else:
             fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
                                            multinomial_dialog.engine.METHOD, firth_dialog.engine.METHOD,
+                                           quantile_dialog.engine.METHOD,
                                            fine_gray_dialog.engine.METHOD,
                                            time_roc_dialog.engine.METHOD,
                                            time_roc_compare_dialog.engine.METHOD} else METHODS[self.method]
@@ -1566,6 +1573,7 @@ class AnalysisDialog(QDialog):
         self.join = join_editor.attach(self, pages, saved)
         self.multinomial = multinomial_dialog.attach(self, pages, saved)
         self.firth = firth_dialog.attach(self, pages, saved)
+        self.quantile = quantile_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
         self.time_roc = (time_roc_dialog.attach(self, pages, saved)
                          or time_roc_compare_dialog.attach(self, pages, saved))
@@ -2054,6 +2062,8 @@ class AnalysisDialog(QDialog):
             return self.multinomial.focus(name, error)
         if self.firth is not None:
             return self.firth.focus(name, error)
+        if self.quantile is not None:
+            return self.quantile.focus(name, error)
         if self.fine_gray is not None:
             return self.fine_gray.focus(name, error)
         if self.time_roc is not None:
@@ -2095,6 +2105,8 @@ class AnalysisDialog(QDialog):
             return self.multinomial.options()
         if self.firth is not None:
             return self.firth.options()
+        if self.quantile is not None:
+            return self.quantile.options()
         if self.fine_gray is not None:
             return self.fine_gray.options()
         if self.time_roc is not None:
@@ -2399,6 +2411,8 @@ class AnalysisDialog(QDialog):
                 self.multinomial.check(options)
             if self.firth is not None:
                 self.firth.check(options)
+            if self.quantile is not None:
+                self.quantile.check(options)
             if self.fine_gray is not None:
                 self.fine_gray.check(options)
             if self.time_roc is not None:
@@ -2630,6 +2644,8 @@ class AnalysisDialog(QDialog):
             return multinomial_dialog.message(error, field)
         if self.method == firth_dialog.engine.METHOD:
             return firth_dialog.message(error, field)
+        if self.method == quantile_dialog.engine.METHOD:
+            return quantile_dialog.message(error, field)
         if self.method == fine_gray_dialog.engine.METHOD:
             return fine_gray_dialog.message(error, field)
         if self.method == time_roc_dialog.engine.METHOD:

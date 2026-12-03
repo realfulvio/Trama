@@ -55,6 +55,7 @@ def main():
                  "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
                  "waterfall-plot.md", "waterfall-plot.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md", "firth-logit.md",
+                 "quantile-regression.md", "quantile-regression.en.md",
                  "ols-model-comparison.md",
                  "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
                  "survival-simultaneous-bands.md", "linked-axes.md",
@@ -142,7 +143,7 @@ def main():
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
-                 "Logistica-Firth.alab"):
+                 "Logistica-Firth.alab", "Regressione-quantile.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

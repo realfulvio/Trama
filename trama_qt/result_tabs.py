@@ -29,6 +29,7 @@ from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regre
                      multinomial_logit_labels)
 from analisi import kmeans_new_observations, kmeans_new_observations_labels
 from analisi import firth_logit, firth_logit_labels
+from analisi import quantile_regression, quantile_regression_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
 from analisi import mosaic_plot, mosaic_plot_labels
@@ -148,6 +149,8 @@ def result_labels(method, title, frame=None):
         return multinomial_logit_labels.labels(title, frame)
     if method == firth_logit.METHOD:
         return firth_logit_labels.labels(title, frame)
+    if method == quantile_regression.METHOD:
+        return quantile_regression_labels.labels(title, frame)
     if method == meta_regression.METHOD:
         return meta_regression_labels.labels(title, frame)
     if method == cochran_q.METHOD:
@@ -252,6 +255,8 @@ def result_cells(method, title, frame):
         return multinomial_logit_labels.cells(title, frame)
     if method == firth_logit.METHOD:
         return firth_logit_labels.cells(title, frame)
+    if method == quantile_regression.METHOD:
+        return quantile_regression_labels.cells(title, frame)
     if method == meta_regression.METHOD:
         return meta_regression_labels.cells(title, frame)
     if method == cochran_q.METHOD:
