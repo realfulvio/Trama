@@ -4095,6 +4095,43 @@ class QtShellTests(unittest.TestCase):
         page = pdfium.PdfDocument(str(self.folder / "layout.pdf"))[0]
         self.assertAlmostEqual(page.get_width() / 72 * 25.4, 180, delta=0.5)
 
+    def test_imported_pca_opens_its_actual_source_from_the_graph_page(self):
+        from PySide6.QtWidgets import QLabel, QToolButton
+        from analisi.kmeans_reports import ASSIGNMENTS_TABLE
+        from analisi.legacy_pca_smoke import write_project
+        from analisi.pca_supplementary import METHOD
+        from trama_qt.result_tabs import result_labels
+        from trama_qt.strings import qt
+
+        window = self.window
+        for reordered in (False, True):
+            with self.subTest(reordered=reordered):
+                path = self.folder / f"pca-{reordered}.prismt"
+                write_project(path, clustered=True, reorder_rows=reordered)
+                window.open_path(path)
+                self.wait()
+                index, = [i for i, run in enumerate(window.project.runs) if run.method == METHOD]
+                run = window.project.runs[index]
+                window.open_sheet(("graph", index))
+                self.wait()
+
+                key = "family_data" if reordered else "source_analysis"
+                button, = [widget for widget in window.page.findChildren(QToolButton)
+                           if widget.defaultAction() is window.actions[key]]
+                notices = [label.text() for label in window.page.findChildren(QLabel)]
+                self.assertEqual(qt("qt.pca_imported_input_copy") in notices, reordered)
+                button.click()
+                if reordered:
+                    self.assertIsNone(run.source)
+                    self.assertEqual(window.selected, ("data", run.title))
+                else:
+                    parent_index, = [i for i, parent in enumerate(window.project.runs)
+                                     if parent.uid == run.source.analysis_id]
+                    self.assertEqual(window.selected, ("result", parent_index))
+                    tabs = window.result_tabs
+                    parent = window.project.runs[parent_index]
+                    self.assertEqual(tabs.tabText(tabs.currentIndex()), result_labels(parent.method, ASSIGNMENTS_TABLE)[0])
+
     def test_analysis_chains(self):
         from unittest import mock
         from analisi.analysis_chain import ResultSource

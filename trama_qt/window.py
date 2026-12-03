@@ -45,6 +45,7 @@ from analisi.i18n import (LANGUAGE_NAMES, config_path, load_preferences, save_la
 from analisi.kmeans_options import METHODS as KMEANS_METHODS
 from analisi.kmeans_options import SELECTION as KMEANS_SELECTION
 from analisi.kmeans_reports import FIT_DIAGNOSTICS_TABLE, FIT_REASON, FIT_SOURCE
+from analisi.pca_supplementary import METHOD as PCA
 from analisi.category_graphs import (
     GROUPED_GRAPH, GROUPED_SERIES_ORDER, category_graph, grouped_graph_metadata,
 )
@@ -3168,6 +3169,9 @@ class MainWindow(QMainWindow):
             if fitted:
                 subtitle = f"{subtitle}\n{fitted}" if run.notes else fitted
         page = Page(self.project.sheet_title((kind, index)), subtitle)
+        pca_page = kind in {"graph", "result"} and run.method == PCA
+        imported_pca_input = (pca_page and run.source is None
+                              and self.project.tables[run.title].table_format == "Imported result snapshot")
         if kind == "graph" and (run.method in {SAVED_BINARY_GRAPH, SAVED_EDITABLE_GRAPH} or linked_curve_view(run)
                                 or (run.method == SAVED_XY and SAVED_AXES in run.options)):
             self._imported_graph_actions(page, run)
@@ -3209,6 +3213,10 @@ class MainWindow(QMainWindow):
                     and alluvial_plot.PATHS_SHEET in result.tables):
                 page.alluvial_show_rows_action = QAction(tr("alluvial.select.show_rows"), page)
                 page.command(page.alluvial_show_rows_action)
+        if pca_page and run.source is not None:
+            page.command(self.actions["source_analysis"])
+        elif imported_pca_input:
+            page.command(self.actions["family_data"])
         page.finish_actions(graph_inspector=self.actions["inspector"] if kind == "graph" else None)
         if (kind == "saved-layout" and result is not None
                 and editable_positioned_slots(run.options.get(ZIP_LAYOUT), occupied=False)
@@ -3222,6 +3230,8 @@ class MainWindow(QMainWindow):
             caption.setObjectName("muted")
             caption.setWordWrap(True)
             page.add(caption, 0)
+        elif imported_pca_input:
+            page.notice(qt("qt.pca_imported_input_copy")).setObjectName("contextHint")
         self._stale(page, [run])
         if self.project.frozen(run):
             page.notice(qt("qt.sheet_frozen_notice"))

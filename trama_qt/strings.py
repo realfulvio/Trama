@@ -515,6 +515,8 @@ _TEXT = {
                                        "Partizioni K-means ripristinate dal progetto importato."),
     "qt.kmeans_imported_recalculated": ("K-means results recalculated in Trama with the current settings.",
                                         "Risultati K-means ricalcolati in Trama con le impostazioni correnti."),
+    "qt.pca_imported_input_copy": ("This PCA uses an imported copy of the results. Edit the copy to update the PCA.",
+                                   "Questa PCA usa una copia dei risultati importati. Modifica la copia per aggiornare la PCA."),
     "qt.updating": ("Updating {count} linked result(s)…", "Aggiornamento di {count} risultati collegati…"),
     "qt.updated": ("Updated {count} linked result(s).", "Aggiornati {count} risultati collegati."),
     "qt.update_failed": ("{count} linked result(s) need attention. {first}",
