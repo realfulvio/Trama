@@ -1948,3 +1948,10 @@ from .parallel_coordinates_catalog import MESSAGES as _PARALLEL_MESSAGES  # noqa
 
 CAPTIONS.update(_PARALLEL_CAPTIONS)
 MESSAGES.update(_PARALLEL_MESSAGES)
+
+# Alluvial plot: captions, UI strings, and engine messages.
+from .alluvial_plot_catalog import CAPTIONS as _ALLUVIAL_CAPTIONS  # noqa: E402
+from .alluvial_plot_catalog import MESSAGES as _ALLUVIAL_MESSAGES  # noqa: E402
+
+CAPTIONS.update(_ALLUVIAL_CAPTIONS)
+MESSAGES.update(_ALLUVIAL_MESSAGES)
