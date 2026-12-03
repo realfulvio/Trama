@@ -132,7 +132,7 @@ GROUPED_PREFIX = "grouped:1:"
 SERIES_KEY = re.compile(r"(line|errorbar|scatter|bar|xy|grouped):[1-9][0-9]*:.*", re.DOTALL)
 # Box and violin groups are keyed by their source identity, not by their position in the plot.
 GROUP_FIELDS = {"color", "visible"}
-GROUP_KEY = re.compile(r"(box|violin|raincloud|pareto|pair|trajectory|trajectory-mean|tolerance):.+", re.DOTALL)
+GROUP_KEY = re.compile(r"(box|violin|raincloud|pareto|parallel|pair|trajectory|trajectory-mean|tolerance):.+", re.DOTALL)
 MAX_GROUP_STYLES = 512
 MAX_MAJOR_TICKS = 200
 MAX_MINOR_TICKS = 800
@@ -489,7 +489,8 @@ def _series(axes):
     artists.extend(("errorbar", artist) for artist in errorbars
                    if generic(artist) and not getattr(artist, "_tramastat_xy_component", False))
     artists.extend(("scatter", artist) for artist in axes.collections
-                   if isinstance(artist, PathCollection) and generic(artist))
+                   if isinstance(artist, PathCollection) and generic(artist)
+                   and not str(artist.get_gid() or "").startswith("parallel:"))
     artists.extend(("bar", artist) for artist in axes.containers
                    if isinstance(artist, BarContainer) and artist.patches and generic(artist))
     counts = {}

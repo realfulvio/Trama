@@ -1,6 +1,8 @@
 """Use a result list when the output tabs do not fit on the sheet."""
 
 from PySide6.QtWidgets import QComboBox, QTabWidget, QVBoxLayout, QWidget
+import numpy as np
+import pandas as pd
 
 from analisi.category_graphs import GROUPED_GRAPH
 from analisi.distribution_graphs import BOX_VIOLIN
@@ -11,6 +13,7 @@ from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
 from analisi import cochran_q, cochran_q_labels, ecdf_graph
 from analisi import missing_patterns, missing_patterns_labels
+from analisi import parallel_coordinates
 from analisi import fine_gray, fine_gray_labels, fleiss_kappa, fleiss_kappa_labels
 from analisi import krippendorff_alpha, krippendorff_alpha_labels
 from analisi import lin_ccc, lin_ccc_labels
@@ -83,6 +86,35 @@ _GROUPED_INTERVAL_LABELS = {
 }
 
 
+_PARALLEL_HEADERS = {
+    "Source row": "parallel.col.source_row",
+    "ID": "parallel.col.id",
+    "Group": "parallel.col.group",
+    "Axis order": "parallel.col.axis_order",
+    "Variable": "parallel.col.variable",
+    "Original value": "parallel.col.original_value",
+    "Normalized position": "parallel.col.normalized",
+    "Plotted Y": "parallel.col.plotted_y",
+    "Inverted": "parallel.col.inverted",
+    "Plotted": "parallel.col.plotted",
+    "Finite values": "parallel.col.n_finite",
+    "Minimum": "parallel.col.minimum",
+    "Maximum": "parallel.col.maximum",
+    "Constant": "parallel.col.constant",
+    "Scale lower": "parallel.col.scale_lower",
+    "Scale upper": "parallel.col.scale_upper",
+    "Valid values": "parallel.col.valid_values",
+    "Reason": "parallel.col.reason",
+    "Excluded cells": "parallel.col.excluded_cells",
+}
+_PARALLEL_SHEETS = {
+    parallel_coordinates.DATA_SHEET: "parallel.sheet.data",
+    parallel_coordinates.LIMITS_SHEET: "parallel.sheet.limits",
+    parallel_coordinates.SKIPPED_SHEET: "parallel.sheet.skipped",
+    parallel_coordinates.SETTINGS_SHEET: "parallel.sheet.settings",
+}
+
+
 def result_labels(method, title, frame=None):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
     if method == GROUPED_GRAPH and title == "Graph data" and frame is not None and "Center" in frame:
@@ -109,6 +141,13 @@ def result_labels(method, title, frame=None):
         return cochran_q_labels.labels(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.labels(title, frame)
+    if method == parallel_coordinates.METHOD:
+        sheet_key = _PARALLEL_SHEETS.get(title)
+        caption = tr(sheet_key) if sheet_key else str(title)
+        headers = {name: tr(key) for name, key in _PARALLEL_HEADERS.items()}
+        if title == parallel_coordinates.SETTINGS_SHEET:
+            headers.update({"Metric": ui("Metric"), "Value": ui("Value")})
+        return caption, headers
     if method == fleiss_kappa.METHOD:
         return fleiss_kappa_labels.labels(title, frame)
     if method == fine_gray.METHOD:
@@ -182,6 +221,44 @@ def result_cells(method, title, frame):
         return cochran_q_labels.cells(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.cells(title, frame)
+    if method == parallel_coordinates.METHOD:
+        yes_txt, no_txt = tr("parallel.bool.yes"), tr("parallel.bool.no")
+        if title in (parallel_coordinates.DATA_SHEET, parallel_coordinates.LIMITS_SHEET):
+            updates = {}
+            for col in ("Inverted", "Plotted", "Constant"):
+                if col in frame:
+                    arr = frame[col].to_numpy(dtype=np.int8, copy=False)
+                    updates[col] = pd.Categorical.from_codes(arr, categories=[no_txt, yes_txt])
+            return frame.assign(**updates) if updates else frame
+        if title == parallel_coordinates.SKIPPED_SHEET and "Reason" in frame:
+            reasons = {
+                "All selected cells excluded or empty": tr("parallel.reason.all_excluded_or_empty"),
+                "Fewer than 2 valid values": tr("parallel.reason.fewer_than_two"),
+            }
+            return frame.assign(Reason=frame["Reason"].map(lambda v: reasons.get(v, v)))
+        if title == parallel_coordinates.SETTINGS_SHEET and "Value" in frame:
+            index_map = {
+                "Scale": tr("parallel.field.scale"),
+                "Variables": tr("parallel.field.variables"),
+                "Inverted variables": tr("parallel.field.inverted"),
+                "ID column": tr("parallel.field.id"),
+                "Group column": tr("parallel.field.group"),
+            }
+            translated = frame.rename(index=lambda k: index_map.get(k, ui(k)))
+            vals = translated["Value"].astype(object).copy()
+            for idx_key in translated.index:
+                val = vals.loc[idx_key]
+                if val == "None":
+                    vals.loc[idx_key] = tr("parallel.none")
+                elif val == "Yes":
+                    vals.loc[idx_key] = yes_txt
+                elif val == "No":
+                    vals.loc[idx_key] = no_txt
+                elif isinstance(val, str) and val in parallel_coordinates.CHOICE_KEYS:
+                    vals.loc[idx_key] = tr(parallel_coordinates.CHOICE_KEYS[val])
+            translated["Value"] = vals
+            return translated
+        return frame
     if method == fleiss_kappa.METHOD:
         return fleiss_kappa_labels.cells(title, frame)
     if method == fine_gray.METHOD:

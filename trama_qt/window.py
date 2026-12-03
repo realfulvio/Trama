@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
 from analisi import krippendorff_alpha
 from analisi import lin_ccc
 from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
-from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, result_display
+from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, parallel_coordinates, result_display
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
@@ -1043,6 +1043,8 @@ class MainWindow(QMainWindow):
             a(name, method_label(method), lambda method=method: self.analyze(method=method))
         a("multinomial", method_label(MULTINOMIAL_LOGIT) + "…", lambda: self.analyze(method=MULTINOMIAL_LOGIT))
         a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
+        a("parallel_coordinates", tr("parallel.menu"), lambda: self.analyze(method=parallel_coordinates.METHOD),
+          icon="chart-line")
         self.drawing = GraphDrawing(self)  # Pointer tools of the graph canvas: actions before the ribbon.
         self.drawing.create_actions()
         self.table_move = LinkedTableCanvas(self)
@@ -1576,7 +1578,7 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "new_graph", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+        for key in ("analyze", "new_graph", "parallel_coordinates", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "survival", "contingency", "correlation_matrix", "monte_carlo", "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
         for key in ("power", "paired_power", "simulate", "plot_function", "paste_table", "load_example",
@@ -2829,7 +2831,8 @@ class MainWindow(QMainWindow):
                 preview = FigureViewport(
                     preview, canvas, bubble_guides=paper is None and hasattr(figure, BUBBLE_ARTISTS),
                     fit_legend=paper is None and run is not None and bool(figure.axes) and (
-                        run.method == ancova_profile_plot.METHOD or bool(getattr(figure.axes[0], "_tramastat_ecdf_bands", ()))
+                        run.method in {ancova_profile_plot.METHOD, parallel_coordinates.METHOD}
+                        or bool(getattr(figure.axes[0], "_tramastat_ecdf_bands", ()))
                     ),
                 )
             page.figure_view = preview
@@ -3274,6 +3277,8 @@ class MainWindow(QMainWindow):
                 self._attach_scatter_matrix_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, "_trama_missing_data", None):
                 self._attach_missing_patterns_graph_interactions(page, canvas, run)
+            if kind == "graph" and getattr(result.figure, parallel_coordinates.ATTR_DATA, None):
+                self._attach_parallel_coordinates_interactions(page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:
@@ -3474,6 +3479,11 @@ class MainWindow(QMainWindow):
         callbacks = canvas.figure._canvas_callbacks
         canvas.destroyed.connect(lambda: callbacks.disconnect(press_cid))
         canvas.destroyed.connect(lambda: callbacks.disconnect(key_cid))
+
+    def _attach_parallel_coordinates_interactions(self, page, canvas, run):
+        from .parallel_coordinates import attach_graph_interactions
+
+        attach_graph_interactions(self, page, canvas, run)
 
     def _connect_imported_layout_panels(self, page, canvas, run, index, occupied, empty):
         project, original = self.project, run.options

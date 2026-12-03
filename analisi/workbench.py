@@ -133,6 +133,11 @@ from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_an
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
 from .pareto_plot import METHOD as PARETO_PLOT, OPTIONS as PARETO_PLOT_OPTIONS, pareto_plot
+from .parallel_coordinates import (
+    METHOD as PARALLEL_COORDINATES,
+    OPTIONS as PARALLEL_COORDINATES_OPTIONS,
+    parallel_coordinates,
+)
 from .reporting import Result, _plot, _report
 from .worksheet_row_identity import ROW_SPANS
 from .point_style import attach_points, positions_of
@@ -472,6 +477,7 @@ METHODS = {
     INTERACTION_PLOT: INTERACTION_PLOT_OPTIONS,
     RAINCLOUD_PLOT: RAINCLOUD_PLOT_OPTIONS,
     BUBBLE: BUBBLE_OPTIONS,
+    PARALLEL_COORDINATES: PARALLEL_COORDINATES_OPTIONS,
     ba_repeated.METHOD: ba_repeated.OPTIONS,
     icc.METHOD: {icc.RATERS: MULTIPLE, **icc.OPTIONS},
     precision_recall.METHOD: precision_recall.OPTIONS,
@@ -520,8 +526,8 @@ GROUPS = {
     "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, "Hierarchical clustering",
                    HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
     "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP,
-                 PARTS_GRAPH, PARETO_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, BUBBLE, BEFORE_AFTER,
-                 TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
+                 PARTS_GRAPH, PARETO_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, BUBBLE,
+                 PARALLEL_COORDINATES, BEFORE_AFTER, TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
     "Study Design and Simulation": ("Power and sample size", mcnemar_power.METHOD, "Simulate data", MONTE_CARLO),
 }
 
@@ -1788,6 +1794,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return xy_series(frame, o)
     if method == BUBBLE:
         return bubble_plot(frame, o)
+    if method == PARALLEL_COORDINATES:
+        return parallel_coordinates(frame, o)
     if method in {COLUMN_GRAPH, GROUPED_GRAPH}:
         return category_graph(frame, o, grouped=method == GROUPED_GRAPH)
     if method == FREQUENCY:

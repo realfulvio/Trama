@@ -70,6 +70,8 @@ from . import kmeans_preferences
 from . import cochran_q_dialog
 from analisi import missing_patterns
 from . import missing_patterns_dialog
+from analisi import parallel_coordinates
+from . import parallel_coordinates as parallel_binding
 from analisi import fleiss_kappa as fleiss
 from . import fleiss_kappa_dialog
 from analisi import krippendorff_alpha as kripp
@@ -287,6 +289,7 @@ class AnalysisDialog(QDialog):
         self.precision = None  # Precision–recall curve (trama_qt.precision_recall)
         self.raincloud = None  # Raincloud plot (trama_qt.raincloud_plot)
         self.pareto = None  # Pareto plot (trama_qt.pareto_plot)
+        self.parallel = None  # Parallel coordinates (trama_qt.parallel_coordinates)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
         self.reshape = None  # Reshape long and wide editor (trama_qt.reshape_long_wide)
         method = current[0] if current and (current[0] in METHODS or current[0] == anova_grouped.METHOD) else None
@@ -367,6 +370,8 @@ class AnalysisDialog(QDialog):
             self.banner.setText(self.raincloud.message(error))
         if error and self.pareto is not None:
             self.banner.setText(self.pareto.message(error))
+        if error and self.parallel is not None:
+            self.banner.setText(self.parallel.message(error))
         if error and self.calibration is not None:
             self.banner.setText(self.calibration.message(error))
         if error_field:
@@ -485,6 +490,7 @@ class AnalysisDialog(QDialog):
         self.precision = None
         self.raincloud = None
         self.pareto = None
+        self.parallel = None
         self.calibration = None
         self.reshape = None
         self.join = None
@@ -508,6 +514,7 @@ class AnalysisDialog(QDialog):
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
+        parallel_method = self.method == parallel_coordinates.METHOD
         fleiss_method = self.method == fleiss.METHOD
         kripp_method = self.method == kripp.METHOD
         lin_method = self.method == lin_ccc.METHOD
@@ -664,6 +671,12 @@ class AnalysisDialog(QDialog):
                 saved = {**missing_patterns.defaults(self.data), **saved}
             for page, title in (("variables", "Data"), ("options", "Options")):
                 self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(missing_patterns.TAB_KEYS[title]))
+        if parallel_method:
+            labels, captions = parallel_coordinates.LABEL_KEYS, parallel_coordinates.CHOICE_KEYS
+            if parallel_coordinates.VARIABLES not in saved:
+                saved = {**parallel_coordinates.defaults(self.data), **saved}
+            for page, title in (("variables", "Data"), ("options", "Options")):
+                self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(parallel_coordinates.TAB_KEYS[title]))
         if fleiss_method:
             labels, captions = fleiss.LABEL_KEYS, fleiss.CHOICE_KEYS
             if fleiss.RATERS not in saved and fleiss.CATEGORIES not in saved:
@@ -789,6 +802,8 @@ class AnalysisDialog(QDialog):
                 continue  # Both numeric editors are beside their method in the axis panel.
             if self.method == kmeans_options.SELECTION and label in kmeans_options.PLOTS:
                 continue
+            if parallel_method and kind == parallel_coordinates.INVERTED_AXES:
+                continue  # AxisOrderTable holds both variable order and per-axis invert flags.
             if kind == CONTRAST_FACTOR_LIST or (kind != CONTRAST_LIST and label in PLANNED_PANEL_FIELDS
                                                 and CONTRAST_LIST in METHODS[self.method].values()):
                 continue  # the Planned contrasts… editor holds these fields
@@ -822,6 +837,8 @@ class AnalysisDialog(QDialog):
                 variable = label in cochran.DATA_FIELDS
             if missing_patterns_method:
                 variable = label in missing_patterns.DATA_FIELDS
+            if parallel_method:
+                variable = label in parallel_coordinates.DATA_FIELDS
             if fleiss_method:
                 variable = label in fleiss.DATA_FIELDS
             if kripp_method:
@@ -891,6 +908,8 @@ class AnalysisDialog(QDialog):
                 widget = cochran_q_dialog.ConditionOrder(columns, saved.get(label, ()))
             elif kind == missing_patterns.ORDERED_COLUMNS:
                 widget = missing_patterns_dialog.OrderedColumnPicker(columns, saved.get(label, ()))
+            elif kind == parallel_coordinates.ORDERED_COLUMNS:
+                widget = parallel_binding.AxisOrderTable(columns, self.data, saved)
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
                 widget = _AcceptOnReturn() if self.method == partial_correlation.METHOD else QListWidget()
                 widget.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -1090,6 +1109,7 @@ class AnalysisDialog(QDialog):
                                                  cochran_q_dialog.ConditionOrder,
                                                  krippendorff_alpha_dialog.CategoryOrder,
                                                  missing_patterns_dialog.OrderedColumnPicker,
+                                                 parallel_binding.AxisOrderTable,
                                                  FunctionCurves, TransposeSets, ols_compare_panel.InteractionList,
                                                  coefficient_links.SingleParameterEditor)))
             if self.method == kmeans_options.SELECTION and label in ("Minimum k", "Maximum k"):
@@ -1423,6 +1443,7 @@ class AnalysisDialog(QDialog):
             cochran_q_dialog.attach(self, pages)
         if missing_patterns_method:
             missing_patterns_dialog.attach(self, pages)
+        self.parallel = parallel_binding.attach(self, pages, saved)
         if fleiss_method:
             fleiss_kappa_dialog.attach(self, pages)
         if kripp_method:
@@ -1959,7 +1980,8 @@ class AnalysisDialog(QDialog):
                 options[name] = control.currentData() or ""
             elif isinstance(control, (Profiles, ordinal_options.OrderEditor, weibull_options.Times, kappa_options.CategoryOrder,
                                       meta_regression_dialog.MultilineText, cochran_q_dialog.ConditionOrder,
-                                      missing_patterns_dialog.OrderedColumnPicker)):
+                                      missing_patterns_dialog.OrderedColumnPicker,
+                                      parallel_binding.AxisOrderTable)):
                 options[name] = control.values()
             elif isinstance(control, SeedEditor):
                 options.update(control.values())
@@ -2036,6 +2058,8 @@ class AnalysisDialog(QDialog):
             options = self.ecdf.ordered(options)  # series in the order they were ticked
         if self.pareto is not None:
             options = self.pareto.canonical(options)
+        if self.parallel is not None:
+            options = self.parallel.ordered(options)
         if self.method == CORRELATION_MATRIX and options.get(GRAPH_FIELD) == GRAPH_SCATTER:
             validate_scatter_variables(options.get("Variables", ()))
         display_fields = result_display.fields(self.method)
@@ -2138,6 +2162,8 @@ class AnalysisDialog(QDialog):
                 self.raincloud.check(options)
             if self.pareto is not None:
                 self.pareto.check(options)
+            if self.parallel is not None:
+                self.parallel.check(options)
             if self.method == mean_permutation.METHOD:
                 mean_permutation.check_options(self.data, options)
             if self.method == yuen.METHOD:
@@ -2367,6 +2393,8 @@ class AnalysisDialog(QDialog):
             return self.raincloud.message(error)
         if self.pareto is not None:
             return self.pareto.message(error)
+        if self.parallel is not None:
+            return self.parallel.message(error)
         if self.method == calibration_options.METHOD:
             return calibration_options.translate_error(error)
         if self.method == reshape_editor.METHOD:

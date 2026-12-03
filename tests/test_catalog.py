@@ -122,6 +122,7 @@ class CatalogTests(unittest.TestCase):
             "Interaction plot": {"Response": "y", "X factor": "Group", "Series factor": "Factor"},
             "Raincloud plot": {"Response": "y", "Group": "Group", "Orientation": "Vertical"},
             "Bubble plot": {"X": "x", "Y": "y", "Size": "z", "Group": "Group", "Label": "Factor"},
+            "Parallel coordinates": {"Variables": ["x", "y", "z"], "Inverted variables": ["y"], "Group": "Group"},
             "Before/after": {"Pairs": [{"Before": "x", "After": "y", "Title": ""}], "Subject": "Subject"},
             "Subject trajectories": {"Input": "Separate columns", "X": "x", "Y columns": ["y", "z"]},
             "Forest plot": {"Study": "Group", "Estimate": "x", "Lower limit": "p", "Upper limit": "y"},
