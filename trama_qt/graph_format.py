@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea,
-                               QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from analisi.axis_breaks import (AXIS_BREAKS, P_HORIZONTAL, P_RIGHT as P_BREAKS_RIGHT, P_STACKED, SUPPORT_ATTR,
                                  axis_breaks_panel_problem, axis_breaks_problem, axis_breaks_reason)
@@ -57,6 +57,7 @@ from analisi.presentation import (FONT_FAMILIES, GROUPED_PREFIX, INTERVAL_STYLE_
 from analisi.probability_scale import FRACTION_SCALE, PERCENT_SCALE, PROBABILITY_SCALES
 from analisi.qq_panels import PANEL_KEY
 from analisi.series_layers import XY_SERIES_ORDER
+from analisi.worksheet_row_identity import row_tokens
 from analisi.xy_series import (BAR_WIDTH, BARS, DRAW_STYLES, RECIPE_KEYS, SCALES as XY_SCALES, SERIES_SOURCES,
                                SIDES, STEP, _is_compatible_column, assign_colors, new_series_id, parse_bar_width,
                                prune_options, resolve_xy_entries, series_entries_from_options, xy_series)
@@ -152,6 +153,9 @@ def choice_text(labels, value):
 # Kept as they are: edited by their own dialogs (annotations, shapes) or not editable on Qt yet.
 KEPT = ("groups", ANNOTATIONS, SHAPES, PANEL_KEY, "hierarchical", "bubble", POINTS, LABELS, TABLES, XY_SERIES_ORDER)
 GROUPED_ROW_LABEL_STYLES = frozenset({GROUPED_BARS, GROUPED_SYMBOLS, GROUPED_LINE_SYMBOLS})
+ERROR_DIRECTION_LABELS = {UPPER: "grouped.interval.upper", LOWER: "grouped.interval.lower",
+                          BOTH: "grouped.interval.both"}
+INHERIT_ERROR_DIRECTION = "inherit"
 
 
 class Choice(QComboBox):
@@ -480,6 +484,9 @@ class GraphFormatDialog(QDialog):
         layout.addLayout(form)
         series = self.imported_errors["options"][XML_ERROR_BARS]["series"]
         self.imported_error_directions = [item["default"] for item in series]
+        self.imported_error_changes = [dict(item["changes"]) for item in series]
+        frame = self.imported_errors["frame"]
+        self.imported_error_row_tokens = row_tokens(frame, range(len(frame)))
         self.imported_error_series = QComboBox()
         self.imported_error_series.setObjectName("importedErrorSeries")
         self.imported_error_series.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -487,33 +494,69 @@ class GraphFormatDialog(QDialog):
         labels = [str(item["label"]) for item in series]
         for item, name in zip(series, labels, strict=True):
             self.imported_error_series.addItem(name if labels.count(name) == 1 else f"{name} · {item['dataset']}")
-        self.imported_error_direction = Choice(DIRECTIONS, {UPPER: "grouped.interval.upper",
-                                                             LOWER: "grouped.interval.lower",
-                                                             BOTH: "grouped.interval.both"})
+        self.imported_error_direction = Choice(DIRECTIONS, ERROR_DIRECTION_LABELS)
         self.imported_error_direction.setObjectName("importedErrorDirection")
         form.addRow(qt("qt.imported_xy_error_series"), self.imported_error_series)
         form.addRow(qt("qt.imported_xy_error_direction"), self.imported_error_direction)
-        if any(item["changes"] for item in series):
-            note = QLabel(qt("qt.imported_xy_error_overrides"))
-            note.setObjectName("infoBanner")
-            note.setWordWrap(True)
-            layout.addWidget(note)
+        self.imported_error_row = QSpinBox()
+        self.imported_error_row.setObjectName("importedErrorRow")
+        self.imported_error_row.setRange(1, max(1, len(self.imported_error_row_tokens)))
+        self.imported_error_row.setKeyboardTracking(False)
+        self.imported_error_point_direction = Choice((INHERIT_ERROR_DIRECTION, *DIRECTIONS), ERROR_DIRECTION_LABELS)
+        self.imported_error_point_direction.setObjectName("importedErrorPointDirection")
+        self.imported_error_point_direction.setItemText(0, qt("qt.imported_xy_error_inherit"))
+        self.imported_error_row.setEnabled(bool(self.imported_error_row_tokens))
+        self.imported_error_point_direction.setEnabled(self.imported_error_row.isEnabled())
+        row_label = qt("qt.imported_xy_error_row")
+        point_label = qt("qt.imported_xy_error_point_direction")
+        self.imported_error_row.setAccessibleName(row_label)
+        self.imported_error_point_direction.setAccessibleName(point_label)
+        form.addRow(row_label, self.imported_error_row)
+        form.addRow(point_label, self.imported_error_point_direction)
+        note = QLabel(qt("qt.imported_xy_error_overrides"))
+        note.setObjectName("infoBanner")
+        note.setWordWrap(True)
+        layout.addWidget(note)
         self.imported_error_preview = FigureCanvasQTAgg(Figure(figsize=(4.4, 3.0), dpi=76))
         self.imported_error_preview.setObjectName("importedErrorPreview")
         self.imported_error_preview.setMinimumSize(240, 200)
         layout.addWidget(self.imported_error_preview, 1)
-        self.imported_error_direction.set(self.imported_error_directions[0])
+        self._select_imported_error_series(0)
         self.imported_error_series.currentIndexChanged.connect(self._select_imported_error_series)
         self.imported_error_direction.currentIndexChanged.connect(self._set_imported_error_direction)
+        self.imported_error_row.valueChanged.connect(self._select_imported_error_row)
+        self.imported_error_point_direction.currentIndexChanged.connect(self._set_imported_error_point_direction)
         self.tabs.currentChanged.connect(self._preview_imported_error_tab)
 
     def _select_imported_error_series(self, index):
         self.imported_error_direction.blockSignals(True)
         self.imported_error_direction.set(self.imported_error_directions[index])
         self.imported_error_direction.blockSignals(False)
+        if self.imported_error_row_tokens:
+            self._select_imported_error_row(self.imported_error_row.value())
+
+    def _select_imported_error_row(self, row):
+        changes = self.imported_error_changes[self.imported_error_series.currentIndex()]
+        token = self.imported_error_row_tokens[row - 1]
+        direction = changes.get(token, changes.get(row - 1, INHERIT_ERROR_DIRECTION))
+        self.imported_error_point_direction.blockSignals(True)
+        self.imported_error_point_direction.set(direction)
+        self.imported_error_point_direction.blockSignals(False)
 
     def _set_imported_error_direction(self, _index):
         self.imported_error_directions[self.imported_error_series.currentIndex()] = self.imported_error_direction.value()
+        self.preview()
+
+    def _set_imported_error_point_direction(self, _index):
+        row = self.imported_error_row.value()
+        changes = self.imported_error_changes[self.imported_error_series.currentIndex()]
+        token = self.imported_error_row_tokens[row - 1]
+        direction = self.imported_error_point_direction.value()
+        changes.pop(row - 1, None)
+        if direction == INHERIT_ERROR_DIRECTION:
+            changes.pop(token, None)
+        else:
+            changes[token] = direction
         self.preview()
 
     def _preview_imported_error_tab(self, index):
@@ -528,8 +571,10 @@ class GraphFormatDialog(QDialog):
 
     def _imported_error_options(self):
         options = deepcopy(self.imported_errors["options"])
-        for item, direction in zip(options[XML_ERROR_BARS]["series"], self.imported_error_directions, strict=True):
+        for item, direction, changes in zip(options[XML_ERROR_BARS]["series"], self.imported_error_directions,
+                                            self.imported_error_changes, strict=True):
             item["default"] = direction
+            item["changes"] = [[row, side] for row, side in changes.items()]
         return options
 
     def _imported_error_result(self, options, style):
