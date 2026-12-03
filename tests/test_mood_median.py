@@ -34,7 +34,8 @@ class ContractTests(unittest.TestCase):
     def test_catalogue_lists_the_method_after_kruskal(self):
         group = GROUPS["Group Comparison"]
         self.assertIn(mood.METHOD, group)
-        self.assertEqual(group[group.index("Kruskal–Wallis") + 1], mood.METHOD)
+        self.assertEqual(group[group.index("Kruskal–Wallis") + 1], "Jonckheere–Terpstra test")
+        self.assertEqual(group[group.index("Jonckheere–Terpstra test") + 1], mood.METHOD)
 
     def test_fixture_matches_scipy_for_two_and_three_samples(self):
         frame, samples = fixture()

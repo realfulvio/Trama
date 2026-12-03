@@ -10,6 +10,7 @@ from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
 from analisi import cochran_q, cochran_q_labels, ecdf_graph
+from analisi import jonckheere_terpstra, jonckheere_terpstra_labels
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import fine_gray, fine_gray_labels, fleiss_kappa, fleiss_kappa_labels
 from analisi import krippendorff_alpha, krippendorff_alpha_labels
@@ -106,6 +107,8 @@ def result_labels(method, title, frame=None):
         return meta_regression_labels.labels(title, frame)
     if method == cochran_q.METHOD:
         return cochran_q_labels.labels(title, frame)
+    if method == jonckheere_terpstra.METHOD:
+        return jonckheere_terpstra_labels.labels(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.labels(title, frame)
     if method == fleiss_kappa.METHOD:
@@ -177,6 +180,8 @@ def result_cells(method, title, frame):
         return meta_regression_labels.cells(title, frame)
     if method == cochran_q.METHOD:
         return cochran_q_labels.cells(title, frame)
+    if method == jonckheere_terpstra.METHOD:
+        return jonckheere_terpstra_labels.cells(title, frame)
     if method == missing_patterns.METHOD:
         return missing_patterns_labels.cells(title, frame)
     if method == fleiss_kappa.METHOD:

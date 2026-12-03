@@ -32,6 +32,7 @@ from analisi.analysis_chain import ChainCancelled
 from analisi.ar1 import MixedModelCancelled
 from analisi.axis_breaks import AXIS_BREAKS
 from analisi.field_error import FieldError
+from analisi.jonckheere_terpstra import METHOD as JONCKHEERE_TERPSTRA
 from analisi.graph_legend import LEGEND_OPTIONS_KEY, legend_drawing_size, visible_legends
 from analisi.grouped_bar_style import BAR_STYLES, apply_bar_styles, bars_at, grouped_bars
 from analisi.i18n import (LANGUAGE_NAMES, config_path, load_preferences, save_language, save_preferences, tr,
@@ -5982,7 +5983,10 @@ class MainWindow(QMainWindow):
                     if reopen_analysis_field_error and errors:
                         for index, run in enumerate(self.project.runs):
                             outcome = outcomes.get(run.uid)
-                            if (run.method in ANALYSIS_GRAPH_OPTIONS and run.result is not None and outcome is not None
+                            # Jonckheere–Terpstra stores an explicit group order. A level that
+                            # appears or disappears reopens the dialog on that field.
+                            if ((run.method in ANALYSIS_GRAPH_OPTIONS or run.method == JONCKHEERE_TERPSTRA)
+                                    and run.result is not None and outcome is not None
                                     and isinstance(outcome.error, FieldError)):
                                 recovery = index, run, outcome.error
                                 break

@@ -557,6 +557,11 @@ def _recipe_hits(run, col, removed):
             if hits := _hits(o.get("Trend group order") or (), removed):
                 blocks.append(("Trend group order", tuple(hits)))
 
+    elif method == "Jonckheere–Terpstra test" and o.get("Group") == col:
+        if isinstance(o.get("Group order"), (list, tuple)):
+            if hits := _hits((str(label) for label in o["Group order"]), removed):
+                blocks.append(("Group order", tuple(hits)))
+
     elif method in {"Kruskal–Wallis", "Friedman"} and o.get("Group") == col:
         mode = o.get("Dunn comparisons", "None")
         if mode == "Versus control":

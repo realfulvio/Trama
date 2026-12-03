@@ -7028,3 +7028,13 @@ _IT.update(_SCATTER_IT)
 for _key, _text in _SCATTER_EN.items():
     if _key.startswith(("scatter_matrix.field.", "scatter_matrix.choice.")):
         KEY_BY_LABEL.setdefault(_text, _key)
+
+# Jonckheere–Terpstra: captions and the exact engine messages. Only the method and its recipe fields join the
+# label map, so a shared English word such as Response keeps the caption it already had.
+from .jonckheere_terpstra_text import EN as _JT_EN, IT as _JT_IT  # noqa: E402
+
+_EN.update(_JT_EN)
+_IT.update(_JT_IT)
+for _key in ("jt.method", "jt.field.format", "jt.field.columns", "jt.field.response", "jt.field.group",
+             "jt.field.order", "jt.field.alternative", "jt.field.method", "jt.field.permutations", "jt.field.seed"):
+    KEY_BY_LABEL.setdefault(_JT_EN[_key], _key)
