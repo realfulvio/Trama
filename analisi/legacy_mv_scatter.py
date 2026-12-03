@@ -43,9 +43,11 @@ def marker_record(raw):
 
 def saved_circle_marker(symbols):
     size = symbols["sizeEvaluator"]
-    mark, = symbols["rowSymbolSettings"].values()
+    mark = symbols["rowSymbolSettings"]
+    if isinstance(mark, dict) and set(mark) == {"common"}:
+        mark = mark["common"]
     if (symbols["@class"] != "BubblesFigure::Settings" or size["@class"] != "SymbolSizeEvaluator"
-            or set(symbols["rowSymbolSettings"]) != {"common"} or mark["symbolShape"] != "circleFill"):
+            or not isinstance(mark, dict) or "common" in mark or mark.get("symbolShape") != "circleFill"):
         raise ValueError("Unsupported saved scatter marker.")
     return marker_record({"edge": mark["symbolBorderColor"], "width": mark["symbolBorderThickness"],
                           "size": size["symbolSize"]})
@@ -110,8 +112,23 @@ def fixed_axis_record(axis):
     start = _number(axis.get("start"), -1e150, 1e150)
     if not low < high or not low <= start <= high or (high - start) / step >= _MAX_TICKS:
         raise ValueError("Invalid saved scatter tick range.")
-    return {"title": _text(axis.get("title")), "low": low, "high": high,
-            "step": step, "start": start, "reversed": axis["reversed"]}
+    record = {"title": _text(axis.get("title")), "low": low, "high": high,
+              "step": step, "start": start, "reversed": axis["reversed"]}
+    labels = axis.get("tick_labels")
+    if isinstance(labels, dict):
+        font = {}
+        family, size, weight, color = (labels.get(key) for key in ("family", "size", "weight", "color"))
+        if isinstance(family, str) and 0 < len(family.strip()) <= 160 and family.isprintable():
+            font["family"] = family.strip()
+        if type(size) in (int, float) and 4 <= size <= 72:
+            font["size"] = float(size)
+        if isinstance(weight, str) and weight in ("normal", "bold"):
+            font["weight"] = weight
+        if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{8}", color):
+            font["color"] = color.lower()
+        if font:
+            record["tick_labels"] = font
+    return record
 
 
 def appearance_record(raw):
@@ -284,4 +301,10 @@ def apply_axes(axes, style):
         axis.label.set_parse_math(False)
         limits = (high, low) if config["reversed"] else (low, high)
         set_limits(*limits)
+        if font := config.get("tick_labels"):
+            names = {"family": "labelfontfamily", "size": "labelsize", "color": "labelcolor"}
+            axis.set_tick_params(which="major", **{names[key]: font[key] for key in names if key in font})
+            if "weight" in font:
+                for label in axis.get_majorticklabels():
+                    label.set_fontweight(font["weight"])
     axes.title.set_parse_math(False)

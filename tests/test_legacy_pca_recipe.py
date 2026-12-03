@@ -31,7 +31,8 @@ def fixture():
     return source("PCA", "0.0.0", content, frame, INPUT)
 
 
-def add_score_graph(path, *, level=90., linked=True, fill=True, viewport=False, marker_shape="circleFill"):
+def add_score_graph(path, *, level=90., linked=True, fill=True, viewport=False, marker_shape="circleFill",
+                    merged_settings=None, cached_scores=True):
     frame, _ = sample()
     frame.loc[2, "Signal (2)"] = 2.4
     with ZipFile(path) as reader:
@@ -70,13 +71,26 @@ def add_score_graph(path, *, level=90., linked=True, fill=True, viewport=False, 
                   }},
                   "legends": [legend(markers), legend(faces, edges)]},
     }
+    if merged_settings is not None:
+        graph["mergedSettingsStorage"] = {
+            "uid": graph["uid"], "graph": {"dataSheet": "score"},
+            "analysisSettingsID": graph.pop("analysisSettingsID"), **merged_settings,
+        }
+        symbols = graph["graph"]["gdoSettings"]["symbols"]
+        symbols["rowSymbolSettings"] = symbols["rowSymbolSettings"]["common"]
+    graph["graph"]["gdoSettingsExt"]["confidence ellipses"]["borderAppearanceMap"] = {
+        "strokeThickness": .25, "strokeStyle": "solid",
+    }
     if viewport:
         def fixed_axis(title, orientation, low, high, start, step, reversed_=False):
             return {"orientation": orientation, "title": {"isVisible": True, "text": {"string": title}},
                     "segments": [{"@class": "LinearAxisSegment", "isLowerLimitFixed": True,
                                   "isUpperLimitFixed": True, "isIntervalFixed": True,
                                   "lowerLimit": low, "upperLimit": high, "startTicksValue": start,
-                                  "interval": step, "isReversed": reversed_, "customTicks": [
+                                  "interval": step, "isReversed": reversed_,
+                                  "labelsSettings": {"font": {"family": "Arial", "size": 11., "weight": "bold"},
+                                                     "textColor": "#123456ff"},
+                                  "customTicks": [
                                       {"@class": "CustomAxisTick", "value": 0.0, "tickType": "none", "labelText": "",
                                        "gridLine": {"isVisible": True, "orderOfDrawing": "under", "strokeStyle": "dot",
                                                     "strokeColor": "#12345680", "strokeThickness": 1.25}},
@@ -90,7 +104,7 @@ def add_score_graph(path, *, level=90., linked=True, fill=True, viewport=False, 
     records = {"document.json": doc, "analyses/pca/sheet.json": analysis,
                "analyses/pca/result_sheets/score-view.json": {"name": "PC scores", "dataSheet": "score",
                                                               "isVisible": True},
-               "graphs/scatter/sheet.json": graph, "data/sheets/score/sheet.json": {"table": {
+               "graphs/scatter/sheet.json": graph, "data/sheets/score/sheet.json": {"flags": ["ANALYSIS_VIEW"], "table": {
                    "uid": "scores", "format": "multivariable", "dataFormat": "y_single",
                    "dataSets": ["pc1", "pc2", "groups"],
                }},
@@ -98,8 +112,23 @@ def add_score_graph(path, *, level=90., linked=True, fill=True, viewport=False, 
                   (("pc1", "PC1"), ("pc2", "PC2"), ("groups", "Cohort"))}}
     members.update({key: json.dumps(value) for key, value in records.items()})
     members["data/tables/values/data.csv"] = frame.to_csv(index=False, header=False)
-    members["data/tables/scores/data.csv"] = frame[["Signal", "Baseline", "Cohort"]].to_csv(
-        index=False, header=False)
+    if cached_scores:
+        members["data/tables/scores/data.csv"] = frame[["Signal", "Baseline", "Cohort"]].to_csv(
+            index=False, header=False)
+    else:
+        view = json.loads(members["data/sheets/score/sheet.json"])
+        view["uid"] = "score"
+        members["data/sheets/score/sheet.json"] = json.dumps(view)
+        for uid, title in (("pc1", "PC1"), ("pc2", "PC2")):
+            members[f"data/sets/{uid}.json"] = json.dumps({
+                "uid": uid, "@class": "VariableDataSet", "title": title, "currentType": "continuous",
+            })
+        categories = [{"name": str(name), "usageCount": int(count)}
+                      for name, count in frame["Cohort"].value_counts().items()]
+        members["data/sets/groups.json"] = json.dumps({
+            "uid": "groups", "@class": "VariableDataSet", "title": "Cohort", "currentType": "categorical",
+            "categories": categories,
+        })
     with ZipFile(path, "w") as writer:
         for key, value in members.items():
             writer.writestr(key, value)
@@ -256,6 +285,24 @@ class LegacyPCARecipeTests(unittest.TestCase):
             for item in result.figure.axes[0].collections:
                 np.testing.assert_array_equal(item.get_sizes(), [rcParams["lines.markersize"] ** 2])
 
+    def test_graph_with_merged_settings_keeps_ellipses_and_round_markers(self):
+        for cached in (True, False):
+            with self.subTest(cached=cached), TemporaryDirectory() as directory:
+                path = Path(directory) / "overlay.prismt"
+                write_project(path)
+                add_score_graph(path, merged_settings={}, cached_scores=cached)
+                data = Dataset(load_tables(path, restore_legacy=True)[SOURCE_NAME])
+                method, options = data.analyses[0]
+                result = analyse(method, data.frame(), options)
+                self.assertEqual(result.tables[pca_overlays.SHEET]["Status"].tolist(), ["Drawn", "Drawn"])
+                axes = result.figure.axes[0]
+                for item in axes.collections:
+                    np.testing.assert_array_equal(item.get_sizes(), [9.])
+                    self.assertEqual(item.get_linewidths()[0], 1.25)
+                outline = [line for line in axes.lines if len(line.get_xdata()) > 2]
+                self.assertEqual([line.get_linewidth() for line in outline], [.25, .25])
+                self.assertTrue(all(line.get_linestyle() == "-" for line in outline))
+
     def test_imported_score_ellipses_show_the_dispersion_of_each_group(self):
         with TemporaryDirectory() as directory:
             archive = Path(directory) / "overlay.prismt"
@@ -293,6 +340,11 @@ class LegacyPCARecipeTests(unittest.TestCase):
             self.assertEqual((axes.get_xlabel(), axes.get_ylabel()), ("PC1", "PC2"))
             self.assertEqual(axes.get_title(), "Score $ overview")
             self.assertFalse(axes.title.get_parse_math())
+            for label in axes.get_xticklabels() + axes.get_yticklabels():
+                self.assertEqual(label.get_fontfamily()[0], "Arial")
+                self.assertEqual(label.get_fontsize(), 11.)
+                self.assertEqual(label.get_fontweight(), "bold")
+                self.assertEqual(to_hex(label.get_color()), "#123456")
             for line in axes.lines[:2]:
                 self.assertEqual(line.get_linestyle(), ":")
                 self.assertEqual(line.get_linewidth(), 1.25)
@@ -305,12 +357,38 @@ class LegacyPCARecipeTests(unittest.TestCase):
                     self.assertNotEqual(axes.get_title(), "Score $ overview")
 
     def test_unmatched_or_invalid_graph_leaves_the_pca_recipe_available(self):
-        for settings in ({"linked": False}, {"level": True}, {"level": 100}):
+        for settings in ({"linked": False}, {"level": True}, {"level": 100},
+                         {"merged_settings": {"analysisSettingsID": 8}},
+                         {"merged_settings": {"uid": "other"}},
+                         {"merged_settings": {"graph": {"dataSheet": "other"}}}):
             with self.subTest(settings=settings), TemporaryDirectory() as directory:
                 archive = Path(directory) / "overlay.prismt"
                 write_project(archive)
                 add_score_graph(archive, **settings)
                 dataset = Dataset(load_tables(archive, restore_legacy=True)[SOURCE_NAME])
+                method, options = dataset.analyses[0]
+                self.assertEqual(method, METHOD)
+                self.assertNotIn(pca_overlays.KIND, options)
+
+    def test_incomplete_or_inconsistent_score_view_does_not_restore_plot_settings(self):
+        for issue in ("partial cache", "different counts"):
+            with self.subTest(issue=issue), TemporaryDirectory() as directory:
+                path = Path(directory) / "overlay.prismt"
+                write_project(path)
+                add_score_graph(path, merged_settings={}, cached_scores=False)
+                with ZipFile(path) as reader:
+                    members = {name: reader.read(name) for name in reader.namelist()}
+                if issue == "partial cache":
+                    members["data/tables/scores/partial.json"] = b"{}"
+                else:
+                    group_path = "data/sets/groups.json"
+                    grouping = json.loads(members[group_path])
+                    grouping["categories"][0]["usageCount"] += 1
+                    members[group_path] = json.dumps(grouping)
+                with ZipFile(path, "w") as writer:
+                    for name, value in members.items():
+                        writer.writestr(name, value)
+                dataset = Dataset(load_tables(path, restore_legacy=True)[SOURCE_NAME])
                 method, options = dataset.analyses[0]
                 self.assertEqual(method, METHOD)
                 self.assertNotIn(pca_overlays.KIND, options)
