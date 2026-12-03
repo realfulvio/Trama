@@ -83,7 +83,7 @@ INTERFACE = {
     "graph.x": ("False positive rate (1 − specificity)", "Tasso di falsi positivi (1 − specificità)"),
     "graph.y": ("True positive rate (sensitivity)", "Tasso di veri positivi (sensibilità)"),
     "graph.curve": ("t = {time}", "t = {time}"),
-    "graph.chance": ("Chance", "Caso"),
+    "graph.chance": ("Chance", "Casuale"),
     "graph.auc_title": ("AUC over time", "AUC nel tempo"),
     "graph.auc_y": ("AUC(t)", "AUC(t)"),
     "graph.auc_band": ("{level}% pointwise interval", "Intervallo puntuale al {level}%"),
