@@ -64,6 +64,7 @@ from analisi import mean_permutation_options as permutation_text
 from analisi import nonlinear_calibration as calibration
 from analisi import ordinal_logit as ordinal
 from analisi import paired_proportions as paired
+from analisi import nominal_paired as nominal
 from analisi import cochran_q as cochran
 from .hierarchy_cuts import AxisCut
 from .cluster_choices import KMEANS_ROWS, HIERARCHY_ROWS, SCALE_DETAILS, ClusterChoices
@@ -73,6 +74,7 @@ from . import kmeans_preferences
 from . import cochran_q_dialog
 from . import jonckheere_terpstra_dialog as jt_dialog
 from . import page_ordered_dialog as page_dialog
+from . import nominal_paired_dialog as nominal_dialog
 from analisi import missing_patterns
 from . import missing_patterns_dialog
 from analisi import parallel_coordinates
@@ -533,6 +535,7 @@ class AnalysisDialog(QDialog):
         mood_method = self.method == mood_median.METHOD
         jt_method = self.method == jonckheere.METHOD
         page_method = self.method == page_engine.METHOD
+        nominal_method = self.method == nominal.METHOD
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
@@ -605,6 +608,9 @@ class AnalysisDialog(QDialog):
         if page_method:
             page_specs = (("variables", tr(page_engine.TAB_KEYS["Data"])),
                           ("options", tr(page_engine.TAB_KEYS["Test"])))
+        if nominal_method:
+            page_specs = (("variables", tr(nominal.TAB_KEYS["Data"])),
+                          ("options", tr(nominal.TAB_KEYS["Test"])))
         if self.method == "Multiple regression":
             page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")), ("compare", tr("mlr.cmp.tab")))
         if self.method == "Multifactor ANOVA":
@@ -698,6 +704,9 @@ class AnalysisDialog(QDialog):
         if page_method:
             labels, captions = page_engine.LABEL_KEYS, page_engine.CHOICE_KEYS
             saved = {**page_engine.defaults(self.data), **saved}
+        if nominal_method:
+            labels, captions = nominal.LABEL_KEYS, nominal.CHOICE_KEYS
+            saved = {**nominal.defaults(self.data), **saved}
         if metareg_method:
             labels, captions = metareg.LABEL_KEYS, metareg.CHOICE_KEYS
         if cochran_method:
@@ -880,6 +889,8 @@ class AnalysisDialog(QDialog):
                 variable = label in jonckheere.DATA_FIELDS
             if page_method:
                 variable = label in page_engine.DATA_FIELDS
+            if nominal_method:
+                variable = label in nominal.DATA_FIELDS
             if metareg_method:
                 variable = label in metareg.DATA_FIELDS
             if cochran_method:
@@ -969,6 +980,8 @@ class AnalysisDialog(QDialog):
                 offered = [name for name in numeric if name in self.data.columns
                            and not pd.api.types.is_bool_dtype(self.data[name])]
                 widget = page_dialog.ConditionOrder(offered, saved.get(label, ()))
+            elif kind == nominal.ORDER_LIST:
+                widget = nominal_dialog.CategoryOrder(saved.get(label, ()))
             elif kind == missing_patterns.ORDERED_COLUMNS:
                 widget = missing_patterns_dialog.OrderedColumnPicker(columns, saved.get(label, ()))
             elif kind == parallel_coordinates.ORDERED_COLUMNS:
@@ -1171,6 +1184,7 @@ class AnalysisDialog(QDialog):
                           or isinstance(widget, (meta_regression_dialog.MultilineText, Profiles, ordinal_options.OrderEditor, kappa_options.CategoryOrder,
                                                  cochran_q_dialog.ConditionOrder, jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
                                                  page_dialog.ConditionOrder,
+                                                 nominal_dialog.CategoryOrder,
                                                  krippendorff_alpha_dialog.CategoryOrder,
                                                  missing_patterns_dialog.OrderedColumnPicker,
                                                  parallel_binding.AxisOrderTable,
@@ -1513,6 +1527,8 @@ class AnalysisDialog(QDialog):
             jt_dialog.attach(self, pages)
         if page_method:
             page_dialog.attach(self, pages)
+        if nominal_method:
+            nominal_dialog.attach(self, pages)
         if missing_patterns_method:
             missing_patterns_dialog.attach(self, pages)
         self.parallel = parallel_binding.attach(self, pages, saved)
@@ -2062,7 +2078,7 @@ class AnalysisDialog(QDialog):
                                       meta_regression_dialog.MultilineText, cochran_q_dialog.ConditionOrder,
                                       missing_patterns_dialog.OrderedColumnPicker,
                                       parallel_binding.AxisOrderTable, jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
-                                      page_dialog.ConditionOrder)):
+                                      page_dialog.ConditionOrder, nominal_dialog.CategoryOrder)):
                 options[name] = control.values()
             elif isinstance(control, SeedEditor):
                 options.update(control.values())
@@ -2267,6 +2283,8 @@ class AnalysisDialog(QDialog):
                 jonckheere.check_options(self.data, options)
             if self.method == page_engine.METHOD:
                 page_engine.check_options(self.data, options)
+            if self.method == nominal.METHOD:
+                nominal.check_options(self.data, options)
             if self.method == "Interpolate a standard curve":
                 calibration.check_calibration_options(self.data, options)
             if self.method == XY_METHOD:
@@ -2583,6 +2601,8 @@ class AnalysisDialog(QDialog):
             return jt_dialog.message(error)
         if self.method == page_engine.METHOD:
             return page_dialog.message(error)
+        if self.method == nominal.METHOD:
+            return nominal_dialog.message(error)
         if self.method == XY_METHOD:
             return translate_message(error, "xy.error.")
         if self.method == "Multiple regression":

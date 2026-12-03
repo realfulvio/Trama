@@ -75,6 +75,7 @@ class CatalogTests(unittest.TestCase):
             "Contingency table": {"Rows": "Group", "Columns": "Factor"},
             "Paired proportions": {"Input format": "Observations", "Before": "Before", "After": "After",
                                    "Negative value": "off", "Positive value": "on", "Graph": False},
+            "Paired nominal comparisons": {"Input format": "Observations", "Before": "Group", "After": "Factor"},
             "Cochran's Q for repeated measures": {"Conditions": ["T1", "T2", "T3"], "Graph": False},
             "Fleiss' kappa": {"Rater columns": ["R1", "R2", "R3"]},
             "Fine–Gray regression": {"Time": "x", "Status": "Cause", "Censor code": "0", "Event codes": ["1", "2"],

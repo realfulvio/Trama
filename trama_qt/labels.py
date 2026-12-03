@@ -45,6 +45,7 @@ _SOURCES = (
     ("mood_median", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("jonckheere_terpstra", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("page_ordered", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("nominal_paired", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("variance_assumptions", ("LABEL_KEYS",), ()),
     ("variance_ratio", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("xy_errors", ("XY_ERROR_LABEL_KEYS",), ("XY_ERROR_CHOICE_KEYS",)),

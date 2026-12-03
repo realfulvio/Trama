@@ -114,6 +114,9 @@ def main(argv=None):
         elif only == "qt-page-ordered":
             from .page_ordered_smoke import PageOrderedSmoke
             status = "PASS" if PageOrderedSmoke(folder).run() == 0 else "FAIL"
+        elif only == "qt-nominal-paired":
+            from .nominal_paired_smoke import NominalPairedSmoke
+            status = "PASS" if NominalPairedSmoke(folder).run() == 0 else "FAIL"
         elif only == "qt-rank-graphs":
             from .rank_graphs_smoke import RankGraphsSmoke
             status = "PASS" if RankGraphsSmoke(folder).run() == 0 else "FAIL"

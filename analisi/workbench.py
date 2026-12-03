@@ -127,6 +127,7 @@ from .parameter_intervals import (OPTIONS as PARAMETER_CI_OPTIONS, WALD, setting
                                   TRANSFORMED_PARAMETERS, has_ic50, log_ic50_table)
 from .normality import NORMALITY, OPTIONS as NORMALITY_OPTIONS, is_legacy as legacy_normality, normality
 from .paired_proportions import OPTIONS as PAIRED_PROPORTIONS_OPTIONS, PAIRED_PROPORTIONS, paired_proportions
+from .nominal_paired import METHOD as NOMINAL_PAIRED, OPTIONS as NOMINAL_PAIRED_OPTIONS, nominal_paired
 from .cochran_q import METHOD as COCHRAN_Q, OPTIONS as COCHRAN_Q_OPTIONS, cochran_q
 from .missing_patterns import (METHOD as MISSING_PATTERNS, OPTIONS as MISSING_PATTERNS_OPTIONS,
                                missing_data_patterns)
@@ -356,6 +357,7 @@ METHODS = {
     **NESTED_METHODS,
     CONTINGENCY: CONTINGENCY_OPTIONS,
     PAIRED_PROPORTIONS: PAIRED_PROPORTIONS_OPTIONS,
+    NOMINAL_PAIRED: NOMINAL_PAIRED_OPTIONS,
     COCHRAN_Q: COCHRAN_Q_OPTIONS,
     FLEISS_KAPPA: FLEISS_KAPPA_OPTIONS,
     KRIPPENDORFF_ALPHA: KRIPPENDORFF_OPTIONS,
@@ -532,7 +534,7 @@ GROUPS = {
     "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", BRUNNER_MUNZEL, "Wilcoxon signed-rank",
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
-                         "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
+                         "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
                          "Bland–Altman", ba_repeated.METHOD, LIN_CCC, icc.METHOD, "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC,
                          precision_recall.METHOD),
     "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, RMST,
@@ -1700,6 +1702,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return contingency(frame, o)
     if method == PAIRED_PROPORTIONS:
         return paired_proportions(frame, o)
+    if method == NOMINAL_PAIRED:
+        return nominal_paired(frame, o, cancel=cancel)
     if method == COCHRAN_Q:
         return cochran_q(frame, o)
     if method == FLEISS_KAPPA:

@@ -7078,3 +7078,13 @@ _EN.update(_PAGE_EN)
 _IT.update(_PAGE_IT)
 for _key in ("page.method", "page.field.conditions", "page.field.method"):
     KEY_BY_LABEL.setdefault(_PAGE_EN[_key], _key)
+
+# Paired nominal comparisons: captions and the exact engine messages. Only the method and its recipe
+# fields join the label map, so a shared English choice such as Observations keeps the caption it already had.
+from .nominal_paired_text import EN as _NOMINAL_EN, IT as _NOMINAL_IT  # noqa: E402
+
+_EN.update(_NOMINAL_EN)
+_IT.update(_NOMINAL_IT)
+for _key in ("nominal.method", "nominal.field.format", "nominal.field.before", "nominal.field.after",
+             "nominal.field.order", "nominal.field.rows", "nominal.field.counts"):
+    KEY_BY_LABEL.setdefault(_NOMINAL_EN[_key], _key)

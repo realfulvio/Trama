@@ -188,7 +188,8 @@ class OrderAndCellTests(unittest.TestCase):
 
     def test_catalog_entry_sits_after_paired_proportions(self):
         group = GROUPS["Group Comparison"]
-        self.assertEqual(group[group.index("Paired proportions") + 1], cq.METHOD)
+        self.assertEqual(group[group.index("Paired nominal comparisons") + 1], cq.METHOD)
+        self.assertLess(group.index("Paired proportions"), group.index(cq.METHOD))
         self.assertIn(cq.METHOD, METHODS)
         result = analyse(cq.METHOD, self.frame(), {cq.CONDITIONS: VISITS, cq.PAIRWISE: True, cq.GRAPH: True})
         self.assertEqual(list(result.tables), [cq.TEST_SHEET, cq.CONDITION_SHEET, cq.OMITTED_SHEET, cq.PAIRS_SHEET])
