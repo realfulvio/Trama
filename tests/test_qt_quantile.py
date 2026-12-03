@@ -539,6 +539,7 @@ class QtQuantileTests(unittest.TestCase):
         model = window.result_tabs.currentWidget().model()
         headers = [model.headerData(c, Qt.Orientation.Horizontal) for c in range(model.columnCount())]
         self.assertIn("Q(0,35)", headers)
+        self.assertEqual(headers[0], "Riga")
         self.assertEqual(run.result.tables[qr.PREDICTIONS].columns.tolist().count("Q(0.35)"), 1)
 
 

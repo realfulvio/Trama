@@ -772,7 +772,7 @@ def coefficient_table(prepared, fit, boot=None):
             row["Solution"] = UNIQUE if item.unique else NOT_UNIQUE
             rows.append(row)
     frame = pd.DataFrame(rows)
-    frame.index = pd.RangeIndex(1, len(frame) + 1, name="Row")
+    frame.index = pd.RangeIndex(1, len(frame) + 1)
     return frame
 
 
@@ -788,7 +788,7 @@ def model_fit_table(prepared, fit):
                      "Solution": UNIQUE if item.unique else NOT_UNIQUE, "Status": OK,
                      "Backend": backend(prepared.rows)})
     frame = pd.DataFrame(rows)
-    frame.index = pd.RangeIndex(1, len(frame) + 1, name="Row")
+    frame.index = pd.RangeIndex(1, len(frame) + 1)
     return frame
 
 
@@ -798,7 +798,7 @@ def predictor_table(prepared):
              "Reference level": predictor.reference or "", "Levels": len(predictor.levels or ()) or np.nan,
              "Terms": len(predictor.terms)} for predictor in prepared.predictors]
     frame = pd.DataFrame(rows, columns=["Predictor", "Type", "Reference level", "Levels", "Terms"])
-    frame.index = pd.RangeIndex(1, len(frame) + 1, name="Row")
+    frame.index = pd.RangeIndex(1, len(frame) + 1)
     return frame
 
 
@@ -817,7 +817,7 @@ def bootstrap_table(prepared, boot):
     frame["Note"] = ""
     if limits is None:
         frame.loc[1, "Note"] = _text("note.bootstrap_few", share=int(VALID_SHARE * 100))
-    frame.index = pd.RangeIndex(1, len(frame) + 1, name="Row")
+    frame.index = pd.RangeIndex(1, len(frame) + 1)
     return frame
 
 
@@ -840,7 +840,7 @@ def notes_table(prepared, fit, boot, crossed_rows, crossed_predictions, crossed_
     if crossed_profile:
         notes.append(_text("note.crossing_profile"))
     frame = pd.DataFrame({"Note": notes})
-    frame.index = pd.RangeIndex(1, len(frame) + 1, name="Row")
+    frame.index = pd.RangeIndex(1, len(frame) + 1)
     return frame
 
 
@@ -956,7 +956,7 @@ def fitted_table(prepared, fit, frame):
     crossed = crossing(values)
     table["Crossing"] = np.where(crossed, YES, np.where(np.isfinite(values).all(axis=1), NO, ""))
     table["Reason"] = reasons
-    table.index = pd.RangeIndex(1, len(table) + 1, name="Row")
+    table.index = pd.RangeIndex(1, len(table) + 1)
     return table, int(crossed[prepared.used].sum())
 
 
@@ -991,12 +991,12 @@ def predict_sheet(prepared, fit, sheet, cancel=None):
     for position in np.flatnonzero(crossed):
         notes[position] = _text("reason.crossing")
     table["Reason"] = notes
-    table.index = pd.RangeIndex(1, len(table) + 1, name="Row")
+    table.index = pd.RangeIndex(1, len(table) + 1)
     mapping = pd.DataFrame({"Predictor": [predictor.name for predictor in prepared.predictors],
                             "Column": [request["columns"][predictor.name] for predictor in prepared.predictors],
                             "Type": [_text("type.categorical") if predictor.categorical else _text("type.continuous")
                                      for predictor in prepared.predictors]})
-    mapping.index = pd.RangeIndex(1, len(mapping) + 1, name="Row")
+    mapping.index = pd.RangeIndex(1, len(mapping) + 1)
     return {MAPPING: mapping, PREDICTIONS: table}, int(crossed.sum())
 
 
@@ -1038,11 +1038,11 @@ def graph_tables(prepared, fit):
         rows[0]["Note"] += " " + _text("note.crossing_range", low=label_of(float(low)), high=label_of(float(high)))
     profile = pd.DataFrame(rows)
     profile["Value"] = profile["Value"].astype(object)
-    profile.index = pd.RangeIndex(1, len(profile) + 1, name="Row")
+    profile.index = pd.RangeIndex(1, len(profile) + 1)
     curve = pd.DataFrame({target.name: grid})
     _quantile_columns(curve, fit, values)
     curve["Crossing"] = np.where(crossed, YES, NO)
-    curve.index = pd.RangeIndex(1, len(curve) + 1, name="Row")
+    curve.index = pd.RangeIndex(1, len(curve) + 1)
     return profile, curve, bool(crossed.any())
 
 
