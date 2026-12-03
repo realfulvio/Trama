@@ -3,6 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.129 beta — Error bar styling and imported graph layouts](release-129.md).
 - [0.128 beta — Editable error bars for imported XY replicate graphs](release-128.md).
 - [0.127 beta — Quade, Rosner, hurdle and quantile regression](release-127.md).
 - [0.126 stable — Fixes and stability](release-126.md).
