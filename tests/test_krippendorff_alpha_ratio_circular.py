@@ -56,7 +56,15 @@ class FixtureTests(unittest.TestCase):
     def test_oracle_reproduces_the_expected_file(self):
         out = subprocess.run([sys.executable, "-I", str(FIXTURE / "oracolo.py")], capture_output=True, text=True,
                              check=True)
-        self.assertEqual(json.loads(out.stdout), EXPECTED)
+        oracle = json.loads(out.stdout)
+        self.assertEqual(oracle.keys(), EXPECTED.keys())
+        for metric, expected in EXPECTED.items():
+            self.assertEqual(oracle[metric].keys(), expected.keys(), metric)
+            for name in ("soggetti", "giudizi"):
+                self.assertEqual(oracle[metric][name], expected[name], (metric, name))
+            # The last bit can vary between math libraries used by sin.
+            for name in ("Do", "De", "alfa"):
+                self.assertAlmostEqual(oracle[metric][name], expected[name], delta=1e-15, msg=(metric, name))
 
     def test_engine_matches_the_expected_values_and_the_verifier(self):
         ratio, *_ = ratio_row(frame(), **{ka.SUBJECT: "id"})

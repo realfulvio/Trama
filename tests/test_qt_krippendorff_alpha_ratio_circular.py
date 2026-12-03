@@ -268,7 +268,8 @@ class RatioCircularWindowTests(unittest.TestCase):
             value = float(summary[name].iloc[0])
             self.assertIn(model.display_text(0, column), {repr(value), f"{value:g}"}, name)
             self.assertNotEqual(model.display_text(0, column), "", name)
-        self.assertEqual(model.display_text(0, list(summary.columns).index("Alpha") + 1), "0.8544932646604357")
+        alpha = float(summary["Alpha"].iloc[0])
+        self.assertEqual(model.display_text(0, list(summary.columns).index("Alpha") + 1), repr(alpha))
         self.assertEqual(self.errors, [])
 
     def test_graph_change_reuses_the_results_and_the_project_reopens(self):
