@@ -1,0 +1,16 @@
+ID,Tempo,Stato,A,B
+R01,0.5,censura,2,3
+R02,1,evento,10,7
+R03,2,evento,8,7
+R04,2,censura,7,9
+R05,3,evento,6,8
+R06,4,evento,5,4
+R07,4,censura,3,6
+R08,5,evento,7,5
+R09,6,evento,4,3
+R10,7,censura,3,2
+R11,8,censura,1,7
+R12,9,censura,1,1
+R13,3,evento,,6
+R14,5,censura,9,
+R15,6,evento,4,9

@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from analisi import ancova_conditional, ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot
-from analisi import time_roc, time_roc_auc_plot
+from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -140,7 +140,7 @@ def run_view(method):
         return "saved-layout"
     if method in LEGACY_GRAPH_METHODS or method in {
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
-            ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD}:
+            ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD}:
         return "graph"
     return "result"
 
@@ -192,6 +192,8 @@ class Run:
             return f"{tr('ancova_ext.profile.title')} · {self.title}"
         if self.method == time_roc_auc_plot.METHOD:
             return f"{tr('troc.graph.auc_title')} · {self.title}"
+        if self.method == time_roc_compare_plot.METHOD:
+            return f"{tr('trocc.graph.auc_title')} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
@@ -282,6 +284,8 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
             result = logistic_validation.analysis(frame, run.options, cancel=control.cancel, progress=control.report)
         elif run.method == time_roc.METHOD and control is not None:  # one progress step per bootstrap replicate
             result = time_roc.time_roc(frame, run.options, cancel=control.cancel, progress=control.report)
+        elif run.method == time_roc_compare.METHOD and control is not None:  # one step per bootstrap replicate
+            result = time_roc_compare.compare(frame, run.options, cancel=control.cancel, progress=control.report)
         elif run.method == XY_METHOD:
             result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),
                                sources=xy_sources)
@@ -1592,7 +1596,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         requests = {anova_diagnostics.LINKED_PLOTS, anova_comparison_plot.LINKED_PLOT, ancova_conditional.LINKED_PROFILE}
         if run.method == "Multifactor ANOVA" and not requests.isdisjoint(run.options):
             run.options = {key: value for key, value in run.options.items() if key not in requests}
-        if run.method == time_roc.METHOD and time_roc.LINKED_AUC in run.options:  # a one-time request
+        if run.method in (time_roc.METHOD, time_roc_compare.METHOD) and time_roc.LINKED_AUC in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != time_roc.LINKED_AUC}
         if run.method == "Hierarchical clustering" and hierarchy.LINKED_GRAPHS in run.options:
             run.options = {key: value for key, value in run.options.items() if key != hierarchy.LINKED_GRAPHS}
@@ -1667,12 +1671,14 @@ class Project(WorksheetJoinSources, SheetCommands):
 
     def _time_roc_linked_plot(self, run):
         """The AUC-over-time graph that reads the AUC summary, added once when the recipe asks for it."""
-        if run.method != time_roc.METHOD or run.options.get(time_roc.LINKED_AUC) is not True:
+        plots = {time_roc.METHOD: time_roc_auc_plot, time_roc_compare.METHOD: time_roc_compare_plot}
+        plot = plots.get(run.method)
+        if plot is None or run.options.get(time_roc.LINKED_AUC) is not True:
             return []
-        source = ResultSource(run.uid, time_roc_auc_plot.SOURCE_TABLE)
-        if any(child.method == time_roc_auc_plot.METHOD and child.source == source for child in self.runs):
+        source = ResultSource(run.uid, plot.SOURCE_TABLE)
+        if any(child.method == plot.METHOD and child.source == source for child in self.runs):
             return []
-        return [Run(time_roc_auc_plot.METHOD, run.title, {}, source=source)]
+        return [Run(plot.METHOD, run.title, {}, source=source)]
 
     def _hierarchy_linked_plots(self, run, table):
         requested = hierarchy.requested_graphs(run.options)

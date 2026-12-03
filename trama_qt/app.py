@@ -139,6 +139,10 @@ def main(argv=None):
             from .time_roc_smoke import run as time_roc_smoke  # Time-dependent ROC only: EN/IT, --theme, --size WxH.
             status = time_roc_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                     size=_option(argv, "--size"))
+        elif only == "qt-time-roc-compare":
+            from .time_roc_compare_smoke import run as compare_smoke  # Two time-dependent AUCs: EN/IT, --theme, --size.
+            status = compare_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                   size=_option(argv, "--size"))
         elif only == "qt-fine-gray":
             from .fine_gray_smoke import run as fine_gray_smoke  # Fine–Gray only: EN/IT, --theme, --size WxH.
             status = fine_gray_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

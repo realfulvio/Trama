@@ -89,7 +89,7 @@ from .page_ordered import METHOD as PAGE, OPTIONS as PAGE_OPTIONS, page_ordered
 from .competing_risks_workbench import (COMPETING_RISKS, OPTIONS as COMPETING_RISKS_OPTIONS,
                                         competing_risks)
 from .fine_gray import METHOD as FINE_GRAY, OPTIONS as FINE_GRAY_OPTIONS, fine_gray
-from . import time_roc, time_roc_auc_plot
+from . import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
 from .cox_exact import METHOD as COX_REGRESSION, cox_exact_result, is_exact as is_cox_exact
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
@@ -334,6 +334,7 @@ METHODS = {
     COMPETING_RISKS: COMPETING_RISKS_OPTIONS,
     FINE_GRAY: FINE_GRAY_OPTIONS,
     time_roc.METHOD: time_roc.OPTIONS,
+    time_roc_compare.METHOD: time_roc_compare.OPTIONS,
     WEIBULL_AFT: WEIBULL_AFT_OPTIONS,
     ORDINAL_LOGIT: ORDINAL_LOGIT_OPTIONS,
     MULTINOMIAL_LOGIT: MULTINOMIAL_LOGIT_OPTIONS,
@@ -538,7 +539,7 @@ GROUPS = {
                          "Bland–Altman", ba_repeated.METHOD, LIN_CCC, icc.METHOD, "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC,
                          precision_recall.METHOD),
     "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, RMST,
-                          time_roc.METHOD),
+                          time_roc.METHOD, time_roc_compare.METHOD),
     "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, "Hierarchical clustering",
                    HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
     "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP,
@@ -557,6 +558,7 @@ GRAPH_METHODS = frozenset({
     "Interpolate a standard curve",
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
+    time_roc_compare.METHOD, time_roc_compare_plot.METHOD,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1633,6 +1635,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return time_roc.time_roc(frame, o, cancel=cancel)
     if method == time_roc_auc_plot.METHOD:
         return time_roc_auc_plot.auc_graph(frame, o)
+    if method == time_roc_compare.METHOD:
+        return time_roc_compare.compare(frame, o, cancel=cancel)
+    if method == time_roc_compare_plot.METHOD:
+        return time_roc_compare_plot.auc_graph(frame, o)
     if method == COX_REGRESSION and is_cox_exact(o):
         return cox_exact_result(frame, o, cancel=cancel)
     if method == WEIBULL_AFT:

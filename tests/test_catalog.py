@@ -84,6 +84,8 @@ class CatalogTests(unittest.TestCase):
             "Lin's concordance correlation coefficient": {"Method X": "x", "Method Y": "y"},
             "Time-dependent ROC": {"Time": "x", "Status": "Event", "Event code": "1", "Censor code": "0",
                                    "Score": "z", "Horizons": [5.5, 10.5]},
+            "Compare time-dependent AUCs": {"Time": "x", "Status": "Event", "Event code": "1", "Censor code": "0",
+                                            "Score A": "z", "Score B": "y", "Horizons": [5.5, 10.5]},
             "Linear regression": {"X": "x", "Y": "y"},
             "Compare regression lines": {"X": "x", "Y": "y", "Group": "Group"},
             "Nonlinear regression": {"X": "x", "Y": "fit", "Model": "One-phase decay"},

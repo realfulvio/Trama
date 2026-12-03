@@ -441,11 +441,14 @@ class Horizon:
     tpr: np.ndarray = None
 
 
-def _horizons(cohort, horizons, mass=None, curves=False):
-    """One Horizon per time in ``horizons``; ``mass`` are bootstrap multiplicities (None = each subject once)."""
+def _horizons(cohort, horizons, mass=None, curves=False, curve=None):
+    """One Horizon per time in ``horizons``; ``mass`` are bootstrap multiplicities (None = each subject once).
+
+    ``curve`` is ``censoring_curve(cohort, mass)`` already computed for the same subjects and multiplicities (two
+    scores of one cohort share it), else it is computed here."""
     weighted = mass is not None
     mass = np.ones(cohort.n) if mass is None else mass
-    after, before = censoring_curve(cohort, mass)
+    after, before = censoring_curve(cohort, mass) if curve is None else curve
     drawn_events = cohort.event & (mass > 0)  # a subject not drawn in a replicate weighs nothing, even after G = 0
     with np.errstate(divide="ignore", invalid="ignore"):
         case_weight = np.where(drawn_events, mass / before[cohort.time_index], 0.0)
