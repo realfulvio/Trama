@@ -27,7 +27,7 @@ def main():
     for name in ("README.en.md", "THIRD_PARTY_NOTICES.md", "AGENTS.md"):
         shutil.copy2(root / name, bundle / name)
     for name in ("features.md", "getting-started.md", "compatibility.md", "development.md", "legal.md",
-                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
+                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "time-dependent-roc.md", "time-dependent-roc.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
                  "grouped-row-labels.md", "grouped-row-labels.en.md",
                  "independent-roc-curves.md", "ancova-090.md",
                  "ancova-estesa.md", "ancova-estesa.en.md",
@@ -130,7 +130,7 @@ def main():
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
                  "Filtri-e-dispersione.alab", "Profilo-dati-mancanti.alab", "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab",
-                 "Fine-Gray.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab",
+                 "Fine-Gray.alab", "ROC-dipendente-dal-tempo.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab",
                  "Etichette-righe-grafici-raggruppati.alab", "Coordinate-parallele.alab",
                  "Cascata-risposta-individuale.alab", "alfa-rapporto-circolare.alab",
                  "Spaziatura-separatori-serie.alab"):

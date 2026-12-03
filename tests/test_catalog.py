@@ -78,6 +78,8 @@ class CatalogTests(unittest.TestCase):
                                      "Cause of interest": "1", "Predictors": ["z"]},
             "Krippendorff's alpha": {"Rater columns": ["R1", "R2", "R3"]},
             "Lin's concordance correlation coefficient": {"Method X": "x", "Method Y": "y"},
+            "Time-dependent ROC": {"Time": "x", "Status": "Event", "Event code": "1", "Censor code": "0",
+                                   "Score": "z", "Horizons": [5.5, 10.5]},
             "Linear regression": {"X": "x", "Y": "y"},
             "Compare regression lines": {"X": "x", "Y": "y", "Group": "Group"},
             "Nonlinear regression": {"X": "x", "Y": "fit", "Model": "One-phase decay"},

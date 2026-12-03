@@ -15,6 +15,7 @@ from analisi import cochran_q, cochran_q_labels, ecdf_graph
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import parallel_coordinates
 from analisi import fine_gray, fine_gray_labels, fleiss_kappa, fleiss_kappa_labels
+from analisi import time_roc, time_roc_labels
 from analisi import krippendorff_alpha, krippendorff_alpha_labels
 from analisi import lin_ccc, lin_ccc_labels
 from analisi import mixed_covariance_labels, rm_sphericity
@@ -153,6 +154,8 @@ def result_labels(method, title, frame=None):
         return fleiss_kappa_labels.labels(title, frame)
     if method == fine_gray.METHOD:
         return fine_gray_labels.labels(title, frame)
+    if method == time_roc.METHOD:
+        return time_roc_labels.labels(title, frame)
     if method == krippendorff_alpha.METHOD:
         return krippendorff_alpha_labels.labels(title, frame)
     if method == lin_ccc.METHOD:
@@ -266,6 +269,8 @@ def result_cells(method, title, frame):
         return fleiss_kappa_labels.cells(title, frame)
     if method == fine_gray.METHOD:
         return fine_gray_labels.cells(title, frame)
+    if method == time_roc.METHOD:
+        return time_roc_labels.cells(title, frame)
     if method == krippendorff_alpha.METHOD:
         return krippendorff_alpha_labels.cells(title, frame)
     if method == lin_ccc.METHOD:

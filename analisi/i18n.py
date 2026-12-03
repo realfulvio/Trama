@@ -6942,6 +6942,16 @@ _EN.update(_LIN_EN)
 _IT.update(_LIN_IT)
 KEY_BY_LABEL.setdefault(_LIN_EN["lin.method"], "lin.method")
 
+# Time-dependent ROC for survival data: captions, notes, result words and the exact engine messages.
+from .time_roc_text import EN as _TIME_ROC_EN, IT as _TIME_ROC_IT  # noqa: E402
+
+_EN.update(_TIME_ROC_EN)
+_IT.update(_TIME_ROC_IT)
+KEY_BY_LABEL.setdefault(_TIME_ROC_EN["troc.method"], "troc.method")
+KEY_BY_LABEL.setdefault("Time-dependent AUC graph", "troc.auc_graph")
+for _key in ("troc.field.id", "troc.field.horizons", "troc.field.bootstrap", "troc.direction.higher_word"):
+    KEY_BY_LABEL.setdefault(_TIME_ROC_EN[_key], _key)
+
 # Heterogeneous REML covariances (CSH, ARH1, UN): dialog notes, result sheets, headers, reasons and messages.
 from .mixed_covariance_text import EN as _MIXED_COVARIANCE_EN, IT as _MIXED_COVARIANCE_IT  # noqa: E402
 

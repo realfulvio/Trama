@@ -130,7 +130,7 @@ from . import waterfall_plot as waterfall_binding
 from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
-from . import fine_gray_dialog, meta_regression_dialog, multinomial_dialog
+from . import fine_gray_dialog, meta_regression_dialog, multinomial_dialog, time_roc_dialog
 from analisi import meta_regression as metareg
 from . import kmeans_new_observations_dialog, pca_supplementary_dialog
 from . import worksheet_join as join_editor
@@ -270,6 +270,7 @@ class AnalysisDialog(QDialog):
         self.join = None
         self.multinomial = None
         self.fine_gray = None
+        self.time_roc = None
         self.pca_supplementary = None
         self.kmeans_new = None
         self.graph_type_source = graph_type_source
@@ -503,6 +504,7 @@ class AnalysisDialog(QDialog):
         self.join = None
         self.multinomial = None
         self.fine_gray = None
+        self.time_roc = None
         self.pca_supplementary = None
         self.kmeans_new = None
         self._rank_legacy_start = False
@@ -599,6 +601,9 @@ class AnalysisDialog(QDialog):
         if self.method == fine_gray_dialog.engine.METHOD:
             page_specs = (("variables", tr("fg.tab.data")), ("options", tr("fg.tab.model")),
                           ("prediction", tr("fg.tab.prediction")))
+        if self.method == time_roc_dialog.engine.METHOD:
+            page_specs = (("variables", tr("troc.tab.data")), ("options", tr("troc.tab.horizons")),
+                          ("bootstrap", tr("troc.tab.bootstrap")))
         for key, name in page_specs:
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
@@ -769,7 +774,8 @@ class AnalysisDialog(QDialog):
         else:
             fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
                                            multinomial_dialog.engine.METHOD,
-                                           fine_gray_dialog.engine.METHOD} else METHODS[self.method]
+                                           fine_gray_dialog.engine.METHOD,
+                                           time_roc_dialog.engine.METHOD} else METHODS[self.method]
         if hierarchy_method:
             fields = {"Variables": fields["Variables"], "Direction": fields["Direction"],
                       "Observation labels": fields["Observation labels"], "Scale columns": fields["Scale columns"],
@@ -1431,6 +1437,7 @@ class AnalysisDialog(QDialog):
         self.join = join_editor.attach(self, pages, saved)
         self.multinomial = multinomial_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
+        self.time_roc = time_roc_dialog.attach(self, pages, saved)
         self.pca_supplementary = pca_supplementary_dialog.attach(self, pages, saved)
         self.kmeans_new = kmeans_new_observations_dialog.attach(self, pages, saved)
         if power_method:
@@ -1905,6 +1912,8 @@ class AnalysisDialog(QDialog):
             return self.multinomial.focus(name, error)
         if self.fine_gray is not None:
             return self.fine_gray.focus(name, error)
+        if self.time_roc is not None:
+            return self.time_roc.focus(name, error)
         if self.pca_supplementary is not None and self.pca_supplementary.focus(name, error):
             return True
         if self.kmeans_new is not None and self.kmeans_new.focus(name, error):
@@ -1942,6 +1951,8 @@ class AnalysisDialog(QDialog):
             return self.multinomial.options()
         if self.fine_gray is not None:
             return self.fine_gray.options()
+        if self.time_roc is not None:
+            return self.time_roc.options()
         options = {}
         for name, (kind, control) in self.controls.items():
             if self.method == kappa.METHOD and name in kappa_form.TYPED_FIELDS:
@@ -2221,6 +2232,8 @@ class AnalysisDialog(QDialog):
                 self.multinomial.check(options)
             if self.fine_gray is not None:
                 self.fine_gray.check(options)
+            if self.time_roc is not None:
+                self.time_roc.check(options)
             if self.pca_supplementary is not None:
                 self.pca_supplementary.check(options)
             if self.kmeans_new is not None:
@@ -2442,6 +2455,8 @@ class AnalysisDialog(QDialog):
             return multinomial_dialog.message(error, field)
         if self.method == fine_gray_dialog.engine.METHOD:
             return fine_gray_dialog.message(error, field)
+        if self.method == time_roc_dialog.engine.METHOD:
+            return time_roc_dialog.message(error, field)
         if self.method == metareg.METHOD:
             return meta_regression_dialog.message(error)
         if self.pca_supplementary is not None and (field or getattr(error, "field", None)) in \
