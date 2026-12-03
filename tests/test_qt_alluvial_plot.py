@@ -270,6 +270,23 @@ class AlluvialMainWindowQtTests(unittest.TestCase):
         found = [dlg.results.topLevelItem(i).text(0) for i in range(dlg.results.topLevelItemCount())]
         self.assertTrue(any("Alluvial" in text for text in found), found)
 
+    def test_selected_path_keeps_its_categories_across_a_recalculation(self):
+        from trama_qt.alluvial_plot import AlluvialSelectionController
+
+        frame = pd.DataFrame({"From": ["A", "B", "C"], "To": ["X", "X", "X"]})
+        options = {engine.STAGES: ["From", "To"]}
+        run = SimpleNamespace(uid="test-path", result=engine.alluvial_plot(frame, options))
+        controller = AlluvialSelectionController()
+        project = self.window.project
+        controller.set_selected_path(project, run, 1)
+
+        run.result = engine.alluvial_plot(frame.iloc[1:].reset_index(drop=True), options)
+        self.assertEqual(controller.get_selected_path(project, run), 0)
+        run.result = engine.alluvial_plot(frame, {engine.STAGES: ["To", "From"]})
+        self.assertEqual(controller.get_selected_path(project, run), 1)
+        run.result = engine.alluvial_plot(frame.drop(index=1).reset_index(drop=True), options)
+        self.assertIsNone(controller.get_selected_path(project, run))
+
     def test_path_selection_source_rows_reorder_filter_stale_dark_layout_and_reopen(self):
         from trama_qt import theme
         from trama_qt.analysis_dialog import AnalysisDialog

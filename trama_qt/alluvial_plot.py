@@ -562,24 +562,33 @@ class AlluvialSelectionController:
         self.host = host
         self._selected: WeakKeyDictionary = WeakKeyDictionary()
 
-    def _map(self, project) -> dict[str, int | None]:
+    def _map(self, project) -> dict[str, frozenset[tuple[str, str]]]:
         store = self._selected.get(project)
         if store is None:
             store = {}
             self._selected[project] = store
         return store
 
+    @staticmethod
+    def _metadata(run):
+        result = run.result
+        return getattr(result.figure, ATTR_DATA, None) if result is not None else None
+
+    @staticmethod
+    def _path_key(meta, path):
+        return frozenset(zip(meta["stages"], path["tokens"], strict=True))
+
     def get_selected_path(self, project, run) -> int | None:
         if project is None or run is None:
             return None
-        path_idx = self._selected.get(project, {}).get(run.uid)
-        if path_idx is None:
+        selected = self._selected.get(project, {}).get(run.uid)
+        if selected is None:
             return None
-        result = getattr(run, "result", None)
-        figure = getattr(result, "figure", None) if result is not None else None
-        meta = getattr(figure, ATTR_DATA, None) if figure is not None else None
-        if meta and 0 <= path_idx < len(meta.get("paths", ())):
-            return path_idx
+        meta = self._metadata(run)
+        if meta:
+            for path_idx, path in enumerate(meta["paths"]):
+                if self._path_key(meta, path) == selected:
+                    return path_idx
         self._map(project).pop(run.uid, None)
         return None
 
@@ -587,10 +596,11 @@ class AlluvialSelectionController:
         if project is None or run is None:
             return
         store = self._map(project)
-        if path_idx is None:
-            store.pop(run.uid, None)
+        meta = self._metadata(run) if path_idx is not None else None
+        if meta and 0 <= path_idx < len(meta["paths"]):
+            store[run.uid] = self._path_key(meta, meta["paths"][path_idx])
         else:
-            store[run.uid] = int(path_idx)
+            store.pop(run.uid, None)
 
     @staticmethod
     def resolve_source_dataset(project, run):

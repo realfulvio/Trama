@@ -22,7 +22,7 @@ Un progetto sintetico riapribile è disponibile in [`Grafico-alluviale.alab`](ex
 * **Asse Y**: passa da **Conteggi** a **Percentuali** riusando i conteggi già aggregati e mantenendo i colori delle categorie del primo stadio associati all’ordine confermato (inclusi eventuali colori personalizzati nell’**Ispettore grafico**).
 * **Mostra etichette dei nodi**: attiva o nasconde le etichette non sovrapposte con livello, conteggio e percentuale.
 * **Ispezione e righe sorgenti**: passa il puntatore su nodi o nastri per leggere il tooltip e la descrizione accessibile; fai clic su un nastro (o usa il selettore **Percorso** o seleziona una riga nella tabella **Percorsi**) per evidenziare l’intero flusso (`Esc` annulla la selezione). Fai clic su **Mostra righe nel foglio** per selezionare nel foglio dati sorgente **esattamente** le righe contribuenti (anche dopo spostamento/riordinamento delle righe); se il risultato non è aggiornato o il foglio sorgente è stato rimosso, l’azione avvisa senza modificare la selezione.
-* **Esportazione e layout**: i grafici sono puramente vettoriali (`SVG`, `PDF`, `PNG`) con un artista aggregato per segmento di flusso/nodo (non per singola riga) e supportano i **Layout collegati**.
+* **Esportazione e layout**. SVG e PDF conservano i nastri vettoriali. PNG esporta un’immagine. Il grafico si può inserire in un layout collegato e usa un oggetto per segmento di flusso e per nodo.
 
 ## Limiti documentati
 

@@ -315,8 +315,18 @@ def _disambiguated_stage_labels(seen: dict[str, tuple[object, str]]) -> dict[str
     for lbl in raw_labels:
         freq[lbl] = freq.get(lbl, 0) + 1
     out: dict[str, str] = {}
+    used = set()
     for tok, (_val, disp) in seen.items():
-        out[tok] = repr(disp) if freq[disp] > 1 and tok.startswith("str:") else disp
+        label = repr(disp) if freq[disp] > 1 and tok.startswith("str:") else disp
+        if label in used or (label != disp and label in freq):
+            base = f"{disp} [{tok.partition(':')[0]}]"
+            label = base
+            suffix = 2
+            while label in used or label in freq:
+                label = f"{base} {suffix}"
+                suffix += 1
+        out[tok] = label
+        used.add(label)
     return out
 
 
@@ -435,12 +445,11 @@ def _parse_single_count(val, row_num: int) -> int:
             raise FieldError(COUNT, _err("count_negative", field=COUNT, row=row_num))
         if dec == 0:
             raise FieldError(COUNT, _err("count_zero", field=COUNT, row=row_num))
+        if dec > MAX_EXACT_COUNT:
+            raise FieldError(COUNT, _err("count_too_large", field=COUNT, row=row_num, limit=MAX_EXACT_COUNT))
         if dec != dec.to_integral_value():
             raise FieldError(COUNT, _err("count_non_integer", field=COUNT, row=row_num))
-        c_int = int(dec)
-        if c_int > MAX_EXACT_COUNT:
-            raise FieldError(COUNT, _err("count_too_large", field=COUNT, row=row_num, limit=MAX_EXACT_COUNT))
-        return c_int
+        return int(dec)
     raise FieldError(COUNT, _err("count_non_integer", field=COUNT, row=row_num))
 
 
@@ -458,23 +467,19 @@ def _extract_counts_for_valid_rows(
             if row_idx in valid_set:
                 raise FieldError(COUNT, _err("count_missing", field=COUNT, row=row_idx + 1))
 
+    missing = np.flatnonzero(series.isna().to_numpy(dtype=bool)[valid_indices])
+    if len(missing):
+        raise FieldError(COUNT, _err("count_missing", field=COUNT, row=int(valid_indices[missing[0]]) + 1))
+
     if pd.api.types.is_bool_dtype(series):
-        first_row = int(valid_indices[0]) + 1
-        val = series.iloc[valid_indices[0]]
-        if pd.isna(val):
-            raise FieldError(COUNT, _err("count_missing", field=COUNT, row=first_row))
-        raise FieldError(COUNT, _err("count_boolean", field=COUNT, row=first_row))
+        raise FieldError(COUNT, _err("count_boolean", field=COUNT, row=int(valid_indices[0]) + 1))
 
     if pd.api.types.is_complex_dtype(series):
-        first_row = int(valid_indices[0]) + 1
-        val = series.iloc[valid_indices[0]]
-        if pd.isna(val):
-            raise FieldError(COUNT, _err("count_missing", field=COUNT, row=first_row))
-        raise FieldError(COUNT, _err("count_non_integer", field=COUNT, row=first_row))
+        raise FieldError(COUNT, _err("count_non_integer", field=COUNT, row=int(valid_indices[0]) + 1))
 
     if pd.api.types.is_integer_dtype(series):
-        arr = series.to_numpy()
-        sub = arr[valid_indices]
+        dtype = np.uint64 if pd.api.types.is_unsigned_integer_dtype(series.dtype) else np.int64
+        sub = series.iloc[valid_indices].to_numpy(dtype=dtype)
         neg_pos = np.flatnonzero(sub < 0)
         if len(neg_pos):
             raise FieldError(COUNT, _err("count_negative", field=COUNT, row=int(valid_indices[int(neg_pos[0])]) + 1))
@@ -490,11 +495,7 @@ def _extract_counts_for_valid_rows(
         return sub
 
     if pd.api.types.is_numeric_dtype(series):
-        na_mask = pd.isna(series).to_numpy(dtype=bool)
-        na_sub = np.flatnonzero(na_mask[valid_indices])
-        if len(na_sub):
-            raise FieldError(COUNT, _err("count_missing", field=COUNT, row=int(valid_indices[int(na_sub[0])]) + 1))
-        vals = series.to_numpy(dtype=np.float64)[valid_indices]
+        vals = series.iloc[valid_indices].to_numpy(dtype=np.float64)
         non_fin = np.flatnonzero(~np.isfinite(vals))
         if len(non_fin):
             raise FieldError(COUNT, _err("count_non_finite", field=COUNT, row=int(valid_indices[int(non_fin[0])]) + 1))
@@ -516,13 +517,9 @@ def _extract_counts_for_valid_rows(
         return vals.astype(np.int64, copy=False)
 
     raw = series.to_numpy(dtype=object)
-    na_mask = pd.isna(series).to_numpy(dtype=bool)
     out: list[int] = [0] * len(valid_indices)
     for pos, row_idx in enumerate(valid_indices.tolist()):
-        row_num = row_idx + 1
-        if na_mask[row_idx] or raw[row_idx] is None:
-            raise FieldError(COUNT, _err("count_missing", field=COUNT, row=row_num))
-        out[pos] = _parse_single_count(raw[row_idx], row_num)
+        out[pos] = _parse_single_count(raw[row_idx], row_idx + 1)
     return out
 
 
@@ -608,18 +605,17 @@ def _validate_structure(frame: pd.DataFrame, options: dict) -> dict:
 
 def _series_digest(series: pd.Series) -> bytes:
     """Fast type-preserving digest of one worksheet column for cache invalidation and staleness."""
-    na_bytes = pd.isna(series).to_numpy(dtype=np.uint8).tobytes()
+    na_mask = series.isna().to_numpy(dtype=bool)
     h = hashlib.sha256()
     h.update(f"{len(series)}:{series.dtype}:".encode("utf-8"))
-    h.update(na_bytes)
-    if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series) and series.dtype != object:
+    h.update(na_mask.tobytes())
+    if isinstance(series.dtype, np.dtype) and series.dtype.kind in "biufc":
         arr = series.to_numpy(copy=False)
         if not arr.flags.c_contiguous:
             arr = np.ascontiguousarray(arr)
         h.update(arr.tobytes())
         return h.digest()
     raw = series.to_numpy(dtype=object)
-    na_mask = pd.isna(series).to_numpy(dtype=bool)
     clean = [None if na_mask[i] else raw[i] for i in range(len(raw))]
     try:
         payload = pickle.dumps(clean, protocol=4)

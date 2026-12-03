@@ -187,17 +187,42 @@ class AlluvialPlotEngineTests(unittest.TestCase):
             ([1, float("inf")], "non-finite"),
             ([1, 2**53 + 1], "exceeds"),
             ([2**53, 1], "exceeds"),
+            (pd.array([1, pd.NA], dtype="Int64"), "missing"),
+            (pd.array([1, pd.NA], dtype="UInt64"), "missing"),
+            (["1", "1e100"], "exceeds"),
         ]
-        for counts, _tag in invalid_cases:
+        for counts, tag in invalid_cases:
             df = base.assign(W=counts)
             with self.assertRaises(FieldError, msg=f"counts={counts}") as cctx:
                 engine.check_options(df, {engine.STAGES: ["S1", "S2"], engine.COUNT: "W"})
             self.assertEqual(cctx.exception.field, engine.COUNT)
+            self.assertIn(tag, str(cctx.exception).casefold())
 
         # Boundary exact 2^53 single row succeeds cleanly
         ok_df = pd.DataFrame({"S1": ["A"], "S2": ["X"], "W": [2**53]})
         res = analyse(engine.METHOD, ok_df, {engine.STAGES: ["S1", "S2"], engine.COUNT: "W"})
         self.assertEqual(int(res.tables[engine.SETTINGS_SHEET]["Value"]["Total count"]), 2**53)
+
+    def test_literal_labels_cannot_collide_with_disambiguation(self):
+        labels = [0, "0", "'0'", "0 [str]"]
+        frame = pd.DataFrame({"S1": pd.Series(labels, dtype=object), "S2": ["X"] * len(labels)})
+        stages = ["S1", "S2"]
+        order = engine.proposed_levels(frame, stages)
+        self.assertEqual(len(set(order["S1"])), len(labels))
+        self.assertIn("'0'", order["S1"])
+        self.assertIn("0 [str]", order["S1"])
+        result = analyse(engine.METHOD, frame, {engine.STAGES: stages, engine.LEVEL_ORDERS: order})
+        paths = getattr(result.figure, engine.ATTR_DATA)["paths"]
+        self.assertEqual({path["tokens"][0] for path in paths}, {"int:0", "str:0", "str:'0'", "str:0 [str]"})
+        self.assertEqual([path["count"] for path in paths], [1] * len(labels))
+
+    def test_nullable_integer_snapshot_preserves_adjacent_large_categories(self):
+        stages = ["S1", "S2"]
+        frame = pd.DataFrame({"S1": pd.array([2**53, pd.NA], dtype="Int64"), "S2": ["X", "Y"]})
+        initial = engine.frame_snapshot_signature(frame, stages, None)
+        self.assertEqual(initial, engine.frame_snapshot_signature(frame.copy(), stages, None))
+        frame.loc[0, "S1"] = 2**53 + 1
+        self.assertNotEqual(initial, engine.frame_snapshot_signature(frame, stages, None))
 
     def test_excluded_cells_skip_entire_row_and_detect_new_levels(self):
         df = _visite_frame()

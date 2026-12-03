@@ -50,7 +50,7 @@ def main():
                  "yuen-trimmed-means.md", "brunner-munzel.md", "mood-median.md",
                  "jonckheere-terpstra.md", "jonckheere-terpstra.it.md",
                  "page-ordered-repeated.md", "page-ordered-repeated.it.md",
-                 "skillings-mack.md", "skillings-mack.it.md",
+                 "skillings-mack.md", "skillings-mack.it.md", "alluvial-plot.md", "alluvial-plot.en.md",
                  "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
                  "waterfall-plot.md", "waterfall-plot.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md", "firth-logit.md",
@@ -140,7 +140,8 @@ def main():
                  "Cascata-risposta-individuale.alab", "alfa-rapporto-circolare.alab",
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
-                 "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Logistica-Firth.alab"):
+                 "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
+                 "Logistica-Firth.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)
