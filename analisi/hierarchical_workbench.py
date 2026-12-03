@@ -540,7 +540,7 @@ def _cluster_count_plot(reports, output):
                ylabel=ui(metric) if silhouette else metric)
         if silhouette or gap:
             ax.set_xlim(0.8, max(1.2, len(table) + 0.2))
-            ax.xaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1, prune="both"))
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1, prune="both"))
         if silhouette:
             ax.set_ylim(-1.05, 1.05)
             ax.axhline(0, color="#637584", linewidth=0.8, zorder=0)

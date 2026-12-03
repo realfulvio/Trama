@@ -512,6 +512,9 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
                 self.assertEqual(column_axis.get_title(), f"{caption} (colonne)")
                 self.assertEqual(row_axis.get_xlabel(), "Numero di gruppi")
                 self.assertEqual(column_axis.get_ylabel(), metric)
+                for axis in (row_axis, column_axis):
+                    ticks = axis.get_xticks()
+                    np.testing.assert_array_equal(ticks, np.rint(ticks))
 
     def test_dual_heatmap_axes_align_and_values_follow_both_leaf_orders(self):
         options = {**self.options, "Direction": "Rows and columns", "Graph output": "Heat map",
