@@ -107,7 +107,8 @@ class TextSheet:
             option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
             document.setDefaultTextOption(option)
             document.setPageSize(QSizeF(width * scale, height * scale))
-            document.setHtml(html)
+            # Paper has a white background even when the application uses a dark palette.
+            document.setHtml(f'<body style="color: black">{html}</body>')
             pages.extend(self._page(document, number, scale) for number in range(document.pageCount()))
         self._size, self._pages = (width, height), pages
         return pages

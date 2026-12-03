@@ -220,6 +220,27 @@ class PrintTests(unittest.TestCase):
         self.assertEqual(window.selected, ref)
         self.assertFalse(window.project.dirty)
 
+    def test_dark_theme_uses_paper_ink_and_preserves_note_color(self):
+        from ctypes import byref, c_uint
+        from trama_qt import theme
+        from trama_qt.printing import info_sheet, print_pages
+
+        self.addCleanup(theme.apply, self.app, dark=theme.STATE["dark"])
+        theme.apply(self.app, dark=True)
+        sheet = InfoSheet("Paper", notes="Signal", note_colors=((0, 6, "#268049"),))
+        output = self.folder / "paper.pdf"
+        print_pages(self.printer(output), info_sheet(sheet))
+        with pdfium.PdfDocument(output) as pdf:
+            with closing(pdf[0]) as page, closing(page.get_textpage()) as printed:
+                content = printed.get_text_range()
+                for word, expected in (("Paper", [0, 0, 0, 255]), ("Signal", [38, 128, 73, 255])):
+                    with self.subTest(word=word):
+                        index = pdfium.raw.FPDFText_GetCharIndexFromTextIndex(printed.raw, content.index(word))
+                        channels = [c_uint() for _ in range(4)]
+                        self.assertTrue(pdfium.raw.FPDFText_GetFillColor(
+                            printed.raw, index, *(byref(channel) for channel in channels)))
+                        self.assertEqual([channel.value for channel in channels], expected)
+
     def test_prints_used_worksheet_and_the_active_result_table(self):
         window, _ = self.window()
         printer = window.printing._printer = self.printer(self.folder / "table.pdf")
