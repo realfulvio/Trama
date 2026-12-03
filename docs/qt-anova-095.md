@@ -1,70 +1,84 @@
-# ANOVA multifattoriale completa in Qt (0.95 beta)
+# ANOVA multifattoriale
 
-Dalla 0.95 l'interfaccia Qt espone gli stessi editor della finestra classica per **Analizza → Confronto tra gruppi → ANOVA multifattoriale**: la scelta dei termini del modello e l'ordine dei fattori per le somme dei quadrati di tipo I. Il motore (`analisi/anova_terms.py`, `analisi/anova_ss.py`) e le ricette non cambiano.
+[Indice delle guide](indice.md) · [English](qt-anova-095.en.md)
 
-## Dove sta il codice
+Usa **Confronto tra gruppi → ANOVA multifattoriale** quando una risposta numerica dipende da uno o più fattori a categorie (trattamento, tempo, sesso, lotto…) e vuoi sapere quali fattori, e quali loro combinazioni, spiegano le differenze. Con un solo fattore è l'ANOVA a una via; con due o più puoi stimare anche le **interazioni**, cioè se l'effetto di un fattore cambia secondo il livello di un altro.
 
-| File | Ruolo |
-| --- | --- |
-| `trama_qt/anova_model.py` | `TermEditor` (campo `Model terms`), `FactorOrder` (nota del tipo, ordine Su/Giù, anteprima dell'ordine dei termini), `AnovaFields` (collegamenti, ricetta canonica, controlli economici, messaggi tradotti) |
-| `trama_qt/analysis_dialog.py` | Innesti piccoli: ramo `TERM_LIST` (accanto a `EQUATION_TEXT`, lontano dal ramo `ParameterTable`), `attach` a fine `configure_fields`, campi nascosti esclusi da `options()`, controlli prima della conferma |
-| `trama_qt/strings.py` | Quattro testi solo Qt (`qt.anova.*`) in inglese e italiano; il resto viene da `analisi/i18n.py` (`anova.terms.*`, `anova.ss.*`) |
-| `trama_qt/smoke.py` | Lo smoke da desktop guida anche l'ANOVA con gli editor veri |
-| `tests/test_qt_anova.py` | 14 test offscreen (dialogo, finestra, oracolo indipendente) |
+## Dati
 
-## Comportamento
+Formato lungo: una riga per osservazione, una colonna con la risposta e una colonna per ogni fattore.
 
-**Variabili** tiene Risposta e Fattori. **Opzioni** mostra, nell'ordine:
+| Risposta | Trattamento | Tempo |
+|---:|---|---|
+| 9 | Controllo | Inizio |
+| 13 | Controllo | Fine |
+| 15 | Farmaco | Inizio |
+| … | … | … |
 
-1. *Selezione dei termini*: Gerarchia completa (predefinita) o Termini scelti.
-2. *Ordine delle interazioni*: visibile solo con Gerarchia completa. Con Termini scelti è nascosto e resta fuori dalla ricetta, salvo che la ricetta aperta lo avesse già (il motore lo ignora; il valore torna utile se si rientra in Gerarchia completa).
-3. *Somme dei quadrati*: Tipo III (predefinito, anche per le ricette senza la chiave), Tipo I, Tipo II. Sotto compare la nota del tipo: il ruolo dell'ordine per il Tipo I, la marginalità per il Tipo II quando il modello ha un'interazione.
-4. Solo per il Tipo I: *Ordine dei fattori*, la lista dei fattori spuntati con **Su**/**Giù** (anche **Ctrl+Su**/**Ctrl+Giù** sulla lista) e la riga *I termini entrano in quest'ordine: …*. L'ordine diventa `Factors` della ricetta anche se differisce dall'ordine delle colonne. Un fattore tolto e rimesso riprende il suo posto; uno spuntato per la prima volta va in fondo. Cambiare tipo non perde l'ordine.
-5. *Termini del modello*: con Gerarchia completa mostra il riepilogo del modello e la nota; con Termini scelti mostra **Seleziona tutto**, **Deseleziona**, **Aggiungi i termini richiesti** e tre gruppi di caselle: effetti principali, interazioni a due fattori, interazioni a tre fattori (limiti del motore: 8 fattori, ordine 3; oltre 8 fattori il riquadro lo dice e non mostra caselle).
+Si usano da 1 a 8 fattori, ognuno con 2–128 livelli nelle righe usate. Le righe con una cella vuota o esclusa nella risposta o in un fattore restano fuori. I nomi di colonne e livelli sono presi alla lettera: spazi, `:` e `$` vanno bene.
 
-Regole del draft:
+Se i dati sono in una tabella **Raggruppata** (righe e colonne di gruppi con le repliche), usa **ANOVA a due fattori da dati raggruppati**, che legge quel formato direttamente; per passare al formato lungo vedi [Da lungo a largo e viceversa](reshape-long-wide.md).
 
-- Un editor mai toccato segue la Gerarchia completa dei Fattori e dell'Ordine delle interazioni, quindi passando a Termini scelti si parte dal modello completo e si toglie. Il primo clic lo fissa. Passare a Gerarchia completa e tornare indietro conserva il draft.
-- Un'interazione senza i suoi termini di ordine inferiore mostra *X richiede Y* in evidenza e abilita **Aggiungi i termini richiesti**. La conferma con gerarchia incompleta resta nel dialogo: banner con il messaggio del motore tradotto, scheda Opzioni, focus su **Aggiungi i termini richiesti**.
-- Se si toglie un fattore, i termini che lo usano restano nel draft e vengono elencati (*Fuori dal modello finché i loro fattori non sono spuntati*). Rispuntando il fattore tornano. **Rimuovi i termini non disponibili** li elimina in modo esplicito. La conferma con termini non disponibili dà l'errore del motore su Termini del modello con il focus su quel pulsante: nulla sparisce in silenzio.
-- Un termine orfano di una ricetta salvata (un fattore che non è più nell'elenco) è segnalato come *Dall'analisi salvata, non disponibili: … X non è nell'elenco dei Fattori* e si toglie con lo stesso pulsante.
-- I nomi sono letterali: `Treatment $` e `Visit : phase` compaiono come nelle etichette dei risultati del motore (`"Visit : phase":Treatment $`). Una `&` nel nome resta visibile e non diventa una scorciatoia.
+## Il modello: quali termini
 
-Ricetta scritta (come il dialogo classico): `Factors` nell'ordine scelto; `Model terms` come lista di liste di nomi, in ordine di modello; con Gerarchia completa niente `Model terms` e niente `Term selection` se la ricetta aperta non l'aveva; `Sums of squares` omesso quando è Tipo III e la ricetta non l'aveva. Il dialogo lavora su copie: **Annulla** lascia ricetta e risultati confermati.
+**Selezione dei termini** decide cosa entra nel modello.
 
-Prima di chiudere il dialogo girano i controlli economici del motore (`anova_ss.sums_of_squares`, `anova_terms.check_options`, `check_comparison_controls`, alfa delle dimensioni dell'effetto, opzioni e budget della diagnostica). Il fit resta sul worker Qt; un errore del fit (per esempio *Il modello scelto non è identificabile*) riapre il dialogo con il messaggio tradotto e il focus sul campo, con il percorso Qt già in uso.
+* **Gerarchia completa** (predefinita): tutti gli effetti principali e tutte le interazioni fino all'**Ordine delle interazioni**. Con ordine 1 (il valore di partenza) ci sono solo gli effetti principali; con 2 si aggiungono le interazioni a due fattori, e così via.
+* **Termini scelti**: spunti tu i termini, divisi in **Effetti principali**, **Interazioni a due fattori** e **Interazioni a tre fattori**. Si parte dal modello completo e si toglie quello che non serve. Le interazioni arrivano fino all'ordine 3.
 
-## Ripetere dalla GUI (dati sintetici)
+Un'interazione richiede sempre i suoi termini di ordine inferiore (gerarchia forte): `Trattamento:Tempo` vuole anche `Trattamento` e `Tempo`. Se ne manca uno il dialogo lo segnala e **Aggiungi i termini richiesti** li rimette. Se togli un fattore dall'elenco, i termini che lo usano restano da parte e tornano quando lo rispunti; **Rimuovi i termini non disponibili** li elimina davvero.
 
-Tabella sintetica (`unbalanced.csv` del pacchetto; le prime 8 righe sono `balanced.csv`):
+## Somme dei quadrati
 
-```
-Response,Treatment $,Visit : phase
-9,Control,Start
-11,Control,Start
-13,Control,End
-15,Control,End
-15,Drug,Start
-17,Drug,Start
-23,Drug,End
-25,Drug,End
-12,Control,Start
-22,Drug,End
-26,Drug,End
-```
+Quando i gruppi hanno numerosità diverse (disegno sbilanciato), la quota di variabilità attribuita a ogni termine dipende da come la si calcola. **Somme dei quadrati** offre tre scelte:
 
-1. File → Apri il CSV. Analizza → Confronto tra gruppi → ANOVA multifattoriale. Variabili: Risposta `Response`, Fattori `Treatment $` e `Visit : phase`.
-2. Opzioni: Termini scelti. Spunta solo l'interazione e togli i due effetti principali. Esegui: il dialogo resta aperto, il banner dice che l'interazione richiede `Treatment $, "Visit : phase"` e il focus è su **Aggiungi i termini richiesti**. Premi Spazio, poi Esegui. Il foglio *Model terms* elenca i tre termini.
-3. Cambia parametri…: Somme dei quadrati Tipo I, seleziona `Treatment $` e premi Giù (o Ctrl+Giù). L'anteprima diventa `"Visit : phase" → Treatment $ → "Visit : phase":Treatment $`. Annulla: la ricetta e i risultati restano quelli confermati. Rifai e conferma: SS di tipo I con `Visit : phase` per primo 168,776 e `Treatment $` 153,712; RSS 18,667 come prima.
-4. Tipo II: le SS per effetto sono le stesse nei due ordini.
-5. Modifica una cella e escludine un'altra: il risultato si ricalcola. Salva il progetto, riaprilo: ordine dei fattori e nomi dei termini restano. Esporta la tabella in CSV: le etichette dei termini sono le stesse.
-6. Ripeti in inglese (scheda Visualizza → Lingua…, vale dal riavvio): stessa ricetta.
+| Tipo | Ogni termine è verificato… | Quando usarlo |
+|---|---|---|
+| **Tipo III** (predefinito) | dopo tutti gli altri termini | La scelta abituale; non dipende dall'ordine dei fattori. |
+| **Tipo I** | dopo i termini che lo precedono, nell'**Ordine dei fattori** | Quando c'è un ordine naturale (un fattore di disturbo prima di quello di interesse). |
+| **Tipo II** | dopo i termini che non lo contengono | Modelli senza interazioni importanti. |
 
-Con la tabella bilanciata (le prime 8 righe): Gerarchia completa ordine 2 dà F 64, 36 e 4; con i soli effetti principali F 40 e 22,5 e il foglio *Model terms*.
+Con il tipo I compare **Ordine dei fattori**: selezioni un fattore e lo sposti con **Su** e **Giù** (anche Ctrl+Su e Ctrl+Giù), e sotto si legge l'ordine in cui entrano i termini. Con un disegno bilanciato i tre tipi danno lo stesso risultato. Approfondimento: [ANOVA: somme dei quadrati di tipo I, II e III](anova-ss-types.md).
 
-## Prove
+## Esempio
 
-- Verificatore del pacchetto: base `7a7340c` oracolo e dispatcher PASS, contratto Qt FAIL (Model terms `kept`, ordine perso); testa PASS su tutti e tre.
-- `python -m unittest tests.test_anova_terms tests.test_anova_ss tests.test_qt_shell tests.test_qt_anova`.
-- `python -m trama_qt --smoke CARTELLA` a 1024×768 e 1600×1000 (offscreen con schermo emulato nel container), EN e IT: screenshot `*-anova-*.png`.
-- **Windows NON PROVATO.** Nessuna prova nativa né DPI reale in questa consegna.
+Undici misure di una risposta con due trattamenti e due tempi, disegno sbilanciato (2, 3, 2 e 4 repliche):
+
+| | Inizio | Fine |
+|---|---|---|
+| Controllo | 9, 11, 12 | 13, 15 |
+| Farmaco | 15, 17 | 23, 25, 22, 26 |
+
+Con **Gerarchia completa**, **Ordine delle interazioni** 2 e **Tipo III**:
+
+| Termine | SS | gdl | F | p |
+|---|---:|---:|---:|---:|
+| Trattamento | 148,491 | 1 | 55,684 | 0,00014 |
+| Tempo | 81,123 | 1 | 30,421 | 0,00089 |
+| Trattamento:Tempo | 13,754 | 1 | 5,158 | 0,057 |
+| Residuo | 18,667 | 7 | | |
+
+Trattamento e tempo contano entrambi; l'interazione (il farmaco sembra crescere di più fra inizio e fine) non raggiunge 0,05 con così pochi dati. Con il **Tipo I** la SS di Trattamento è 237,576 se Trattamento entra per primo e 153,712 se entra dopo Tempo: con un disegno sbilanciato l'ordine conta. La SS dell'interazione e quella residua non cambiano.
+
+## Risultati
+
+I nomi dei fogli dei risultati restano in inglese anche con l'interfaccia in italiano.
+
+* **ANOVA (type III)** (oppure *type I* / *type II*): per ogni termine SS, gdl, MS, F, p, eta² ed eta² parziale, più la riga residua.
+* **Model terms**: con **Termini scelti**, l'elenco dei termini con ordine e gradi di libertà.
+* **Multiple comparisons**: compare se scegli un fattore in **Confronta medie marginali per** (o dei fattori in **Fattori dei confronti tra celle**). Per ogni coppia di livelli dà differenza, ES, t, p grezzo, p corretto e intervallo, con la **Correzione** scelta (Holm di base; anche Tukey, Dunnett con i **Livelli di controllo**, Šídák, Bonferroni e altre). Nell'esempio, Controllo − Farmaco = −7,667 (IC da −10,10 a −5,24).
+
+Le altre opzioni del dialogo aggiungono fogli propri:
+
+* [Medie marginali stimate](anova-marginal-means.md), le medie di ogni livello corrette per lo sbilanciamento;
+* [Contrasti pianificati](anova-planned-contrasts.md);
+* [Diagnostica dei residui](anova-diagnostics-070.md);
+* covariate numeriche nel modello: [Covariate nell'ANOVA multifattoriale](covariate-anova.md) e [ANCOVA estesa](ancova-estesa.md);
+* il grafico delle medie di cella: [Grafico delle interazioni](interaction-plot.md).
+
+## Come leggere il risultato
+
+* Se un'interazione è importante, gli effetti principali dei fattori coinvolti vanno letti con cautela: l'effetto medio di un fattore può nascondere effetti opposti a livelli diversi dell'altro. Guarda il grafico delle interazioni.
+* Il modello presuppone osservazioni indipendenti, residui circa normali e la stessa varianza in tutte le celle. Se le stesse unità sono misurate più volte usa l'[ANOVA a misure ripetute](rm-anova-sphericity.it.md).
+* Un p piccolo dice che le medie non sono tutte uguali, non quanto sono diverse: riporta anche le medie e i loro intervalli.
+* Celle vuote (una combinazione di livelli senza dati) possono rendere il modello non identificabile; Trama lo dice e indica il campo da cambiare.

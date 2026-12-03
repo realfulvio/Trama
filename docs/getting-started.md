@@ -1,31 +1,43 @@
 # Iniziare con Trama
 
-[Presentazione](../README.md) · [Funzionalità](features.md) · [Indice delle guide](indice.md)
+[Presentazione](../README.md) · [Funzionalità](features.md) · [Indice delle guide](indice.md) · [English](getting-started.en.md)
 
-## Aprire la versione Windows
+## Installare la versione Windows
 
-1. Apri la pagina [Download](https://github.com/realfulvio/Trama/releases).
-2. Scarica `Trama-<versione>-Windows-x64.zip` (nelle release precedenti `TramaStat-<versione>-Windows-x64.zip`), non l'archivio del codice sorgente.
-3. Estrai **tutta** la cartella in una posizione in cui puoi leggere e scrivere.
-4. Avvia **Trama.exe** nella cartella estratta per aprire Classica Qt. Tieni l’eseguibile accanto alla cartella `_internal`.
+1. Apri la pagina dei [download](https://github.com/realfulvio/Trama/releases/latest).
+2. Scarica **`Trama-<versione>-Windows-x64-Setup.exe`** per installarla, oppure **`Trama-<versione>-Windows-x64.zip`** se preferisci una cartella da usare senza installazione. Non serve l'archivio del codice sorgente.
+3. Con lo ZIP, estrai **tutta** la cartella in una posizione dove puoi scrivere e avvia **Trama.exe**, lasciandolo accanto alla cartella `_internal`.
 
-Non serve installare Python. Sono supportati Windows 10 e 11 a 64 bit. Per vedere correttamente dialoghi e pulsanti è richiesto uno spazio schermo di almeno 1024 × 768 pixel.
+Funziona su Windows 10 e 11 a 64 bit, senza installare Python. Serve uno schermo di almeno 1024 × 768 pixel.
 
-La lingua si sceglie da **Edit → Language…** / **Modifica → Lingua…**. La scelta si applica al successivo avvio. I progetti conservano valori canonici, così il cambio di lingua non modifica le ricette.
+La lingua si cambia da **Impostazioni → Lingua…** e vale dal riavvio successivo. Cambiare lingua non modifica i progetti: le impostazioni delle analisi sono salvate allo stesso modo in italiano e in inglese.
 
 ## Un primo esperimento
 
-Crea una tabella XY per coordinate e serie, Column per gruppi indipendenti o Grouped per esperimenti con gruppi e repliche. Seleziona una cella e incolla l'intervallo da Excel. Puoi anche importare CSV, TSV e XLSX.
+1. **Inserisci → Nuova tabella** (Ctrl+T) e scegli il tipo:
+   * **XY**: una X e una o più serie di Y, per curve e regressioni;
+   * **Colonne**: un gruppo per colonna, per confrontare gruppi indipendenti;
+   * **Raggruppata**: righe e colonne di gruppi con le repliche, per esperimenti a due fattori.
+2. Seleziona una cella e incolla i dati da Excel con Ctrl+V. In alternativa usa **File → Importa nel progetto…** per CSV, TSV e XLSX.
+3. **Analisi → Analizza…** (Ctrl+Shift+A): scegli il metodo, indica le colonne e premi **Esegui analisi**. I risultati compaiono in fogli nuovi, nella sezione **Risultati** del Navigatore.
+4. **Inserisci → Nuovo grafico…** (Ctrl+G) crea il grafico dei dati. **Cambia → Formato grafico** (Ctrl+Shift+F) e l'**Ispettore** (Ctrl+Shift+I) ne cambiano l'aspetto.
+5. **Inserisci → Nuovo layout…** (Ctrl+L) mette più grafici sulla stessa pagina.
 
-Scegli un metodo da **Analyze / Analizza**, imposta le colonne e consulta i fogli dei risultati. Le analisi collegate si aggiornano dopo le modifiche dei dati. Il catalogo e i campi principali sono tradotti; parte delle tabelle dei risultati e alcuni editor specialistici restano in inglese. Una cella esclusa resta nel foglio e viene omessa dal calcolo; non viene cancellata.
+Se modifichi i dati, le analisi e i grafici collegati si aggiornano. Per non usare un valore senza cancellarlo, selezionalo e premi Ctrl+E (**Escludi / includi cella**): resta nel foglio ma esce dai calcoli. Un risultato può diventare un nuovo foglio di dati con **Analisi → Usa risultato come dati**.
 
-Nel foglio seleziona **Anteprima del grafico** e **Formato** per lavorare sui dati, sul grafico collegato e sull’Ispettore. Nel foglio grafico usa **Format Graph / Formatta grafico** o l'Inspector per personalizzarlo. Un layout raccoglie più grafici nello stesso foglio. I risultati possono diventare nuovi dati tramite **Use Result as Data**.
+I nomi dei fogli dei risultati e le intestazioni delle loro colonne restano in inglese anche con l'interfaccia in italiano.
 
-Salva il progetto in formato `.alab`: mantiene tabelle, formule, esclusioni, impostazioni delle analisi, stili, layout e fogli Info. Esporta le tabelle in CSV e le figure in SVG, PDF, PNG o TIFF; per una raccolta di figure è disponibile il PDF multipagina.
+## Salvare ed esportare
 
-## File di esempio
+Il progetto si salva in formato `.alab` (Ctrl+S): contiene tabelle, formule, esclusioni, impostazioni delle analisi, grafici, layout e note. Con **File → Esporta…** salvi una tabella in CSV o una figura in SVG, PDF, PNG o TIFF; **File → Esporta più fogli in PDF…** mette più figure in un solo PDF.
 
-[Scarica il progetto dimostrativo delle schermate](examples/Laboratorio.alab). Contiene solo dati sintetici: repliche XY, un fit globale di due serie con plateau condiviso sulle medie delle repliche, un confronto grafico di trattamenti e un layout. Le stime sono dimostrative, non osservazioni sperimentali.
+## Progetto di esempio
+
+[Laboratorio.alab](examples/Laboratorio.alab) contiene solo dati inventati: repliche XY, un fit globale di due serie con un plateau in comune, un confronto fra trattamenti e un layout. Serve a provare il programma; le stime non vengono da esperimenti veri. Altri progetti di esempio, uno per analisi, sono nella cartella [examples](examples/) e sono citati nelle guide.
+
+## Ordine delle categorie
+
+Per decidere in che ordine compaiono le categorie di una colonna, seleziona una sua cella e apri **Cambia → Ordine categorie…**. Sposta le voci con **Sposta su** e **Sposta giù**. L'ordine vale per i grafici a distribuzioni raggruppate e per le legende dei grafici a dispersione; le categorie aggiunte dopo vanno in fondo. **Ordine automatico** torna all'ordine in cui compaiono nei dati. La scelta resta nel progetto e si può annullare con Ctrl+Z.
 
 ## Scorciatoie utili
 
@@ -34,11 +46,13 @@ Salva il progetto in formato `.alab`: mantiene tabelle, formule, esclusioni, imp
 | Copia / incolla | Ctrl+C / Ctrl+V |
 | Incolla speciale | Ctrl+Shift+V |
 | Incolla trasposto | Ctrl+Shift+T |
-| Annulla / ripeti nella griglia | Ctrl+Z / Ctrl+Y |
+| Annulla / ripeti | Ctrl+Z / Ctrl+Y |
+| Escludi o includi la cella | Ctrl+E |
+| Ricalcola | F9 |
+| Elenco completo delle scorciatoie | F1 |
 
-Per migrare un progetto di un altro programma consulta la [compatibilità](compatibility.md). Per licenza, validazione e componenti inclusi consulta le [note legali](legal.md).
+## Dove andare dopo
 
-
-### Ordine delle categorie
-
-Per scegliere l’ordine delle categorie di una colonna, seleziona una sua cella e apri **Cambia → Ordine categorie…**. Usa **Sposta su** e **Sposta giù**. L’ordine si applica ai grafici a distribuzioni raggruppate e alle legende dei grafici a dispersione. Le categorie aggiunte in seguito vengono mostrate in coda. **Ordine automatico** torna all’ordine di prima apparizione nei dati. La preferenza resta nel progetto `.alab` e la puoi annullare con **Modifica → Annulla**.
+* [Indice delle guide](indice.md), per argomento.
+* [Formati e compatibilità](compatibility.md), per portare progetti da altri programmi.
+* [Licenza e limiti di validazione](legal.md).
