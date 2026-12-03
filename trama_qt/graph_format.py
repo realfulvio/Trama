@@ -38,7 +38,7 @@ from analisi.graph_annotations import ANNOTATIONS
 from analisi.grouped_series_catalog import translate_grouped_error
 from analisi.grouped_summaries import GROUPED_SUMMARIES, SERIES_SUMMARY
 from analisi.legacy_restore import SAVED_XY
-from analisi.legacy_xy_intervals import BOTH, DIRECTIONS, LOWER, MEASURES, UPPER
+from analisi.legacy_xy_intervals import BOTH, DIRECTIONS, ERROR_APPEARANCE, LOWER, MEASURES, UPPER
 from analisi.linked_tables import TABLES
 from analisi.graph_legend import LEGEND_OPTIONS_KEY
 from analisi.graph_shapes import SHAPES
@@ -450,6 +450,8 @@ class GraphFormatDialog(QDialog):
         apply_button.setDefault(True)
         if self.grouped is not None:
             fit_dialog(self, 1040, 690)
+        elif self.imported_errors is not None:
+            fit_dialog(self, 620, 670)
         else:
             fit_dialog(self, 940 if self.xy is not None else 620, 600 if self.xy is not None else 560)
         if hasattr(parent, "show_shortcuts"):
@@ -488,6 +490,10 @@ class GraphFormatDialog(QDialog):
         self.imported_error_directions = [item["default"] for item in series]
         self.imported_error_measures = [item.get("measure", "sd") for item in series]
         self.imported_error_changes = [dict(item["changes"]) for item in series]
+        self.imported_error_appearances = [dict(item.get(ERROR_APPEARANCE, {})) for item in series]
+        self.imported_error_colors = [
+            item["whisker_color"] if "whisker_color" in item else item["colors"][2] for item in series
+        ]
         frame = self.imported_errors["frame"]
         self.imported_error_row_tokens = row_tokens(frame, range(len(frame)))
         self.imported_error_series = QComboBox()
@@ -507,6 +513,7 @@ class GraphFormatDialog(QDialog):
         form.addRow(qt("qt.imported_xy_error_series"), self.imported_error_series)
         form.addRow(measure_label, self.imported_error_measure)
         form.addRow(qt("qt.imported_xy_error_direction"), self.imported_error_direction)
+        self._imported_error_appearance_controls(form)
         self.imported_error_row = QSpinBox()
         self.imported_error_row.setObjectName("importedErrorRow")
         self.imported_error_row.setRange(1, max(1, len(self.imported_error_row_tokens)))
@@ -538,12 +545,60 @@ class GraphFormatDialog(QDialog):
         self.imported_error_point_direction.currentIndexChanged.connect(self._set_imported_error_point_direction)
         self.tabs.currentChanged.connect(self._preview_imported_error_tab)
 
+    def _imported_error_appearance_controls(self, form):
+        from .bubble_style import ColorField
+
+        self.imported_error_color = ColorField("")
+        label = qt("qt.imported_xy_error_color")
+        self.imported_error_color.edit.setAccessibleName(label)
+        self.imported_error_color.edit.setToolTip(qt("qt.imported_xy_error_color_hint"))
+        form.addRow(label, self.imported_error_color)
+        self.imported_error_width = QDoubleSpinBox()
+        self.imported_error_caps = QDoubleSpinBox()
+        size = QHBoxLayout()
+        for field, caption, empty in (
+                (self.imported_error_width, "qt.imported_xy_error_width", "qt.imported_xy_error_auto"),
+                (self.imported_error_caps, "qt.imported_xy_error_caps", "qt.imported_xy_error_no_caps")):
+            label = qt(caption)
+            field.setAccessibleName(label)
+            field.setDecimals(1)
+            field.setRange(0, 72)
+            field.setSingleStep(.5)
+            field.setKeyboardTracking(False)
+            field.setSpecialValueText(qt(empty))
+            text = QLabel(label)
+            text.setBuddy(field)
+            size.addWidget(text)
+            size.addWidget(field)
+            field.valueChanged.connect(self._preview_imported_error_appearance)
+        form.addRow(size)
+        self.imported_error_color.changed.connect(self._store_imported_error_appearance)
+        self.imported_error_color.edit.editingFinished.connect(self.preview)
+        self.imported_error_color.pick.clicked.connect(self.preview)
+
     def _select_imported_error_series(self, index):
         with QSignalBlocker(self.imported_error_direction), QSignalBlocker(self.imported_error_measure):
             self.imported_error_direction.set(self.imported_error_directions[index])
             self.imported_error_measure.set(self.imported_error_measures[index])
+        appearance = self.imported_error_appearances[index]
+        with (QSignalBlocker(self.imported_error_color), QSignalBlocker(self.imported_error_width),
+              QSignalBlocker(self.imported_error_caps)):
+            self.imported_error_color.edit.setPlaceholderText(self.imported_error_colors[index])
+            self.imported_error_color.setText(appearance.get("color", ""))
+            self.imported_error_width.setValue(appearance.get("width", 0))
+            self.imported_error_caps.setValue(appearance.get("caps", 0))
         if self.imported_error_row_tokens:
             self._select_imported_error_row(self.imported_error_row.value())
+
+    def _store_imported_error_appearance(self):
+        series = self.imported_error_series.currentIndex()
+        fields = {"color": self.imported_error_color.text(), "width": self.imported_error_width.value(),
+                  "caps": self.imported_error_caps.value()}
+        self.imported_error_appearances[series] = {key: value for key, value in fields.items() if value}
+
+    def _preview_imported_error_appearance(self):
+        self._store_imported_error_appearance()
+        self.preview()
 
     def _select_imported_error_row(self, row):
         changes = self.imported_error_changes[self.imported_error_series.currentIndex()]
@@ -583,14 +638,20 @@ class GraphFormatDialog(QDialog):
 
     def _imported_error_options(self):
         options = deepcopy(self.imported_errors["options"])
-        for item, direction, measure, changes in zip(
+        for item, direction, measure, changes, appearance in zip(
                 options[self.imported_errors["style_key"]]["series"],
                 self.imported_error_directions, self.imported_error_measures,
-                self.imported_error_changes, strict=True):
+                self.imported_error_changes, self.imported_error_appearances, strict=True):
             item["default"] = direction
             if "measure" in item or measure != "sd":
                 item["measure"] = measure
             item["changes"] = [[row, side] for row, side in changes.items()]
+            if appearance:
+                if "color" in appearance and not is_color_like(appearance["color"]):
+                    raise ValueError(qt("qt.imported_xy_error_color_invalid", series=item["label"]))
+                item[ERROR_APPEARANCE] = appearance
+            else:
+                item.pop(ERROR_APPEARANCE, None)
         return options
 
     def _imported_error_result(self, options, style):

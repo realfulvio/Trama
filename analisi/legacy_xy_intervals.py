@@ -2,6 +2,7 @@
 
 from struct import unpack_from
 
+from matplotlib.colors import is_color_like
 import numpy as np
 from scipy.special import stdtrit
 
@@ -12,6 +13,27 @@ MEASURES = {1: "sd", 2: "sem", 3: "ci95", 4: "range"}
 UPPER, LOWER, BOTH = 0, 1, 2
 DIRECTIONS = (UPPER, LOWER, BOTH)
 MAX_POINTS = 50_000
+ERROR_APPEARANCE = "error_appearance"
+
+
+def errorbar_appearance(series, color):
+    """Translate saved appearance overrides into Matplotlib error-bar options."""
+    appearance = series.get(ERROR_APPEARANCE, {})
+    _require(isinstance(appearance, dict) and appearance.keys() <= {"color", "width", "caps"})
+    color = appearance.get("color", color)
+    width = appearance.get("width")
+    caps = appearance.get("caps", 0)
+    _require(isinstance(color, str) and is_color_like(color))
+    _require(width is None or (type(width) in (int, float) and .1 <= width <= 72))
+    _require(type(caps) in (int, float) and 0 <= caps <= 72)
+    return {"ecolor": color, "elinewidth": width, "capthick": width, "capsize": caps}
+
+
+def hide_empty_caps(container, below, above):
+    """Keep caps at visible endpoints, including for one-sided per-point overrides."""
+    for cap, lengths in zip(container.lines[1], (below, above)):
+        visible = lengths > 0
+        cap.set_data(cap.get_xdata()[visible], cap.get_ydata()[visible])
 
 
 def summarize_replicates(values, measure):

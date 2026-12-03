@@ -3,8 +3,9 @@
 from copy import deepcopy
 from pathlib import Path
 
+from matplotlib.colors import to_hex
 from pandas.testing import assert_frame_equal
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QPoint, QRect, QTimer, Qt
 from PySide6.QtTest import QTest
 
 from analisi.legacy_xy_intervals import LOWER, UPPER
@@ -39,6 +40,9 @@ def check_imported_xy_errors(smoke, window):
                 dialog.tabs.setCurrentIndex(dialog.imported_error_tab_index)
                 dialog.imported_error_series.setCurrentText("A")
                 measure = dialog.imported_error_measure
+                dialog.imported_error_color.setText("#26728a")
+                dialog.imported_error_width.setValue(2)
+                dialog.imported_error_caps.setValue(4)
                 row = dialog.imported_error_row
                 direction = dialog.imported_error_point_direction
                 smoke.expect(measure.value() == "sd", "series A did not start with the saved SD")
@@ -57,6 +61,11 @@ def check_imported_xy_errors(smoke, window):
                 whiskers = bars.lines[2][0].get_segments()
                 smoke.expect(whiskers[0][:, 1].tolist() == [2, 5] and whiskers[2][:, 1].tolist() == [10, 17],
                              "the asymmetric preview did not respect point directions")
+                smoke.expect([cap.get_xdata().tolist() for cap in bars.lines[1]] == [[1, 2, 3], [2, 3]],
+                             "the preview drew a cap on an invisible side")
+                smoke.expect(to_hex(bars.lines[2][0].get_colors()[0]) == "#26728a"
+                             and bars.lines[2][0].get_linewidths().tolist() == [2],
+                             "the preview did not show the chosen appearance")
                 if apply:
                     def check_shortcuts():
                         shortcuts = smoke.app.activeModalWidget()
@@ -68,6 +77,11 @@ def check_imported_xy_errors(smoke, window):
                     QTimer.singleShot(100, check_shortcuts)
                     QTest.keyClick(direction, Qt.Key.Key_F1)
                     smoke.shot(dialog, "xy-error-preview")
+                    if smoke.screen_rect(dialog).height() >= 700:
+                        canvas = dialog.imported_error_preview
+                        viewport = dialog.tabs.currentWidget().viewport()
+                        area = QRect(canvas.mapTo(viewport, QPoint()), canvas.size())
+                        smoke.expect(viewport.rect().contains(area), "the preview was clipped")
                     QTest.keyClick(direction, Qt.Key.Key_Return)
                 else:
                     QTest.keyClick(direction, Qt.Key.Key_Escape)
@@ -102,5 +116,10 @@ def check_imported_xy_errors(smoke, window):
     window.open_path(saved)
     window.open_sheet(("graph", 0))
     smoke.wait()
-    assert_frame_equal(window.project.runs[0].result.tables[table], expected)
+    restored = window.project.runs[0].result
+    assert_frame_equal(restored.tables[table], expected)
+    bars = next(item for item in restored.figure.axes[0].containers if item.get_label() == "A")
+    smoke.expect(to_hex(bars.lines[2][0].get_colors()[0]) == "#26728a"
+                 and [cap.get_markersize() for cap in bars.lines[1]] == [8, 8],
+                 "the selected error bar appearance did not survive reopening")
     smoke.shot(window, "xy-error-reopened")

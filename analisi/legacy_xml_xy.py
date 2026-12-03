@@ -27,8 +27,8 @@ from .legacy_xml_binding_layout import attach_binding_layout
 from .legacy_xml_fit_axes import fit_result_sheets, fit_viewport, indexed_fit_views
 from .legacy_xml_fit_band import attach_fit_interval_bands
 from .legacy_xml_range_fit import attach_bounded_line
-from .legacy_xy_intervals import (DIRECTIONS, MAX_POINTS, MEASURES, directional_errors, read_point_directions,
-                                  summarize_replicates)
+from .legacy_xy_intervals import (DIRECTIONS, MAX_POINTS, MEASURES, directional_errors, errorbar_appearance,
+                                  hide_empty_caps, read_point_directions, summarize_replicates)
 from .reference_normalization import EACH, KEEP, MAXIMUM, METHOD, MINIMUM, NORMALIZED, PERCENTAGES, RAW
 from .repeated_input import SAVED_REPLICATE_DISPLAY, _series_name
 from .reporting import Result
@@ -465,9 +465,11 @@ def _render(frame, options):
         marker_color, line_color, whisker_color = item["colors"]
         _require(item["marker"] in _MARKERS.values() and 1 <= item["size"] <= 30
                  and all(is_color_like(color) for color in item["colors"]))
-        axes.errorbar(x, center, yerr=np.array([below, above]), color=line_color, ecolor=whisker_color,
-                      marker=item["marker"], markersize=item["size"], markerfacecolor=marker_color,
-                      markeredgecolor=marker_color, capsize=0, label=str(item["label"]))
+        bars = axes.errorbar(x, center, yerr=np.array([below, above]), color=line_color,
+                             marker=item["marker"], markersize=item["size"], markerfacecolor=marker_color,
+                             markeredgecolor=marker_color, label=str(item["label"]),
+                             **errorbar_appearance(item, whisker_color))
+        hide_empty_caps(bars, below, above)
         tables.append(pd.DataFrame({"X": x[shown], "Y": center[shown], "Dataset": item["dataset"],
                                     "Series": item["label"], "Geometry": "line", "Y minus": below[shown],
                                     "Y plus": above[shown]}))

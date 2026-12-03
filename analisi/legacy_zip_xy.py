@@ -12,8 +12,8 @@ from scipy.special import stdtrit
 from .legacy_binary import _records
 from .legacy_binary_editable import _axis_config, _id_array, _one, _require, _subgroups
 from .legacy_import import _identifier, _json_object
-from .legacy_xy_intervals import (DIRECTIONS, MEASURES, directional_errors, read_point_directions,
-                                  summarize_replicates)
+from .legacy_xy_intervals import (DIRECTIONS, MEASURES, directional_errors, errorbar_appearance,
+                                  hide_empty_caps, read_point_directions, summarize_replicates)
 from .reporting import Result
 from .worksheet_row_identity import current_spans
 
@@ -650,9 +650,13 @@ def _render_sparse_xy(frame, style, title, axes):
         if summarize:
             _require(is_color_like(item["line_color"]) and is_color_like(item["whisker_color"]))
             below, above = lower[valid], upper[valid]
-            axes.errorbar(shown_x, shown_y, yerr=np.array([below, above]), color=item["line_color"],
-                          ecolor=item["whisker_color"], markerfacecolor=item["color"], markeredgecolor=item["color"],
-                          capsize=0 if interval_lines else 3, **markers)
+            appearance = (errorbar_appearance(item, item["whisker_color"]) if interval_lines else
+                          {"ecolor": item["whisker_color"], "capsize": 3})
+            bars = axes.errorbar(shown_x, shown_y, yerr=np.array([below, above]), color=item["line_color"],
+                                 markerfacecolor=item["color"], markeredgecolor=item["color"],
+                                 **appearance, **markers)
+            if interval_lines:
+                hide_empty_caps(bars, below, above)
             data.update({"Y minus": below, "Y plus": above})
         else:
             axes.plot(shown_x, shown_y, color=item["color"], linestyle="none", **markers)

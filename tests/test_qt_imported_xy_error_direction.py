@@ -4,6 +4,7 @@ import unittest
 from copy import deepcopy
 from math import sqrt
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from pandas.testing import assert_frame_equal
 
@@ -234,6 +235,10 @@ class QtImportedXYErrorDirectionTests(unittest.TestCase):
             self.assertAlmostEqual(segment(dialog)[1] - 5, 4.3026527297 * sqrt(13 / 3), places=8)
             measure.set("range")
             self.assertEqual(segment(dialog).tolist(), [2, 9])
+            dialog.imported_error_caps.setValue(3)
+            preview = next(item for item in dialog.imported_error_preview.figure.axes[0].containers
+                           if item.get_label() == "A")
+            self.assertEqual([cap.get_xdata().tolist() for cap in preview.lines[1]], [[1, 2], [1, 2, 3]])
             series.setCurrentText("B")
             self.assertEqual(measure.value(), "sem")
             series.setCurrentText("A")
@@ -338,3 +343,106 @@ class QtImportedXYErrorDirectionTests(unittest.TestCase):
         window.open_sheet(("saved-layout", index))
         self.wait()
         self.assertEqual(segment(window.project.runs[index].result.figure.axes[0]), expected)
+
+    def test_zip_appearance_exports_follow_live_panel_and_preserve_picture(self):
+        from ctypes import byref, c_uint
+        from PySide6.QtWidgets import QDialog, QFileDialog
+        import pypdfium2
+        import pypdfium2.raw as pdf
+        from analisi.legacy_restore import SAVED_BINARY_LAYOUT, SAVED_XY
+        from analisi.legacy_zip_layout import ZIP_LAYOUT
+        from trama_qt.graph_format import GraphFormatDialog
+
+        source = self.folder / "figure-copy.pzt"
+        write_zip_project(source, intervals={205: (4, 2, 1), 206: (2, 0, 2)}, layout_link=9,
+                          second_source=True, detail_intervals={215: (4, 0, 2), 216: (3, 1, 2)},
+                          extended_page=True)
+        window = self.window
+        window.open_path(source)
+        self.wait()
+        project = window.project
+        graph = next(run for run in project.runs if run.method == SAVED_XY and run.title == "Signals")
+        layout, = [run for run in project.runs if run.method == SAVED_BINARY_LAYOUT]
+        graph_ref = ("graph", project.runs.index(graph))
+        layout_ref = ("saved-layout", project.runs.index(layout))
+        window.open_sheet(graph_ref)
+        self.wait()
+        original_coordinates = graph.result.tables["Saved XY coordinates"].copy()
+        self.assertTrue(project.put_imported_layout_panel(layout, 1, graph, graph.result.figure,
+                                                        picture=True, occupied=True))
+        picture = deepcopy(layout.options[ZIP_LAYOUT]["panels"][1]["picture"])
+        self.assertEqual(project.layout_panel_graphs(layout), {"1": graph})
+
+        def svg(name):
+            window.open_sheet(layout_ref)
+            self.wait()
+            path = self.folder / (name + ".svg")
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "SVG (*.svg)")):
+                window.export()
+            page = ElementTree.parse(path).getroot()
+            namespace = "{http://www.w3.org/2000/svg}"
+            images = [image.get("{http://www.w3.org/1999/xlink}href") for image in page.iter(namespace + "image")]
+            self.assertEqual(len(images), 1)
+            return images[0], path.read_text(encoding="utf-8")
+
+        original_image, original_svg = svg("before")
+        window.open_sheet(graph_ref)
+        self.wait()
+
+        def apply(dialog):
+            dialog.tabs.setCurrentIndex(dialog.imported_error_tab_index)
+            dialog.imported_error_series.setCurrentText("A")
+            dialog.imported_error_color.setText("invalid color")
+            self.assertFalse(dialog.preview())
+            dialog.imported_error_color.setText("#234567")
+            dialog.imported_error_caps.setValue(4)
+            dialog.imported_error_width.setValue(2.5)
+            self.assertTrue(dialog.preview())
+            self.assertEqual(len(layout.result.figure.axes[0].containers[1].lines[1]), 0)
+            dialog.accept()
+            return QDialog.result(dialog)
+
+        with patch.object(GraphFormatDialog, "exec", apply):
+            window.format_graph()
+        self.wait()
+        assert_frame_equal(graph.result.tables["Saved XY coordinates"], original_coordinates)
+        bars = layout.result.figure.axes[0].containers[1]
+        self.assertEqual(bars.lines[2][0].get_linewidths().tolist(), [2.5])
+        self.assertEqual([cap.get_markersize() for cap in bars.lines[1]], [8, 8])
+        self.assertEqual([cap.get_xdata().tolist() for cap in bars.lines[1]], [[1, 2, 3], [1, 2]])
+        after_image, after_svg = svg("after")
+        self.assertEqual(after_image, original_image)
+        self.assertEqual(layout.options[ZIP_LAYOUT]["panels"][1]["picture"], picture)
+        self.assertNotIn("#234567", original_svg)
+        self.assertIn("stroke: #234567; stroke-width: 2.5", after_svg)
+
+        path = self.folder / "after.pdf"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "PDF (*.pdf)")):
+            window.export()
+        with pypdfium2.PdfDocument(path) as document:
+            self.assertEqual(len(document), 1)
+            page = document[0]
+            try:
+                objects = list(page.get_objects(max_depth=8))
+                self.assertEqual(sum(item.type == pdf.FPDF_PAGEOBJ_IMAGE for item in objects), 1)
+                strokes = set()
+                for item in objects:
+                    if item.type != pdf.FPDF_PAGEOBJ_PATH:
+                        continue
+                    rgba = [c_uint() for _ in range(4)]
+                    if pdf.FPDFPageObj_GetStrokeColor(item.raw, *(byref(channel) for channel in rgba)):
+                        strokes.add(tuple(channel.value for channel in rgba))
+                self.assertIn((0x23, 0x45, 0x67, 255), strokes)
+            finally:
+                page.close()
+
+        saved = self.folder / "figure-copy.alab"
+        project.save(saved)
+        self.reopen(saved)
+        layout_index = next(i for i, run in enumerate(window.project.runs) if run.method == SAVED_BINARY_LAYOUT)
+        window.open_sheet(("saved-layout", layout_index))
+        self.wait()
+        restored = window.project.runs[layout_index]
+        self.assertEqual(restored.options[ZIP_LAYOUT]["panels"][1]["picture"], picture)
+        bars = restored.result.figure.axes[0].containers[1]
+        self.assertEqual(bars.lines[2][0].get_linewidths().tolist(), [2.5])
