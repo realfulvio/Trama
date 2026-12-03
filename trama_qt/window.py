@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
 from analisi import krippendorff_alpha
-from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
+from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, time_roc, time_roc_auc_plot, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
 from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, result_display
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
@@ -137,6 +137,7 @@ ANALYSIS_GRAPH_OPTIONS = {
     kappa.METHOD: (kappa.SHOW_GRAPH, kappa.DEFAULTS[kappa.SHOW_GRAPH]),
     fleiss_kappa.METHOD: (fleiss_kappa.SHOW_GRAPH, fleiss_kappa.DEFAULTS[fleiss_kappa.SHOW_GRAPH]),
     fine_gray.METHOD: (fine_gray.SHOW_GRAPH, fine_gray.DEFAULTS[fine_gray.SHOW_GRAPH]),
+    time_roc.METHOD: (time_roc.SHOW_GRAPH, time_roc.DEFAULTS[time_roc.SHOW_GRAPH]),
     krippendorff_alpha.METHOD: (krippendorff_alpha.SHOW_GRAPH, krippendorff_alpha.DEFAULTS[krippendorff_alpha.SHOW_GRAPH]),
     mean_permutation.METHOD: (mean_permutation.SHOW_GRAPH, mean_permutation.OPTIONS[mean_permutation.SHOW_GRAPH]),
     missing_patterns.METHOD: (missing_patterns.GRAPH, True),
@@ -148,7 +149,7 @@ SOURCE_XY = {BINARY_XY_RANGE, XML_ERROR_BARS, XML_BINDING_XY, XML_GENERATED_XY, 
 def _saved_recipe(run):
     return (run.method in SAVED_VIEWS
             or run.method in {anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
-                              ancova_profile_plot.METHOD}
+                              ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
 
