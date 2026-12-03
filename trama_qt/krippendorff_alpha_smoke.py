@@ -9,10 +9,12 @@ analysis in the catalog of Analyze, has one rater column refused in the dialog b
 ordinal metric, reverses the category order, runs the bootstrap, records the dialog and every result page, checks
 the sheets against the exact values, runs the nominal and interval metrics, changes the graph title (no new
 bootstrap), hides and shows the graph through Graph settings (no new bootstrap), edits a cell, excludes a cell,
-undoes and redoes, saves and reopens the project.
+undoes and redoes, saves and reopens the project. On the worksheet ``rapporto-circolare`` (the fixture of the ratio
+and circular metrics) it runs the Ratio metric (Period hidden and disabled) and the Circular metric (Period shown;
+U = 0 refused in the dialog, then 360 with the bootstrap) and checks both against the expected values.
 
 Writes into FOLDER: ``<lang>-*.png``; in the first language also ``coincidenze.png/.svg/.pdf``,
-``coincidenze.csv``, ``candidato.json`` and ``alfa-krippendorff.alab``; ``report.txt`` and ``status.txt``. Exit
+``coincidenze.csv``, ``candidato.json``, ``candidato-rapporto-circolare.json`` and ``alfa-krippendorff.alab``; ``report.txt`` and ``status.txt``. Exit
 code 0 on PASS, 1 on FAIL.
 """
 import json
@@ -41,8 +43,20 @@ PROJECT = {"version": 2, "tables": [
      "rows": [["S1", 1.0, 1.0, 1.0, 2.0], ["S2", 1.0, None, 2.0, None], ["S3", 4.0, 4.0, None, 2.0],
               ["S4", 2.0, 4.0, 2.0, 2.0], ["S5", None, 2.0, None, 2.0], ["S6", 4.0, None, None, None],
               ["S7", None, None, None, None], ["S8", 1.0, 4.0, 4.0, 4.0]],
+     "formulas": [], "analyses": [], "excluded": [], "table_format": "multivariable", "graph_styles": {}},
+    {"title": "rapporto-circolare", "columns": ["id", "R1", "R2", "R3", "C1", "C2", "C3"],
+     "kinds": ["text"] + ["numeric"] * 6,
+     "rows": [["a", 0.0, 0.0, 1.0, 359.0, 1.0, 360.0], ["b", 1.0, 2.0, None, 90.0, 95.0, None],
+              ["c", 4.0, 8.0, 4.0, 180.0, -180.0, 175.0], ["d", 9.0, None, None, 13.0, None, None],
+              ["e", 2.0, 2.0, 2.0, 270.0, 265.0, 275.0], ["f", None, None, None, None, None, None],
+              ["g", 0.0, 3.0, None, 720.0, 90.0, None]],
      "formulas": [], "analyses": [], "excluded": [], "table_format": "multivariable", "graph_styles": {}}],
     "layouts": []}
+RC_SHEET, R_COLUMNS, C_COLUMNS = "rapporto-circolare", ["R1", "R2", "R3"], ["C1", "C2", "C3"]
+RC_EXPECTED = {  # tests/data/krippendorff_alpha/rapporto_circolare/atteso.json (Do, De, alpha; 5 subjects, 13 ratings)
+    ka.RATIO: (0.3418803418803419, 0.4743244158972875, 0.279226768806322),
+    ka.CIRCULAR: (0.07842068619636308, 0.5389488398138774, 0.8544932646604357)}
+RC_NAMES = {ka.RATIO: "rapporto", ka.CIRCULAR: "circolare"}
 RATERS = ["V1", "V2", "V3", "V4"]
 EXPECTED = {ka.NOMINAL: (0.5263157894736842, 0.6900584795321637, 0.23728813559322035),
             ka.ORDINAL: (38.39473684210526, 55.611111111111114, 0.30958515169041484),
@@ -85,6 +99,17 @@ def candidate(runs):
             "livelli": [int(label) for label in labels],
             "coincidenze": matrix[[str(label) for label in labels]].astype(float).values.tolist(),
             "misure": {name: measures[name] for name in ("nominale", "ordinale", "intervallo")}}
+
+
+def candidate_ratio_circular(runs):
+    """The schema of ``rapporto_circolare/verifica.py``, read from the summary sheets Trama produced."""
+    out = {}
+    for metric, tables in runs.items():
+        row = tables[ka.SUMMARY].iloc[0]
+        out[RC_NAMES[metric]] = {"soggetti": int(row["Subjects"]), "giudizi": int(row["Pairable ratings"]),
+                                 "Do": float(row["Observed disagreement"]), "De": float(row["Expected disagreement"]),
+                                 "alfa": float(row["Alpha"])}
+    return {name: out[name] for name in ("rapporto", "circolare") if name in out}
 
 
 class KrippendorffSmoke(Smoke):
@@ -222,6 +247,74 @@ class KrippendorffSmoke(Smoke):
         self.check_sheets(run.result.tables, metric)
         return run
 
+    def check_ratio_circular(self, tables, metric):
+        row = tables[ka.SUMMARY].iloc[0]
+        for name, value in zip(("Observed disagreement", "Expected disagreement", "Alpha"), RC_EXPECTED[metric]):
+            self.expect(abs(row[name] - value) <= 1e-15, f"{metric} {name} {row[name]!r} instead of {value!r}")
+        self.expect(row["Subjects"] == 5 and row["Pairable ratings"] == 13, f"{metric} summary {row.to_dict()}")
+        self.expect((ka.PERIOD_COLUMN in tables[ka.SUMMARY].columns) == (metric == ka.CIRCULAR),
+                    "the Period column does not follow the metric")
+        return row
+
+    def ratio_circular(self):
+        """Ratio, then Circular with a refused period and the bootstrap, on the fixture worksheet."""
+        window = self.window
+        runs = {}
+
+        def ratio(dialog):
+            self.pick(dialog)
+            fill(dialog, {ka.SUBJECT: "id", ka.RATERS: R_COLUMNS, ka.METRIC: ka.RATIO})
+            period = dialog.controls[ka.PERIOD][1]
+            self.expect(ka.PERIOD in dialog.hidden and not period.isEnabled(), "Period is offered for Ratio")
+            self.shot(dialog, "dialog-ratio")
+            dialog.accept()
+            return True
+
+        def circular(dialog):
+            self.pick(dialog)
+            fill(dialog, {ka.SUBJECT: "id", ka.RATERS: C_COLUMNS, ka.METRIC: ka.CIRCULAR})
+            period = dialog.controls[ka.PERIOD][1]
+            self.expect(ka.PERIOD not in dialog.hidden and period.isEnabled() and period.text() == "360",
+                        "Period is not offered for Circular")
+            fill(dialog, {ka.PERIOD: "0"})
+            with mock.patch.object(ka, "estimate", side_effect=AssertionError("a calculation in the dialog")):
+                dialog.accept()
+            self.expect(dialog.result is None and dialog.error_field == ka.PERIOD, "U = 0 reached the worker")
+            self.shot(dialog, "dialog-circular-period-refused")
+            self.note(f"refused in the dialog: {dialog.banner.text()}")
+            fill(dialog, {ka.PERIOD: "360"})
+            self.shot(dialog, "dialog-circular")
+            dialog.tabs.setCurrentIndex(1)
+            fill(dialog, {ka.INTERVAL: ka.BOOTSTRAP, ka.SEED: SEED, ka.RESAMPLES: RESAMPLES})
+            dialog.tabs.setCurrentIndex(0)
+            dialog.accept()
+            self.expect(dialog.result is not None, f"the circular dialog was refused: {dialog.banner.text()!r}")
+            return True
+
+        for metric, script in ((ka.RATIO, ratio), (ka.CIRCULAR, circular)):
+            window.open_sheet(("data", RC_SHEET))
+            started = time.perf_counter()
+            self.ask(window.actions["analyze"].trigger, script)
+            self.wait()
+            run = window.project.runs[-1]
+            index = window.project.runs.index(run)
+            self.expect(run.calculation_error is None and run.result is not None,
+                        f"{metric} not calculated: {run.calculation_error}")
+            row = self.check_ratio_circular(run.result.tables, metric)
+            self.note(f"{metric}: alpha {row['Alpha']!r}, Do {row['Observed disagreement']!r}, "
+                      f"De {row['Expected disagreement']!r} in {time.perf_counter() - started:.2f} s"
+                      + (f", CI [{row['CI lower']!r}, {row['CI upper']!r}], valid {row['Valid resamples']:.0f}"
+                         if metric == ka.CIRCULAR else ""))
+            window.open_sheet(("result", index))
+            names = list(run.result.tables)
+            for name in (ka.SUMMARY, ka.DISTANCE_SHEET, ka.SETTINGS_SHEET):
+                window.result_tabs.setCurrentIndex(names.index(name))
+                self.shot(window, f"{RC_NAMES[metric]}-{names.index(name) + 1}")
+            window.open_sheet(("graph", index))
+            self.shot(window, f"{RC_NAMES[metric]}-graph")
+            runs[metric] = run.result.tables
+        return runs
+
     def graph_only(self, index):
         """A new title and hiding/showing the graph redraw it without drawing the resamples again."""
         window = self.window
@@ -343,8 +436,11 @@ class KrippendorffSmoke(Smoke):
             runs = {ka.ORDINAL: window.project.runs[index].result.tables}
             for metric in (ka.NOMINAL, ka.INTERVAL_METRIC):
                 runs[metric] = self.other_metric(metric).result.tables
+            measured = self.ratio_circular()
             if first:
                 (self.folder / "candidato.json").write_text(json.dumps(candidate(runs), indent=1), encoding="utf-8")
+                (self.folder / "candidato-rapporto-circolare.json").write_text(
+                    json.dumps(candidate_ratio_circular(measured), indent=1), encoding="utf-8")
                 self.reference = [{name: frame.copy() for name, frame in run_.result.tables.items()}
                                   for run_ in window.project.runs]
             self.recalculate(index)
@@ -392,7 +488,7 @@ class KrippendorffSmoke(Smoke):
             self.shot(other, "reopened-coincidences")
             other.result_tabs.setCurrentIndex(list(self.reference[0]).index(ka.OMITTED_SHEET))
             self.shot(other, "reopened-omitted")
-            self.note("saved project reopened with identical sheets (three metrics)")
+            self.note("saved project reopened with identical sheets (five metrics)")
         finally:
             other.project.dirty = False
             other.close()

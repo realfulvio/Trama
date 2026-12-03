@@ -1918,7 +1918,9 @@ class AnalysisDialog(QDialog):
                 options[name] = fleiss_kappa_dialog.read_option(name, control)
                 continue
             if self.method == kripp.METHOD and name in krippendorff_alpha_dialog.KEEP_HIDDEN:
-                options[name] = krippendorff_alpha_dialog.read_option(name, control)
+                value = krippendorff_alpha_dialog.read_option(name, control)
+                if value is not krippendorff_alpha_dialog.OMIT:
+                    options[name] = value
                 continue
             if self.method == lin_ccc.METHOD and name in lin_ccc_dialog.KEEP_HIDDEN:
                 options[name] = lin_ccc_dialog.read_option(name, control)

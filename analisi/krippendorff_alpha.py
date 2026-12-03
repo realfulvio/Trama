@@ -1,4 +1,5 @@
-"""Krippendorff's alpha: agreement of two or more raters with missing ratings, nominal, ordinal or interval metric.
+"""Krippendorff's alpha: agreement of two or more raters with missing ratings; nominal, ordinal, interval, ratio or
+circular metric.
 
 Input. One worksheet row is one subject (unit), one column per rater; an optional Subject column labels the rows.
 Categories follow the typed rules of Cohen's and Fleiss' kappa: text kept as written (spaces and symbols included),
@@ -16,9 +17,13 @@ Expected coincidences e(c,k) = n(c)(n(k) − [c = k])/(n − 1). With the square
     Do = Σ o(c,k) δ²(c,k) / n,   De = Σ e(c,k) δ²(c,k) / n,   α = 1 − Do/De.
 
 Metrics: nominal δ² = [c ≠ k]; ordinal δ² = (Σ_{g=c..k} n(g) − (n(c) + n(k))/2)² in the category order (from the
-marginal frequencies, so reversing the whole order leaves α unchanged); interval δ² = (c − k)², numbers only. Every
-reported value is computed from exact rational sums and rounded once. α is not estimable when De = 0 (a single value
-among the pairable ratings); a negative α keeps its sign.
+marginal frequencies, so reversing the whole order leaves α unchanged); interval δ² = (c − k)², numbers only; ratio
+δ² = ((c − k)/(c + k))², finite numbers ≥ 0, with δ² = 0 between two zeros (exact rationals, so c + k never overflows
+and a positive change of unit leaves α unchanged); circular δ² = sin²(π d/U) with d = (c − k) mod U computed exactly for
+a finite period U > 0 (360 degrees by default, 24 hours, 2π radians), so negative angles and whole turns are allowed and
+359 is next to 1. Every reported value is computed from exact rational sums and rounded once; the circular distances
+are the only values rounded before the sums (each sin² once, to double precision). α is not estimable when De = 0 (a
+single value among the pairable ratings, or circular values that all coincide modulo U); a negative α keeps its sign.
 
 Bootstrap. Each resample draws the pairable subjects with replacement. Subjects with the same counts per category are
 interchangeable, so a resample is one ``multinomial(N, f/N)`` draw over the distinct count vectors (f their
@@ -34,7 +39,9 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 import hashlib
 from itertools import combinations
+import math
 from math import lcm
+import re
 import threading
 
 import numpy as np
@@ -45,30 +52,33 @@ from matplotlib.patches import Rectangle
 
 from .cohen_kappa import (LOGICAL, NUMBER, TEXT, MonteCarloCancelled, _is_number, _missing, _shown, label_of,
                           number_label, sort_key)
+from .data import decimal_comma
 from .field_error import FieldError
 from .i18n import tr
 from .krippendorff_alpha_text import MESSAGES
 from .reporting import Result
 
 METHOD = "Krippendorff's alpha"
-SUBJECT, RATERS, METRIC, ORDER = "Subject", "Rater columns", "Metric", "Category order"
+SUBJECT, RATERS, METRIC, PERIOD, ORDER = "Subject", "Rater columns", "Metric", "Period", "Category order"
 INTERVAL, LEVEL, RESAMPLES, SEED, SHOW_GRAPH = (
     "Confidence interval", "Confidence level (%)", "Resamples", "Seed", "Show graph")
-NOMINAL, ORDINAL, INTERVAL_METRIC = METRICS = ("Nominal", "Ordinal", "Interval")
+NOMINAL, ORDINAL, INTERVAL_METRIC, RATIO, CIRCULAR = METRICS = ("Nominal", "Ordinal", "Interval", "Ratio", "Circular")
+NUMERIC_METRICS = (INTERVAL_METRIC, RATIO, CIRCULAR)  # every category must be a finite number
+MATRIX_METRICS = (RATIO, CIRCULAR)  # the bootstrap uses the distance matrix itself (no value scale)
 NO_INTERVAL, BOOTSTRAP = INTERVALS = ("None", "Bootstrap percentile")
 OPTIONAL = "Optional"
 ORDERED_COLUMNS = "Ordered condition columns"  # the dialog kind of Cochran's Q: ticked columns in list order
 ORDER_LIST = "Krippendorff category order"  # the dialog kind of the category order editor
 BOOTSTRAP_FIELDS = (LEVEL, RESAMPLES, SEED)
-DEFAULTS = {METRIC: NOMINAL, ORDER: [], INTERVAL: NO_INTERVAL, LEVEL: 95.0, RESAMPLES: 1999, SEED: 0,
+DEFAULTS = {METRIC: NOMINAL, PERIOD: 360, ORDER: [], INTERVAL: NO_INTERVAL, LEVEL: 95.0, RESAMPLES: 1999, SEED: 0,
             SHOW_GRAPH: True}
 
-OPTIONS = {SUBJECT: OPTIONAL, RATERS: ORDERED_COLUMNS, METRIC: METRICS, ORDER: ORDER_LIST, INTERVAL: INTERVALS,
-           LEVEL: DEFAULTS[LEVEL], RESAMPLES: DEFAULTS[RESAMPLES], SEED: DEFAULTS[SEED],
+OPTIONS = {SUBJECT: OPTIONAL, RATERS: ORDERED_COLUMNS, METRIC: METRICS, PERIOD: DEFAULTS[PERIOD], ORDER: ORDER_LIST,
+           INTERVAL: INTERVALS, LEVEL: DEFAULTS[LEVEL], RESAMPLES: DEFAULTS[RESAMPLES], SEED: DEFAULTS[SEED],
            SHOW_GRAPH: DEFAULTS[SHOW_GRAPH]}
-DATA_FIELDS = (SUBJECT, RATERS, METRIC, ORDER)
+DATA_FIELDS = (SUBJECT, RATERS, METRIC, PERIOD, ORDER)
 INTERVAL_FIELDS = (INTERVAL, LEVEL, RESAMPLES, SEED, SHOW_GRAPH)
-TYPED_FIELDS = BOOTSTRAP_FIELDS  # read as typed by the dialog: numbers when they parse, the text otherwise
+TYPED_FIELDS = (PERIOD, *BOOTSTRAP_FIELDS)  # read as typed by the dialog: numbers when they parse, the text otherwise
 
 MIN_RATERS, MAX_RATERS = 2, 200
 MAX_UNITS, MAX_ROWS = 200_000, 5_000_000
@@ -83,6 +93,7 @@ SUMMARY, COINCIDENCE_SHEET, EXPECTED_SHEET, DISTANCE_SHEET, SUBJECT_SHEET, OMITT
     "Krippendorff's alpha distances", "Krippendorff's alpha subjects", "Krippendorff's alpha omitted rows",
     "Krippendorff's alpha settings")
 SHEETS = (SUMMARY, COINCIDENCE_SHEET, EXPECTED_SHEET, DISTANCE_SHEET, SUBJECT_SHEET, OMITTED_SHEET, SETTINGS_SHEET)
+PERIOD_COLUMN = "Period"  # summary column added after Metric for the circular metric only
 SUMMARY_COLUMNS = ["Metric", "Subjects", "Pairable ratings", "Rows without ratings", "Rows with one rating",
                    "Categories", "Observed disagreement", "Expected disagreement", "Alpha", "CI lower", "CI upper",
                    "Valid resamples", "Non-estimable resamples", "Status"]
@@ -92,20 +103,23 @@ OMITTED_COLUMNS = ["Source row", "Subject", "Reason", "Ratings"]
 COUNT_PREFIX = "Count · "  # used for category columns only when a label is one of the fixed headers
 OK = "OK"
 UNDEFINED = "Not estimable: a single value among the pairable ratings (expected disagreement = 0)"
+UNDEFINED_PERIOD = ("Not estimable: every pairable rating is the same angle modulo the period "
+                    "(expected disagreement = 0)")
 TOO_FEW = "No interval: fewer than 2 valid resamples"
 NO_VALID = "No interval: every resample has a single value"
 NO_RATINGS, ONE_RATING = "No ratings", "One rating only"
-STATUS_WORDS = (OK, UNDEFINED, TOO_FEW, NO_VALID)
+STATUS_WORDS = (OK, UNDEFINED, UNDEFINED_PERIOD, TOO_FEW, NO_VALID)
 GID_MAP, GID_CELL, GID_DIAGONAL = "kripp-coincidences", "kripp-cell-{row}-{column}", "kripp-diagonal-{index}"
 CMAP = "Blues"
 DIAGONAL_EDGE = "#14324a"
 
 TAB_KEYS = {"Ratings": "kripp.tab.data", "Interval and graph": "kripp.tab.interval"}
 LABEL_KEYS = {SUBJECT: "kripp.field.subject", RATERS: "kripp.field.raters", METRIC: "kripp.field.metric",
-              ORDER: "kripp.field.order", INTERVAL: "kripp.field.interval", LEVEL: "kripp.field.level",
+              PERIOD: "kripp.field.period", ORDER: "kripp.field.order", INTERVAL: "kripp.field.interval", LEVEL: "kripp.field.level",
               RESAMPLES: "kripp.field.resamples", SEED: "kripp.field.seed", SHOW_GRAPH: "kripp.field.show_graph"}
 CHOICE_KEYS = {NOMINAL: "kripp.choice.nominal", ORDINAL: "kripp.choice.ordinal",
-               INTERVAL_METRIC: "kripp.choice.interval", NO_INTERVAL: "kripp.choice.none",
+               INTERVAL_METRIC: "kripp.choice.interval", RATIO: "kripp.choice.ratio", CIRCULAR: "kripp.choice.circular",
+               NO_INTERVAL: "kripp.choice.none",
                BOOTSTRAP: "kripp.choice.bootstrap"}
 
 
@@ -129,7 +143,7 @@ def cancellable(method, options):
 
 def visibility(metric, interval):
     """The fields that belong to the chosen metric and interval; hidden ones keep their values unread."""
-    shown = {ORDER: metric == ORDINAL}
+    shown = {ORDER: metric == ORDINAL, PERIOD: metric == CIRCULAR}
     shown.update(dict.fromkeys(BOOTSTRAP_FIELDS, interval == BOOTSTRAP))
     return shown
 
@@ -159,6 +173,8 @@ class Settings:
     metric: str
     order: list
     interval: str
+    period: float = None  # circular metric only
+    period_label: str = ""  # the period as typed: a number, or a multiple of π such as 2π
     level: float = None
     resamples: int = None
     seed: int = None
@@ -174,6 +190,32 @@ def _choice(options, name, choices):
     if not isinstance(value, str) or value not in choices:
         raise _error(name, "choice", field=name)
     return value
+
+
+_PI_MULTIPLE = re.compile(r"\s*([0-9]*(?:[.,][0-9]*)?(?:[eE][+-]?[0-9]+)?)\s*\*?\s*(?:π|pi)\s*", re.IGNORECASE)
+
+
+def read_period(value):
+    """The period U of the circular metric as (float, label): a finite number > 0, or a multiple of π (2π, 2pi)."""
+    if isinstance(value, str):
+        match = _PI_MULTIPLE.fullmatch(value)
+        if match:
+            factor = match.group(1)
+            try:
+                number = float(decimal_comma(factor)) if factor else 1.0
+            except ValueError:
+                number = None
+            if number is not None and np.isfinite(number) and number > 0 and np.isfinite(number * math.pi):
+                return number * math.pi, f"{number_label(number) if factor else ''}π"
+        raise _error(PERIOD, "period", field=PERIOD)
+    if isinstance(value, (bool, np.bool_)):
+        raise _error(PERIOD, "period", field=PERIOD)
+    number = _finite_real(value)
+    if number is None or not number > 0:
+        raise _error(PERIOD, "period", field=PERIOD)
+    if isinstance(value, (int, np.integer)):
+        return float(value), number_label(int(value))
+    return number, number_label(number)
 
 
 def read_order(value):
@@ -246,6 +288,8 @@ def read_settings(frame, options):
     order = read_order(options.get(ORDER, DEFAULTS[ORDER])) if metric == ORDINAL else []
     interval = _choice(options, INTERVAL, INTERVALS)
     settings = Settings(subject, columns, metric, order, interval)
+    if metric == CIRCULAR:  # hidden for the other metrics: never read then
+        settings.period, settings.period_label = read_period(options.get(PERIOD, DEFAULTS[PERIOD]))
     if interval == BOOTSTRAP:
         level = _finite_real(options.get(LEVEL, DEFAULTS[LEVEL]))
         if level is None or not 0 < level < 100:
@@ -388,7 +432,7 @@ class Plan:
 
     @property
     def values(self):
-        """Exact numeric value of every category (interval metric)."""
+        """Exact numeric value of every category (interval, ratio and circular metrics)."""
         return [Fraction(key[1]) for key in self.keys]
 
 
@@ -406,16 +450,44 @@ def _resolve_order(settings, keys):
     return [where[name] for name in listed], True, [name for name in settings.order if name not in where]
 
 
+def _first_negative(frame, columns, rows):
+    """(source row, column) of the first negative rating in worksheet order, among the rows ``rows``."""
+    best = None
+    for position, name in enumerate(columns):
+        values = pd.to_numeric(frame[name].iloc[rows], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+        hits = np.flatnonzero(values < 0)
+        if len(hits):
+            candidate = (int(rows[hits[0]]), position)
+            best = candidate if best is None or candidate < best else best
+    return (best[0] + 1, columns[best[1]]) if best is not None else (None, None)
+
+
+def check_metric(settings, keys, frame, rows):
+    """The categories allowed by the metric: finite numbers for interval, ratio and circular, ≥ 0 for ratio."""
+    if settings.metric not in NUMERIC_METRICS:
+        return
+    other = [label_of(key) for key in keys if key[0] != NUMBER]
+    if other and settings.metric == INTERVAL_METRIC:
+        raise _error(METRIC, "interval_numeric", text=other[0])
+    if other:
+        shown = ", ".join(f'"{name}"' for name in other[:6]) + (" …" if len(other) > 6 else "")
+        raise _error(METRIC, "ratio_numeric" if settings.metric == RATIO else "circular_numeric", values=shown,
+                     count=len(other))
+    if settings.metric == RATIO:
+        negative = [label_of(key) for key in keys if key[1] < 0]
+        if negative:
+            row, column = _first_negative(frame, settings.columns, rows)
+            shown = ", ".join(negative[:6]) + (" …" if len(negative) > 6 else "")
+            raise _error(METRIC, "ratio_negative", values=shown, count=len(negative), row=row, column=column)
+
+
 def check_options(frame, options):
     """Every check that needs no bootstrap: recipe, columns, cells, metric, order and budgets. Returns the plan."""
     settings = read_settings(frame, options)
     ratings = read_ratings(frame, settings.columns)
     if not len(ratings.rows):
         raise _error(RATERS, "units_few")
-    if settings.metric == INTERVAL_METRIC:
-        for key in ratings.keys:
-            if key[0] != NUMBER:
-                raise _error(METRIC, "interval_numeric", text=label_of(key))
+    check_metric(settings, ratings.keys, frame, ratings.rows)
     positions, explicit, unused = _resolve_order(settings, ratings.keys)
     keys = [ratings.keys[index] for index in positions]
     subject_labels = None
@@ -468,13 +540,35 @@ def coincidences(counts):
     return matrix, denominator
 
 
-def distances(metric, marginals, values=None):
-    """Squared distances δ²(c,k) as exact fractions, in table order."""
+def ratio_distance(first, second):
+    """((c − k)/(c + k))² of two exact non-negative values; 0 between two zeros. Exact, so no overflow."""
+    total = first + second
+    return ((first - second) / total) ** 2 if total else Fraction(0)
+
+
+def circular_distance(first, second, period):
+    """sin²(π d/U) with d = (c − k) mod U reduced exactly; rounded once to double precision (as a Fraction)."""
+    share = ((first - second) % period) / period  # in [0, 1)
+    share = min(share, 1 - share)  # in [0, 1/2]: the shorter way round, so sin² is computed near its argument
+    return Fraction(math.sin(math.pi * float(share)) ** 2)
+
+
+def distances(metric, marginals, values=None, period=None):
+    """Squared distances δ²(c,k) in table order: exact fractions (circular: each sin² rounded once)."""
     size = len(marginals)
     if metric == NOMINAL:
         return [[Fraction(int(c != k)) for k in range(size)] for c in range(size)]
     if metric == INTERVAL_METRIC:
         return [[(values[c] - values[k]) ** 2 for k in range(size)] for c in range(size)]
+    if metric in MATRIX_METRICS:
+        exact_period = Fraction(period) if metric == CIRCULAR else None
+        cells = [[Fraction(0)] * size for _ in range(size)]
+        for c in range(size):
+            for k in range(c + 1, size):
+                value = (ratio_distance(values[c], values[k]) if metric == RATIO else
+                         circular_distance(values[c], values[k], exact_period))
+                cells[c][k] = cells[k][c] = value
+        return cells
     # Ordinal: δ = G(k) − G(c) with G(j) = Σ_{g<j} n(g) + n(j)/2 (the mid position of category j).
     middle, running = [], Fraction(0)
     for count in marginals:
@@ -504,7 +598,7 @@ def estimate(plan):
     observed = [[Fraction(matrix[c][k], denominator) for k in range(size)] for c in range(size)]
     expected = [[Fraction(marginals[c] * (marginals[k] - (c == k)), n - 1) for k in range(size)] for c in range(size)]
     delta = distances(plan.settings.metric, marginals,
-                      plan.values if plan.settings.metric == INTERVAL_METRIC else None)
+                      plan.values if plan.settings.metric in NUMERIC_METRICS else None, plan.settings.period)
     observed_sum = sum(Fraction(matrix[c][k]) * delta[c][k] for c in range(size) for k in range(size)
                        if matrix[c][k]) / denominator
     expected_sum = sum(marginals[c] * marginals[k] * delta[c][k] for c in range(size) for k in range(size)
@@ -526,6 +620,18 @@ def _centred(values):
     return np.array([float((value - middle) / spread) for value in values], dtype=float)
 
 
+def draw_values(plan):
+    """What the resamples need besides the counts: the centred values (interval), the float distance matrix (ratio,
+    circular), nothing (nominal, ordinal)."""
+    metric = plan.settings.metric
+    if metric == INTERVAL_METRIC:
+        return _centred(plan.values)
+    if metric in MATRIX_METRICS:
+        delta = distances(metric, [0] * len(plan.keys), plan.values, plan.settings.period)
+        return np.array([[float(cell) for cell in row] for row in delta], dtype=float)
+    return None
+
+
 def bootstrap(plan, resamples, seed, cancel=None):
     """α of ``resamples`` resamples of whole subjects (NaN: a single value, no α).
 
@@ -535,7 +641,7 @@ def bootstrap(plan, resamples, seed, cancel=None):
     """
     vectors, frequency = patterns(plan.counts)
     metric = plan.settings.metric
-    values = _centred(plan.values) if metric == INTERVAL_METRIC else None
+    values = draw_values(plan)  # the distance matrix of ratio and circular carries the values and the period
     digest = hashlib.sha256(metric.encode())
     for array in (np.ascontiguousarray(vectors, dtype=np.int64), np.ascontiguousarray(frequency, dtype=np.int64)):
         digest.update(np.asarray(array.shape, dtype=np.int64).tobytes())
@@ -560,6 +666,7 @@ def _draw(vectors, frequency, metric, values, resamples, seed, cancel=None):
 
     Per pattern p with mₚ ratings and counts x, Σ_{c,k} xc xk δ²(c,k)/(mₚ − 1) is its share of Σ o δ²; for a value
     scale u (interval values, or the ordinal mid positions of the resample) it is 2(mₚ Σ xc uc² − (x·u)²)/(mₚ − 1).
+    Ratio and circular pass the distance matrix D as ``values``: the share is xᵀDx/(mₚ − 1), the expected sum nᵀDn.
     """
     from scipy import sparse
     units = int(frequency.sum())
@@ -577,6 +684,13 @@ def _draw(vectors, frequency, metric, values, resamples, seed, cancel=None):
         x_u = matrix @ values
         x_u2 = matrix @ (values * values)
         share = 2 * (sizes * x_u2 - x_u * x_u) * weight
+    elif metric in MATRIX_METRICS:
+        share = np.empty(patterns_count)
+        step = max(1, WORK_CELLS // max(1, vectors.shape[1]))  # patterns × categories held at once
+        for first in range(0, patterns_count, step):
+            chunk = vectors[first:first + step].astype(float)
+            share[first:first + step] = np.einsum("pc,pc->p", chunk @ values, chunk)
+        share *= weight
     for start in range(0, resamples, block):
         check_cancel(cancel)
         stop = min(resamples, start + block)
@@ -592,6 +706,10 @@ def _draw(vectors, frequency, metric, values, resamples, seed, cancel=None):
         elif metric == INTERVAL_METRIC:
             observed = draws @ share
             expected = 2 * (n * (marginals @ (values * values)) - (marginals @ values) ** 2)
+        elif metric in MATRIX_METRICS:
+            observed = draws @ share
+            expected = np.einsum("rc,rc->r", marginals @ values, marginals)
+            valid &= expected > 0  # circular: two categories one period apart are the same angle
         else:
             middle = np.cumsum(marginals, axis=1) - marginals / 2 - n[:, None] / 2  # mid positions, centred
             x_g = np.asarray(matrix @ middle.T)  # patterns × resamples
@@ -668,6 +786,9 @@ def settings_table(plan, resampling):
     rows = [("Subject column", s.subject or "None (source rows)")]
     rows += [(f"Rater column {index}", name) for index, name in enumerate(s.columns, 1)]
     rows.append(("Metric", s.metric))
+    if s.metric == CIRCULAR:
+        rows.append(("Period (U)", s.period_label if s.period_label == number_label(s.period) else
+                     f"{s.period_label} = {number_label(s.period)}"))
     if s.metric == ORDINAL:
         rows.append(("Category order", "Set by hand" if plan.explicit else
                      "Automatic: numbers ascending, then False and True, then text ignoring case"))
@@ -691,9 +812,19 @@ def settings_table(plan, resampling):
         ("Distance", {NOMINAL: "Nominal: 1 for different categories, 0 for the same",
                       ORDINAL: "Ordinal: (Σ n(g) for g from c to k − (n(c) + n(k)) / 2)², from the marginal "
                                "frequencies (Krippendorff)",
-                      INTERVAL_METRIC: "Interval: (c − k)²"}[s.metric]),
+                      INTERVAL_METRIC: "Interval: (c − k)²",
+                      RATIO: "Ratio: ((c − k) / (c + k))², 0 between two zeros; finite values of zero or more, "
+                             "computed exactly (a positive change of unit leaves alpha unchanged)",
+                      CIRCULAR: "Circular: sin²(π d / U), with d = (c − k) reduced modulo the period U; negative "
+                                "angles and whole turns are allowed and a value is next to the one a period "
+                                "away"}[s.metric]),
         ("Alpha", "1 − Do / De, with Do = Σ o(c,k) δ²(c,k) / n and De = Σ e(c,k) δ²(c,k) / n, from exact sums with "
                   "one rounding; not estimable when De = 0"),
+    ]
+    if s.metric == CIRCULAR:
+        rows.append(("Circular distances", "Each sin² is computed once in double precision from the exact "
+                                           "difference reduced modulo U; the sums are exact."))
+    rows += [
         ("Confidence interval", s.interval),
     ]
     if s.bootstrap:
@@ -708,8 +839,7 @@ def settings_table(plan, resampling):
         ]
         if resampling is not None:
             rows += [("Valid resamples", resampling[0]), ("Non-estimable resamples", resampling[1])]
-    rows += [("Not included", "Ratio and circular metrics, Krippendorff's bootstrap of pairable values, p values "
-                              "against a minimum alpha."),
+    rows += [("Not included", "Krippendorff's bootstrap of pairable values, p values against a minimum alpha."),
              ("Reference", "Krippendorff K. Computing Krippendorff's Alpha-Reliability (2011)")]
     return pd.DataFrame({"Value": _objects([value for _, value in rows])},
                         index=pd.Index([name for name, _ in rows], name="Setting", dtype=object))
@@ -718,7 +848,7 @@ def settings_table(plan, resampling):
 def tables(plan, result, interval, valid, invalid):
     s = plan.settings
     if result.alpha is None:
-        status = UNDEFINED
+        status = UNDEFINED_PERIOD if s.metric == CIRCULAR and len(plan.keys) > 1 else UNDEFINED
     elif s.bootstrap and interval is None:
         status = NO_VALID if valid == 0 else TOO_FEW
     else:
@@ -734,6 +864,8 @@ def tables(plan, result, interval, valid, invalid):
         "Valid resamples": [float(valid) if valid is not None else np.nan],
         "Non-estimable resamples": [float(invalid) if invalid is not None else np.nan],
         "Status": _objects([status])}, columns=SUMMARY_COLUMNS)
+    if s.metric == CIRCULAR:  # the period beside the metric, so the summary alone tells how alpha was measured
+        summary.insert(1, PERIOD_COLUMN, [float(s.period)])
     subjects = {"Source row": (plan.rows + 1).astype(np.int64),
                 "Subject": _objects([_subject_cell(plan, row) for row in plan.rows]),
                 "Ratings": plan.counts.sum(axis=1).astype(np.int64)}
@@ -821,6 +953,8 @@ def figure(plan, result):
     for spine in axes.spines.values():
         spine.set_visible(False)
     metric = tr(CHOICE_KEYS[plan.settings.metric]).lower()
+    if plan.settings.metric == CIRCULAR:
+        metric = tr("kripp.graph.circular", metric=metric, period=plan.settings.period_label)
     axes.set_title(tr("kripp.graph.undefined", metric=metric, units=plan.units) if result.alpha is None else
                    tr("kripp.graph.title", metric=metric, alpha=f"{float(result.alpha):.3f}", units=plan.units))
     axes.set_xlabel(tr("kripp.graph.second"))
@@ -872,7 +1006,7 @@ def hints(frame, options):
     return notes
 
 
-__all__ = ["BOOTSTRAP", "DATA_FIELDS", "DEFAULTS", "INTERVAL", "INTERVAL_METRIC", "LEVEL", "METHOD", "METRIC",
-           "NOMINAL", "NO_INTERVAL", "OPTIONS", "ORDER", "ORDINAL", "RATERS", "RESAMPLES", "SEED", "SHOW_GRAPH",
-           "SUBJECT", "bootstrap", "cancellable", "check_options", "defaults", "estimate", "hints",
+__all__ = ["BOOTSTRAP", "CIRCULAR", "DATA_FIELDS", "DEFAULTS", "INTERVAL", "INTERVAL_METRIC", "LEVEL", "METHOD",
+           "METRIC", "NOMINAL", "NO_INTERVAL", "OPTIONS", "ORDER", "ORDINAL", "PERIOD", "RATERS", "RATIO", "RESAMPLES",
+           "SEED", "SHOW_GRAPH", "SUBJECT", "bootstrap", "cancellable", "check_options", "defaults", "estimate", "hints",
            "krippendorff_alpha", "observed_categories", "percentile_interval", "run", "visibility"]
