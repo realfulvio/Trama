@@ -290,7 +290,7 @@ class QtHurdleTests(unittest.TestCase):
         QTest.keyClick(table, Qt.Key.Key_Return)
         self.app.processEvents()
         self.assertIsNotNone(dialog.result)
-        self.assertEqual(dialog.result[1]["Count predictors"], ["X", "Z"])
+        self.assertEqual(dialog.result[1][hc.COUNT_PREDICTORS], ["X", "Z"])
         for button in dialog.findChildren(QPushButton):
             if button is not dialog.run_button and button.text() != "Cancel":
                 self.assertFalse(button.autoDefault(), button.text())

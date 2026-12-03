@@ -278,7 +278,7 @@ class CatalogTests(unittest.TestCase):
                 error = caught
             shown = describe_error(error)
             self.assertIn("Predittori della probabilità di un conteggio positivo", shown)
-            self.assertNotIn("Zero predictors", shown)
+            self.assertNotIn("Predictors of a positive count", shown)
             set_language("en")   # the English display names are clearer than the canonical recipe fields
             self.assertIn("Predictors of a positive count", describe_error(error))
         finally:

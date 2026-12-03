@@ -6120,18 +6120,11 @@ from .hurdle_count_catalog import EN as _HURDLE_EN, IT as _HURDLE_IT
 
 _EN.update(_HURDLE_EN)
 _IT.update(_HURDLE_IT)
-# The recipe keeps the canonical field names; the English display text may be clearer than the name.
-for _label, _key in (("Hurdle count regression", "hurdle.method"), ("Count", "hurdle.field.count"),
-                     ("Zero predictors", "hurdle.field.zero_predictors"),
-                     ("Zero categorical predictors", "hurdle.field.zero_categorical"),
-                     ("Zero intercept only", "hurdle.field.zero_intercept_only"),
-                     ("Count predictors", "hurdle.field.count_predictors"),
-                     ("Count categorical predictors", "hurdle.field.count_categorical"),
-                     ("Count intercept only", "hurdle.field.count_intercept_only"),
-                     ("Count distribution", "hurdle.field.distribution"),
-                     ("Prediction row labels", "hurdle.field.labels"), ("Graph row", "hurdle.field.graph_row"),
-                     ("Largest count shown", "hurdle.field.graph_k")):
-    KEY_BY_LABEL.setdefault(_label, _key)
+for _key in ("hurdle.method", "hurdle.field.count", "hurdle.field.zero_predictors", "hurdle.field.zero_categorical",
+             "hurdle.field.zero_intercept_only", "hurdle.field.count_predictors", "hurdle.field.count_categorical",
+             "hurdle.field.count_intercept_only", "hurdle.field.distribution", "hurdle.field.labels",
+             "hurdle.field.graph_row", "hurdle.field.graph_k"):
+    KEY_BY_LABEL.setdefault(_HURDLE_EN[_key], _key)
 
 # Repeat analysis on other sheets…: the feature keeps its texts in a leaf module; only the menu command joins the
 # table, so the classic menu translates it through ui() like its neighbours.

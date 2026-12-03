@@ -6,7 +6,7 @@ column names) literally.
 """
 from . import hurdle_count as engine
 from .hurdle_count_catalog import EN as _EN
-from .i18n import _message_patterns, active_language, localized_count as number, tr, translate_message, ui
+from .i18n import active_language, localized_count as number, tr, translate_message, ui
 
 TITLES = (engine.SUMMARY, engine.ZERO_TABLE, engine.COUNT_TABLE, engine.DISPERSION, engine.CALIBRATION,
           engine.FITTED, engine.PREDICTOR_TABLE, engine.NOTES, engine.NEW_PREDICTIONS, engine.MAPPING,
@@ -89,16 +89,6 @@ def translate_error(error):
     convert = {"limit": number, "count": number, "parameters": number, "iterations": number, "field": ui,
                "flag": ui, "predictors": ui, "part": _part}
     text = str(error)
-    if active_language() == "en":   # the recipe field names inside become their (clearer) display names
-        for key, pattern in _message_patterns("hurdle.error."):
-            match = pattern.match(text)
-            if match:
-                values = match.groupdict()
-                for name in ("field", "flag", "predictors"):
-                    if name in values:
-                        values[name] = ui(values[name])
-                return _EN[key].format(**values)
-        return text
     shown = translate_message(text, "hurdle.error.", convert)
     if shown == text:
         shown = translate_message(text, "mnl.error.", convert)

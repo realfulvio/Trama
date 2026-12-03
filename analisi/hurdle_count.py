@@ -60,9 +60,10 @@ from .reporting import Result, _plot
 METHOD = "Hurdle count regression"
 COUNT, EXPOSURE = "Count", "Exposure"
 ZERO_PREDICTORS, ZERO_CATEGORICAL, ZERO_INTERCEPT_ONLY = (
-    "Zero predictors", "Zero categorical predictors", "Zero intercept only")
+    "Predictors of a positive count", "Categorical predictors (positive count)",
+    "Intercept only (probability of a positive count)")
 COUNT_PREDICTORS, COUNT_CATEGORICAL, COUNT_INTERCEPT_ONLY = (
-    "Count predictors", "Count categorical predictors", "Count intercept only")
+    "Predictors of the count if positive", "Categorical predictors (count)", "Intercept only (count value)")
 BASE_LEVELS, DISTRIBUTION, LEVEL = "Reference levels", "Count distribution", "Confidence level (%)"
 PREDICT_SHEET, PREDICT_COLUMNS, PREDICT_LABELS = mnl.PREDICT_SHEET, mnl.PREDICT_COLUMNS, "Prediction row labels"
 GRAPH, GRAPH_ROW, GRAPH_K = "Show graph", "Graph row", "Largest count shown"
