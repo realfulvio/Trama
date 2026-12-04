@@ -123,6 +123,9 @@ def main(argv=None):
         elif only == "qt-quade":
             from .quade_smoke import QuadeSmoke
             status = "PASS" if QuadeSmoke(folder).run() == 0 else "FAIL"
+        elif only == "qt-fligner-killeen":
+            from .fligner_killeen_smoke import FlignerSmoke
+            status = "PASS" if FlignerSmoke(folder).run() == 0 else "FAIL"
         elif only == "qt-rosner-esd":
             from .rosner_esd_smoke import RosnerEsdSmoke
             status = "PASS" if RosnerEsdSmoke(folder).run() == 0 else "FAIL"

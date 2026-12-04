@@ -83,7 +83,7 @@ def main():
                  "release-078.md", "validation-078.md", "fdr-control.md", "axis-guides.md", "axis-breaks.md",
                  "release-077.md", "validation-077.md", "release-076.md", "validation-076.md", "startup-screen.md", "release-075.md", "validation-075.md", "release-074.md", "validation-074.md", "release-history.md", "release-071.md", "release-072.md", "release-073.md", "validation-073.md", "interface-themes.md", "summary-unequal-anova.md", "validation-tost-086.md", "linear-point-estimates.md",
                  "nonlinear-parameter-intervals.md", "custom-parameter-profiles.md", "global-custom-parameter-profiles.md", "global-custom-070.md", "lognormal-tests-070.md", "equivalence-tost-071.md", "pca-selection-070.md",
-                 "weighted-multiple-regression-070.md", "anova-diagnostics-070.md", "variance-assumptions-070.md",
+                 "weighted-multiple-regression-070.md", "anova-diagnostics-070.md", "variance-assumptions-070.md", "fligner-killeen.md", "fligner-killeen.it.md",
                  "heatmap-colors-072.md", "robust-curve-073.md", "reference-normalization.md",
                  "nonlinear-inverse-intervals-073.md", "pade-calibration.md", "heatmap-layout.md", "correlation-details.md", "spearman-exact-extended.md", "lognormality.md", "summary-anova.md", "qq-panels.md", "lognormal-anova.md", "summary-ttest.md"):
         (bundle / "docs").mkdir(exist_ok=True)
@@ -145,7 +145,7 @@ def main():
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
-                 "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab",
+                 "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab",
                  "Regressione-quantile.alab", "Regressione-hurdle.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():

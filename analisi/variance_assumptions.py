@@ -26,6 +26,8 @@ SHEET = "Variance assumptions"
 GROUPS = "Variance groups"
 BROWN_NAME = "Brown–Forsythe (median Levene)"
 BARTLETT_NAME = "Bartlett"
+FLIGNER = "Fligner–Killeen variance test"
+FLIGNER_NAME = "Fligner–Killeen"
 REJECT = "Reject"
 KEEP = "Do not reject"
 UNAVAILABLE = "NA"
@@ -36,9 +38,10 @@ LABEL_KEYS = {
     TAB: "variance.assumptions.tab",
     BROWN: "variance.assumptions.brown",
     BARTLETT: "variance.assumptions.bartlett",
+    FLIGNER: "variance.assumptions.fligner",
     ALPHA: "variance.assumptions.alpha",
 }
-_FIELDS = frozenset({BROWN, BARTLETT, ALPHA})
+_FIELDS = frozenset({BROWN, BARTLETT, FLIGNER, ALPHA})
 
 
 def _say(key, english):
@@ -86,7 +89,7 @@ def validate(options):
     """Check flags and alpha. Welch and a fully off recipe ignore hidden text."""
     if options.get("Method", "Ordinary") != "Ordinary":
         return
-    if not (_flag(options, BROWN) or _flag(options, BARTLETT)):
+    if not (_flag(options, BROWN) or _flag(options, BARTLETT) or _flag(options, FLIGNER)):
         return
     _alpha(options)
 
@@ -196,6 +199,43 @@ def _bartlett(groups, alpha):
             "p": p, "Alpha": alpha, "Decision": _decision(p, alpha), "Reason": ""}
 
 
+def _flat_scores():
+    return _say("variance.assumptions.reason.fligner_flat",
+                "The Fligner–Killeen scores have no variance.")
+
+
+def _fligner(groups, alpha):
+    """Median-centered Fligner–Killeen. df2 stays empty; a defined row uses the chi-square tail."""
+    labels = [label for label, _ in groups]
+    small = [label for label, values in groups if len(values) < 2]
+    if small:
+        return _blank(FLIGNER_NAME, alpha, _few(small), np.nan, np.nan)
+    centered = np.concatenate([np.abs(values - np.median(values)) for _, values in groups])
+    if len(np.unique(centered)) == 1:
+        return _blank(FLIGNER_NAME, alpha, _flat_scores(), np.nan, np.nan)
+    ranks = stats.rankdata(centered, method="average")
+    scores = stats.norm.ppf((1 + ranks / (len(ranks) + 1)) / 2)
+    offset = 0
+    means, counts = [], []
+    for _, values in groups:
+        count = len(values)
+        means.append(float(scores[offset:offset + count].mean()))
+        counts.append(count)
+        offset += count
+    counts = np.asarray(counts, dtype=float)
+    grand = float(np.average(means, weights=counts))
+    variance = float(scores.var(ddof=1))
+    if not variance > 0 or not np.isfinite(variance):
+        return _blank(FLIGNER_NAME, alpha, _flat_scores(), np.nan, np.nan)
+    statistic = float(np.sum(counts * np.square(np.asarray(means) - grand)) / variance)
+    df1 = len(labels) - 1
+    p = float(stats.chi2.sf(statistic, df1))
+    if not np.isfinite(statistic) or not np.isfinite(p):
+        return _blank(FLIGNER_NAME, alpha, _flat_scores(), np.nan, np.nan)
+    return {"Test": FLIGNER_NAME, "Statistic": statistic, "df1": df1, "df2": np.nan,
+            "p": p, "Alpha": alpha, "Decision": _decision(p, alpha), "Reason": ""}
+
+
 def _group_table(groups):
     rows = []
     for label, values in groups:
@@ -218,7 +258,8 @@ def sheets(frame, response, group, options):
     if options.get("Method", "Ordinary") != "Ordinary":
         return {}
     brown, bartlett = _flag(options, BROWN), _flag(options, BARTLETT)
-    if not brown and not bartlett:
+    fligner = _flag(options, FLIGNER)
+    if not brown and not bartlett and not fligner:
         return {}
     alpha = _alpha(options)
     groups = _collect(frame, response, group)
@@ -227,6 +268,8 @@ def sheets(frame, response, group, options):
         rows.append(_brown(groups, alpha))
     if bartlett:
         rows.append(_bartlett(groups, alpha))
+    if fligner:
+        rows.append(_fligner(groups, alpha))
     table = pd.DataFrame(rows, columns=COLUMNS)
     return {SHEET: table, GROUPS: _group_table(groups)}
 

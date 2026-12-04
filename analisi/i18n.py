@@ -5367,10 +5367,12 @@ _VARIANCE_ASSUMPTIONS_EN = {
     "variance.assumptions.tab": "Diagnostics/Assumptions",
     "variance.assumptions.brown": "Brown–Forsythe variance test",
     "variance.assumptions.bartlett": "Bartlett variance test",
+    "variance.assumptions.fligner": "Fligner–Killeen variance test",
     "variance.assumptions.alpha": "Variance test alpha",
     "variance.assumptions.note": "Brown–Forsythe here is Levene’s test centered on each group median. "
                                  "It checks homogeneity of variance. It is not the Brown–Forsythe F* test of means. "
-                                 "The result does not change Method to Welch. Bartlett’s test is sensitive to non-normal data.",
+                                 "The result does not change Method to Welch. Bartlett’s test is sensitive to non-normal data. "
+                                 "Fligner–Killeen compares dispersion between groups after centering each group on its median.",
     "variance.assumptions.error.bool": "Choose yes or no.",
     "variance.assumptions.error.alpha_number": "Alpha must be a number between 0 and 1.",
     "variance.assumptions.error.alpha_range": "Alpha must be a finite number greater than 0 and less than 1.",
@@ -5379,15 +5381,18 @@ _VARIANCE_ASSUMPTIONS_EN = {
     "variance.assumptions.reason.zero": "Group {groups} has zero variance.",
     "variance.assumptions.reason.zero_many": "Groups {groups} have zero variance.",
     "variance.assumptions.reason.constant": "Brown–Forsythe is undefined because the absolute deviations are constant within every group.",
+    "variance.assumptions.reason.fligner_flat": "The Fligner–Killeen scores have no variance.",
 }
 _VARIANCE_ASSUMPTIONS_IT = {
     "variance.assumptions.tab": "Diagnostica/Assunzioni",
     "variance.assumptions.brown": "Test di Brown–Forsythe sulle varianze",
     "variance.assumptions.bartlett": "Test di Bartlett sulle varianze",
+    "variance.assumptions.fligner": "Fligner–Killeen (omogeneità delle varianze)",
     "variance.assumptions.alpha": "Alfa del test delle varianze",
     "variance.assumptions.note": "Brown–Forsythe qui è il test di Levene centrato sulla mediana di ogni gruppo. "
                                  "Controlla l’omogeneità delle varianze. Non è il test F* di Brown–Forsythe sulle medie. "
-                                 "Il risultato non cambia il metodo in Welch. Il test di Bartlett è sensibile a dati non normali.",
+                                 "Il risultato non cambia il metodo in Welch. Il test di Bartlett è sensibile a dati non normali. "
+                                 "Fligner–Killeen confronta la dispersione fra i gruppi dopo aver centrato ogni gruppo sulla propria mediana.",
     "variance.assumptions.error.bool": "Scegli sì o no.",
     "variance.assumptions.error.alpha_number": "Alfa deve essere un numero compreso tra 0 e 1.",
     "variance.assumptions.error.alpha_range": "Alfa deve essere un numero finito maggiore di 0 e minore di 1.",
@@ -5396,9 +5401,11 @@ _VARIANCE_ASSUMPTIONS_IT = {
     "variance.assumptions.reason.zero": "Il gruppo {groups} ha varianza zero.",
     "variance.assumptions.reason.zero_many": "I gruppi {groups} hanno varianza zero.",
     "variance.assumptions.reason.constant": "Brown–Forsythe non è definito perché le deviazioni assolute sono costanti dentro ogni gruppo.",
+    "variance.assumptions.reason.fligner_flat": "I punteggi di Fligner–Killeen non hanno varianza.",
 }
 _EN.update(_VARIANCE_ASSUMPTIONS_EN)
 _IT.update(_VARIANCE_ASSUMPTIONS_IT)
+KEY_BY_LABEL.setdefault(_VARIANCE_ASSUMPTIONS_EN["variance.assumptions.fligner"], "variance.assumptions.fligner")
 
 # Normalize to references. Recipes keep the English field names; these strings are the engine messages.
 _REFERENCE_EN = {
