@@ -53,7 +53,7 @@ def main():
                  "rosner-esd.md", "rosner-esd.it.md",
                  "page-ordered-repeated.md", "page-ordered-repeated.it.md",
                  "skillings-mack.md", "skillings-mack.it.md",
-                 "quade.md", "quade.it.md", "cochran-armitage-exact.md", "cochran-armitage-exact.it.md", "alluvial-plot.md", "alluvial-plot.en.md",
+                 "quade.md", "quade.it.md", "cochran-armitage-exact.md", "cochran-armitage-exact.it.md", "van-elteren.md", "van-elteren.it.md", "alluvial-plot.md", "alluvial-plot.en.md",
                  "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
                  "waterfall-plot.md", "waterfall-plot.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md", "firth-logit.md",
@@ -145,7 +145,7 @@ def main():
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
-                 "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab",
+                 "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab",
                  "Regressione-quantile.alab", "Regressione-hurdle.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():

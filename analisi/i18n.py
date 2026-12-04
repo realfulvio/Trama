@@ -7189,3 +7189,12 @@ _EN.update(_TREND_EN)
 _IT.update(_TREND_IT)
 for _key in ("trend.field.method", "trend.field.alternative"):
     KEY_BY_LABEL.setdefault(_TREND_EN[_key], _key)
+
+# van Elteren. Only the method and the fields that are not already catalogued join the label map.
+from .van_elteren_text import EN as _VE_EN, IT as _VE_IT  # noqa: E402
+
+_EN.update(_VE_EN)
+_IT.update(_VE_IT)
+for _key in ("ve.method", "ve.field.response", "ve.field.group", "ve.field.stratum", "ve.field.first",
+             "ve.field.alternative", "ve.field.method"):
+    KEY_BY_LABEL.setdefault(_VE_EN[_key], _key)

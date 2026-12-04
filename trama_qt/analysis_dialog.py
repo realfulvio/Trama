@@ -73,6 +73,7 @@ from analisi import skillings_mack as skillings
 from analisi import quade
 from analisi import variance_assumptions
 from analisi import contingency as trend_table
+from analisi import van_elteren
 from analisi import rosner_esd as rosner
 from analisi import cochran_q as cochran
 from .hierarchy_cuts import AxisCut
@@ -565,6 +566,7 @@ class AnalysisDialog(QDialog):
         nominal_method = self.method == nominal.METHOD
         skillings_method = self.method == skillings.METHOD
         quade_method = self.method == quade.METHOD
+        ve_method = self.method == van_elteren.METHOD
         rosner_method = self.method == rosner.METHOD
         anova_method = self.method == "One-way ANOVA"
         trend_method = self.method == "Contingency table"
@@ -650,6 +652,9 @@ class AnalysisDialog(QDialog):
         if quade_method:
             page_specs = (("variables", tr(quade.TAB_KEYS["Data"])),
                           ("options", tr(quade.TAB_KEYS["Test"])))
+        if ve_method:
+            page_specs = (("variables", tr(van_elteren.TAB_KEYS["Data"])),
+                          ("options", tr(van_elteren.TAB_KEYS["Test"])))
         if rosner_method:
             page_specs = (("variables", tr(rosner.TAB_KEYS["Data"])),
                           ("options", tr(rosner.TAB_KEYS["Test"])))
@@ -763,6 +768,8 @@ class AnalysisDialog(QDialog):
         if quade_method:
             labels, captions = quade.LABEL_KEYS, quade.CHOICE_KEYS
             saved = {**quade.defaults(self.data), **saved}
+        if ve_method:
+            labels, captions = van_elteren.LABEL_KEYS, van_elteren.CHOICE_KEYS
         if rosner_method:
             labels, captions = rosner.LABEL_KEYS, rosner.CHOICE_KEYS
             saved = {**rosner.defaults(self.data), **saved}
@@ -966,6 +973,8 @@ class AnalysisDialog(QDialog):
                 variable = label in skillings.DATA_FIELDS
             if quade_method:
                 variable = label in quade.DATA_FIELDS
+            if ve_method:
+                variable = label in van_elteren.DATA_FIELDS
             if rosner_method:
                 variable = label in rosner.DATA_FIELDS
             if metareg_method:
@@ -1056,7 +1065,7 @@ class AnalysisDialog(QDialog):
                 offered = [name for name in numeric if name in self.data.columns
                            and not pd.api.types.is_bool_dtype(self.data[name])]
                 widget = jt_dialog.ColumnOrder(offered, saved.get(label, ()))
-            elif kind == "trend-event":
+            elif kind in ("trend-event", "group-level"):
                 widget = QComboBox()
             elif kind == jonckheere.ORDER_LIST:
                 widget = jt_dialog.LevelOrder(saved.get(label, ()))
@@ -1640,6 +1649,31 @@ class AnalysisDialog(QDialog):
             skillings_dialog.attach(self, pages)
         if quade_method:
             quade_dialog.attach(self, pages)
+        if ve_method:
+            note = QLabel(tr("ve.note.dialog"))
+            note.setObjectName("infoBanner")
+            note.setWordWrap(True)
+            pages["options"].addRow(note)
+            group = self.controls[van_elteren.GROUP][1]
+            first = self.controls[van_elteren.FIRST][1]
+
+            def sync_first(*_args):
+                selected = first.currentData()
+                levels = van_elteren.group_levels(self.data, group.currentData())
+                first.blockSignals(True)
+                first.clear()
+                for level in levels:
+                    first.addItem(str(level), level)
+                if selected:
+                    position = first.findData(selected)
+                    if position < 0:
+                        first.addItem(str(selected), selected)
+                        position = first.count() - 1
+                    first.setCurrentIndex(max(position, 0))
+                first.blockSignals(False)
+
+            group.currentIndexChanged.connect(sync_first)
+            sync_first()
         if rosner_method:
             rosner_dialog.attach(self, pages)
         if anova_method:
@@ -2500,6 +2534,8 @@ class AnalysisDialog(QDialog):
                 skillings.check_options(self.data, options)
             if self.method == quade.METHOD:
                 quade.check_options(self.data, options)
+            if self.method == van_elteren.METHOD:
+                van_elteren.check_options(self.data, options)
             if self.method == rosner.METHOD:
                 rosner.check_options(self.data, options)
             if self.method == "Interpolate a standard curve":
@@ -2838,6 +2874,8 @@ class AnalysisDialog(QDialog):
             return skillings_dialog.message(error)
         if self.method == quade.METHOD:
             return quade_dialog.message(error)
+        if self.method == van_elteren.METHOD:
+            return van_elteren.describe_error(error)
         if self.method == rosner.METHOD:
             return rosner_dialog.message(error)
         if self.method == XY_METHOD:

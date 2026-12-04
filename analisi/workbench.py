@@ -88,6 +88,7 @@ from .jonckheere_terpstra import METHOD as JONCKHEERE, OPTIONS as JONCKHEERE_OPT
 from .page_ordered import METHOD as PAGE, OPTIONS as PAGE_OPTIONS, page_ordered
 from .skillings_mack import METHOD as SKILLINGS, OPTIONS as SKILLINGS_OPTIONS, skillings_mack
 from .quade import METHOD as QUADE, OPTIONS as QUADE_OPTIONS, quade
+from .van_elteren import METHOD as VAN_ELTEREN, OPTIONS as VAN_ELTEREN_OPTIONS, van_elteren
 from .competing_risks_workbench import (COMPETING_RISKS, OPTIONS as COMPETING_RISKS_OPTIONS,
                                         competing_risks)
 from .fine_gray import METHOD as FINE_GRAY, OPTIONS as FINE_GRAY_OPTIONS, fine_gray
@@ -359,6 +360,7 @@ METHODS = {
     PAGE: PAGE_OPTIONS,
     SKILLINGS: SKILLINGS_OPTIONS,
     QUADE: QUADE_OPTIONS,
+    VAN_ELTEREN: VAN_ELTEREN_OPTIONS,
     "Correlation": {"X": None, "Y": None, "Method": ("Pearson", "Spearman", "Kendall"), **SINGLE_EXTRA},
     CORRELATE_CONTROL: CONTROL_OPTIONS,
     COMPARE_INDEPENDENT: INDEPENDENT_OPTIONS,
@@ -545,7 +547,7 @@ GROUPS = {
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
                               FIRTH_LOGIT),
-    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", BRUNNER_MUNZEL, "Wilcoxon signed-rank",
+    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, "Wilcoxon signed-rank",
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, SKILLINGS, QUADE, "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
                          "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
@@ -1646,6 +1648,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return skillings_mack(frame, o, cancel=cancel)
     if method == QUADE:
         return quade(frame, o, cancel=cancel)
+    if method == VAN_ELTEREN:
+        return van_elteren(frame, o, cancel=cancel)
     if method == MOOD_MEDIAN:
         return mood_median(frame, o, cancel=cancel)
     if method == COHEN_KAPPA:
