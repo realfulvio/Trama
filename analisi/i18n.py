@@ -7000,6 +7000,10 @@ for _key, _en, _it in (
     ("missing_patterns.name.max_plotted", "Max plotted patterns", "Massimo numero di pattern nel grafico"),
     ("kripp.name.period", "Period", "Periodo"),
     ("lin.name.id", "Row identifier", "Identificativo di riga"),
+    ("efa.name.rotation", "Rotation", "Rotazione"),
+    ("efa.name.tolerance", "Varimax tolerance", "Tolleranza Varimax"),
+    ("efa.name.scores", "Factor scores", "Punteggi fattoriali"),
+    ("efa.name.show_graph", "Show scree plot", "Mostra lo scree plot"),
     ("parallel.name.id", "ID column", "Colonna identificativa"),
     ("parallel.name.display_limit", "Display limit", "Limite di visualizzazione"),
 ):
