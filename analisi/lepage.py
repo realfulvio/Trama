@@ -12,7 +12,7 @@ assignment count exceeds 200,000. Monte Carlo reports (extremes + 1) /
 """
 from fractions import Fraction
 from itertools import combinations
-from math import comb, sqrt
+from math import sqrt
 
 import numpy as np
 import pandas as pd
@@ -110,7 +110,7 @@ def _number(value, name, row):
             return None
         try:
             return Fraction(token)
-        except ValueError:
+        except (ValueError, ZeroDivisionError):
             raise FieldError(name, text("lepage.error.text", name=name, row=row, token=token)) from None
     try:
         if pd.isna(value):
@@ -157,7 +157,7 @@ def _seed(options):
     return value, token
 
 
-def _samples(frame, options):
+def _samples(frame, options, cancel=None):
     layout = options.get(INPUT, COLUMNS)
     if layout not in (COLUMNS, GROUPED):
         raise FieldError(INPUT, text("lepage.error.format"))
@@ -168,12 +168,13 @@ def _samples(frame, options):
         if first_name == second_name:
             raise FieldError(SECOND, text("lepage.error.distinct"))
         first, second = [], []
-        for row in range(len(frame)):
-            for name, bucket in ((first_name, first), (second_name, second)):
+        for name, bucket in ((first_name, first), (second_name, second)):
+            for row, value in enumerate(frame[name]):
+                _check_cancel(cancel, row)
                 if (row, name) in excluded:
                     excluded_count += 1
                     continue
-                number = _number(frame.at[frame.index[row], name], name, row + 1)
+                number = _number(value, name, row + 1)
                 if number is None:
                     missing += 1
                 else:
@@ -184,12 +185,12 @@ def _samples(frame, options):
         if response == group:
             raise FieldError(GROUP, text("lepage.error.distinct"))
         buckets = {}
-        for row in range(len(frame)):
+        for row, (value, group_value) in enumerate(zip(frame[response], frame[group])):
+            _check_cancel(cancel, row)
             if (row, response) in excluded or (row, group) in excluded:
                 excluded_count += 1
                 continue
-            group_value = frame.at[frame.index[row], group]
-            number = _number(frame.at[frame.index[row], response], response, row + 1)
+            number = _number(value, response, row + 1)
             if number is None or pd.isna(group_value) or str(group_value) == "":
                 missing += 1
                 continue
@@ -244,7 +245,7 @@ def check_options(frame, options):
     return _samples(frame, options)
 
 
-def _components(first, second):
+def _components(first, second, cancel):
     paired = [(value, 0) for value in first] + [(value, 1) for value in second]
     paired.sort(key=lambda item: item[0])
     size = len(paired)
@@ -254,88 +255,114 @@ def _components(first, second):
     while start < size:
         stop = start + 1
         while stop < size and paired[stop][0] == paired[start][0]:
+            _check_cancel(cancel, stop)
             stop += 1
-        loc = sum((Fraction(rank) for rank in range(start + 1, stop + 1)), Fraction()) / (stop - start)
-        disp = sum((Fraction(min(rank, size + 1 - rank)) for rank in range(start + 1, stop + 1)), Fraction()) / (stop - start)
+        loc = Fraction(start + stop + 1, 2)
+        disp = Fraction(sum(min(rank, size + 1 - rank) for rank in range(start + 1, stop + 1)), stop - start)
         for index in range(start, stop):
+            _check_cancel(cancel, index)
             location[index] = loc
             dispersion[index] = disp
         start = stop
     return location, dispersion, [tag for _, tag in paired]
 
 
-def _statistic(location, dispersion, chosen, size):
-    n_first = len(chosen)
-    n_second = size - n_first
-    pieces = []
-    for scores in (location, dispersion):
-        total = sum(scores, Fraction())
-        mean = total / size
-        sample = sum((scores[index] for index in chosen), Fraction())
-        centered = sample - n_first * mean
-        variance = n_first * n_second / size * sum((score - mean) ** 2 for score in scores) / (size - 1)
-        if variance == 0:
+def _bounded_assignments(size, count):
+    total = 1
+    for selected in range(1, count + 1):
+        total = total * (size - selected + 1) // selected
+        if total > MAX_ASSIGNMENTS:
             return None
-        pieces.append((centered ** 2 / variance, float(centered) / sqrt(float(variance))))
-    statistic = pieces[0][0] + pieces[1][0]
-    return statistic, pieces[0][1], pieces[1][1]
+    return total
 
 
-def _observed(first, second):
-    location, dispersion, tags = _components(first, second)
-    chosen = [index for index, tag in enumerate(tags) if tag == 0]
-    found = _statistic(location, dispersion, chosen, len(tags))
-    return found, location, dispersion, chosen
+def _centered_scores(scores, count):
+    size = len(scores)
+    mean = sum(scores) / size
+    centered = [value - mean for value in scores]
+    weight = Fraction(count * (size - count), size * (size - 1))
+    variance = weight * sum(value * value for value in centered)
+    return centered, variance
+
+
+def _sample_sums(components, sample):
+    return tuple(sum(values[index] for index in sample) for values, _ in components)
+
+
+def _squared(components, sums):
+    return sum(value ** 2 / variance for (_, variance), value in zip(components, sums))
+
+
+def _monte_carlo(components, chosen, size, count, replications, seed, cancel):
+    scaled = []
+    for values, variance in components:
+        scale = sqrt(float(variance))
+        scaled.append([float(value) / scale for value in values])
+    standardized = np.asarray(scaled)
+    observed = standardized[:, chosen].sum(axis=1)
+    squared = float(observed @ observed)
+    exact_observed = _squared(components, _sample_sums(components, chosen))
+    tolerance = 64 * np.finfo(float).eps * max(1.0, squared)
+    generator = np.random.default_rng(seed)
+    extremes = 0
+    for _ in range(replications):
+        _check_cancel(cancel)
+        sample = generator.choice(size, size=count, replace=False)
+        sums = standardized[:, sample].sum(axis=1)
+        candidate = float(sums @ sums)
+        if abs(candidate - squared) <= tolerance:
+            # Use rational scores to compare ties or nearly equal statistics.
+            extremes += _squared(components, _sample_sums(components, sample)) >= exact_observed
+        else:
+            extremes += candidate > squared
+    return extremes
 
 
 def lepage(frame, options, cancel=None):
     """Summary of the joint statistic. No figure."""
-    first, second, labels, missing, excluded_count = _samples(frame, options)
+    _check_cancel(cancel)
+    first, second, labels, missing, excluded_count = _samples(frame, options, cancel)
     requested = _method(options)
     replications = _replications(options)
     seed, seed_text = _seed(options)
-    found, location, dispersion, chosen = _observed(first, second)
-    size = len(location)
     n_first, n_second = len(first), len(second)
-    assignments = comb(size, n_first)
+    size = n_first + n_second
+    count = min(n_first, n_second)
+    chosen_tag = int(n_first > n_second)
+    assignments = _bounded_assignments(size, count)
+    location, dispersion, tags = _components(first, second, cancel)
+    components = tuple(_centered_scores(scores, count) for scores in (location, dispersion))
+    _check_cancel(cancel)
     note = ""
     status = "ok"
     statistic = p = z_pos = z_disp = tail = se = None
     effective = requested
-    if found is None:
+    if any(variance == 0 for _, variance in components):
         status = "varianza_nulla"
         note = text("lepage.note.flat")
     else:
-        statistic, z_pos, z_disp = found
+        chosen = [index for index, tag in enumerate(tags) if tag == chosen_tag]
+        observed = _sample_sums(components, chosen)
+        statistic = _squared(components, observed)
+        direction = -1 if chosen_tag else 1
+        z_pos, z_disp = (direction * float(value) / sqrt(float(variance))
+                         for (_, variance), value in zip(components, observed))
         if requested == EXACT:
-            if assignments > MAX_ASSIGNMENTS:
+            if assignments is None:
                 note = text("lepage.note.budget")
             else:
                 tail = 0
-                _check_cancel(cancel, 0)
-                for count, sample in enumerate(combinations(range(size), n_first), start=1):
-                    _check_cancel(cancel, count)
-                    value = _statistic(location, dispersion, sample, size)
-                    if value is not None and value[0] >= statistic:
-                        tail += 1
+                for replicate, sample in enumerate(combinations(range(size), count)):
+                    _check_cancel(cancel, replicate)
+                    tail += _squared(components, _sample_sums(components, sample)) >= statistic
                 p = Fraction(tail, assignments)
+        elif replications * size > MAX_MONTE_CARLO_CELLS:
+            note = text("lepage.note.monte_carlo_budget")
         else:
-            if replications * size > MAX_MONTE_CARLO_CELLS:
-                note = text("lepage.note.monte_carlo_budget")
-            else:
-                generator = np.random.default_rng(seed)
-                extremes = 0
-                _check_cancel(cancel, 0)
-                for count in range(1, replications + 1):
-                    _check_cancel(cancel, count)
-                    sample = generator.choice(size, size=n_first, replace=False)
-                    value = _statistic(location, dispersion, sample, size)
-                    if value is not None and value[0] >= statistic:
-                        extremes += 1
-                tail = extremes
-                p = Fraction(extremes + 1, replications + 1)
-                estimate = float(p)
-                se = sqrt(estimate * (1 - estimate) / (replications + 1))
+            tail = _monte_carlo(components, chosen, size, count, replications, seed, cancel)
+            p = Fraction(tail + 1, replications + 1)
+            estimate = float(p)
+            se = sqrt(estimate * (1 - estimate) / (replications + 1))
     summary = pd.DataFrame([{
         "Statistic": float(statistic) if statistic is not None else pd.NA,
         "p": float(p) if p is not None else pd.NA,
@@ -348,7 +375,7 @@ def lepage(frame, options, cancel=None):
         "Status": status,
         "Note": note,
         "Tail count": tail if tail is not None else pd.NA,
-        "Assignments": assignments,
+        "Assignments": assignments if assignments is not None else pd.NA,
     }])
     for column in ("Statistic", "p", "Location component", "Dispersion component"):
         summary[column] = summary[column].astype("Float64")

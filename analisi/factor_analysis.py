@@ -354,11 +354,15 @@ def _eigen(psi, r):
     return values[::-1], vectors[:, ::-1]
 
 
-def objective(psi, r, k):
-    """The discrepancy of factanal: −Σ_{j>k}(log λ_j − λ_j) − k + p."""
+def objective(psi, r, k, logdet_r=None):
+    """Compute the ML discrepancy without taking logs of nearly zero eigenvalues."""
+    if logdet_r is None:
+        sign, logdet_r = np.linalg.slogdet(r)
+        if sign <= 0:
+            return float("inf")
     values, _ = _eigen(psi, r)
-    rest = values[k:]
-    return float(-(np.sum(np.log(rest) - rest) - k + len(r)))
+    log_rest = logdet_r - np.log(psi).sum() - np.log(values[:k]).sum()
+    return float(values[k:].sum() - log_rest + k - len(r))
 
 
 def unrotated(psi, r, k):
@@ -407,13 +411,17 @@ def _minimize(r, k, start, cancel):
         if cancel is not None and cancel.is_set():
             raise _Stop
 
-    result = minimize(objective, start, args=(r, k), jac=gradient, method="L-BFGS-B",
+    sign, logdet_r = np.linalg.slogdet(r)
+    if sign <= 0:
+        return start, float("inf"), False
+    result = minimize(lambda psi: objective(psi, r, k, logdet_r), start,
+                      jac=lambda psi: gradient(psi, r, k), method="L-BFGS-B",
                       bounds=[(LOWER, UPPER)] * len(r), callback=callback,
                       options={"ftol": 1e-15, "gtol": 1e-12, "maxiter": 5000, "maxcor": 20})
     psi = np.clip(result.x, LOWER, UPPER)
     g = projected_gradient(psi, gradient(psi, r, k))
     converged = bool(np.isfinite(result.fun)) and float(np.max(np.abs(g))) <= GRADIENT_TOLERANCE
-    return psi, objective(psi, r, k), converged
+    return psi, objective(psi, r, k, logdet_r), converged
 
 
 def _key(r, n, k):

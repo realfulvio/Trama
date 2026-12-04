@@ -116,16 +116,15 @@ def _read(frame, options, cancel=None):
     buckets = {}
     omitted = excluded_rows = 0
     seen = 0
-    for row in range(len(frame)):
+    columns = zip(frame[response], frame[group], frame[stratum])
+    for row, (value, group_value, stratum_value) in enumerate(columns):
         seen += 1
         _check_cancel(cancel, seen)
         cells = ((row, response), (row, group), (row, stratum))
         if any(cell in excluded for cell in cells):
             excluded_rows += 1
             continue
-        group_value = frame.at[frame.index[row], group]
-        stratum_value = frame.at[frame.index[row], stratum]
-        number = _number(frame.at[frame.index[row], response], response, row + 1)
+        number = _number(value, response, row + 1)
         if number is None or pd.isna(group_value) or pd.isna(stratum_value) or str(group_value) == "" or str(stratum_value) == "":
             omitted += 1
             continue

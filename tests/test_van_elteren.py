@@ -1,20 +1,18 @@
 """Stratified Wilcoxon test of van Elteren."""
-import json
-import subprocess
 import threading
 import time
-import tracemalloc
 import unittest
 from pathlib import Path
 
 import pandas as pd
+
+from tests.check_reference_cases import check_reference_cases
 
 from analisi.analysis_chain import ChainCancelled
 from analisi.van_elteren import (
     ALTERNATIVE, EXACT, FIRST, GROUP, HIGHER, METHOD, NORMAL, P_METHOD, RESPONSE, STRATUM, TWO_SIDED,
     van_elteren,
 )
-PACKET = Path("/tmp/grok-129/van-elteren/Grok-03-Van-Elteren")
 DATA = Path(__file__).parent / "data" / "van_elteren"
 
 
@@ -54,11 +52,7 @@ class VanElterenTests(unittest.TestCase):
     def test_oracle_contract(self):
         payload = {"due-strati": _case("due-strati"), "primo-invertito": _case("due-strati", "B"),
                    "nessuno-informativo": _case("nessuno-informativo"), "uno-strato": _case("uno-strato")}
-        target = Path("/tmp/van-elteren-risultato.json")
-        target.write_text(json.dumps(payload), encoding="utf-8")
-        completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(target)],
-                                   cwd=PACKET, capture_output=True, text=True)
-        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        check_reference_cases(self, DATA, payload, absolute=1e-12, relative=1e-10)
 
     def test_normal_has_no_continuity_correction_and_exact_can_be_refused(self):
         normal = van_elteren(_frame("uno-strato"), {RESPONSE: "Y", GROUP: "Gruppo", STRATUM: "Strato",
@@ -102,18 +96,12 @@ class VanElterenTests(unittest.TestCase):
         group = __import__("numpy").tile(__import__("numpy").array(["A", "B"]), 25_000)
         frame = pd.DataFrame({"Y": generator.normal(size=50_000), "Gruppo": group, "Strato": stratum.astype(str)})
         options = {RESPONSE: "Y", GROUP: "Gruppo", STRATUM: "Strato", FIRST: "A", P_METHOD: NORMAL}
-        tracemalloc.start()
         started = time.perf_counter()
         van_elteren(frame, options)
         normal_seconds = time.perf_counter() - started
-        _, peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
         started = time.perf_counter()
         refused = van_elteren(frame, {**options, P_METHOD: EXACT})
         reject_seconds = time.perf_counter() - started
         self.assertTrue(pd.isna(refused.tables["Summary"].iloc[0]["p"]))
-        Path("/tmp/van-elteren-benchmark.txt").write_text(
-            f"normal {normal_seconds:.3f} s peak {peak} bytes\nexact-reject {reject_seconds:.3f} s\n",
-            encoding="utf-8")
         self.assertLess(normal_seconds, 30)
         self.assertLess(reject_seconds, 5)

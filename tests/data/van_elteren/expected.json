@@ -1,0 +1,134 @@
+{
+  "due-strati": {
+    "primo": "A",
+    "incomplete": 2,
+    "strati": {
+      "01": {
+        "n_primo": 3,
+        "n_secondo": 4,
+        "peso": 0.125,
+        "somma_ranghi": 15.0,
+        "stato": "ok",
+        "contributo": 0.375,
+        "varianza": 0.11607142857142858
+      },
+      "02": {
+        "n_primo": 4,
+        "n_secondo": 3,
+        "peso": 0.125,
+        "somma_ranghi": 19.5,
+        "stato": "ok",
+        "contributo": 0.4375,
+        "varianza": 0.12276785714285714
+      },
+      "03": {
+        "n_primo": 2,
+        "n_secondo": 0,
+        "peso": 0.3333333333333333,
+        "somma_ranghi": 3.0,
+        "stato": "monogruppo"
+      },
+      "04": {
+        "n_primo": 2,
+        "n_secondo": 2,
+        "peso": 0.2,
+        "somma_ranghi": 5.0,
+        "stato": "costante"
+      }
+    },
+    "stato": "ok",
+    "z": 1.6625338166752532,
+    "p_normale_bilaterale": 0.09640578874742851,
+    "p_crescente": 0.05551020408163265,
+    "p_decrescente": 0.9575510204081633,
+    "p_bilaterale": 0.11183673469387755
+  },
+  "primo-invertito": {
+    "primo": "B",
+    "incomplete": 2,
+    "strati": {
+      "01": {
+        "n_primo": 4,
+        "n_secondo": 3,
+        "peso": 0.125,
+        "somma_ranghi": 13.0,
+        "stato": "ok",
+        "contributo": -0.375,
+        "varianza": 0.11607142857142858
+      },
+      "02": {
+        "n_primo": 3,
+        "n_secondo": 4,
+        "peso": 0.125,
+        "somma_ranghi": 8.5,
+        "stato": "ok",
+        "contributo": -0.4375,
+        "varianza": 0.12276785714285714
+      },
+      "03": {
+        "n_primo": 0,
+        "n_secondo": 2,
+        "peso": 0.3333333333333333,
+        "somma_ranghi": 0.0,
+        "stato": "monogruppo"
+      },
+      "04": {
+        "n_primo": 2,
+        "n_secondo": 2,
+        "peso": 0.2,
+        "somma_ranghi": 5.0,
+        "stato": "costante"
+      }
+    },
+    "stato": "ok",
+    "z": -1.6625338166752532,
+    "p_normale_bilaterale": 0.09640578874742851,
+    "p_crescente": 0.9575510204081633,
+    "p_decrescente": 0.05551020408163265,
+    "p_bilaterale": 0.11183673469387755
+  },
+  "nessuno-informativo": {
+    "primo": "A",
+    "incomplete": 0,
+    "strati": {
+      "03": {
+        "n_primo": 2,
+        "n_secondo": 0,
+        "peso": 0.3333333333333333,
+        "somma_ranghi": 3.0,
+        "stato": "monogruppo"
+      },
+      "04": {
+        "n_primo": 2,
+        "n_secondo": 2,
+        "peso": 0.2,
+        "somma_ranghi": 5.0,
+        "stato": "costante"
+      }
+    },
+    "stato": "nessuno_informativo",
+    "z": null,
+    "p_bilaterale": null
+  },
+  "uno-strato": {
+    "primo": "A",
+    "incomplete": 0,
+    "strati": {
+      "01": {
+        "n_primo": 3,
+        "n_secondo": 4,
+        "peso": 0.125,
+        "somma_ranghi": 15.0,
+        "stato": "ok",
+        "contributo": 0.375,
+        "varianza": 0.11607142857142858
+      }
+    },
+    "stato": "ok",
+    "z": 1.1006990785580142,
+    "p_normale_bilaterale": 0.27102764742937663,
+    "p_crescente": 0.2,
+    "p_decrescente": 0.9142857142857143,
+    "p_bilaterale": 0.4
+  }
+}

@@ -91,7 +91,7 @@ class FactorDialogTests(unittest.TestCase):
         from trama_qt.classic_bar import MENUS
         analyze = dict(MENUS)["Analyze"]
         self.assertIn("factor_analysis", analyze)
-        self.assertEqual(analyze.index("factor_analysis"), analyze.index("partial_correlation") + 1)
+        self.assertEqual(analyze.index("factor_analysis"), analyze.index("distance_correlation") + 1)
 
     def test_problems_are_refused_in_the_dialog_before_any_fit(self):
         set_language("it")

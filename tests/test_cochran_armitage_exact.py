@@ -1,18 +1,16 @@
 """Exact conditional Cochran–Armitage, without changing the historical normal trend."""
-import json
-import subprocess
 import time
-import tracemalloc
 import unittest
 from pathlib import Path
 
 import pandas as pd
 
+from tests.check_reference_cases import check_reference_cases
+
 from analisi.contingency import (
     DECREASING, EVENT, EXACT_TREND, INCREASING, LEVEL_ORDER, MAX_TREND_UPDATES, TREND,
     TREND_ALTERNATIVE, TREND_METHOD, contingency,
 )
-PACKET = Path("/tmp/grok-129/cochran/Grok-02-Cochran-Armitage-esatto")
 DATA = Path(__file__).parent / "data" / "cochran_armitage"
 
 
@@ -60,11 +58,7 @@ class ExactTrendTests(unittest.TestCase):
             event = body["evento"]
             body["k"] = int(frame[event].sum())
             body["n"] = int(frame[["Event", "No event"]].to_numpy().sum())
-        target = Path("/tmp/cochran-risultato.json")
-        target.write_text(json.dumps(payload), encoding="utf-8")
-        completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(target)],
-                                   cwd=PACKET, capture_output=True, text=True)
-        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        check_reference_cases(self, DATA, payload, absolute=1e-13, relative=1e-12)
 
     def test_historical_two_sided_z_is_unchanged(self):
         values = [[1, 9], [4, 6], [7, 3]]
@@ -107,24 +101,15 @@ class ExactTrendTests(unittest.TestCase):
         frame = _frame("raro")
         options = {"Input format": "Count matrix", "Count columns": ["Event", "No event"],
                    "Row titles": "Dose", "Test": TREND, TREND_METHOD: EXACT_TREND}
-        tracemalloc.start()
         started = time.perf_counter()
         contingency(frame, options)
         raro = time.perf_counter() - started
-        _, raro_peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
-        tracemalloc.start()
         started = time.perf_counter()
         contingency(_frame("quasi-tutti"), options)
         quasi = time.perf_counter() - started
-        _, quasi_peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
         cancel = threading.Event()
         cancel.set()
         with self.assertRaises(Exception):
             contingency(_frame("bilanciato"), options, cancel=cancel)
-        Path("/tmp/cochran-benchmark.txt").write_text(
-            f"raro {raro:.3f} s peak {raro_peak} bytes\nquasi-tutti {quasi:.3f} s peak {quasi_peak} bytes\n",
-            encoding="utf-8")
         self.assertLess(raro, 5)
         self.assertLess(quasi, 5)

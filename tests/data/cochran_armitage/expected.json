@@ -1,0 +1,109 @@
+{
+  "bilanciato": {
+    "evento": "Event",
+    "ordine": [
+      "01",
+      "02",
+      "03"
+    ],
+    "n": 12,
+    "k": 6,
+    "t": 10,
+    "et": 6.0,
+    "p_crescente": 0.006493506493506494,
+    "p_decrescente": 1.0,
+    "p_bilaterale": 0.012987012987012988
+  },
+  "centro": {
+    "evento": "Event",
+    "ordine": [
+      "01",
+      "02",
+      "03"
+    ],
+    "n": 12,
+    "k": 4,
+    "t": 4,
+    "et": 4.0,
+    "p_crescente": 0.6343434343434343,
+    "p_decrescente": 0.6343434343434343,
+    "p_bilaterale": 1.0
+  },
+  "quasi-tutti": {
+    "evento": "Event",
+    "ordine": [
+      "01",
+      "02",
+      "03",
+      "04"
+    ],
+    "n": 50000,
+    "k": 49999,
+    "t": 92997,
+    "et": 92998.14,
+    "p_crescente": 1.0,
+    "p_decrescente": 0.3,
+    "p_bilaterale": 0.4
+  },
+  "raro": {
+    "evento": "Event",
+    "ordine": [
+      "01",
+      "02",
+      "03",
+      "04"
+    ],
+    "n": 50000,
+    "k": 1,
+    "t": 3,
+    "et": 1.86,
+    "p_crescente": 0.3,
+    "p_decrescente": 1.0,
+    "p_bilaterale": 0.4
+  },
+  "sbilanciato": {
+    "evento": "Event",
+    "ordine": [
+      "01",
+      "02",
+      "03"
+    ],
+    "n": 13,
+    "k": 7,
+    "t": 13,
+    "et": 9.692307692307692,
+    "p_crescente": 0.0168997668997669,
+    "p_decrescente": 0.9994172494172494,
+    "p_bilaterale": 0.02097902097902098
+  },
+  "ordine-invertito": {
+    "evento": "Event",
+    "ordine": [
+      "03",
+      "02",
+      "01"
+    ],
+    "n": 13,
+    "k": 7,
+    "t": 1,
+    "et": 4.3076923076923075,
+    "p_crescente": 0.9994172494172494,
+    "p_decrescente": 0.0168997668997669,
+    "p_bilaterale": 0.02097902097902098
+  },
+  "evento-invertito": {
+    "evento": "No event",
+    "ordine": [
+      "01",
+      "02",
+      "03"
+    ],
+    "n": 13,
+    "k": 6,
+    "t": 5,
+    "et": 8.307692307692308,
+    "p_crescente": 0.9994172494172494,
+    "p_decrescente": 0.0168997668997669,
+    "p_bilaterale": 0.02097902097902098
+  }
+}

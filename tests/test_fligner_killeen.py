@@ -1,16 +1,15 @@
 """Fligner–Killeen on the ordinary one-way ANOVA diagnostics tab."""
-import json
-import subprocess
 import unittest
 from pathlib import Path
 
 import pandas as pd
 
+from tests.check_reference_cases import check_reference_cases
+
 from analisi import inference, variance_assumptions
 from analisi.additional import extra_analysis
 from analisi.workbench import analyse
 
-PACKET = Path("/tmp/grok-129/fligner/Grok-01-Fligner-Killeen")
 DATA = Path(__file__).parent / "data" / "fligner_killeen"
 METHOD = "One-way ANOVA"
 
@@ -52,11 +51,7 @@ class FlignerKilleenTests(unittest.TestCase):
     def test_oracle_contract(self):
         payload = {name: _payload(name)[0] for name in
                    ("asimmetrico", "gruppo-costante", "pareggi", "singoletto", "tutti-costanti")}
-        target = Path("/tmp/fligner-risultato.json")
-        target.write_text(json.dumps(payload), encoding="utf-8")
-        completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(target)],
-                                   cwd=PACKET, capture_output=True, text=True)
-        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        check_reference_cases(self, DATA, payload, absolute=1e-10, relative=1e-09)
 
     def test_the_anova_fit_is_unchanged_and_happens_once(self):
         frame = _frame("asimmetrico")
@@ -89,17 +84,13 @@ class FlignerKilleenTests(unittest.TestCase):
 
     def test_fifty_thousand_rows(self):
         import time
-        import tracemalloc
         generator = __import__("numpy").random.default_rng(1)
         groups = __import__("numpy").repeat(__import__("numpy").arange(8), 6250)
         values = generator.normal(size=50_000) * (1 + groups)
         frame = pd.DataFrame({"Y": values, "Group": groups.astype(str)})
-        tracemalloc.start()
         started = time.perf_counter()
         variance_assumptions.sheets(frame, "Y", "Group", {variance_assumptions.FLIGNER: True, "Method": "Ordinary"})
         check_seconds = time.perf_counter() - started
-        _, check_peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
         calls = {"n": 0}
         original = inference.one_way_anova
 
@@ -108,19 +99,12 @@ class FlignerKilleenTests(unittest.TestCase):
             return original(*args, **kwargs)
 
         inference.one_way_anova = counted
-        tracemalloc.start()
         started = time.perf_counter()
         try:
             extra_analysis(METHOD, frame, _options(**{"Post-hoc": "None"}))
         finally:
             inference.one_way_anova = original
         recipe_seconds = time.perf_counter() - started
-        _, recipe_peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
         self.assertEqual(calls["n"], 1)
-        Path("/tmp/fligner-benchmark.txt").write_text(
-            f"check {check_seconds:.3f} s peak {check_peak} bytes\n"
-            f"recipe {recipe_seconds:.3f} s peak {recipe_peak} bytes fits {calls['n']}\n",
-            encoding="utf-8")
         self.assertLess(check_seconds, 30)
         self.assertLess(recipe_seconds, 60)

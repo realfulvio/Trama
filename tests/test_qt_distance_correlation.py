@@ -1,4 +1,4 @@
-"""Distance correlation in the Qt window, offscreen: catalog entry after Partial correlation, captions in both languages,
+"""Distance correlation in the Qt window, offscreen: catalog entry after Canonical correlation, bilingual captions,
 the proposal of the columns, overlapping blocks and budgets refused before the worker, Monte Carlo fields, the graph
 check box (one variable per block only), 1024×768, the delivered cases through the real window and the verifier, every
 digit in the grid, a graph-only change without a new calculation and a project round trip in a new window.
@@ -68,7 +68,7 @@ class DistanceCorrelationDialogTests(unittest.TestCase):
         dialog = self.dialog()
         self.assertEqual(self.listed(dialog, "distance correlation"), [dc.METHOD])
         everything = self.listed(dialog, "")
-        self.assertEqual(everything.index(dc.METHOD), everything.index("Partial correlation") + 1)
+        self.assertEqual(everything.index(dc.METHOD), everything.index("Canonical correlation") + 1)
         self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
                          ["Variables", "Statistic and test"])
         self.assertEqual(dialog.options(), {dc.X_VARS: ["X1"], dc.Y_VARS: ["X2"], dc.ID: "id", dc.SCALE: dc.ORIGINAL,

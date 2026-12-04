@@ -1,0 +1,58 @@
+{
+  "costante": {
+    "primo": "A",
+    "n_primo": 3,
+    "n_secondo": 4,
+    "stato": "varianza_nulla",
+    "statistica": null,
+    "p": null
+  },
+  "dispersione": {
+    "primo": "A",
+    "n_primo": 4,
+    "n_secondo": 5,
+    "stato": "ok",
+    "statistica": 6.045714285714285,
+    "p": 0.023809523809523808,
+    "z_pos": 0.0,
+    "z_disp": -2.4588034255943043,
+    "estreme": 3,
+    "assegnazioni": 126
+  },
+  "pareggi": {
+    "primo": "A",
+    "n_primo": 5,
+    "n_secondo": 5,
+    "stato": "ok",
+    "statistica": 0.12370497427101201,
+    "p": 1.0,
+    "z_pos": -0.3191971059593589,
+    "z_disp": 0.14770978917519928,
+    "estreme": 252,
+    "assegnazioni": 252
+  },
+  "primo-invertito": {
+    "primo": "B",
+    "n_primo": 5,
+    "n_secondo": 5,
+    "stato": "ok",
+    "statistica": 0.12370497427101201,
+    "p": 1.0,
+    "z_pos": 0.3191971059593589,
+    "z_disp": -0.14770978917519928,
+    "estreme": 252,
+    "assegnazioni": 252
+  },
+  "posizione": {
+    "primo": "A",
+    "n_primo": 4,
+    "n_secondo": 5,
+    "stato": "ok",
+    "statistica": 6.285714285714286,
+    "p": 0.015873015873015872,
+    "z_pos": -2.449489742783178,
+    "z_disp": -0.5345224838248488,
+    "estreme": 2,
+    "assegnazioni": 126
+  }
+}

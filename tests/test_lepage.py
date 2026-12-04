@@ -1,13 +1,12 @@
 """Lepage's joint test of location and dispersion."""
-import json
-import subprocess
 import threading
 import time
-import tracemalloc
 import unittest
 from pathlib import Path
 
 import pandas as pd
+
+from tests.check_reference_cases import check_reference_cases
 
 from analisi.lepage import (
     EXACT, FIRST, GROUP, GROUPED, INPUT, METHOD, MONTE_CARLO, P_METHOD, PERMUTATIONS, RESPONSE,
@@ -16,7 +15,6 @@ from analisi.lepage import (
 from analisi.monte_carlo import MonteCarloCancelled
 from analisi.ttest_options import COLUMNS
 
-PACKET = Path("/tmp/grok-129/lepage/Grok-04-Lepage")
 DATA = Path(__file__).parent / "data" / "lepage"
 
 
@@ -44,11 +42,7 @@ class LepageTests(unittest.TestCase):
         payload = {"costante": _case("costante"), "dispersione": _case("dispersione"),
                    "pareggi": _case("pareggi"), "primo-invertito": _case("pareggi", "B"),
                    "posizione": _case("posizione")}
-        target = Path("/tmp/lepage-risultato.json")
-        target.write_text(json.dumps(payload), encoding="utf-8")
-        completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(target)],
-                                   cwd=PACKET, capture_output=True, text=True)
-        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        check_reference_cases(self, DATA, payload, absolute=1e-12, relative=1e-10)
 
     def test_monte_carlo_is_seeded_and_close_to_the_exact_tail(self):
         options = {INPUT: GROUPED, RESPONSE: "Y", GROUP: "Group", "First group": "A",
@@ -84,19 +78,14 @@ class LepageTests(unittest.TestCase):
         labels = ["A"] * 25_000 + ["B"] * 25_000
         frame = pd.DataFrame({"Y": values, "Group": labels})
         options = {INPUT: GROUPED, RESPONSE: "Y", GROUP: "Group", "First group": "A"}
-        tracemalloc.start()
         started = time.perf_counter()
         prepared = lepage(frame, {**options, P_METHOD: EXACT})
         prepare = time.perf_counter() - started
-        _, peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
         self.assertTrue(pd.isna(prepared.tables["Summary"].iloc[0]["p"]))
+        self.assertTrue(pd.isna(prepared.tables["Summary"].iloc[0]["Assignments"]))
         started = time.perf_counter()
         drawn = lepage(frame, {**options, P_METHOD: MONTE_CARLO, PERMUTATIONS: 20, SEED: 1})
         draw = time.perf_counter() - started
         self.assertFalse(pd.isna(drawn.tables["Summary"].iloc[0]["p"]))
-        Path("/tmp/lepage-benchmark.txt").write_text(
-            f"prepare-and-exact-reject {prepare:.3f} s peak {peak} bytes\nmonte-carlo-20 {draw:.3f} s\n",
-            encoding="utf-8")
         self.assertLess(prepare, 30)
         self.assertLess(draw, 60)

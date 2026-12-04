@@ -1,0 +1,62 @@
+{
+  "asimmetrico": {
+    "stato": "ok",
+    "n": 16,
+    "gruppi": [
+      "A",
+      "B",
+      "C"
+    ],
+    "chi2": 7.35610381153625,
+    "df": 2,
+    "p": 0.025272159459601044
+  },
+  "gruppo-costante": {
+    "stato": "ok",
+    "n": 12,
+    "gruppi": [
+      "A",
+      "B",
+      "C"
+    ],
+    "chi2": 5.380123053319595,
+    "df": 2,
+    "p": 0.067876763012778
+  },
+  "pareggi": {
+    "stato": "ok",
+    "n": 15,
+    "gruppi": [
+      "A",
+      "B",
+      "C"
+    ],
+    "chi2": 5.6328492171927795,
+    "df": 2,
+    "p": 0.05981943872257679
+  },
+  "singoletto": {
+    "stato": "gruppo_insufficiente",
+    "n": 8,
+    "gruppi": [
+      "A",
+      "B",
+      "C"
+    ],
+    "chi2": null,
+    "df": null,
+    "p": null
+  },
+  "tutti-costanti": {
+    "stato": "varianza_nulla",
+    "n": 9,
+    "gruppi": [
+      "A",
+      "B",
+      "C"
+    ],
+    "chi2": null,
+    "df": null,
+    "p": null
+  }
+}
