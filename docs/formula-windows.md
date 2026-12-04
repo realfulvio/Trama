@@ -32,6 +32,12 @@ On import, a calculated column between source columns keeps its position. The or
 
 Right-click a calculated column and choose **Keep calculated values** to make its cells editable. The current values, including blanks, stay in the same column. Other formulas can still use the column, and Undo restores its formula.
 
+## Quick transformations
+
+In **Select and Transform → Calculated variables**, use **Quick transformation…** to add the same operation for several numeric variables. Choose a base-10 or natural logarithm, the reciprocal, or a scale and offset. Each chosen variable adds an editable formula. The formulas use the rows selected by the recipe.
+
+In **Seleziona e trasforma → Variabili calcolate**, apri **Trasformazione rapida…** per applicare la stessa operazione a più variabili numeriche. Puoi scegliere il logaritmo in base 10 o naturale, il reciproco o una conversione con scala e scostamento. Ogni variabile scelta aggiunge una formula modificabile che usa le righe selezionate dalla ricetta.
+
 ## Ordered and moving statistics
 
 ```text

@@ -3,12 +3,13 @@ from copy import deepcopy
 import re
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QPlainTextEdit, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from analisi.i18n import tr, ui
 from analisi.select_transform import CALCULATED, COMPARISONS, FILTERS, MAX_RULES, MISSING, SELECT_TRANSFORM, TARGETS
 
+from .column_transforms import ColumnTransformsDialog
 from .labels import field_label
 from .reshape_long_wide import OrderedColumns
 from .strings import qt
@@ -69,7 +70,7 @@ class RecordEditor(QWidget):
         self.list.setFixedHeight(108)
         self.list.currentRowChanged.connect(self.load)
         outer.addWidget(self.list)
-        buttons = QHBoxLayout()
+        self.buttons = buttons = QHBoxLayout()
         self.add_button = QPushButton(ui("Add"))
         self.remove_button = QPushButton(ui("Remove"))
         self.up = QPushButton(tr("layout.up"))
@@ -220,8 +221,13 @@ class FilterEditor(RecordEditor):
 
 
 class FormulaEditor(RecordEditor):
-    def __init__(self, saved):
+    def __init__(self, saved, columns, numeric, show_shortcuts):
         super().__init__(saved, "Formulas use the selected rows and run from top to bottom.")
+        self.columns, self.numeric, self.show_shortcuts = columns, numeric, show_shortcuts
+        self.presets = QPushButton(ui("Quick transformation…"))
+        self.presets.setAutoDefault(False)
+        self.presets.clicked.connect(self.add_presets)
+        self.buttons.insertWidget(1, self.presets)
         self.list.setAccessibleName(ui(CALCULATED))
         self.first = self.name = QLineEdit()
         self.name.setAccessibleName(ui("New variable"))
@@ -235,6 +241,21 @@ class FormulaEditor(RecordEditor):
         self.name.textChanged.connect(self.changed)
         self.expression.textChanged.connect(self.changed)
         self.reload()
+
+    def load(self, row):
+        super().load(row)
+        self.presets.setEnabled(bool(self.numeric) and len(self.records) < MAX_RULES)
+
+    def add_presets(self):
+        used = [*self.columns, *(str(record.get("name", "")).strip() for record in self.records)]
+        chooser = ColumnTransformsDialog(self, self.numeric, used, MAX_RULES - len(self.records),
+                                         self.show_shortcuts)
+        if chooser.exec() == QDialog.DialogCode.Accepted:
+            first = len(self.records)
+            self.records.extend(chooser.records)
+            self.reload(first)
+            self.expression.setFocus()
+            self.edited.emit()
 
     def default(self):
         return {"name": "", "expression": ""}
@@ -282,8 +303,10 @@ def attach(dialog, forms, saved):
     for key in ("First row", "Last row"):
         value = QLineEdit(str(saved.get(key) or ""))
         entries.append(("select_filters", key, "Text", value))
+    show_shortcuts = getattr(dialog.parent(), "show_shortcuts", None)
     entries.extend((("select_filters", FILTERS, EDITOR, FilterEditor(columns, numeric, saved.get(FILTERS, []))),
-                    ("select_formulas", CALCULATED, EDITOR, FormulaEditor(saved.get(CALCULATED, [])))))
+                    ("select_formulas", CALCULATED, EDITOR,
+                     FormulaEditor(saved.get(CALCULATED, []), columns, numeric, show_shortcuts))))
     for page, name, kind, control in entries:
         form = forms[page]
         caption = QLabel(field_label(name))

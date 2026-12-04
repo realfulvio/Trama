@@ -1,11 +1,12 @@
 """Edit native and saved Select and Transform recipes on Qt."""
 from copy import deepcopy
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
 
 from analisi.i18n import active_language, set_language
-from analisi.select_transform import CALCULATED, FILTERS, SELECT_TRANSFORM
+from analisi.select_transform import CALCULATED, FILTERS, SELECT_TRANSFORM, select_transform
 
 try:
     from PySide6.QtWidgets import QApplication
@@ -111,3 +112,66 @@ class SelectTransformDialogTests(unittest.TestCase):
         dialog = self.dialog(recipe)
         dialog.accept()
         self.assertIsNotNone(dialog.result, dialog.banner.text())
+
+    def test_quick_transformation_stores_editable_formulas_for_multiple_columns(self):
+        from PySide6.QtCore import Qt
+        from trama_qt.classic_bar import MENUS
+        from trama_qt.column_transforms import ColumnTransformsDialog
+
+        self.assertIn("select_transform", dict(MENUS)["Analyze"])
+        quoted = 'Dose "net"'
+        self.frame[quoted] = [3., 4., 5.]
+        self.frame["Value [convertita]"] = ["a", "b", "c"]
+        filters = [{"column": "Value", "operator": ">=", "target": "Number", "value": "2"}]
+        dialog = self.dialog({FILTERS: filters})
+        formulas = dialog.controls[CALCULATED][1]
+
+        def use_conversion(chooser):
+            self.assertEqual(chooser.windowTitle(), "Trasformazione rapida delle colonne")
+            for index in range(chooser.columns.count()):
+                item = chooser.columns.item(index)
+                self.assertNotIn(item.text(), ("Group $", "Value [convertita]"))
+                if item.text() in ("Value", quoted):
+                    item.setCheckState(Qt.CheckState.Checked)
+            chooser.operation.setCurrentIndex(3)
+            chooser.scale.setText("2,5")
+            chooser.offset.setText("-0,5")
+            chooser.accept()
+            return chooser.result()
+
+        with patch.object(ColumnTransformsDialog, "exec", use_conversion):
+            formulas.presets.click()
+        options = dialog.options()
+        self.assertEqual(options[FILTERS], filters)
+        first, second = options[CALCULATED]
+        self.assertEqual(first["name"], "Value [convertita] 2")
+        self.assertEqual(second["name"], quoted + " [convertita]")
+        self.assertEqual(formulas.expression.toPlainText(), first["expression"])
+        shown = select_transform(self.frame, options).tables["Selected data"]
+        self.assertEqual(shown[first["name"]].tolist(), [4.5, 9.5])
+        self.assertEqual(shown[second["name"]].tolist(), [9.5, 12.0])
+        self.assertEqual(self.dialog(options).options(), options)
+
+    def test_quick_transformation_rejects_invalid_input_and_respects_the_recipe_limit(self):
+        from PySide6.QtCore import Qt
+        from trama_qt.column_transforms import ColumnTransformsDialog
+
+        chooser = ColumnTransformsDialog(None, ["Value", "Limit"], [], 1)
+        self.addCleanup(chooser.reject)
+        chooser.show()
+        chooser.accept()
+        self.assertTrue(chooser.error.isVisible())
+        self.assertEqual(chooser.records, [])
+        for index in (0, 1):
+            chooser.columns.item(index).setCheckState(Qt.CheckState.Checked)
+        chooser.accept()
+        self.assertIn("troppe variabili", chooser.error.text())
+        chooser.columns.item(1).setCheckState(Qt.CheckState.Unchecked)
+        chooser.operation.setCurrentIndex(3)
+        chooser.scale.setText("1e400")
+        chooser.accept()
+        self.assertEqual(chooser.records, [])
+        self.assertIs(chooser.focusWidget(), chooser.scale)
+        chooser.operation.setCurrentIndex(2)
+        chooser.accept()
+        self.assertEqual(chooser.records, [{"name": "Value [inv]", "expression": '1 / COL("Value")'}])

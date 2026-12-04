@@ -58,6 +58,7 @@ from analisi.partial_correlation import METHOD as PARTIAL_CORRELATION, PartialCo
 from analisi.weighted_logrank import WeightedComparisonCancelled
 from analisi.plot_function import CURVES as FUNCTION_CURVES, PLOT_FUNCTION
 from analisi.transpose_xy import TRANSPOSE_XY
+from analisi.select_transform import SELECT_TRANSFORM
 from analisi.presentation import apply_style, confidence_ellipses_hidden, graph_series, validate_graph_style
 from analisi.series_layers import MAX_ORDERED_SERIES, XY_SERIES_ORDER, xy_layer_groups, xy_order_record
 from analisi.bubble_style import ATTR as BUBBLE_ARTISTS, describe_bubble_artists
@@ -894,6 +895,8 @@ class MainWindow(QMainWindow):
         a("reset_row_height", qt("qt.reset_row_height"), self.reset_row_height, shortcut="Alt+0")
         a("exclude", tr("ribbon.exclude"), self.toggle_exclusion, icon="filter", shortcut="Ctrl+E")
         a("analyze", tr("ribbon.analyze"), self.analyze, icon="sigma", shortcut="Ctrl+Shift+A")
+        a("select_transform", ui(SELECT_TRANSFORM) + "…",
+          lambda: self.analyze(method=SELECT_TRANSFORM, only=SELECT_TRANSFORM), icon="table-2")
         a("power", tr("command.power"), lambda: self.analyze(method=power_plan.METHOD, only=power_plan.METHOD),
           icon="chart-line")
         a("paired_power", tr("command.paired_power"),
@@ -1618,7 +1621,7 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "new_graph", "parallel_coordinates", "waterfall_plot", "alluvial_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+        for key in ("analyze", "select_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "alluvial_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
                     "factor_analysis", "canonical_correlation", "distance_correlation",
                     "monte_carlo",

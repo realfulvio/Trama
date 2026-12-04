@@ -318,6 +318,19 @@ Is not missing|È presente
 New filter|Nuovo filtro
 Rows must satisfy all the filters. Leave the list empty to use the row range.|Le righe devono soddisfare tutti i filtri. Lascia vuoto l'elenco per usare l'intervallo di righe.
 Formulas use the selected rows and run from top to bottom.|Le formule usano le righe selezionate e vengono valutate dall'alto verso il basso.
+Quick transformation…|Trasformazione rapida…
+Quick column transformation|Trasformazione rapida delle colonne
+Numeric variables|Variabili numeriche
+Transformation|Trasformazione
+Base-10 logarithm|Logaritmo in base 10
+Natural logarithm|Logaritmo naturale
+Scale and offset|Scala e scostamento
+converted|convertita
+Multiply by|Moltiplica per
+Then add|Poi aggiungi
+Select at least one numeric variable.|Seleziona almeno una variabile numerica.
+Too many calculated variables. Select fewer variables.|Ci sono troppe variabili calcolate. Seleziona meno variabili.
+Enter a finite number.|Inserisci un numero finito.
 choose an existing variable.|scegli una variabile esistente.
 choose a numeric variable for a number comparison.|scegli una variabile numerica per il confronto.
 enter a finite number.|inserisci un numero finito.
