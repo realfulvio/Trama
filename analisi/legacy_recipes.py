@@ -650,8 +650,10 @@ def _saved_transform_matches_parameter(definition, parameter, numeric_letters):
 def _select_transform(frame, content, _results):
     from .data import MAX_CELLS
     from .legacy_import import _formula_recipe, _letters
-    from .select_transform import (CALCULATED, COMPARISONS, FILTERS, MAX_RULES, SELECT_TRANSFORM, _numeric,
-                                   seeded_transform_options)
+    from .select_transform import (CALCULATED, CATEGORY_COMPARISONS, CATEGORY_TARGET, COMPARISONS, FILTERS,
+                                   MAX_RULES, MISSING, SELECT_TRANSFORM, _numeric, seeded_transform_options,
+                                   valid_category_values)
+    from .variable_types import VARIABLE_TYPES
 
     filters = content["rowFilters"]
     bounds = filters["range"]
@@ -675,13 +677,21 @@ def _select_transform(frame, content, _results):
         if type(index) is not int or not 0 <= index < len(variables):
             return None
         column = variables[index]
-        if op == "is_not_missing":
+        if op in ("is_missing", "is_not_missing"):
             if set(item) - {"variableIdx", "logic", "value"}:
                 return None
-            conditions.append({"column": column, "operator": "Is not missing", "target": "Number", "value": ""})
+            operator = MISSING[0] if op == "is_missing" else MISSING[1]
+            conditions.append({"column": column, "operator": operator, "target": "Number", "value": ""})
+            continue
+        op = "!=" if op == "<>" else op
+        if set(item) == {"variableIdx", "logic", "values"}:
+            values = item["values"]
+            if (op not in CATEGORY_COMPARISONS or not valid_category_values(values)
+                    or frame.attrs.get(VARIABLE_TYPES, {}).get(column) != "categorical"):
+                return None
+            conditions.append({"column": column, "operator": op, "target": CATEGORY_TARGET, "value": values.copy()})
             continue
         value = item["value"]
-        op = "!=" if op == "<>" else op
         if (set(item) != {"variableIdx", "logic", "value"} or op not in COMPARISONS
                 or type(value) not in {int, float} or not np.isfinite(value)):
             return None

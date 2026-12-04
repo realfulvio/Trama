@@ -113,6 +113,40 @@ class SelectTransformDialogTests(unittest.TestCase):
         dialog.accept()
         self.assertIsNotNone(dialog.result, dialog.banner.text())
 
+    def test_edit_category_membership_keeps_hidden_checked_labels_and_cancel(self):
+        from PySide6.QtCore import Qt
+        from trama_qt.category_filter_dialog import CategoryFilterDialog
+
+        self.frame["Group $"] = [" Café", "Café", "0"]
+        filters = [{"column": "Group $", "operator": "=", "target": "Categories", "value": ["0"]}]
+        dialog = self.dialog({FILTERS: filters})
+        editor = dialog.controls[FILTERS][1]
+        self.assertEqual(editor.target.currentText(), "Categorie")
+
+        def select_levels(chooser):
+            self.assertEqual(chooser.windowTitle(), "Seleziona categorie")
+            self.assertEqual(chooser.values(), ["0"])
+            chooser.search.setText("café")
+            self.assertEqual(chooser.proxy.rowCount(), 2)
+            matching, = [chooser.proxy.index(row, 0) for row in range(chooser.proxy.rowCount())
+                         if chooser.proxy.index(row, 0).data() == "Café"]
+            self.assertTrue(chooser.proxy.setData(matching, Qt.CheckState.Checked.value, Qt.ItemDataRole.CheckStateRole))
+            self.assertEqual(chooser.values(), ["0", "Café"])
+            chooser.accept()
+            return chooser.result()
+
+        with patch.object(CategoryFilterDialog, "exec", select_levels):
+            editor.category_button.click()
+        self.assertEqual(dialog.options()[FILTERS][0]["value"], ["0", "Café"])
+        with patch.object(CategoryFilterDialog, "exec", return_value=CategoryFilterDialog.DialogCode.Rejected):
+            editor.category_button.click()
+        self.assertEqual(dialog.options()[FILTERS][0]["value"], ["0", "Café"])
+        self.assertEqual(filters[0]["value"], ["0"])
+
+        dialog.accept()
+        actual = select_transform(self.frame, dialog.result[1]).tables["Selected data"]
+        self.assertEqual(actual["Group $"].tolist(), ["Café", "0"])
+
     def test_imported_coefficient_operations_open_as_editable_formulas(self):
         from analisi.legacy_recipes import restore_recipe
         from tests.test_legacy_recipes import source

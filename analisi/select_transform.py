@@ -14,7 +14,9 @@ SELECT_TRANSFORM = "Select and Transform"
 FILTERS, CALCULATED = "Row filters", "Calculated variables"
 MISSING = ("Is missing", "Is not missing")
 COMPARISONS = {"=": eq, "!=": ne, ">": gt, ">=": ge, "<": lt, "<=": le}
-TARGETS = ("Number", "Text", "Column")
+CATEGORY_TARGET = "Categories"
+CATEGORY_COMPARISONS = ("=", "!=")
+TARGETS = ("Number", "Text", "Column", CATEGORY_TARGET)
 MAX_RULES = 32
 SELECT_OPTIONS = {"Variables": "Multiple (optional)", "First row": "Text", "Last row": "Text"}
 
@@ -83,19 +85,35 @@ def _number(series, value, field):
     return number
 
 
+def valid_category_values(values):
+    return (isinstance(values, list) and 1 <= len(values) <= MAX_CELLS
+            and all(isinstance(value, str) and value.strip() for value in values))
+
+
 def _comparison(frame, rule, position):
     field = f"Condition {position}"
     if not isinstance(rule, dict):
         raise FieldError(FILTERS, f"{field}: invalid condition.")
     left = _column(frame, rule.get("column"), field)
-    missing = _missing(left)
     operation = rule.get("operator")
     if operation in MISSING:
+        missing = _missing(left)
         return missing if operation == MISSING[0] else ~missing
     target, value = rule.get("target"), rule.get("value")
+    if target == CATEGORY_TARGET:
+        if _numeric(left):
+            raise FieldError(FILTERS, f"{field}: choose a text variable for categories.")
+        if operation not in CATEGORY_COMPARISONS:
+            raise FieldError(FILTERS, f"{field}: text comparisons support only = and !=.")
+        if not valid_category_values(value):
+            raise FieldError(FILTERS, f"{field}: select at least one category.")
+        # Excluding a set retains rows with no category because they are outside the set.
+        matches = left.astype("string").isin(value).to_numpy(dtype=bool)
+        return matches if operation == "=" else ~matches
     if (not isinstance(operation, str) or operation not in COMPARISONS
             or target not in TARGETS or not isinstance(value, str) or len(value) > 2048):
         raise FieldError(FILTERS, f"{field}: choose an operator and enter a comparison value.")
+    missing = _missing(left)
     if target == "Column":
         right = _column(frame, value, field)
         missing |= _missing(right)

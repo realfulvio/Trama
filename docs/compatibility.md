@@ -51,8 +51,10 @@ Trama legge strutture supportate di **PZFX**, progetti XML/ZIP compatibili e dei
   abbinamento sconosciute mantengono il risultato archiviato, se presente.
 - **Seleziona e trasforma nei progetti ZIP:** le ricette riconosciute
   conservano l’intervallo di righe, i confronti con una soglia, quelli
-  fra due colonne numeriche e il filtro sui valori presenti. L’intervallo
-  parte da 1 e include entrambi gli estremi. Somma, differenza, prodotto,
+  fra due colonne numeriche e i filtri su valori presenti o mancanti.
+  Puoi includere o escludere un insieme di categorie scegliendo le etichette
+  nel dialogo. L’esclusione di categorie include anche le righe con un valore
+  mancante. L’intervallo parte da 1 e include entrambi gli estremi. Somma, differenza, prodotto,
   quoziente, potenza e arrotondamento standard con un coefficiente salvato
   riaprono come formule modificabili quando il coefficiente coincide con
   quello della formula. Le operazioni conservano l’ordine degli operandi

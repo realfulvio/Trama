@@ -7,8 +7,10 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLa
                                QPlainTextEdit, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from analisi.i18n import tr, ui
-from analisi.select_transform import CALCULATED, COMPARISONS, FILTERS, MAX_RULES, MISSING, SELECT_TRANSFORM, TARGETS
+from analisi.select_transform import (CALCULATED, CATEGORY_TARGET, COMPARISONS, FILTERS, MAX_RULES, MISSING,
+                                    SELECT_TRANSFORM, TARGETS, valid_category_values)
 
+from .category_filter_dialog import CategoryFilterDialog
 from .column_transforms import ColumnTransformsDialog
 from .labels import field_label
 from .reshape_long_wide import OrderedColumns
@@ -156,9 +158,12 @@ class RecordEditor(QWidget):
 
 
 class FilterEditor(RecordEditor):
-    def __init__(self, columns, numeric, saved):
+    def __init__(self, columns, numeric, saved, frame, show_shortcuts):
         super().__init__(saved, "Rows must satisfy all the filters. Leave the list empty to use the row range.")
-        self.columns, self.numeric = columns, numeric
+        self.columns, self.numeric, self.frame = columns, numeric, frame
+        self.show_shortcuts = show_shortcuts
+        self.categories = []
+        self.category_levels = {}
         self.list.setAccessibleName(ui(FILTERS))
         self.first = self.column = _combo(columns, "Variable")
         self.operator = _combo((*COMPARISONS, *MISSING), "Condition", translate=True)
@@ -166,14 +171,19 @@ class FilterEditor(RecordEditor):
         self.value = QLineEdit()
         self.value.setAccessibleName(ui("Value"))
         self.other_column = _combo(columns, "Comparison variable")
+        self.category_button = QPushButton(ui("Select categories…"))
+        self.category_button.setAutoDefault(False)
+        self.category_button.clicked.connect(self.choose_categories)
         self.input = QStackedWidget()
         self.input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.input.addWidget(self.value)
         self.input.addWidget(self.other_column)
+        self.input.addWidget(self.category_button)
         for title, control in (("Variable", self.column), ("Condition", self.operator), ("Compare to", self.target),
                                ("Value", self.input)):
             self.form.addRow(ui(title), control)
-        for combo in (self.column, self.operator, self.target, self.other_column):
+        self.column.currentIndexChanged.connect(self.column_changed)
+        for combo in (self.operator, self.target, self.other_column):
             combo.currentIndexChanged.connect(self.sync)
         self.value.textChanged.connect(self.changed)
         self.reload()
@@ -187,28 +197,59 @@ class FilterEditor(RecordEditor):
         operator = record.get("operator", "")
         cells = [record.get("column", ""), ui(operator)]
         if operator not in MISSING:
-            cells.append(record.get("value", ""))
+            value = record.get("value", "")
+            if isinstance(value, list):
+                labels = ", ".join(map(str, value[:3]))
+                value = f"{labels} (+{len(value) - 3})" if len(value) > 3 else labels
+            cells.append(value)
         return "  ".join(str(cell) for cell in cells if cell) or ui("New filter")
+
+    def column_changed(self):
+        if not self.loading:
+            self.categories = []
+        self.sync()
 
     def sync(self, *_):
         missing = self.operator.currentData() in MISSING
+        target = self.target.currentData()
         self.target.setEnabled(not missing)
         self.input.setEnabled(not missing)
-        self.input.setCurrentWidget(self.other_column if self.target.currentData() == "Column" else self.value)
+        inputs = {"Column": self.other_column, CATEGORY_TARGET: self.category_button}
+        self.input.setCurrentWidget(inputs.get(target, self.value))
+        column = self.column.currentData()
+        self.category_button.setEnabled(column in self.frame and column not in self.numeric)
+        self.category_button.setText(ui("Edit selected categories…") if self.categories else ui("Select categories…"))
         self.changed()
 
+    def choose_categories(self):
+        column = self.column.currentData()
+        if column not in self.category_levels:
+            labels = self.frame[column].dropna().astype("string").unique()
+            self.category_levels[column] = [label for label in labels if label.strip()]
+        dialog = CategoryFilterDialog(self, self.category_levels[column], self.categories, self.show_shortcuts)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.categories = dialog.values()
+            self.sync()
+        dialog.deleteLater()
+
     def write(self, record):
+        value = record.get("value", "")
+        self.categories = value.copy() if record.get("target") == CATEGORY_TARGET and valid_category_values(value) else []
         for control, key, fallback in ((self.column, "column", ""), (self.operator, "operator", "="),
                                        (self.target, "target", "Number")):
             _pick(control, str(record.get(key, fallback)))
-        self.value.setText(str(record.get("value", "")) if self.target.currentData() != "Column" else "")
-        _pick(self.other_column, str(record.get("value", "")) if self.target.currentData() == "Column" else "")
+        target = self.target.currentData()
+        self.value.setText(str(value) if target not in {"Column", CATEGORY_TARGET} else "")
+        _pick(self.other_column, str(value) if target == "Column" else "")
         self.sync()
 
     def read(self):
         target = self.target.currentData()
-        return {"column": self.column.currentData(), "operator": self.operator.currentData(), "target": target,
-                "value": self.other_column.currentData() if target == "Column" else self.value.text()}
+        if target == CATEGORY_TARGET:
+            value = self.categories.copy()
+        else:
+            value = self.other_column.currentData() if target == "Column" else self.value.text()
+        return {"column": self.column.currentData(), "operator": self.operator.currentData(), "target": target, "value": value}
 
     def error_control(self, error):
         if "number." in error or "floating-point range." in error:
@@ -217,6 +258,8 @@ class FilterEditor(RecordEditor):
             return self.other_column
         if "text comparisons" in error:
             return self.operator
+        if "select at least one category" in error:
+            return self.category_button
         return self.column
 
 
@@ -304,7 +347,8 @@ def attach(dialog, forms, saved):
         value = QLineEdit(str(saved.get(key) or ""))
         entries.append(("select_filters", key, "Text", value))
     show_shortcuts = getattr(dialog.parent(), "show_shortcuts", None)
-    entries.extend((("select_filters", FILTERS, EDITOR, FilterEditor(columns, numeric, saved.get(FILTERS, []))),
+    rule_editor = FilterEditor(columns, numeric, saved.get(FILTERS, []), dialog.data, show_shortcuts)
+    entries.extend((("select_filters", FILTERS, EDITOR, rule_editor),
                     ("select_formulas", CALCULATED, EDITOR,
                      FormulaEditor(saved.get(CALCULATED, []), columns, numeric, show_shortcuts))))
     for page, name, kind, control in entries:

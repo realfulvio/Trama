@@ -210,6 +210,42 @@ class LegacyProjectRecipeTests(unittest.TestCase):
             filters["variableVariable"] = [{"variable1Idx": 1, "logic": "<>", "variable2Idx": 2}] * 31
             self.assertIsNone(restore_recipe(*args))
 
+    def test_select_transform_restores_category_sets_and_missing_rows(self):
+        from analisi.variable_types import VARIABLE_TYPES
+
+        frame = pd.DataFrame({"City": ["Café", " Café", "Cafeteria", "0", "café", ".", None, ""],
+                              "Index": list(range(1, 9))})
+        columns = {"category": ["City"], "row": ["Index"]}
+        frame.attrs.update({"legacy_y": list(columns), VARIABLE_TYPES: {"City": "categorical"}})
+        filters = {"range": {"from": 2, "to": 8}, "variableValue": [], "variableVariable": []}
+        content = {"rowFilters": filters, "transforms": [
+            {"title": "Index", "enabled": True, "definition": "B", "parameter": "undefined"},
+        ]}
+        args = source("SELECT_TRANSFORM", "0.0.2", content, frame, columns)
+        for condition, expected in [
+            ({"logic": "=", "values": ["Cafeteria", "0"]}, [3, 4]),
+            ({"logic": "<>", "values": [" Café", "0"]}, [3, 5, 6, 7, 8]),
+            ({"logic": "is_missing"}, [7, 8]),
+            ({"logic": "is_not_missing"}, [2, 3, 4, 5, 6]),
+        ]:
+            with self.subTest(condition=condition):
+                filters["variableValue"] = [{"variableIdx": 0, **condition}]
+                recipe = restore_recipe(*args)
+                self.assertIsNotNone(recipe)
+                _, method, options = recipe
+                self.assertEqual(analyse(method, frame, options).tables["Selected data"]["Index"].tolist(), expected)
+
+        for condition in [
+            {"variableIdx": 1, "logic": "=", "values": ["0"]},
+            {"variableIdx": 0, "logic": ">", "values": ["Café"]},
+            {"variableIdx": 0, "logic": "=", "values": [0]},
+            {"variableIdx": 0, "logic": "=", "values": []},
+            {"variableIdx": 0, "logic": "=", "values": ["Café"], "value": 2},
+        ]:
+            with self.subTest(condition=condition):
+                filters["variableValue"] = [condition]
+                self.assertIsNone(restore_recipe(*args))
+
     def test_select_transform_restores_saved_arithmetic_and_rounding(self):
         frame = pd.DataFrame({"Sample": list("abcdefg"), "Input": [-2., -.05, 0., .05, .15, 2., np.nan]})
         columns = {"label": ["Sample"], "value": ["Input"]}

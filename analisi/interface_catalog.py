@@ -315,6 +315,12 @@ Value|Valore
 Formula|Formula
 Is missing|È mancante
 Is not missing|È presente
+Select categories|Seleziona categorie
+Select categories…|Seleziona categorie…
+Edit selected categories…|Modifica le categorie selezionate…
+Search categories|Cerca categorie
+choose a text variable for categories.|scegli una variabile testuale per le categorie.
+select at least one category.|seleziona almeno una categoria.
 New filter|Nuovo filtro
 Rows must satisfy all the filters. Leave the list empty to use the row range.|Le righe devono soddisfare tutti i filtri. Lascia vuoto l'elenco per usare l'intervallo di righe.
 Formulas use the selected rows and run from top to bottom.|Le formule usano le righe selezionate e vengono valutate dall'alto verso il basso.
