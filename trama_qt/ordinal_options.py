@@ -1,7 +1,7 @@
 """Qt category order editor for ordinal regression."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget
 
 from analisi import ordinal_logit as engine
 from analisi.i18n import tr, ui
@@ -101,3 +101,19 @@ def attach(dialog, profiles_page):
     note = QLabel(tr("ord.hint.profiles"))
     note.setWordWrap(True)
     profiles_page.addRow(note)
+    _brant_hint(dialog)
+
+
+def _brant_hint(dialog):
+    """A note under Brant test: separate binary fits and a χ² approximation; the ordinal model stays as it is."""
+    _kind, box = dialog.controls[engine.BRANT]
+    form = box.parentWidget().layout() if box.parentWidget() is not None else None
+    if not isinstance(form, QFormLayout):
+        return
+    row, _role = form.getWidgetPosition(box)
+    if row < 0:
+        return
+    note = QLabel(tr("ord.hint.brant"))
+    note.setObjectName("brantHint")
+    note.setWordWrap(True)
+    form.insertRow(row + 1, "", note)
