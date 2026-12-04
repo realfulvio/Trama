@@ -71,6 +71,7 @@ from analisi import paired_proportions as paired
 from analisi import nominal_paired as nominal
 from analisi import skillings_mack as skillings
 from analisi import quade
+from analisi import variance_assumptions
 from analisi import rosner_esd as rosner
 from analisi import cochran_q as cochran
 from .hierarchy_cuts import AxisCut
@@ -564,6 +565,7 @@ class AnalysisDialog(QDialog):
         skillings_method = self.method == skillings.METHOD
         quade_method = self.method == quade.METHOD
         rosner_method = self.method == rosner.METHOD
+        anova_method = self.method == "One-way ANOVA"
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
@@ -651,6 +653,8 @@ class AnalysisDialog(QDialog):
                           ("options", tr(rosner.TAB_KEYS["Test"])))
         if self.method == "Multiple regression":
             page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")), ("compare", tr("mlr.cmp.tab")))
+        if anova_method:
+            page_specs = (*page_specs, ("diagnostics", tr("variance.assumptions.tab")))
         if self.method == "Multifactor ANOVA":
             page_specs = (*page_specs, ("ancova", tr("ancova_ext.page")))
         if metareg_method:
@@ -990,6 +994,8 @@ class AnalysisDialog(QDialog):
                 variable = True
             form = (power_forms.get(label) or pages.get(global_fit.page_of(self.method, label))
                     or (variables if variable else options))
+            if anova_method and label in variance_assumptions._FIELDS:
+                form = pages["diagnostics"]
             if self.method == "Multiple regression" and label == "Replicate lack-of-fit test":
                 form = pages["lack-of-fit"]
             if self.method == "Multiple regression" and label in ols_compare.KEYS:
@@ -1630,6 +1636,9 @@ class AnalysisDialog(QDialog):
             quade_dialog.attach(self, pages)
         if rosner_method:
             rosner_dialog.attach(self, pages)
+        if anova_method:
+            self._variance_scroll = scrolls["diagnostics"]
+            self._configure_variance_checks(pages["diagnostics"])
         if missing_patterns_method:
             missing_patterns_dialog.attach(self, pages)
         self.parallel = parallel_binding.attach(self, pages, saved)
@@ -1934,6 +1943,34 @@ class AnalysisDialog(QDialog):
             control.addItems(labels)
             if selected:
                 control.setCurrentText(selected)
+
+    def _configure_variance_checks(self, form):
+        """Show the variance checks only for ordinary ANOVA, and alpha only when one is selected.
+
+        Hiding the tab does not drop the flags from the recipe: Welch remembers them and ignores them.
+        """
+        method = self.controls["Method"][1]
+        boxes = [self.controls[name][1] for name in (
+            variance_assumptions.BROWN, variance_assumptions.BARTLETT, variance_assumptions.FLIGNER)]
+        _caption, alpha, alpha_form = self.rows[variance_assumptions.ALPHA]
+        note = QLabel(tr("variance.assumptions.note"))
+        note.setObjectName("infoBanner")
+        note.setWordWrap(True)
+        form.insertRow(0, note)
+
+        def sync(*_args):
+            ordinary = method.currentData() == "Ordinary"
+            index = self.tabs.indexOf(self._variance_scroll)
+            if index >= 0:
+                if not ordinary and self.tabs.currentWidget() is self._variance_scroll:
+                    self.tabs.setCurrentIndex(0)
+                self.tabs.setTabVisible(index, ordinary)
+            alpha_form.setRowVisible(alpha, ordinary and any(box.isChecked() for box in boxes))
+
+        method.currentIndexChanged.connect(sync)
+        for box in boxes:
+            box.toggled.connect(sync)
+        sync()
 
     def _configure_lack_of_fit(self, form, scroll):
         """The replicate lack-of-fit test sits on Diagnostics and predictions and needs an unweighted linear fit."""

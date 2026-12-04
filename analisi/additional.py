@@ -39,6 +39,7 @@ EXTRA_METHODS = {
                       unequal_anova.LEVEL: unequal_anova.DEFAULT_LEVEL,
                       trend_anova.TREND: False, trend_anova.ORDER: trend_anova.ORDER_KIND,
                       variance_assumptions.BROWN: False, variance_assumptions.BARTLETT: False,
+                      variance_assumptions.FLIGNER: False,
                       variance_assumptions.ALPHA: variance_assumptions.DEFAULT_ALPHA},
     "Repeated measures ANOVA": {"Response": None, "Factors": MULTIPLE, "Subject": None,
                                 rm_sphericity.ROUTE_FIELD: rm_sphericity.ROUTES,
@@ -488,10 +489,21 @@ def extra_analysis(method, frame, o, cancel=None):
         if requested:
             # Zero pooled variance must be a field error, before the legacy ValueError.
             trend_anova.check_options(frame, o)
-        tables = inference.one_way_anova(frame, o["Response"], o["Group"],
-                                         method=unequal_anova.METHOD_KEYS[o["Method"]],
-                                         posthoc=adjustment[o["Post-hoc"]],
-                                         level=o.get(unequal_anova.LEVEL, unequal_anova.DEFAULT_LEVEL), family=o)
+        try:
+            tables = inference.one_way_anova(frame, o["Response"], o["Group"],
+                                             method=unequal_anova.METHOD_KEYS[o["Method"]],
+                                             posthoc=adjustment[o["Post-hoc"]],
+                                             level=o.get(unequal_anova.LEVEL, unequal_anova.DEFAULT_LEVEL), family=o)
+        except ValueError as error:
+            # A zero residual still leaves the variance checks visible. The fit itself stays empty.
+            checked = any(o.get(flag) is True for flag in (
+                variance_assumptions.BROWN, variance_assumptions.BARTLETT, variance_assumptions.FLIGNER))
+            if not checked or str(error) != "Ordinary ANOVA requires positive pooled residual variance.":
+                raise
+            import pandas as pd
+            tables = {"ANOVA": pd.DataFrame(
+                [{"Term": o["Group"], "Method": "Ordinary one-way ANOVA", "Note": str(error)}]
+            ).set_index("Term")}
         if requested:
             tables.update(trend_anova.trend_tables(frame, o["Response"], o["Group"], o.get(trend_anova.ORDER)))
         tables.update(variance_assumptions.sheets(frame, o["Response"], o["Group"], o))
