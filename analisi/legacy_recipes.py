@@ -1,4 +1,5 @@
 """Translate the verified subset of ZIP project analysis settings to native recipes."""
+import ast
 import tokenize
 from math import isfinite
 
@@ -602,6 +603,50 @@ def _xy_log_transform(frame, content, _results):
     return None
 
 
+def _same_transform_coefficient(node, coefficient):
+    sign = 1
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        sign = -1 if isinstance(node.op, ast.USub) else 1
+        node = node.operand
+    if not isinstance(node, ast.Constant) or type(node.value) not in {int, float}:
+        return False
+    try:
+        return (sign * float(node.value)).hex() == coefficient.hex()
+    except OverflowError:
+        return False
+
+
+def _saved_transform_matches_parameter(definition, parameter, numeric_letters):
+    """Check that the expanded formula uses the coefficient recorded beside it."""
+    if type(parameter) not in {int, float} or len(definition) > 2048:
+        return False
+    try:
+        coefficient = float(parameter)
+        if not isfinite(coefficient):
+            return False
+        tree = ast.parse(definition.strip().replace("^", "**"), mode="eval").body
+    except (SyntaxError, ValueError, OverflowError):
+        return False
+
+    def variable(node):
+        return isinstance(node, ast.Name) and node.id in numeric_letters
+
+    if isinstance(tree, ast.Call) and isinstance(tree.func, ast.Name) and tree.func.id.upper() == "ROUND":
+        return (not tree.keywords and len(tree.args) == 2 and variable(tree.args[0])
+                and coefficient.is_integer() and _same_transform_coefficient(tree.args[1], coefficient))
+    # A leading minus in -2^B is outside the exponentiation, so preserve the expression as saved.
+    if isinstance(tree, ast.UnaryOp) and isinstance(tree.op, (ast.UAdd, ast.USub)):
+        inner = tree.operand
+        base = -coefficient if isinstance(tree.op, ast.USub) else coefficient
+        return (isinstance(inner, ast.BinOp) and isinstance(inner.op, ast.Pow) and variable(inner.right)
+                and isinstance(inner.left, ast.Constant) and _same_transform_coefficient(inner.left, base))
+    if not isinstance(tree, ast.BinOp) or not isinstance(tree.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):
+        return False
+    if variable(tree.left):
+        return _same_transform_coefficient(tree.right, coefficient)
+    return variable(tree.right) and _same_transform_coefficient(tree.left, coefficient)
+
+
 def _select_transform(frame, content, _results):
     from .data import MAX_CELLS
     from .legacy_import import _formula_recipe, _letters
@@ -656,6 +701,7 @@ def _select_transform(frame, content, _results):
     if not isinstance(transforms, list) or len(transforms) > len(variables) + MAX_RULES:
         return None
     columns, calculated = [], []
+    numeric_letters = {letter for letter, name in letters.items() if _numeric(frame[name])}
     names = set(variables)
     for item in transforms:
         if item["enabled"] is False:
@@ -665,20 +711,8 @@ def _select_transform(frame, content, _results):
         title, definition, parameter = item["title"], item["definition"], item["parameter"]
         if not isinstance(title, str) or not isinstance(definition, str) or not 1 <= len(title) <= 160:
             return None
-        if parameter != "undefined":
-            # A saved scale records both the multiplier and the expanded formula.
-            factor, multiplication, variable = definition.partition("*")
-            variable = variable.strip()
-            if (not multiplication or variable not in letters or not _numeric(frame[letters[variable]])
-                    or type(parameter) not in {int, float}):
-                return None
-            try:
-                coefficient = float(parameter)
-                if not isfinite(coefficient) or float(factor).hex() != coefficient.hex():
-                    return None
-            except (ValueError, OverflowError):
-                return None
-            definition = f"{coefficient!r} * {variable}"
+        if parameter != "undefined" and not _saved_transform_matches_parameter(definition, parameter, numeric_letters):
+            return None
         if definition.strip() in letters and letters[definition.strip()] == title:
             if calculated or title in columns:
                 return None

@@ -210,6 +210,49 @@ class LegacyProjectRecipeTests(unittest.TestCase):
             filters["variableVariable"] = [{"variable1Idx": 1, "logic": "<>", "variable2Idx": 2}] * 31
             self.assertIsNone(restore_recipe(*args))
 
+    def test_select_transform_restores_saved_arithmetic_and_rounding(self):
+        frame = pd.DataFrame({"Sample": list("abcdefg"), "Input": [-2., -.05, 0., .05, .15, 2., np.nan]})
+        columns = {"label": ["Sample"], "value": ["Input"]}
+        frame.attrs["legacy_y"] = list(columns)
+        values = frame["Input"].to_numpy()
+        transformations = [
+            ("Offset", "B + -2.5", -2.5, values - 2.5),
+            ("Difference", "B - -0.5", -0.5, values + 0.5),
+            ("ReversedDifference", "1.25 - B", 1.25, 1.25 - values),
+            ("Quotient", "B / 2.5", 2.5, values / 2.5),
+            ("ReversedQuotient", "2.5 / B", 2.5, [-1.25, -50., np.nan, 50., 2.5 / .15, 1.25, np.nan]),
+            ("Power", "(B)^0.5", 0.5, [np.nan, np.nan, 0., .05 ** .5, .15 ** .5, 2. ** .5, np.nan]),
+            ("ReversedPower", "-2^(B)", -2., -(2. ** values)),
+            ("Rounded", "round(B, 1)", 1., [-2., -.1, 0., .1, .2, 2., np.nan]),
+        ]
+        content = {
+            "rowFilters": {"range": {"from": -1, "to": -1}, "variableValue": [], "variableVariable": []},
+            "transforms": [
+                {"title": "Sample", "enabled": True, "definition": "A", "parameter": "undefined"},
+                *({"title": title, "definition": definition, "parameter": parameter, "enabled": True}
+                  for title, definition, parameter, _ in transformations),
+            ],
+        }
+        args = source("SELECT_TRANSFORM", "0.0.2", content, frame, columns)
+        recipe = restore_recipe(*args)
+        self.assertIsNotNone(recipe)
+        _, method, options = recipe
+        actual = analyse(method, frame, options).tables["Selected data"]
+        self.assertEqual(list(actual), ["Sample", *(title for title, *_ in transformations)])
+        self.assertEqual(actual["Sample"].tolist(), list("abcdefg"))
+        for title, _, _, expected in transformations:
+            with self.subTest(title=title):
+                np.testing.assert_allclose(actual[title], expected, rtol=2e-15, atol=0, equal_nan=True)
+
+        transform = content["transforms"][-1]
+        for definition, parameter in [
+            ("2 + B + 1", 2), ("round(B, 2)", 1), ("round(B, 1.5)", 1.5), ("round(B, 1, 2)", 1),
+            ("-2^(B)", 2), ("-2^(A)", -2), ("sin(B)", 1), ("B % 2", 2),
+        ]:
+            with self.subTest(definition=definition, parameter=parameter):
+                transform.update(definition=definition, parameter=parameter)
+                self.assertIsNone(restore_recipe(*args))
+
     def test_extract_rearrange_restores_xy_column_and_weighted_counts(self):
         frame = pd.DataFrame({"Time": [1, 2, 1, 2], "Value": [3, 5, 7, 9],
                               "Arm 2": ["A", "A", "B", "B"], "Event": ["yes", "no", "yes", "yes"],

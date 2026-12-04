@@ -113,7 +113,7 @@ class SelectTransformDialogTests(unittest.TestCase):
         dialog.accept()
         self.assertIsNotNone(dialog.result, dialog.banner.text())
 
-    def test_imported_scale_opens_as_an_editable_formula(self):
+    def test_imported_coefficient_operations_open_as_editable_formulas(self):
         from analisi.legacy_recipes import restore_recipe
         from tests.test_legacy_recipes import source
 
@@ -125,6 +125,7 @@ class SelectTransformDialogTests(unittest.TestCase):
             "transforms": [
                 {"title": "Group $", "enabled": True, "definition": "A", "parameter": "undefined"},
                 transform,
+                {"title": "Quotient", "enabled": True, "definition": "2.5 / B", "parameter": 2.5},
             ],
         }
         args = source("SELECT_TRANSFORM", "0.0.2", content, self.frame, columns)
@@ -140,6 +141,7 @@ class SelectTransformDialogTests(unittest.TestCase):
         dialog.accept()
         actual = select_transform(self.frame, dialog.result[1]).tables["Selected data"]
         self.assertEqual(actual["Converted"].tolist(), [0.5, 1., 2.])
+        self.assertEqual(actual["Quotient"].tolist(), [2.5, 1.25, 0.625])
 
         for definition, parameter in [("2.5 * B", 0), ("2.5 * B", "2.5"), ("1 * B", True),
                                       ("1 * B", 10 ** 400), ("inf * B", float("inf")),
