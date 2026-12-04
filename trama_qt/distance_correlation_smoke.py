@@ -394,6 +394,7 @@ class DistanceCorrelationSmoke(Smoke):
         self.language = language
         set_language(language)
         theme.install_qt_translations(self.app, language)
+        theme.apply(self.app, dark=self.dark)
         first = language == LANGUAGES[0]
         dc._CACHE.clear()
         self.window = window = MainWindow()
