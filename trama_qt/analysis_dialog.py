@@ -72,6 +72,7 @@ from analisi import nominal_paired as nominal
 from analisi import skillings_mack as skillings
 from analisi import quade
 from analisi import variance_assumptions
+from analisi import contingency as trend_table
 from analisi import rosner_esd as rosner
 from analisi import cochran_q as cochran
 from .hierarchy_cuts import AxisCut
@@ -566,6 +567,7 @@ class AnalysisDialog(QDialog):
         quade_method = self.method == quade.METHOD
         rosner_method = self.method == rosner.METHOD
         anova_method = self.method == "One-way ANOVA"
+        trend_method = self.method == "Contingency table"
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
@@ -764,6 +766,8 @@ class AnalysisDialog(QDialog):
         if rosner_method:
             labels, captions = rosner.LABEL_KEYS, rosner.CHOICE_KEYS
             saved = {**rosner.defaults(self.data), **saved}
+        if trend_method:
+            labels, captions = trend_table.LABEL_KEYS, trend_table.CHOICE_KEYS
         if metareg_method:
             labels, captions = metareg.LABEL_KEYS, metareg.CHOICE_KEYS
         if cochran_method:
@@ -1052,6 +1056,8 @@ class AnalysisDialog(QDialog):
                 offered = [name for name in numeric if name in self.data.columns
                            and not pd.api.types.is_bool_dtype(self.data[name])]
                 widget = jt_dialog.ColumnOrder(offered, saved.get(label, ()))
+            elif kind == "trend-event":
+                widget = QComboBox()
             elif kind == jonckheere.ORDER_LIST:
                 widget = jt_dialog.LevelOrder(saved.get(label, ()))
             elif kind == page_engine.COLUMN_LIST:
@@ -1639,6 +1645,59 @@ class AnalysisDialog(QDialog):
         if anova_method:
             self._variance_scroll = scrolls["diagnostics"]
             self._configure_variance_checks(pages["diagnostics"])
+        if trend_method:
+            note = QLabel(tr("trend.note.dialog"))
+            note.setObjectName("infoBanner")
+            note.setWordWrap(True)
+            pages["options"].addRow(note)
+            test = self.controls["Test"][1]
+            order = self.controls[trend_table.LEVEL_ORDER][1]
+            event = self.controls[trend_table.EVENT][1]
+            names = (trend_table.TREND_METHOD, trend_table.TREND_ALTERNATIVE,
+                     trend_table.EVENT, trend_table.LEVEL_ORDER)
+
+            def sync_trend(*_args):
+                active = test.currentData() == trend_table.TREND
+                self._set_field_visibility({name: active for name in names})
+                picked = {}
+                for name in ("Input format", "Rows", "Columns", "Count columns", "Row titles", "Blank cells"):
+                    control = self.controls.get(name, (None, None))[1]
+                    if control is None:
+                        continue
+                    if isinstance(control, QListWidget):
+                        picked[name] = [control.item(i).text() for i in range(control.count())
+                                        if control.item(i).checkState() == Qt.CheckState.Checked]
+                    elif hasattr(control, "currentData"):
+                        picked[name] = control.currentData()
+                    elif hasattr(control, "values"):
+                        picked[name] = control.values()
+                rows, columns = trend_table.trend_proposal(self.data, picked) if active else ([], [])
+                if active:
+                    order.sync(rows)
+                    selected = event.currentData()
+                    event.blockSignals(True)
+                    event.clear()
+                    for name in columns:
+                        event.addItem(str(name), name)
+                    if selected:
+                        position = event.findData(selected)
+                        if position < 0:
+                            event.addItem(str(selected), selected)
+                            position = event.count() - 1
+                        if event.count():
+                            event.setCurrentIndex(max(position, 0))
+                    event.blockSignals(False)
+                if self.error_field in self.hidden:
+                    self.clear_field_error(self.error_field)
+
+            for name in ("Test", "Input format", "Rows", "Columns", "Count columns", "Row titles"):
+                control = self.controls[name][1]
+                signal = getattr(control, "currentIndexChanged", None) or getattr(control, "changed", None)
+                if signal is not None:
+                    signal.connect(sync_trend)
+                if hasattr(control, "itemChanged"):
+                    control.itemChanged.connect(sync_trend)
+            sync_trend()
         if missing_patterns_method:
             missing_patterns_dialog.attach(self, pages)
         self.parallel = parallel_binding.attach(self, pages, saved)

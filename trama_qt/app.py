@@ -126,6 +126,9 @@ def main(argv=None):
         elif only == "qt-fligner-killeen":
             from .fligner_killeen_smoke import FlignerSmoke
             status = "PASS" if FlignerSmoke(folder).run() == 0 else "FAIL"
+        elif only == "qt-cochran-armitage":
+            from .cochran_armitage_smoke import CochranSmoke
+            status = "PASS" if CochranSmoke(folder).run() == 0 else "FAIL"
         elif only == "qt-rosner-esd":
             from .rosner_esd_smoke import RosnerEsdSmoke
             status = "PASS" if RosnerEsdSmoke(folder).run() == 0 else "FAIL"
