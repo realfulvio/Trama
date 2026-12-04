@@ -83,6 +83,7 @@ from analisi.multinomial_logit import GRAPH as MULTINOMIAL_GRAPH, METHOD as MULT
 from analisi.firth_logit import GRAPH as FIRTH_GRAPH, METHOD as FIRTH_LOGIT
 from analisi.quantile_regression import GRAPH as QUANTILE_GRAPH, METHOD as QUANTILE_REGRESSION
 from analisi.hurdle_count import GRAPH as HURDLE_GRAPH, METHOD as HURDLE_COUNT
+from analisi import distance_correlation
 from analisi.tolerance_intervals import SHOW_GRAPH as TOLERANCE_GRAPH, TOLERANCE
 from analisi.weibull_aft import METHOD as WEIBULL_AFT, SHOW_GRAPH as WEIBULL_GRAPH
 from analisi.workbench import GRAPH_METHODS
@@ -147,6 +148,7 @@ ANALYSIS_GRAPH_OPTIONS = {
     FIRTH_LOGIT: (FIRTH_GRAPH, False),
     QUANTILE_REGRESSION: (QUANTILE_GRAPH, False),
     HURDLE_COUNT: (HURDLE_GRAPH, False),
+    distance_correlation.METHOD: (distance_correlation.SHOW_GRAPH, distance_correlation.DEFAULTS[distance_correlation.SHOW_GRAPH]),
     rmst.METHOD: (rmst.SHOW_GRAPH, rmst.DEFAULTS[rmst.SHOW_GRAPH]),
     kappa.METHOD: (kappa.SHOW_GRAPH, kappa.DEFAULTS[kappa.SHOW_GRAPH]),
     fleiss_kappa.METHOD: (fleiss_kappa.SHOW_GRAPH, fleiss_kappa.DEFAULTS[fleiss_kappa.SHOW_GRAPH]),
@@ -1062,6 +1064,7 @@ class MainWindow(QMainWindow):
         a("quantile_regression", method_label(QUANTILE_REGRESSION) + "…",
           lambda: self.analyze(method=QUANTILE_REGRESSION))
         a("hurdle_count", method_label(HURDLE_COUNT) + "…", lambda: self.analyze(method=HURDLE_COUNT))
+        a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
         a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
         a("parallel_coordinates", tr("parallel.menu"), lambda: self.analyze(method=parallel_coordinates.METHOD),
           icon="chart-line")
@@ -1609,6 +1612,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "new_graph", "parallel_coordinates", "waterfall_plot", "alluvial_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
+                    "distance_correlation",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
