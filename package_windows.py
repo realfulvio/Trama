@@ -58,6 +58,7 @@ def main():
                  "waterfall-plot.md", "waterfall-plot.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md", "firth-logit.md",
                  "quantile-regression.md", "quantile-regression.en.md",
+                 "canonical-correlation.md", "canonical-correlation.en.md",
                  "ols-model-comparison.md",
                  "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
                  "survival-simultaneous-bands.md", "linked-axes.md",
@@ -146,7 +147,7 @@ def main():
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab",
-                 "Regressione-quantile.alab", "Regressione-hurdle.alab"):
+                 "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

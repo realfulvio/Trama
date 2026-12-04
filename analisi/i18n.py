@@ -6114,6 +6114,15 @@ _IT.update(_QR_IT)
 for _key in ("qr.method", "qr.field.quantiles", "qr.field.labels", "qr.field.bootstrap", "qr.field.replicates",
              "qr.field.seed", "qr.field.predict_labels", "qr.field.band"):
     KEY_BY_LABEL.setdefault(_QR_EN[_key], _key)
+# Canonical correlation: captions, hints, result labels and engine messages in a leaf module, merged like the
+# quantile regression ones; the method name and its recipe fields join the label map so that ui() translates them.
+from .canonical_correlation_text import EN as _CCA_EN, IT as _CCA_IT
+
+_EN.update(_CCA_EN)
+_IT.update(_CCA_IT)
+for _key in ("cca.method", "cca.field.x", "cca.field.y", "cca.field.pairs", "cca.field.scores", "cca.field.sheet",
+             "cca.field.columns", "cca.field.sheet_labels", "cca.field.graph_pair"):
+    KEY_BY_LABEL.setdefault(_CCA_EN[_key], _key)
 # Hurdle count regression: captions, hints, result labels and engine messages in a leaf module, merged like the
 # Firth ones; the method name and the recipe fields join the label map so that ui() translates them.
 from .hurdle_count_catalog import EN as _HURDLE_EN, IT as _HURDLE_IT
