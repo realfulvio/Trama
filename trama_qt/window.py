@@ -6101,7 +6101,7 @@ class MainWindow(QMainWindow):
             recovery = None
             try:
                 outcomes = future.result()
-            except (ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled, CovariateFitCancelled, PartialCorrelationCancelled):
+            except (MonteCarloCancelled, ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled, CovariateFitCancelled, PartialCorrelationCancelled):
                 self.project.restore_after_cancel(job, qt("qt.cancelled"))
                 self.status(qt("qt.cancelled"))
             except Exception as error:
@@ -6221,7 +6221,7 @@ class MainWindow(QMainWindow):
             from .family import family_error_text
             try:
                 outcome = future.result()
-            except (ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled, CovariateFitCancelled, PartialCorrelationCancelled):
+            except (MonteCarloCancelled, ChainCancelled, WeightedComparisonCancelled, MixedModelCancelled, CovariateFitCancelled, PartialCorrelationCancelled):
                 self.status(cancelled)
                 return
             except Exception as error:

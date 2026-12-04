@@ -7198,3 +7198,13 @@ _IT.update(_VE_IT)
 for _key in ("ve.method", "ve.field.response", "ve.field.group", "ve.field.stratum", "ve.field.first",
              "ve.field.alternative", "ve.field.method"):
     KEY_BY_LABEL.setdefault(_VE_EN[_key], _key)
+
+# Lepage. Shared words such as Response, Group, Seed and Exact keep the caption they already had.
+from .lepage_text import EN as _LEPAGE_EN, IT as _LEPAGE_IT  # noqa: E402
+
+_EN.update(_LEPAGE_EN)
+_IT.update(_LEPAGE_IT)
+for _key in ("lepage.method", "lepage.field.format", "lepage.field.first", "lepage.field.second",
+             "lepage.field.response", "lepage.field.group", "lepage.field.first_group",
+             "lepage.field.method", "lepage.field.permutations", "lepage.field.seed"):
+    KEY_BY_LABEL.setdefault(_LEPAGE_EN[_key], _key)
