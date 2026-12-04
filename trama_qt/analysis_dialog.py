@@ -98,6 +98,8 @@ from analisi import krippendorff_alpha as kripp
 from . import krippendorff_alpha_dialog
 from analisi import lin_ccc
 from . import lin_ccc_dialog
+from analisi import factor_analysis as efa
+from . import factor_analysis_dialog
 from analisi.paired_graphs import TTEST_PLOTS
 from analisi import rank_graphs, rank_tests
 from analisi.variance_ratio import SHOW as TTEST_VARIANCE
@@ -572,6 +574,7 @@ class AnalysisDialog(QDialog):
         fleiss_method = self.method == fleiss.METHOD
         kripp_method = self.method == kripp.METHOD
         lin_method = self.method == lin_ccc.METHOD
+        efa_method = self.method == efa.METHOD
         page_specs = (("variables", ui("Design")), ("options", ui("Effect")), ("curve", ui("Curve"))) if (
             power_method or paired_power) else (
             ("variables", qt("qt.variables")), *global_fit.pages(self.method),
@@ -619,6 +622,8 @@ class AnalysisDialog(QDialog):
         if lin_method:
             page_specs = (("variables", tr(lin_ccc.TAB_KEYS["Methods"])),
                           ("options", tr(lin_ccc.TAB_KEYS["Interval and graph"])))
+        if efa_method:
+            page_specs = (("variables", tr(efa.TAB_KEYS["Variables"])), ("options", tr(efa.TAB_KEYS["Model"])))
         if permutation_method:
             page_specs = (("variables", tr(mean_permutation.TAB_KEYS["Data"])),
                           ("options", tr(mean_permutation.TAB_KEYS["Test"])))
@@ -797,6 +802,10 @@ class AnalysisDialog(QDialog):
             labels, captions = lin_ccc.LABEL_KEYS, lin_ccc.CHOICE_KEYS
             if lin_ccc.X not in saved and lin_ccc.Y not in saved:
                 saved = {**lin_ccc.defaults(self.data), **saved}  # a new analysis proposes its columns
+        if efa_method:
+            labels, captions = efa.LABEL_KEYS, efa.CHOICE_KEYS
+            if efa.VARIABLES not in saved:
+                saved = {**efa.defaults(self.data), **saved}  # a new analysis proposes its columns
         if self.method == "t-test":
             labels, captions = ttest_options.LABEL_KEYS, ttest_options.CHOICE_KEYS
         if cox_method:
@@ -976,6 +985,8 @@ class AnalysisDialog(QDialog):
                 variable = label in kripp.DATA_FIELDS
             if lin_method:
                 variable = label in lin_ccc.DATA_FIELDS
+            if efa_method:
+                variable = label in efa.DATA_FIELDS
             if self.method == "t-test" and label in ("Design", ttest_options.INPUT):
                 variable = True
             if cox_method and label in cox_intervals.DATA_FIELDS:
@@ -1639,6 +1650,8 @@ class AnalysisDialog(QDialog):
             krippendorff_alpha_dialog.attach(self, pages)
         if lin_method:
             lin_ccc_dialog.attach(self, pages)
+        if efa_method:
+            factor_analysis_dialog.attach(self, pages)
         if paired_method:
             note = QLabel()
             note.setWordWrap(True)
@@ -2151,6 +2164,9 @@ class AnalysisDialog(QDialog):
             if self.method == lin_ccc.METHOD and name in lin_ccc_dialog.KEEP_HIDDEN:
                 options[name] = lin_ccc_dialog.read_option(name, control)
                 continue
+            if self.method == efa.METHOD and name in factor_analysis_dialog.KEEP_HIDDEN:
+                options[name] = factor_analysis_dialog.read_option(name, control)
+                continue
             if name in self.hidden:
                 continue
             if name == linear_replicates.MODE and control.currentData() == linear_replicates.SINGLE:
@@ -2492,6 +2508,8 @@ class AnalysisDialog(QDialog):
                 kripp.check_options(self.data, options)
             if self.method == lin_ccc.METHOD:
                 lin_ccc.check_options(self.data, options)
+            if self.method == efa.METHOD:
+                efa.check_options(self.data, options)
             if self.method == SUMMARY_TWOWAY:
                 summary_twoway.check_options(self.data, options)
             if self.method == "Deming regression":
@@ -2702,6 +2720,8 @@ class AnalysisDialog(QDialog):
             return krippendorff_alpha_dialog.message(error)
         if self.method == lin_ccc.METHOD:
             return lin_ccc_dialog.message(error)
+        if self.method == efa.METHOD:
+            return factor_analysis_dialog.message(error)
         if self.method == paired.PAIRED_PROPORTIONS:
             return translate_message(error, paired.ERROR_PREFIX,
                                      convert={"field": lambda name: tr(paired.LABEL_KEYS.get(name, name))})

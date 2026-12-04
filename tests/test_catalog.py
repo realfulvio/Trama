@@ -174,6 +174,7 @@ class CatalogTests(unittest.TestCase):
             "Fit spline/LOWESS": {"X": "x", "Y": "y", "Method": "Akima spline", "Direction": "X from Y",
                                   "Query": "Unknown", "Residuals": True},
             "Principal component analysis": {"Variables": ["x", "y", "z"], "Standardize": True},
+            "Exploratory factor analysis": {"Variables": ["x", "y", "z", "fit", "stim"], "Factors": 1},
             "Multiple regression": {"Response": "y", "Predictors": ["x", "Factor"],
                                     "Categorical predictors": ["Factor"], "Family": "Linear"},
             "Validate binary logistic model": {"Response": "Event", "Predictors": ["z"], "Folds": 2},
@@ -273,7 +274,8 @@ class CatalogTests(unittest.TestCase):
         }
         for name, options in cases.items():
             with self.subTest(method=name):
-                selected = curve if name in {"Nonlinear regression", "Compare nonlinear models", "Compare models (AICc)"} else data
+                selected = curve if name in {"Nonlinear regression", "Compare nonlinear models", "Compare models (AICc)",
+                                                 "Exploratory factor analysis"} else data
                 if name == "Global nonlinear regression":
                     selected = curves
                 if name == "One-way ANOVA from summaries":

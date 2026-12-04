@@ -23,6 +23,7 @@ from analisi import alluvial_plot
 from analisi import mosaic_plot
 from analisi import waterfall_plot
 from analisi import lin_ccc
+from analisi import factor_analysis
 from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_intervals, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
 from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, parallel_coordinates, result_display
 from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
@@ -155,6 +156,7 @@ ANALYSIS_GRAPH_OPTIONS = {
     time_roc_compare.METHOD: (time_roc.SHOW_GRAPH, time_roc_compare.DEFAULTS[time_roc.SHOW_GRAPH]),
     krippendorff_alpha.METHOD: (krippendorff_alpha.SHOW_GRAPH, krippendorff_alpha.DEFAULTS[krippendorff_alpha.SHOW_GRAPH]),
     lin_ccc.METHOD: (lin_ccc.SHOW_GRAPH, lin_ccc.DEFAULTS[lin_ccc.SHOW_GRAPH]),
+    factor_analysis.METHOD: (factor_analysis.SHOW_GRAPH, factor_analysis.DEFAULTS[factor_analysis.SHOW_GRAPH]),
     mean_permutation.METHOD: (mean_permutation.SHOW_GRAPH, mean_permutation.OPTIONS[mean_permutation.SHOW_GRAPH]),
     missing_patterns.METHOD: (missing_patterns.GRAPH, True),
 }
@@ -1059,6 +1061,8 @@ class MainWindow(QMainWindow):
             a(name, method_label(method), lambda method=method: self.analyze(method=method))
         a("multinomial", method_label(MULTINOMIAL_LOGIT) + "…", lambda: self.analyze(method=MULTINOMIAL_LOGIT))
         a("firth_logit", method_label(FIRTH_LOGIT) + "…", lambda: self.analyze(method=FIRTH_LOGIT))
+        a("factor_analysis", method_label(factor_analysis.METHOD) + "…",
+          lambda: self.analyze(method=factor_analysis.METHOD))
         a("quantile_regression", method_label(QUANTILE_REGRESSION) + "…",
           lambda: self.analyze(method=QUANTILE_REGRESSION))
         a("hurdle_count", method_label(HURDLE_COUNT) + "…", lambda: self.analyze(method=HURDLE_COUNT))
@@ -1609,6 +1613,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "new_graph", "parallel_coordinates", "waterfall_plot", "alluvial_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
+                    "factor_analysis",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)

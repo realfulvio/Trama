@@ -140,6 +140,7 @@ from .missing_patterns import (METHOD as MISSING_PATTERNS, OPTIONS as MISSING_PA
 from .fleiss_kappa import METHOD as FLEISS_KAPPA, OPTIONS as FLEISS_KAPPA_OPTIONS, fleiss_kappa
 from .krippendorff_alpha import METHOD as KRIPPENDORFF_ALPHA, OPTIONS as KRIPPENDORFF_OPTIONS, krippendorff_alpha
 from .lin_ccc import METHOD as LIN_CCC, OPTIONS as LIN_CCC_OPTIONS, lin_ccc
+from .factor_analysis import METHOD as FACTOR_ANALYSIS, OPTIONS as FACTOR_ANALYSIS_OPTIONS, factor_analysis
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
@@ -374,6 +375,7 @@ METHODS = {
     FLEISS_KAPPA: FLEISS_KAPPA_OPTIONS,
     KRIPPENDORFF_ALPHA: KRIPPENDORFF_OPTIONS,
     LIN_CCC: LIN_CCC_OPTIONS,
+    FACTOR_ANALYSIS: FACTOR_ANALYSIS_OPTIONS,
     PARTS_GRAPH: PARTS_OPTIONS,
     PARETO_PLOT: PARETO_PLOT_OPTIONS,
     MOSAIC_PLOT: MOSAIC_PLOT_OPTIONS,
@@ -537,7 +539,7 @@ GROUPS = {
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
                                     RMCORR, PARTIAL_CORRELATION,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
-                                    "Area under curve", "Principal component analysis",
+                                    "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
                               NB2, HURDLE_COUNT, QUANTILE_REGRESSION, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
@@ -575,7 +577,7 @@ GRAPH_METHODS = frozenset({
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
-    GLOBAL_CUSTOM_EQUATION, "Principal component analysis",
+    GLOBAL_CUSTOM_EQUATION, "Principal component analysis", FACTOR_ANALYSIS,
     MEAN_PERMUTATION,
     "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC, precision_recall.METHOD, LOGISTIC_VALIDATION,
     "Smooth / differentiate / integrate", SPLINE_FIT,
@@ -1749,6 +1751,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return krippendorff_alpha(frame, o, cancel=cancel)
     if method == LIN_CCC:
         return lin_ccc(frame, o, cancel=cancel)
+    if method == FACTOR_ANALYSIS:
+        return factor_analysis(frame, o, cancel=cancel)
     if method == PARTS_GRAPH:
         return parts_graph(frame, o)
     if method == PARETO_PLOT:

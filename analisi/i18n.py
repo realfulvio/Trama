@@ -6973,6 +6973,16 @@ _IT.update(_KRIPP_IT)
 for _key in ("kripp.method", "kripp.name.metric"):
     KEY_BY_LABEL.setdefault(_KRIPP_EN[_key], _key)
 
+# Exploratory factor analysis: captions, notes, result words and the exact engine messages.
+from .factor_analysis_text import EN as _EFA_EN, IT as _EFA_IT  # noqa: E402
+
+_EFA_CLASH = sorted(_key for _key in _EFA_EN if _key in _EN)
+if _EFA_CLASH:
+    raise RuntimeError("Exploratory factor analysis catalog keys already in use: " + ", ".join(_EFA_CLASH))
+_EN.update(_EFA_EN)
+_IT.update(_EFA_IT)
+KEY_BY_LABEL.setdefault(_EFA_EN["efa.method"], "efa.method")
+
 # Lin's concordance correlation coefficient: captions, notes, result words and the exact engine messages.
 from .lin_ccc_text import EN as _LIN_EN, IT as _LIN_IT  # noqa: E402
 
