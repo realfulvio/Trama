@@ -51,6 +51,7 @@ _SOURCES = (
     ("quade", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("rosner_esd", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("variance_assumptions", ("LABEL_KEYS",), ()),
+    ("lepage", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("variance_ratio", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("xy_errors", ("XY_ERROR_LABEL_KEYS",), ("XY_ERROR_CHOICE_KEYS",)),
 )

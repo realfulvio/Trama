@@ -71,6 +71,7 @@ from analisi import paired_proportions as paired
 from analisi import nominal_paired as nominal
 from analisi import skillings_mack as skillings
 from analisi import quade
+from analisi import lepage
 from analisi import rosner_esd as rosner
 from analisi import cochran_q as cochran
 from .hierarchy_cuts import AxisCut
@@ -563,6 +564,7 @@ class AnalysisDialog(QDialog):
         nominal_method = self.method == nominal.METHOD
         skillings_method = self.method == skillings.METHOD
         quade_method = self.method == quade.METHOD
+        lepage_method = self.method == lepage.METHOD
         rosner_method = self.method == rosner.METHOD
         metareg_method = self.method == metareg.METHOD
         cochran_method = self.method == cochran.METHOD
@@ -646,6 +648,9 @@ class AnalysisDialog(QDialog):
         if quade_method:
             page_specs = (("variables", tr(quade.TAB_KEYS["Data"])),
                           ("options", tr(quade.TAB_KEYS["Test"])))
+        if lepage_method:
+            page_specs = (("variables", tr(lepage.TAB_KEYS["Data"])),
+                          ("options", tr(lepage.TAB_KEYS["Test"])))
         if rosner_method:
             page_specs = (("variables", tr(rosner.TAB_KEYS["Data"])),
                           ("options", tr(rosner.TAB_KEYS["Test"])))
@@ -757,6 +762,8 @@ class AnalysisDialog(QDialog):
         if quade_method:
             labels, captions = quade.LABEL_KEYS, quade.CHOICE_KEYS
             saved = {**quade.defaults(self.data), **saved}
+        if lepage_method:
+            labels, captions = lepage.LABEL_KEYS, lepage.CHOICE_KEYS
         if rosner_method:
             labels, captions = rosner.LABEL_KEYS, rosner.CHOICE_KEYS
             saved = {**rosner.defaults(self.data), **saved}
@@ -958,6 +965,8 @@ class AnalysisDialog(QDialog):
                 variable = label in skillings.DATA_FIELDS
             if quade_method:
                 variable = label in quade.DATA_FIELDS
+            if lepage_method:
+                variable = label in lepage.DATA_FIELDS
             if rosner_method:
                 variable = label in rosner.DATA_FIELDS
             if metareg_method:
@@ -1046,6 +1055,8 @@ class AnalysisDialog(QDialog):
                 offered = [name for name in numeric if name in self.data.columns
                            and not pd.api.types.is_bool_dtype(self.data[name])]
                 widget = jt_dialog.ColumnOrder(offered, saved.get(label, ()))
+            elif kind == "group-level":
+                widget = QComboBox()
             elif kind == jonckheere.ORDER_LIST:
                 widget = jt_dialog.LevelOrder(saved.get(label, ()))
             elif kind == page_engine.COLUMN_LIST:
@@ -1509,6 +1520,39 @@ class AnalysisDialog(QDialog):
 
             p_combo.currentIndexChanged.connect(sync_rank_fields)
             sync_rank_fields()
+        if lepage_method:
+            note = QLabel(tr("lepage.note.dialog"))
+            note.setObjectName("infoBanner")
+            note.setWordWrap(True)
+            options.addRow(note)
+            sample_format = self.controls[lepage.INPUT][1]
+            method_box = self.controls[lepage.P_METHOD][1]
+            group = self.controls[lepage.GROUP][1]
+            first = self.controls[lepage.FIRST_GROUP][1]
+
+            def show_lepage(*_args):
+                self._set_field_visibility(lepage.visibility(sample_format.currentData(), method_box.currentData()))
+                selected = first.currentData()
+                levels = lepage.group_levels(self.data, group.currentData())
+                first.blockSignals(True)
+                first.clear()
+                for level in levels:
+                    first.addItem(str(level), level)
+                if selected:
+                    position = first.findData(selected)
+                    if position < 0:
+                        first.addItem(str(selected), selected)
+                        position = first.count() - 1
+                    if first.count():
+                        first.setCurrentIndex(max(position, 0))
+                first.blockSignals(False)
+                if self.error_field in self.hidden:
+                    self.clear_field_error(self.error_field)
+
+            sample_format.currentIndexChanged.connect(show_lepage)
+            method_box.currentIndexChanged.connect(show_lepage)
+            group.currentIndexChanged.connect(show_lepage)
+            show_lepage()
         if yuen_method:
             note = QLabel(tr("yuen.note"))
             note.setWordWrap(True)
@@ -2404,6 +2448,8 @@ class AnalysisDialog(QDialog):
                 skillings.check_options(self.data, options)
             if self.method == quade.METHOD:
                 quade.check_options(self.data, options)
+            if self.method == lepage.METHOD:
+                lepage.check_options(self.data, options)
             if self.method == rosner.METHOD:
                 rosner.check_options(self.data, options)
             if self.method == "Interpolate a standard curve":
@@ -2742,6 +2788,8 @@ class AnalysisDialog(QDialog):
             return skillings_dialog.message(error)
         if self.method == quade.METHOD:
             return quade_dialog.message(error)
+        if self.method == lepage.METHOD:
+            return lepage.describe_error(error)
         if self.method == rosner.METHOD:
             return rosner_dialog.message(error)
         if self.method == XY_METHOD:
