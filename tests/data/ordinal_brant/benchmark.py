@@ -48,14 +48,20 @@ def timed(function):
 
 
 def cancel_latency(function, delay):
+    """Seconds from the moment Cancel is pressed (the event is set) to the moment the computation stops."""
     event = threading.Event()
-    timer = threading.Timer(delay, event.set)
+    pressed = []
+
+    def press():
+        pressed.append(time.perf_counter())
+        event.set()
+
+    timer = threading.Timer(delay, press)
     timer.start()
-    started = time.perf_counter()
     try:
         function(event)
     except ChainCancelled:
-        return time.perf_counter() - started - delay
+        return time.perf_counter() - pressed[0]
     finally:
         timer.cancel()
     return None

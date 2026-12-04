@@ -305,7 +305,7 @@ class BrantSmoke(Smoke):
             self.expect(test.index.tolist() == ["X", brant.GLOBAL] and test["df"].tolist() == [2, 2],
                         f"test after dropping Group {test.to_dict()}")
             self.shot(other, "page-x-only")
-            self.note(f"X alone: global χ² {test.loc[brant.GLOBAL, 'Chi-square']!r}, df 2")
+            self.note(f"X alone: global χ² {float(test.loc[brant.GLOBAL, 'Chi-square'])!r}, df 2")
         finally:
             other.project.dirty = False
             other.close()
