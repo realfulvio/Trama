@@ -17,11 +17,17 @@ likelihood unchanged and is undone before reporting). The Wald statistics use th
 information and the normal quantile. Probabilities are differences of cumulative logistic probabilities evaluated
 without cancellation in either tail.
 
-Out of scope: confidence intervals of the profile probabilities, the test of the proportional-odds assumption, the
-nominal (multinomial) model and penalized fits.
+``Brant test`` (off unless the recipe turns it on) adds the Brant test of the proportional-odds assumption on the same
+rows, order and design (``ordinal_brant``). It never changes the ordinal fit, its tables or the profiles. The fit and the
+test are kept for the same data, so a change of the profiles or of Show graph alone repeats neither.
+
+Out of scope: confidence intervals of the profile probabilities, the nominal (multinomial) model and penalized fits.
 """
+from collections import OrderedDict
 from dataclasses import dataclass
+import hashlib
 from numbers import Real
+import threading
 import warnings
 
 import numpy as np
@@ -31,6 +37,8 @@ from scipy.special import expit
 from statsmodels.miscmodels.ordinal_model import OrderedModel
 from statsmodels.tools.sm_exceptions import ConvergenceWarning, HessianInversionWarning
 
+from . import ordinal_brant
+from .analysis_chain import ChainCancelled
 from .cox_outputs import PROFILE_LIST
 from .field_error import FieldError
 from .ordinal_logit_catalog import EN
@@ -39,12 +47,13 @@ from .reporting import Result, _plot
 ORDINAL_LOGIT = "Ordinal logistic regression"
 RESPONSE, PREDICTORS, CATEGORICAL, ORDER = "Response", "Predictors", "Categorical predictors", "Category order"
 LEVEL, PROFILES, GRAPH = "Confidence level (%)", "Profiles", "Show graph"
+BRANT = ordinal_brant.BRANT
 NAME, VALUES = "Name", "Values"
 
 # Dialog kind of the one field that is not a plain control ("Multiple" and "Multiple (optional)" are workbench kinds).
 CATEGORY_ORDER = "Category order list"
 OPTIONS = {RESPONSE: None, PREDICTORS: "Multiple", CATEGORICAL: "Multiple (optional)", ORDER: CATEGORY_ORDER,
-           LEVEL: 95.0, PROFILES: PROFILE_LIST, GRAPH: False}
+           LEVEL: 95.0, BRANT: False, PROFILES: PROFILE_LIST, GRAPH: False}
 DEFAULT_LEVEL = 95.0
 # The dialog places Category order with the data and gives the profiles their own page.
 PROFILE_TAB = "Profiles"
@@ -384,10 +393,18 @@ def _profile_rows(profiles, predictors, categorical, levels_by_predictor, design
     return np.array(rows, dtype=float).reshape(len(profiles), len(terms)), notes
 
 
+def _read_brant(options):
+    value = options.get(BRANT, False)
+    if not isinstance(value, (bool, np.bool_)):
+        _fail(BRANT, "brant_flag")
+    return bool(value)
+
+
 def check_dialog_options(frame, options, observed):
     """Check the recipe before dialog acceptance. Matrix construction and fitting stay on the worker."""
     _read_selection(frame, options)
     _read_level(options)
+    _read_brant(options)
     _read_graph(options, _read_profiles(options))
     if observed:
         _order(options, observed)
@@ -397,6 +414,7 @@ def check_options(frame, options):
     """Every value, role and budget that can be checked without fitting; raises FieldError on the field to correct."""
     response, predictors, categorical = _read_selection(frame, options)
     level = _read_level(options)
+    _read_brant(options)
     profiles = _read_profiles(options)
     show_graph = _read_graph(options, profiles)
     used = _filled(frame[response])
@@ -461,7 +479,7 @@ def category_probabilities(eta, thresholds):
     return out
 
 
-def _estimate(prepared):
+def _estimate(prepared, cancel=None):
     """Fit OrderedModel on the standardized design; raises on non-convergence or an unusable solution."""
     design = prepared.design
     mean, scale = design.mean(axis=0), design.std(axis=0)
@@ -471,6 +489,8 @@ def _estimate(prepared):
 
     def tick(_):
         count[0] += 1
+        if cancel is not None and cancel.is_set():
+            raise ChainCancelled
 
     with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
         warnings.simplefilter("always")
@@ -518,9 +538,46 @@ def _estimate(prepared):
                mean=mean, scale=scale, beta_z=beta_z, thresholds_z=thresholds_z)
 
 
-def fit_model(prepared):
+def fit_model(prepared, cancel=None):
     """The estimation step alone, so a style change or a different view never repeats it."""
-    return _estimate(prepared)
+    return _estimate(prepared, cancel) if cancel is not None else _estimate(prepared)
+
+
+# The last fits and Brant tests, by the data they were computed from: a change of the profiles or of Show graph alone
+# rebuilds the sheets without fitting again. A cancelled computation stores nothing.
+CACHE_SIZE = 8
+_FITS, _BRANT = OrderedDict(), OrderedDict()
+_LOCK = threading.Lock()
+
+
+def _data_key(prepared):
+    digest = hashlib.sha256()
+    for array in (np.ascontiguousarray(prepared.codes, dtype=np.int64),
+                  np.ascontiguousarray(prepared.design, dtype=float)):
+        digest.update(repr(array.shape).encode())
+        digest.update(array.tobytes())
+    digest.update(repr((prepared.response, list(prepared.labels), list(prepared.terms),
+                        int(prepared.total_rows))).encode())
+    return digest.hexdigest()
+
+
+def _cached(store, key, compute):
+    with _LOCK:
+        if key in store:
+            store.move_to_end(key)
+            return store[key]
+    value = compute()
+    with _LOCK:
+        store[key] = value
+        while len(store) > CACHE_SIZE:
+            store.popitem(last=False)
+    return value
+
+
+def clear_cache():
+    with _LOCK:
+        _FITS.clear()
+        _BRANT.clear()
 
 
 def linear_predictor(fit, design):
@@ -622,7 +679,7 @@ def figure(prepared, table):
     return chart
 
 
-def build_result(prepared, fit):
+def build_result(prepared, fit, brant=None):
     tables = {COEFFICIENTS: coefficient_table(prepared, fit), THRESHOLDS: threshold_table(prepared, fit),
               MODEL_FIT: model_fit_table(prepared, fit)}
     fitted = probabilities(fit, prepared.design)
@@ -635,10 +692,30 @@ def build_result(prepared, fit):
         tables[PROFILE_TABLE] = profile_table(prepared, profile)
         if prepared.show_graph:
             chart = figure(prepared, profile)
+    if brant is not None:
+        tables.update(ordinal_brant.sheets(brant))
     return Result(tables, chart)
 
 
-def ordinal_logit(frame, options):
-    """The analysis: read and check the recipe, fit once, write the sheets and the optional figure."""
+def brant_test(prepared, options, cancel=None):
+    """The Brant test of ``prepared`` with the predictors of the recipe (already checked by ``check_options``)."""
+    predictors = list(options.get(PREDICTORS) or [])
+    categorical = list(options.get(CATEGORICAL) or [])
+    return ordinal_brant.brant(prepared, predictors, categorical, cancel)
+
+
+def ordinal_logit(frame, options, cancel=None):
+    """The analysis: read and check the recipe, fit once, write the sheets and the optional figure.
+
+    With ``Brant test`` on, the test runs after the ordinal fit has succeeded; its own failures are diagnostics."""
     prepared = check_options(frame, options)
-    return build_result(prepared, fit_model(prepared))
+    key = _data_key(prepared)
+    fit = _cached(_FITS, key, lambda: fit_model(prepared, cancel) if cancel is not None else fit_model(prepared))
+    brant = None
+    if _read_brant(options):
+        if cancel is not None and cancel.is_set():
+            raise ChainCancelled
+        # The test groups the design columns by predictor, so the grouping is part of the key.
+        groups = (tuple(options.get(PREDICTORS) or ()), tuple(options.get(CATEGORICAL) or ()))
+        brant = _cached(_BRANT, (key, groups), lambda: brant_test(prepared, options, cancel))
+    return build_result(prepared, fit, brant)

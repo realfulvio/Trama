@@ -26,6 +26,7 @@ logit P(Y ≤ j | x) = θ_j − x·β        j = 1 … J − 1,   θ_1 < θ_2 < 
 | Categorical predictors | The predictors to code as categories; each needs at least two levels. |
 | Category order | The categories from the lowest to the highest. Select one and move it with **Up** and **Down** (or Alt+Up and Alt+Down); **Reset** reads the categories again from the worksheet. It is filled from the worksheet when you choose the response, in sorted order, and must be checked: text sorts alphabetically, so *High, Low, Medium* has to be moved to *Low, Medium, High*. |
 | Confidence level (%) | Between 0 and 100, excluded (default 95). A decimal comma is accepted. |
+| Brant test | Off by default, also for recipes saved before it existed. Adds the Brant test of the proportional odds assumption on the same rows, order and coding; the model above does not change. |
 | Profiles | Optional, up to 12. Each profile has a name and one value for every predictor, and gives the predicted probability of every category. A continuous value outside the observed range is allowed and marked *Extrapolation* in the sheet; a category that the predictor does not have is refused. |
 | Show graph | Draws one stacked bar per profile; it needs at least one profile. |
 
@@ -41,6 +42,7 @@ In this order:
 4. **Fitted probabilities**: Source row (the row of the worksheet, counted from 1, so the numbers stay put when rows are excluded), Observed, Predicted and one column `P(<category>)` per category, in the declared order. When two categories have the same highest probability, Predicted is the first one in the declared order.
 5. **Reference levels**: only with categorical predictors.
 6. **Profile probabilities**: only with profiles; Profile, one `P(<category>)` per category and a Note when a profile extrapolates.
+7. **Brant test**, **Brant binary fits** and **Brant diagnostics**: only with *Brant test* on (Options page). See [Brant test](ordinal-brant.en.md), also in [Italian](ordinal-brant.md).
 
 The optional graph stacks the profile probabilities from 0 to 1, with the lowest category at the bottom, a sequential palette that keeps the same colour for the same position, and the response name as the legend title. Names of profiles and categories are literal text: `$` and `_` are printed as typed. Format Graph and the Inspector change the style without fitting the model again.
 
@@ -72,7 +74,7 @@ Treated subjects have twice the odds of being above any threshold. Reversing the
 
 ## Limits
 
-40,000 complete rows, 12 categories, 8 predictors, 24 coefficients after the categorical predictors are expanded and 12 profiles. A request over a limit is refused before the fit, on the field to change. On a 4-core 2.1 GHz Xeon (Linux), 20,000 rows with 5 categories and 8 coefficients take about 1.3 s and 24 BFGS iterations; 40,000 rows with 12 categories and 24 coefficients about 15 s. The fit runs on the background worker and has no Cancel button.
+40,000 complete rows, 12 categories, 8 predictors, 24 coefficients after the categorical predictors are expanded and 12 profiles. A request over a limit is refused before the fit, on the field to change. On a 4-core 2.1 GHz Xeon (Linux), 20,000 rows with 5 categories and 8 coefficients take about 1.3 s and 24 BFGS iterations; 40,000 rows with 12 categories and 24 coefficients about 15 s. The fit runs on the background worker; Cancel stops it between two iterations.
 
 ## Errors and recovery
 
@@ -87,4 +89,4 @@ A worksheet edit that makes a saved analysis impossible, for instance a new cate
 
 ## What it is not
 
-Not included: confidence intervals of the profile probabilities, a test of the proportional odds assumption (Brant), the partial proportional odds and multinomial models, other links (probit, complementary log-log) and penalized fits.
+Not included: confidence intervals of the profile probabilities, the partial proportional odds and multinomial models, other links (probit, complementary log-log) and penalized fits.

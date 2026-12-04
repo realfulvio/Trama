@@ -1671,7 +1671,7 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
     if method == WEIBULL_AFT:
         return weibull_aft(frame, o)
     if method == ORDINAL_LOGIT:
-        return ordinal_logit(frame, o)
+        return ordinal_logit(frame, o, cancel=cancel)
     if method == MULTINOMIAL_LOGIT:
         return multinomial_logit(frame, o, join_data=join_data, cancel=cancel)
     if method == FIRTH_LOGIT:

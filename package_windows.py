@@ -56,7 +56,7 @@ def main():
                  "quade.md", "quade.it.md", "alluvial-plot.md", "alluvial-plot.en.md",
                  "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
                  "waterfall-plot.md", "waterfall-plot.en.md",
-                 "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md", "firth-logit.md",
+                 "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "ordinal-brant.md", "ordinal-brant.en.md", "multinomial-logit.md", "firth-logit.md",
                  "quantile-regression.md", "quantile-regression.en.md",
                  "ols-model-comparison.md",
                  "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
