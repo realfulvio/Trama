@@ -1,5 +1,6 @@
 """Translate the verified subset of ZIP project analysis settings to native recipes."""
 import tokenize
+from math import isfinite
 
 import numpy as np
 from pandas.api.types import is_numeric_dtype
@@ -659,11 +660,25 @@ def _select_transform(frame, content, _results):
     for item in transforms:
         if item["enabled"] is False:
             continue
-        if item["enabled"] is not True or item["parameter"] != "undefined":
+        if item["enabled"] is not True:
             return None
-        title, definition = item["title"], item["definition"]
+        title, definition, parameter = item["title"], item["definition"], item["parameter"]
         if not isinstance(title, str) or not isinstance(definition, str) or not 1 <= len(title) <= 160:
             return None
+        if parameter != "undefined":
+            # A saved scale records both the multiplier and the expanded formula.
+            factor, multiplication, variable = definition.partition("*")
+            variable = variable.strip()
+            if (not multiplication or variable not in letters or not _numeric(frame[letters[variable]])
+                    or type(parameter) not in {int, float}):
+                return None
+            try:
+                coefficient = float(parameter)
+                if not isfinite(coefficient) or float(factor).hex() != coefficient.hex():
+                    return None
+            except (ValueError, OverflowError):
+                return None
+            definition = f"{coefficient!r} * {variable}"
         if definition.strip() in letters and letters[definition.strip()] == title:
             if calculated or title in columns:
                 return None

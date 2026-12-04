@@ -113,6 +113,46 @@ class SelectTransformDialogTests(unittest.TestCase):
         dialog.accept()
         self.assertIsNotNone(dialog.result, dialog.banner.text())
 
+    def test_imported_scale_opens_as_an_editable_formula(self):
+        from analisi.legacy_recipes import restore_recipe
+        from tests.test_legacy_recipes import source
+
+        columns = {str(index): [name] for index, name in enumerate(self.frame.columns)}
+        self.frame.attrs["legacy_y"] = list(columns)
+        transform = {"title": "Converted", "enabled": True, "definition": "-2.5 * B", "parameter": -2.5}
+        content = {
+            "rowFilters": {"range": {"from": -1, "to": -1}, "variableValue": [], "variableVariable": []},
+            "transforms": [
+                {"title": "Group $", "enabled": True, "definition": "A", "parameter": "undefined"},
+                transform,
+            ],
+        }
+        args = source("SELECT_TRANSFORM", "0.0.2", content, self.frame, columns)
+        _, method, options = restore_recipe(*args)
+        self.assertEqual(method, SELECT_TRANSFORM)
+        self.assertEqual(select_transform(self.frame, options).tables["Selected data"]["Converted"].tolist(),
+                         [-2.5, -5., -10.])
+
+        dialog = self.dialog(options)
+        formulas = dialog.controls[CALCULATED][1]
+        self.assertEqual(formulas.expression.toPlainText(), options[CALCULATED][0]["expression"])
+        formulas.expression.setPlainText('0.5 * COL("Value")')
+        dialog.accept()
+        actual = select_transform(self.frame, dialog.result[1]).tables["Selected data"]
+        self.assertEqual(actual["Converted"].tolist(), [0.5, 1., 2.])
+
+        for definition, parameter in [("2.5 * B", 0), ("2.5 * B", "2.5"), ("1 * B", True),
+                                      ("1 * B", 10 ** 400), ("inf * B", float("inf")),
+                                      ("-2.5 * A", -2.5), ("-2.5 * K", -2.5),
+                                      ("-2.5 * B + C", -2.5)]:
+            with self.subTest(definition=definition, parameter=parameter):
+                transform.update(definition=definition, parameter=parameter)
+                self.assertIsNone(restore_recipe(*args))
+        transform.update(definition="0 * B", parameter=0)
+        _, _, options = restore_recipe(*args)
+        self.assertEqual(select_transform(self.frame, options).tables["Selected data"]["Converted"].tolist(),
+                         [0., 0., 0.])
+
     def test_quick_transformation_stores_editable_formulas_for_multiple_columns(self):
         from PySide6.QtCore import Qt
         from trama_qt.classic_bar import MENUS

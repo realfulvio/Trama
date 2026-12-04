@@ -52,8 +52,10 @@ Trama legge strutture supportate di **PZFX**, progetti XML/ZIP compatibili e dei
 - **Seleziona e trasforma nei progetti ZIP:** le ricette riconosciute
   conservano l’intervallo di righe, i confronti con una soglia, quelli
   fra due colonne numeriche e il filtro sui valori presenti. L’intervallo
-  parte da 1 e include entrambi gli estremi. Puoi modificare i criteri
-  dal dialogo Qt. Le viste archiviate supportate rimangono consultabili.
+  parte da 1 e include entrambi gli estremi. La moltiplicazione standard
+  per un coefficiente salvato riapre come formula modificabile se il
+  coefficiente coincide con quello della formula. Puoi modificare criteri
+  e formule dal dialogo Qt. Le viste archiviate supportate rimangono consultabili.
 - **Modello ANOVA con termini scelti:** l'importazione di un'ANOVA multifattoriale ordinaria può conservare le singole interazioni salvate. La ricetta deve contenere un'intercetta, l'effetto principale di ogni fattore dichiarato e tutti gli effetti di ordine inferiore di ciascuna interazione. Sono supportate interazioni fino a tre fattori.
 - **Barre d’errore XY nei progetti ZIP:** le viste compatibili recuperano SD e SEM memorizzati, distanze superiori e inferiori e limiti espliciti. Se è salvato un solo estremo, la barra termina sul punto dall’altro lato. Le distanze disponibili sono modificabili nelle coordinate salvate.
 - **Repliche XY nei progetti ZIP:** nei grafici compatibili a linee e marcatori, il grafico si aggiorna dal foglio XY. Ogni serie conserva deviazione standard, errore standard, intervallo di confidenza al 95% della media o minimo–massimo. La direzione delle barre si conserva anche dopo la modifica e il riordino delle righe e nel progetto `.alab`.
