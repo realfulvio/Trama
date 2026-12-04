@@ -59,7 +59,7 @@ def main():
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md", "firth-logit.md",
                  "quantile-regression.md", "quantile-regression.en.md",
                  "ols-model-comparison.md",
-                 "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
+                 "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "factor-analysis.md", "factor-analysis.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
                  "survival-simultaneous-bands.md", "linked-axes.md",
                  "point-style.md", "observation-labels.md", "anova-marginal-means.md", "release-106.md", "release-105.md", "release-104.md", "release-103.md", "release-102.md", "release-101.md", "release-100.md", "release-099.md", "release-098.md", "release-097.md", "release-094.md",
                  "release-093.md", "validation-093.md",
@@ -174,6 +174,7 @@ def main():
     shutil.copy2(root / "tests" / "data" / "krippendorff_alpha" / "alfa-krippendorff.alab",
                  examples / "alfa-krippendorff.alab")
     shutil.copy2(root / "tests" / "data" / "lin_ccc" / "concordanza-lin.alab", examples / "concordanza-lin.alab")
+    shutil.copy2(root / "tests" / "data" / "factor_analysis" / "analisi-fattoriale.alab", examples / "analisi-fattoriale.alab")
     for design in ("independent", "paired"):
         shutil.copy2(root / "tests" / "data" / "mean_permutation" / f"{design}.csv",
                      examples / f"permutation-{design}.csv")
