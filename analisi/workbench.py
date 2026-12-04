@@ -1736,7 +1736,7 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
     if method == HEAT_MAP:
         return heat_map(frame, o)
     if method == CONTINGENCY:
-        return contingency(frame, o)
+        return contingency(frame, o, cancel=cancel)
     if method == PAIRED_PROPORTIONS:
         return paired_proportions(frame, o)
     if method == NOMINAL_PAIRED:

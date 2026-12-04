@@ -1,12 +1,13 @@
 """Association tests for observations or entered contingency counts."""
 from decimal import Decimal, InvalidOperation
-from math import exp, expm1, hypot, isfinite, log, log1p
+from math import comb, exp, expm1, hypot, isfinite, log, log1p
 
 import numpy as np
 import pandas as pd
 from scipy import optimize, stats
 from scipy.stats.contingency import odds_ratio, relative_risk
 
+from .analysis_chain import ChainCancelled
 from .baptista_pike import MAX_TABLES as MAX_BAPTISTA_PIKE_TABLES, baptista_pike
 from .data import _worksheet_roles, decimal_comma
 from .fisher_exact import FisherWorkLimit, fisher_exact_rxc
@@ -34,10 +35,32 @@ CONTINGENCY_OPTIONS = {
     "Test": TESTS, "Fisher alternative": tuple(ALTERNATIVES), "Monte Carlo samples": 9999, "Seed": 42,
     "Confidence level (%)": 95., "Odds ratio interval": ODDS_INTERVALS,
     "Relative risk interval": (KATZ, KOOPMAN), "Diagnostic measures": False, "Diagnostic interval": DIAGNOSTIC_INTERVALS,
+    "Trend method": ("Normal", "Exact conditional"),
+    "Trend alternative": ("Two-sided", "Increasing", "Decreasing"),
+    "Event": "trend-event",
+    "Level order": "jt-order",
+}
+TREND_METHOD, TREND_ALTERNATIVE = "Trend method", "Trend alternative"
+EVENT, LEVEL_ORDER = "Event", "Level order"
+NORMAL_TREND, EXACT_TREND = "Normal", "Exact conditional"
+INCREASING, DECREASING, TWO_SIDED_TREND = "Increasing", "Decreasing", "Two-sided"
+LABEL_KEYS = {
+    TREND_METHOD: "trend.field.method",
+    TREND_ALTERNATIVE: "trend.field.alternative",
+}
+CHOICE_KEYS = {
+    EXACT_TREND: "trend.choice.exact",
+    INCREASING: "trend.choice.increasing",
+    DECREASING: "trend.choice.decreasing",
 }
 MAX_LEVELS = 128
 MAX_TOTAL = 2**53
 MAX_EXACT_TOTAL = 10_000_000
+# Exact conditional trend: refuse before the DP when the estimated state updates
+# exceed one million, and stop a run that still crosses that count. The estimate
+# is (minority size + 1) × (score bound + 1) × the number of rows.
+MAX_TREND_UPDATES = 1_000_000
+_TREND_CANCEL_EVERY = 8192
 
 
 def _choice(options, field, values):
@@ -325,6 +348,95 @@ def _diagnostic_tables(counts, level, interval):
             "Diagnostic orientation": _report(orientation)}
 
 
+def trend_proposal(frame, options):
+    """Row labels and the two outcome columns, in the historical orientation.
+
+    An unfinished table returns empty lists so the dialog can wait for the columns.
+    """
+    try:
+        layout = _choice(options, "Input format", (OBSERVATIONS, COUNT_MATRIX))
+        counts = _from_counts(frame, options) if layout == COUNT_MATRIX else _from_observations(frame, options)
+    except (FieldError, KeyError, ValueError, TypeError):
+        return [], []
+    nonzero_rows, nonzero_columns = counts.ne(0).any(axis=1), counts.ne(0).any(axis=0)
+    active = counts.loc[nonzero_rows, nonzero_columns]
+    return [str(label) for label in active.index], [str(label) for label in active.columns]
+
+
+def _orient_trend(active, options):
+    """Apply an explicit order and event. A missing key keeps the historical orientation."""
+    rows = [str(label) for label in active.index]
+    columns = [str(label) for label in active.columns]
+    saved = options.get(LEVEL_ORDER)
+    if saved:
+        saved = [str(item) for item in saved]
+        if len(saved) != len(set(saved)) or set(saved) != set(rows):
+            raise FieldError(LEVEL_ORDER,
+                             "Confirm the level order. The rows are no longer the saved list.")
+        lookup = {str(label): label for label in active.index}
+        active = active.loc[[lookup[name] for name in saved]]
+        rows = saved
+    event = options.get(EVENT)
+    if event in (None, ""):
+        event = str(active.columns[0])
+    else:
+        event = str(event)
+        if event not in columns:
+            raise FieldError(EVENT, "Choose the event from the two outcome columns.")
+        if event != str(active.columns[0]):
+            lookup = {str(label): label for label in active.columns}
+            other = next(name for name in columns if name != event)
+            active = active[[lookup[event], lookup[other]]]
+    return active, rows, event
+
+
+def _exact_trend(events, totals, cancel):
+    """Inclusive conditional tails of T = Σ score × events. None when the work limit is crossed."""
+    n, k = int(sum(totals)), int(sum(events))
+    complement = k > n - k
+    size = min(k, n - k)
+    total_score = sum(index * value for index, value in enumerate(totals))
+    statistic = sum(index * value for index, value in enumerate(events))
+    score_bound = sum(index * min(value, size) for index, value in enumerate(totals))
+    estimate = (size + 1) * (score_bound + 1) * len(totals)
+    if cancel is not None and cancel.is_set():
+        raise ChainCancelled("Cochran–Armitage trend cancelled.")
+    if estimate > MAX_TREND_UPDATES:
+        return None
+    layer = {0: {0: 1}}
+    updates = 0
+    for index, cap in enumerate(totals):
+        nxt = {}
+        span = min(cap, size)
+        for used, scores in layer.items():
+            for take in range(span + 1):
+                if used + take > size:
+                    break
+                weight = comb(cap, take)
+                bucket = nxt.setdefault(used + take, {})
+                for score, ways in scores.items():
+                    updates += 1
+                    if updates > MAX_TREND_UPDATES:
+                        return None
+                    if cancel is not None and updates % _TREND_CANCEL_EVERY == 0 and cancel.is_set():
+                        raise ChainCancelled("Cochran–Armitage trend cancelled.")
+                    key = score + index * take
+                    bucket[key] = bucket.get(key, 0) + ways * weight
+        layer = nxt
+    final = layer.get(size, {})
+    lower = upper = both = 0
+    threshold = abs(n * statistic - k * total_score)
+    for score, ways in final.items():
+        event_score = total_score - score if complement else score
+        lower += ways * (event_score <= statistic)
+        upper += ways * (event_score >= statistic)
+        both += ways * (abs(n * event_score - k * total_score) >= threshold)
+    denominator = comb(n, size)
+    return {"n": n, "k": k, "t": int(statistic), "et": k * total_score / n,
+            "p_crescente": upper / denominator, "p_decrescente": lower / denominator,
+            "p_bilaterale": both / denominator}
+
+
 def _trend(values):
     trials = values.sum(axis=1)
     totals = values.sum(axis=0)
@@ -348,7 +460,7 @@ def _monte_carlo(values, samples, seed):
     return (extreme + 1) / (samples + 1)
 
 
-def contingency(frame, options):
+def contingency(frame, options, *, cancel=None):
     layout = _choice(options, "Input format", (OBSERVATIONS, COUNT_MATRIX))
     counts = _from_counts(frame, options) if layout == COUNT_MATRIX else _from_observations(frame, options)
     diagnostic = _check_diagnostics(counts, options)
@@ -416,9 +528,43 @@ def contingency(frame, options):
     if method == TREND:
         if columns != 2 or rows < 3:
             raise FieldError("Test", "A trend test requires two columns and at least three ordered rows.")
+        active, order, event = _orient_trend(active, options)
+        values = active.to_numpy(dtype=np.int64)
         z = _trend(values)
-        summary.update({"Trend z": z, "Trend χ²": z**2, "Trend df": 1, "p": stats.chi2.sf(z**2, 1),
-                        "Trend event": str(active.columns[0])})
+        trend_method = options.get(TREND_METHOD, NORMAL_TREND)
+        alternative = options.get(TREND_ALTERNATIVE, TWO_SIDED_TREND)
+        if trend_method not in (NORMAL_TREND, EXACT_TREND):
+            raise FieldError(TREND_METHOD, "Choose Normal or Exact conditional.")
+        if alternative not in (TWO_SIDED_TREND, INCREASING, DECREASING):
+            raise FieldError(TREND_ALTERNATIVE, "Choose Increasing, Decreasing or Two-sided.")
+        if trend_method == NORMAL_TREND and alternative == INCREASING:
+            p_value = float(stats.norm.sf(z))
+        elif trend_method == NORMAL_TREND and alternative == DECREASING:
+            p_value = float(stats.norm.cdf(z))
+        elif trend_method == NORMAL_TREND:
+            p_value = float(stats.chi2.sf(z**2, 1))
+        else:
+            totals = values.sum(axis=1)
+            events = values[:, 0]
+            statistic = int(sum(index * int(events[index]) for index in range(len(events))))
+            total_score = int(sum(index * int(totals[index]) for index in range(len(totals))))
+            summary.update({"Trend T": statistic,
+                            "Trend E(T)": int(events.sum()) * total_score / int(totals.sum())})
+            exact = _exact_trend(events, totals, cancel)
+            if exact is None:
+                p_value = None
+                summary["Trend note"] = ("Exact conditional exceeded 1000000 updates, "
+                                         "so the permutation p is empty.")
+            else:
+                selected = {"Increasing": "p_crescente", "Decreasing": "p_decrescente",
+                            "Two-sided": "p_bilaterale"}[alternative]
+                p_value = exact[selected]
+                summary.update({"Trend increasing p": exact["p_crescente"],
+                                "Trend decreasing p": exact["p_decrescente"],
+                                "Trend two-sided p": exact["p_bilaterale"]})
+        summary.update({"Trend z": z, "Trend χ²": z**2, "Trend df": 1, "p": p_value,
+                        "Trend event": event, "Trend order": ", ".join(order),
+                        "Trend method": trend_method, "Trend alternative": alternative})
 
     expected = pd.DataFrame(result.expected_freq, index=active.index, columns=active.columns)
     tables = {"Counts": counts, "Tests": _report(summary), "Expected counts": expected,

@@ -7174,3 +7174,11 @@ _IT.update(_ROSNER_IT)
 for _key in ("rosner.method", "rosner.field.columns", "rosner.field.titles", "rosner.field.suspects",
              "rosner.field.alpha", "rosner.action.source", "rosner.note.small_n", "rosner.status.no_source"):
     KEY_BY_LABEL.setdefault(_ROSNER_EN[_key], _key)
+
+# Exact conditional Cochran–Armitage. Normal, Two-sided, Event and Level order keep their captions.
+from .trend_text import EN as _TREND_EN, IT as _TREND_IT  # noqa: E402
+
+_EN.update(_TREND_EN)
+_IT.update(_TREND_IT)
+for _key in ("trend.field.method", "trend.field.alternative"):
+    KEY_BY_LABEL.setdefault(_TREND_EN[_key], _key)
