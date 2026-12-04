@@ -198,6 +198,8 @@ class CatalogTests(unittest.TestCase):
             "Quantile regression": {"Response": "y", "Predictors": ["x", "Factor"],
                                     "Categorical predictors": ["Factor"], "Quantiles": [0.25, 0.5, 0.75],
                                     "Show graph": False},
+            "Canonical correlation": {"X variables": ["x", "z"], "Y variables": ["y", "Subject"],
+                                      "Show graph": False},
             "Hurdle count regression": {"Count": "Visits", "Predictors of a positive count": [],
                                         "Intercept only (probability of a positive count)": True,
                                         "Predictors of the count if positive": ["z"],

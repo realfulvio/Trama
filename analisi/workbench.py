@@ -103,6 +103,8 @@ from .ordinal_logit import ORDINAL_LOGIT, OPTIONS as ORDINAL_LOGIT_OPTIONS, ordi
 from .multinomial_logit import METHOD as MULTINOMIAL_LOGIT, OPTIONS as MULTINOMIAL_LOGIT_OPTIONS, multinomial_logit
 from .firth_logit import METHOD as FIRTH_LOGIT, OPTIONS as FIRTH_LOGIT_OPTIONS, firth_logit
 from .quantile_regression import METHOD as QUANTILE_REGRESSION, OPTIONS as QUANTILE_REGRESSION_OPTIONS, quantile_regression
+from .canonical_correlation import (METHOD as CANONICAL_CORRELATION, OPTIONS as CANONICAL_CORRELATION_OPTIONS,
+                                    canonical_correlation)
 from .hurdle_count import METHOD as HURDLE_COUNT, OPTIONS as HURDLE_COUNT_OPTIONS, hurdle_count
 from .variance_ratio import METHOD as VARIANCE_RATIO, SHOW as VARIANCE_SHOW, analysis as variance_ratio_analysis, attach_ttest
 from .summary_anova import METHOD as SUMMARY_ANOVA, OPTIONS as SUMMARY_ANOVA_OPTIONS, summary_anova
@@ -351,6 +353,7 @@ METHODS = {
     MULTINOMIAL_LOGIT: MULTINOMIAL_LOGIT_OPTIONS,
     FIRTH_LOGIT: FIRTH_LOGIT_OPTIONS,
     QUANTILE_REGRESSION: QUANTILE_REGRESSION_OPTIONS,
+    CANONICAL_CORRELATION: CANONICAL_CORRELATION_OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -541,7 +544,7 @@ GROUPS = {
                         "Outlier test (Grubbs)", OUTLIERS, ROSNER),
     "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
-                                    RMCORR, PARTIAL_CORRELATION,
+                                    RMCORR, PARTIAL_CORRELATION, CANONICAL_CORRELATION,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
@@ -1688,6 +1691,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return firth_logit(frame, o, join_data=join_data, cancel=cancel)
     if method == QUANTILE_REGRESSION:
         return quantile_regression(frame, o, join_data=join_data, cancel=cancel)
+    if method == CANONICAL_CORRELATION:
+        return canonical_correlation(frame, o, join_data=join_data, cancel=cancel)
     if method == HURDLE_COUNT:
         return hurdle_count(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:

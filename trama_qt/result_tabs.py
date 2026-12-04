@@ -35,6 +35,7 @@ from analisi import kmeans_new_observations, kmeans_new_observations_labels
 from analisi import firth_logit, firth_logit_labels
 from analisi import quantile_regression, quantile_regression_labels
 from analisi import hurdle_count, hurdle_count_labels
+from analisi import canonical_correlation, canonical_correlation_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
 from analisi import mosaic_plot, mosaic_plot_labels
@@ -158,6 +159,8 @@ def result_labels(method, title, frame=None):
         return quantile_regression_labels.labels(title, frame)
     if method == hurdle_count.METHOD:
         return hurdle_count_labels.labels(title, frame)
+    if method == canonical_correlation.METHOD:
+        return canonical_correlation_labels.labels(title, frame)
     if method == meta_regression.METHOD:
         return meta_regression_labels.labels(title, frame)
     if method == cochran_q.METHOD:
@@ -274,6 +277,8 @@ def result_cells(method, title, frame):
         return quantile_regression_labels.cells(title, frame)
     if method == hurdle_count.METHOD:
         return hurdle_count_labels.cells(title, frame)
+    if method == canonical_correlation.METHOD:
+        return canonical_correlation_labels.cells(title, frame)
     if method == meta_regression.METHOD:
         return meta_regression_labels.cells(title, frame)
     if method == cochran_q.METHOD:

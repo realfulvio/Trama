@@ -15,6 +15,14 @@ Regole fisse: niente merge e niente cambio di versione da parte di Claude; la gr
 
 ## Avanzamenti
 
+### Correlazione canonica, pacchetto Trama-0.129-Claude-03-Correlazione-canonica (ramo `claude/correlazione-canonica`, base `codex/trama-129-candidate` 591dc69, 2026-12-04)
+
+PR draft verso `codex/trama-129-candidate`. Guida: `docs/canonical-correlation.md` (EN `docs/canonical-correlation.en.md`); esempio `docs/examples/Correlazione-canonica.alab`.
+
+- Nuovo metodo **Analizza → Correlazione canonica…** (*Canonical correlation*), in *Data Exploration and Summary* subito dopo la correlazione parziale; nel menu Analizza dopo la correlazione parziale. Motore `analisi/canonical_correlation.py`: colonne standardizzate con DS campionaria, QR sottile di ciascun blocco e SVD del prodotto delle basi, controllo di rango con QR a pivot, regola del segno (peso X più grande positivo), nota sulle radici uguali, lambda di Wilks sequenziale, carichi, ridondanza, punteggi; proiezione di un secondo foglio con mappa delle colonne (convenzioni della PCA supplementare) senza nuova stima; cache LRU delle stime e `STATS` per i test. Testi EN/IT in `analisi/canonical_correlation_text.py`, traduzione delle tabelle in `analisi/canonical_correlation_labels.py`; dialogo `trama_qt/canonical_dialog.py`.
+- Condiviso toccato (solo aggancio): `workbench.py` (METHODS, GROUPS, dispatch), `parallel_analyses.LOCAL_METHODS`, `worksheet_join_app.py` (side_title/side_field/join_data), `family_workflow.py`, `i18n.py`, `window.py`, `classic_bar.py`, `analysis_dialog.py`, `result_tabs.py`, `app.py` (`--only qt-canonical-correlation`), un caso in `tests/test_catalog.py`, le due liste di `package_windows.py`.
+- Test: `tests/test_canonical_correlation.py`, `tests/test_qt_canonical.py`; smoke `python -m trama_qt.canonical_smoke CARTELLA [--dark] [--size 1024x768]`; benchmark `python tests/bench_canonical.py`; adattatore JSON `python tests/canonical_adapter.py risultato.json` poi `python tests/data/canonical_correlation/verifica.py risultato.json`.
+
 ### Regressione quantile, pacchetto Trama-Claude-Regressione-quantile (ramo `claude/regressione-quantile`, base `codex/trama-125-integrazione` ffc0e57, 2026-12-03)
 
 PR draft verso `codex/trama-125-integrazione`. Guida: `docs/quantile-regression.md` (EN `docs/quantile-regression.en.md`); esempio `docs/examples/Regressione-quantile.alab`.

@@ -156,7 +156,7 @@ from . import waterfall_plot as waterfall_binding
 from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
-from . import (fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
+from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
 from analisi import meta_regression as metareg
@@ -300,6 +300,7 @@ class AnalysisDialog(QDialog):
         self.firth = None
         self.quantile = None
         self.hurdle = None
+        self.canonical = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -546,6 +547,7 @@ class AnalysisDialog(QDialog):
         self.firth = None
         self.quantile = None
         self.hurdle = None
+        self.canonical = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -691,6 +693,8 @@ class AnalysisDialog(QDialog):
                           ("graph", tr("qr.tab.graph")))
         if self.method == hurdle_dialog.engine.METHOD:
             page_specs = hurdle_dialog.page_specs()
+        if self.method == canonical_dialog.engine.METHOD:
+            page_specs = canonical_dialog.page_specs()
         if self.method == fine_gray_dialog.engine.METHOD:
             page_specs = (("variables", tr("fg.tab.data")), ("options", tr("fg.tab.model")),
                           ("prediction", tr("fg.tab.prediction")))
@@ -906,6 +910,7 @@ class AnalysisDialog(QDialog):
             fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
                                            multinomial_dialog.engine.METHOD, firth_dialog.engine.METHOD,
                                            quantile_dialog.engine.METHOD, hurdle_dialog.engine.METHOD,
+                                           canonical_dialog.engine.METHOD,
                                            fine_gray_dialog.engine.METHOD,
                                            time_roc_dialog.engine.METHOD,
                                            time_roc_compare_dialog.engine.METHOD} else METHODS[self.method]
@@ -1666,6 +1671,7 @@ class AnalysisDialog(QDialog):
         self.firth = firth_dialog.attach(self, pages, saved)
         self.quantile = quantile_dialog.attach(self, pages, saved)
         self.hurdle = hurdle_dialog.attach(self, pages, saved)
+        self.canonical = canonical_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
         self.time_roc = (time_roc_dialog.attach(self, pages, saved)
                          or time_roc_compare_dialog.attach(self, pages, saved))
@@ -2271,6 +2277,8 @@ class AnalysisDialog(QDialog):
             return self.quantile.focus(name, error)
         if self.hurdle is not None:
             return self.hurdle.focus(name, error)
+        if self.canonical is not None:
+            return self.canonical.focus(name, error)
         if self.fine_gray is not None:
             return self.fine_gray.focus(name, error)
         if self.time_roc is not None:
@@ -2316,6 +2324,8 @@ class AnalysisDialog(QDialog):
             return self.quantile.options()
         if self.hurdle is not None:
             return self.hurdle.options()
+        if self.canonical is not None:
+            return self.canonical.options()
         if self.fine_gray is not None:
             return self.fine_gray.options()
         if self.time_roc is not None:
@@ -2633,6 +2643,8 @@ class AnalysisDialog(QDialog):
                 self.quantile.check(options)
             if self.hurdle is not None:
                 self.hurdle.check(options)
+            if self.canonical is not None:
+                self.canonical.check(options)
             if self.fine_gray is not None:
                 self.fine_gray.check(options)
             if self.time_roc is not None:
@@ -2870,6 +2882,8 @@ class AnalysisDialog(QDialog):
             return quantile_dialog.message(error, field)
         if self.method == hurdle_dialog.engine.METHOD:
             return hurdle_dialog.message(error, field)
+        if self.method == canonical_dialog.engine.METHOD:
+            return canonical_dialog.message(error, field)
         if self.method == fine_gray_dialog.engine.METHOD:
             return fine_gray_dialog.message(error, field)
         if self.method == time_roc_dialog.engine.METHOD:
