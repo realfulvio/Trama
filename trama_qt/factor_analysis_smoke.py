@@ -91,8 +91,8 @@ def _adapter():
 def verify(path):
     """Run the delivered verifier on ``path``: (passed, output)."""
     import subprocess
-    result = subprocess.run([sys.executable, str(DATA / "verifica.py"), str(path)], capture_output=True, text=True,
-                            cwd=DATA)
+    command = [sys.executable, str(DATA / "verifica.py"), str(Path(path).resolve())]  # cwd is DATA: absolute path
+    result = subprocess.run(command, capture_output=True, text=True, cwd=DATA)
     return result.returncode == 0, (result.stdout + result.stderr).strip()
 
 
