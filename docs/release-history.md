@@ -3,6 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.131 beta — Factor analysis, correlation and inference](release-131.md).
 - [0.130 beta — Info note alignment and family copies](release-130.md).
 - [0.129 beta — Error bar styling and imported graph layouts](release-129.md).
 - [0.128 beta — Editable error bars for imported XY replicate graphs](release-128.md).

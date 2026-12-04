@@ -16,6 +16,7 @@ sheet of each case under ``esportati/<case>/``, ``candidato-finestra.json`` (she
 ``candidato-esportato.json`` (exported CSV files) and ``analisi-fattoriale.alab``; ``report.txt`` and ``status.txt``.
 Exit code 0 on PASS, 1 on FAIL.
 """
+import importlib.util
 import json
 import math
 import os
@@ -90,10 +91,17 @@ def _adapter():
 
 def verify(path):
     """Run the delivered verifier on ``path``: (passed, output)."""
-    import subprocess
-    command = [sys.executable, str(DATA / "verifica.py"), str(Path(path).resolve())]  # cwd is DATA: absolute path
-    result = subprocess.run(command, capture_output=True, text=True, cwd=DATA)
-    return result.returncode == 0, (result.stdout + result.stderr).strip()
+    spec = importlib.util.spec_from_file_location("factor_verifica_smoke", DATA / "verifica.py")
+    verifier = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(verifier)
+    expected = json.loads((DATA / "atteso.json").read_text(encoding="utf-8"))
+    actual = json.loads(Path(path).read_text(encoding="utf-8"))
+    tolerances = json.loads((DATA / "tolleranze.json").read_text(encoding="utf-8"))
+    errors = []
+    verifier.compare(actual, expected, "$", tolerances["assoluta"], tolerances["relativa"], errors)
+    if errors:
+        return False, "FAIL\n" + "\n".join(sorted(errors)[:30])
+    return True, f"PASS: {len(expected)} casi"
 
 
 class FactorSmoke(Smoke):

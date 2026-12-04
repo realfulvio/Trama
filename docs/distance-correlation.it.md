@@ -1,6 +1,6 @@
 # Correlazione di distanza
 
-Scegli **Esplorazione e sintesi dei dati → Correlazione di distanza** (subito dopo la correlazione parziale) quando vuoi sapere se due gruppi di variabili numeriche sono **dipendenti in qualsiasi modo**, non solo in linea retta. La correlazione di distanza (Székely, Rizzo e Bakirov 2007) confronta le distanze fra le righe nel blocco X con quelle nel blocco Y: vale 0 nella popolazione solo se i due blocchi sono indipendenti, e funziona con blocchi di più colonne.
+Scegli **Esplorazione e sintesi dei dati → Correlazione di distanza** (subito dopo la correlazione canonica) quando vuoi sapere se due gruppi di variabili numeriche sono **dipendenti in qualsiasi modo**, non solo in linea retta. La correlazione di distanza (Székely, Rizzo e Bakirov 2007) confronta le distanze fra le righe nel blocco X con quelle nel blocco Y: vale 0 nella popolazione solo se i due blocchi sono indipendenti, e funziona con blocchi di più colonne.
 
 Il foglio viene solo letto: l'analisi non cambia nessuna cella.
 
