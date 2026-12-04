@@ -145,6 +145,8 @@ from .fleiss_kappa import METHOD as FLEISS_KAPPA, OPTIONS as FLEISS_KAPPA_OPTION
 from .krippendorff_alpha import METHOD as KRIPPENDORFF_ALPHA, OPTIONS as KRIPPENDORFF_OPTIONS, krippendorff_alpha
 from .lin_ccc import METHOD as LIN_CCC, OPTIONS as LIN_CCC_OPTIONS, lin_ccc
 from .factor_analysis import METHOD as FACTOR_ANALYSIS, OPTIONS as FACTOR_ANALYSIS_OPTIONS, factor_analysis
+from .distance_correlation import (METHOD as DISTANCE_CORRELATION, OPTIONS as DISTANCE_CORRELATION_OPTIONS,
+                                   distance_correlation)
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
@@ -373,6 +375,7 @@ METHODS = {
     RMCORR: RMCORR_OPTIONS,
     CORRELATION_MATRIX: {"Variables": MULTIPLE, **CORRELATION_MATRIX_OPTIONS},
     PARTIAL_CORRELATION: {"Variables": MULTIPLE, "Covariates": MULTIPLE, **PARTIAL_OPTIONS},
+    DISTANCE_CORRELATION: DISTANCE_CORRELATION_OPTIONS,
     ROW_TESTS: ROW_TEST_OPTIONS,
     **NESTED_METHODS,
     CONTINGENCY: CONTINGENCY_OPTIONS,
@@ -544,7 +547,7 @@ GROUPS = {
                         "Outlier test (Grubbs)", OUTLIERS, ROSNER),
     "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
-                                    RMCORR, PARTIAL_CORRELATION, CANONICAL_CORRELATION,
+                                    RMCORR, PARTIAL_CORRELATION, CANONICAL_CORRELATION, DISTANCE_CORRELATION,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
@@ -575,7 +578,7 @@ GROUPS = {
 GRAPH_METHODS = frozenset({
     anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD, ancova_profile_plot.METHOD,
     *GROUPS["Graphing"], PLOT_FUNCTION, "Area under curve", "Bland–Altman", LIN_CCC, ba_repeated.METHOD, icc.METHOD, "Correlation", CORRELATE_CONTROL,
-    COMPARE_INDEPENDENT, CORRELATION_MATRIX, PARTIAL_CORRELATION, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA, "Deming regression", PASSING_BABLOK,
+    COMPARE_INDEPENDENT, CORRELATION_MATRIX, PARTIAL_CORRELATION, DISTANCE_CORRELATION, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA, "Deming regression", PASSING_BABLOK,
     "Global nonlinear regression", "Hierarchical clustering", HIERARCHY_GRAPH, "Histogram", FREQUENCY,
     "Interpolate a standard curve",
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
@@ -1744,6 +1747,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return correlation_matrix(frame, o)
     if method == PARTIAL_CORRELATION:
         return partial_correlation(frame, o, cancel=cancel)
+    if method == DISTANCE_CORRELATION:
+        return distance_correlation(frame, o, cancel=cancel)
     if method == ROW_TESTS:
         return row_tests(frame, o)
     if method in NESTED_METHODS:

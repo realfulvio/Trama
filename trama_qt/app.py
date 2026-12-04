@@ -180,6 +180,10 @@ def main(argv=None):
             from .canonical_smoke import run as canonical_smoke  # Canonical correlation only: EN/IT, --theme, --size.
             status = canonical_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                      size=_option(argv, "--size"))
+        elif only == "qt-distance-correlation":
+            from .distance_correlation_smoke import run as dcor_smoke  # Distance correlation only: EN/IT, --theme, --size.
+            status = dcor_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                size=_option(argv, "--size"))
         elif only == "qt-hurdle-count":
             from .hurdle_smoke import run as hurdle_smoke  # Hurdle count regression only: EN/IT, --theme, --size WxH.
             status = hurdle_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

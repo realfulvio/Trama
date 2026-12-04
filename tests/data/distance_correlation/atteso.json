@@ -1,0 +1,64 @@
+{
+  "non-lineare": {
+    "n": 7,
+    "escluse": 0,
+    "dcov2": 1.119533527696793,
+    "dvar_x2": 2.2857142857142856,
+    "dvar_y2": 8.409829237817574,
+    "dcor": 0.5053197494397452,
+    "dcor2_corretta": null,
+    "estreme": 2888,
+    "permutazioni": 5040,
+    "p": 0.573015873015873,
+    "stato": "ok"
+  },
+  "multivariata-originale": {
+    "n": 7,
+    "escluse": 1,
+    "dcov2": 8.239129019220062,
+    "dvar_x2": 79.95972082375137,
+    "dvar_y2": 2.1512469396694573,
+    "dcor": 0.7925930652426291,
+    "dcor2_corretta": null,
+    "estreme": 560,
+    "permutazioni": 5040,
+    "p": 0.1111111111111111,
+    "stato": "ok"
+  },
+  "multivariata-standardizzata": {
+    "n": 7,
+    "escluse": 1,
+    "dcov2": 0.508796502898373,
+    "dvar_x2": 0.7642008942877134,
+    "dvar_y2": 0.7679070219564805,
+    "dcor": 0.81497261128573,
+    "dcor2_corretta": null,
+    "estreme": 746,
+    "permutazioni": 5040,
+    "p": 0.14801587301587302,
+    "stato": "ok"
+  },
+  "negativa": {
+    "n": 6,
+    "escluse": 0,
+    "dcov2": -0.6666666666666666,
+    "dvar_x2": 1.5555555555555556,
+    "dvar_y2": 1.5555555555555556,
+    "dcor": null,
+    "dcor2_corretta": -0.42857142857142855,
+    "estreme": 720,
+    "permutazioni": 720,
+    "p": 1.0,
+    "stato": "ok"
+  },
+  "costante": {
+    "n": 5,
+    "escluse": 0,
+    "dcov2": 0.0,
+    "dvar_x2": 0.0,
+    "dvar_y2": 1.216,
+    "dcor": null,
+    "dcor2_corretta": null,
+    "stato": "blocco_costante"
+  }
+}

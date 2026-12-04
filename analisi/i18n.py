@@ -7010,6 +7010,18 @@ _IT.update(_LIN_IT)
 for _key in ("lin.method", "lin.name.x", "lin.name.y"):
     KEY_BY_LABEL.setdefault(_LIN_EN[_key], _key)
 
+# Distance correlation: captions, notes, result words and the exact engine messages, from a leaf module.
+from .distance_correlation_text import EN as _DCOR_EN, IT as _DCOR_IT  # noqa: E402
+
+_DCOR_CLASH = sorted(_key for _key in _DCOR_EN if _key in _EN)
+if _DCOR_CLASH:
+    raise RuntimeError("Distance correlation catalog keys already in use: " + ", ".join(_DCOR_CLASH))
+_EN.update(_DCOR_EN)
+_IT.update(_DCOR_IT)
+for _key in ("dcor.method", "dcor.name.x", "dcor.name.y", "dcor.field.statistic", "dcor.field.test",
+             "dcor.field.show_graph"):
+    KEY_BY_LABEL.setdefault(_DCOR_EN[_key], _key)
+
 # The recipe names also serve as captions in generic configuration views.
 for _key, _en, _it in (
     ("missing_patterns.name.row_id", "Row ID", "Identificativo di riga"),
