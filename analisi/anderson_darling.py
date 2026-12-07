@@ -215,8 +215,10 @@ def _samples(frame, options, cancel=None):
         if isinstance(names, str) or not names:
             raise FieldError(VARIABLES, text("adk.error.groups"))
         names = [_label(name) for name in names]
-        if len(names) != len(set(names)) or any(name not in frame.columns for name in names):
-            missing_name = next(name for name in names if name not in frame.columns)
+        if len(names) != len(set(names)):
+            raise FieldError(VARIABLES, text("adk.error.distinct"))
+        missing_name = next((name for name in names if name not in frame.columns), None)
+        if missing_name is not None:
             raise FieldError(VARIABLES, text("adk.error.missing", name=missing_name))
         for name in names:
             values, miss, gone = [], 0, 0

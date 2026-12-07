@@ -18,11 +18,11 @@ from scipy import stats
 
 from analisi.anderson_darling import (
     EXACT, INPUT, METHOD, MONTE_CARLO, P_METHOD, PERMUTATIONS, RESPONSE, SEED, SHOW_GRAPH,
-    a2_statistic, anderson_darling, not_less,
+    VARIABLES, a2_statistic, anderson_darling, not_less,
 )
 from analisi.field_error import FieldError
 from analisi.monte_carlo import MonteCarloCancelled
-from analisi.ttest_options import GROUPED
+from analisi.ttest_options import COLUMNS, GROUPED
 from analisi.workbench import METHODS
 
 DATA = Path(__file__).resolve().parent / "data" / "anderson_darling" / "distribuzioni.csv"
@@ -181,6 +181,13 @@ class AndersonDarlingTests(unittest.TestCase):
         self.assertEqual(first.tables["Summary"].iloc[0]["p"], second.tables["Summary"].iloc[0]["p"])
         self.assertGreater(first.tables["Summary"].iloc[0]["Monte Carlo SE"], 0)
 
+    def test_duplicate_sample_columns_point_to_the_sample_field(self):
+        frame = pd.DataFrame({"A": [1.0, 2.0], "B": [3.0, 4.0]})
+        options = {INPUT: COLUMNS, VARIABLES: ["A", "A"]}
+        with self.assertRaises(FieldError) as caught:
+            anderson_darling(frame, options)
+        self.assertEqual(caught.exception.field, VARIABLES)
+
     def test_text_and_too_many_groups_are_field_errors_and_cancel_saves_nothing(self):
         frame = _frame("tre")
         frame["Y"] = frame["Y"].astype(object)
@@ -189,9 +196,9 @@ class AndersonDarlingTests(unittest.TestCase):
             anderson_darling(frame, _options())
         self.assertIn("Y", str(caught.exception))
         wide = pd.DataFrame({f"S{i}": [1.0, 2] for i in range(17)})
-        with self.assertRaises(FieldError):
-            anderson_darling(wide, {INPUT: "One column per sample", "Sample columns": list(wide.columns),
-                                    P_METHOD: EXACT})
+        with self.assertRaises(FieldError) as caught:
+            anderson_darling(wide, {INPUT: COLUMNS, VARIABLES: list(wide.columns), P_METHOD: EXACT})
+        self.assertEqual(caught.exception.field, VARIABLES)
         cancel = threading.Event()
         cancel.set()
         with self.assertRaises(MonteCarloCancelled):
