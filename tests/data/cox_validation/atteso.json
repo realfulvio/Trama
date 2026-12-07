@@ -1,0 +1,29 @@
+{
+  "n": 5,
+  "harrell": {
+    "c": 0.75,
+    "coppie": 8,
+    "somma_pesi": 8.0
+  },
+  "uno_tau_4": {
+    "c": 0.6402877697841727,
+    "coppie": 7,
+    "somma_pesi": 8.6875
+  },
+  "brier": [
+    0.258125,
+    0.213
+  ],
+  "calibrazione_t_4": [
+    {
+      "n": 3,
+      "rischio_previsto": 0.25,
+      "rischio_osservato": 0.3333333333333333
+    },
+    {
+      "n": 2,
+      "rischio_previsto": 0.625,
+      "rischio_osservato": 0.5
+    }
+  ]
+}

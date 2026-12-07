@@ -16,6 +16,7 @@ import pandas as pd
 
 from analisi import ancova_conditional, ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot
 from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
+from analisi import cox_validation, cox_validation_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -145,7 +146,8 @@ def run_view(method):
         return "saved-layout"
     if method in LEGACY_GRAPH_METHODS or method in {
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
-            ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD}:
+            ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
+            *cox_validation_plot.METHODS}:
         return "graph"
     return "result"
 
@@ -199,6 +201,10 @@ class Run:
             return f"{tr('troc.graph.auc_title')} · {self.title}"
         if self.method == time_roc_compare_plot.METHOD:
             return f"{tr('trocc.graph.auc_title')} · {self.title}"
+        if self.method == cox_validation_plot.CALIBRATION_METHOD:
+            return f"{tr('coxval.sheet.Calibration')} · {self.title}"
+        if self.method == cox_validation_plot.BRIER_METHOD:
+            return f"{tr('coxval.graph.brier_title')} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
@@ -297,6 +303,10 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
         elif control is not None and run.method == "Anderson–Darling k-sample test":
             from analisi.anderson_darling import anderson_darling
             result = anderson_darling(frame, run.options, cancel=control.cancel, progress=control.report)
+        elif run.method == cox_validation.METHOD and cox_validation.requested(run.options) and control is not None:
+            # one progress step per bootstrap replicate; the validation worksheet is join_data
+            result = cox_validation.analysis(frame, run.options, join_data, cancel=control.cancel,
+                                             progress=control.report)
         elif run.method == XY_METHOD:
             result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),
                                sources=xy_sources)
@@ -1599,7 +1609,8 @@ class Project(WorksheetJoinSources, SheetCommands):
     def add_result(self, run, result, index=None, *, graph_type=False):
         """Confirm a calculated candidate. Returns its index and the analyses that read it."""
         previous = self.runs[index] if index is not None else None
-        children = self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
+        children = (self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
+                    + self._cox_validation_linked_plots(run))
         hierarchy_source = None
         if run.method == "Hierarchical clustering":
             hierarchy_source = next((table for table in hierarchy.MERGE_TABLES if table in result.table_contexts), None)
@@ -1626,6 +1637,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != time_roc.LINKED_AUC}
         if run.method == "Hierarchical clustering" and hierarchy.LINKED_GRAPHS in run.options:
             run.options = {key: value for key, value in run.options.items() if key != hierarchy.LINKED_GRAPHS}
+        if run.method == cox_validation.METHOD and not set(cox_validation.LINKED).isdisjoint(run.options):  # once
+            run.options = {key: value for key, value in run.options.items() if key not in cox_validation.LINKED}
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1705,6 +1718,17 @@ class Project(WorksheetJoinSources, SheetCommands):
         if any(child.method == plot.METHOD and child.source == source for child in self.runs):
             return []
         return [Run(plot.METHOD, run.title, {}, source=source)]
+
+    def _cox_validation_linked_plots(self, run):
+        """The calibration and Brier graphs that read the validation sheets, added once each when asked for."""
+        children = []
+        for request in cox_validation.linked_requests(run.options):
+            method = (cox_validation_plot.CALIBRATION_METHOD if request == cox_validation.CALIBRATION_GRAPH
+                      else cox_validation_plot.BRIER_METHOD)
+            source = ResultSource(run.uid, cox_validation_plot.SOURCE_TABLES[method])
+            if not any(child.method == method and child.source == source for child in self.runs):
+                children.append(Run(method, run.title, {}, source=source))
+        return children
 
     def _hierarchy_linked_plots(self, run, table):
         requested = hierarchy.requested_graphs(run.options)

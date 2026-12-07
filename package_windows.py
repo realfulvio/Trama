@@ -28,7 +28,7 @@ def main():
         shutil.copy2(root / name, bundle / name)
     current_release_notes = f"release-{int(VERSION.split('.')[1]):03d}.md"
     for name in (current_release_notes, "features.md", "getting-started.md", "compatibility.md", "development.md", "legal.md",
-                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "cox-intervals.md", "cox-intervals.it.md", "time-dependent-roc.md", "time-dependent-roc.it.md", "time-dependent-auc-comparison.md",
+                 "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "cox-intervals.md", "cox-intervals.it.md", "time-dependent-roc.md", "time-dependent-roc.it.md", "cox-validation.md", "cox-validation.it.md", "time-dependent-auc-comparison.md",
                  "time-dependent-auc-comparison.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
                  "grouped-row-labels.md", "grouped-row-labels.en.md",
                  "independent-roc-curves.md", "ancova-090.md",
@@ -140,7 +140,7 @@ def main():
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
                  "Filtri-e-dispersione.alab", "Profilo-dati-mancanti.alab", "PCA-osservazioni-supplementari.alab", "Ancova-estesa-bilanciato.alab", "Ancova-estesa-sbilanciato.alab", "Logistica-multinomiale.alab",
-                 "Fine-Gray.alab", "Cox-intervalli.alab", "ROC-dipendente-dal-tempo.alab", "Confronto-AUC-temporali.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab",
+                 "Fine-Gray.alab", "Cox-intervalli.alab", "ROC-dipendente-dal-tempo.alab", "Validazione-esterna-Cox.alab", "Confronto-AUC-temporali.alab", "Fleiss-per-categoria.alab", "Bande-ECDF.alab", "K-means-nuove-osservazioni.alab",
                  "Etichette-righe-grafici-raggruppati.alab", "Coordinate-parallele.alab",
                  "Cascata-risposta-individuale.alab", "alfa-rapporto-circolare.alab",
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
