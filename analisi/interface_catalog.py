@@ -1955,3 +1955,10 @@ from .alluvial_plot_catalog import MESSAGES as _ALLUVIAL_MESSAGES  # noqa: E402
 
 CAPTIONS.update(_ALLUVIAL_CAPTIONS)
 MESSAGES.update(_ALLUVIAL_MESSAGES)
+
+# Set intersections (UpSet): captions, UI strings, and engine messages.
+from .set_intersections_catalog import CAPTIONS as _SET_INTERSECTIONS_CAPTIONS  # noqa: E402
+from .set_intersections_catalog import MESSAGES as _SET_INTERSECTIONS_MESSAGES  # noqa: E402
+
+CAPTIONS.update(_SET_INTERSECTIONS_CAPTIONS)
+MESSAGES.update(_SET_INTERSECTIONS_MESSAGES)
