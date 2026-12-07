@@ -226,11 +226,11 @@ class AndersonDarlingTests(unittest.TestCase):
         self.assertTrue(pd.isna(refused.tables["Summary"].iloc[0]["p"]))
         self.assertTrue(pd.notna(drawn.tables["Summary"].iloc[0]["p"]))
         self.assertEqual(drawn.tables["Summary"].iloc[0]["Effective method"], MONTE_CARLO)
-        Path("/tmp/ad-benchmark.txt").write_text(
+        print(
             f"statistic {statistic_seconds:.3f} s\n"
             f"exact-reject {refuse_seconds:.3f} s\n"
-            f"monte-carlo-20 {monte_carlo_seconds:.3f} s peak {peak} bytes\n",
-            encoding="utf-8")
+            f"monte-carlo-20 {monte_carlo_seconds:.3f} s peak {peak} bytes"
+        )
         self.assertLess(statistic_seconds, 2)
         self.assertLess(refuse_seconds, 2)
 

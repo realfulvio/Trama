@@ -212,10 +212,10 @@ class AnsariBradleyTests(unittest.TestCase):
         refused = _run(frame, method=EXACT)
         self.assertTrue(pd.notna(normal.tables["Summary"].iloc[0]["p"]))
         self.assertTrue(pd.isna(refused.tables["Summary"].iloc[0]["p"]))
-        Path("/tmp/ansari-benchmark.txt").write_text(
+        print(
             f"normal {normal_seconds:.3f} s peak {normal_peak} bytes\n"
-            f"exact-reject assignments empty\n",
-            encoding="utf-8")
+            "exact-reject assignments empty"
+        )
         self.assertLess(normal_seconds, 5)
 
 
