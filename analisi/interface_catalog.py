@@ -331,6 +331,10 @@ Transformation|Trasformazione
 Base-10 logarithm|Logaritmo in base 10
 Natural logarithm|Logaritmo naturale
 Scale and offset|Scala e scostamento
+Probit (upper tail)|Probit (coda destra)
+Ranks (average ties)|Ranghi (media nei pareggi)
+Standardize (z-scores)|Standardizza (punteggi z)
+rank|rango
 converted|convertita
 Multiply by|Moltiplica per
 Then add|Poi aggiungi

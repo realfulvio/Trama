@@ -731,7 +731,8 @@ def _select_transform(frame, content, _results):
         if title in names or title.strip() != title or len(calculated) >= MAX_RULES:
             return None
         try:
-            expression, _ = _formula_recipe(definition, letters, allow_sampling=True)
+            # Saved transformations use an upper-tail probability on the five-unit probit scale.
+            expression, _ = _formula_recipe(definition, letters, allow_sampling=True, upper_probit=True)
         except (ValueError, tokenize.TokenError):
             return None
         calculated.append({"name": title, "expression": expression})

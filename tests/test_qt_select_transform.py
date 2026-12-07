@@ -228,6 +228,34 @@ class SelectTransformDialogTests(unittest.TestCase):
         self.assertEqual(shown[second["name"]].tolist(), [9.5, 12.0])
         self.assertEqual(self.dialog(options).options(), options)
 
+    def test_quick_statistical_transformations_use_editable_formulas(self):
+        from PySide6.QtCore import Qt
+        from trama_qt.column_transforms import ColumnTransformsDialog
+
+        frame = pd.DataFrame({"p": [.05, .5, .5, .95]})
+        for label, expected in (
+            ("Logit", [-2.94443897916644, 0., 0., 2.94443897916644]),
+            ("Probit (coda destra)", [6.64485362695147, 5., 5., 3.35514637304853]),
+            ("Ranghi (media nei pareggi)", [1., 2.5, 2.5, 4.]),
+            ("Standardizza (punteggi z)", [-1.22474487139159, 0., 0., 1.22474487139159]),
+        ):
+            with self.subTest(label=label):
+                chooser = ColumnTransformsDialog(None, ["p"], [], 1)
+                self.addCleanup(chooser.reject)
+                chooser.show()
+                index = chooser.operation.findText(label)
+                self.assertGreaterEqual(index, 0)
+                chooser.operation.setCurrentIndex(index)
+                self.assertFalse(chooser.scale.isVisible())
+                self.assertFalse(chooser.offset.isVisible())
+                chooser.columns.item(0).setCheckState(Qt.CheckState.Checked)
+                chooser.accept()
+                record, = chooser.records
+                self.assertIn('COL("p")', record["expression"])
+                output = select_transform(frame, {CALCULATED: chooser.records}).tables["Selected data"]
+                for actual, value in zip(output[record["name"]], expected, strict=True):
+                    self.assertAlmostEqual(actual, value, places=13)
+
     def test_quick_transformation_rejects_invalid_input_and_respects_the_recipe_limit(self):
         from PySide6.QtCore import Qt
         from trama_qt.column_transforms import ColumnTransformsDialog

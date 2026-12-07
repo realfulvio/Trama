@@ -63,8 +63,14 @@ Each formula can be pasted into a calculated column. The results are rounded to 
 | `=ERF(1)` | 0.8427008 |
 | `=ERFC(10)` | 2.088488e-45 |
 | `=PROBIT(0.975)` | 6.959964 |
+| `=NORMINV(0.975, 5, 1, "right")` | 3.040036 |
 | `=NORMDIST(8, 0, 1, "right")` | 6.22096e-16 |
 | `=1 - NORMDIST(8)` | 6.66134e-16 |
+
+In **Select and Transform**, the quick transformations include logit, upper-tail probit,
+average ranks for ties, and z-scores based on the sample standard deviation. The formulas
+remain editable and operate on the rows retained by the analysis. Compatible imported
+upper-tail probit transformations use `NORMINV(p, 5, 1, "right")` when recalculated.
 
 Two-sided P value of a t statistic, and the matching 95% critical value:
 

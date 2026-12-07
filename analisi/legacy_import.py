@@ -77,7 +77,7 @@ def _identifier(value):
     return value
 
 
-def _formula_recipe(expression, columns, *, allow_sampling=False):
+def _formula_recipe(expression, columns, *, allow_sampling=False, upper_probit=False):
     if not isinstance(expression, str) or len(expression) > 2048:
         raise ValueError("Unsupported legacy formula.")
     expression = expression.strip().removeprefix("=").strip()
@@ -87,12 +87,16 @@ def _formula_recipe(expression, columns, *, allow_sampling=False):
     allowed_calls = _FORMULA_CALLS | RANDOM_FORMULA_CALLS if allow_sampling else _FORMULA_CALLS
     result, dependencies = [], set()
     compare_text = False
+    depth, probit_calls = 0, []
     for i, (kind, value) in enumerate(tokens):
         if kind == tokenize.NAME:
             called = i + 1 < len(tokens) and tokens[i + 1] == (tokenize.OP, "(")
             column_key = value.upper() if value.isascii() else value
             if value in SHEET_LOGIC:
                 pass
+            elif called and upper_probit and value.upper() == "PROBIT":
+                value = "NORMINV"
+                probit_calls.append(depth + 1)
             elif called and value.upper() in allowed_calls:
                 value = value.upper()
             elif not called and window_form and (
@@ -109,8 +113,18 @@ def _formula_recipe(expression, columns, *, allow_sampling=False):
                 continue
             else:
                 raise ValueError("Unsupported legacy formula reference or function.")
-        elif kind == tokenize.OP and value in {"=", "==", "!=", ">", "<", ">=", "<="}:
-            compare_text = True
+        elif kind == tokenize.OP:
+            if value == "(":
+                depth += 1
+            elif value == ")":
+                if probit_calls and probit_calls[-1] == depth:
+                    result.extend([(tokenize.OP, ","), (tokenize.NUMBER, "5"),
+                                   (tokenize.OP, ","), (tokenize.NUMBER, "1"),
+                                   (tokenize.OP, ","), (tokenize.STRING, '"right"')])
+                    probit_calls.pop()
+                depth -= 1
+            elif value in {"=", "==", "!=", ">", "<", ">=", "<="}:
+                compare_text = True
         result.append((kind, value))
     recipe = tokenize.untokenize(result).strip()
     if compare_text:

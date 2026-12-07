@@ -289,6 +289,27 @@ class LegacyProjectRecipeTests(unittest.TestCase):
                 transform.update(definition=definition, parameter=parameter)
                 self.assertIsNone(restore_recipe(*args))
 
+    def test_select_transform_restores_probit_from_the_upper_tail(self):
+        from analisi.data import formula
+
+        frame = pd.DataFrame({'Response "p"': [.05, .5, .95, 1.e-20, 0., 1., -1., np.nan]})
+        columns = {"probability": ['Response "p"']}
+        frame.attrs["legacy_y"] = list(columns)
+        content = {
+            "rowFilters": {"range": {"from": -1, "to": -1}, "variableValue": [], "variableVariable": []},
+            "transforms": [
+                {"title": "Upper", "definition": "probit(A)", "parameter": "undefined", "enabled": True},
+                {"title": "Nested", "definition": "2 * (abs(probit(A)) - PROBIT(A)) + probit(A)",
+                 "parameter": "undefined", "enabled": True},
+            ],
+        }
+        _, method, options = restore_recipe(*source("SELECT_TRANSFORM", "0.0.2", content, frame, columns))
+        actual = analyse(method, frame, options).tables["Selected data"]
+        expected = [6.64485362695147, 5., 3.35514637304853, 14.2623400897984, *([np.nan] * 4)]
+        for column in ("Upper", "Nested"):
+            np.testing.assert_allclose(actual[column], expected, atol=1e-13, rtol=0, equal_nan=True)
+        self.assertAlmostEqual(formula(frame, "PROBIT(.05)").iloc[0], 3.35514637304853)
+
     def test_extract_rearrange_restores_xy_column_and_weighted_counts(self):
         frame = pd.DataFrame({"Time": [1, 2, 1, 2], "Value": [3, 5, 7, 9],
                               "Arm 2": ["A", "A", "B", "B"], "Event": ["yes", "no", "yes", "yes"],

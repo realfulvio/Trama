@@ -21,6 +21,10 @@ _PRESETS = (
     ("Natural logarithm", "ln", "LN({column})"),
     ("Reciprocal", "inv", "1 / {column}"),
     ("Scale and offset", "converted", "{column} * {scale} + ({offset})"),
+    ("Logit", "logit", "LOGIT({column})"),
+    ("Probit (upper tail)", "probit", 'NORMINV({column}, 5, 1, "right")'),
+    ("Ranks (average ties)", "rank", "RANK({column})"),
+    ("Standardize (z-scores)", "z", "STANDARDIZE({column})"),
 )
 
 
@@ -83,7 +87,7 @@ class ColumnTransformsDialog(QDialog):
         self.columns.setFocus()
 
     def _operation_changed(self):
-        visible = self.operation.currentIndex() == len(_PRESETS) - 1
+        visible = "{scale}" in _PRESETS[self.operation.currentIndex()][2]
         for widget in (self.multiply_label, self.scale, self.add_label, self.offset):
             widget.setVisible(visible)
         self.error.hide()
