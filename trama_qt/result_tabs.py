@@ -41,6 +41,7 @@ from analisi import canonical_correlation, canonical_correlation_labels
 from analisi import distance_correlation, distance_correlation_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
+from analisi import set_intersections, set_intersections_labels
 from analisi import mosaic_plot, mosaic_plot_labels
 from analisi import waterfall_plot, waterfall_plot_labels
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
@@ -227,6 +228,8 @@ def result_labels(method, title, frame=None):
         return mosaic_plot_labels.labels(title, frame)
     if method == alluvial_plot.METHOD:
         return alluvial_plot_labels.labels(title, frame)
+    if method == set_intersections.METHOD:
+        return set_intersections_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         return str(title), {RANGE_TESTED: ui(RANGE_TESTED), "Discovery": tr("fdr.legend.discovery")}
     if method == "Kaplan–Meier survival":
@@ -380,6 +383,8 @@ def result_cells(method, title, frame):
         return mosaic_plot_labels.cells(title, frame)
     if method == alluvial_plot.METHOD:
         return alluvial_plot_labels.cells(title, frame)
+    if method == set_intersections.METHOD:
+        return set_intersections_labels.cells(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         if RANGE_TESTED in frame:
             states = {True: ui("Range test performed"), False: ui("Range test skipped")}

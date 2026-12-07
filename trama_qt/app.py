@@ -288,6 +288,9 @@ def main(argv=None):
         elif only == "qt-alluvial-plot":
             from .alluvial_plot_smoke import run
             status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")
+        elif only == "qt-set-intersections":
+            from .set_intersections_smoke import run
+            status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")
         elif only == "qt-waterfall-plot":
             from .waterfall_plot_smoke import run
             status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")

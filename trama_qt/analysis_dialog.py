@@ -43,6 +43,7 @@ from analisi import (
     interaction_plot_catalog,
     mosaic_plot_catalog,
     alluvial_plot_catalog,
+    set_intersections_catalog,
     raincloud_plot_catalog,
     waterfall_plot_catalog,
 )
@@ -96,6 +97,8 @@ from analisi import parallel_coordinates
 from . import parallel_coordinates as parallel_binding
 from analisi import alluvial_plot
 from . import alluvial_plot as alluvial_binding
+from analisi import set_intersections
+from . import set_intersections as set_intersections_binding
 from analisi import fleiss_kappa as fleiss
 from . import fleiss_kappa_dialog
 from analisi import krippendorff_alpha as kripp
@@ -330,6 +333,7 @@ class AnalysisDialog(QDialog):
         self.pareto = None  # Pareto plot (trama_qt.pareto_plot)
         self.mosaic = None  # Mosaic plot (trama_qt.mosaic_plot)
         self.alluvial = None  # Alluvial plot (trama_qt.alluvial_plot)
+        self.set_intersections = None  # Set intersections (trama_qt.set_intersections)
         self.parallel = None  # Parallel coordinates (trama_qt.parallel_coordinates)
         self.waterfall = None  # Individual response waterfall (trama_qt.waterfall_plot)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
@@ -416,6 +420,8 @@ class AnalysisDialog(QDialog):
             self.banner.setText(self.mosaic.message(error))
         if error and self.alluvial is not None:
             self.banner.setText(self.alluvial.message(error))
+        if error and self.set_intersections is not None:
+            self.banner.setText(self.set_intersections.message(error))
         if error and self.parallel is not None:
             self.banner.setText(self.parallel.message(error))
         if error and self.waterfall is not None:
@@ -540,6 +546,7 @@ class AnalysisDialog(QDialog):
         self.pareto = None
         self.mosaic = None
         self.alluvial = None
+        self.set_intersections = None
         self.parallel = None
         self.waterfall = None
         self.calibration = None
@@ -583,6 +590,7 @@ class AnalysisDialog(QDialog):
         cochran_method = self.method == cochran.METHOD
         missing_patterns_method = self.method == missing_patterns.METHOD
         alluvial_method = self.method == alluvial_plot.METHOD
+        set_intersections_method = self.method == set_intersections.METHOD
         parallel_method = self.method == parallel_coordinates.METHOD
         fleiss_method = self.method == fleiss.METHOD
         kripp_method = self.method == kripp.METHOD
@@ -821,6 +829,12 @@ class AnalysisDialog(QDialog):
                 saved = {**alluvial_plot.defaults(self.data), **saved}
             for page, title in (("variables", "Data"), ("options", "Options")):
                 self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(alluvial_plot.TAB_KEYS[title]))
+        if set_intersections_method:
+            labels, captions = set_intersections.LABEL_KEYS, set_intersections_catalog.CHOICE_KEYS
+            if set_intersections.SETS not in saved:
+                saved = {**set_intersections.defaults(self.data), **saved}
+            for page, title in (("variables", "Data"), ("options", "Options")):
+                self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(set_intersections.TAB_KEYS[title]))
         if fleiss_method:
             labels, captions = fleiss.LABEL_KEYS, fleiss.CHOICE_KEYS
             if fleiss.RATERS not in saved and fleiss.CATEGORIES not in saved:
@@ -1016,6 +1030,8 @@ class AnalysisDialog(QDialog):
                 variable = label in parallel_coordinates.DATA_FIELDS
             if alluvial_method:
                 variable = label in alluvial_plot.DATA_FIELDS
+            if set_intersections_method:
+                variable = label in set_intersections.DATA_FIELDS
             if fleiss_method:
                 variable = label in fleiss.DATA_FIELDS
             if kripp_method:
@@ -1124,6 +1140,8 @@ class AnalysisDialog(QDialog):
                     list(saved.get(alluvial_plot.STAGES) or ()),
                     saved.get(label),
                 )
+            elif kind == set_intersections.SET_COLUMNS:
+                widget = set_intersections_binding.SetOrderEditor(columns, saved.get(label, ()))
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
                 widget = _AcceptOnReturn() if self.method == partial_correlation.METHOD else QListWidget()
                 widget.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -1330,6 +1348,7 @@ class AnalysisDialog(QDialog):
                                                  parallel_binding.AxisOrderTable,
                                                  alluvial_binding.StageOrderEditor,
                                                  alluvial_binding.LevelOrdersEditor,
+                                                 set_intersections_binding.SetOrderEditor,
                                                  FunctionCurves, TransposeSets, ols_compare_panel.InteractionList,
                                                  coefficient_links.SingleParameterEditor)))
             if self.method == kmeans_options.SELECTION and label in ("Minimum k", "Maximum k"):
@@ -1662,6 +1681,7 @@ class AnalysisDialog(QDialog):
         self.mosaic = mosaic_binding.attach(self, saved)
         self.waterfall = waterfall_binding.attach(self, saved)
         self.alluvial = alluvial_binding.attach(self, pages, saved)
+        self.set_intersections = set_intersections_binding.attach(self, pages, saved)
         self.calibration = calibration_options.attach(self)
         self.reshape = reshape_editor.attach(self, pages, saved)
         select_editor.attach(self, pages, saved)
@@ -2396,7 +2416,8 @@ class AnalysisDialog(QDialog):
                                       meta_regression_dialog.MultilineText, cochran_q_dialog.ConditionOrder,
                                       missing_patterns_dialog.OrderedColumnPicker,
                                       parallel_binding.AxisOrderTable, alluvial_binding.StageOrderEditor,
-                                      alluvial_binding.LevelOrdersEditor, jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
+                                      alluvial_binding.LevelOrdersEditor, set_intersections_binding.SetOrderEditor,
+                                      jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
                                       page_dialog.ConditionOrder, nominal_dialog.CategoryOrder,
                                       skillings_dialog.ConditionOrder)):
                 options[name] = control.values()
@@ -2479,6 +2500,8 @@ class AnalysisDialog(QDialog):
             options = self.mosaic.canonical(options)
         if self.alluvial is not None:
             options = self.alluvial.canonical(options)
+        if self.set_intersections is not None:
+            options = self.set_intersections.canonical(options)
         if self.parallel is not None:
             options = self.parallel.ordered(options)
         if self.waterfall is not None:
@@ -2589,6 +2612,8 @@ class AnalysisDialog(QDialog):
                 self.mosaic.check(options)
             if self.alluvial is not None:
                 self.alluvial.check(options)
+            if self.set_intersections is not None:
+                self.set_intersections.check(options)
             if self.parallel is not None:
                 self.parallel.check(options)
             if self.waterfall is not None:
@@ -2864,6 +2889,8 @@ class AnalysisDialog(QDialog):
             return self.mosaic.message(error)
         if self.alluvial is not None:
             return self.alluvial.message(error)
+        if self.set_intersections is not None:
+            return self.set_intersections.message(error)
         if self.parallel is not None:
             return self.parallel.message(error)
         if self.waterfall is not None:
