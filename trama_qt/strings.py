@@ -851,6 +851,108 @@ _TEXT = {
     "qt.conditional_formatting_applied": ("Conditional formatting updated.", "Formattazione condizionale aggiornata."),
     "qt.filter_rows": ("Filter rows…", "Filtra righe…"),
     "qt.clear_row_filter": ("Clear row filter", "Rimuovi filtro"),
+    # Formula dependencies inspector.
+    "qt.formula_dependencies": ("Formula dependencies…", "Dipendenze formula…"),
+    "qt.formula_dependencies_tip": (
+        "Inspect direct and indirect dependencies of a column formula",
+        "Esplora le dipendenze dirette e indirette delle formule di colonna",
+    ),
+    "qt.formula_deps_title": ("Formula dependencies", "Dipendenze formula"),
+    "qt.formula_deps_sheet": ("Sheet: {name}", "Foglio: {name}"),
+    "qt.formula_deps_column": ("Column {letter} · {name}", "Colonna {letter} · {name}"),
+    "qt.formula_deps_column_plain": ("Column · {name}", "Colonna · {name}"),
+    "qt.formula_deps_formula_label": ("Formula", "Formula"),
+    "qt.formula_deps_source_note": (
+        "Source column (no formula). Inspect which calculated columns depend on it.",
+        "Colonna sorgente (nessuna formula). Esplora quali colonne calcolate dipendono da essa.",
+    ),
+    "qt.formula_deps_missing_note": (
+        "Missing column (referenced by a formula but absent from the worksheet).",
+        "Colonna mancante (richiamata da una formula ma assente dal foglio).",
+    ),
+    "qt.formula_deps_search": ("Search columns by original name…", "Cerca colonne per nome originale…"),
+    "qt.formula_deps_search_name": ("Search dependencies", "Cerca dipendenze"),
+    "qt.formula_deps_badge_formula": ("Formula", "Formula"),
+    "qt.formula_deps_badge_source": ("Source", "Sorgente"),
+    "qt.formula_deps_badge_missing": ("Missing", "Mancante"),
+    "qt.formula_deps_badge_draft": ("Draft / Cycle", "Bozza / Ciclo"),
+    "qt.formula_deps_legend": ("Legend:", "Legenda:"),
+    "qt.formula_deps_uses": ("Uses", "Usa"),
+    "qt.formula_deps_used_by": ("Used by", "Usata da"),
+    "qt.formula_deps_section_count": ("{title} ({total} · {direct} direct, {indirect} indirect)",
+                                      "{title} ({total} · {direct} dirette, {indirect} indirette)"),
+    "qt.formula_deps_col_level": ("Level", "Livello"),
+    "qt.formula_deps_col_kind": ("Type", "Tipo"),
+    "qt.formula_deps_col_column": ("Column", "Colonna"),
+    "qt.formula_deps_col_path": ("Path", "Percorso"),
+    "qt.formula_deps_direct": ("Direct", "Diretta"),
+    "qt.formula_deps_indirect": ("Indirect ({distance})", "Indiretta ({distance})"),
+    "qt.formula_deps_empty_sheet": (
+        "This worksheet contains no calculated column formulas.",
+        "Questo foglio non contiene formule di colonna.",
+    ),
+    "qt.formula_deps_no_sheet": (
+        "Open a data worksheet to inspect formula dependencies.",
+        "Apri un foglio dati per esplorare le dipendenze delle formule.",
+    ),
+    "qt.formula_deps_empty_uses": (
+        "This column does not use any other columns.",
+        "Questa colonna non usa altre colonne.",
+    ),
+    "qt.formula_deps_empty_used_by": (
+        "No calculated column depends on this column.",
+        "Nessuna colonna calcolata dipende da questa colonna.",
+    ),
+    "qt.formula_deps_empty_filter": (
+        "No matching columns for this search.",
+        "Nessuna colonna corrispondente alla ricerca.",
+    ),
+    "qt.formula_deps_back": ("Back to starting column", "Torna alla colonna iniziale"),
+    "qt.formula_deps_edit": ("Edit formula…", "Modifica formula…"),
+    "qt.formula_deps_copy": ("Copy list", "Copia elenco"),
+    "qt.formula_deps_copied": ("Copied dependency list to the clipboard.", "Elenco delle dipendenze copiato negli appunti."),
+    "qt.formula_deps_missing_nav": (
+        "Cannot navigate to missing column «{name}». Edit «{source}» to fix the reference.",
+        "Impossibile raggiungere la colonna mancante «{name}». Modifica «{source}» per correggere il riferimento.",
+    ),
+    "qt.formula_deps_missing_initial": (
+        "The starting column «{name}» is no longer in this worksheet.",
+        "La colonna iniziale «{name}» non è più presente nel foglio.",
+    ),
+    "qt.formula_deps_diag_unresolved": (
+        "Unresolved reference: «{missing}» in «{source}» ({path}). Edit «{source}» or restore «{missing}».",
+        "Riferimento non risolto: «{missing}» in «{source}» ({path}). Modifica «{source}» o ripristina «{missing}».",
+    ),
+    "qt.formula_deps_diag_cycle": (
+        "Circular dependency: {path}. Edit one of the formulas in the cycle ({members}) to break it.",
+        "Dipendenza circolare: {path}. Modifica una delle formule del ciclo ({members}) per interromperlo.",
+    ),
+    "qt.formula_deps_diag_syntax": (
+        "Formula syntax error in «{source}»: {error}",
+        "Errore di sintassi nella formula di «{source}»: {error}",
+    ),
+    "qt.formula_deps_draft_toggle": ("Preview editor draft", "Anteprima bozza dall’editor"),
+    "qt.formula_deps_draft_heading": ("Unconfirmed draft · {name}", "Bozza non confermata · {name}"),
+    "qt.formula_deps_draft_clean": (
+        "Unconfirmed preview: no changes have been applied to the project.",
+        "Anteprima non confermata: nessuna modifica è stata applicata al progetto.",
+    ),
+    "qt.formula_deps_draft_empty": (
+        "Enter an expression in the formula editor to preview its draft dependencies.",
+        "Scrivi un’espressione nell’editor formule per vedere le dipendenze della bozza.",
+    ),
+    "qt.formula_deps_draft_missing": (
+        "Missing columns in draft: {names}. Check the name or create the column before applying.",
+        "Colonne mancanti nella bozza: {names}. Verifica il nome o crea la colonna prima di confermare.",
+    ),
+    "qt.formula_deps_draft_cycle": (
+        "Cycle in draft: {path}. Change «{target}» before applying.",
+        "Ciclo nella bozza: {path}. Modifica «{target}» prima di confermare.",
+    ),
+    "qt.formula_deps_draft_syntax": (
+        "Draft syntax incomplete or invalid: {error}",
+        "Sintassi della bozza incompleta o non valida: {error}",
+    ),
 }
 
 

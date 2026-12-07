@@ -701,6 +701,7 @@ class MainWindow(QMainWindow):
         self.plot_tools = None
         self.sheet = None
         self.formula_editor = None
+        self.formula_dependencies = None
         self.result_tabs = None
         self.cell_search = None  # Edit → Find/Replace in Cells, created on first use.
         self.table_font = font_preference(config_path())
@@ -886,6 +887,9 @@ class MainWindow(QMainWindow):
         a("insert_column", qt("qt.insert_column"), self.insert_column, icon="columns-3")
         a("create_numeric_series", qt("qt.create_numeric_series"), self.create_numeric_series, icon="hash")
         a("formula", ui("Formula…"), self.edit_formula, icon="sigma")
+        a("formula_dependencies", qt("qt.formula_dependencies"),
+          lambda _checked=False: self.open_formula_dependencies(),
+          icon="git-compare", shortcut="Ctrl+Shift+D", tip=qt("qt.formula_dependencies_tip"))
         a("delete_rows", qt("qt.delete_rows"), self.delete_rows, icon="trash-2")
         a("move_rows_up", qt("qt.move_rows_up"), self.move_rows_up, icon="chevron-up", shortcut="Alt+Up")
         a("move_rows_down", qt("qt.move_rows_down"), self.move_rows_down, icon="chevron-down", shortcut="Alt+Down")
@@ -1302,6 +1306,7 @@ class MainWindow(QMainWindow):
         self.refresh()
         if self.formula_editor is not None:
             self._highlight_formula_references()
+        self._sync_formula_dependencies()
 
     # == small helpers ============================================================================
     def error(self, error):
@@ -1519,6 +1524,7 @@ class MainWindow(QMainWindow):
         for key in ("cell_background", "clear_cell_background", "number_format"):
             self.actions[key].setEnabled(has_table and idle and not locked)
         self.actions["conditional_formatting"].setEnabled(editable and self.sheet is not None and idle)
+        self.actions["formula_dependencies"].setEnabled(data and idle and self.sheet is not None)
         self.text_format.update()
         graph_clipboard = kind == "graph" and self.drawing.problem() is None
         from .cell_search import search_target
@@ -2344,6 +2350,7 @@ class MainWindow(QMainWindow):
         self.sessions.active.empty_section = section
         if self.cell_search is not None:
             self.cell_search.sheet_changed()
+        self._sync_formula_dependencies()
         self.toolbar.setVisible(section is not None)
         self.nav_card.setVisible(section is not None and self.navigator_open)
         self.statusBar().setVisible(section is not None)
@@ -2419,6 +2426,7 @@ class MainWindow(QMainWindow):
         self.nav_card.setVisible(self.navigator_open)
         self.statusBar().show()
         self.refresh()
+        self._sync_formula_dependencies()
         if kind in {"data", "graph", "result"} and (sheet_changed or restoring_session):
             self._show_saved_sheet_note()
         if self.sheet is not None:
@@ -2440,6 +2448,7 @@ class MainWindow(QMainWindow):
             if self.formula_editor is not None:
                 self._highlight_formula_references()
             self.refresh()
+            self._sync_formula_dependencies()
         else:
             self.show_sheet(*self.selected)
 
@@ -4300,10 +4309,33 @@ class MainWindow(QMainWindow):
             split.setSizes([split.width() - 318, 318])
         panel.expression.textChanged.connect(self._highlight_formula_references)
         panel.name.textChanged.connect(self._highlight_formula_references)
+        panel.expression.textChanged.connect(self._refresh_formula_dependencies_draft)
+        panel.name.textChanged.connect(self._refresh_formula_dependencies_draft)
+        panel.dependencies_requested.connect(lambda: self.open_formula_dependencies(column_name=panel.target_name()))
         panel.apply_requested.connect(lambda: self._apply_formula_editor(title, panel))
         panel.cancelled.connect(self._close_formula_editor)
         self._highlight_formula_references()
+        self._refresh_formula_dependencies_draft()
         panel.focus_input()
+
+    def open_formula_dependencies(self, column=None, *, column_name=None):
+        if self.busy():
+            return
+        if isinstance(column, bool):
+            column = None
+        from .formula_dependencies import FormulaDependenciesDialog
+
+        if self.formula_dependencies is None:
+            self.formula_dependencies = FormulaDependenciesDialog(self)
+        self.formula_dependencies.present(column=column, column_name=column_name)
+
+    def _sync_formula_dependencies(self):
+        if self.formula_dependencies is not None and self.formula_dependencies.isVisible():
+            self.formula_dependencies.sync_from_window()
+
+    def _refresh_formula_dependencies_draft(self):
+        if self.formula_dependencies is not None and self.formula_dependencies.isVisible():
+            self.formula_dependencies.refresh_draft()
 
     def _highlight_formula_references(self):
         panel = self.formula_editor
@@ -4315,6 +4347,7 @@ class MainWindow(QMainWindow):
         panel.setParent(None)
         panel.deleteLater()
         self.sheet.highlight_formula_columns(())
+        self._refresh_formula_dependencies_draft()
         self.sheet.setFocus()
 
     def _apply_formula_editor(self, title, panel):
@@ -6677,6 +6710,7 @@ class MainWindow(QMainWindow):
             self.sessions.remove(closing)
             self._sync_tabs()
             self.update_actions()
+        self._sync_formula_dependencies()
         return True
 
     def confirm_close(self):
