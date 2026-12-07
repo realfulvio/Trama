@@ -73,7 +73,7 @@ def main():
                  "formula-windows.md", "distribution-formulas.md", "confidence-ellipses.md",
                  "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "kmeans-stability.md",
                  "curve-pipeline.md", "deming-multiseries-093.md", "exact-binomial.md", "repeated-measures-correlation.md",
-                 "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
+                 "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-subgroups.md", "meta-subgroups.en.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
                  "cox-ph-test.md", "cox-strata.md", "nb2-regression.md", "hurdle-count.md", "hurdle-count.en.md", "distance-correlation.md", "distance-correlation.it.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
@@ -147,7 +147,7 @@ def main():
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
-                 "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab",
+                 "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
                  "Correlazione-di-distanza.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():

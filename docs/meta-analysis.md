@@ -2,6 +2,8 @@
 
 Choose **Data Exploration and Summary → Meta-analysis of effect estimates** (Italian: *Esplorazione e sintesi dei dati → Meta-analisi delle stime*) when you have one effect estimate and its standard error for each of several independent studies and want one pooled effect. The question it answers is: **what is the combined effect, how precise is it, and how much do the studies disagree?**
 
+To estimate one effect per subgroup and test the differences between subgroups, choose a subgroup column on the **Subgroups** page: see [Subgroup meta-analysis](meta-subgroups.en.md) ([italiano](meta-subgroups.md)).
+
 The legacy **Forest plot** (Graphing) is unchanged: it draws intervals you already have and keeps its recipes. The new method computes the pooled estimate and draws its own forest figure with a pooled diamond.
 
 ## Data

@@ -218,6 +218,10 @@ def main(argv=None):
             from .ordinal_brant_smoke import run as brant_smoke  # Brant test of ordinal logit: EN/IT, --theme, --size.
             status = brant_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                  size=_option(argv, "--size"))
+        elif only == "qt-meta-subgroups":
+            from .meta_subgroups_smoke import run as subgroups_smoke  # Subgroup meta-analysis: EN/IT, --theme, --size.
+            status = subgroups_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                     size=_option(argv, "--size"))
         elif only == "qt-mixed-covariance":
             from .mixed_covariance_smoke import run as covariance_smoke  # CSH/ARH1/UN: EN/IT, --theme, --size.
             status = covariance_smoke(folder,

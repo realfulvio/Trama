@@ -1,0 +1,25 @@
+dataset,studio,gruppo,y,v
+singleton,A1,Alpha,-1,0.04
+singleton,A2,Alpha,0.3,0.18
+singleton,A3,Alpha,0.7,0.40
+singleton,A4,Alpha,2.1,0.26
+singleton,B1,Beta,1,0.15
+singleton,B2,Beta,2.4,0.09
+singleton,B3,Beta,3.2,0.16
+singleton,G1,Gamma,1.9,0.25
+confine,C1,Uno,0.10,0.30
+confine,C2,Uno,0.25,0.12
+confine,C3,Uno,0.05,0.50
+confine,C4,Due,0.60,0.20
+confine,C5,Due,0.40,0.35
+confine,C6,Due,0.55,0.10
+confine,C7,Tre,0.30,0.25
+confine,C8,Tre,0.45,0.40
+etichette,L1,Gruppo con un'etichetta molto lunga per verificare il grafico,0.2,0.05
+etichette,L2,Gruppo con un'etichetta molto lunga per verificare il grafico,0.9,0.11
+etichette,L3,Gruppo con un'etichetta molto lunga per verificare il grafico,-0.3,0.08
+etichette,L4,01,1.4,0.2
+etichette,L5,01,0.8,0.07
+etichette,L6,1,0.1,0.09
+etichette,L7,1,0.5,0.3
+etichette,L8,1,1.2,0.15
