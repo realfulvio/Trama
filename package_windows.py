@@ -71,7 +71,8 @@ def main():
                  "release-087.md", "validation-087.md",
                  "pca-reports.md", "pca-supplementary.md", "pca-supplementary.en.md", "release-086.md", "validation-086.md",
                  "release-085.md", "validation-085.md",
-                 "formula-windows.md", "distribution-formulas.md", "confidence-ellipses.md",
+                 "formula-windows.md", "distribution-formulas.md", "formula-dependencies.md", "formula-dependencies.en.md",
+                 "plot-insets.md", "plot-insets.en.md", "confidence-ellipses.md",
                  "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "kmeans-stability.md",
                  "curve-pipeline.md", "deming-multiseries-093.md", "exact-binomial.md", "repeated-measures-correlation.md",
                  "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-subgroups.md", "meta-subgroups.en.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
@@ -148,6 +149,7 @@ def main():
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
                  "Densita-sovrapposte.alab", "Intersezioni-tra-insiemi.alab",
+                 "Dipendenze-formule.alab", "Riquadri-ingrandimento.alab",
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
                  "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
                  "Correlazione-di-distanza.alab"):
