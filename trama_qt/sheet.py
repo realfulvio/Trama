@@ -1157,6 +1157,11 @@ class WorksheetView(FrozenPaneHooks, QTableView):
             if self.host.row_filter.has_active_filter():
                 menu.addAction(self.host.actions["clear_row_filter"])
         self._add_freeze_action(menu, column)
+        if 0 <= column < len(model.frame.columns):
+            if not menu.isEmpty():
+                menu.addSeparator()
+            menu.addAction(qt("qt.formula_dependencies"),
+                           lambda: self.host.open_formula_dependencies(column=column))
         if not menu.isEmpty():
             menu.exec(heading.viewport().mapToGlobal(position))
         menu.deleteLater()

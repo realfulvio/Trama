@@ -59,7 +59,7 @@ MENUS = (
               "filter_rows", "clear_row_filter", "|",
               "theme_system", "theme_light", "theme_dark")),
     ("Insert", ("new_table", "new_info", "sheet_notes", "note_link", "insert_row", "insert_column",
-                "create_numeric_series", "formula", "|",
+                "create_numeric_series", "formula", "formula_dependencies", "|",
                 "new_graph", "parallel_coordinates", "waterfall_plot", "alluvial_plot", "new_layout", "place_layout_graph", "insert_layout_text", "pairwise", "compact_letters",
                 "annotations", "shapes", "|",
                 "linked_table", "linked_table_selection", "linked_table_move")),

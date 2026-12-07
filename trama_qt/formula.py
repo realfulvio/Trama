@@ -137,6 +137,7 @@ class FormulaEditor(QWidget):
 
     apply_requested = Signal()
     cancelled = Signal()
+    dependencies_requested = Signal()
 
     def __init__(self, dataset, name="", *, column=None):
         super().__init__()
@@ -148,11 +149,18 @@ class FormulaEditor(QWidget):
         if column is not None:
             name = dataset.columns[column]
         layout = QVBoxLayout(self)
+        heading_row = QHBoxLayout()
         heading = QLabel(tr("worksheet.formula.title"))
         font = heading.font()
         font.setBold(True)
         heading.setFont(font)
-        layout.addWidget(heading)
+        heading_row.addWidget(heading, 1)
+        self.dependencies_button = QPushButton(qt("qt.formula_dependencies"))
+        self.dependencies_button.setAutoDefault(False)
+        self.dependencies_button.setToolTip(qt("qt.formula_dependencies_tip"))
+        self.dependencies_button.clicked.connect(self.dependencies_requested)
+        heading_row.addWidget(self.dependencies_button)
+        layout.addLayout(heading_row)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
