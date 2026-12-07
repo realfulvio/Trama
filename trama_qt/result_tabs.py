@@ -5,7 +5,8 @@ import numpy as np
 import pandas as pd
 
 from analisi.category_graphs import GROUPED_GRAPH
-from analisi import ordinal_brant_labels
+from analisi import meta_subgroups_labels, ordinal_brant_labels
+from analisi.meta_analysis import META_ANALYSIS
 from analisi.ordinal_logit import ORDINAL_LOGIT
 from analisi.distribution_graphs import BOX_VIOLIN
 from analisi.grouped_summaries import GEOMETRIC_SD, MEDIAN_CI, WEIBULL_IQR
@@ -156,6 +157,8 @@ def result_labels(method, title, frame=None):
         return qt("qt.xy_series_values"), {name: ui(name) for name in (SOURCE_ROW, Y_COLUMN, X_DISTANCE)}
     if method == ORDINAL_LOGIT and ordinal_brant_labels.owns(title):
         return ordinal_brant_labels.labels(title, frame)
+    if method == META_ANALYSIS and meta_subgroups_labels.owns(title):
+        return meta_subgroups_labels.labels(title, frame)
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.labels(title, frame)
     if method == firth_logit.METHOD:
@@ -278,6 +281,8 @@ def result_cells(method, title, frame):
         return frame.assign(Center=frame["Center"].map(ui), Interval=frame["Interval"].map(intervals))
     if method == ORDINAL_LOGIT and ordinal_brant_labels.owns(title):
         return ordinal_brant_labels.cells(title, frame)
+    if method == META_ANALYSIS and meta_subgroups_labels.owns(title):
+        return meta_subgroups_labels.cells(title, frame)
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.cells(title, frame)
     if method == firth_logit.METHOD:

@@ -7022,6 +7022,18 @@ for _key in ("dcor.method", "dcor.name.x", "dcor.name.y", "dcor.field.statistic"
              "dcor.field.show_graph"):
     KEY_BY_LABEL.setdefault(_DCOR_EN[_key], _key)
 
+# Subgroup mode of Meta-analysis of effect estimates: captions, choices, notes, graph text and engine messages.
+from .meta_subgroups_text import EN as _METASUB_EN, IT as _METASUB_IT  # noqa: E402
+
+_METASUB_CLASH = sorted(_key for _key in _METASUB_EN if _key in _EN)
+if _METASUB_CLASH:
+    raise RuntimeError("Subgroup meta-analysis catalog keys already in use: " + ", ".join(_METASUB_CLASH))
+_EN.update(_METASUB_EN)
+_IT.update(_METASUB_IT)
+for _key, _text in _METASUB_EN.items():
+    if _key.startswith(("metasub.field.", "metasub.choice.")):
+        KEY_BY_LABEL.setdefault(_text, _key)
+
 # The recipe names also serve as captions in generic configuration views.
 for _key, _en, _it in (
     ("missing_patterns.name.row_id", "Row ID", "Identificativo di riga"),

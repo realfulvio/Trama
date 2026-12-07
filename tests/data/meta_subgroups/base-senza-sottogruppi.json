@@ -1,0 +1,168 @@
+{
+ "bilanciato": {
+  "Studies": [
+   {
+    "Study": "S1",
+    "Source row": 1,
+    "Estimate": -1.0,
+    "Standard error": 1.0,
+    "Lower": -2.9599639845400545,
+    "Upper": 0.9599639845400545,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S2",
+    "Source row": 2,
+    "Estimate": 1.0,
+    "Standard error": 1.0,
+    "Lower": -0.9599639845400545,
+    "Upper": 2.9599639845400545,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S3",
+    "Source row": 3,
+    "Estimate": 3.0,
+    "Standard error": 1.0,
+    "Lower": 1.0400360154599455,
+    "Upper": 4.959963984540055,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S4",
+    "Source row": 4,
+    "Estimate": 1.0,
+    "Standard error": 1.0,
+    "Lower": -0.9599639845400545,
+    "Upper": 2.9599639845400545,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S5",
+    "Source row": 5,
+    "Estimate": 3.0,
+    "Standard error": 1.0,
+    "Lower": 1.0400360154599455,
+    "Upper": 4.959963984540055,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S6",
+    "Source row": 6,
+    "Estimate": 5.0,
+    "Standard error": 1.0,
+    "Lower": 3.0400360154599455,
+    "Upper": 6.959963984540055,
+    "Weight (%)": 16.666666666666664
+   }
+  ],
+  "Pooled": [
+   {
+    "Studies": 6,
+    "Omitted studies": 0,
+    "Pooling model": "Common effect",
+    "Interval method": "Normal",
+    "Estimate": 2.0,
+    "SE": 0.408248290463863,
+    "Lower": 1.1998480539407814,
+    "Upper": 2.8001519460592186,
+    "Prediction lower": null,
+    "Prediction upper": null,
+    "Prediction status": "Not requested.",
+    "Confidence level (%)": 95.0
+   }
+  ],
+  "Heterogeneity": [
+   {
+    "Q": 22.0,
+    "Q df": 5,
+    "Q p": 0.0005235983161067766,
+    "I² (%)": 77.27272727272727,
+    "Tau²": null
+   }
+  ]
+ },
+ "rapporti": {
+  "Studies": [
+   {
+    "Study": "S1",
+    "Source row": 1,
+    "Estimate": 0.36787944117144233,
+    "Standard error": 1.0,
+    "Lower": 0.05182078348846959,
+    "Upper": 2.6116024136672022,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S2",
+    "Source row": 2,
+    "Estimate": 2.718281828459045,
+    "Standard error": 1.0,
+    "Lower": 0.382906676286841,
+    "Upper": 19.297276742689647,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S3",
+    "Source row": 3,
+    "Estimate": 20.085536923187668,
+    "Standard error": 1.0,
+    "Lower": 2.8293189117385467,
+    "Upper": 142.5886604083236,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S4",
+    "Source row": 4,
+    "Estimate": 2.718281828459045,
+    "Standard error": 1.0,
+    "Lower": 0.382906676286841,
+    "Upper": 19.297276742689647,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S5",
+    "Source row": 5,
+    "Estimate": 20.085536923187668,
+    "Standard error": 1.0,
+    "Lower": 2.8293189117385467,
+    "Upper": 142.5886604083236,
+    "Weight (%)": 16.666666666666664
+   },
+   {
+    "Study": "S6",
+    "Source row": 6,
+    "Estimate": 148.4131591025766,
+    "Standard error": 1.0,
+    "Lower": 20.90599616060154,
+    "Upper": 1053.5956108284747,
+    "Weight (%)": 16.666666666666664
+   }
+  ],
+  "Pooled": [
+   {
+    "Studies": 6,
+    "Omitted studies": 0,
+    "Pooling model": "Common effect",
+    "Interval method": "Normal",
+    "Estimate": 7.38905609893065,
+    "SE": 0.408248290463863,
+    "Lower": 3.3196124823788256,
+    "Upper": 16.447145660212527,
+    "Prediction lower": null,
+    "Prediction upper": null,
+    "Prediction status": "Not requested.",
+    "Confidence level (%)": 95.0
+   }
+  ],
+  "Heterogeneity": [
+   {
+    "Q": 22.0,
+    "Q df": 5,
+    "Q p": 0.0005235983161067766,
+    "I² (%)": 77.27272727272727,
+    "Tau²": null
+   }
+  ]
+ }
+}

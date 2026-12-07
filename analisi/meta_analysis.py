@@ -430,13 +430,20 @@ def check_options(frame, options):
     """Every field and value check, and the main fit, without leave one out or the figure.
 
     The dialog calls it so that field errors keep the dialog open; the worker repeats the whole analysis.
+    With a subgroup column the checks of the subgroup mode run instead (``meta_subgroups``).
     """
+    from . import meta_subgroups
+    if meta_subgroups.active(options):
+        return meta_subgroups.check_options(frame, options)["chosen"]
     chosen, studies, omitted, ratio, values, errors, effects, scaled = _prepare(frame, options)
     _main_fit(chosen, ratio, scaled, len(studies))
     return chosen
 
 
 def meta_analysis(frame, options, *, cancel=None):
+    from . import meta_subgroups
+    if meta_subgroups.active(options):  # optional subgroup mode; without it nothing below changes
+        return meta_subgroups.meta_subgroups(frame, options, cancel=cancel)
     chosen, studies, omitted, ratio, values, errors, effects, scaled = _prepare(frame, options)
     count = len(studies)
     fit, back = _main_fit(chosen, ratio, scaled, count)

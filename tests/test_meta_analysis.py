@@ -640,5 +640,21 @@ class RecipeTests(unittest.TestCase):
         self.assertFalse(any(patch.get_gid() == meta.DIAMOND_GID for patch in old.figure.axes[0].patches))
 
 
+class SubgroupRecipeTests(unittest.TestCase):
+    """A subgroup column turns the same method into the subgroup analysis; without it nothing changes."""
+
+    def test_subgroup_column_gives_the_subgroup_sheets(self):
+        frame = pd.DataFrame({"Study": [f"S{n}" for n in range(1, 7)], "Group": ["A"] * 3 + ["B"] * 3,
+                              "Estimate": [-1., 1., 3., 1., 3., 5.], "SE": [1.] * 6})
+        recipe = {meta.STUDY: "Study", meta.ESTIMATE: "Estimate", meta.SE: "SE", "Subgroup column": "Group",
+                  "Subgroup heterogeneity": "Common effect (tau² = 0)"}
+        tables = analyse(METHOD, frame, recipe).tables
+        self.assertIn("Subgroups", tables)
+        self.assertEqual(tables["Subgroups"]["Estimate"].tolist(), [1.0, 3.0])
+        self.assertAlmostEqual(float(tables["Subgroup differences"]["Statistic"].iloc[0]), 6.0, places=12)  # W = 3 each
+        plain = analyse(METHOD, frame, {key: value for key, value in recipe.items() if not key.startswith("Subgroup")})
+        self.assertEqual(list(plain.tables), [meta.STUDIES_SHEET, meta.POOLED_SHEET, meta.HETEROGENEITY_SHEET])
+
+
 if __name__ == "__main__":
     unittest.main()

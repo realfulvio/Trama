@@ -1,0 +1,13 @@
+caso,studio,sottogruppo,effetto,se
+bilanciato,S1,Alpha,-1,1
+bilanciato,S2,Alpha,1,1
+bilanciato,S3,Alpha,3,1
+bilanciato,S4,Beta,1,1
+bilanciato,S5,Beta,3,1
+bilanciato,S6,Beta,5,1
+confine,S1,Alpha,-1,1
+confine,S2,Alpha,1,1
+confine,S3,Alpha,3,1
+confine,S4,Beta,2,1
+confine,S5,Beta,3,1
+confine,S6,Beta,4,1

@@ -161,7 +161,7 @@ from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, 
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
 from analisi import meta_regression as metareg
-from . import kmeans_new_observations_dialog, pca_supplementary_dialog
+from . import kmeans_new_observations_dialog, meta_subgroups_dialog, pca_supplementary_dialog
 from . import worksheet_join as join_editor
 from . import kappa_options, ordinal_options, permutation_options, rmst_options, survival_pairs, weibull_options
 from .function_curves import FunctionCurves
@@ -307,6 +307,7 @@ class AnalysisDialog(QDialog):
         self.cox_intervals_note = None
         self.time_roc = None
         self.pca_supplementary = None
+        self.meta_subgroups = None
         self.kmeans_new = None
         self.graph_type_source = graph_type_source
         self.setWindowTitle(qt("qt.graph_type_title" if graph_type_source else "qt.analysis_title"))
@@ -555,6 +556,7 @@ class AnalysisDialog(QDialog):
         self.cox_intervals_note = None
         self.time_roc = None
         self.pca_supplementary = None
+        self.meta_subgroups = None
         self.kmeans_new = None
         self._rank_legacy_start = False
         pages, scrolls = {}, {}
@@ -682,6 +684,7 @@ class AnalysisDialog(QDialog):
         if metareg_method:
             page_specs = tuple((key, tr(metareg.TAB_KEYS[name])) for key, name in (
                 ("variables", "Data"), ("options", "Model"), ("profile", "Profile")))
+        page_specs = (*page_specs, *meta_subgroups_dialog.page_specs(self.method))
         if self.method == pca_supplementary_dialog.engine.METHOD:
             page_specs = (*page_specs, ("supplementary", tr("pca.supp.tab")))
         if self.method == multinomial_dialog.engine.METHOD:
@@ -1683,6 +1686,7 @@ class AnalysisDialog(QDialog):
         self.time_roc = (time_roc_dialog.attach(self, pages, saved)
                          or time_roc_compare_dialog.attach(self, pages, saved))
         self.pca_supplementary = pca_supplementary_dialog.attach(self, pages, saved)
+        self.meta_subgroups = meta_subgroups_dialog.attach(self, pages, saved)
         self.kmeans_new = kmeans_new_observations_dialog.attach(self, pages, saved)
         if power_method:
             self._configure_power_fields(pages)
@@ -2294,6 +2298,8 @@ class AnalysisDialog(QDialog):
             return self.time_roc.focus(name, error)
         if self.pca_supplementary is not None and self.pca_supplementary.focus(name, error):
             return True
+        if self.meta_subgroups is not None and self.meta_subgroups.focus(name, error):
+            return True
         if self.kmeans_new is not None and self.kmeans_new.focus(name, error):
             return True
         row = self.rows.get(name)
@@ -2511,6 +2517,8 @@ class AnalysisDialog(QDialog):
                     options.setdefault(key, saved[key])
         if self.pca_supplementary is not None:
             options.update(self.pca_supplementary.options())
+        if self.meta_subgroups is not None:
+            options.update(self.meta_subgroups.options())
         if self.kmeans_new is not None:
             options.update(self.kmeans_new.options())
         return self.anova.canonical(options) if self.anova is not None else options
@@ -2664,6 +2672,8 @@ class AnalysisDialog(QDialog):
                 self.time_roc.check(options)
             if self.pca_supplementary is not None:
                 self.pca_supplementary.check(options)
+            if self.meta_subgroups is not None:
+                self.meta_subgroups.check(options)
             if self.kmeans_new is not None:
                 self.kmeans_new.check(options)
             if self.method == cluster_silhouette.METHOD:
@@ -2907,6 +2917,9 @@ class AnalysisDialog(QDialog):
             return time_roc_compare_dialog.message(error, field)
         if self.method == metareg.METHOD:
             return meta_regression_dialog.message(error)
+        if self.meta_subgroups is not None and (self.meta_subgroups.owns(field or getattr(error, "field", None))
+                                                or meta_subgroups_dialog.engine.active(self.meta_subgroups.options())):
+            return meta_subgroups_dialog.message(error, field)
         if self.pca_supplementary is not None and (field or getattr(error, "field", None)) in \
                 pca_supplementary_dialog.engine.OPTION_NAMES:
             return self.pca_supplementary.message(error, field)
