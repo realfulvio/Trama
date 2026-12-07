@@ -3,6 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.134 beta — Probit import and quick statistical transformations](release-134.md).
 - [0.133 beta — Category filters and imported transformations](release-133.md).
 - [0.132 beta — Quick transformations and editable imported scaling](release-132.md).
 - [0.131 beta — Factor analysis, correlation and inference](release-131.md).
