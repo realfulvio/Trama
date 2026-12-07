@@ -176,6 +176,33 @@ class LegacyProjectRecipeTests(unittest.TestCase):
         frame.attrs["legacy_y_format"] = "y_sd"
         self.assertIsNone(restore_recipe(sheet, params, sources))
 
+    def test_xy_transform_keeps_saved_coefficients_and_binary_rounding(self):
+        from analisi import xy_transform as xy
+
+        frame = pd.DataFrame({"Dose": [0.125, -0.125, 1.005, -1.005, np.nan],
+                              "Response": [4., 8., 0., -2., np.nan]})
+        settings = {"interchangeXY": False,
+                    "xTransform": {"enabled": True, "function": "ROUND(X)", "k": 2.0},
+                    "yTransform": {"enabled": True, "function": "Y*K", "kSameForAll": True,
+                                   "k": -1.5, "kList": []}}
+        content = {"data": {"handleReplicatesAs": "INDIVIDUAL"},
+                   "calc": {"transformType": "STANDARD", "standardFunction": settings}}
+        sheet, params, sources = source("TRNSFORM", "0.0.0", content, frame, {"x": ["Dose"], "a": ["Response"]})
+        frame.attrs.update(table_format="xy", legacy_x="x", legacy_y=["a"], legacy_y_format="y_single")
+        sheet["inputDataSets"] = [{"uid": "a"}]
+        _, method, options = restore_recipe(sheet, params, sources)
+        self.assertEqual(options[xy.X_PARAMETER], 2.)
+        self.assertEqual(options[xy.Y_PARAMETER], -1.5)
+        output = analyse(method, frame, options).tables[xy.TRANSFORMED]
+        np.testing.assert_array_equal(output["Dose"], [.13, -.12, 1., -1., np.nan])
+        np.testing.assert_array_equal(output["Response"], [-6., -12., 0., 3., np.nan])
+        native = analyse(method, frame, {**options, xy.X_OPERATION: xy.ROUND_DECIMAL}).tables[xy.TRANSFORMED]
+        np.testing.assert_array_equal(native["Dose"], [.13, -.13, 1.01, -1.01, np.nan])
+        for coefficient in (True, "2", 1.5, np.inf, 309, 2**53 + 1):
+            with self.subTest(coefficient=coefficient):
+                settings["xTransform"]["k"] = coefficient
+                self.assertIsNone(restore_recipe(sheet, params, sources))
+
     def test_select_transform_restores_inclusive_row_range(self):
         frame = pd.DataFrame({"Label": list("abcdef"), "Score": [9, 3, 0, 8, 6, 4]},
                              index=[101, 102, 103, 104, 105, 106])

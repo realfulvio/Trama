@@ -604,15 +604,34 @@ def _xy_standard_transform(frame, content, _results):
             and y_options["enabled"] is False):
         return "Transform concentrations (X)", {"X": x, "Logarithm": "Log10"}
     options = {"X": x}
-    for axis, field, settings in (("X", xy.X_OPERATION, x_options), ("Y", xy.Y_OPERATION, y_options)):
+    for axis, field, coefficient, settings in (("X", xy.X_OPERATION, xy.X_PARAMETER, x_options),
+                                                ("Y", xy.Y_OPERATION, xy.Y_PARAMETER, y_options)):
         if settings["enabled"] is False:
             continue
-        if (settings["enabled"] is not True or settings["k"] != "undefined"
+        if (settings["enabled"] is not True
                 or (axis == "Y" and (settings["kSameForAll"] is not True or settings["kList"] != []))):
             return None
         operations = {f"LOG10({axis})": "Log10", f"LN({axis})": "Natural log",
-                      f"SQRT({axis})": "Square root", f"1/{axis}": "Reciprocal"}
-        options[field] = operations[settings["function"]]
+                      f"SQRT({axis})": "Square root", f"1/{axis}": "Reciprocal",
+                      f"{axis}^2": "Square", f"{axis}^K": "Raise to a power",
+                      f"{axis}+K": "Add a constant", f"{axis}-K": "Subtract a constant",
+                      f"{axis}*K": "Multiply by", f"{axis}/K": "Divide by",
+                      f"K/{axis}": "Constant divided by value", f"ROUND({axis})": xy.ROUND_UP_TIES}
+        operation = operations[settings["function"]]
+        k = settings["k"]
+        if operation in xy.PARAMETERIZED:
+            if type(k) not in {int, float}:
+                return None
+            try:
+                number = float(k)
+            except OverflowError:
+                return None
+            if not isfinite(number) or number != k:
+                return None
+            options[coefficient] = number
+        elif k != "undefined":
+            return None
+        options[field] = operation
     if xy.Y_OPERATION in options:
         groups = frame.attrs["legacy_columns"]
         names = [name for uid in frame.attrs["legacy_y"] for name in groups[uid]]

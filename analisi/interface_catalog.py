@@ -372,10 +372,12 @@ Constant minus value|Costante meno valore
 Constant divided by value|Costante divisa per il valore
 Raise to a power|Eleva a potenza
 Round to decimal places|Arrotonda ai decimali
+Round halves toward positive infinity|Arrotonda i pareggi verso più infinito
 Choose an XY transformation.|Scegli una trasformazione XY.
 Choose a column for X.|Scegli la colonna X.
 Division by zero is undefined.|La divisione per zero non è definita.
 Enter a whole number of decimal places.|Inserisci un numero intero di cifre decimali.
+Enter a number of decimal places from −308 to 308.|Inserisci un numero di cifre decimali da −308 a 308.
 Choose the Y columns to transform.|Scegli le colonne Y da trasformare.
 Choose distinct Y columns different from X.|Scegli colonne Y distinte e diverse da X.
 Undefined transformed X values|Valori X trasformati non definiti

@@ -1,4 +1,5 @@
 """Apply independent transformations to X and the selected Y subcolumns."""
+import numpy as np
 import pandas as pd
 
 from .data import formula
@@ -12,6 +13,8 @@ X_OPERATION, Y_OPERATION = "X transformation", "Y transformation"
 X_PARAMETER, Y_PARAMETER = "X coefficient", "Y coefficient"
 Y_COLUMNS = "Y columns"
 UNCHANGED = "No change"
+ROUND_DECIMAL = "Round to decimal places"
+ROUND_UP_TIES = "Round halves toward positive infinity"
 
 _EXPRESSIONS = {
     "Add a constant": "{value} + ({k})",
@@ -26,27 +29,40 @@ _EXPRESSIONS = {
     "Natural log": "LN({value})",
     "Reciprocal": "1 / {value}",
     "Square root": "SQRT({value})",
-    "Round to decimal places": "ROUND({value}, {k})",
+    ROUND_DECIMAL: "ROUND({value}, {k})",
 }
-PARAMETERIZED = frozenset(name for name, expr in _EXPRESSIONS.items() if "{k}" in expr)
-OPERATIONS = (UNCHANGED, *_EXPRESSIONS)
+PARAMETERIZED = frozenset(name for name, expr in _EXPRESSIONS.items() if "{k}" in expr) | {ROUND_UP_TIES}
+OPERATIONS = (UNCHANGED, *_EXPRESSIONS, ROUND_UP_TIES)
 OPTIONS = {
     "X": None, X_OPERATION: OPERATIONS, X_PARAMETER: 1.0,
     Y_OPERATION: OPERATIONS, Y_PARAMETER: 1.0, Y_COLUMNS: OPTIONAL_MULTIPLE,
 }
 
 
-def _expression(operation, field, parameter, options):
+def _parameter(operation, field, parameter, options):
     if operation == UNCHANGED:
         return None
-    if not isinstance(operation, str) or operation not in _EXPRESSIONS:
+    if not isinstance(operation, str) or operation not in OPERATIONS:
         raise FieldError(field, "Choose an XY transformation.")
     k = _number(options.get(parameter, 1.0), parameter) if operation in PARAMETERIZED else 1.0
     if operation == "Divide by" and k == 0:
         raise FieldError(parameter, "Division by zero is undefined.")
-    if operation == "Round to decimal places" and not k.is_integer():
+    if operation in (ROUND_DECIMAL, ROUND_UP_TIES) and not k.is_integer():
         raise FieldError(parameter, "Enter a whole number of decimal places.")
-    return _EXPRESSIONS[operation].format(value='COL("Value")', k=repr(k))
+    if operation == ROUND_UP_TIES and not -308 <= k <= 308:
+        raise FieldError(parameter, "Enter a number of decimal places from −308 to 308.")
+    return k
+
+
+def _round_up_ties(values, places):
+    """Round the binary scaled value to the next integer on a half step."""
+    numbers = values.to_numpy()
+    scale = 10.0 ** places
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        scaled = numbers * scale
+        # Beyond the fractional range of binary64, scaling cannot reveal a half step.
+        rounded = np.where(np.abs(scaled) < 2**52, np.floor(scaled + .5) / scale, numbers)
+    return pd.Series(rounded, index=values.index).replace([np.inf, -np.inf], np.nan)
 
 
 def check_options(frame, options):
@@ -64,20 +80,23 @@ def check_options(frame, options):
         raise FieldError(Y_COLUMNS, "Choose the Y columns to transform.")
     if x_operation == y_operation == UNCHANGED:
         raise FieldError(X_OPERATION, "Choose an XY transformation.")
-    return (("X", [x], X_OPERATION, x_operation, _expression(x_operation, X_OPERATION, X_PARAMETER, options)),
-            (Y_COLUMNS, ys, Y_OPERATION, y_operation, _expression(y_operation, Y_OPERATION, Y_PARAMETER, options)))
+    return (("X", [x], X_OPERATION, x_operation, _parameter(x_operation, X_OPERATION, X_PARAMETER, options)),
+            (Y_COLUMNS, ys, Y_OPERATION, y_operation, _parameter(y_operation, Y_OPERATION, Y_PARAMETER, options)))
 
 
 def analysis(frame, options):
     axes = check_options(frame, options)
     result = frame.copy()
     notes = {}
-    for (field, columns, operation_field, operation, expression), axis in zip(axes, ("X", "Y"), strict=True):
+    for (field, columns, operation_field, operation, k), axis in zip(axes, ("X", "Y"), strict=True):
         omitted = 0
-        if expression is not None:
+        if operation != UNCHANGED:
+            template = _EXPRESSIONS.get(operation)
+            expression = template.format(value='COL("Value")', k=repr(k)) if template else None
             for column in columns:
                 values = _column(frame, column, field)
-                converted = formula(pd.DataFrame({"Value": values}), expression).where(values.notna())
+                converted = (_round_up_ties(values, k) if expression is None
+                             else formula(pd.DataFrame({"Value": values}), expression).where(values.notna()))
                 omitted += int((values.notna() & converted.isna()).sum())
                 result[column] = converted
         notes[operation_field] = operation

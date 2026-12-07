@@ -60,8 +60,11 @@ Trama legge strutture supportate di **PZFX**, progetti XML/ZIP compatibili e dei
   quello della formula. Le operazioni conservano l’ordine degli operandi
   e la precedenza del segno. Le viste archiviate supportate rimangono consultabili.
 - **Trasformazioni XY nei progetti ZIP.** Le ricette standard compatibili
-  con logaritmo in base 10, logaritmo naturale, radice quadrata o reciproco riaprono
-  con le operazioni salvate per X e Y. Il ricalcolo opera sulle osservazioni
+  con logaritmi, radice quadrata, reciproco, potenza, operazioni con una
+  costante o arrotondamento riaprono con le impostazioni salvate per X e Y.
+  Nell'arrotondamento importato, un valore esattamente a metà dopo la
+  conversione in decimali viene arrotondato verso più infinito.
+  Il ricalcolo opera sulle osservazioni
   individuali, conserva le sottocolonne di replica e mantiene consultabili
   risultati e grafici archiviati. Le ricette con riepiloghi di dispersione
   o scambio degli assi richiedono un profilo di importazione distinto.
