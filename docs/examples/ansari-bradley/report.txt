@@ -1,0 +1,14 @@
+STATUS: PASS
+
+NOTES:
+env: platform=Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44, python=3.14.10, PySide6=6.12.0, numpy=2.5.4, pandas=3.1.1, scipy=1.18.1, matplotlib=3.11.2, QPA=offscreen, dpr=1.0
+Windows native 100% (96 DPI) and 150% (144 DPI): NON PROVATO. 1024x768 and 1600x1000 are the window, not a system scale.
+[en] theme=light, dpr=1.00, window=1024x768
+[en] distinti two-sided p 0.05555555555555555
+[en] after editing the first Y: p 0.15873015873015872
+[it] theme=light, dpr=1.00, window=1024x768
+[it] distinti two-sided p 0.05555555555555555
+[it] theme=dark, dpr=1.00, window=1024x768
+[it] distinti two-sided p 0.05555555555555555
+[en] theme=dark, dpr=1.00, window=1024x768
+[en] distinti two-sided p 0.05555555555555555

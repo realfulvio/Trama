@@ -132,6 +132,9 @@ def main(argv=None):
         elif only == "qt-van-elteren":
             from .van_elteren_smoke import VanElterenSmoke
             status = "PASS" if VanElterenSmoke(folder).run() == 0 else "FAIL"
+        elif only == "qt-ansari-bradley":
+            from .ansari_bradley_smoke import AnsariBradleySmoke
+            status = "PASS" if AnsariBradleySmoke(folder).run() == 0 else "FAIL"
         elif only == "qt-lepage":
             from .lepage_smoke import LepageSmoke
             status = "PASS" if LepageSmoke(folder).run() == 0 else "FAIL"
