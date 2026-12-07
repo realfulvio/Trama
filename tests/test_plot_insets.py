@@ -1,5 +1,5 @@
 """Engine tests for plot insets in native single-panel XY graphs."""
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -43,7 +43,17 @@ from analisi.xy_errors import XY_ERRORS, xy_errors
 from analisi.xy_series import SERIES_SOURCES, XY_METHOD, xy_series
 
 
-PACK_CSV = Path("/home/accorsiluca/.gemini/antigravity/scratch/trama-riquadri-ingrandimento-pack/dati/serie-xy.csv")
+SERIE_XY_CSV = (
+    "Tempo,Controllo,Trattamento\n"
+    "1,20,19\n"
+    "2,25,26\n"
+    "3,30,31\n"
+    "4,33,35\n"
+    "5,36,39\n"
+    "6,45,46\n"
+    "7,51,52\n"
+    "8,60,64\n"
+)
 
 
 def _sample_xy_frame():
@@ -293,7 +303,7 @@ class PlotInsetsRenderingAndScopeTests(unittest.TestCase):
 
 class PlotInsetsPersistenceExportAndRegressionTests(unittest.TestCase):
     def test_vector_svg_pdf_png_layout_crop_alab_and_duplication(self):
-        df = pd.read_csv(PACK_CSV)
+        df = pd.read_csv(StringIO(SERIE_XY_CSV))
         res = xy_series(df, {
             "X": "Tempo",
             "Y columns": ["Controllo", "Trattamento"],

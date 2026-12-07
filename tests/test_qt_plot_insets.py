@@ -1,5 +1,6 @@
 """Qt end-to-end tests for Plot Insets: menu, dialog, Inspector, canvas tools, undo/redo, persistence, scope & exports."""
 from copy import deepcopy
+from io import StringIO
 from os import environ
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,7 +32,17 @@ from analisi.presentation import Layout, apply_style, graph_series
 from analisi.xy_series import XY_METHOD
 
 
-PACK_CSV = Path("/home/accorsiluca/.gemini/antigravity/scratch/trama-riquadri-ingrandimento-pack/dati/serie-xy.csv")
+SERIE_XY_CSV = (
+    "Tempo,Controllo,Trattamento\n"
+    "1,20,19\n"
+    "2,25,26\n"
+    "3,30,31\n"
+    "4,33,35\n"
+    "5,36,39\n"
+    "6,45,46\n"
+    "7,51,52\n"
+    "8,60,64\n"
+)
 
 
 @unittest.skipIf(QApplication is None, "PySide6 is not available")
@@ -55,7 +66,7 @@ class QtPlotInsetsTests(unittest.TestCase):
         self.window.resize(1200, 760)
         self.window.show()
         self.project = self.window.project
-        df = pd.read_csv(PACK_CSV)
+        df = pd.read_csv(StringIO(SERIE_XY_CSV))
         self.title, = self.project.add_tables({"SerieXY": df})
         self.window.show_sheet("data", self.title)
         self.app.processEvents()
