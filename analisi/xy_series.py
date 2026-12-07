@@ -32,6 +32,7 @@ import pandas as pd
 
 from .axis_breaks import mark_supported
 from .linked_axes import mark_linked_axes
+from .plot_insets import mark_insets_supported
 from .variable_types import VARIABLE_TYPES
 from .worksheet_column_identity import COLUMN_IDS, DERIVED, FORMULA, current_ids
 from .worksheet_row_identity import ROW_SPANS
@@ -793,6 +794,7 @@ def xy_series(frame, options, left_scale="linear", *, sources=None):
     figure, axes = _plot(XY_METHOD, x_label, left_title)
     mark_supported(axes)
     mark_linked_axes(axes, "x", "y")
+    mark_insets_supported(axes)
     if warnings:
         setattr(axes, XY_WARNINGS_ATTR, warnings)
     if _is_log(left_scale):

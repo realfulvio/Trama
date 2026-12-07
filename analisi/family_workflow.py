@@ -28,6 +28,7 @@ from .data import Dataset, _worksheet_roles, info_references, save_project
 from .info import MAX_INFO_SHEETS, info_contexts
 from .linked_tables import TABLES, remap_sources
 from .pairwise_graph import SECTION, read_section
+from .plot_insets import renew_inset_ids
 from .presentation import Layout
 from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
@@ -713,7 +714,8 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
                 series = series.convert_dtypes()
             series[:] = pd.NA
             raw.isetitem(column, series)
-        styles = {mapping[slot]: deepcopy(style) for slot, style in dataset.graph_styles.items() if slot in mapping}
+        styles = {mapping[slot]: (renew_inset_ids(deepcopy(style)) if renew else deepcopy(style))
+                  for slot, style in dataset.graph_styles.items() if slot in mapping}
         for style in styles.values():  # Linked tables of a copied graph read the copies made with it.
             if style.get(TABLES):
                 style[TABLES] = remap_sources(style[TABLES], moved_analyses, table_names)

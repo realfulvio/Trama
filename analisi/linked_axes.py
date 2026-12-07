@@ -25,6 +25,7 @@ from matplotlib.ticker import Locator
 
 from .axis_breaks import segment_axes
 from .field_error import FieldError
+from .plot_insets import is_inset_axes
 
 LINKED_AXES = "linked_axes"
 DIMENSIONS = ("x", "y")
@@ -179,7 +180,7 @@ def _plot_panels(figure, primary):
     twins, panels = [], []
     broken = set(segment_axes(figure))
     for other in figure.axes:
-        if other is primary or other in broken or not getattr(other, "axison", True):
+        if other is primary or other in broken or is_inset_axes(other) or not getattr(other, "axison", True):
             continue
         (twins if primary.get_shared_x_axes().joined(primary, other) else panels).append(other)
     return twins, panels

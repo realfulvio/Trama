@@ -7243,3 +7243,9 @@ for _key in ("lepage.method", "lepage.field.format", "lepage.field.first", "lepa
              "lepage.field.response", "lepage.field.group", "lepage.field.first_group",
              "lepage.field.method", "lepage.field.permutations", "lepage.field.seed"):
     KEY_BY_LABEL.setdefault(_LEPAGE_EN[_key], _key)
+
+# Plot insets (analisi.plot_insets): editor captions, notes and exact engine messages.
+from .plot_insets_text import EN as _INSETS_EN, IT as _INSETS_IT  # noqa: E402
+
+_EN.update(_INSETS_EN)
+_IT.update(_INSETS_IT)
