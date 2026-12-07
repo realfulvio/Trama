@@ -66,7 +66,7 @@ MENUS = (
                 "annotations", "shapes", "|",
                 "linked_table", "linked_table_selection", "linked_table_move")),
     ("Analyze", ("analyze", "change", "recalculate", "analyze_result", "source_analysis", "change_input",
-                 "repeat_analysis", "use_result", "|", "select_transform", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "correlation_matrix",
+                 "repeat_analysis", "use_result", "|", "select_transform", "xy_transform", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "correlation_matrix",
                  "partial_correlation", "canonical_correlation", "distance_correlation", "factor_analysis",
                  "linear", "quantile_regression", "nonlinear", "multinomial", "firth_logit", "hurdle_count", "survival", "contingency", "load_example")),
     ("Change", ("format_data_table", "number_format", "|", "change", "change_graph_type", "format_graph",

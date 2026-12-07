@@ -361,6 +361,26 @@ Extract and rearrange|Estrai e riorganizza
 Mixed-effects model (REML)|Modello a effetti misti (REML)
 Global nonlinear regression|Regressione non lineare globale
 Transform concentrations (X)|Trasforma concentrazioni (X)
+Transform XY values|Trasforma valori XY
+X transformation|Trasformazione X
+Y transformation|Trasformazione Y
+X coefficient|Coefficiente X
+Y coefficient|Coefficiente Y
+Add a constant|Somma una costante
+Subtract a constant|Sottrai una costante
+Constant minus value|Costante meno valore
+Constant divided by value|Costante divisa per il valore
+Raise to a power|Eleva a potenza
+Round to decimal places|Arrotonda ai decimali
+Choose an XY transformation.|Scegli una trasformazione XY.
+Choose a column for X.|Scegli la colonna X.
+Division by zero is undefined.|La divisione per zero non è definita.
+Enter a whole number of decimal places.|Inserisci un numero intero di cifre decimali.
+Choose the Y columns to transform.|Scegli le colonne Y da trasformare.
+Choose distinct Y columns different from X.|Scegli colonne Y distinte e diverse da X.
+Undefined transformed X values|Valori X trasformati non definiti
+Undefined transformed Y values|Valori Y trasformati non definiti
+Transformed data|Dati trasformati
 Remove baseline and column math|Sottrai riferimento e calcola tra colonne
 Prune rows|Filtra e aggrega righe
 Fraction of total|Frazione del totale

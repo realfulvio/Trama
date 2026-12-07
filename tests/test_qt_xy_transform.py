@@ -1,0 +1,79 @@
+"""Verify that Classica Qt edits and runs a two-axis transformation."""
+import unittest
+
+import numpy as np
+import pandas as pd
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+from analisi import xy_transform as xy
+from analisi.i18n import active_language, set_language, ui
+from analisi.workbench import analyse
+from trama_qt.analysis_dialog import AnalysisDialog
+from trama_qt.classic_bar import MENUS
+
+
+class XYTransformTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication(["xy-transform-test", "-platform", "offscreen"])
+
+    def setUp(self):
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        self.frame = pd.DataFrame({
+            "Dose": [0.1, 1, 0, np.nan, -2],
+            "Control [1]": [2, np.nan, 0, 4, 8],
+            "Control [2]": [3, 5, 6, 8, 10],
+            "Aux": ["a", "b", "c", "d", "e"],
+        })
+
+    def test_edit_recipe_handles_axes_and_missing_replicates_independently(self):
+        recipe = {
+            "X": "Dose", xy.Y_COLUMNS: ["Control [1]", "Control [2]"],
+            xy.X_OPERATION: "Natural log", xy.Y_OPERATION: "Multiply by", xy.Y_PARAMETER: 1.5,
+        }
+        dialog = AnalysisDialog(None, self.frame, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        self.app.processEvents()
+        self.assertIn("xy_transform", dict(MENUS)["Analyze"])
+        self.assertIn("Trasforma valori XY", dialog.windowTitle() + " " + ui(dialog.method))
+        self.assertIn(xy.X_PARAMETER, dialog.hidden)
+        self.assertNotIn(xy.Y_PARAMETER, dialog.hidden)
+        dialog.controls[xy.Y_PARAMETER][1].setText("2,5")
+        dialog.accept()
+        method, options = dialog.result
+        self.assertEqual(options[xy.Y_PARAMETER], 2.5)
+        self.assertNotIn(xy.X_PARAMETER, options)
+        output = analyse(method, self.frame, options).tables[xy.TRANSFORMED]
+        np.testing.assert_allclose(output["Dose"], [np.log(.1), 0, np.nan, np.nan, np.nan])
+        np.testing.assert_allclose(output["Control [1]"], [5, np.nan, 0, 10, 20])
+        np.testing.assert_allclose(output["Control [2]"], [7.5, 12.5, 15, 20, 25])
+        pd.testing.assert_series_equal(output["Aux"], self.frame["Aux"])
+        self.assertEqual(self.frame.iloc[0, 1], 2)
+
+    def test_parameter_validation_and_y_column_visibility(self):
+        recipe = {"X": "Dose", xy.X_OPERATION: "Round to decimal places", xy.X_PARAMETER: 1.5}
+        dialog = AnalysisDialog(None, self.frame, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        self.app.processEvents()
+        self.assertIn(xy.Y_COLUMNS, dialog.hidden)
+        dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertIn("numero intero", dialog.banner.text())
+        self.assertIs(dialog.focusWidget(), dialog.controls[xy.X_PARAMETER][1])
+        y = dialog.controls[xy.Y_OPERATION][1]
+        y.setCurrentIndex(y.findData("Reciprocal"))
+        self.assertNotIn(xy.Y_COLUMNS, dialog.hidden)
+        columns = dialog.controls[xy.Y_COLUMNS][1]
+        for row in range(columns.count()):
+            item = columns.item(row)
+            item.setCheckState(Qt.CheckState.Checked if item.text() == "Control [1]" else Qt.CheckState.Unchecked)
+        dialog.controls[xy.X_PARAMETER][1].setText("0")
+        dialog.accept()
+        method, options = dialog.result
+        result = analyse(method, self.frame, options).tables[xy.TRANSFORMED]
+        np.testing.assert_allclose(result["Control [1]"], [.5, np.nan, np.nan, .25, .125])
+        pd.testing.assert_series_equal(result["Control [2]"], self.frame["Control [2]"])

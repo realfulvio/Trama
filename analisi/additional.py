@@ -18,7 +18,7 @@ from .reporting import Result, _plot, _report
 from .repeated_workbench import METHODS as REPEATED_METHODS, global_analysis, mixed_analysis
 from . import curve_pipeline, custom_fit, global_custom_fit, spline_fit
 from .stats import complete
-from . import fdr_control, ols_compare, rm_sphericity
+from . import fdr_control, ols_compare, rm_sphericity, xy_transform
 
 MULTIPLE, OPTIONAL, OPTIONAL_MULTIPLE = "Multiple", "Optional", "Multiple (optional)"
 CORRECTIONS = {"Holm": "holm", "Bonferroni": "bonferroni", "FDR (Benjamini–Hochberg)": "fdr_bh",
@@ -27,6 +27,7 @@ CORRECTIONS = {"Holm": "holm", "Bonferroni": "bonferroni", "FDR (Benjamini–Hoc
 EXTRA_METHODS = {
     **REPEATED_METHODS,
     **PROCESSING_METHODS,
+    xy_transform.METHOD: xy_transform.OPTIONS,
     "One-way ANOVA": {"Response": None, "Group": None,
                       lognormal_anova.DISTRIBUTION: lognormal_anova.DISTRIBUTIONS,
                       "Method": tuple(unequal_anova.METHOD_KEYS),
@@ -478,6 +479,8 @@ def extra_analysis(method, frame, o, cancel=None):
         return global_custom_fit.global_custom_fit(frame, o)
     if method in PROCESSING_METHODS:
         return processing_analysis(method, frame, o)
+    if method == xy_transform.METHOD:
+        return xy_transform.analysis(frame, o)
     if method == "One-way ANOVA":
         if lognormal_anova.active(o):
             return lognormal_anova.analysis(frame, o)

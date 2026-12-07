@@ -235,6 +235,8 @@ class CatalogTests(unittest.TestCase):
             "Normalize": {"Variables": ["x", "y"], "Method": "Z score"},
             REFERENCE_NORMALIZATION: {"Variables": ["y", "z"], "X": "x", "Graph results": True},
             "Transform": {"Variables": ["x", "y"], "Operation": "Log10"},
+            "Transform XY values": {"X": "x", "Y columns": ["y"], "X transformation": "Natural log",
+                                    "Y transformation": "Multiply by", "Y coefficient": 1.5},
             "Transform concentrations (X)": {"X": "x", "Replace zero X": False,
                                              "Zero replacement (original units)": 1e-11,
                                              "Change units": "Multiply by", "Unit factor": 1e3, "Logarithm": "Log10"},

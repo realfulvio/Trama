@@ -553,7 +553,7 @@ METHODS = {
 }
 
 GROUPS = {
-    "Data Processing": ("Transform", "Transform concentrations (X)", "Normalize", REFERENCE_NORMALIZATION, "Prune rows",
+    "Data Processing": ("Transform", "Transform XY values", "Transform concentrations (X)", "Normalize", REFERENCE_NORMALIZATION, "Prune rows",
                         "Remove baseline and column math", "Fraction of total", EXTRACT_REARRANGE, SELECT_TRANSFORM,
                         "Reshape replicates", RESHAPE_LONG_WIDE, TRANSPOSE_XY, WORKSHEET_JOIN,
                         "Outlier test (Grubbs)", OUTLIERS, ROSNER),

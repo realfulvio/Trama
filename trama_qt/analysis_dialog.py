@@ -125,6 +125,7 @@ from analisi import partial_correlation
 from analisi.correlation_matrix import CORRELATION_MATRIX
 from analisi.scatter_matrix import GRAPH_FIELD, GRAPH_HEATMAP, GRAPH_NONE, GRAPH_SCATTER, validate_scatter_variables
 from analisi.select_transform import SELECT_TRANSFORM, check_options as check_select_transform
+from analisi import xy_transform
 from analisi.category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH,
                                      GROUPED_SERIES_COMPATIBLE_STYLES,
                                      INTERVAL_DIRECTION, POINTS as GROUPED_POINTS, RANGE as GROUPED_RANGE,
@@ -347,7 +348,10 @@ class AnalysisDialog(QDialog):
         self.reshape = None  # Reshape long and wide editor (trama_qt.reshape_long_wide)
         method = current[0] if current and (current[0] in METHODS or current[0] == anova_grouped.METHOD) else None
         self.method = method or self._first_method()
-        fit_dialog(self, 940, 640)
+        if self.only == {xy_transform.METHOD}:
+            fit_dialog(self, 690, 480)
+        else:
+            fit_dialog(self, 940, 640)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(14, 14, 14, 12)
@@ -1016,6 +1020,8 @@ class AnalysisDialog(QDialog):
                 continue  # the simple-slopes and prediction-profile panels hold these fields
             variable = (kind in VARIABLE_KINDS or label == "Input format") and label not in {
                 "Comparison factor", "Condition on factors"}
+            if self.method == xy_transform.METHOD:
+                variable = True
             if self.method == extraction.EXTRACT_REARRANGE and label == extraction.OUTPUT:
                 variable = True
             if self.method == precision_options.METHOD and label in precision_options.CODE_FIELDS:
@@ -1192,14 +1198,16 @@ class AnalysisDialog(QDialog):
             elif kind == ridgeline_engine.COLUMN_LIST:
                 widget = ridgeline_binding.WideColumnOrderWidget(self.data, saved.get(label))
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
-                widget = _AcceptOnReturn() if self.method == partial_correlation.METHOD else QListWidget()
+                widget = (_AcceptOnReturn() if self.method in {partial_correlation.METHOD, xy_transform.METHOD}
+                          else QListWidget())
                 widget.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
                 default_columns = (numeric if label in {"Variables", "Count columns"} and not tolerance_method
                                    and self.method != partial_correlation.METHOD else ())
                 defaults = saved.get(label, default_columns)
                 selected = [str(name) for name in (defaults or ())]
                 choices = numeric if ((hierarchy_method and label == "Variables")
-                                      or (rosner_method and label == rosner.COLUMNS)) else columns
+                                      or (rosner_method and label == rosner.COLUMNS)
+                                      or self.method == xy_transform.METHOD) else columns
                 offered = list(dict.fromkeys([*selected, *choices])) if label in saved else choices
                 checked = set(selected)
                 for name in offered:
@@ -1352,7 +1360,7 @@ class AnalysisDialog(QDialog):
                         automatic = (ui("Worksheet row numbers") if hierarchy_method and label == "Observation labels"
                                      and saved.get(NUMBERED_ROWS) else qt("qt.none"))
                         widget.addItem(automatic, "")
-                    for name in columns:
+                    for name in numeric if self.method == xy_transform.METHOD and label == "X" else columns:
                         widget.addItem(name, name)
                     if kind is None and (label in CATEGORY_ROLES or
                                          (ordinal_method and label == ordinal.RESPONSE)) and categorical:
@@ -1858,6 +1866,22 @@ class AnalysisDialog(QDialog):
         self.calibration = calibration_options.attach(self)
         self.reshape = reshape_editor.attach(self, pages, saved)
         select_editor.attach(self, pages, saved)
+        if self.method == xy_transform.METHOD:
+            variables.setFormAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+            self.tabs.setTabText(self.tabs.indexOf(scrolls["variables"]), ui("Transformation"))
+            x_choice, y_choice = (self.controls[field][1] for field in
+                                  (xy_transform.X_OPERATION, xy_transform.Y_OPERATION))
+
+            def sync_xy_transform():
+                self._set_field_visibility({
+                    xy_transform.X_PARAMETER: x_choice.currentData() in xy_transform.PARAMETERIZED,
+                    xy_transform.Y_PARAMETER: y_choice.currentData() in xy_transform.PARAMETERIZED,
+                    xy_transform.Y_COLUMNS: y_choice.currentData() != xy_transform.UNCHANGED,
+                })
+
+            x_choice.currentIndexChanged.connect(sync_xy_transform)
+            y_choice.currentIndexChanged.connect(sync_xy_transform)
+            sync_xy_transform()
         if self.method == extraction.EXTRACT_REARRANGE:
             output = self.controls[extraction.OUTPUT][1]
             output.currentIndexChanged.connect(self._sync_extraction_fields)
@@ -2844,6 +2868,8 @@ class AnalysisDialog(QDialog):
                                  "linear" if converted else self.xy_left_scale)
             if self.method == SELECT_TRANSFORM:
                 check_select_transform(self.data, options)
+            if self.method == xy_transform.METHOD:
+                xy_transform.check_options(self.data, options)
             if self.method == extraction.EXTRACT_REARRANGE:
                 extraction.check_options(self.data, options)
             if self.method == "Hierarchical clustering":
@@ -3099,6 +3125,8 @@ class AnalysisDialog(QDialog):
             return reshape_editor.message(error)
         if self.method == SELECT_TRANSFORM:
             return select_editor.message(error)
+        if self.method == xy_transform.METHOD:
+            return translate_message(ui(str(error)), "reference.error.")
         if self.method in ("Hierarchical clustering", HIERARCHY_GRAPH):
             return ui(str(error))
         if self.method == extraction.EXTRACT_REARRANGE:
