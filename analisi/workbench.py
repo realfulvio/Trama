@@ -84,6 +84,7 @@ from .mean_permutation import METHOD as MEAN_PERMUTATION, OPTIONS as MEAN_PERMUT
 from .yuen import METHOD as YUEN, OPTIONS as YUEN_OPTIONS, yuen_test
 from .brunner_munzel import METHOD as BRUNNER_MUNZEL, OPTIONS as BRUNNER_MUNZEL_OPTIONS, brunner_munzel
 from .lepage import METHOD as LEPAGE, OPTIONS as LEPAGE_OPTIONS, lepage
+from .anderson_darling import METHOD as ANDERSON_KSAMP, OPTIONS as ANDERSON_KSAMP_OPTIONS, anderson_darling
 from .mood_median import METHOD as MOOD_MEDIAN, OPTIONS as MOOD_MEDIAN_OPTIONS, mood_median
 from .jonckheere_terpstra import METHOD as JONCKHEERE, OPTIONS as JONCKHEERE_OPTIONS, jonckheere_terpstra
 from .page_ordered import METHOD as PAGE, OPTIONS as PAGE_OPTIONS, page_ordered
@@ -344,6 +345,7 @@ METHODS = {
     YUEN: YUEN_OPTIONS,
     BRUNNER_MUNZEL: BRUNNER_MUNZEL_OPTIONS,
     LEPAGE: LEPAGE_OPTIONS,
+    ANDERSON_KSAMP: ANDERSON_KSAMP_OPTIONS,
     MOOD_MEDIAN: MOOD_MEDIAN_OPTIONS,
     COHEN_KAPPA: COHEN_KAPPA_OPTIONS,
     COMPETING_RISKS: COMPETING_RISKS_OPTIONS,
@@ -557,7 +559,7 @@ GROUPS = {
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
                               FIRTH_LOGIT),
-    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, "Wilcoxon signed-rank",
+    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, ANDERSON_KSAMP, "Wilcoxon signed-rank",
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, SKILLINGS, QUADE, "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
                          "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
@@ -1652,6 +1654,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return brunner_munzel(frame, o, cancel=cancel)
     if method == LEPAGE:
         return lepage(frame, o, cancel=cancel)
+    if method == ANDERSON_KSAMP:
+        return anderson_darling(frame, o, cancel=cancel)
     if method == JONCKHEERE:
         return jonckheere_terpstra(frame, o, cancel=cancel)
     if method == PAGE:

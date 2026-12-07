@@ -54,6 +54,7 @@ _SOURCES = (
     ("contingency", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("van_elteren", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("lepage", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("anderson_darling", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("variance_ratio", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("xy_errors", ("XY_ERROR_LABEL_KEYS",), ("XY_ERROR_CHOICE_KEYS",)),
 )

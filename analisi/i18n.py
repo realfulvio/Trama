@@ -7243,3 +7243,27 @@ for _key in ("lepage.method", "lepage.field.format", "lepage.field.first", "lepa
              "lepage.field.response", "lepage.field.group", "lepage.field.first_group",
              "lepage.field.method", "lepage.field.permutations", "lepage.field.seed"):
     KEY_BY_LABEL.setdefault(_LEPAGE_EN[_key], _key)
+
+# k-sample Anderson–Darling. Shared captions such as Response, Seed and Exact keep their existing keys.
+from .anderson_darling_text import EN as _ADK_EN, IT as _ADK_IT  # noqa: E402
+
+_EN.update(_ADK_EN)
+_IT.update(_ADK_IT)
+for _key, _field in (
+    ("adk.method", "adk.method"),
+    ("adk.field.format", "adk.field.format"),
+    ("adk.field.response", "adk.field.response"),
+    ("adk.field.group", "adk.field.group"),
+    ("adk.field.variables", "adk.field.variables"),
+    ("adk.field.order", "adk.field.order"),
+    ("adk.field.method", "adk.field.method"),
+    ("adk.field.permutations", "adk.field.permutations"),
+    ("adk.field.seed", "adk.field.seed"),
+    ("adk.field.pairs", "adk.field.pairs"),
+    ("adk.field.selected", "adk.field.selected"),
+    ("adk.field.graph", "adk.field.graph"),
+    ("adk.field.axis", "adk.field.axis"),
+    ("adk.field.band", "adk.field.band"),
+    ("adk.field.level", "adk.field.level"),
+):
+    KEY_BY_LABEL.setdefault(_ADK_EN[_key], _field)
