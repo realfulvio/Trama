@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
 
 from analisi import krippendorff_alpha
 from analisi import mosaic_plot
+from analisi import ridgeline_plot
 from analisi import waterfall_plot
 from analisi import lin_ccc
 from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
@@ -1057,6 +1058,8 @@ class MainWindow(QMainWindow):
           icon="chart-line")
         a("waterfall_plot", method_label(waterfall_plot.METHOD) + "…",
           lambda: self.analyze(method=waterfall_plot.METHOD), icon="chart-column")
+        a("ridgeline_plot", tr("ridgeline.menu"),
+          lambda: self.analyze(method=ridgeline_plot.METHOD), icon="chart-line")
         self.drawing = GraphDrawing(self)  # Pointer tools of the graph canvas: actions before the ribbon.
         self.drawing.create_actions()
         self.table_move = LinkedTableCanvas(self)
@@ -1592,7 +1595,7 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "new_graph", "parallel_coordinates", "waterfall_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+        for key in ("analyze", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "survival", "contingency", "correlation_matrix", "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -3296,6 +3299,8 @@ class MainWindow(QMainWindow):
                 self._attach_parallel_coordinates_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, mosaic_plot.ATTR_DATA, None):
                 self._attach_mosaic_plot_interactions(page, canvas, run)
+            if kind == "graph" and getattr(result.figure, ridgeline_plot.ATTR_DATA, None):
+                self._attach_ridgeline_plot_interactions(page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:
@@ -3538,6 +3543,11 @@ class MainWindow(QMainWindow):
 
     def _attach_mosaic_plot_interactions(self, page, canvas, run):
         from .mosaic_plot import attach_graph_interactions
+
+        attach_graph_interactions(self, page, canvas, run)
+
+    def _attach_ridgeline_plot_interactions(self, page, canvas, run):
+        from .ridgeline_plot import attach_graph_interactions
 
         attach_graph_interactions(self, page, canvas, run)
 
@@ -6056,7 +6066,7 @@ class MainWindow(QMainWindow):
                             outcome = outcomes.get(run.uid)
                             # Jonckheere–Terpstra stores an explicit group order. A level that
                             # appears or disappears reopens the dialog on that field.
-                            if ((run.method in ANALYSIS_GRAPH_OPTIONS or run.method == JONCKHEERE_TERPSTRA)
+                            if ((run.method in ANALYSIS_GRAPH_OPTIONS or run.method in {JONCKHEERE_TERPSTRA, ridgeline_plot.METHOD})
                                     and run.result is not None and outcome is not None
                                     and isinstance(outcome.error, FieldError)):
                                 recovery = index, run, outcome.error

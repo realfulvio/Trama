@@ -52,6 +52,7 @@ from .grouped_distributions import (GROUPED_DISTRIBUTIONS, OPTIONS as GROUPED_DI
                                     grouped_distributions)
 from .interaction_plot import METHOD as INTERACTION_PLOT, OPTIONS as INTERACTION_PLOT_OPTIONS, interaction_plot
 from .raincloud_plot import METHOD as RAINCLOUD_PLOT, OPTIONS as RAINCLOUD_PLOT_OPTIONS, raincloud_plot
+from .ridgeline_plot import METHOD as RIDGELINE_PLOT, OPTIONS as RIDGELINE_PLOT_OPTIONS, ridgeline_plot
 from .correlation_details import (COMPARE_INDEPENDENT, CONTROL_OPTIONS, CORRELATE_CONTROL, INDEPENDENT_OPTIONS,
                                   SINGLE_EXTRA, control_result, correlation_result, independent_result)
 from .correlation_matrix import CORRELATION_MATRIX, OPTIONS as CORRELATION_MATRIX_OPTIONS, correlation_matrix
@@ -491,6 +492,7 @@ METHODS = {
     ECDF_GRAPH: ECDF_GRAPH_OPTIONS,
     INTERACTION_PLOT: INTERACTION_PLOT_OPTIONS,
     RAINCLOUD_PLOT: RAINCLOUD_PLOT_OPTIONS,
+    RIDGELINE_PLOT: RIDGELINE_PLOT_OPTIONS,
     BUBBLE: BUBBLE_OPTIONS,
     PARALLEL_COORDINATES: PARALLEL_COORDINATES_OPTIONS,
     ba_repeated.METHOD: ba_repeated.OPTIONS,
@@ -543,7 +545,7 @@ GROUPS = {
     "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, "Hierarchical clustering",
                    HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
     "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP,
-                 PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, WATERFALL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, BUBBLE,
+                 PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, WATERFALL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, RIDGELINE_PLOT, BUBBLE,
                  PARALLEL_COORDINATES, BEFORE_AFTER, TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
     "Study Design and Simulation": ("Power and sample size", mcnemar_power.METHOD, "Simulate data", MONTE_CARLO),
 }
@@ -1857,6 +1859,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return interaction_plot(frame, o)
     if method == RAINCLOUD_PLOT:
         return raincloud_plot(frame, o)
+    if method == RIDGELINE_PLOT:
+        return ridgeline_plot(frame, o, cancel=cancel)
     if method == BEFORE_AFTER:
         return before_after(frame, o)
     if method == TRAJECTORIES:

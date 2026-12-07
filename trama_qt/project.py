@@ -37,6 +37,7 @@ from analisi.parallel_coordinates import (
     style_after_parameter_change as parallel_style,
 )
 from analisi.raincloud_plot import METHOD as RAINCLOUD_PLOT, style_after_parameter_change as raincloud_style
+from analisi.ridgeline_plot import METHOD as RIDGELINE_PLOT, style_after_parameter_change as ridgeline_style
 from analisi.mosaic_plot import METHOD as MOSAIC_PLOT, style_after_parameter_change as mosaic_style
 from analisi.waterfall_plot import METHOD as WATERFALL_PLOT, style_after_parameter_change as waterfall_style
 from analisi.graph_annotations import ANNOTATIONS
@@ -1462,7 +1463,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 for key in (FIXED_COEFFICIENTS, STARTING_COEFFICIENTS, STARTING_COEFFICIENTS_BY_SERIES):
                     if key in run.options and key not in options:
                         options[key] = run.options[key]
-            if options.get("Group") == run.options.get("Group") and "Group order" in run.options:
+            if options.get("Group") == run.options.get("Group") and "Group order" in run.options and "Group order" not in options:
                 options["Group order"] = run.options["Group order"]
             if method == XY_METHOD:
                 options = retain_recipe_options(options, run.options)
@@ -1498,6 +1499,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             style = parallel_style(style, run.options, options)
         elif method == run.method == RAINCLOUD_PLOT:
             style = raincloud_style(style, run.options, options)
+        elif method == run.method == RIDGELINE_PLOT:
+            style = ridgeline_style(style, run.options, options)
         elif method == run.method == WATERFALL_PLOT:
             style = waterfall_style(style, run.options, options)
         elif method == run.method == MOSAIC_PLOT:

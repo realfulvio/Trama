@@ -60,7 +60,7 @@ MENUS = (
               "theme_system", "theme_light", "theme_dark")),
     ("Insert", ("new_table", "new_info", "sheet_notes", "insert_row", "insert_column",
                 "create_numeric_series", "formula", "|",
-                "new_graph", "parallel_coordinates", "waterfall_plot", "new_layout", "place_layout_graph", "insert_layout_text", "pairwise", "compact_letters",
+                "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "new_layout", "place_layout_graph", "insert_layout_text", "pairwise", "compact_letters",
                 "annotations", "shapes", "|",
                 "linked_table", "linked_table_selection", "linked_table_move")),
     ("Analyze", ("analyze", "change", "recalculate", "analyze_result", "source_analysis", "change_input",
