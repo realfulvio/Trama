@@ -592,7 +592,8 @@ def _xy_standard_transform(frame, content, _results):
 
     calc = content["calc"]
     standard = calc["standardFunction"]
-    if (content["data"]["handleReplicatesAs"] != "INDIVIDUAL" or calc["transformType"] != "STANDARD"
+    replicates = content["data"]["handleReplicatesAs"]
+    if (replicates not in {"INDIVIDUAL", "AVERAGE"} or calc["transformType"] != "STANDARD"
             or standard["interchangeXY"] is not False
             or frame.attrs["legacy_y_format"] not in {"y_replicates", "y_single"}):
         return None
@@ -600,7 +601,8 @@ def _xy_standard_transform(frame, content, _results):
     if not is_numeric_dtype(frame[x]):
         return None
     x_options, y_options = standard["xTransform"], standard["yTransform"]
-    if (x_options == {"enabled": True, "function": "LOG10(X)", "k": "undefined"}
+    if (replicates == "INDIVIDUAL"
+            and x_options == {"enabled": True, "function": "LOG10(X)", "k": "undefined"}
             and y_options["enabled"] is False):
         return "Transform concentrations (X)", {"X": x, "Logarithm": "Log10"}
     options = {"X": x}
@@ -617,6 +619,10 @@ def _xy_standard_transform(frame, content, _results):
                       f"{axis}+K": "Add a constant", f"{axis}-K": "Subtract a constant",
                       f"{axis}*K": "Multiply by", f"{axis}/K": "Divide by",
                       f"K/{axis}": "Constant divided by value", f"ROUND({axis})": xy.ROUND_UP_TIES}
+        if axis == "Y":
+            operations["Y/X"] = "Y / X"
+        else:
+            operations.update({"X-Y": "X − Y", "X/Y": "X / Y"})
         operation = operations[settings["function"]]
         k = settings["k"]
         if operation in xy.PARAMETERIZED:
@@ -632,12 +638,16 @@ def _xy_standard_transform(frame, content, _results):
         elif k != "undefined":
             return None
         options[field] = operation
-    if xy.Y_OPERATION in options:
+    if xy.Y_OPERATION in options or options.get(xy.X_OPERATION) in xy.PAIR_OPERATIONS:
         groups = frame.attrs["legacy_columns"]
         names = [name for uid in frame.attrs["legacy_y"] for name in groups[uid]]
         if not names or any(name not in frame or not is_numeric_dtype(frame[name]) for name in names):
             return None
         options[xy.Y_COLUMNS] = names
+    if replicates == "AVERAGE":
+        if options.get(xy.Y_OPERATION) != "Y / X":
+            return None
+        options[xy.REPLICATES] = xy.MEANS
     xy.check_options(frame, options)
     return xy.METHOD, options
 

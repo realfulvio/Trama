@@ -78,9 +78,9 @@ class XYTransformTests(unittest.TestCase):
         np.testing.assert_allclose(result["Control [1]"], [.5, np.nan, np.nan, .25, .125])
         pd.testing.assert_series_equal(result["Control [2]"], self.frame["Control [2]"])
 
-    def test_y_over_x_uses_original_x_for_every_selected_replicate(self):
+    def test_y_over_x_uses_transformed_x_for_every_selected_replicate(self):
         recipe = {
-            "X": "Dose", xy.X_OPERATION: "Add a constant", xy.X_PARAMETER: 5.0,
+            "X": "Dose", xy.X_OPERATION: "Multiply by", xy.X_PARAMETER: 2.0,
             xy.Y_OPERATION: "Y / X", xy.Y_COLUMNS: ["Control [1]", "Control [2]"],
         }
         dialog = AnalysisDialog(None, self.frame, current=(xy.METHOD, recipe), only=xy.METHOD)
@@ -93,11 +93,30 @@ class XYTransformTests(unittest.TestCase):
         method, options = dialog.result
         tables = analyse(method, self.frame, options).tables
         output = tables[xy.TRANSFORMED]
-        np.testing.assert_allclose(output["Dose"], [5.1, 6, 5, np.nan, 3])
-        np.testing.assert_allclose(output["Control [1]"], [20, np.nan, np.nan, np.nan, -4])
-        np.testing.assert_allclose(output["Control [2]"], [30, 5, np.nan, np.nan, -5])
+        np.testing.assert_allclose(output["Dose"], [.2, 2, 0, np.nan, -4])
+        np.testing.assert_allclose(output["Control [1]"], [10, np.nan, np.nan, np.nan, -2])
+        np.testing.assert_allclose(output["Control [2]"], [15, 2.5, np.nan, np.nan, -2.5])
         self.assertEqual(tables["Notes"].loc["Undefined transformed Y values", "Value"], 2)
         pd.testing.assert_series_equal(output["Aux"], self.frame["Aux"])
+
+    def test_average_selected_replicates_before_transforming_them(self):
+        source = pd.DataFrame({"Dose": [1., 2., 3., 4.], "A [1]": [1., 2., np.nan, 4.],
+                               "A [2]": [3., np.nan, np.nan, 6.], "Untouched": [7, 8, 9, 10]})
+        recipe = {
+            "X": "Dose", xy.X_OPERATION: "Add a constant", xy.X_PARAMETER: 3.0,
+            xy.Y_OPERATION: "Y / X", xy.Y_COLUMNS: ["A [1]", "A [2]"], xy.REPLICATES: xy.MEANS,
+        }
+        dialog = AnalysisDialog(None, source, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        self.assertEqual(dialog.result[1][xy.REPLICATES], xy.MEANS)
+        method, options = dialog.result
+        result = analyse(method, source, options).tables[xy.TRANSFORMED]
+        self.assertEqual(list(result), ["Dose", "A", "Untouched"])
+        np.testing.assert_allclose(result["A"], [.5, .4, np.nan, 5 / 7])
+        self.assertEqual(result.attrs["worksheet_roles"], {"x": ["Dose"], "y": [["A"]]})
+        pd.testing.assert_series_equal(source["Untouched"], result["Untouched"])
 
     def test_pair_operations_keep_the_requested_operand_order(self):
         source = pd.DataFrame({"Dose": [2., 4.], "Response": [8., 2.]})
@@ -115,3 +134,24 @@ class XYTransformTests(unittest.TestCase):
                 data = analyse(xy.METHOD, source, options).tables[xy.TRANSFORMED]
                 np.testing.assert_array_equal(data["Response"], response)
                 pd.testing.assert_series_equal(data["Dose"], source["Dose"])
+
+    def test_x_with_y_means_stacks_disjoint_series_without_losing_replicates(self):
+        source = pd.DataFrame({"Dose": [2., 4.], "A [1]": [1., 5.], "A [2]": [3., np.nan],
+                               "B": [8., 2.], "Label": ["First", "Second"]})
+        recipe = {
+            "X": "Dose", xy.X_OPERATION: "X − Y", xy.Y_COLUMNS: ["A [1]", "A [2]", "B"],
+        }
+        dialog = AnalysisDialog(None, source, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        self.assertNotIn(xy.Y_COLUMNS, dialog.hidden)
+        self.assertIn(xy.X_PARAMETER, dialog.hidden)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        method, options = dialog.result
+        data = analyse(method, source, options).tables[xy.TRANSFORMED]
+        np.testing.assert_array_equal(data["Dose"], [0, -1, -6, 2])
+        np.testing.assert_array_equal(data["A [1]"], [1, 5, np.nan, np.nan])
+        np.testing.assert_array_equal(data["A [2]"], [3, np.nan, np.nan, np.nan])
+        np.testing.assert_array_equal(data["B"], [np.nan, np.nan, 8, 2])
+        self.assertEqual(data["Label"].tolist(), ["First", "Second", "First", "Second"])
+        self.assertEqual(data.attrs["worksheet_roles"], {"x": ["Dose"], "y": [["A [1]", "A [2]"], ["B"]]})

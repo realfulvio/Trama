@@ -1873,10 +1873,19 @@ class AnalysisDialog(QDialog):
                                   (xy_transform.X_OPERATION, xy_transform.Y_OPERATION))
 
             def sync_xy_transform():
+                operation = y_choice.currentData()
+                x_operation = x_choice.currentData()
+                paired_x = x_operation in xy_transform.PAIR_OPERATIONS
+                y_fields = paired_x or operation != xy_transform.UNCHANGED
+                x_choice.setToolTip(ui("Operations with Y use a separate X block for each selected series.")
+                                    if paired_x else "")
+                y_choice.setToolTip(ui("Operations with X use the transformed X values.")
+                                    if operation in xy_transform.PAIR_OPERATIONS else "")
                 self._set_field_visibility({
-                    xy_transform.X_PARAMETER: x_choice.currentData() in xy_transform.PARAMETERIZED,
-                    xy_transform.Y_PARAMETER: y_choice.currentData() in xy_transform.PARAMETERIZED,
-                    xy_transform.Y_COLUMNS: y_choice.currentData() != xy_transform.UNCHANGED,
+                    xy_transform.X_PARAMETER: x_operation in xy_transform.PARAMETERIZED,
+                    xy_transform.Y_PARAMETER: operation in xy_transform.PARAMETERIZED,
+                    xy_transform.Y_COLUMNS: y_fields,
+                    xy_transform.REPLICATES: y_fields,
                 })
 
             x_choice.currentIndexChanged.connect(sync_xy_transform)

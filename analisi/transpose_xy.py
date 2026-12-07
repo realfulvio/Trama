@@ -25,6 +25,7 @@ import pandas as pd
 from .data import MAX_CELLS, _worksheet_roles
 from .processing import FieldError, _column
 from .reporting import Result, _report
+from .worksheet_series import row_means
 
 TRANSPOSE_XY = "Transpose X and Y"
 X, Y_SETS, ROW_TITLE, X_TRANSFORM, Y_TRANSFORM, ORDER, PLOT = (
@@ -137,22 +138,6 @@ def _sets(frame, options, x, title):
     return sets
 
 
-def _mean_rows(block):
-    """Row means of the finite cells and their counts; scaled only when the plain mean overflows."""
-    present = np.isfinite(block)
-    count = present.sum(axis=1)
-    with np.errstate(all="ignore"):
-        total = np.where(present, block, 0.0).sum(axis=1)
-        mean = np.where(count > 0, total / np.maximum(count, 1), np.nan)
-        broken = (count > 0) & ~np.isfinite(mean)
-        if broken.any():
-            scale = np.abs(np.where(present[broken], block[broken], 0.0)).max(axis=1)
-            scale = np.where(scale == 0, 1.0, scale)
-            scaled = np.where(present[broken], block[broken] / scale[:, None], 0.0).sum(axis=1)
-            mean[broken] = scaled / count[broken] * scale
-    return mean, count
-
-
 def _transform(values, name, field):
     if name == "None":
         return values
@@ -198,7 +183,7 @@ def transpose_xy(frame, options):
     for name, mode, members in sets:
         data = np.column_stack([_column(frame, column, Y_SETS).to_numpy(dtype=float) for column in members])
         if mode == REPLICATES:
-            value, count = _mean_rows(data)
+            value, count = row_means(data)
         else:
             value, count = data[:, 0], np.isfinite(data[:, 0]).astype(int)
         keep = np.flatnonzero(np.isfinite(source_x) & np.isfinite(value))

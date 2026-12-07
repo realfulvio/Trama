@@ -176,6 +176,33 @@ class LegacyProjectRecipeTests(unittest.TestCase):
         frame.attrs["legacy_y_format"] = "y_sd"
         self.assertIsNone(restore_recipe(sheet, params, sources))
 
+    def test_xy_ratio_can_replay_a_saved_replicate_mean_with_transformed_x(self):
+        from analisi import xy_transform as xy
+
+        frame = pd.DataFrame({"Dose": [1., 2., 3.], "Control [1]": [11., 24., np.nan],
+                              "Control [2]": [24., np.nan, np.nan], "Treated": [51., 41., 87.]})
+        settings = {"interchangeXY": False,
+                    "xTransform": {"enabled": True, "function": "X+K", "k": 5.},
+                    "yTransform": {"enabled": True, "function": "Y/X", "kSameForAll": True,
+                                   "k": "undefined", "kList": []}}
+        data = {"handleReplicatesAs": "AVERAGE"}
+        content = {"data": data, "calc": {"transformType": "STANDARD", "standardFunction": settings}}
+        columns = {"x": ["Dose"], "a": ["Control [1]", "Control [2]"], "b": ["Treated"]}
+        sheet, parameters, sources = source("TRNSFORM", "0.0.0", content, frame, columns)
+        frame.attrs.update(table_format="xy", legacy_x="x", legacy_y=["a", "b"], legacy_y_format="y_replicates")
+        sheet["inputDataSets"] = [{"uid": "a"}, {"uid": "b"}]
+        _, method, options = restore_recipe(sheet, parameters, sources)
+        self.assertEqual(options[xy.REPLICATES], xy.MEANS)
+        values = analyse(method, frame, options).tables[xy.TRANSFORMED]
+        self.assertEqual(list(values), ["Dose", "Control", "Treated"])
+        np.testing.assert_allclose(values["Control"], [17.5 / 6, 24. / 7, np.nan])
+        np.testing.assert_allclose(values["Treated"], [51. / 6, 41. / 7, 87. / 8])
+        data["handleReplicatesAs"] = "INDIVIDUAL"
+        _, method, options = restore_recipe(sheet, parameters, sources)
+        self.assertNotIn(xy.REPLICATES, options)
+        values = analyse(method, frame, options).tables[xy.TRANSFORMED]
+        np.testing.assert_allclose(values["Control [1]"], [11. / 6, 24. / 7, np.nan])
+
     def test_xy_transform_keeps_saved_coefficients_and_binary_rounding(self):
         from analisi import xy_transform as xy
 

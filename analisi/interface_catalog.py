@@ -366,6 +366,13 @@ X transformation|Trasformazione X
 Y transformation|Trasformazione Y
 X coefficient|Coefficiente X
 Y coefficient|Coefficiente Y
+Y replicate handling|Trattamento delle repliche Y
+Individual replicates|Repliche individuali
+Means of replicates|Medie delle repliche
+Choose how to transform the Y replicates.|Scegli come trasformare le repliche Y.
+Operations with X use the transformed X values.|Le operazioni con X usano i valori X trasformati.
+Operations with Y use a separate X block for each selected series.|Le operazioni con Y producono un blocco di valori X per ogni serie selezionata.
+The transformed worksheet would contain too many cells.|Il foglio trasformato conterrebbe troppe celle.
 Add a constant|Somma una costante
 Subtract a constant|Sottrai una costante
 Constant minus value|Costante meno valore
