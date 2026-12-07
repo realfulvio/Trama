@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QFram
 
 from analisi.axis_breaks import (AXIS_BREAKS, SUPPORT_ATTR, axis_breaks_panel_problem, axis_breaks_problem,
                                  axis_breaks_reason)
+from analisi.plot_insets import INSET_SUPPORT_ATTR, PLOT_INSETS, insets_problem, insets_reason
 from analisi.bubble_style import describe_bubble_artists
 from analisi.hierarchical_style import describe_hierarchical_artists
 from analisi.linked_axes import LINKED_AXES, linked_axes_status, supported_dimensions
@@ -35,7 +36,7 @@ CAPTIONS = {key: "graph.inspector." + key
 TEXT_FIELDS = {"title": 0, "xlabel": 1, "ylabel": 2}
 NUMBER_FIELDS = {"width", "marker_size"}
 SECTION_KEYS = {"data": ("series",), "points": (POINTS,), "labels": (LABELS,),
-                "axes": ("xlabel", "ylabel", "xscale", "yscale", AXIS_BREAKS, LINKED_AXES),
+                "axes": ("xlabel", "ylabel", "xscale", "yscale", AXIS_BREAKS, LINKED_AXES, PLOT_INSETS),
                 "bubble": ("bubble",),
                 "page": ("title", "grid", "legend")}
 PREVIEW_DELAY_MS = 350
@@ -276,6 +277,7 @@ class GraphInspector(QFrame):
             form.addRow(hint)
         self._breaks_controls(form)
         self._linked_controls(form)
+        self._insets_controls(form)
         self._finish(form, "axes")
 
     def _breaks_controls(self, form):
@@ -425,6 +427,100 @@ class GraphInspector(QFrame):
             self._preview(candidate)
         self._refresh_linked()
 
+    def _insets_controls(self, form):
+        """Plot insets: shown on supported single-panel XY graphs or when saved insets exist."""
+        self.insets_widgets = []
+        if not getattr(self.axes, INSET_SUPPORT_ATTR, False) and not self.draft.get(PLOT_INSETS):
+            return
+        self.insets_button = QPushButton(tr("plot_insets.button"))
+        self.insets_button.setAutoDefault(False)
+        self.insets_button.clicked.connect(self.edit_insets)
+        self.insets_summary = QLabel()
+        self.insets_summary.setObjectName("muted")
+        self.insets_summary.setWordWrap(True)
+        self.insets_note = QLabel()
+        self.insets_note.setObjectName("muted")
+        self.insets_note.setWordWrap(True)
+        for widget in (self.insets_button, self.insets_summary, self.insets_note):
+            form.addRow(widget)
+            self.insets_widgets.append(widget)
+
+    def _insets_reason(self):
+        records = self.draft.get(PLOT_INSETS) or ()
+        reason = insets_problem(
+            self.axes, records, scales=self._break_scales(),
+            breaks=bool((self.draft.get(AXIS_BREAKS) or {}).get("axis")))
+        if reason is None and records:
+            reason = insets_reason(self.figure)
+        return reason
+
+    def _refresh_insets(self):
+        if not self.insets_widgets:
+            return
+        from .plot_insets import insets_summary, translate_insets_error
+
+        records = self.draft.get(PLOT_INSETS) or ()
+        reason = self._insets_reason()
+        self.insets_summary.setText(insets_summary(records))
+        self.insets_button.setEnabled(reason is None or bool(records))
+        if reason:
+            message = translate_insets_error(ValueError(reason))
+            note = tr("plot_insets.status.suspended", reason=message) if records else message
+            banner = "infoBanner"
+        else:
+            note = ""
+            banner = "muted"
+        self.insets_note.setText(note)
+        self.insets_note.setVisible(bool(note))
+        if self.insets_note.objectName() != banner:
+            self.insets_note.setObjectName(banner)
+            self.insets_note.style().unpolish(self.insets_note)
+            self.insets_note.style().polish(self.insets_note)
+
+    def edit_insets(self):
+        from .plot_insets import PlotInsetsDialog, translate_insets_error
+
+        self._flush()
+        saved = deepcopy(self.draft)
+
+        def preview(records):
+            if records is None:
+                apply_style(self.figure, saved)
+                self.canvas.draw_idle()
+                return
+            candidate = deepcopy(saved)
+            if records:
+                candidate[PLOT_INSETS] = records
+            else:
+                candidate.pop(PLOT_INSETS, None)
+            try:
+                apply_style(self.figure, candidate)
+            except ValueError as error:
+                apply_style(self.figure, saved)
+                self.canvas.draw_idle()
+                raise ValueError(_translated(error)) from error
+            reason = insets_reason(self.figure) if records else None
+            if reason:
+                apply_style(self.figure, saved)
+                self.canvas.draw_idle()
+                raise ValueError(translate_insets_error(ValueError(reason)))
+            self.canvas.draw_idle()
+
+        dialog = PlotInsetsDialog(
+            self, self.axes, self.draft.get(PLOT_INSETS) or [],
+            preview=preview, scales=self._break_scales(), busy=lambda: not self.isEnabled())
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.result is None:
+            self._refresh_states()
+            return
+        candidate = deepcopy(self.draft)
+        if dialog.result:
+            candidate[PLOT_INSETS] = dialog.result
+        else:
+            candidate.pop(PLOT_INSETS, None)
+        if candidate != self.draft:
+            self._preview(candidate)
+        self._refresh_states()
+
     def _page_section(self):
         form = self._section("page", tr("graph.inspector.page"))
         self._line(form, "title", tr("graph.field.title"))
@@ -507,6 +603,7 @@ class GraphInspector(QFrame):
     def _refresh_states(self):
         self._refresh_linked()
         self._refresh_breaks()
+        self._refresh_insets()
         _blocker, reason = self._break_reason() if self.breaks_widgets else (None, None)
         for dimension in ("x", "y"):
             numeric = axis_has_numeric_ticks(self.axes, dimension)

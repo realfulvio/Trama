@@ -21,6 +21,7 @@ from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
                                     evaluate_graph, result_frame)
 from analisi.axis_breaks import AXIS_BREAKS, axis_breaks_reason
+from analisi.plot_insets import PLOT_INSETS, insets_reason
 from analisi.linked_axes import linked_axes_status
 from analisi.observation_labels import LABELS, label_status_line
 from analisi.point_style import POINTS, point_styles_status
@@ -232,6 +233,13 @@ def breaks_warning(figure, style):
     return tr("axis_breaks.status.ignored", reason=translate_message(reason, "axis_breaks.error."))
 
 
+def insets_warning(figure, style):
+    reason = insets_reason(figure) if figure is not None and (style or {}).get(PLOT_INSETS) else None
+    if not reason:
+        return None
+    return tr("plot_insets.status.suspended", reason=translate_message(reason, "plot_insets.error."))
+
+
 def _xy_source_warnings(figure):
     if figure is None or not getattr(figure, "axes", ()):
         return ()
@@ -241,7 +249,8 @@ def _xy_source_warnings(figure):
 
 def graph_warning(figure, style):
     """The notes about saved style sections that the graph cannot draw right now (breaks, linked axes)."""
-    notes = [note for note in (_xy_source_warnings(figure), breaks_warning(figure, style), linked_axes_status(figure, style),
+    notes = [note for note in (_xy_source_warnings(figure), breaks_warning(figure, style), insets_warning(figure, style),
+                               linked_axes_status(figure, style),
                                point_styles_status(figure, (style or {}).get(POINTS)),
                                label_status_line(figure, (style or {}).get(LABELS))) if note]
     flattened = []
@@ -1498,6 +1507,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                     style[key] = deepcopy(records)
             if previous_style.get(TABLES):  # Placed on the figure and read by the analysis identity, which stays.
                 style[TABLES] = deepcopy(previous_style[TABLES])
+            if previous_style.get(PLOT_INSETS):
+                style[PLOT_INSETS] = deepcopy(previous_style[PLOT_INSETS])
             style = style or None
         elif method == run.method == FREQUENCY:
             style = frequency_style(style, run.options, options)
@@ -2280,9 +2291,10 @@ class Project(WorksheetJoinSources, SheetCommands):
 
     def commit_style(self, run, style, *, record_shapes=True, record_history=False):
         """Store a style already drawn on the figure (the Inspector and the canvas tools preview it first)."""
-        before_style = run.style
+        before_style = deepcopy(run.style)
         bubble_changed = (before_style or {}).get("bubble") != (style or {}).get("bubble")
-        if record_shapes and not (record_history or bubble_changed):
+        insets_changed = (before_style or {}).get(PLOT_INSETS) != (style or {}).get(PLOT_INSETS)
+        if record_shapes and not (record_history or bubble_changed or insets_changed):
             self.record_shapes(run, style)
         run.style = style
         run.result.style_warning = graph_warning(run.result.figure, style)
@@ -2296,6 +2308,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.history.record_style_batch(tr("bubble.style.title"), {run.uid: before_style}, {run.uid: style})
             self.update_linked_tables()
             self.sync_links(persist=True)
+        elif insets_changed:
+            self.history.record_style_batch(tr("plot_insets.title"), {run.uid: before_style}, {run.uid: deepcopy(style)})
         self.dirty = True
 
     def _apply_style_updates(self, targets, styles_by_uid):
@@ -2446,6 +2460,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 )
         elif bubble_changed:
             self.history.record_style_batch(tr("bubble.style.title"), {run.uid: before_style}, {run.uid: style})
+        elif (before_style or {}).get(PLOT_INSETS) != (style or {}).get(PLOT_INSETS):
+            self.history.record_style_batch(tr("plot_insets.title"), {run.uid: before_style}, {run.uid: deepcopy(style)})
         self.dirty = True
         return self._imported_error_layouts(run) if imported_error_changed else []
 

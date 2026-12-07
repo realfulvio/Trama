@@ -29,11 +29,11 @@ _TEXT = {
     "action": ("Figure styles…", "Stili di figura…"),
     "title": ("Figure styles", "Stili di figura"),
     "intro": ("Save the colour, fonts, frame, grid and legend of a graph as a named style and reuse it on other "
-              "graphs and projects. Titles, axis texts, scales, series, shapes and annotations stay with each "
-              "graph.",
+              "graphs and projects. Titles, axis texts, scales, series, shapes, annotations and plot insets "
+              "stay with each graph.",
               "Salva colore, caratteri, cornice, griglia e legenda di un grafico come stile con nome e riusalo su "
-              "altri grafici e progetti. Titoli, testi degli assi, scale, serie, forme e annotazioni restano di "
-              "ciascun grafico."),
+              "altri grafici e progetti. Titoli, testi degli assi, scale, serie, forme, annotazioni e riquadri di "
+              "ingrandimento restano di ciascun grafico."),
     "library": ("Styles on this computer", "Stili su questo computer"),
     "empty": ("No saved styles yet. Save the style of this graph or import a style file.",
               "Nessuno stile salvato. Salva lo stile di questo grafico o importa un file di stile."),

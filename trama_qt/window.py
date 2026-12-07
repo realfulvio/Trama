@@ -60,6 +60,7 @@ from analisi.plot_function import CURVES as FUNCTION_CURVES, PLOT_FUNCTION
 from analisi.transpose_xy import TRANSPOSE_XY
 from analisi.select_transform import SELECT_TRANSFORM
 from analisi.presentation import apply_style, confidence_ellipses_hidden, graph_series, validate_graph_style
+from analisi.plot_insets import PLOT_INSETS, insets_problem, insets_reason, xy_options_insets_problem
 from analisi.series_layers import MAX_ORDERED_SERIES, XY_SERIES_ORDER, xy_layer_groups, xy_order_record
 from analisi.bubble_style import ATTR as BUBBLE_ARTISTS, describe_bubble_artists
 from analisi.legacy_binary_range import BINARY_XY_RANGE
@@ -130,6 +131,7 @@ from .sessions import MAX_PROJECT_TABS, Sessions, remember_project, sheet_sectio
 from .templates import sync_actions as sync_template_actions, t as template_text
 from analisi.repeat_analysis_text import t as repeat_text
 from .linked_table_canvas import LinkedTableCanvas
+from .plot_insets import GraphInsets, translate_insets_error
 from .shape_canvas import GraphDrawing
 from .sheet import FrameView, WorksheetView, select_grid_cells, selection_box, set_table_appearance
 from .text_format import TextFormat
@@ -929,6 +931,8 @@ class MainWindow(QMainWindow):
         from .batch_figure_styles_dialog import t as batch_style_text
         a("batch_figure_styles", batch_style_text("action"), self.batch_figure_styles, icon="sparkles")
         a("inspector", tr("graph.inspector.title"), self.toggle_inspector, icon="paintbrush", shortcut="Ctrl+Shift+I")
+        a("plot_insets", tr("plot_insets.action"), self.edit_plot_insets, icon="zoom-in",
+          shortcut="Ctrl+Alt+Shift+I")
         a("annotations", tr("command.graph_annotations"), self.edit_annotations, icon="type")
         a("shapes", tr("shape.button"), self.edit_shapes, icon="shapes")
         a("linked_table", tr("command.linked_table"), self.edit_linked_tables, icon="table-2")
@@ -1087,6 +1091,8 @@ class MainWindow(QMainWindow):
         self.drawing.create_actions()
         self.table_move = LinkedTableCanvas(self)
         self.table_move.create_actions()
+        self.insets = GraphInsets(self)
+        self.insets.create_actions()
         self.text_format = TextFormat(self)  # The Text group: font, size, colour, bold, italic, underline, alignment.
         self.text_format.create_actions()
         from .frozen_panes import PaneCommands
@@ -1565,6 +1571,12 @@ class MainWindow(QMainWindow):
         from .gallery_catalog import graph_runs
         self.actions["batch_figure_styles"].setEnabled(idle and bool(graph_runs(self.project)))
         self.actions["inspector"].setEnabled(graph and idle)
+        inset_figure = axis_graph.result.figure if axis_graph is not None else None
+        self.actions["plot_insets"].setEnabled(
+            graph and idle and axis_graph is not None and axis_graph.method not in LEGACY_GRAPH_METHODS
+            and inset_figure is not None and bool(inset_figure.axes)
+            and (insets_problem(inset_figure.axes[0]) is None or bool((axis_graph.style or {}).get(PLOT_INSETS)))
+        )
         self.actions["worksheet_preview"].setEnabled(data and idle)
         if data and self.page is not None and self.page.worksheet_preview is not None:
             self.page.worksheet_preview.set_busy()
@@ -1672,6 +1684,7 @@ class MainWindow(QMainWindow):
         self.actions["export_report"].setEnabled(idle and bool(self.project.runs or self.project.layouts))
         self.drawing.sync()
         self.table_move.sync()
+        self.insets.sync()
 
     # == navigator ================================================================================
     def _navigator_folders(self):
@@ -2326,6 +2339,7 @@ class MainWindow(QMainWindow):
         self.plot_tools = None
         self.drawing.detach()
         self.table_move.detach()
+        self.insets.detach()
         self.dispose_inspector()
         self.flush_info()
         self.info_editor = None
@@ -2384,6 +2398,7 @@ class MainWindow(QMainWindow):
         self.plot_tools = None
         self.drawing.detach()  # Closes a pointer preview; the new graph page attaches its own canvas.
         self.table_move.detach()
+        self.insets.detach()
         self.dispose_inspector()  # Before the new page builds its own panel.
         self.flush_info()
         self.info_editor = None
@@ -2900,6 +2915,7 @@ class MainWindow(QMainWindow):
             page.add(tools, 0)
         if run is not None:
             self.drawing.attach(page, canvas, tools if toolbar else None, run)
+            self.insets.attach(page, canvas, tools if toolbar else None, run)
             if toolbar:
                 callbacks = canvas.callbacks
                 press_cid = canvas.mpl_connect(
@@ -2918,7 +2934,8 @@ class MainWindow(QMainWindow):
                     and self.project.runs[self.selected[1]] is run and self.gallery is None
                     and self.job is None and not self.table_move.active
                     and self.plot_tools is not None and not self.plot_tools.mode
-                    and not (self.drawing.controller and self.drawing.controller.mode))
+                    and not (self.drawing.controller and self.drawing.controller.mode)
+                    and not (self.insets.controller and self.insets.controller.mode))
 
         if not active():
             return
@@ -3051,6 +3068,7 @@ class MainWindow(QMainWindow):
         """Before leaving the drawn style behind: apply or discard an Inspector draft, or stay."""
         self.drawing.cancel()  # A pointer preview is never saved, exported or recalculated.
         self.table_move.cancel()
+        self.insets.cancel()
         inspector = self.inspector
         if inspector is None or not inspector.has_draft:
             return True
@@ -3419,7 +3437,8 @@ class MainWindow(QMainWindow):
                     and self.project.runs[self.selected[1]] is run and self.gallery is None
                     and self.job is None and not self.table_move.active
                     and (self.plot_tools is None or not self.plot_tools.mode)
-                    and not (self.drawing.controller and self.drawing.controller.mode))
+                    and not (self.drawing.controller and self.drawing.controller.mode)
+                    and not (self.insets.controller and self.insets.controller.mode))
 
         def open_zoom(row_idx=None, col_idx=None):
             if not active() and row_idx is None:
@@ -3557,7 +3576,8 @@ class MainWindow(QMainWindow):
                     and self.project.runs[self.selected[1]] is run and self.gallery is None
                     and self.job is None and not self.table_move.active
                     and (self.plot_tools is None or not self.plot_tools.mode)
-                    and not (self.drawing.controller and self.drawing.controller.mode))
+                    and not (self.drawing.controller and self.drawing.controller.mode)
+                    and not (self.insets.controller and self.insets.controller.mode))
 
         def open_detail(p_idx=None):
             if not patterns:
@@ -4560,6 +4580,17 @@ class MainWindow(QMainWindow):
         if dialog.exec() != AnalysisDialog.DialogCode.Accepted or dialog.result is None:
             return
         method, options = dialog.result
+        if run is not None and (run.style or {}).get(PLOT_INSETS):
+            problem = xy_options_insets_problem(method, options)
+            if problem and (graph_type or method != run.method or problem != xy_options_insets_problem(run.method, run.options)):
+                answer = QMessageBox.warning(
+                    self,
+                    tr("plot_insets.type_change_title"),
+                    tr("plot_insets.type_change_body", reason=translate_insets_error(ValueError(problem))),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
         try:
             if title is None:
                 if method == power_plan.METHOD:
@@ -4941,6 +4972,71 @@ class MainWindow(QMainWindow):
         if changed:
             self.show_sheet(*reference)
             self.status(qt("qt.style_applied"))
+
+    def edit_plot_insets(self):
+        """Format Graph -> Plot Insets...: edit up to 4 zoom insets in one undoable step."""
+        from .plot_insets import PlotInsetsDialog
+
+        if not self.actions["plot_insets"].isEnabled() or not self.settle_graph_draft():
+            return
+        if self.insets.controller is not None and self.insets.controller.mode is not None:
+            self.insets.controller.set_mode(None)
+        project, reference = self.project, self.selected
+        run = project.runs[reference[1]]
+        figure = run.result.figure
+        primary = figure.axes[0]
+        confirmed = deepcopy(run.style or {})
+
+        def active():
+            return (self.project is project and self.selected == reference and reference[1] < len(project.runs)
+                    and project.runs[reference[1]] is run and run.result is not None
+                    and run.result.figure is figure and (run.style or {}) == confirmed)
+
+        def preview(records):
+            if not active():
+                return
+            if records is None:
+                apply_style(figure, confirmed)
+                figure.canvas.draw_idle()
+                return
+            candidate = deepcopy(confirmed)
+            if records:
+                candidate[PLOT_INSETS] = deepcopy(records)
+            else:
+                candidate.pop(PLOT_INSETS, None)
+            try:
+                apply_style(figure, candidate)
+            except ValueError as error:
+                apply_style(figure, confirmed)
+                figure.canvas.draw_idle()
+                raise ValueError(translate_insets_error(error)) from error
+            reason = insets_reason(figure) if records else None
+            if reason:
+                apply_style(figure, confirmed)
+                figure.canvas.draw_idle()
+                raise ValueError(translate_insets_error(ValueError(reason)))
+            figure.canvas.draw_idle()
+
+        dialog = PlotInsetsDialog(
+            self, primary, confirmed.get(PLOT_INSETS) or [],
+            preview=preview, busy=self.busy)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        records = dialog.result
+        dialog.deleteLater()
+        if not active():
+            return
+        preview(None)
+        if not accepted or records is None:
+            return
+        try:
+            changed = project.change_graph_style_option(
+                run, PLOT_INSETS, records if records else None, tr("plot_insets.title"))
+        except ValueError as error:
+            self.error(translate_insets_error(error))
+            return
+        if changed:
+            self._after_style_batch((run.uid,), qt("qt.style_applied"))
+            self.insets.sync()
 
     def graph_style_presets(self):
         """Graph → Figure styles…: preview a saved style on the graph on screen and commit it once."""
@@ -7155,6 +7251,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         self.drawing.cancel()
         self.table_move.cancel()
+        self.insets.cancel()
         if self.job is not None:  # Stop the calculation first; the window closes (asking as usual) when it ends.
             self._close_pending = True
             self.cancel_calculation()

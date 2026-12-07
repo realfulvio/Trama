@@ -12,6 +12,7 @@ from analisi.legacy_layout_edit import LEGACY_PANEL_DATA
 from analisi.legacy_restore import LEGACY_GRAPH_LINK
 from analisi.linked_tables import TABLES
 from analisi.pairwise_graph import SECTION as PAIRWISE_SECTION, read_section
+from analisi.plot_insets import renew_inset_ids
 from analisi.sheet_metadata import HIGHLIGHTS, RUN_KINDS, validate_sheet_title
 from analisi.worksheet_history import WorksheetChange
 from analisi.xy_series import SERIES_SOURCES, XY_METHOD
@@ -301,7 +302,7 @@ class SheetCommands:
         options = deepcopy(run.options)
         options.pop(LEGACY_GRAPH_LINK, None)
         twin = self.candidate(run.title, run.method, options, source=run.source)
-        twin.label, twin.style = name, deepcopy(run.style)
+        twin.label, twin.style = name, renew_inset_ids(deepcopy(run.style))
         frozen = self.sheet_metadata.get("frozen_runs", {})
         copied_result = None
         if run.uid in frozen:

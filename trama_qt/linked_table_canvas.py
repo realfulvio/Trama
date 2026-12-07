@@ -723,6 +723,8 @@ class LinkedTableCanvas:
             w.dispose_inspector()
         if getattr(w, "drawing", None) is not None and w.drawing.controller is not None and w.drawing.controller.mode is not None:
             w.drawing.start(None)
+        if getattr(w, "insets", None) is not None and w.insets.controller is not None and w.insets.controller.mode is not None:
+            w.insets.controller.set_mode(None)
         tools = self.toolbar
         if tools is not None and tools.mode:
             if tools.mode.name == "PAN":

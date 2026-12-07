@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QColorDialog, QLabel, QMenu
 from analisi.axis_breaks import segment_axes
 from analisi.graph_shapes import ARROW_HEADS, ARROW_STYLES, HATCHES, LINE_STYLES, SHAPES, on_axis_domain
 from analisi.i18n import tr
+from analisi.plot_insets import is_inset_axes
 from analisi.presentation import apply_style
 from analisi.legacy_restore import SAVED_BINARY_GRAPH, SAVED_EDITABLE_GRAPH, SAVED_XY
 from analisi.qq_panels import panel_axes
@@ -52,7 +53,7 @@ def canvas_problem(figure):
         return qt("qt.draw_single_panel")
     position = main.get_position().bounds
     for axes in figure.axes[1:]:
-        if not axes.get_visible() or axes.get_label() == "<colorbar>" or getattr(axes, "_colorbar", None):
+        if is_inset_axes(axes) or not axes.get_visible() or axes.get_label() == "<colorbar>" or getattr(axes, "_colorbar", None):
             continue
         if not np.allclose(axes.get_position().bounds, position):  # A twin axis shares the plot rectangle.
             return qt("qt.draw_single_panel")
@@ -281,6 +282,8 @@ class GraphDrawing:
             w.dispose_inspector()
         if getattr(w, "table_move", None) is not None and w.table_move.active:
             w.table_move.start(False)
+        if getattr(w, "insets", None) is not None and w.insets.controller is not None and w.insets.controller.mode is not None:
+            w.insets.controller.set_mode(None)
         tools = self.toolbar
         if tools is not None and tools.mode:
             if tools.mode.name == "PAN":
