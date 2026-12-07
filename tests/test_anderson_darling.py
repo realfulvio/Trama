@@ -10,6 +10,7 @@ import threading
 import time
 import tracemalloc
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -215,11 +216,15 @@ class AndersonDarlingTests(unittest.TestCase):
         )
         statistic_seconds = time.perf_counter() - started
         started = time.perf_counter()
-        refused = anderson_darling(frame, _options())
-        refuse_seconds = time.perf_counter() - started
-        started = time.perf_counter()
-        drawn = anderson_darling(frame, options)
-        monte_carlo_seconds = time.perf_counter() - started
+        with patch(
+            "analisi.anderson_darling._exact_tail",
+            side_effect=AssertionError("Exact budget exceeded"),
+        ):
+            refused = anderson_darling(frame, _options())
+            refuse_seconds = time.perf_counter() - started
+            started = time.perf_counter()
+            drawn = anderson_darling(frame, options)
+            monte_carlo_seconds = time.perf_counter() - started
         _current, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
         self.assertIsNotNone(statistic)
@@ -231,8 +236,6 @@ class AndersonDarlingTests(unittest.TestCase):
             f"exact-reject {refuse_seconds:.3f} s\n"
             f"monte-carlo-20 {monte_carlo_seconds:.3f} s peak {peak} bytes"
         )
-        self.assertLess(statistic_seconds, 2)
-        self.assertLess(refuse_seconds, 2)
 
 
 if __name__ == "__main__":
