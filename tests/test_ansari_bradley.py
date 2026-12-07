@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import threading
 import tracemalloc
 import unittest
@@ -20,7 +22,7 @@ from analisi.ttest_options import COLUMNS, GROUPED
 from analisi.workbench import METHODS, analyse
 
 DATA = Path(__file__).resolve().parent / "data" / "ansari_bradley" / "scale.csv"
-PACKET = Path("/tmp/grok-134/ansari")
+VERIFIER = DATA.parent.parent / "verify_packet.py"
 HERE = Path(__file__).resolve().parent
 
 
@@ -60,10 +62,11 @@ def _pack(case):
 class AnsariBradleyTests(unittest.TestCase):
     def test_the_packet_oracle_matches_the_engine_tables(self):
         payload = {name: _pack(name) for name in ("distinti", "pareggi", "costante")}
-        target = Path("/tmp/ansari-risultato.json")
-        target.write_text(json.dumps(payload), encoding="utf-8")
-        completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(target)],
-                                   cwd=PACKET, capture_output=True, text=True, check=False)
+        with TemporaryDirectory() as temporary:
+            target = Path(temporary) / "risultato.json"
+            target.write_text(json.dumps(payload), encoding="utf-8")
+            completed = subprocess.run([sys.executable, str(VERIFIER), str(target), str(DATA.with_name("atteso.json"))],
+                                       capture_output=True, text=True, check=False)
         self.assertEqual(completed.returncode, 0, completed.stderr or completed.stdout)
         self.assertIn("PASS", completed.stdout)
 

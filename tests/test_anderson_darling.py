@@ -4,6 +4,8 @@ from fractions import Fraction
 from itertools import combinations
 from pathlib import Path
 import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import threading
 import time
 import tracemalloc
@@ -23,7 +25,7 @@ from analisi.ttest_options import GROUPED
 from analisi.workbench import METHODS
 
 DATA = Path(__file__).resolve().parent / "data" / "anderson_darling" / "distribuzioni.csv"
-PACKET = Path("/tmp/grok-134/ad")
+VERIFIER = DATA.parent.parent / "verify_packet.py"
 
 
 def _frame(case):
@@ -101,10 +103,11 @@ def _rational_tails(samples):
 class AndersonDarlingTests(unittest.TestCase):
     def test_the_packet_oracle_and_scipy_exact_p(self):
         payload = {name: _pack(name) for name in ("tre", "pareggi", "costante")}
-        target = Path("/tmp/ad-risultato.json")
-        target.write_text(json.dumps(payload), encoding="utf-8")
-        completed = subprocess.run(["/usr/bin/python3", str(PACKET / "verifica.py"), str(target)],
-                                   cwd=PACKET, capture_output=True, text=True, check=False)
+        with TemporaryDirectory() as temporary:
+            target = Path(temporary) / "risultato.json"
+            target.write_text(json.dumps(payload), encoding="utf-8")
+            completed = subprocess.run([sys.executable, str(VERIFIER), str(target), str(DATA.with_name("atteso.json"))],
+                                       capture_output=True, text=True, check=False)
         self.assertEqual(completed.returncode, 0, completed.stderr or completed.stdout)
         frame = _frame("tre")
         samples = [frame.loc[frame["Group"] == name, "Y"].to_numpy(dtype=float) for name in ("A", "B", "C")]

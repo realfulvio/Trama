@@ -1,0 +1,48 @@
+{
+  "tre": {
+    "gruppi": [
+      "A",
+      "B",
+      "C"
+    ],
+    "n": [
+      3,
+      3,
+      2
+    ],
+    "omesse": 0,
+    "A2": 3.155233876167301,
+    "p_esatto": 0.13214285714285715,
+    "assegnazioni": 560
+  },
+  "pareggi": {
+    "gruppi": [
+      "A",
+      "B",
+      "C"
+    ],
+    "n": [
+      3,
+      3,
+      2
+    ],
+    "omesse": 1,
+    "A2": 4.570940170940171,
+    "p_esatto": 0.06785714285714285,
+    "assegnazioni": 560
+  },
+  "costante": {
+    "gruppi": [
+      "A",
+      "B"
+    ],
+    "n": [
+      2,
+      2
+    ],
+    "omesse": 0,
+    "A2": null,
+    "p_esatto": null,
+    "assegnazioni": 0
+  }
+}

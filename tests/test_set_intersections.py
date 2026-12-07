@@ -17,7 +17,7 @@ from analisi.figure_export import export_figure  # noqa: E402
 from analisi.i18n import set_language  # noqa: E402
 from analisi.processing import FieldError  # noqa: E402
 
-PACK_DIR = Path(__file__).resolve().parents[2] / "trama-intersezioni-insiemi-pack"
+PACK_DIR = Path(__file__).resolve().parent / "data" / "set_intersections"
 
 
 class SetIntersectionsEngineTests(unittest.TestCase):
@@ -164,9 +164,7 @@ class SetIntersectionsEngineTests(unittest.TestCase):
         texts = [t.get_text() for t in res.figure.axes[0].texts]
         self.assertTrue(any("1 excluded" in t and "1 with missing" in t for t in texts), texts)
 
-    def test_pack_csv_loader_if_present(self):
-        if not PACK_DIR.is_dir():
-            self.skipTest("Spec pack folder not present")
+    def test_pack_csv_loader(self):
         adesioni = next(iter(load_tables(PACK_DIR / "adesioni.csv").values()))
         adesioni.attrs["excluded_cells"] = [(8, "C")]
         res = engine.set_intersections(adesioni, {engine.SETS: ["A", "B $", "C"], engine.ROW_ID: "ID"})

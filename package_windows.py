@@ -56,6 +56,7 @@ def main():
                  "quade.md", "quade.it.md", "cochran-armitage-exact.md", "cochran-armitage-exact.it.md", "van-elteren.md", "van-elteren.it.md", "lepage.md", "lepage.it.md", "ansari-bradley.md", "ansari-bradley.it.md", "anderson-darling-campioni.md", "anderson-darling-campioni.it.md", "alluvial-plot.md", "alluvial-plot.en.md",
                  "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
                  "waterfall-plot.md", "waterfall-plot.en.md", "ridgeline-plot.md", "ridgeline-plot.en.md",
+                 "set-intersections.md", "set-intersections.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "ordinal-brant.md", "ordinal-brant.en.md", "multinomial-logit.md", "firth-logit.md",
                  "quantile-regression.md", "quantile-regression.en.md",
                  "canonical-correlation.md", "canonical-correlation.en.md",
@@ -146,6 +147,7 @@ def main():
                  "Spaziatura-separatori-serie.alab", "Jonckheere-Terpstra.alab",
                  "Page-misure-ripetute.alab", "Skillings-Mack.alab", "Selezione-area-matrice-dispersione.alab",
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
+                 "Densita-sovrapposte.alab", "Intersezioni-tra-insiemi.alab",
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
                  "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
                  "Correlazione-di-distanza.alab"):

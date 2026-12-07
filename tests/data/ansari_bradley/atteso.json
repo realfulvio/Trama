@@ -1,0 +1,38 @@
+{
+  "distinti": {
+    "n_a": 4,
+    "n_b": 5,
+    "omesse": 0,
+    "A": 7.0,
+    "E": 11.11111111111111,
+    "Var": 4.320987654320987,
+    "assegnazioni": 126,
+    "p_scala_a_maggiore": 0.03968253968253968,
+    "p_scala_a_minore": 0.9920634920634921,
+    "p_bilaterale": 0.05555555555555555
+  },
+  "pareggi": {
+    "n_a": 4,
+    "n_b": 5,
+    "omesse": 1,
+    "A": 10.5,
+    "E": 11.11111111111111,
+    "Var": 3.626543209876543,
+    "assegnazioni": 126,
+    "p_scala_a_maggiore": 0.4523809523809524,
+    "p_scala_a_minore": 0.7063492063492064,
+    "p_bilaterale": 0.8095238095238095
+  },
+  "costante": {
+    "n_a": 2,
+    "n_b": 2,
+    "omesse": 0,
+    "A": 3.0,
+    "E": 3.0,
+    "Var": 0.0,
+    "assegnazioni": 6,
+    "p_scala_a_maggiore": 1.0,
+    "p_scala_a_minore": 1.0,
+    "p_bilaterale": 1.0
+  }
+}
