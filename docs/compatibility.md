@@ -59,6 +59,12 @@ Trama legge strutture supportate di **PZFX**, progetti XML/ZIP compatibili e dei
   riaprono come formule modificabili quando il coefficiente coincide con
   quello della formula. Le operazioni conservano l’ordine degli operandi
   e la precedenza del segno. Le viste archiviate supportate rimangono consultabili.
+- **Trasformazioni XY nei progetti ZIP.** Le ricette standard compatibili
+  con logaritmo in base 10, logaritmo naturale, radice quadrata o reciproco riaprono
+  con le operazioni salvate per X e Y. Il ricalcolo opera sulle osservazioni
+  individuali, conserva le sottocolonne di replica e mantiene consultabili
+  risultati e grafici archiviati. Le ricette con riepiloghi di dispersione
+  o scambio degli assi richiedono un profilo di importazione distinto.
 - **Modello ANOVA con termini scelti:** l'importazione di un'ANOVA multifattoriale ordinaria può conservare le singole interazioni salvate. La ricetta deve contenere un'intercetta, l'effetto principale di ogni fattore dichiarato e tutti gli effetti di ordine inferiore di ciascuna interazione. Sono supportate interazioni fino a tre fattori.
 - **Barre d’errore XY nei progetti ZIP:** le viste compatibili recuperano SD e SEM memorizzati, distanze superiori e inferiori e limiti espliciti. Se è salvato un solo estremo, la barra termina sul punto dall’altro lato. Le distanze disponibili sono modificabili nelle coordinate salvate.
 - **Repliche XY nei progetti ZIP:** nei grafici compatibili a linee e marcatori, il grafico si aggiorna dal foglio XY. Ogni serie conserva deviazione standard, errore standard, intervallo di confidenza al 95% della media o minimo–massimo. La direzione delle barre si conserva anche dopo la modifica e il riordino delle righe e nel progetto `.alab`.

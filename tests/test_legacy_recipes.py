@@ -137,12 +137,43 @@ class LegacyProjectRecipeTests(unittest.TestCase):
         self.assertEqual(result["Concentration"].tolist(), [-10, -3, 0])
         pd.testing.assert_frame_equal(result.drop(columns="Concentration"), frame.drop(columns="Concentration"))
         for changed in ({"interchangeXY": True}, {"yTransform": {"enabled": True}},
-                        {"xTransform": {"enabled": True, "function": "LN(X)", "k": "undefined"}}):
+                        {"xTransform": {"enabled": True, "function": "EXP(X)", "k": "undefined"}}):
             with self.subTest(changed=changed):
                 content["calc"]["standardFunction"] = {**settings, **changed}
                 self.assertIsNone(restore_recipe(sheet, params, sources))
         content["calc"]["standardFunction"] = settings
         sheet["inputDataSets"] = [{"uid": "b"}]
+        self.assertIsNone(restore_recipe(sheet, params, sources))
+
+    def test_xy_transform_restores_separate_operations_for_every_y_replicate(self):
+        from analisi import xy_transform as xy
+
+        frame = pd.DataFrame({"Dose": [0.1, 1, 0, np.nan], "A [1]": [4, 9, np.nan, -1],
+                              "A [2]": [16, 25, 36, 0], "B [1]": [1, 144, 0, 49]})
+        settings = {"interchangeXY": False,
+                    "xTransform": {"enabled": True, "function": "LN(X)", "k": "undefined"},
+                    "yTransform": {"enabled": True, "function": "SQRT(Y)", "kSameForAll": True,
+                                   "k": "undefined", "kList": []}}
+        content = {"data": {"handleReplicatesAs": "INDIVIDUAL"},
+                   "calc": {"transformType": "STANDARD", "standardFunction": settings}}
+        columns = {"x": ["Dose"], "a": ["A [1]", "A [2]"], "b": ["B [1]"]}
+        sheet, params, sources = source("TRNSFORM", "0.0.0", content, frame, columns)
+        frame.attrs.update(table_format="xy", legacy_x="x", legacy_y=["a", "b"], legacy_y_format="y_replicates")
+        sheet["inputDataSets"] = [{"uid": "a"}, {"uid": "b"}]
+        _, method, options = restore_recipe(sheet, params, sources)
+        self.assertEqual(method, xy.METHOD)
+        self.assertEqual(options, {"X": "Dose", xy.Y_COLUMNS: ["A [1]", "A [2]", "B [1]"],
+                                   xy.X_OPERATION: "Natural log", xy.Y_OPERATION: "Square root"})
+        result = analyse(method, frame, options).tables[xy.TRANSFORMED]
+        np.testing.assert_allclose(result.to_numpy(), [[np.log(.1), 2., 4., 1.], [0., 3., 5., 12.],
+                                                       [np.nan, np.nan, 6., 0.], [np.nan, np.nan, 0., 7.]])
+        for setting, value in (("kSameForAll", False), ("kList", [1]), ("function", "X/Y")):
+            with self.subTest(setting=setting):
+                content["calc"]["standardFunction"] = {
+                    **settings, "yTransform": {**settings["yTransform"], setting: value}}
+                self.assertIsNone(restore_recipe(sheet, params, sources))
+        content["calc"]["standardFunction"] = settings
+        frame.attrs["legacy_y_format"] = "y_sd"
         self.assertIsNone(restore_recipe(sheet, params, sources))
 
     def test_select_transform_restores_inclusive_row_range(self):

@@ -587,20 +587,40 @@ def restore_log_dose_fit(sheet, parameters, frame):
     return options if replicate_groups(frame, options) == column_groups else None
 
 
-def _xy_log_transform(frame, content, _results):
+def _xy_standard_transform(frame, content, _results):
+    from . import xy_transform as xy
+
     calc = content["calc"]
     standard = calc["standardFunction"]
-    x_transform = standard["xTransform"]
     if (content["data"]["handleReplicatesAs"] != "INDIVIDUAL" or calc["transformType"] != "STANDARD"
-            or standard["interchangeXY"] is not False or standard["yTransform"]["enabled"] is not False
-            or x_transform["enabled"] is not True
-            or x_transform != {"enabled": True, "function": "LOG10(X)", "k": "undefined"}
+            or standard["interchangeXY"] is not False
             or frame.attrs["legacy_y_format"] not in {"y_replicates", "y_single"}):
         return None
     x = _column(frame, {"uid": frame.attrs["legacy_x"]}, wrapped=False)
-    if is_numeric_dtype(frame[x]):
+    if not is_numeric_dtype(frame[x]):
+        return None
+    x_options, y_options = standard["xTransform"], standard["yTransform"]
+    if (x_options == {"enabled": True, "function": "LOG10(X)", "k": "undefined"}
+            and y_options["enabled"] is False):
         return "Transform concentrations (X)", {"X": x, "Logarithm": "Log10"}
-    return None
+    options = {"X": x}
+    for axis, field, settings in (("X", xy.X_OPERATION, x_options), ("Y", xy.Y_OPERATION, y_options)):
+        if settings["enabled"] is False:
+            continue
+        if (settings["enabled"] is not True or settings["k"] != "undefined"
+                or (axis == "Y" and (settings["kSameForAll"] is not True or settings["kList"] != []))):
+            return None
+        operations = {f"LOG10({axis})": "Log10", f"LN({axis})": "Natural log",
+                      f"SQRT({axis})": "Square root", f"1/{axis}": "Reciprocal"}
+        options[field] = operations[settings["function"]]
+    if xy.Y_OPERATION in options:
+        groups = frame.attrs["legacy_columns"]
+        names = [name for uid in frame.attrs["legacy_y"] for name in groups[uid]]
+        if not names or any(name not in frame or not is_numeric_dtype(frame[name]) for name in names):
+            return None
+        options[xy.Y_COLUMNS] = names
+    xy.check_options(frame, options)
+    return xy.METHOD, options
 
 
 def _same_transform_coefficient(node, coefficient):
@@ -997,7 +1017,7 @@ _RECIPES = {
     "EXTRACT_REARRANGE": ("0.0.1", _extract_rearrange),
     "TWO_WAY_ANOVA": ("0.0.1", _grouped_anova),
     "SELECT_TRANSFORM": ("0.0.2", _select_transform),
-    "TRNSFORM": ("0.0.0", _xy_log_transform),
+    "TRNSFORM": ("0.0.0", _xy_standard_transform),
     "HIERARCHICAL_CLUSTERING": ("0.0.0", _hierarchical),
     "MULTI_FACTOR_ANOVA": ("0.0.0", _factorial),
     "T_TESTS_AND_NONPARAMETRIC": ("0.0.1", _paired_t),
