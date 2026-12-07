@@ -236,7 +236,10 @@ class CoxValidationSmoke(Smoke):
             self.expect(shown == repr(value), f"{frame.index[row]} shown as {shown!r}, value {value!r}")
         view.setCurrentIndex(model.index(0, column))
         view.copy()
-        copied = QApplication.clipboard().text().splitlines()[-1].replace(",", ".")
+        lines = QApplication.clipboard().text().splitlines()
+        if not self.expect(lines, "Copy left the clipboard empty (a locked Windows session has no clipboard)"):
+            return
+        copied = lines[-1].replace(",", ".")
         self.expect(copied == repr(float(frame["Estimate"].iloc[0])), f"Harrell C copied as {copied!r}")
 
     def run_index(self, window, method):

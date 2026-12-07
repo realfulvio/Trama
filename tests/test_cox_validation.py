@@ -227,6 +227,18 @@ class Analysis(unittest.TestCase):
         with self.assertRaises(ChainCancelled):
             cv.analysis(estimation(), recipe, validation_sheet(), cancel=cancel)
 
+    def test_bootstrap_hands_the_gil_to_the_window_and_reports_progress(self):
+        # On Windows a tight loop of short numpy calls kept the GIL: the window froze until the end (no progress bar,
+        # no Cancel). The loop now sleeps briefly every YIELD_EVERY seconds of work.
+        from unittest import mock
+        seen = []
+        recipe = options(**{cv.BOOTSTRAP: True, cv.REPLICATES: 300, cv.SEED: 1})
+        with mock.patch.object(cv, "YIELD_EVERY", 0.0), mock.patch.object(cv.time, "sleep") as sleep:
+            cv.analysis(estimation(), recipe, validation_sheet(), progress=lambda done, total: seen.append(done))
+        self.assertGreater(sleep.call_count, 0)
+        self.assertEqual(seen[-1], 300)
+        self.assertEqual(seen, sorted(seen))
+
     def test_refusals_of_the_recipe(self):
         cases = [({"Time format": "Intervals (start, stop]"}, cv.ENABLE), ({"Strata": "gruppo"}, cv.ENABLE), ({"Ties": "Exact"}, cv.ENABLE),
                  ({cv.UNITS: False}, cv.UNITS), ({cv.HORIZONS: []}, cv.HORIZONS),

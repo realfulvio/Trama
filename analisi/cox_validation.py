@@ -47,6 +47,7 @@ import hashlib
 import math
 import numbers
 import threading
+import time
 
 import numpy as np
 import pandas as pd
@@ -98,6 +99,7 @@ MIN_REPLICATES, MAX_REPLICATES = 100, 100_000
 MAX_SEED = 2 ** 32 - 1
 LOAD_LIMIT = 200_000_000  # replicates × validation subjects
 VALID_SHARE = 0.9
+YIELD_EVERY = 0.05  # seconds of bootstrap work between two hand-overs of the GIL to the window
 CACHE_SIZE = 4
 STATS = {"fits": 0, "validations": 0, "bootstraps": 0}
 _CACHE = OrderedDict()
@@ -843,8 +845,18 @@ def bootstrap(settings, conc, used_event, uno_rows, uno_weight, brier_matrix, ca
     harrell = np.full(settings.replicates, np.nan)
     uno = np.full(settings.replicates, np.nan)
     brier = np.full((settings.replicates, brier_matrix.shape[1]), np.nan)
+    step = max(1, settings.replicates // 1000)
+    paused = time.monotonic()
     for replicate in range(settings.replicates):
-        _cancelled(cancel)
+        if replicate % step == 0:
+            _cancelled(cancel)
+            if progress is not None:
+                progress(replicate, settings.replicates)
+            if time.monotonic() - paused >= YIELD_EVERY:
+                # Each replicate is a few short numpy calls: on Windows the worker would take the GIL back at once and
+                # the window (progress bar, Cancel) would freeze until the end. A short sleep hands the GIL over.
+                time.sleep(0.001)
+                paused = time.monotonic()
         mass = np.bincount(generator.integers(0, n, size=n), minlength=n).astype(float)
         lower, equal, _higher, total = conc.counts(mass)
         side = np.where(used_event, mass, 0.0)
@@ -858,8 +870,9 @@ def bootstrap(settings, conc, used_event, uno_rows, uno_weight, brier_matrix, ca
                 uno[replicate] = float(side @ (lower + 0.5 * equal)) / den
         if brier_matrix.shape[1]:
             brier[replicate] = mass @ brier_matrix / n
-        if progress is not None:
-            progress(replicate + 1, settings.replicates)
+    _cancelled(cancel)
+    if progress is not None:
+        progress(settings.replicates, settings.replicates)
     STATS["bootstraps"] += 1
     return harrell, uno, brier
 
