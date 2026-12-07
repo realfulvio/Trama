@@ -51,7 +51,7 @@ def main():
                  "jonckheere-terpstra.md", "jonckheere-terpstra.it.md",
                  "page-ordered-repeated.md", "page-ordered-repeated.it.md",
                  "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
-                 "waterfall-plot.md", "waterfall-plot.en.md",
+                 "waterfall-plot.md", "waterfall-plot.en.md", "ridgeline-plot.md", "ridgeline-plot.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "multinomial-logit.md", "firth-logit.md",
                  "ols-model-comparison.md",
                  "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
