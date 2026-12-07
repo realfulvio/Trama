@@ -7301,3 +7301,9 @@ for _key, _field in (
     ("adk.field.level", "adk.field.level"),
 ):
     KEY_BY_LABEL.setdefault(_ADK_EN[_key], _field)
+
+# Plot insets (analisi.plot_insets): editor captions, notes and exact engine messages.
+from .plot_insets_text import EN as _INSETS_EN, IT as _INSETS_IT  # noqa: E402
+
+_EN.update(_INSETS_EN)
+_IT.update(_INSETS_IT)

@@ -241,6 +241,8 @@ def _figure_legends(figure):
     found = []
     seen = set()
     for ax_idx, ax in enumerate(getattr(figure, "axes", ())):
+        if getattr(ax, "_trama_inset", False):
+            continue
         main = ax.get_legend()
         if main is not None and id(main) not in seen:
             seen.add(id(main))

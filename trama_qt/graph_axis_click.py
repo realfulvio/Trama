@@ -3,12 +3,13 @@
 from itertools import chain
 
 from analisi.axis_breaks import segment_axes
+from analisi.plot_insets import is_inset_axes
 
 
 def right_y_axes(primary):
     """Return an independent Y axis sharing X, outside the segment and secondary-axis views."""
     shared = primary.get_shared_x_axes()
-    return next((axes for axes in primary.figure.axes if axes is not primary
+    return next((axes for axes in primary.figure.axes if axes is not primary and not is_inset_axes(axes)
                  and shared.joined(primary, axes) and axes.yaxis.get_label_position() == "right"), None)
 
 

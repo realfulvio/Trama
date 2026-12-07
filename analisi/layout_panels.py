@@ -146,7 +146,8 @@ class LayoutPanel:
 def _plot_bounds(panel):
     if panel.angle:
         return None
-    axes = tuple(axis for axis in panel.figure.axes if axis.get_visible())
+    axes = tuple(axis for axis in panel.figure.axes
+                 if axis.get_visible() and not getattr(axis, "_trama_inset", False))
     if not axes or any(not axis.axison or axis.name != "rectilinear" or axis.get_aspect() != "auto"
                        or axis.get_box_aspect() is not None or axis.get_axes_locator() is not None for axis in axes):
         return None

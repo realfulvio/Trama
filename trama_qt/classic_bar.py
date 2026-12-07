@@ -72,6 +72,7 @@ MENUS = (
     ("Change", ("format_data_table", "number_format", "|", "change", "change_graph_type", "format_graph",
                 "format_axis_x", "format_axis_y", "format_axis_right", "format_grouped_bar", "bubble_style",
                 "series_drawing_order", "reverse_series_drawing_order", "format_legend", "reverse_legend",
+                "plot_insets", "edit_plot_insets",
                 "graph_style_presets", "batch_figure_styles",
                 "plot_margins", "edit_layout", "replace_layout_graph", "edit_layout_text", "layout_clear_background",
                 "variable_properties", "category_order", "cell_background",

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComb
 
 from analisi.axis_breaks import (AXIS_BREAKS, P_HORIZONTAL, P_RIGHT as P_BREAKS_RIGHT, P_STACKED, SUPPORT_ATTR,
                                  axis_breaks_panel_problem, axis_breaks_problem, axis_breaks_reason)
+from analisi.plot_insets import INSET_SUPPORT_ATTR, PLOT_INSETS, insets_problem, insets_reason
 from analisi.axis_guides import AXIS_BANDS, AXIS_GUIDES
 from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, BAR_DIRECTIONS,
                                      BAR_SPACING_DEFAULTS, BAR_SPACING_MAXIMUMS, BOTH_INTERVALS,
@@ -360,7 +361,9 @@ class GraphFormatDialog(QDialog):
         self.series_index = -1
         self.axis_breaks = deepcopy(style.get(AXIS_BREAKS) or {})
         self.linked_axes = deepcopy(style.get(LINKED_AXES) or {})
+        self.plot_insets = deepcopy(style.get(PLOT_INSETS) or [])
         self._breaks_previewed = False
+        self._insets_previewed = False
 
         outer = QVBoxLayout(self)
         self.banner = QLabel()
@@ -401,6 +404,7 @@ class GraphFormatDialog(QDialog):
             self._bar_arrangement(grouped_options)
         self.settings_page, self.axes_page, self.appearance_page, self.references_page = (
             self.tabs.widget(i) for i in range(4))
+        self.tabs.currentChanged.connect(lambda _=0: self._insets_states())
         if self.imported_errors is not None:
             self._imported_error_bars()
         if self.grouped is not None:
@@ -875,6 +879,7 @@ class GraphFormatDialog(QDialog):
             grid.setColumnStretch(1, 1)
             layout.addWidget(box)
         self._linked_box(layout)
+        self._insets_box(layout)
         self._break_states()
         layout.addStretch(1)
 
@@ -1000,6 +1005,122 @@ class GraphFormatDialog(QDialog):
                 self.breaks_note.setObjectName(banner)
                 self.breaks_note.style().unpolish(self.breaks_note)
                 self.breaks_note.style().polish(self.breaks_note)
+        self._insets_states()
+
+    def _insets_box(self, layout):
+        self.insets_summary = None
+        self.insets_button = None
+        self.insets_note = None
+        if not getattr(self.axes, INSET_SUPPORT_ATTR, False) and not self.plot_insets:
+            return
+        box = QGroupBox(tr("plot_insets.title"))
+        grid = QGridLayout(box)
+        self.insets_button = QPushButton(tr("plot_insets.button"))
+        self.insets_button.setAutoDefault(False)
+        self.insets_button.clicked.connect(self.edit_insets)
+        grid.addWidget(self.insets_button, 0, 0)
+        self.insets_summary = QLabel()
+        grid.addWidget(self.insets_summary, 0, 1)
+        self.insets_note = QLabel()
+        self.insets_note.setObjectName("muted")
+        self.insets_note.setWordWrap(True)
+        grid.addWidget(self.insets_note, 1, 0, 1, 2)
+        grid.setColumnStretch(1, 1)
+        layout.addWidget(box)
+        for choice in self.scales.values():
+            choice.currentIndexChanged.connect(lambda _=0: self._insets_states())
+        self._insets_states()
+
+    def _insets_reason(self):
+        right = None
+        if self.xy is not None and hasattr(self, "xy_side"):
+            self._store_series()
+            right = any(self.xy_side.get(entry["id"]) == "Right" for entry in self.xy_entries)
+        elif self.grouped is not None and self._grouped_right_supported:
+            right = bool(self.grouped_right_names)
+        scales = self._scale_values()
+        has_breaks = bool((self.axis_breaks or {}).get("axis"))
+        reason = insets_problem(self.axes, self.plot_insets, scales=scales, breaks=has_breaks, right=right)
+        if reason is None and self.plot_insets and not right and not has_breaks:
+            reason = insets_reason(self.axes.figure)
+        return reason
+
+    def _insets_states(self):
+        if self.insets_summary is None:
+            return
+        from .plot_insets import insets_summary, translate_insets_error
+
+        reason = self._insets_reason()
+        self.insets_summary.setText(insets_summary(self.plot_insets))
+        self.insets_button.setEnabled(reason is None or bool(self.plot_insets))
+        if reason:
+            message = translate_insets_error(ValueError(reason))
+            note = tr("plot_insets.status.suspended", reason=message) if self.plot_insets else message
+            banner = "infoBanner"
+        else:
+            note = ""
+            banner = "muted"
+        self.insets_note.setText(note)
+        self.insets_note.setVisible(bool(note))
+        if self.insets_note.objectName() != banner:
+            self.insets_note.setObjectName(banner)
+            self.insets_note.style().unpolish(self.insets_note)
+            self.insets_note.style().polish(self.insets_note)
+
+    def _preview_plot_insets(self, records, *, prior):
+        figure = self.axes.figure
+        canvas = getattr(figure, "canvas", None)
+        if records is None:
+            apply_style(figure, prior)
+            if canvas is not None:
+                canvas.draw_idle()
+            return
+        candidate = deepcopy(self.style)
+        for dimension, scale in self._scale_values().items():
+            candidate[dimension + "scale"] = scale
+        if records:
+            candidate[PLOT_INSETS] = deepcopy(records)
+        else:
+            candidate.pop(PLOT_INSETS, None)
+        apply_style(figure, candidate)
+        reason = insets_reason(figure) if records else None
+        if reason:
+            apply_style(figure, prior)
+            if canvas is not None:
+                canvas.draw_idle()
+            raise ValueError(reason)
+        self._insets_previewed = True
+        if canvas is not None:
+            canvas.draw_idle()
+
+    def edit_insets(self):
+        from .plot_insets import PlotInsetsDialog
+
+        prior = deepcopy(self.style)
+        if self.plot_insets:
+            prior[PLOT_INSETS] = deepcopy(self.plot_insets)
+        else:
+            prior.pop(PLOT_INSETS, None)
+        dialog = PlotInsetsDialog(
+            self, self.axes, self.plot_insets,
+            scales=self._scale_values(),
+            preview=lambda records, prior=prior: self._preview_plot_insets(records, prior=prior))
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.result is not None:
+            self.plot_insets = dialog.result
+            self._insets_states()
+
+    def _check_insets(self, style, figure=None):
+        """Plot insets added or modified here must be valid on the confirmed graph."""
+        if not style.get(PLOT_INSETS) or style.get(PLOT_INSETS) == self.style.get(PLOT_INSETS):
+            return
+        reason = self._insets_reason()
+        if not reason and figure is not None:
+            reason = insets_reason(figure)
+        if reason:
+            from .plot_insets import translate_insets_error
+
+            self._focus(1, self.insets_button or self.axes_page)
+            raise ValueError(translate_insets_error(ValueError(reason)))
 
     def _preview_axis_breaks(self, record, *, prior):
         figure = self.axes.figure
@@ -1053,6 +1174,7 @@ class GraphFormatDialog(QDialog):
             self.axis_breaks = dialog.result
             self._break_states()
             self._linked_states()
+            self._insets_states()
 
     def _axis_states(self, dimension, *, panel_blocker=None, reason=None):
         mode = self.scales[dimension].value()
@@ -2238,6 +2360,8 @@ class GraphFormatDialog(QDialog):
             style[AXIS_BREAKS] = deepcopy(self.axis_breaks)
         if self.linked_axes:
             style[LINKED_AXES] = deepcopy(self.linked_axes)
+        if self.plot_insets:
+            style[PLOT_INSETS] = deepcopy(self.plot_insets)
         if self.legend_options:
             style[LEGEND_OPTIONS_KEY] = deepcopy(self.legend_options)
         for key, records in self.guide_records.items():
@@ -2709,6 +2833,7 @@ class GraphFormatDialog(QDialog):
                         self._focus(1, self.breaks_button)
                         raise ValueError(translate_breaks_error(ValueError(reason)))
                 self._check_linked(style)
+                self._check_insets(style)
                 if self.imported_errors is not None:
                     options = self._imported_error_options()
                     if options != self.imported_errors["options"]:
@@ -2726,6 +2851,7 @@ class GraphFormatDialog(QDialog):
                         self._focus(1, self.breaks_button)
                         raise ValueError(translate_breaks_error(ValueError(reason)))
                 self._check_linked(style, self.xy_result.figure)
+                self._check_insets(style, self.xy_result.figure)
         except ValueError as error:
             self.show_error(error)
             return
@@ -2733,7 +2859,7 @@ class GraphFormatDialog(QDialog):
         super().accept()
 
     def reject(self):
-        if self._breaks_previewed:
+        if self._breaks_previewed or self._insets_previewed:
             try:
                 apply_style(self.axes.figure, self.style)
             except ValueError:

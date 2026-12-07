@@ -37,6 +37,8 @@ from .axis_breaks import (AXIS_BREAKS, GID_PREFIX as BREAK_GID_PREFIX, apply_axi
 from .graph_annotations import ANNOTATIONS, draw_annotations, validate_annotations
 from .linked_axes import (LINKED_AXES, apply_linked_axes, clear_linked_axes, log_offset_problem,
                           normalise_linked_axes, range_problem)
+from .plot_insets import (INSET_GID_PREFIX, PLOT_INSETS, apply_plot_insets, clear_plot_insets,
+                          normalise_plot_insets)
 from .graph_legend import (LEGEND_OPTIONS_KEY, apply_legend_options, is_non_native_figure,
                            legend_creation_keys, restore_legend_snapshots, validate_legend_options)
 from .graph_shapes import SHAPES, draw_shapes, validate_shapes
@@ -255,7 +257,7 @@ def validated_style(style):
     _record(style, {"title", "xlabel", "ylabel", "xscale", "yscale", "grid", "grid_minor",
                     "accent", "axis", "frame", "font_family", *FONT_SIZES, "legend", LEGEND_OPTIONS_KEY, "series",
                     XY_SERIES_ORDER, "groups", "reference_lines", AXIS_GUIDES, AXIS_BANDS, ANNOTATIONS, SHAPES, PANEL_KEY,
-                    "hierarchical", "bubble", AXIS_BREAKS, LINKED_AXES, POINTS, BAR_STYLES, LABELS, TABLES,
+                    "hierarchical", "bubble", AXIS_BREAKS, LINKED_AXES, PLOT_INSETS, POINTS, BAR_STYLES, LABELS, TABLES,
                     "series_dividers"},
             "Invalid graph style.")
     for key in ("title", "xlabel", "ylabel"):
@@ -332,6 +334,8 @@ def validated_style(style):
             raise ValueError(problem)
     if LINKED_AXES in style:
         normalise_linked_axes(style[LINKED_AXES])
+    if PLOT_INSETS in style:
+        normalise_plot_insets(style[PLOT_INSETS])
     if "hierarchical" in style:
         from .hierarchical_style import validate_hierarchical_style
 
@@ -490,12 +494,13 @@ def _series(axes):
     artists = [("line", artist) for artist in axes.lines
                if generic(artist) and artist not in xy_components
                and not str(artist.get_gid() or "").startswith(("tramastat-shape-", "trama-axis-guide:",
-                                                                BREAK_GID_PREFIX, POINT_GID_PREFIX, INDICATOR_GID))]
+                                                                BREAK_GID_PREFIX, POINT_GID_PREFIX, INDICATOR_GID,
+                                                                INSET_GID_PREFIX))]
     artists.extend(("errorbar", artist) for artist in errorbars
                    if generic(artist) and not getattr(artist, "_tramastat_xy_component", False))
     artists.extend(("scatter", artist) for artist in axes.collections
                    if isinstance(artist, PathCollection) and generic(artist)
-                   and not str(artist.get_gid() or "").startswith("parallel:"))
+                   and not str(artist.get_gid() or "").startswith(("parallel:", INSET_GID_PREFIX)))
     artists.extend(("bar", artist) for artist in axes.containers
                    if isinstance(artist, BarContainer) and artist.patches and generic(artist))
     counts = {}
@@ -1410,6 +1415,7 @@ def apply_style(figure, style):
         defaults.pop("legacy_accent", None)
     clear_axis_guides_and_bands(axes)
     clear_axis_breaks(figure)
+    clear_plot_insets(figure)
     clear_linked_axes(axes)
     for artist in (*getattr(axes, "_tramastat_grouped_dividers_artists", ()),
                    *getattr(axes, "_tramastat_references", ()), *getattr(axes, "_tramastat_annotations", ()),
@@ -1507,6 +1513,7 @@ def apply_style(figure, style):
     refresh_legend(figure)
     apply_bar_styles(figure, style.get(BAR_STYLES))
     apply_linked_axes(figure, normalise_linked_axes(style.get(LINKED_AXES)), style)
+    apply_plot_insets(figure, style.get(PLOT_INSETS), style=style)
     axes._tramastat_style = deepcopy(style)
     # Annotations that depend on the formatted axis (pairwise brackets) are removed and drawn again.
     after = getattr(axes, "_tramastat_after_style", None)
