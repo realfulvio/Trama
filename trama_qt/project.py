@@ -291,6 +291,9 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
             result = time_roc.time_roc(frame, run.options, cancel=control.cancel, progress=control.report)
         elif run.method == time_roc_compare.METHOD and control is not None:  # one step per bootstrap replicate
             result = time_roc_compare.compare(frame, run.options, cancel=control.cancel, progress=control.report)
+        elif control is not None and run.method == "Ansari–Bradley test":
+            from analisi.ansari_bradley import ansari_bradley
+            result = ansari_bradley(frame, run.options, cancel=control.cancel, progress=control.report)
         elif run.method == XY_METHOD:
             result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),
                                sources=xy_sources)

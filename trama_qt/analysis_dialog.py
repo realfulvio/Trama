@@ -76,7 +76,7 @@ from analisi import quade
 from analisi import variance_assumptions
 from analisi import contingency as trend_table
 from analisi import van_elteren
-from analisi import lepage
+from analisi import ansari_bradley, lepage
 from analisi import rosner_esd as rosner
 from analisi import cochran_q as cochran
 from .hierarchy_cuts import AxisCut
@@ -587,6 +587,7 @@ class AnalysisDialog(QDialog):
         quade_method = self.method == quade.METHOD
         ve_method = self.method == van_elteren.METHOD
         lepage_method = self.method == lepage.METHOD
+        ansari_method = self.method == ansari_bradley.METHOD
         rosner_method = self.method == rosner.METHOD
         anova_method = self.method == "One-way ANOVA"
         trend_method = self.method == "Contingency table"
@@ -683,6 +684,9 @@ class AnalysisDialog(QDialog):
         if lepage_method:
             page_specs = (("variables", tr(lepage.TAB_KEYS["Data"])),
                           ("options", tr(lepage.TAB_KEYS["Test"])))
+        if ansari_method:
+            page_specs = (("variables", tr(ansari_bradley.TAB_KEYS["Data"])),
+                          ("options", tr(ansari_bradley.TAB_KEYS["Options"])))
         if rosner_method:
             page_specs = (("variables", tr(rosner.TAB_KEYS["Data"])),
                           ("options", tr(rosner.TAB_KEYS["Test"])))
@@ -804,6 +808,8 @@ class AnalysisDialog(QDialog):
             labels, captions = van_elteren.LABEL_KEYS, van_elteren.CHOICE_KEYS
         if lepage_method:
             labels, captions = lepage.LABEL_KEYS, lepage.CHOICE_KEYS
+        if ansari_method:
+            labels, captions = ansari_bradley.LABEL_KEYS, ansari_bradley.CHOICE_KEYS
         if rosner_method:
             labels, captions = rosner.LABEL_KEYS, rosner.CHOICE_KEYS
             saved = {**rosner.defaults(self.data), **saved}
@@ -1027,6 +1033,8 @@ class AnalysisDialog(QDialog):
                 variable = label in van_elteren.DATA_FIELDS
             if lepage_method:
                 variable = label in lepage.DATA_FIELDS
+            if ansari_method:
+                variable = label in ansari_bradley.DATA_FIELDS
             if rosner_method:
                 variable = label in rosner.DATA_FIELDS
             if metareg_method:
@@ -1628,6 +1636,63 @@ class AnalysisDialog(QDialog):
             method_box.currentIndexChanged.connect(show_lepage)
             group.currentIndexChanged.connect(show_lepage)
             show_lepage()
+        if ansari_method:
+            note = QLabel(tr("ansari.note.dialog"))
+            note.setObjectName("infoBanner")
+            note.setWordWrap(True)
+            options.addRow(note)
+            cost = QLabel(tr("ansari.note.cost_unknown"))
+            cost.setWordWrap(True)
+            options.addRow(cost)
+            sample_format = self.controls[ansari_bradley.INPUT][1]
+            method_box = self.controls[ansari_bradley.P_METHOD][1]
+            group = self.controls[ansari_bradley.GROUP][1]
+            first = self.controls[ansari_bradley.FIRST_GROUP][1]
+
+            def show_ansari(*_args):
+                self._set_field_visibility(ansari_bradley.visibility(sample_format.currentData()))
+                monte_carlo = method_box.currentData() == ansari_bradley.MONTE_CARLO
+                for name in (ansari_bradley.PERMUTATIONS, ansari_bradley.SEED):
+                    caption, control, form = self.rows[name]
+                    form.setRowVisible(control, monte_carlo)
+                    self.hidden.discard(name)
+                selected = first.currentData()
+                levels = ansari_bradley.group_levels(self.data, group.currentData())
+                first.blockSignals(True)
+                first.clear()
+                for level in levels:
+                    first.addItem(str(level), level)
+                if selected:
+                    position = first.findData(selected)
+                    if position < 0:
+                        first.addItem(str(selected), selected)
+                        position = first.count() - 1
+                    if first.count():
+                        first.setCurrentIndex(max(position, 0))
+                first.blockSignals(False)
+                picked = {}
+                for name in ansari_bradley.OPTIONS:
+                    control = self.controls[name][1]
+                    if hasattr(control, "currentData"):
+                        picked[name] = control.currentData()
+                    elif hasattr(control, "text"):
+                        picked[name] = control.text()
+                estimate = ansari_bradley.preview_assignments(self.data, picked)
+                if estimate is None:
+                    cost.setText(tr("ansari.note.cost_unknown"))
+                elif estimate == "over":
+                    cost.setText(tr("ansari.note.cost_over"))
+                else:
+                    cost.setText(tr("ansari.note.cost", count=f"{estimate:,}"))
+                if self.error_field in self.hidden:
+                    self.clear_field_error(self.error_field)
+
+            sample_format.currentIndexChanged.connect(show_ansari)
+            method_box.currentIndexChanged.connect(show_ansari)
+            group.currentIndexChanged.connect(show_ansari)
+            for name in (ansari_bradley.FIRST, ansari_bradley.SECOND, ansari_bradley.RESPONSE):
+                self.controls[name][1].currentIndexChanged.connect(show_ansari)
+            show_ansari()
         if yuen_method:
             note = QLabel(tr("yuen.note"))
             note.setWordWrap(True)
@@ -2663,6 +2728,8 @@ class AnalysisDialog(QDialog):
                 van_elteren.check_options(self.data, options)
             if self.method == lepage.METHOD:
                 lepage.check_options(self.data, options)
+            if self.method == ansari_bradley.METHOD:
+                ansari_bradley.check_options(self.data, options)
             if self.method == rosner.METHOD:
                 rosner.check_options(self.data, options)
             if self.method == "Interpolate a standard curve":
@@ -3021,6 +3088,8 @@ class AnalysisDialog(QDialog):
             return van_elteren.describe_error(error)
         if self.method == lepage.METHOD:
             return lepage.describe_error(error)
+        if self.method == ansari_bradley.METHOD:
+            return ansari_bradley.describe_error(error)
         if self.method == rosner.METHOD:
             return rosner_dialog.message(error)
         if self.method == XY_METHOD:

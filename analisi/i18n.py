@@ -7243,3 +7243,11 @@ for _key in ("lepage.method", "lepage.field.format", "lepage.field.first", "lepa
              "lepage.field.response", "lepage.field.group", "lepage.field.first_group",
              "lepage.field.method", "lepage.field.permutations", "lepage.field.seed"):
     KEY_BY_LABEL.setdefault(_LEPAGE_EN[_key], _key)
+
+# Ansari–Bradley. Shared field names and the words Automatic, Exact, Normal and Monte Carlo stay as they are.
+from .ansari_bradley_text import EN as _ANSARI_EN, IT as _ANSARI_IT  # noqa: E402
+
+_EN.update(_ANSARI_EN)
+_IT.update(_ANSARI_IT)
+for _key in ("ansari.method",):
+    KEY_BY_LABEL.setdefault(_ANSARI_EN[_key], _key)
