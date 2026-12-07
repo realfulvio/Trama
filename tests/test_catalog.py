@@ -119,6 +119,7 @@ class CatalogTests(unittest.TestCase):
             "Pareto plot": {"Category": "Group", "Weight": "x", "Threshold": 80},
             "Mosaic plot": {"X category": "Group", "Y category": "Factor"},
             "Alluvial plot": {"Stages": ["Group", "Factor"]},
+            "Set intersections": {"Sets": ["S1", "S2", "S3"]},
             "Individual response waterfall": {"Value mode": "Percent change", "Initial": "x", "Final": "y", "ID": "Subject", "Group": "Group", "Color by group": True, "Sort order": "Descending", "Orientation": "Vertical", "Lower threshold": -30, "Upper threshold": 20},
             "Compare observed distribution with expected": {"Observed counts": "x"},
             "Column graph": {"Variables": ["x", "z"], "Graph style": "Individual points", "Interval": "SEM"},
@@ -294,6 +295,12 @@ class CatalogTests(unittest.TestCase):
                 if name == "Fleiss' kappa":
                     selected = pd.DataFrame({"R1": ["a", "b", "a", "c"], "R2": ["a", "b", "b", "c"],
                                              "R3": ["a", "c", "b", "c"]})
+                if name == "Set intersections":
+                    selected = pd.DataFrame({
+                        "S1": [1, 1, 0, 0, 1],
+                        "S2": [1, 0, 1, 0, 1],
+                        "S3": [0, 1, 1, 0, 1],
+                    })
                 if name == "Cochran's Q for repeated measures":
                     selected = pd.DataFrame({"T1": [0, 0, 1, 0], "T2": [1, 0, 1, 1], "T3": [1, 1, 1, 0]})
                 if name in {"Ordinal logistic regression", "Multinomial logistic regression"}:
