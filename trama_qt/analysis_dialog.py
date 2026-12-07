@@ -76,9 +76,10 @@ from analisi import quade
 from analisi import variance_assumptions
 from analisi import contingency as trend_table
 from analisi import van_elteren
-from analisi import ansari_bradley, lepage
+from analisi import anderson_darling, ansari_bradley, lepage
 from analisi import rosner_esd as rosner
 from analisi import cochran_q as cochran
+from .anderson_darling_dialog import PairList
 from .hierarchy_cuts import AxisCut
 from .cluster_choices import KMEANS_ROWS, HIERARCHY_ROWS, SCALE_DETAILS, ClusterChoices
 from .kmeans_plot_choice import PlotExample
@@ -588,6 +589,7 @@ class AnalysisDialog(QDialog):
         ve_method = self.method == van_elteren.METHOD
         lepage_method = self.method == lepage.METHOD
         ansari_method = self.method == ansari_bradley.METHOD
+        ad_method = self.method == anderson_darling.METHOD
         rosner_method = self.method == rosner.METHOD
         anova_method = self.method == "One-way ANOVA"
         trend_method = self.method == "Contingency table"
@@ -687,6 +689,11 @@ class AnalysisDialog(QDialog):
         if ansari_method:
             page_specs = (("variables", tr(ansari_bradley.TAB_KEYS["Data"])),
                           ("options", tr(ansari_bradley.TAB_KEYS["Options"])))
+        if ad_method:
+            page_specs = (("variables", tr(anderson_darling.TAB_KEYS["Data"])),
+                          ("options", tr(anderson_darling.TAB_KEYS["Inference"])),
+                          ("pairs", tr(anderson_darling.TAB_KEYS["Comparisons"])),
+                          ("graph", tr(anderson_darling.TAB_KEYS["Graph"])))
         if rosner_method:
             page_specs = (("variables", tr(rosner.TAB_KEYS["Data"])),
                           ("options", tr(rosner.TAB_KEYS["Test"])))
@@ -810,6 +817,8 @@ class AnalysisDialog(QDialog):
             labels, captions = lepage.LABEL_KEYS, lepage.CHOICE_KEYS
         if ansari_method:
             labels, captions = ansari_bradley.LABEL_KEYS, ansari_bradley.CHOICE_KEYS
+        if ad_method:
+            labels, captions = anderson_darling.LABEL_KEYS, anderson_darling.CHOICE_KEYS
         if rosner_method:
             labels, captions = rosner.LABEL_KEYS, rosner.CHOICE_KEYS
             saved = {**rosner.defaults(self.data), **saved}
@@ -1073,6 +1082,15 @@ class AnalysisDialog(QDialog):
                 variable = True
             form = (power_forms.get(label) or pages.get(global_fit.page_of(self.method, label))
                     or (variables if variable else options))
+            if ad_method:
+                if label in anderson_darling.DATA_FIELDS:
+                    form = pages["variables"]
+                elif label in anderson_darling.INFERENCE_FIELDS:
+                    form = pages["options"]
+                elif label in anderson_darling.PAIR_FIELDS:
+                    form = pages["pairs"]
+                else:
+                    form = pages["graph"]
             if anova_method and label in variance_assumptions._FIELDS:
                 form = pages["diagnostics"]
             if self.method == "Multiple regression" and label == "Replicate lack-of-fit test":
@@ -1131,6 +1149,8 @@ class AnalysisDialog(QDialog):
                 offered = [name for name in numeric if name in self.data.columns
                            and not pd.api.types.is_bool_dtype(self.data[name])]
                 widget = jt_dialog.ColumnOrder(offered, saved.get(label, ()))
+            elif kind == "ad-pairs":
+                widget = PairList(saved.get(label))
             elif kind in ("trend-event", "group-level"):
                 widget = QComboBox()
             elif kind == jonckheere.ORDER_LIST:
@@ -1693,6 +1713,72 @@ class AnalysisDialog(QDialog):
             for name in (ansari_bradley.FIRST, ansari_bradley.SECOND, ansari_bradley.RESPONSE):
                 self.controls[name][1].currentIndexChanged.connect(show_ansari)
             show_ansari()
+        if ad_method:
+            note = QLabel(tr("adk.note.dialog"))
+            note.setObjectName("infoBanner")
+            note.setWordWrap(True)
+            pages["options"].addRow(note)
+            cost = QLabel(tr("adk.note.cost_unknown"))
+            cost.setWordWrap(True)
+            pages["options"].addRow(cost)
+            sample_format = self.controls[anderson_darling.INPUT][1]
+            method_box = self.controls[anderson_darling.P_METHOD][1]
+            group = self.controls[anderson_darling.GROUP][1]
+            response = self.controls[anderson_darling.RESPONSE][1]
+            variables = self.controls[anderson_darling.VARIABLES][1]
+            order = self.controls[anderson_darling.ORDER][1]
+            pairs = self.controls[anderson_darling.PAIRS][1]
+            selected = self.controls[anderson_darling.SELECTED][1]
+            graph = self.controls[anderson_darling.SHOW_GRAPH][1]
+            band = self.controls[anderson_darling.BAND][1]
+
+            def show_ad(*_args):
+                picked = {}
+                for name in anderson_darling.OPTIONS:
+                    control = self.controls[name][1]
+                    if isinstance(control, QListWidget) and not isinstance(control, PairList):
+                        picked[name] = [control.item(i).text() for i in range(control.count())
+                                        if control.item(i).checkState() == Qt.CheckState.Checked]
+                    elif isinstance(control, PairList):
+                        picked[name] = control.values()
+                    elif hasattr(control, "values"):
+                        picked[name] = control.values()
+                    elif hasattr(control, "isChecked"):
+                        picked[name] = control.isChecked()
+                    elif hasattr(control, "currentData"):
+                        picked[name] = control.currentData()
+                self._set_field_visibility(anderson_darling.visibility(
+                    picked.get(anderson_darling.INPUT), method_box.currentData(),
+                    pairs.isChecked(), graph.isChecked(), band.isChecked()))
+                for name in (anderson_darling.PERMUTATIONS, anderson_darling.SEED, anderson_darling.SELECTED):
+                    caption, control, form = self.rows[name]
+                    visible = name != anderson_darling.SELECTED or pairs.isChecked()
+                    if name == anderson_darling.PERMUTATIONS:
+                        visible = method_box.currentData() != anderson_darling.EXACT
+                    form.setRowVisible(control, visible)
+                    self.hidden.discard(name)
+                labels = anderson_darling.group_labels(self.data, picked)
+                order.sync(labels)
+                selected.sync(labels)
+                estimate = anderson_darling.preview_assignments(self.data, picked)
+                if estimate is None:
+                    cost.setText(tr("adk.note.cost_unknown"))
+                elif estimate == "over":
+                    cost.setText(tr("adk.note.cost_over"))
+                else:
+                    cost.setText(tr("adk.note.cost", count=f"{estimate:,}"))
+                if self.error_field in self.hidden:
+                    self.clear_field_error(self.error_field)
+
+            sample_format.currentIndexChanged.connect(show_ad)
+            method_box.currentIndexChanged.connect(show_ad)
+            group.currentIndexChanged.connect(show_ad)
+            response.currentIndexChanged.connect(show_ad)
+            variables.itemChanged.connect(show_ad)
+            pairs.toggled.connect(show_ad)
+            graph.toggled.connect(show_ad)
+            band.toggled.connect(show_ad)
+            show_ad()
         if yuen_method:
             note = QLabel(tr("yuen.note"))
             note.setWordWrap(True)
@@ -2501,7 +2587,7 @@ class AnalysisDialog(QDialog):
                                       ridgeline_binding.GroupOrderWidget, ridgeline_binding.WideColumnOrderWidget,
                                       jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
                                       page_dialog.ConditionOrder, nominal_dialog.CategoryOrder,
-                                      skillings_dialog.ConditionOrder)):
+                                      skillings_dialog.ConditionOrder, PairList)):
                 options[name] = control.values()
             elif isinstance(control, SeedEditor):
                 options.update(control.values())
@@ -2730,6 +2816,8 @@ class AnalysisDialog(QDialog):
                 lepage.check_options(self.data, options)
             if self.method == ansari_bradley.METHOD:
                 ansari_bradley.check_options(self.data, options)
+            if self.method == anderson_darling.METHOD:
+                anderson_darling.check_options(self.data, options)
             if self.method == rosner.METHOD:
                 rosner.check_options(self.data, options)
             if self.method == "Interpolate a standard curve":
@@ -3090,6 +3178,8 @@ class AnalysisDialog(QDialog):
             return lepage.describe_error(error)
         if self.method == ansari_bradley.METHOD:
             return ansari_bradley.describe_error(error)
+        if self.method == anderson_darling.METHOD:
+            return anderson_darling.describe_error(error)
         if self.method == rosner.METHOD:
             return rosner_dialog.message(error)
         if self.method == XY_METHOD:

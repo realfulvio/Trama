@@ -20,7 +20,7 @@ from analisi import nominal_paired, nominal_paired_labels
 from analisi import skillings_mack, skillings_mack_labels
 from analisi import quade, quade_labels
 from analisi import van_elteren, van_elteren_labels
-from analisi import ansari_bradley, ansari_bradley_labels, lepage, lepage_labels
+from analisi import anderson_darling, anderson_darling_labels, ansari_bradley, ansari_bradley_labels, lepage, lepage_labels
 from analisi import rosner_esd, rosner_esd_labels
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import parallel_coordinates
@@ -190,6 +190,8 @@ def result_labels(method, title, frame=None):
         return lepage_labels.labels(title, frame)
     if method == ansari_bradley.METHOD:
         return ansari_bradley_labels.labels(title, frame)
+    if method == anderson_darling.METHOD:
+        return anderson_darling_labels.labels(title, frame)
     if method == rosner_esd.METHOD:
         return rosner_esd_labels.labels(title, frame)
     if method == missing_patterns.METHOD:
@@ -318,6 +320,8 @@ def result_cells(method, title, frame):
         return lepage_labels.cells(title, frame)
     if method == ansari_bradley.METHOD:
         return ansari_bradley_labels.cells(title, frame)
+    if method == anderson_darling.METHOD:
+        return anderson_darling_labels.cells(title, frame)
     if method == rosner_esd.METHOD:
         return rosner_esd_labels.cells(title, frame)
     if method == missing_patterns.METHOD:
