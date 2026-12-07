@@ -27,6 +27,7 @@ from analisi import factor_analysis
 from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_intervals, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
 from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, parallel_coordinates, result_display
 from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
+from analisi import cox_validation_plot
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
@@ -173,7 +174,7 @@ def _saved_recipe(run):
     return (run.method in SAVED_VIEWS
             or run.method in {anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
                               ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD,
-                              time_roc_compare_plot.METHOD}
+                              time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
 

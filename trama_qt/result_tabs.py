@@ -30,6 +30,7 @@ from analisi import krippendorff_alpha, krippendorff_alpha_labels
 from analisi import lin_ccc, lin_ccc_labels
 from analisi import factor_analysis, factor_analysis_labels
 from analisi import cox_intervals, cox_intervals_labels
+from analisi import cox_validation, cox_validation_labels
 from analisi import mixed_covariance_labels, rm_sphericity
 from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regression_labels, multinomial_logit,
                      multinomial_logit_labels)
@@ -211,6 +212,8 @@ def result_labels(method, title, frame=None):
         return lin_ccc_labels.labels(title, frame)
     if method == factor_analysis.METHOD:
         return factor_analysis_labels.labels(title, frame)
+    if method == cox_validation.METHOD and cox_validation_labels.owns(title, frame):
+        return cox_validation_labels.labels(title, frame)
     if method == cox_intervals.METHOD and cox_intervals_labels.owns(title, frame):
         return cox_intervals_labels.labels(title, frame)
     if method == MIXED_METHOD:
@@ -364,6 +367,8 @@ def result_cells(method, title, frame):
         return lin_ccc_labels.cells(title, frame)
     if method == factor_analysis.METHOD:
         return factor_analysis_labels.cells(title, frame)
+    if method == cox_validation.METHOD and cox_validation_labels.owns(title, frame):
+        return cox_validation_labels.cells(title, frame)
     if method == cox_intervals.METHOD and cox_intervals_labels.owns(title, frame):
         return cox_intervals_labels.cells(title, frame)
     if method == MIXED_METHOD:

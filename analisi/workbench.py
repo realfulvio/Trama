@@ -95,7 +95,7 @@ from .competing_risks_workbench import (COMPETING_RISKS, OPTIONS as COMPETING_RI
 from .fine_gray import METHOD as FINE_GRAY, OPTIONS as FINE_GRAY_OPTIONS, fine_gray
 from . import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
 from .cox_exact import METHOD as COX_REGRESSION, cox_exact_result, is_exact as is_cox_exact
-from . import cox_intervals
+from . import cox_intervals, cox_validation, cox_validation_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -583,7 +583,7 @@ GRAPH_METHODS = frozenset({
     "Interpolate a standard curve",
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
-    time_roc_compare.METHOD, time_roc_compare_plot.METHOD,
+    time_roc_compare.METHOD, time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1678,6 +1678,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return time_roc_compare.compare(frame, o, cancel=cancel)
     if method == time_roc_compare_plot.METHOD:
         return time_roc_compare_plot.auc_graph(frame, o)
+    if method in cox_validation_plot.METHODS:
+        return cox_validation_plot.graph(method, frame, o)
+    if method == COX_REGRESSION and cox_validation.requested(o):  # the validation worksheet arrives as join_data
+        return cox_validation.analysis(frame, o, join_data, cancel=cancel)
     if method == COX_REGRESSION and cox_intervals.is_counting(o):
         return cox_intervals.cox_intervals_result(frame, o, cancel=cancel)
     if method == COX_REGRESSION:

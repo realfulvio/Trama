@@ -549,9 +549,10 @@ def snell_expectation(fit, sheet=None):
     return stable_expected_events(fit)
 
 
-def cox_result(frame, o):
-    """Dispatcher for the Cox regression dialog."""
-    if not NEW_OPTIONS & o.keys():
+def cox_result(frame, o, fit=None):
+    """Dispatcher for the Cox regression dialog. ``fit``: a ``fit_cox`` of the same frame and recipe, reused instead of
+    fitting again (the external validation keeps one cached fit, see ``cox_validation``)."""
+    if fit is None and not NEW_OPTIONS & o.keys():
         return Result(models.cox_regression(frame, o["Time"], o["Event"], o["Predictors"],
                                             o["Categorical predictors"], o["Ties"].lower()))
     predict, diagnostics, raw, scaled, snell = (bool(o.get(name, False)) for name in OUTPUT_FIELDS)
@@ -560,7 +561,7 @@ def cox_result(frame, o):
     transform = transform_of(o) if o.get(PH_TEST) else None
     if cox_strata.column_of(o):
         cox_strata.check_outputs(o)
-    fit = fit_cox(frame, o)
+    fit = fit_cox(frame, o) if fit is None else fit
     tables = dict(fit.tables)
     sheet = baseline(fit) if predict or diagnostics else None
     if predict:

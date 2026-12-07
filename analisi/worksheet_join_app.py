@@ -1,5 +1,5 @@
 """Resolve the right worksheet of a join in either desktop interface."""
-from . import (canonical_correlation, firth_logit, hurdle_count, kmeans_new_observations, multinomial_logit,
+from . import (canonical_correlation, cox_validation, firth_logit, hurdle_count, kmeans_new_observations, multinomial_logit,
                pca_supplementary, quantile_regression, worksheet_join)
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
@@ -19,6 +19,8 @@ def side_title(method, options):
         return kmeans_new_observations.sheet_title(options)
     if method == canonical_correlation.METHOD:
         return canonical_correlation.sheet_title(options)
+    if method == cox_validation.METHOD:
+        return cox_validation.sheet_title(options)
     return None
 
 
@@ -31,7 +33,8 @@ def side_field(method):
             hurdle_count.METHOD: hurdle_count.PREDICT_SHEET,
             pca_supplementary.METHOD: pca_supplementary.SHEET,
             kmeans_new_observations.METHOD: kmeans_new_observations.SHEET,
-            canonical_correlation.METHOD: canonical_correlation.SHEET}.get(method)
+            canonical_correlation.METHOD: canonical_correlation.SHEET,
+            cox_validation.METHOD: cox_validation.SHEET}.get(method)
 
 
 def stored_legacy_view(dataset):
@@ -110,6 +113,18 @@ class WorksheetJoinSources:
             return FieldError(canonical_correlation.SHEET, canonical_correlation.message("sheet_same", name=title))
         return None
 
+    def validation_problem(self, run):
+        """Why the validation worksheet of a Cox regression cannot be read, or None. The exact title is the identity
+        of the sheet: a missing one is never replaced by another, the dialog asks for a new map."""
+        title = cox_validation.sheet_title(run.options)
+        if title is None:
+            return None
+        if title not in self.tables or stored_legacy_view(self.tables[title]):
+            return FieldError(cox_validation.SHEET, cox_validation.message("sheet_missing", name=title))
+        if run.source is None and title == run.title:
+            return FieldError(cox_validation.SHEET, cox_validation.message("sheet_same", name=title))
+        return None
+
     def join_data(self, run):
         """The evaluated second worksheet of an analysis (excluded cells blank), read on the window thread so the
         worker gets a consistent copy: the right sheet of a join or the prediction sheet of a multinomial model. The
@@ -137,6 +152,12 @@ class WorksheetJoinSources:
             if title is None:
                 return None
             problem = self.projection_problem(run)
+            return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
+        if run.method == cox_validation.METHOD:
+            title = cox_validation.sheet_title(run.options)
+            if title is None:
+                return None
+            problem = self.validation_problem(run)
             return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
         if run.method != worksheet_join.METHOD:
             return None

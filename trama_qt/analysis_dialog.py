@@ -162,6 +162,7 @@ from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, 
                time_roc_compare_dialog, time_roc_dialog)
 from analisi import meta_regression as metareg
 from . import kmeans_new_observations_dialog, pca_supplementary_dialog
+from . import cox_validation_dialog
 from . import worksheet_join as join_editor
 from . import kappa_options, ordinal_options, permutation_options, rmst_options, survival_pairs, weibull_options
 from .function_curves import FunctionCurves
@@ -308,6 +309,7 @@ class AnalysisDialog(QDialog):
         self.time_roc = None
         self.pca_supplementary = None
         self.kmeans_new = None
+        self.cox_validation = None
         self.graph_type_source = graph_type_source
         self.setWindowTitle(qt("qt.graph_type_title" if graph_type_source else "qt.analysis_title"))
         self.data = frame
@@ -556,6 +558,7 @@ class AnalysisDialog(QDialog):
         self.time_roc = None
         self.pca_supplementary = None
         self.kmeans_new = None
+        self.cox_validation = None
         self._rank_legacy_start = False
         pages, scrolls = {}, {}
         power_method = self.method == power_plan.METHOD
@@ -614,7 +617,7 @@ class AnalysisDialog(QDialog):
                       cox_outputs.PH_TEST, cox_outputs.PH_TRANSFORM, cox_outputs.GRAPH, cox_outputs.GRAPH_TERM,
                       cox_outputs.X_AXIS)
         if cox_method:
-            page_specs += (("diagnostics", ui("Diagnostics")),)
+            page_specs += (("diagnostics", ui("Diagnostics")), (cox_validation_dialog.PAGE, tr("coxval.field.tab")))
         if weibull_method:
             page_specs = tuple((key, tr(weibull_form.TAB_KEYS[name])) for key, name in (
                 ("variables", "Data"), ("options", "Model"), ("predicted", "Predicted survival")))
@@ -1684,6 +1687,7 @@ class AnalysisDialog(QDialog):
                          or time_roc_compare_dialog.attach(self, pages, saved))
         self.pca_supplementary = pca_supplementary_dialog.attach(self, pages, saved)
         self.kmeans_new = kmeans_new_observations_dialog.attach(self, pages, saved)
+        self.cox_validation = cox_validation_dialog.attach(self, pages, saved)
         if power_method:
             self._configure_power_fields(pages)
         if paired_power:
@@ -2296,6 +2300,8 @@ class AnalysisDialog(QDialog):
             return True
         if self.kmeans_new is not None and self.kmeans_new.focus(name, error):
             return True
+        if self.cox_validation is not None and self.cox_validation.focus(name, error):
+            return True
         row = self.rows.get(name)
         if row is None:
             return False
@@ -2513,6 +2519,8 @@ class AnalysisDialog(QDialog):
             options.update(self.pca_supplementary.options())
         if self.kmeans_new is not None:
             options.update(self.kmeans_new.options())
+        if self.cox_validation is not None:
+            options.update(self.cox_validation.options())
         return self.anova.canonical(options) if self.anova is not None else options
 
     def _configure_partial(self, form):
@@ -2666,6 +2674,8 @@ class AnalysisDialog(QDialog):
                 self.pca_supplementary.check(options)
             if self.kmeans_new is not None:
                 self.kmeans_new.check(options)
+            if self.cox_validation is not None:
+                self.cox_validation.check(options)
             if self.method == cluster_silhouette.METHOD:
                 cluster_silhouette.check_options(self.data, options)
             if self.method == bubble_engine.BUBBLE:
@@ -2913,6 +2923,9 @@ class AnalysisDialog(QDialog):
         if self.kmeans_new is not None and (field or getattr(error, "field", None)) in \
                 kmeans_new_observations_dialog.engine.OPTION_NAMES:
             return self.kmeans_new.message(error, field)
+        if self.cox_validation is not None and (field or getattr(error, "field", None)) in \
+                cox_validation_dialog.engine.OPTION_NAMES:
+            return cox_validation_dialog.message(error, field)
         if self.method == cluster_silhouette.METHOD:
             return translate_message(str(error), "silhouette.error.", convert={"field": field_label})
         if self.method == cochran.METHOD:

@@ -7151,6 +7151,20 @@ for _key in ("kmeans.new.field.enable", "kmeans.new.field.sheet", "kmeans.new.fi
              "kmeans.new.field.label", "kmeans.new.field.detail"):
     KEY_BY_LABEL.setdefault(_KMEANS_NEW_EN[_key], _key)
 
+# External validation of a Cox model: the Validation page, its sheets, linked graphs and the exact engine messages.
+from .cox_validation_text import EN as _COXVAL_EN, IT as _COXVAL_IT  # noqa: E402
+
+_COXVAL_CLASH = sorted(_key for _key in _COXVAL_EN if _key in _EN)
+if _COXVAL_CLASH:
+    raise RuntimeError("Cox validation catalog keys already in use: " + ", ".join(_COXVAL_CLASH))
+_EN.update(_COXVAL_EN)
+_IT.update(_COXVAL_IT)
+for _key in _COXVAL_EN:
+    if _key.startswith("coxval.field.") and _key != "coxval.field.tab":
+        KEY_BY_LABEL.setdefault(_COXVAL_EN[_key], _key)
+KEY_BY_LABEL.setdefault(_COXVAL_EN["coxval.calibration_graph"], "coxval.calibration_graph")
+KEY_BY_LABEL.setdefault(_COXVAL_EN["coxval.brier_graph"], "coxval.brier_graph")
+
 from .scatter_matrix import EN as _SCATTER_EN, IT as _SCATTER_IT  # noqa: E402
 
 _EN.update(_SCATTER_EN)
