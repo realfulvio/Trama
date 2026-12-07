@@ -22,6 +22,7 @@ from analisi import krippendorff_alpha
 from analisi import alluvial_plot
 from analisi import set_intersections
 from analisi import mosaic_plot
+from analisi import ridgeline_plot
 from analisi import waterfall_plot
 from analisi import lin_ccc
 from analisi import factor_analysis
@@ -1086,6 +1087,8 @@ class MainWindow(QMainWindow):
           lambda: self.analyze(method=alluvial_plot.METHOD), icon="spline")
         a("set_intersections", tr("set_intersections.menu"),
           lambda: self.analyze(method=set_intersections.METHOD), icon="grid-3x3")
+        a("ridgeline_plot", tr("ridgeline.menu"),
+          lambda: self.analyze(method=ridgeline_plot.METHOD), icon="chart-line")
         self.drawing = GraphDrawing(self)  # Pointer tools of the graph canvas: actions before the ribbon.
         self.drawing.create_actions()
         self.table_move = LinkedTableCanvas(self)
@@ -1626,7 +1629,7 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "select_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "alluvial_plot", "set_intersections", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+        for key in ("analyze", "select_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
                     "factor_analysis", "canonical_correlation", "distance_correlation",
                     "monte_carlo",
@@ -3377,6 +3380,8 @@ class MainWindow(QMainWindow):
                 self._attach_alluvial_plot_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, set_intersections.ATTR_DATA, None):
                 self._attach_set_intersections_interactions(page, canvas, run)
+            if kind == "graph" and getattr(result.figure, ridgeline_plot.ATTR_DATA, None):
+                self._attach_ridgeline_plot_interactions(page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:
@@ -3641,6 +3646,12 @@ class MainWindow(QMainWindow):
         from .set_intersections import attach_result_interactions
 
         attach_result_interactions(self, page, results, run)
+
+
+    def _attach_ridgeline_plot_interactions(self, page, canvas, run):
+        from .ridgeline_plot import attach_graph_interactions
+
+        attach_graph_interactions(self, page, canvas, run)
 
     def _connect_imported_layout_panels(self, page, canvas, run, index, occupied, empty):
         project, original = self.project, run.options
@@ -6160,10 +6171,10 @@ class MainWindow(QMainWindow):
                     if reopen_analysis_field_error and errors:
                         for index, run in enumerate(self.project.runs):
                             outcome = outcomes.get(run.uid)
-                            # Jonckheere–Terpstra and Alluvial plot store explicit level orders. A level that
+                            # These recipes store explicit level orders. A level that
                             # appears or disappears reopens the dialog on that field when needed.
                             if ((run.method in ANALYSIS_GRAPH_OPTIONS
-                                 or run.method in {JONCKHEERE_TERPSTRA, alluvial_plot.METHOD})
+                                 or run.method in {JONCKHEERE_TERPSTRA, alluvial_plot.METHOD, ridgeline_plot.METHOD})
                                     and run.result is not None and outcome is not None
                                     and isinstance(outcome.error, FieldError)):
                                 recovery = index, run, outcome.error

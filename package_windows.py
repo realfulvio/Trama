@@ -55,7 +55,7 @@ def main():
                  "skillings-mack.md", "skillings-mack.it.md",
                  "quade.md", "quade.it.md", "cochran-armitage-exact.md", "cochran-armitage-exact.it.md", "van-elteren.md", "van-elteren.it.md", "lepage.md", "lepage.it.md", "alluvial-plot.md", "alluvial-plot.en.md",
                  "pareto-plot.md", "parallel-coordinates.md", "parallel-coordinates.en.md",
-                 "waterfall-plot.md", "waterfall-plot.en.md",
+                 "waterfall-plot.md", "waterfall-plot.en.md", "ridgeline-plot.md", "ridgeline-plot.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "ordinal-brant.md", "ordinal-brant.en.md", "multinomial-logit.md", "firth-logit.md",
                  "quantile-regression.md", "quantile-regression.en.md",
                  "canonical-correlation.md", "canonical-correlation.en.md",

@@ -1767,6 +1767,13 @@ from .raincloud_plot_catalog import MESSAGES as _RAINCLOUD_MESSAGES  # noqa: E40
 CAPTIONS.update(_RAINCLOUD_CAPTIONS)
 MESSAGES.update(_RAINCLOUD_MESSAGES)
 
+# Ridgeline plot: captions and engine/UI messages live in their own section.
+from .ridgeline_plot_catalog import CAPTIONS as _RIDGELINE_CAPTIONS  # noqa: E402
+from .ridgeline_plot_catalog import MESSAGES as _RIDGELINE_MESSAGES  # noqa: E402
+
+CAPTIONS.update(_RIDGELINE_CAPTIONS)
+MESSAGES.update(_RIDGELINE_MESSAGES)
+
 # Pareto plot: captions and engine messages live in their own section.
 from .pareto_plot_catalog import CAPTIONS as _PARETO_CAPTIONS  # noqa: E402
 from .pareto_plot_catalog import MESSAGES as _PARETO_MESSAGES  # noqa: E402

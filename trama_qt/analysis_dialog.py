@@ -45,6 +45,7 @@ from analisi import (
     alluvial_plot_catalog,
     set_intersections_catalog,
     raincloud_plot_catalog,
+    ridgeline_plot as ridgeline_engine,
     waterfall_plot_catalog,
 )
 from analisi import cohen_kappa_options as kappa_text, cohen_kappa_workbench as kappa_form
@@ -153,6 +154,7 @@ from . import ecdf_graph as ecdf_binding
 from . import interaction_plot as interaction_binding
 from . import precision_recall as precision_options
 from . import raincloud_plot as raincloud_binding
+from . import ridgeline_plot as ridgeline_binding
 from . import pareto_plot as pareto_binding
 from . import mosaic_plot as mosaic_binding
 from . import waterfall_plot as waterfall_binding
@@ -330,6 +332,7 @@ class AnalysisDialog(QDialog):
         self.interaction = None  # Two-factor interaction plot (trama_qt.interaction_plot)
         self.precision = None  # Precision–recall curve (trama_qt.precision_recall)
         self.raincloud = None  # Raincloud plot (trama_qt.raincloud_plot)
+        self.ridgeline = None  # Ridgeline plot (trama_qt.ridgeline_plot)
         self.pareto = None  # Pareto plot (trama_qt.pareto_plot)
         self.mosaic = None  # Mosaic plot (trama_qt.mosaic_plot)
         self.alluvial = None  # Alluvial plot (trama_qt.alluvial_plot)
@@ -543,6 +546,7 @@ class AnalysisDialog(QDialog):
         self.interaction = None
         self.precision = None
         self.raincloud = None
+        self.ridgeline = None
         self.pareto = None
         self.mosaic = None
         self.alluvial = None
@@ -592,6 +596,7 @@ class AnalysisDialog(QDialog):
         alluvial_method = self.method == alluvial_plot.METHOD
         set_intersections_method = self.method == set_intersections.METHOD
         parallel_method = self.method == parallel_coordinates.METHOD
+        ridgeline_method = self.method == ridgeline_engine.METHOD
         fleiss_method = self.method == fleiss.METHOD
         kripp_method = self.method == kripp.METHOD
         lin_method = self.method == lin_ccc.METHOD
@@ -835,6 +840,10 @@ class AnalysisDialog(QDialog):
                 saved = {**set_intersections.defaults(self.data), **saved}
             for page, title in (("variables", "Data"), ("options", "Options")):
                 self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(set_intersections.TAB_KEYS[title]))
+        if ridgeline_method:
+            labels, captions = ridgeline_engine.LABEL_KEYS, ridgeline_engine.CHOICE_KEYS
+            if not saved:
+                saved = {**ridgeline_engine.defaults(self.data), **saved}
         if fleiss_method:
             labels, captions = fleiss.LABEL_KEYS, fleiss.CHOICE_KEYS
             if fleiss.RATERS not in saved and fleiss.CATEGORIES not in saved:
@@ -1032,6 +1041,8 @@ class AnalysisDialog(QDialog):
                 variable = label in alluvial_plot.DATA_FIELDS
             if set_intersections_method:
                 variable = label in set_intersections.DATA_FIELDS
+            if ridgeline_method:
+                variable = label in ridgeline_engine.DATA_FIELDS
             if fleiss_method:
                 variable = label in fleiss.DATA_FIELDS
             if kripp_method:
@@ -1142,6 +1153,10 @@ class AnalysisDialog(QDialog):
                 )
             elif kind == set_intersections.SET_COLUMNS:
                 widget = set_intersections_binding.SetOrderEditor(columns, saved.get(label, ()))
+            elif kind == ridgeline_engine.ORDER_LIST:
+                widget = ridgeline_binding.GroupOrderWidget(saved.get(label, ()))
+            elif kind == ridgeline_engine.COLUMN_LIST:
+                widget = ridgeline_binding.WideColumnOrderWidget(self.data, saved.get(label))
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
                 widget = _AcceptOnReturn() if self.method == partial_correlation.METHOD else QListWidget()
                 widget.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -1677,6 +1692,7 @@ class AnalysisDialog(QDialog):
         self.interaction = interaction_binding.attach(self, saved)
         self.precision = precision_options.attach(self)
         self.raincloud = raincloud_binding.attach(self, saved)
+        self.ridgeline = ridgeline_binding.attach(self, saved)
         self.pareto = pareto_binding.attach(self, saved)
         self.mosaic = mosaic_binding.attach(self, saved)
         self.waterfall = waterfall_binding.attach(self, saved)
@@ -2417,6 +2433,7 @@ class AnalysisDialog(QDialog):
                                       missing_patterns_dialog.OrderedColumnPicker,
                                       parallel_binding.AxisOrderTable, alluvial_binding.StageOrderEditor,
                                       alluvial_binding.LevelOrdersEditor, set_intersections_binding.SetOrderEditor,
+                                      ridgeline_binding.GroupOrderWidget, ridgeline_binding.WideColumnOrderWidget,
                                       jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
                                       page_dialog.ConditionOrder, nominal_dialog.CategoryOrder,
                                       skillings_dialog.ConditionOrder)):
@@ -2506,6 +2523,8 @@ class AnalysisDialog(QDialog):
             options = self.parallel.ordered(options)
         if self.waterfall is not None:
             options = self.waterfall.canonical(options)
+        if self.ridgeline is not None:
+            options = self.ridgeline.canonical(options)
         if self.method == CORRELATION_MATRIX and options.get(GRAPH_FIELD) == GRAPH_SCATTER:
             validate_scatter_variables(options.get("Variables", ()))
         display_fields = result_display.fields(self.method)
@@ -2618,6 +2637,8 @@ class AnalysisDialog(QDialog):
                 self.parallel.check(options)
             if self.waterfall is not None:
                 self.waterfall.check(options)
+            if self.ridgeline is not None:
+                self.ridgeline.check(options)
             if self.method == mean_permutation.METHOD:
                 mean_permutation.check_options(self.data, options)
             if self.method == yuen.METHOD:
@@ -2895,6 +2916,8 @@ class AnalysisDialog(QDialog):
             return self.parallel.message(error)
         if self.waterfall is not None:
             return self.waterfall.message(error)
+        if self.ridgeline is not None:
+            return self.ridgeline.message(error)
         if self.method == calibration_options.METHOD:
             return calibration_options.translate_error(error)
         if self.method == reshape_editor.METHOD:

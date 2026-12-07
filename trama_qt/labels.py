@@ -36,6 +36,7 @@ _SOURCES = (
     ("pca_retention", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("rank_graphs_text", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("rank_tests", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("ridgeline_plot", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("reference_normalization_dialog", ("LABEL_KEYS",), ()),
     ("rmcorr", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("scatter_matrix", ("LABEL_KEYS",), ("CHOICE_KEYS",)),

@@ -140,6 +140,7 @@ class CatalogTests(unittest.TestCase):
                                                   "Y axis": "Proportion"},
             "Interaction plot": {"Response": "y", "X factor": "Group", "Series factor": "Factor"},
             "Raincloud plot": {"Response": "y", "Group": "Group", "Orientation": "Vertical"},
+            "Ridgeline plot": {"Input": "Long", "Response": "y", "Group": "Group", "Group order": ["A", "B"], "Bandwidth mode": "Automatic", "Height": 1.4, "Show median": True},
             "Bubble plot": {"X": "x", "Y": "y", "Size": "z", "Group": "Group", "Label": "Factor"},
             "Parallel coordinates": {"Variables": ["x", "y", "z"], "Inverted variables": ["y"], "Group": "Group"},
             "Before/after": {"Pairs": [{"Before": "x", "After": "y", "Title": ""}], "Subject": "Subject"},
