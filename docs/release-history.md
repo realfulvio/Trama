@@ -3,6 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.135 beta — Independent XY transformations and editable imported recipes](release-135.md).
 - [0.134 beta — Quick transformations, new plots, sample tests and model validation](release-134.md).
 - [0.133 beta — Category filters and imported transformations](release-133.md).
 - [0.132 beta — Quick transformations and editable imported scaling](release-132.md).
