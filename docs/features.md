@@ -123,6 +123,8 @@ Formattazione di assi, serie, gruppi e legende; Inspector con anteprima, anche p
 
 Gli [assi secondari sincronizzati](linked-axes.md) mostrano la stessa coordinata in un’altra unità (moltiplicatore e scostamento) sul bordo superiore o destro dei grafici XY, di regressione e di sopravvivenza e sull’asse dei valori di Column e Grouped. Seguono spostamento, zoom e inversione dell’asse principale, non cambiano dati né calcoli e restano vettoriali nell’esportazione.
 
+I [riquadri di ingrandimento nei grafici XY](plot-insets.md) ([English](plot-insets.en.md)) mostrano fino a 4 zone ingrandite su grafici XY nativi a pannello singolo con evidenziazione sorgente, connettori facoltativi, legenda indipendente opzionale ed export vettoriale SVG e PDF.
+
 Layout fino a 12 pannelli; export PNG, TIFF, SVG, PDF e PDF multipagina. Le porzioni vettoriali compatibili restano vettoriali negli export nativi; una heat map rasterizzata o una vista importata non diventa automaticamente un disegno nativo.
 
 ## Interoperabilità e verifiche
