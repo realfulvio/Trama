@@ -1,4 +1,4 @@
-"""Apply independent transformations to X and the selected Y subcolumns."""
+"""Transform X and the selected Y subcolumns from the source values."""
 import numpy as np
 import pandas as pd
 
@@ -31,18 +31,26 @@ _EXPRESSIONS = {
     "Square root": "SQRT({value})",
     ROUND_DECIMAL: "ROUND({value}, {k})",
 }
+PAIR_OPERATIONS = {
+    "X + Y": (np.add, False),
+    "X − Y": (np.subtract, False),
+    "Y − X": (np.subtract, True),
+    "X × Y": (np.multiply, False),
+    "X / Y": (np.divide, False),
+    "Y / X": (np.divide, True),
+}
 PARAMETERIZED = frozenset(name for name, expr in _EXPRESSIONS.items() if "{k}" in expr) | {ROUND_UP_TIES}
 OPERATIONS = (UNCHANGED, *_EXPRESSIONS, ROUND_UP_TIES)
 OPTIONS = {
     "X": None, X_OPERATION: OPERATIONS, X_PARAMETER: 1.0,
-    Y_OPERATION: OPERATIONS, Y_PARAMETER: 1.0, Y_COLUMNS: OPTIONAL_MULTIPLE,
+    Y_OPERATION: (*OPERATIONS, *PAIR_OPERATIONS), Y_PARAMETER: 1.0, Y_COLUMNS: OPTIONAL_MULTIPLE,
 }
 
 
 def _parameter(operation, field, parameter, options):
     if operation == UNCHANGED:
         return None
-    if not isinstance(operation, str) or operation not in OPERATIONS:
+    if not isinstance(operation, str) or operation not in OPTIONS[field]:
         raise FieldError(field, "Choose an XY transformation.")
     k = _number(options.get(parameter, 1.0), parameter) if operation in PARAMETERIZED else 1.0
     if operation == "Divide by" and k == 0:
@@ -63,6 +71,13 @@ def _round_up_ties(values, places):
         # Beyond the fractional range of binary64, scaling cannot reveal a half step.
         rounded = np.where(np.abs(scaled) < 2**52, np.floor(scaled + .5) / scale, numbers)
     return pd.Series(rounded, index=values.index).replace([np.inf, -np.inf], np.nan)
+
+
+def _combine(operation, x, y):
+    calculate, y_first = PAIR_OPERATIONS[operation]
+    left, right = (y, x) if y_first else (x, y)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
+        return calculate(left, right).replace([np.inf, -np.inf], np.nan)
 
 
 def check_options(frame, options):
@@ -88,6 +103,7 @@ def analysis(frame, options):
     axes = check_options(frame, options)
     result = frame.copy()
     notes = {}
+    source_x = _column(frame, options["X"], "X") if options.get(Y_OPERATION) in PAIR_OPERATIONS else None
     for (field, columns, operation_field, operation, k), axis in zip(axes, ("X", "Y"), strict=True):
         omitted = 0
         if operation != UNCHANGED:
@@ -95,9 +111,15 @@ def analysis(frame, options):
             expression = template.format(value='COL("Value")', k=repr(k)) if template else None
             for column in columns:
                 values = _column(frame, column, field)
-                converted = (_round_up_ties(values, k) if expression is None
-                             else formula(pd.DataFrame({"Value": values}), expression).where(values.notna()))
-                omitted += int((values.notna() & converted.isna()).sum())
+                present = values.notna()
+                if operation in PAIR_OPERATIONS:
+                    converted = _combine(operation, source_x, values)
+                    present &= source_x.notna()
+                elif expression is None:
+                    converted = _round_up_ties(values, k)
+                else:
+                    converted = formula(pd.DataFrame({"Value": values}), expression).where(present)
+                omitted += int((present & converted.isna()).sum())
                 result[column] = converted
         notes[operation_field] = operation
         notes[f"Undefined transformed {axis} values"] = omitted

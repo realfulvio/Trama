@@ -77,3 +77,41 @@ class XYTransformTests(unittest.TestCase):
         result = analyse(method, self.frame, options).tables[xy.TRANSFORMED]
         np.testing.assert_allclose(result["Control [1]"], [.5, np.nan, np.nan, .25, .125])
         pd.testing.assert_series_equal(result["Control [2]"], self.frame["Control [2]"])
+
+    def test_y_over_x_uses_original_x_for_every_selected_replicate(self):
+        recipe = {
+            "X": "Dose", xy.X_OPERATION: "Add a constant", xy.X_PARAMETER: 5.0,
+            xy.Y_OPERATION: "Y / X", xy.Y_COLUMNS: ["Control [1]", "Control [2]"],
+        }
+        dialog = AnalysisDialog(None, self.frame, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        self.app.processEvents()
+        self.assertIn(xy.Y_PARAMETER, dialog.hidden)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        method, options = dialog.result
+        tables = analyse(method, self.frame, options).tables
+        output = tables[xy.TRANSFORMED]
+        np.testing.assert_allclose(output["Dose"], [5.1, 6, 5, np.nan, 3])
+        np.testing.assert_allclose(output["Control [1]"], [20, np.nan, np.nan, np.nan, -4])
+        np.testing.assert_allclose(output["Control [2]"], [30, 5, np.nan, np.nan, -5])
+        self.assertEqual(tables["Notes"].loc["Undefined transformed Y values", "Value"], 2)
+        pd.testing.assert_series_equal(output["Aux"], self.frame["Aux"])
+
+    def test_pair_operations_keep_the_requested_operand_order(self):
+        source = pd.DataFrame({"Dose": [2., 4.], "Response": [8., 2.]})
+        expected = {
+            "X + Y": [10, 6],
+            "X − Y": [-6, 2],
+            "Y − X": [6, -2],
+            "X × Y": [16, 8],
+            "X / Y": [.25, 2],
+            "Y / X": [4, .5],
+        }
+        for operation, response in expected.items():
+            with self.subTest(operation=operation):
+                options = {"X": "Dose", xy.Y_OPERATION: operation, xy.Y_COLUMNS: ["Response"]}
+                data = analyse(xy.METHOD, source, options).tables[xy.TRANSFORMED]
+                np.testing.assert_array_equal(data["Response"], response)
+                pd.testing.assert_series_equal(data["Dose"], source["Dose"])
