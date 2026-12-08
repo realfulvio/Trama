@@ -38,7 +38,7 @@ Per produrre l’installer serve [Inno Setup](https://jrsoftware.org/isinfo.php)
 .\build.ps1
 ```
 
-La build crea lo ZIP portabile, l’installer `Trama-x.y.z-Windows-x64-Setup.exe` e `SHA256SUMS.txt` in `dist`. I due pacchetti contengono la stessa build Qt e le relative licenze. Carica entrambi i pacchetti e le impronte nella release pubblica `vX.Y.Z`. **Aiuto → Controlla aggiornamenti…** legge le release pubbliche e indica il download adatto all’edizione in uso.
+La build crea lo ZIP portabile, l’installer `Trama-x.y.z-Windows-x64-Setup.exe` e `SHA256SUMS.txt` in `dist`. I due pacchetti contengono la stessa build Qt e le relative licenze. Carica entrambi i pacchetti e le impronte nella release pubblica `vX.Y.Z`. **Aiuto → Controlla aggiornamenti…** legge le release pubbliche e propone il pacchetto adatto all’edizione in uso. Per l’aggiornamento dall’app serve un asset con dimensione e digest SHA-256 nell’API di GitHub.
 
 Prima di distribuire una build verifica test, avvio del portabile estratto, flussi GUI pertinenti, salvataggio e riapertura, export e corrispondenza fra sorgente e archivio. I digest pubblicati servono a controllare l'integrità del download, non sono una certificazione del software.
 
