@@ -8,7 +8,7 @@ from io import StringIO
 import numpy as np
 from PySide6.QtCore import QAbstractTableModel, QPointF, Qt
 from PySide6.QtGui import QKeySequence, QPainter, QPen, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QLabel, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLabel, QPushButton,
                                QTableView, QVBoxLayout, QWidget)
 
 from analisi.axis_breaks import STATE_ATTR as AXIS_BREAKS_STATE
@@ -19,7 +19,6 @@ from analisi.worksheet_row_identity import current_spans, row_of, token_at
 from analisi.xy_series import XY_NAME_ATTR, XY_SOURCE_ATTR
 
 from . import theme
-from .flow import FlowLayout
 from .models import display
 from .strings import qt
 
@@ -182,6 +181,7 @@ class PointExplorer(QWidget):
         self.window, self.canvas, self.run = window, canvas, run
         self.model = Observations(self)
         self.line = CursorLine(canvas)
+        self.chart_minimum = canvas.minimumHeight()
         self.series = []
         self.x = None
         self.locked = False
@@ -211,16 +211,16 @@ class PointExplorer(QWidget):
         self.table.setMaximumHeight(101)
         self.table.setMinimumHeight(52)
         self.table.horizontalHeader().setStretchLastSection(True)
-        for column, width in enumerate((112, 120, 55, 55, 112)):
+        for column, width in enumerate((82, 90, 43, 45, 70)):
             self.table.setColumnWidth(column, width)
         self.table.selectionModel().currentChanged.connect(self._selection)
         self.table.activated.connect(self._go)
         layout.addWidget(self.table)
-        controls = QWidget()
-        buttons = FlowLayout(controls)
-        layout.addWidget(controls)
-        self.previous = self._button(buttons, "qt.xy_points_previous", lambda: self.step(-1))
-        self.next = self._button(buttons, "qt.xy_points_next", lambda: self.step(1))
+        buttons = QHBoxLayout()
+        layout.addLayout(buttons)
+        self.previous = self._button(buttons, "qt.xy_points_previous", lambda: self.step(-1), "arrow-left")
+        self.next = self._button(buttons, "qt.xy_points_next", lambda: self.step(1), "arrow-right")
+        buttons.addStretch(1)
         self.copy = self._button(buttons, "qt.xy_points_copy", self.copy_values)
         self.go = self._button(buttons, "qt.xy_points_go", self._go)
         self.shortcuts = []
@@ -232,8 +232,15 @@ class PointExplorer(QWidget):
             self.shortcuts.append(shortcut)
         self.hide()
 
-    def _button(self, layout, key, handler):
-        button = QPushButton(qt(key))
+    def _button(self, layout, key, handler, icon=None):
+        label = qt(key)
+        button = QPushButton(label)
+        if icon:
+            button.setText("")
+            button.setIcon(theme.icon(icon))
+            button.setAccessibleName(label)
+            button.setToolTip(label)
+            button.setFixedWidth(36)
         button.clicked.connect(handler)
         layout.addWidget(button)
         return button
@@ -244,6 +251,7 @@ class PointExplorer(QWidget):
                      or item.artist.get_linestyle() not in ("None", "none", "", " ", None))]
 
     def open_panel(self, value, *, focus=False):
+        self.canvas.setMinimumHeight(100 if value else self.chart_minimum)
         if value:
             self._refresh_series()
             if not self.callbacks:
