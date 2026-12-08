@@ -2,18 +2,21 @@
 from copy import deepcopy
 import io
 import os
+import threading
 import time
 import unittest
+from unittest import mock
 
 import numpy as np
 import pandas as pd
 
 from analisi import parallel
+from analisi.analysis_chain import ChainCancelled
 from analisi.field_error import FieldError
 from analisi.i18n import set_language
 from analisi.parallel_analyses import LOCAL_METHODS, analysis_task, precompute
 from analisi.workbench import METHODS, analyse
-from tests.test_parallel import ready_workers
+from tests.test_parallel import Processes, ready_workers
 
 
 def recipe(method, **options):
@@ -144,6 +147,33 @@ class PrecomputeTests(unittest.TestCase):
         result = analysis_task(("One-way ANOVA", DOSE, ANOVA))
         expected = analyse("One-way ANOVA", DOSE, ANOVA)
         self.assertEqual(list(result.tables), list(expected.tables))
+
+    def test_already_cancelled_batch_does_not_submit_jobs(self):
+        cancel = threading.Event()
+        cancel.set()
+        with mock.patch("analisi.parallel_analyses.run_tasks", wraps=parallel.run_tasks) as submit:
+            with self.assertRaises(ChainCancelled):
+                precompute(JOBS, cancel=cancel)
+        submit.assert_not_called()
+
+
+class PrecomputeCancellationTests(unittest.TestCase):
+    def test_cancellation_keeps_waiting_analyses_out_of_the_engine(self):
+        cancel = threading.Event()
+        correlation = JOBS[2]
+
+        def finish_current_analysis(*args, **kwargs):
+            result = analyse(*args, **kwargs)
+            cancel.set()
+            return result
+
+        parallel.shutdown()
+        self.addCleanup(parallel.shutdown)
+        with (Processes(2), mock.patch.object(parallel._Pool, "start", return_value=False),
+              mock.patch("analisi.workbench.analyse", side_effect=finish_current_analysis) as compute):
+            with self.assertRaises(ChainCancelled):
+                precompute([correlation, ("waiting", *correlation[1:])], cancel=cancel)
+        self.assertEqual(compute.call_count, 1)
 
 
 if __name__ == "__main__":

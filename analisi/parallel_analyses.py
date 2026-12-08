@@ -25,6 +25,7 @@ Equivalence
 """
 from __future__ import annotations
 
+from .analysis_chain import ChainCancelled
 from .forest_plot import FOREST_PLOT
 from .heatmap import HEAT_MAP
 from .kmeans_stability import METHOD as KMEANS_STABILITY
@@ -51,6 +52,7 @@ def analysis_task(job, cancel=None):
     """Worker task: one ``analyse`` call. ``job`` is ``(method, frame, options)``."""
     from .workbench import analyse
 
+    _check_cancel(cancel)
     method, frame, options = job
     return analyse(method, frame, options, cancel=cancel)
 
@@ -59,17 +61,25 @@ def eligible(method, local_methods=LOCAL_METHODS):
     return method not in local_methods
 
 
+def _check_cancel(cancel):
+    if cancel is not None and cancel.is_set():
+        raise ChainCancelled
+
+
 def precompute(jobs, *, cancel=None, local_methods=LOCAL_METHODS):
     """Compute the eligible analyses of a batch on several processes.
 
     ``jobs`` is a list of ``(key, method, frame, options)``. The answer maps each computed key to an
     :class:`analisi.parallel.Outcome` (value or error). Keys that are missing were not computed: the caller
     computes them as before. With one process, or fewer than two eligible analyses, nothing is computed here.
+    A cancelled refresh raises ``ChainCancelled`` and prevents waiting jobs from starting calculations.
     """
+    _check_cancel(cancel)
     chosen = [(key, method, frame, options) for key, method, frame, options in jobs
               if eligible(method, local_methods)]
     if len(chosen) < 2 or process_count() <= 1:
         return {}
     outcomes = run_tasks(analysis_task, [(method, frame, options) for _, method, frame, options in chosen],
-                         cancel=cancel, with_cancel=True, outcomes=True, stop_queued=False)
+                         cancel=cancel, with_cancel=True, outcomes=True)
+    _check_cancel(cancel)
     return {key: outcome for (key, *_), outcome in zip(chosen, outcomes, strict=True)}
