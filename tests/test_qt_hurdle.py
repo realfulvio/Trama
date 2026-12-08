@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from threading import Event
 import time
 import unittest
 from unittest import mock
@@ -578,26 +579,19 @@ class QtHurdleTests(unittest.TestCase):
         run = self.full()
         window = self.window
         options, result = dict(run.options), run.result
-        started = []
+        started = Event()
         real = hc._fit_negbin
 
-        def slow(*args, **kwargs):
-            started.append(True)
-            cancel = args[4]
-            end = time.monotonic() + 20
-            while cancel is not None and not cancel.is_set() and time.monotonic() < end:
-                time.sleep(0.01)
-            return real(*args, **kwargs)
+        def slow(z, y, offset, gamma_poisson, loglike_poisson, cancel, part):
+            started.set()
+            cancel.wait(timeout=20)
+            return real(z, y, offset, gamma_poisson, loglike_poisson, cancel, part)
 
         window.show_sheet("result", 0)
         with mock.patch.object(hc, "_fit_negbin", side_effect=slow):
             with self.dialogs(lambda dialog: (fill(dialog, distribution=hc.NEGBIN), True)[1]):
                 window.change_parameters()
-            end = time.monotonic() + 10
-            while not started and time.monotonic() < end:
-                self.app.processEvents()
-                time.sleep(0.01)
-            self.assertTrue(started)
+            self.assertTrue(started.wait(timeout=10))
             window.cancel_calculation()
             self.wait()
         run = window.project.runs[0]
