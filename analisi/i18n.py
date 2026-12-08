@@ -6365,6 +6365,7 @@ _BREAKPOINT_LABELS = {
     "upper_status": ("Upper status", "Stato superiore"),
     "root": ("Profile root", "Radice del profilo"),
     "data_bound": ("Data bound", "Limite dai dati"),
+    "parameter_bound": ("Parameter bound", "Vincolo del parametro"),
     "bound_reason": ("The confidence set reaches the limit of the estimable X range.",
                      "L’insieme di confidenza raggiunge il limite dell’intervallo stimabile di X."),
     "multiple": ("See Breakpoint confidence set for all components.",

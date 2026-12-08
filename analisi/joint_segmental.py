@@ -11,6 +11,7 @@ _EPS = np.finfo(float).eps
 _MAX_SUBDIVISIONS = 100_000
 _NUMERIC_ERROR = "Could not resolve the shared breakpoint profile numerically."
 _UNIDENTIFIABLE = "Global regression parameters are not identifiable from these observations."
+_UNRESOLVED_SET = "Breakpoint profile could not be resolved across the estimable X range."
 
 
 def _singleton_rss(y, weights):
@@ -152,8 +153,8 @@ def _profile_minimum(terms, include_left, include_right):
     return index, fraction
 
 
-def shared_breakpoint(xs, ys, scales, lower, upper):
-    """Return original-unit parameters, or None when no common interior exists."""
+def shared_breakpoint(xs, ys, scales, lower, upper, *, keep_profile=False):
+    """Return original-unit parameters and, on request, the conditional residual profile."""
     min_x, max_x = min(x.min() for x in xs), max(x.max() for x in xs)
     support_left, support_right = max(x.min() for x in xs), min(x.max() for x in xs)
     left_bound, right_bound = max(support_left, lower), min(support_right, upper)
@@ -199,4 +200,105 @@ def shared_breakpoint(xs, ys, scales, lower, upper):
         params.append((y_center + y_unit * height - before * x0, before, after, x0))
     if max(changes) <= 64 * _EPS:
         raise ValueError(_UNIDENTIFIABLE)
-    return np.asarray(params)
+    estimates = np.asarray(params)
+    if keep_profile:
+        endpoints = ("Parameter bound" if left_bound > support_left else "Data bound",
+                     "Parameter bound" if right_bound < support_right else "Data bound")
+        ratio = (terms[1, :, index] + fraction * terms[2, :, index])**2 / (
+            terms[3, :, index] + fraction * (terms[4, :, index] + fraction * terms[5, :, index]))
+        reference = float(np.sum(terms[0, :, index] + ratio))
+        return estimates, (original_grid, terms, reference, endpoints)
+    return estimates
+
+
+def _profile_ranges(terms, target):
+    """Classify every interval using bounds on the sum and on its derivative."""
+    constant, a, b, c, d, e = terms
+    totals = constant.sum(axis=0)
+    # Each correction is (a+b*t)^2 / (c+d*t+e*t^2). Its only stationary
+    # points come from the gap and the other linear factor of its derivative.
+    h0, h1 = 2 * b * c - a * d, b * d - 2 * a * e
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        zero = -a / b
+        turn = np.divide(-h0, h1, where=h1 != 0., out=np.zeros_like(h0))
+        vertex = np.divide(-d, 2 * e, where=e > 0., out=np.zeros_like(d))
+
+    def leverage(t, j):
+        return c[:, j] + t * (d[:, j] + t * e[:, j])
+
+    def value(t, j):
+        return (a[:, j] + t * b[:, j])**2 / leverage(t, j)
+
+    def limits(lo, hi, j):
+        before, after = value(lo, j), value(hi, j)
+        crossing = (lo <= zero[:, j]) & (zero[:, j] <= hi)
+        extreme = value(np.clip(turn[:, j], lo, hi), j)
+        low = np.where(crossing, 0., np.minimum(np.minimum(before, after), extreme))
+        high = np.maximum(np.maximum(before, after), extreme)
+        return totals[j] + low.sum(axis=0), totals[j] + high.sum(axis=0)
+
+    def monotone(lo, hi, j):
+        # Bound each derivative by the four corner products of its two
+        # linear factors, divided by the positive squared leverage.
+        qlo = leverage(np.clip(vertex[:, j], lo, hi), j)
+        qhi = np.maximum(leverage(lo, j), leverage(hi, j))
+        if not (qlo > 0.).all():
+            raise ValueError(_UNRESOLVED_SET)
+        g_lo, g_hi = a[:, j] + lo * b[:, j], a[:, j] + hi * b[:, j]
+        h_lo, h_hi = h0[:, j] + lo * h1[:, j], h0[:, j] + hi * h1[:, j]
+        product = np.stack((g_lo * h_lo, g_lo * h_hi, g_hi * h_lo, g_hi * h_hi))
+        lower, upper = product.min(axis=0), product.max(axis=0)
+        lower_q, upper_q = np.where(lower < 0., qlo, qhi), np.where(upper > 0., qlo, qhi)
+        lower, upper = lower / lower_q / lower_q, upper / upper_q / upper_q
+        margin = 64 * _EPS * np.maximum(abs(lower), abs(upper)).sum()
+        return lower.sum() > margin or upper.sum() < -margin
+
+    initial_low, initial_high = limits(0., 1., slice(None))
+    if not (np.isfinite(initial_low).all() and np.isfinite(initial_high).all()):
+        raise ValueError(_UNRESOLVED_SET)
+    steps = 0
+    for j, (low, high) in enumerate(zip(initial_low, initial_high, strict=True)):
+        pending = [(0., 1., low, high)]
+        while pending:
+            lo, hi, low, high = pending.pop()
+            margin = 64 * _EPS * max(target, high)
+            if high < target - margin or low == high <= target:
+                yield j, lo, hi
+            elif low > target + margin or target < low == high:
+                continue
+            elif monotone(lo, hi, j):
+                def distance(t):
+                    return totals[j] + value(t, j).sum() - target
+
+                left, right = distance(lo), distance(hi)
+                if left <= 0. and right <= 0.:
+                    yield j, lo, hi
+                elif (left <= 0.) != (right <= 0.):
+                    root = brentq(distance, lo, hi, xtol=8 * _EPS)
+                    yield (j, lo, root) if left <= 0. else (j, root, hi)
+            else:
+                mid = lo + (hi - lo) / 2
+                steps += 1
+                if steps > _MAX_SUBDIVISIONS or not lo < mid < hi:
+                    raise ValueError(_UNRESOLVED_SET)
+                pending.extend(((mid, hi, *limits(mid, hi, j)), (lo, mid, *limits(lo, mid, j))))
+
+
+def shared_breakpoint_set(profile, multiplier):
+    """Return accepted components on the original X scale and the two boundary kinds."""
+    grid, terms, reference, endpoints = profile
+    target = reference * multiplier
+    if not np.isfinite(target) or not 0. < reference < target:
+        raise ValueError(_UNRESOLVED_SET)
+    components = []
+    with np.errstate(over="raise", divide="raise", invalid="raise", under="ignore"):
+        for j, start, stop in _profile_ranges(terms, target):
+            left, right = grid[j:j + 2]
+            lo, hi = left * (1 - start) + right * start, left * (1 - stop) + right * stop
+            if components and lo <= components[-1][1]:
+                components[-1][1] = max(components[-1][1], hi)
+            else:
+                components.append([lo, hi])
+    if not components:
+        raise ValueError(_UNRESOLVED_SET)
+    return np.asarray(components), (grid[0], grid[-1]), endpoints

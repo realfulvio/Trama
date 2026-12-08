@@ -32,6 +32,7 @@ from .mixed_marginal import (
     status_text,
     visit_levels,
 )
+from .parameter_intervals import BREAKPOINT_SET
 from .repeated_input import SAVED_REPLICATE_DISPLAY, _series_name, curve_input, decode_series_constraints, mixed_input
 from .reporting import Result, _plot, _report
 from .stats import complete
@@ -355,6 +356,10 @@ def global_analysis(frame, options):
     )
     summary = fits.parameters.reset_index()
     outputs = {"Parameters": summary, "Joint fit": _report(fits.diagnostics)}
+    if fits.breakpoint_components is not None:
+        outputs[BREAKPOINT_SET] = fits.breakpoint_components
+    elif fits.breakpoint_note:
+        outputs[BREAKPOINT_SET] = _report({"Note": fits.breakpoint_note})
     if constraints:
         outputs["Series constraints"] = pd.DataFrame([
             {"Series": label, "Parameter": name, "Fixed value": settings.get("fixed"),

@@ -6,6 +6,8 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 
+from analisi.i18n import ui
+from analisi.parameter_intervals import BREAKPOINT_SET
 from analisi.xy_series import XY_METHOD
 
 from .analysis_dialog import AnalysisDialog
@@ -68,20 +70,23 @@ def _explore(smoke, window):
     assert window.selected == ("data", title) and (cell.row(), cell.column()) == (2, 2)
 
 
-def _breakpoint(smoke, window):
+def _breakpoint(smoke, window, *, profile=False):
     method = "Global nonlinear regression"
+    scenario = "shared-breakpoint-profile" if profile else "shared-breakpoint"
     x = np.arange(20.)
-    y = np.random.default_rng(3).normal(size=(len(x), 2)) + [0., 3.]
-    title, = window.project.add_tables({"Series": pd.DataFrame({"X": x, "A": y[:, 0], "B": y[:, 1]})})
+    y = np.random.default_rng(27 if profile else 3).normal(size=(len(x), 2)) + [0., 3.]
+    title, = window.project.add_tables({scenario: pd.DataFrame({"X": x, "A": y[:, 0], "B": y[:, 1]})})
     recipe = {"Input format": "Wide XY", "X": "X", "Y columns": ["A", "B"],
               "Model": "Segmental linear regression", "Shared parameters": ["X0"], "Initial values": {"X0": 15.}}
+    if profile:
+        recipe["Parameter intervals"] = "Profile likelihood"
     dialog = AnalysisDialog(window, window.project.tables[title].frame(mask_excluded=True),
                             current=(method, recipe), only=method)
     dialog.show()
     try:
         QTest.keyClick(dialog.run_button, Qt.Key.Key_Tab)
         assert dialog.focusWidget() is not dialog.run_button
-        smoke.shot(dialog, "shared-breakpoint-dialog")
+        smoke.shot(dialog, f"{scenario}-dialog")
         QTest.keyClick(dialog.run_button, Qt.Key.Key_Return)
         assert dialog.result is not None, dialog.banner.text()
         index = _calculate(smoke, window, title, *dialog.result)
@@ -93,14 +98,24 @@ def _breakpoint(smoke, window):
         result = window.project.runs[index].result
         row = result.tables["Parameters"].query("Parameter == 'X0'").iloc[0]
         assert row["Scope"] == "Shared"
+        if profile:
+            parts = result.tables[BREAKPOINT_SET]
+            assert parts["Contains estimate"].tolist() == [True, False]
+            np.testing.assert_allclose(parts[["Lower limit", "Upper limit"]],
+                                       [[1.0383562388659113, 10.857969687593902],
+                                        [11.666651649468822, 17.472902849399745]], rtol=0, atol=1e-8)
         return row["Estimate"], result.tables["Joint fit"].at["Residual SS", "Value"]
 
-    expected = (1.4551953074187907, 40.64339227316315)
+    expected = (5., 27.838679994398007) if profile else (1.4551953074187907, 40.64339227316315)
     np.testing.assert_allclose(estimate(), expected, rtol=0, atol=1e-8)
-    window.show_sheet("graph", index)
+    window.show_sheet("result" if profile else "graph", index)
     smoke.wait()
-    smoke.shot(window, "shared-breakpoint-graph")
-    saved = smoke.folder / f"{smoke.language}-shared-breakpoint.alab"
+    if profile:
+        tab = list(window.project.runs[index].result.tables).index(BREAKPOINT_SET)
+        assert window.result_tabs.tabText(tab) == ui(BREAKPOINT_SET)
+        window.result_tabs.setCurrentIndex(tab)
+    smoke.shot(window, scenario if profile else f"{scenario}-graph")
+    saved = smoke.folder / f"{smoke.language}-{scenario}.alab"
     window.project.save(saved)
     assert window.close_project()
     window.open_path(saved)
@@ -113,3 +128,4 @@ def _breakpoint(smoke, window):
 def check_release_143(smoke, window):
     _explore(smoke, window)
     _breakpoint(smoke, window)
+    _breakpoint(smoke, window, profile=True)

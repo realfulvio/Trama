@@ -6,6 +6,7 @@ import pandas as pd
 
 from analisi.i18n import active_language, set_language
 from tests.test_qt_global_fit import QApplication, _app
+from tests.test_joint_segmental import disjoint_sample
 
 
 METHOD = "Global nonlinear regression"
@@ -47,6 +48,29 @@ class CatalogGlobalFitTests(unittest.TestCase):
         slope = result.tables["Parameters"].query("Parameter == 'Slope'").iloc[0]
         self.assertEqual(slope["Scope"], "Shared")
         self.assertAlmostEqual(slope["Estimate"], 2)
+
+    def test_shared_breakpoint_components_are_visible_in_italian(self):
+        from analisi.parameter_intervals import BREAKPOINT_SET
+        from analisi.workbench import analyse
+        from trama_qt.result_tabs import result_cells, result_labels
+
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        frame = disjoint_sample().pivot(index="X", columns="Series", values="Y").reset_index()
+        recipe = {"Input format": "Wide XY", "X": "X", "Y columns": ["A", "B"],
+                  "Model": "Segmental linear regression", "Shared parameters": ["X0"],
+                  "Parameter intervals": "Profile likelihood", "Parameter bounds": {"X0": (2., 16.)}}
+        dialog = self.dialog(recipe, frame)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        method, options = dialog.result
+        components = analyse(method, frame, options).tables[BREAKPOINT_SET]
+        caption, headers = result_labels(method, BREAKPOINT_SET, components)
+        display = result_cells(method, BREAKPOINT_SET, components)
+        self.assertEqual(caption, "Insieme di confidenza del punto di cambio")
+        self.assertEqual(headers["Lower limit"], "Limite inferiore")
+        self.assertEqual(display["Contains estimate"].tolist(), ["Sì", "No"])
+        self.assertEqual(display["Lower status"].tolist(), ["Vincolo del parametro", "Radice"])
 
     def test_model_switch_restores_drafts_and_errors_focus_the_coefficient(self):
         from PySide6.QtCore import Qt

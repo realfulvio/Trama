@@ -10,7 +10,7 @@ from scipy import optimize, stats
 from .curve_models import MODELS, CurveModel
 from .fit_weights import (GLOBAL_WEIGHTINGS, INFERENCE_WEIGHTS, INVERSE_VARIANCE, iterate_weights,
                           observed_scales, uses_fitted_y, uses_observed_y)
-from .joint_segmental import shared_breakpoint
+from .joint_segmental import shared_breakpoint, shared_breakpoint_set
 from .stats import Fit, complete
 
 
@@ -33,6 +33,8 @@ class GlobalFit:
     comparison_note: str | None = None
     local_comparison: dict | None = None
     local_comparison_note: str | None = None
+    breakpoint_components: pd.DataFrame | None = None
+    breakpoint_note: str | None = None
 
 
 @dataclass
@@ -49,6 +51,7 @@ class _Solution:
     upper: np.ndarray
     ss: float
     residual: Callable
+    breakpoint_profile: tuple | None
 
 
 @dataclass
@@ -63,13 +66,14 @@ class _Problem:
     # Rows are series, columns are model parameters, and NaN marks a free parameter.
     fixed: np.ndarray
 
-    def _segmental_estimates(self, shared):
+    def _segmental_estimates(self, shared, keep_profile):
         if (self.spec is not MODELS[_SEGMENTAL] or shared not in ({"X0"}, set())
                 or not np.isnan(self.fixed).all() or np.isfinite(self.lower[:, :3]).any()
                 or np.isfinite(self.upper[:, :3]).any()):
             return None
         if shared:
-            return shared_breakpoint(self.xs, self.ys, self.sds, self.lower[:, 3].max(), self.upper[:, 3].min())
+            return shared_breakpoint(self.xs, self.ys, self.sds, self.lower[:, 3].max(), self.upper[:, 3].min(),
+                                     keep_profile=keep_profile)
         fits = [shared_breakpoint([x], [y], [sd], lo, hi)
                 for x, y, sd, lo, hi in zip(self.xs, self.ys, self.sds, self.lower[:, 3], self.upper[:, 3], strict=True)]
         return None if any(fit is None for fit in fits) else np.concatenate(fits)
@@ -86,7 +90,7 @@ class _Problem:
             start = stop
         return jacobian
 
-    def solve(self, shared, initial):
+    def solve(self, shared, initial, *, keep_profile=False):
         names = self.spec.parameters
         mapping = np.full((len(self.labels), len(names)), -1, dtype=int)
         coordinates = []
@@ -126,7 +130,10 @@ class _Problem:
         lower, upper = np.asarray(lower), np.asarray(upper)
         start = np.clip(starts, lower, upper)
         free = mapping >= 0
-        segmental = self._segmental_estimates(shared) if n_free else None
+        breakpoint_profile = None
+        segmental = self._segmental_estimates(shared, keep_profile) if n_free else None
+        if segmental is not None and keep_profile and shared == {"X0"}:
+            segmental, breakpoint_profile = segmental
         if segmental is not None:
             start[mapping[free]] = segmental[free]
         scale = np.where(start == 0., 1., np.abs(start))
@@ -172,7 +179,7 @@ class _Problem:
         if not np.isfinite(ss):
             raise ValueError("Global residual sum of squares exceeds the numerical range.")
         return _Solution(unpack(values), coordinates, mapping, active, values, factor,
-                         scale, lower, upper, ss, residual)
+                         scale, lower, upper, ss, residual, breakpoint_profile)
 
 
 def _minimize(residual, start, lower, upper, *, max_evaluations=20000, method="trf"):
@@ -425,13 +432,15 @@ def _has_residual_variance(solution, n):
     return solution.ss > (64 * np.finfo(float).eps)**2 * n
 
 
-def _profile_intervals(solution, df, cutoff):
+def _profile_intervals(solution, df, cutoff, *, skip_breakpoint=False):
     """Invert the one-parameter extra-SS test, refitting all nuisance parameters."""
     n_free = len(solution.coordinates)
     intervals = np.full((n_free, 2), np.nan)
     target = solution.ss * (1 + cutoff**2 / df)
     indices = np.arange(n_free)
     for k, estimate in enumerate(solution.values):
+        if skip_breakpoint and k == 0:  # The sole shared parameter precedes the local parameters.
+            continue
         nuisance = indices != k
         start = solution.values[nuisance]
         lower, upper = solution.lower[nuisance], solution.upper[nuisance]
@@ -590,14 +599,15 @@ def global_nonlinear(frame, x, y, model, group, *, shared=(), fixed=None, bounds
 
     problem = _Problem(spec, labels, xs, ys, fit_scales(sds), lower, upper, fixed_values)
     starts = _initial_values(problem, overrides)
-    solved = problem.solve(shared, starts)
+    keep_profile = intervals == "profile" and shared == {"X0"}
+    solved = problem.solve(shared, starts, keep_profile=keep_profile)
     refits = None
     if uses_fitted_y(weighting):
         units = solved.scale
 
         def refit(previous, scales):
             frozen = replace(previous[0], sds=fit_scales(np.split(scales, offsets)))
-            return frozen, frozen.solve(shared, previous[1].estimates)
+            return frozen, frozen.solve(shared, previous[1].estimates, keep_profile=keep_profile)
 
         offsets = np.cumsum([len(values) for values in xs])[:-1]
         (problem, solved), refits, final = iterate_weights(
@@ -624,8 +634,25 @@ def global_nonlinear(frame, x, y, model, group, *, shared=(), fixed=None, bounds
         covariance[:] = np.nan
         se[:] = np.nan
     cov = pd.DataFrame(covariance, index=free_index, columns=free_index)
-    limits = (_profile_intervals(solved, df, cutoff) if intervals == "profile" and infer else
+    joint_profile = solved.breakpoint_profile
+    limits = (_profile_intervals(solved, df, cutoff, skip_breakpoint=joint_profile is not None)
+              if intervals == "profile" and infer else
               np.column_stack((estimates - cutoff * se, estimates + cutoff * se)))
+    breakpoint_components = breakpoint_note = None
+    if joint_profile is not None and infer:
+        try:
+            components, bounds, kinds = shared_breakpoint_set(joint_profile, 1 + cutoff**2 / df)
+            lo, hi = components.T
+            includes = (lo <= estimates[0]) & (estimates[0] <= hi)
+            if includes.sum() != 1:
+                raise ValueError("The fit estimate must belong to exactly one component.")
+            limits[0] = components[includes][0]
+            breakpoint_components = pd.DataFrame({"Lower limit": lo, "Upper limit": hi, "Contains estimate": includes,
+                                                  "Lower status": np.where(lo == bounds[0], kinds[0], "Profile root"),
+                                                  "Upper status": np.where(hi == bounds[1], kinds[1], "Profile root")},
+                                                 index=pd.RangeIndex(1, len(lo) + 1, name="Component"))
+        except (ValueError, FloatingPointError):
+            breakpoint_note = "Breakpoint profile could not be resolved across the estimable X range."
     fixed_rows = {("Fixed", None, name): value for name, value in fixed.items()}
     for i, j in zip(*np.nonzero(~np.isnan(fixed_values)), strict=True):
         name = spec.parameters[j]
@@ -689,7 +716,8 @@ def global_nonlinear(frame, x, y, model, group, *, shared=(), fixed=None, bounds
         summary, _, _ = _diagnostics(yy, predicted, sd)
         return summary["Weighted residual SS"]
 
-    result = GlobalFit(table, group_results, diagnostics, cov)
+    result = GlobalFit(table, group_results, diagnostics, cov, breakpoint_components=breakpoint_components,
+                       breakpoint_note=breakpoint_note)
     if compare:
         if shared.intersection(spec.required_shared):
             result.comparison_note = "Independent fits are unavailable because this model requires shared parameters."

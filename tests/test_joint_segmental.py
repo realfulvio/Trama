@@ -5,6 +5,7 @@ import unittest
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize_scalar
+from scipy.stats import f
 
 from analisi.global_fit import global_nonlinear
 
@@ -15,6 +16,12 @@ WEIGHTED = {"weighting": "Inverse variance (column)", "sigma": "SD"}
 def sample():
     x = np.arange(20.)
     y = np.random.default_rng(3).normal(size=(len(x), 2)) + [0., 3.]
+    return pd.DataFrame({"X": np.tile(x, 2), "Y": y.T.ravel(), "Series": np.repeat(["A", "B"], len(x))})
+
+
+def disjoint_sample():
+    x = np.arange(20.)
+    y = np.random.default_rng(27).normal(size=(len(x), 2)) + [0., 3.]
     return pd.DataFrame({"X": np.tile(x, 2), "Y": y.T.ravel(), "Series": np.repeat(["A", "B"], len(x))})
 
 
@@ -67,6 +74,29 @@ def oracle(data, limits=(-np.inf, np.inf)):
 
 
 class JointSegmentalTests(unittest.TestCase):
+    def test_confidence_limits_do_not_include_the_gap_between_components(self):
+        data = disjoint_sample()
+        fit = joint(data, intervals="profile")
+        interval = fit.parameters.iloc[0]
+        cutoff = fit.diagnostics["Residual SS"] * (1 + f.ppf(.95, 1, 33) / 33)
+        self.assertGreater(profile(data, 11.)[0], cutoff)
+        self.assertAlmostEqual(interval["CI 95% high"], 10.857969687593902, places=8)
+        parts = fit.breakpoint_components
+        np.testing.assert_allclose(parts[["Lower limit", "Upper limit"]],
+                                   [[1.0383562388659113, 10.857969687593902],
+                                    [11.666651649468822, 17.472902849399745]], rtol=0, atol=1e-8)
+        self.assertEqual(parts["Contains estimate"].tolist(), [True, False])
+        for endpoint in parts[["Lower limit", "Upper limit"]].to_numpy().ravel():
+            self.assertAlmostEqual(profile(data, endpoint)[0], cutoff, places=8)
+
+    def test_confidence_set_distinguishes_user_bounds_from_profile_roots(self):
+        fit = joint(disjoint_sample(), intervals="profile", bounds={"X0": (2., 16.)})
+        parts = fit.breakpoint_components
+        self.assertEqual(parts["Lower status"].tolist(), ["Parameter bound", "Profile root"])
+        self.assertEqual(parts["Upper status"].tolist(), ["Profile root", "Parameter bound"])
+        self.assertEqual(parts["Lower limit"].iloc[0], 2.)
+        self.assertEqual(parts["Upper limit"].iloc[1], 16.)
+
     def test_leaves_the_previous_local_minimum_and_compares_correct_fits(self):
         data = sample()
         expected, knot = oracle(data)

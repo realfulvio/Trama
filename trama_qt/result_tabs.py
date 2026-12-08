@@ -145,7 +145,7 @@ _PARALLEL_SHEETS = {
 def result_labels(method, title, frame=None):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
     sheet, _, group = title.partition(": ")
-    if method == "Nonlinear regression" and sheet == BREAKPOINT_SET:
+    if method in {"Nonlinear regression", "Global nonlinear regression"} and sheet == BREAKPOINT_SET:
         caption = f"{ui(sheet)}: {group}" if group and group != "All" else ui(sheet)
         return caption, {name: ui(name) for name in frame.columns} if frame is not None else {}
     if method == auc_uncertainty.METHOD and frame is not None and auc_series.SERIES in frame:
@@ -302,8 +302,11 @@ def result_labels(method, title, frame=None):
 def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
     sheet = title.partition(": ")[0]
-    if method == "Nonlinear regression" and sheet == BREAKPOINT_SET:
-        statuses = {"Profile root": tr("breakpoint_ci.short_root"), "Data bound": ui("Data bound")}
+    if method in {"Nonlinear regression", "Global nonlinear regression"} and sheet == BREAKPOINT_SET:
+        if "Contains estimate" not in frame:
+            return frame.assign(Value=frame["Value"].map(ui)).rename(index=ui)
+        statuses = {"Profile root": tr("breakpoint_ci.short_root"), "Data bound": ui("Data bound"),
+                    "Parameter bound": ui("Parameter bound")}
         display = frame.assign(**{field: frame[field].map(statuses) for field in ("Lower status", "Upper status")})
         display["Contains estimate"] = frame["Contains estimate"].map(
             {True: tr("breakpoint_ci.yes"), False: tr("breakpoint_ci.no")})
