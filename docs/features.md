@@ -120,6 +120,8 @@ Il [grafico alluviale](alluvial-plot.md) rappresenta i flussi di osservazioni su
 
 Le [intersezioni tra insiemi (vista UpSet)](set-intersections.md) confrontano da 3 a 12 insiemi binari con barre delle cardinalità esatte, matrice delle appartenenze leggibile anche senza colore, dimensioni marginali, limite configurabile (10, 20 o 40) e collegamento diretto alle righe sorgenti nel foglio.
 
+La [mappa di calore a calendario](calendar-heatmap.md) colora i giorni di un intervallo fino a 5 anni civili, con un pannello per anno, una riga per giorno della settimana e i mesi segnati. Il valore del giorno è somma, media o conteggio; lo zero, i giorni senza dati e quelli fuori intervallo restano distinguibili, e da ogni giorno si risale alle sue righe nel foglio.
+
 Le [densità sovrapposte](ridgeline-plot.md) confrontano le distribuzioni di più campioni con curve impilate su una griglia comune. Puoi riordinare i gruppi, scegliere la larghezza di banda e mostrare le mediane.
 
 Le [coordinate parallele](parallel-coordinates.md) mostrano i profili contemporanei di più variabili. Puoi riordinare e invertire gli assi, passare dalla scala per variabile a quella comune e selezionare un’osservazione per leggere i valori originali. Il [grafico della risposta per soggetto](waterfall-plot.md) ordina valori o variazioni individuali e mostra la posizione di ogni soggetto rispetto alle soglie scelte.

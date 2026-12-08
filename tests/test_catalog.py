@@ -136,6 +136,7 @@ class CatalogTests(unittest.TestCase):
             "Mosaic plot": {"X category": "Group", "Y category": "Factor"},
             "Alluvial plot": {"Stages": ["Group", "Factor"]},
             "Set intersections": {"Sets": ["S1", "S2", "S3"]},
+            "Calendar heat map": {"Dates": "Day", "Values": "x"},
             "Individual response waterfall": {"Value mode": "Percent change", "Initial": "x", "Final": "y", "ID": "Subject", "Group": "Group", "Color by group": True, "Sort order": "Descending", "Orientation": "Vertical", "Lower threshold": -30, "Upper threshold": 20},
             "Compare observed distribution with expected": {"Observed counts": "x"},
             "Column graph": {"Variables": ["x", "z"], "Graph style": "Individual points", "Interval": "SEM"},
@@ -335,6 +336,8 @@ class CatalogTests(unittest.TestCase):
                         "S2": [1, 0, 1, 0, 1],
                         "S3": [0, 1, 1, 0, 1],
                     })
+                if name == "Calendar heat map":
+                    selected = data.assign(Day=[f"2024-02-{day:02d}" for day in range(1, len(data) + 1)])
                 if name == "Cochran's Q for repeated measures":
                     selected = pd.DataFrame({"T1": [0, 0, 1, 0], "T2": [1, 0, 1, 1], "T3": [1, 1, 1, 0]})
                 if name == "Hurdle count regression":

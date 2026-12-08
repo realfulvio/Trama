@@ -62,7 +62,7 @@ MENUS = (
     ("Insert", ("new_table", "new_info", "sheet_notes", "note_link", "insert_row", "insert_column",
                 "create_numeric_series", "formula", "formula_dependencies", "|",
                 "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot",
-                "alluvial_plot", "set_intersections", "new_layout", "place_layout_graph",
+                "alluvial_plot", "set_intersections", "calendar_heatmap", "new_layout", "place_layout_graph",
                 "insert_layout_text", "pairwise", "compact_letters",
                 "annotations", "shapes", "|",
                 "linked_table", "linked_table_selection", "linked_table_move")),

@@ -48,6 +48,7 @@ from analisi import sign_test, sign_test_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
 from analisi import set_intersections, set_intersections_labels
+from analisi import calendar_heatmap, calendar_heatmap_labels
 from analisi import mosaic_plot, mosaic_plot_labels
 from analisi import ridgeline_plot, ridgeline_plot_labels
 from analisi import waterfall_plot, waterfall_plot_labels
@@ -262,6 +263,8 @@ def result_labels(method, title, frame=None):
         return alluvial_plot_labels.labels(title, frame)
     if method == set_intersections.METHOD:
         return set_intersections_labels.labels(title, frame)
+    if method == calendar_heatmap.METHOD:
+        return calendar_heatmap_labels.labels(title, frame)
     if method == ridgeline_plot.METHOD:
         return ridgeline_plot_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
@@ -456,6 +459,8 @@ def result_cells(method, title, frame):
         return alluvial_plot_labels.cells(title, frame)
     if method == set_intersections.METHOD:
         return set_intersections_labels.cells(title, frame)
+    if method == calendar_heatmap.METHOD:
+        return calendar_heatmap_labels.cells(title, frame)
     if method == ridgeline_plot.METHOD:
         return ridgeline_plot_labels.cells(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":

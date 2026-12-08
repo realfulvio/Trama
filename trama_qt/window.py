@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
 from analisi import krippendorff_alpha
 from analisi import alluvial_plot
 from analisi import set_intersections
+from analisi import calendar_heatmap
 from analisi import mosaic_plot
 from analisi import ridgeline_plot
 from analisi import waterfall_plot
@@ -1121,6 +1122,8 @@ class MainWindow(QMainWindow):
           lambda: self.analyze(method=alluvial_plot.METHOD), icon="spline")
         a("set_intersections", tr("set_intersections.menu"),
           lambda: self.analyze(method=set_intersections.METHOD), icon="grid-3x3")
+        a("calendar_heatmap", tr("calendar_heatmap.menu"),
+          lambda: self.analyze(method=calendar_heatmap.METHOD), icon="calendar-days")
         a("ridgeline_plot", tr("ridgeline.menu"),
           lambda: self.analyze(method=ridgeline_plot.METHOD), icon="chart-line")
         self.drawing = GraphDrawing(self)  # Pointer tools of the graph canvas: actions before the ribbon.
@@ -1143,6 +1146,8 @@ class MainWindow(QMainWindow):
         self.alluvial_selection = AlluvialSelectionController(self)
         from .set_intersections import SetIntersectionsSelectionController
         self.set_intersections_selection = SetIntersectionsSelectionController(self)
+        from .calendar_heatmap import CalendarSelectionController
+        self.calendar_selection = CalendarSelectionController(self)
         self.command_menus = build_menus(self)
         self.search_dialog = None
 
@@ -1676,7 +1681,7 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "select_transform", "xy_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+        for key in ("analyze", "select_transform", "xy_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
                     "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "sign_test",
                     "monte_carlo",
@@ -3296,6 +3301,9 @@ class MainWindow(QMainWindow):
             if result is not None and result.figure is not None and getattr(result.figure, set_intersections.ATTR_DATA, None):
                 page.set_intersections_show_rows_action = QAction(tr("set_intersections.select.show_rows"), page)
                 page.command(page.set_intersections_show_rows_action)
+            if result is not None and result.figure is not None and getattr(result.figure, calendar_heatmap.ATTR_DATA, None):
+                page.calendar_show_rows_action = QAction(tr("calendar_heatmap.select.show_rows"), page)
+                page.command(page.calendar_show_rows_action)
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
@@ -3313,6 +3321,10 @@ class MainWindow(QMainWindow):
                     and set_intersections.INTERSECTIONS_SHEET in result.tables):
                 page.set_intersections_show_rows_action = QAction(tr("set_intersections.select.show_rows"), page)
                 page.command(page.set_intersections_show_rows_action)
+            if (run.method == calendar_heatmap.METHOD and result is not None
+                    and calendar_heatmap.DAYS_SHEET in result.tables):
+                page.calendar_show_rows_action = QAction(tr("calendar_heatmap.select.show_rows"), page)
+                page.command(page.calendar_show_rows_action)
             if run.method == ROSNER_ESD and result is not None:
                 page.rosner_source_action = QAction(tr("rosner.action.source"), page)
                 page.command(page.rosner_source_action)
@@ -3401,6 +3413,9 @@ class MainWindow(QMainWindow):
                 self._attach_alluvial_plot_result_interactions(page, results, run)
             if run.method == set_intersections.METHOD:
                 self._attach_set_intersections_result_interactions(page, results, run)
+            if run.method == calendar_heatmap.METHOD:
+                from .calendar_heatmap import attach_result_interactions as attach_calendar_results
+                attach_calendar_results(self, page, results, run)
             if run.method == ROSNER_ESD and hasattr(page, "rosner_source_action"):
                 from .rosner_esd_dialog import open_source
                 page.rosner_source_action.triggered.connect(lambda _checked=False, run=run: open_source(self, run))
@@ -3446,6 +3461,9 @@ class MainWindow(QMainWindow):
                 self._attach_alluvial_plot_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, set_intersections.ATTR_DATA, None):
                 self._attach_set_intersections_interactions(page, canvas, run)
+            if kind == "graph" and getattr(result.figure, calendar_heatmap.ATTR_DATA, None):
+                from .calendar_heatmap import attach_graph_interactions as attach_calendar_graph
+                attach_calendar_graph(self, page, canvas, run)
             if kind == "graph" and getattr(result.figure, ridgeline_plot.ATTR_DATA, None):
                 self._attach_ridgeline_plot_interactions(page, canvas, run)
             if empty or occupied:

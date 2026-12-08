@@ -159,6 +159,7 @@ from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PART
 from .pareto_plot import METHOD as PARETO_PLOT, OPTIONS as PARETO_PLOT_OPTIONS, pareto_plot
 from .mosaic_plot import METHOD as MOSAIC_PLOT, OPTIONS as MOSAIC_PLOT_OPTIONS, mosaic_plot
 from .alluvial_plot import METHOD as ALLUVIAL_PLOT, OPTIONS as ALLUVIAL_PLOT_OPTIONS, alluvial_plot
+from .calendar_heatmap import METHOD as CALENDAR_HEAT_MAP, OPTIONS as CALENDAR_HEAT_MAP_OPTIONS, calendar_heatmap
 from .set_intersections import (
     METHOD as SET_INTERSECTIONS,
     OPTIONS as SET_INTERSECTIONS_OPTIONS,
@@ -406,6 +407,7 @@ METHODS = {
     MOSAIC_PLOT: MOSAIC_PLOT_OPTIONS,
     ALLUVIAL_PLOT: ALLUVIAL_PLOT_OPTIONS,
     SET_INTERSECTIONS: SET_INTERSECTIONS_OPTIONS,
+    CALENDAR_HEAT_MAP: CALENDAR_HEAT_MAP_OPTIONS,
     WATERFALL_PLOT: WATERFALL_PLOT_OPTIONS,
     GOODNESS_OF_FIT: GOODNESS_OPTIONS,
     "Linear regression": {"X": None, "Y": None, **LINEAR_OPTIONS, **dict.fromkeys(regression_range.FIELDS, TEXT)},
@@ -585,7 +587,7 @@ GROUPS = {
                           time_roc.METHOD, time_roc_compare.METHOD),
     "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, "Hierarchical clustering",
                    HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
-    "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP,
+    "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP, CALENDAR_HEAT_MAP,
                  PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, ALLUVIAL_PLOT, SET_INTERSECTIONS, WATERFALL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, RIDGELINE_PLOT, BUBBLE,
                  PARALLEL_COORDINATES, BEFORE_AFTER, TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
     "Study Design and Simulation": ("Power and sample size", mcnemar_power.METHOD, "Simulate data", MONTE_CARLO),
@@ -1821,6 +1823,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return alluvial_plot(frame, o)
     if method == SET_INTERSECTIONS:
         return set_intersections(frame, o)
+    if method == CALENDAR_HEAT_MAP:
+        return calendar_heatmap(frame, o)
     if method == WATERFALL_PLOT:
         return waterfall_plot(frame, o)
     if method == GOODNESS_OF_FIT:

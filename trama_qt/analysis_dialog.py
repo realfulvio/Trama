@@ -46,6 +46,7 @@ from analisi import (
     mosaic_plot_catalog,
     alluvial_plot_catalog,
     set_intersections_catalog,
+    calendar_heatmap_catalog,
     raincloud_plot_catalog,
     ridgeline_plot as ridgeline_engine,
     waterfall_plot_catalog,
@@ -103,6 +104,8 @@ from analisi import alluvial_plot
 from . import alluvial_plot as alluvial_binding
 from analisi import set_intersections
 from . import set_intersections as set_intersections_binding
+from analisi import calendar_heatmap
+from . import calendar_heatmap as calendar_binding
 from analisi import fleiss_kappa as fleiss
 from . import fleiss_kappa_dialog
 from analisi import krippendorff_alpha as kripp
@@ -349,6 +352,7 @@ class AnalysisDialog(QDialog):
         self.mosaic = None  # Mosaic plot (trama_qt.mosaic_plot)
         self.alluvial = None  # Alluvial plot (trama_qt.alluvial_plot)
         self.set_intersections = None  # Set intersections (trama_qt.set_intersections)
+        self.calendar = None  # Calendar heat map (trama_qt.calendar_heatmap)
         self.parallel = None  # Parallel coordinates (trama_qt.parallel_coordinates)
         self.waterfall = None  # Individual response waterfall (trama_qt.waterfall_plot)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
@@ -440,6 +444,8 @@ class AnalysisDialog(QDialog):
             self.banner.setText(self.alluvial.message(error))
         if error and self.set_intersections is not None:
             self.banner.setText(self.set_intersections.message(error))
+        if error and self.calendar is not None:
+            self.banner.setText(self.calendar.message(error))
         if error and self.parallel is not None:
             self.banner.setText(self.parallel.message(error))
         if error and self.waterfall is not None:
@@ -566,6 +572,7 @@ class AnalysisDialog(QDialog):
         self.mosaic = None
         self.alluvial = None
         self.set_intersections = None
+        self.calendar = None
         self.parallel = None
         self.waterfall = None
         self.calibration = None
@@ -616,6 +623,7 @@ class AnalysisDialog(QDialog):
         missing_patterns_method = self.method == missing_patterns.METHOD
         alluvial_method = self.method == alluvial_plot.METHOD
         set_intersections_method = self.method == set_intersections.METHOD
+        calendar_method = self.method == calendar_heatmap.METHOD
         parallel_method = self.method == parallel_coordinates.METHOD
         ridgeline_method = self.method == ridgeline_engine.METHOD
         fleiss_method = self.method == fleiss.METHOD
@@ -879,6 +887,12 @@ class AnalysisDialog(QDialog):
                 saved = {**set_intersections.defaults(self.data), **saved}
             for page, title in (("variables", "Data"), ("options", "Options")):
                 self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(set_intersections.TAB_KEYS[title]))
+        if calendar_method:
+            labels, captions = calendar_heatmap.LABEL_KEYS, calendar_heatmap_catalog.CHOICE_KEYS
+            if not saved.get(calendar_heatmap.DATES):
+                saved = {**calendar_heatmap.defaults(self.data), **{k: v for k, v in saved.items() if v not in ("", None)}}
+            for page, title in (("variables", "Data"), ("options", "Options")):
+                self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(calendar_heatmap.TAB_KEYS[title]))
         if ridgeline_method:
             labels, captions = ridgeline_engine.LABEL_KEYS, ridgeline_engine.CHOICE_KEYS
             if not saved:
@@ -1109,6 +1123,8 @@ class AnalysisDialog(QDialog):
                 variable = label in alluvial_plot.DATA_FIELDS
             if set_intersections_method:
                 variable = label in set_intersections.DATA_FIELDS
+            if calendar_method:
+                variable = label in calendar_heatmap.DATA_FIELDS
             if ridgeline_method:
                 variable = label in ridgeline_engine.DATA_FIELDS
             if fleiss_method:
@@ -1923,6 +1939,7 @@ class AnalysisDialog(QDialog):
         self.waterfall = waterfall_binding.attach(self, saved)
         self.alluvial = alluvial_binding.attach(self, pages, saved)
         self.set_intersections = set_intersections_binding.attach(self, pages, saved)
+        self.calendar = calendar_binding.attach(self, pages, saved)
         self.calibration = calibration_options.attach(self)
         self.reshape = reshape_editor.attach(self, pages, saved)
         select_editor.attach(self, pages, saved)
@@ -2922,6 +2939,8 @@ class AnalysisDialog(QDialog):
             options = self.alluvial.canonical(options)
         if self.set_intersections is not None:
             options = self.set_intersections.canonical(options)
+        if self.calendar is not None:
+            options = self.calendar.canonical(options)
         if self.parallel is not None:
             options = self.parallel.ordered(options)
         if self.waterfall is not None:
@@ -3040,6 +3059,8 @@ class AnalysisDialog(QDialog):
                 self.alluvial.check(options)
             if self.set_intersections is not None:
                 self.set_intersections.check(options)
+            if self.calendar is not None:
+                self.calendar.check(options)
             if self.parallel is not None:
                 self.parallel.check(options)
             if self.waterfall is not None:
@@ -3343,6 +3364,8 @@ class AnalysisDialog(QDialog):
             return self.alluvial.message(error)
         if self.set_intersections is not None:
             return self.set_intersections.message(error)
+        if self.calendar is not None:
+            return self.calendar.message(error)
         if self.parallel is not None:
             return self.parallel.message(error)
         if self.waterfall is not None:

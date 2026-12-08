@@ -2125,3 +2125,14 @@ from .set_intersections_catalog import MESSAGES as _SET_INTERSECTIONS_MESSAGES  
 
 CAPTIONS.update(_SET_INTERSECTIONS_CAPTIONS)
 MESSAGES.update(_SET_INTERSECTIONS_MESSAGES)
+
+# Calendar heat map: captions, UI strings and engine messages. A caption already shown elsewhere keeps its text.
+from .calendar_heatmap_catalog import CAPTIONS as _CALENDAR_CAPTIONS  # noqa: E402
+from .calendar_heatmap_catalog import MESSAGES as _CALENDAR_MESSAGES  # noqa: E402
+
+_CALENDAR_CLASH = sorted(key for key in _CALENDAR_MESSAGES if key in MESSAGES)
+if _CALENDAR_CLASH:
+    raise RuntimeError("Calendar heat map catalog keys already in use: " + ", ".join(_CALENDAR_CLASH))
+for _caption, _italian in _CALENDAR_CAPTIONS.items():
+    CAPTIONS.setdefault(_caption, _italian)
+MESSAGES.update(_CALENDAR_MESSAGES)

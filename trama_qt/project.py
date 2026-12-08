@@ -43,6 +43,7 @@ from analisi.parallel_coordinates import (
 from analisi.raincloud_plot import METHOD as RAINCLOUD_PLOT, style_after_parameter_change as raincloud_style
 from analisi.alluvial_plot import METHOD as ALLUVIAL_PLOT, style_after_parameter_change as alluvial_style
 from analisi.set_intersections import METHOD as SET_INTERSECTIONS, style_after_parameter_change as set_intersections_style
+from analisi.calendar_heatmap import METHOD as CALENDAR_HEAT_MAP, style_after_parameter_change as calendar_style
 from analisi.ridgeline_plot import METHOD as RIDGELINE_PLOT, style_after_parameter_change as ridgeline_style
 from analisi.mosaic_plot import METHOD as MOSAIC_PLOT, style_after_parameter_change as mosaic_style
 from analisi.waterfall_plot import METHOD as WATERFALL_PLOT, style_after_parameter_change as waterfall_style
@@ -1562,6 +1563,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             style = alluvial_style(style, run.options, options)
         elif method == run.method == SET_INTERSECTIONS:
             style = set_intersections_style(style, run.options, options)
+        elif method == run.method == CALENDAR_HEAT_MAP:
+            style = calendar_style(style, run.options, options)
         elif method == run.method == "Kaplan–Meier survival":
             style = survival_style(style, run.options, options)
         elif method == run.method == GROUPED_GRAPH:
