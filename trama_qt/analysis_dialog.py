@@ -6,6 +6,7 @@ compound editors of the classic dialog (pair lists, profiles, term pickers…) k
 analysis being edited, or the engine default for a new one.
 """
 from copy import deepcopy
+from re import findall
 from unicodedata import combining, normalize
 
 import numpy as np
@@ -1896,9 +1897,11 @@ class AnalysisDialog(QDialog):
             def sync_xy_transform():
                 operation = y_choice.currentData()
                 x_operation = x_choice.currentData()
-                paired_x = x_operation in xy_transform.PAIR_OPERATIONS or x_operation == xy_transform.CUSTOM
+                x_variables = findall(r"\b[XYK]\b", x_formula.text()) if x_operation == xy_transform.CUSTOM else ()
+                y_variables = findall(r"\b[XYK]\b", y_formula.text()) if operation == xy_transform.CUSTOM else ()
+                paired_x = x_operation in xy_transform.PAIR_OPERATIONS or "Y" in x_variables
                 y_fields = paired_x or operation != xy_transform.UNCHANGED
-                y_parameterized = operation in xy_transform.PARAMETERIZED or operation == xy_transform.CUSTOM
+                y_parameterized = operation in xy_transform.PARAMETERIZED or "K" in y_variables
                 by_series = y_parameterized and separate.isChecked()
                 selected = [responses.item(index).text() for index in range(responses.count())
                             if responses.item(index).checkState() == Qt.CheckState.Checked]
@@ -1923,7 +1926,7 @@ class AnalysisDialog(QDialog):
                 self._set_field_visibility({
                     xy_transform.X_FORMULA: x_operation == xy_transform.CUSTOM,
                     xy_transform.Y_FORMULA: operation == xy_transform.CUSTOM,
-                    xy_transform.X_PARAMETER: x_operation in xy_transform.PARAMETERIZED or x_operation == xy_transform.CUSTOM,
+                    xy_transform.X_PARAMETER: x_operation in xy_transform.PARAMETERIZED or "K" in x_variables,
                     xy_transform.Y_PARAMETER: y_parameterized and not by_series,
                     xy_transform.SEPARATE_COEFFICIENTS: y_parameterized,
                     xy_transform.Y_COLUMNS: y_fields,
@@ -1939,6 +1942,11 @@ class AnalysisDialog(QDialog):
             separate.toggled.connect(sync_xy_transform)
             responses.itemChanged.connect(sync_xy_transform)
             summary_policy.currentIndexChanged.connect(sync_xy_transform)
+            for name in (xy_transform.X_FORMULA, xy_transform.Y_FORMULA, xy_summary.CONFIDENCE):
+                editor = self.controls[name][1]
+                editor.textChanged.connect(lambda _text, field=name: self.clear_field_error(field))
+                if name != xy_summary.CONFIDENCE:
+                    editor.textChanged.connect(sync_xy_transform)
             sync_xy_transform()
         if self.method == extraction.EXTRACT_REARRANGE:
             output = self.controls[extraction.OUTPUT][1]

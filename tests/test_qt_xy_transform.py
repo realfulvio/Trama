@@ -123,6 +123,13 @@ class XYTransformTests(unittest.TestCase):
         self.assertIn("Usa solo X, Y e K", dialog.banner.text())
         self.assertIs(dialog.focusWidget(), dialog.controls[xy.X_FORMULA][1])
         dialog.controls[xy.X_FORMULA][1].setText("X=SQRT(X)")
+        self.assertTrue(dialog.banner.isHidden())
+        self.assertIn(xy.X_PARAMETER, dialog.hidden)
+        self.assertIn(xy.Y_COLUMNS, dialog.hidden)
+        dialog.controls[xy.X_FORMULA][1].setText("K*(X+Y)")
+        self.assertNotIn(xy.X_PARAMETER, dialog.hidden)
+        self.assertNotIn(xy.Y_COLUMNS, dialog.hidden)
+        dialog.controls[xy.X_FORMULA][1].setText("X=SQRT(X)")
         dialog.accept()
         self.assertIsNotNone(dialog.result, dialog.banner.text())
 
