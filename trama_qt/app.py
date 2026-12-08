@@ -71,11 +71,15 @@ def main(argv=None):
         splash.show()
         app.processEvents()
 
-    from . import theme  # the scientific stack loads here, behind the splash
-    from analisi import parallel
     from analisi.i18n import active_language, config_path, load_language, set_language
     path = config_path()
     set_language(load_language(path))
+    if "--smoke" not in argv:
+        from analisi._version import VERSION
+        from . import crash_log
+        crash_log.install(path.parent, VERSION, notify=crash_log.notify_window)
+    from . import theme  # the scientific stack loads behind the splash
+    from analisi import parallel
     parallel.configure(parallel.load_setting(path))
     theme.install_qt_translations(app, active_language())
     import matplotlib
