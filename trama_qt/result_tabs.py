@@ -300,7 +300,8 @@ def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
     sheet = title.partition(": ")[0]
     if method == "Nonlinear regression" and sheet == BREAKPOINT_SET:
-        display = frame.assign(**{field: frame[field].map(ui) for field in ("Lower status", "Upper status")})
+        statuses = {"Profile root": tr("breakpoint_ci.short_root"), "Data bound": ui("Data bound")}
+        display = frame.assign(**{field: frame[field].map(statuses) for field in ("Lower status", "Upper status")})
         display["Contains estimate"] = frame["Contains estimate"].map(
             {True: tr("breakpoint_ci.yes"), False: tr("breakpoint_ci.no")})
         return display.rename_axis(index=[ui(name) for name in frame.index.names])

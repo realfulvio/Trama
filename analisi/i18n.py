@@ -6354,7 +6354,7 @@ _BREAKPOINT_LABELS = {
     "component": ("Component", "Componente"),
     "lower_limit": ("Lower limit", "Limite inferiore"),
     "upper_limit": ("Upper limit", "Limite superiore"),
-    "contains_estimate": ("Contains estimate", "Contiene la stima"),
+    "contains_estimate": ("Contains estimate", "Stima inclusa"),
     "lower_status": ("Lower status", "Stato inferiore"),
     "upper_status": ("Upper status", "Stato superiore"),
     "root": ("Profile root", "Radice del profilo"),
@@ -6374,6 +6374,8 @@ for _id, (_english, _italian) in _BREAKPOINT_LABELS.items():
     KEY_BY_LABEL[_english] = _key
 _EN.update({"breakpoint_ci.yes": "Yes", "breakpoint_ci.no": "No"})
 _IT.update({"breakpoint_ci.yes": "Sì", "breakpoint_ci.no": "No"})
+_EN["breakpoint_ci.short_root"] = "Profile root"
+_IT["breakpoint_ci.short_root"] = "Radice"
 
 _EN.update({
     "gfit.profile.hint": "Parameter profiles refit all series jointly, counting each shared coefficient once. The confidence level on this page applies to parameters; response bands use their separate level. Bounds and unavailable limits are reported explicitly. You can cancel the calculation.",
