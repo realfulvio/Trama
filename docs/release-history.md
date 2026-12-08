@@ -3,6 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.138 beta — Multi-series curve operations and reusable XY results](release-138.md).
 - [0.137 beta — Custom XY formulas and uncertainty](release-137.md).
 - [0.136 beta — Operations between X and Y and replicate means](release-136.md).
 - [0.135 beta — Independent XY transformations and editable imported recipes](release-135.md).
