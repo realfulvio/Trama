@@ -86,33 +86,7 @@ PROFILE_MEASURES = ("Fit", "SE", "df", "Mean low", "Mean high", "Prediction low"
                     "Confidence", "Interval used", "Outside observed range", "Observed")
 PROFILE_ROW, OBSERVATION_ROW = "Profile", "Observation"
 
-ERRORS = {
-    "values_type": "Enter the covariate values as numbers for each covariate.",
-    "values_covariate": "{name} is not a covariate of the model, so it cannot have values.",
-    "values_empty": "Enter at least one value for {name}, or leave it empty to use its reference.",
-    "values_number": "The value {value} for {name} must be a finite number.",
-    "values_many": "{name} has more than {limit} values.",
-    "values_repeat": "The value {value} for {name} is listed more than once.",
-    "grid": "The table would have {rows} rows. The limit is {limit}.",
-    "enabled": "Choose whether to report this table.",
-    "covariate": "Choose one of the covariates of the model.",
-    "held": "Held values cannot name {name}: it is the covariate that is analysed.",
-    "factors_type": "Choose the factors from the factors of the model.",
-    "factors_absent": "{name} is not a factor of the model.",
-    "factors_repeat": "{name} is chosen more than once.",
-    "comparison": "Choose none, all pairs or a reference level for the slope comparisons.",
-    "compare_factor": "Choose the factor whose levels are compared; it must be one of the slope factors.",
-    "reference": "The reference level {level} is not a level of {name}.",
-    "reference_missing": "Choose the reference level for the slope comparisons.",
-    "reverse": "Choose whether to reverse the direction of the comparisons.",
-    "confidence": "The confidence level must be a finite number greater than 0 and less than 1.",
-    "interval": "Choose the mean confidence interval or the individual prediction interval.",
-    "observations": "Choose whether to show the observations.",
-    "points": "Choose a whole number of grid points from 2 to {limit}.",
-    "range": "Enter a finite X range with the minimum below the maximum.",
-    "no_covariate": "This table needs at least one covariate in the model.",
-    "levels": "{name} has fewer than two levels in the rows used by the fit.",
-}
+from .ancova_errors import CONDITIONAL as ERRORS  # noqa: E402
 
 
 def localized(text):

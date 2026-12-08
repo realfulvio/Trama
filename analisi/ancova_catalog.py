@@ -4,8 +4,7 @@
 headings and worksheet labels stay literal English identifiers; only text shown to the person is here.
 Names of columns, factors and levels are placeholders and are copied exactly as typed.
 """
-from .ancova_conditional import ERRORS as _CONDITIONAL
-from .anova_covariates import ERRORS as _COVARIATES
+from .ancova_errors import CONDITIONAL as _CONDITIONAL, COVARIATES as _COVARIATES
 
 _IT_CONDITIONAL = {
     "values_type": "Inserisci i valori delle covariate come numeri per ogni covariata.",
