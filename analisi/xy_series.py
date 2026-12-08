@@ -53,6 +53,7 @@ Y_COLUMN = "Y column"
 SERIES_SOURCES = "Series sources"
 XY_WARNINGS_ATTR = "_tramastat_xy_warnings"
 XY_NAME_ATTR = "_tramastat_xy_name"
+XY_SOURCE_ATTR = "_tramastat_xy_source"
 PALETTE = (
     "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
     "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
@@ -854,6 +855,9 @@ def xy_series(frame, options, left_scale="linear", *, sources=None):
                                    label=label or "_")
             artist.set_gid(_GID + sid)
             setattr(artist, XY_NAME_ATTR, series_label)
+            uid = item.sheet_uid or src_frame.attrs.get("dataset_uid")
+            column_id = item.entry.get("y_id") or current_ids(src_frame).get(item.y_name)
+            setattr(artist, XY_SOURCE_ATTR, (uid, item.sheet_title, column_id))
             if not item.visible:
                 artist.set_visible(False)
             order.append(artist.get_gid())
