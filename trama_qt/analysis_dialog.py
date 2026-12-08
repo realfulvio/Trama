@@ -1570,9 +1570,9 @@ class AnalysisDialog(QDialog):
             report.currentIndexChanged.connect(lambda _: self._set_field_visibility(summary_fields(report.currentData())))
             self._set_field_visibility(summary_fields(report.currentData()))
         if self.method == curve_pipeline.CURVE_METHOD:
-            for form in (variables, options):
-                form.setFormAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
             self._configure_curve_fields(options)
+            for form in (variables, options):
+                form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
         if self.method == plot_function.PLOT_FUNCTION:
             source = self.controls[plot_function.X_SOURCE][1]
             source.currentIndexChanged.connect(lambda _: self._set_field_visibility(
