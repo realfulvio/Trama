@@ -681,6 +681,8 @@ class Page(QWidget):
         """Detach matplotlib figures from the canvases that are about to be deleted."""
         if self.worksheet_preview is not None:
             self.worksheet_preview.release()
+        if hasattr(self, "xy_explorer"):
+            self.xy_explorer.disconnect()
         for toolbar in self.findChildren(PlotNavigation):
             toolbar.release()
         for canvas in self.canvases:
@@ -941,6 +943,8 @@ class MainWindow(QMainWindow):
         from .batch_figure_styles_dialog import t as batch_style_text
         a("batch_figure_styles", batch_style_text("action"), self.batch_figure_styles, icon="sparkles")
         a("inspector", tr("graph.inspector.title"), self.toggle_inspector, icon="paintbrush", shortcut="Ctrl+Shift+I")
+        a("inspect_xy_points", qt("qt.xy_points_action"), self.toggle_xy_points, icon="search", shortcut="Ctrl+Alt+I")
+        self.actions["inspect_xy_points"].setCheckable(True)
         a("plot_insets", tr("plot_insets.action"), self.edit_plot_insets, icon="zoom-in",
           shortcut="Ctrl+Alt+Shift+I")
         a("annotations", tr("command.graph_annotations"), self.edit_annotations, icon="type")
@@ -1589,6 +1593,9 @@ class MainWindow(QMainWindow):
         from .gallery_catalog import graph_runs
         self.actions["batch_figure_styles"].setEnabled(idle and bool(graph_runs(self.project)))
         self.actions["inspector"].setEnabled(graph and idle)
+        explorer = getattr(self.page, "xy_explorer", None)
+        self.actions["inspect_xy_points"].setEnabled(graph and idle and explorer is not None)
+        self.actions["inspect_xy_points"].setChecked(explorer is not None and not explorer.isHidden())
         inset_figure = axis_graph.result.figure if axis_graph is not None else None
         self.actions["plot_insets"].setEnabled(
             graph and idle and axis_graph is not None and axis_graph.method not in LEGACY_GRAPH_METHODS
@@ -2412,6 +2419,8 @@ class MainWindow(QMainWindow):
 
     def show_sheet(self, kind, key, *, restoring_session=False):
         sheet_changed = self.selected != (kind, key)
+        explorer = getattr(self.page, "xy_explorer", None)
+        keep_xy_explorer = not sheet_changed and not restoring_session and explorer is not None and not explorer.isHidden()
         if self.worksheet_notes is not None and self.project.sheet_key((kind, key)) != self.worksheet_notes.sheet_key:
             self.close_worksheet_notes()
         self.plot_tools = None
@@ -2438,6 +2447,8 @@ class MainWindow(QMainWindow):
         else:
             page = self._run_page(kind, key)
         self._replace_page(page)
+        if keep_xy_explorer and hasattr(page, "xy_explorer"):
+            page.xy_explorer.open_panel(True)
         self.page_layout.activate()
         self.body.refresh()
         self.toolbar.show()
@@ -3399,6 +3410,12 @@ class MainWindow(QMainWindow):
                          paper=paper if paper is not None or not saved_layout else result.figure.get_size_inches(),
                          imported_layout=saved_layout and paper is not None, reference=reference,
                          placeholders=empty)
+            if kind == "graph" and run.method == XY_METHOD:
+                from .xy_point_explorer import PointExplorer, can_explore
+
+                if can_explore(result.figure):
+                    self.plot_tools.insertAction(self.actions["plot_margins"], self.actions["inspect_xy_points"])
+                    page.xy_explorer = page.add(PointExplorer(self, page, canvas, run), 0)
             if kind == "graph" and getattr(result.figure, "_trama_scatter_data", None):
                 self._attach_scatter_matrix_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, "_trama_missing_data", None):
@@ -3419,6 +3436,13 @@ class MainWindow(QMainWindow):
             page.notice(qt("qt.not_calculated"))
             page.layout_.addStretch(1)
         return page
+
+    def toggle_xy_points(self):
+        explorer = getattr(self.page, "xy_explorer", None)
+        if explorer is not None and self.actions["inspect_xy_points"].isEnabled():
+            opening = explorer.isHidden()
+            explorer.open_panel(opening, focus=True)
+            self.actions["inspect_xy_points"].setChecked(opening)
 
     def _attach_scatter_matrix_interactions(self, page, canvas, run):
         from analisi.scatter_matrix import scatter_text
