@@ -1007,6 +1007,11 @@ def _auc_worksheet_scenario(smoke, window):
     check_auc_worksheet(smoke, window)
 
 
+def _segmental_scenario(smoke, window):
+    from .segmental_smoke import check_segmental
+    check_segmental(smoke, window)
+
+
 SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-excel-workbook": _excel_scenario, "qt-worksheet-preview": _worksheet_preview_scenario,
              "qt-number-format": _number_format_scenario, "qt-repeat-analysis": _repeat_scenario,
              "qt-batch-figure-styles": _batch_figure_styles_scenario, "qt-layout-crop": _layout_crop_scenario,
@@ -1015,6 +1020,7 @@ SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-exce
              "qt-graph-legend-direct": _graph_legend_direct_scenario, "qt-xy-series-layers": _xy_series_layers_scenario,
              "qt-xy-transform": _xy_transform_scenario, "qt-curve-pipeline": _curve_pipeline_scenario,
              "qt-auc-uncertainty": _auc_uncertainty_scenario, "qt-auc-worksheet-series": _auc_worksheet_scenario,
+             "qt-segmental": _segmental_scenario,
              "qt-imported-xy-errors": _imported_xy_errors_scenario,
              "qt-imported-xy-layout": _imported_xy_layout_scenario,
              "qt-grouped-series": _grouped_series_scenario, "qt-grouped-placement": _grouped_placement_scenario,
