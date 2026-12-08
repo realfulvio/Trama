@@ -8,7 +8,7 @@ import sys
 from tempfile import mkdtemp
 
 from PySide6.QtCore import QTimer, QUrl, Qt
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
@@ -44,6 +44,8 @@ class UpdatesDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(qt("qt.check_updates"))
         self.setObjectName("updatesDialog")
+        if (show_shortcuts := getattr(parent, "show_shortcuts", None)) is not None:
+            QShortcut(QKeySequence("F1"), self, activated=show_shortcuts)
         self.installed = is_installed()
         self.network = QNetworkAccessManager(self)
         self.reply = None

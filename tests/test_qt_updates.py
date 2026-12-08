@@ -117,6 +117,33 @@ class UpdatesDialogTests(unittest.TestCase):
     def wait(self, dialog):
         self.wait_for(lambda: dialog.reply is None)
 
+    def test_f1_opens_shortcuts_from_the_modal_dialog(self):
+        from PySide6.QtCore import QTimer, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QWidget
+
+        calls = []
+
+        class Parent(QWidget):
+            def show_shortcuts(self):
+                calls.append(True)
+
+        parent = Parent()
+        parent.show()
+        self.addCleanup(parent.close)
+        dialog = self.updates.UpdatesDialog(parent)
+
+        def press_f1():
+            dialog.activateWindow()
+            dialog.close_button.setFocus()
+            self.app.processEvents()
+            QTest.keyClick(dialog.close_button, Qt.Key.Key_F1)
+            dialog.reject()
+
+        QTimer.singleShot(0, press_f1)
+        dialog.exec()
+        self.assertEqual(calls, [True])
+
     def wait_for(self, condition):
         deadline = time.monotonic() + 5
         while not condition() and time.monotonic() < deadline:
