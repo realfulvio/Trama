@@ -104,7 +104,7 @@ class ChecksBeforeTheFitTests(unittest.TestCase):
         self.refused(self.frame, recipe(**{efa.VARIABLES: ["X1", "X2", "X1", "X3"]}), efa.VARIABLES, "chosen twice")
         self.refused(self.frame, recipe(**{efa.ID: "X1"}), efa.ID, "also one of the analysed")
         self.refused(self.frame.head(6), recipe(), efa.VARIABLES, "6 complete rows for 6 variables")
-        self.refused(self.frame, recipe(**{efa.ROTATION: "Promax"}), efa.ROTATION, "choose one")
+        self.refused(self.frame, recipe(**{efa.ROTATION: "Oblimin"}), efa.ROTATION, "choose one")
         self.refused(self.frame, recipe(**{efa.TOLERANCE: 0}), efa.TOLERANCE, "greater than 0")
         efa.check_options(self.frame, recipe(**{efa.ROTATION: efa.NO_ROTATION, efa.TOLERANCE: "abc"}))  # unused
 

@@ -107,7 +107,7 @@ def exported(folder):
         path = folder / f"{title}.csv"
         if path.exists():
             indexed = title in (efa.LOADINGS, efa.ADEQUACY, *efa.MATRIX_SHEETS, efa.VARIANCE, efa.ROTATION_SHEET,
-                                efa.SETTINGS_SHEET)
+                                efa.SETTINGS_SHEET, efa.STRUCTURE, efa.PHI, efa.COMMON)
             out[title] = pd.read_csv(path, index_col=0 if indexed else None, keep_default_na=False,
                                      na_values=[""])
     return out

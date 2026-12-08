@@ -22,15 +22,39 @@ rotated. Afterwards the factors are ordered by decreasing sum of squared loading
 each factor is signed so that its loading of largest absolute value is positive; the rotation matrix and the scores
 follow the same order and signs.
 
+Promax. R ``promax`` on top of the Varimax above: target Q = V·|V|^(m − 1) (elementwise, m the whole power 2–6,
+default 4) of the Varimax loadings V, least squares U = (V'V)⁻¹V'Q (QR, as R ``lm.fit``), columns of U rescaled by
+√diag((U'U)⁻¹); the pattern is Λ = V·U, the matrix from the unrotated loadings T = T_varimax·U, the factor correlations
+Φ = T⁻¹T⁻ᵀ and the structure ΛΦ. Φ is checked (symmetric, unit diagonal and positive semidefinite within 1e-8) and
+published symmetric with an exact unit diagonal. Varimax loadings of rank below k or a singular U'U are refused on the
+Rotation field: nothing is inverted through a pseudoinverse. Order and signs come from the Varimax solution (the
+convention below applied to V) and are applied to pattern, structure, Φ, rotation matrix and scores alike. With k = 1
+the loadings are the unrotated ones and Φ = 1. The communalities are diag(ΛΦΛ'), the reproduced correlations ΛΦΛ' + Ψ
+and the regression scores Z·R⁻¹ΛΦ. Since the factors correlate, the sums of squares per factor are not shares that
+add up: the oblique report gives the sums of squared structure loadings (each factor alone) and of pattern loadings,
+the total common variance Σh² and the overlap (sum of the factors alone minus the total).
+
+Parallel analysis (optional, off by default). The eigenvalues of the Pearson correlation matrix of the rows used are
+compared, index by index, with the chosen percentile (90–99, linear interpolation, R quantile type 7) of the
+eigenvalues of B correlation matrices (99–4,999, default 499) of N × p independent standard normal values: Horn's
+method on the Pearson correlation eigenvalues, not on the reduced matrix. Simulation b draws from its own PCG64 stream
+``SeedSequence(seed).spawn(B)[b]`` in row blocks of at most ``BLOCK_VALUES`` values, so the thresholds depend only on
+N, p, B, the seed and the percentile. The recommendation counts the leading indices whose observed eigenvalue is
+strictly above the threshold; the identification limit of the fit is reported beside it and the number of factors of
+the recipe never changes. The simulated eigenvalues are cached by (N, p, B, seed), apart from the fit: a new
+percentile, rotation, power or graph does not simulate again. The work N·p·(p + 4)·B is checked before anything is
+allocated; the simulation reports its progress, checks Cancel at every block and publishes nothing when cancelled.
+
 Outputs. Loadings, communalities and uniquenesses; variance per factor; fit; Kaiser–Meyer–Olkin (overall and per
 variable, Σr² / (Σr² + Σq²) with q the partial correlations from R⁻¹ over the off-diagonal pairs) and Bartlett's test
 of sphericity, −(N − 1 − (2p + 5) / 6) · log det R with p(p − 1) / 2 df; eigenvalues of R for the scree plot; observed,
 reproduced (ΛΛ' + Ψ) and residual correlations; on request the Thomson regression scores Z · R⁻¹ Λ (Z standardized by
 the mean and sample SD of the rows used) with the source row, the stable row identity and the identifier.
 
-Reuse. The maximum likelihood fit is cached by the correlation matrix, N and k: a change of rotation, tolerance,
-scores or graph, a redraw, an export or a reopened analysis with the same data does not fit again. ``STATS`` counts
-the fits, for the tests and the benchmark. The module never changes the worksheet.
+Reuse. The maximum likelihood fit is cached by the correlation matrix, N and k: a change of rotation, power,
+tolerance, scores, parallel analysis or graph, a redraw, an export or a reopened analysis with the same data does not
+fit again. ``STATS`` counts the fits and the simulations, for the tests and the benchmark. The module never changes the
+worksheet.
 """
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -42,6 +66,7 @@ import pandas as pd
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 from scipy import stats
+from scipy.linalg import solve_triangular
 from scipy.optimize import minimize
 
 from .field_error import FieldError
@@ -55,13 +80,28 @@ from .worksheet_row_identity import row_tokens
 METHOD = "Exploratory factor analysis"
 VARIABLES, ID, FACTORS, ROTATION, TOLERANCE, SCORES, SHOW_GRAPH = (
     "Variables", "Row identifier", "Factors", "Rotation", "Varimax tolerance", "Factor scores", "Show scree plot")
-VARIMAX, NO_ROTATION = ROTATIONS = ("Varimax", "None")
+POWER = "Promax power"
+PARALLEL, SIMULATIONS, PERCENTILE, SEED = "Parallel analysis", "Simulations", "Percentile", "Seed"
+VARIMAX, NO_ROTATION, PROMAX = "Varimax", "None", "Promax"
+ROTATIONS = (VARIMAX, PROMAX, NO_ROTATION)
 MULTIPLE, OPTIONAL = "Multiple", "Optional"
-DEFAULTS = {FACTORS: 2, ROTATION: VARIMAX, TOLERANCE: 1e-05, SCORES: False, SHOW_GRAPH: True}
+DEFAULTS = {FACTORS: 2, ROTATION: VARIMAX, POWER: 4, TOLERANCE: 1e-05, SCORES: False, SHOW_GRAPH: True,
+            PARALLEL: False, SIMULATIONS: 499, PERCENTILE: 95, SEED: 0}
 OPTIONS = {VARIABLES: MULTIPLE, ID: OPTIONAL, FACTORS: DEFAULTS[FACTORS], ROTATION: ROTATIONS,
-           TOLERANCE: DEFAULTS[TOLERANCE], SCORES: DEFAULTS[SCORES], SHOW_GRAPH: DEFAULTS[SHOW_GRAPH]}
+           POWER: DEFAULTS[POWER], TOLERANCE: DEFAULTS[TOLERANCE], SCORES: DEFAULTS[SCORES],
+           SHOW_GRAPH: DEFAULTS[SHOW_GRAPH], PARALLEL: DEFAULTS[PARALLEL], SIMULATIONS: DEFAULTS[SIMULATIONS],
+           PERCENTILE: DEFAULTS[PERCENTILE], SEED: DEFAULTS[SEED]}
 DATA_FIELDS = (VARIABLES, ID)
-MODEL_FIELDS = (FACTORS, ROTATION, TOLERANCE, SCORES, SHOW_GRAPH)
+MODEL_FIELDS = (FACTORS, ROTATION, POWER, TOLERANCE, SCORES, SHOW_GRAPH)
+PARALLEL_FIELDS = (PARALLEL, SIMULATIONS, PERCENTILE, SEED)
+POWER_LIMITS = (2, 6)
+SIMULATION_LIMITS = (99, 4999)
+PERCENTILE_LIMITS = (90, 99)
+SEED_LIMIT = 2 ** 64
+BLOCK_VALUES = 1 << 18  # normal values drawn at once by one simulation (2 MiB)
+MAX_PARALLEL_WORK = 1e11  # N·p·(p + 4)·B: about two minutes at most (1e9 per second measured)
+PROMAX_RANK_TOLERANCE = 1e-7  # singular values of the Varimax loadings relative to the largest, as R lm.fit
+PHI_TOLERANCE = 1e-8  # symmetry, unit diagonal and smallest eigenvalue of Φ
 
 MIN_VARIABLES = 4
 MAX_VARIABLES = 200
@@ -79,9 +119,16 @@ LOADINGS, VARIANCE, FIT, ADEQUACY, BARTLETT, EIGENVALUES, OBSERVED, REPRODUCED, 
         "EFA loadings", "EFA factor variance", "EFA model fit", "EFA sampling adequacy", "EFA Bartlett sphericity",
         "EFA eigenvalues", "EFA observed correlations", "EFA reproduced correlations", "EFA residual correlations",
         "EFA rotation matrix", "EFA factor scores", "EFA omitted rows", "EFA settings")
-SHEETS = (LOADINGS, VARIANCE, FIT, ADEQUACY, BARTLETT, EIGENVALUES, OBSERVED, REPRODUCED, RESIDUAL, ROTATION_SHEET,
-          SCORES_SHEET, OMITTED_SHEET, SETTINGS_SHEET)
+STRUCTURE, PHI, COMMON, PARALLEL_SHEET, PARALLEL_SUMMARY = (
+    "EFA structure matrix", "EFA factor correlations", "EFA common variance", "EFA parallel analysis",
+    "EFA parallel analysis summary")
+SHEETS = (LOADINGS, STRUCTURE, PHI, VARIANCE, COMMON, FIT, ADEQUACY, BARTLETT, EIGENVALUES, PARALLEL_SHEET,
+          PARALLEL_SUMMARY, OBSERVED, REPRODUCED, RESIDUAL, ROTATION_SHEET, SCORES_SHEET, OMITTED_SHEET,
+          SETTINGS_SHEET)
 MATRIX_SHEETS = (OBSERVED, REPRODUCED, RESIDUAL)
+PARALLEL_COLUMNS = ["Component", "Observed eigenvalue", "Simulated mean", "Threshold", "Above threshold"]
+PARALLEL_SUMMARY_COLUMNS = ["Rows used", "Variables", "Simulations", "Percentile", "Seed", "Recommended factors",
+                            "Identified up to", "Factors in the model", "Note"]
 FIT_COLUMNS = ["Rows used", "Rows omitted", "Variables", "Factors", "Rotation", "Objective", "Chi-square", "df", "p",
                "Starts", "Varimax iterations", "Condition number", "Status"]
 BARTLETT_COLUMNS = ["Chi-square", "df", "p", "Rows used", "Variables"]
@@ -94,18 +141,26 @@ YES, NO = WORDS["word.yes"], WORDS["word.no"]
 STATE_WORDS = {MISSING: "word.missing", EXCLUDED: "word.excluded", TEXT: "word.text", INFINITE: "word.infinite"}
 OVERALL = WORDS["word.overall"]
 VARIANCE_ROWS = (WORDS["word.ss"], WORDS["word.proportion"], WORDS["word.cumulative"])
-GID_EIGEN, GID_ONE, GID_FACTORS = "efa-eigenvalues", "efa-eigenvalue-one", "efa-factors"
-LINE_COLOR, REFERENCE_COLOR, MARK_COLOR = "#2866ae", "#5d6b78", "#c0392b"
+OBLIQUE_VARIANCE_ROWS = (WORDS["word.ss_structure"], WORDS["word.ss_pattern"], WORDS["word.proportion_alone"])
+COMMON_ROWS = (WORDS["word.total_common"], WORDS["word.total_proportion"], WORDS["word.sum_alone"],
+               WORDS["word.overlap"])
+NOTE_ZERO, NOTE_ABOVE = WORDS["word.recommend_zero"], WORDS["word.recommend_above"]
+GID_EIGEN, GID_ONE, GID_FACTORS, GID_PARALLEL = ("efa-eigenvalues", "efa-eigenvalue-one", "efa-factors",
+                                                 "efa-parallel-threshold")
+LINE_COLOR, REFERENCE_COLOR, MARK_COLOR, PARALLEL_COLOR = "#2866ae", "#5d6b78", "#c0392b", "#c77700"
 
-TAB_KEYS = {"Variables": "efa.tab.data", "Model": "efa.tab.model"}
+TAB_KEYS = {"Variables": "efa.tab.data", "Model": "efa.tab.model", "Parallel analysis": "efa.tab.parallel"}
 LABEL_KEYS = {VARIABLES: "efa.field.variables", ID: "efa.field.id", FACTORS: "efa.field.factors",
-              ROTATION: "efa.field.rotation", TOLERANCE: "efa.field.tolerance", SCORES: "efa.field.scores",
-              SHOW_GRAPH: "efa.field.show_graph"}
-CHOICE_KEYS = {VARIMAX: "efa.choice.varimax", NO_ROTATION: "efa.choice.none"}
+              ROTATION: "efa.field.rotation", POWER: "efa.field.power", TOLERANCE: "efa.field.tolerance",
+              SCORES: "efa.field.scores", SHOW_GRAPH: "efa.field.show_graph", PARALLEL: "efa.field.parallel",
+              SIMULATIONS: "efa.field.simulations", PERCENTILE: "efa.field.percentile", SEED: "efa.field.seed"}
+CHOICE_KEYS = {VARIMAX: "efa.choice.varimax", PROMAX: "efa.choice.promax", NO_ROTATION: "efa.choice.none"}
 
-STATS = {"fits": 0, "starts": 0}
+STATS = {"fits": 0, "starts": 0, "simulations": 0, "replicates": 0}
 CACHE_SIZE = 8
+SIMULATION_CACHE_SIZE = 4
 _CACHE = OrderedDict()
+_SIMULATIONS = OrderedDict()
 _LOCK = threading.Lock()
 
 
@@ -139,13 +194,21 @@ def max_factors(p):
     return k
 
 
-def visibility(rotation):
-    """The tolerance belongs to Varimax only."""
-    return {TOLERANCE: rotation == VARIMAX}
+def visibility(rotation, parallel=False):
+    """The tolerance belongs to Varimax and Promax (built on Varimax), the power to Promax, the simulation settings
+    to the parallel analysis."""
+    shown = {TOLERANCE: rotation in (VARIMAX, PROMAX), POWER: rotation == PROMAX}
+    shown.update({name: bool(parallel) for name in (SIMULATIONS, PERCENTILE, SEED)})
+    return shown
 
 
 def cancellable(method, options):
     return method == METHOD
+
+
+def parallel_requested(options):
+    """True when the recipe asks for the parallel analysis (the run then reports its progress)."""
+    return isinstance(options, dict) and options.get(PARALLEL) is True
 
 
 # ----- recipe ----------------------------------------------------------------------------------------------------------
@@ -176,6 +239,11 @@ class Settings:
     tolerance: float
     scores: bool
     show_graph: bool
+    power: int = DEFAULTS[POWER]
+    parallel: bool = False
+    simulations: int = DEFAULTS[SIMULATIONS]
+    percentile: int = DEFAULTS[PERCENTILE]
+    seed: int = DEFAULTS[SEED]
 
 
 def _column(frame, name, value):
@@ -229,13 +297,32 @@ def read_settings(frame, options):
     rotation = options.get(ROTATION, DEFAULTS[ROTATION])
     if not isinstance(rotation, str) or rotation not in ROTATIONS:
         raise _error(ROTATION, "choice", field=ROTATION)
+    power = DEFAULTS[POWER]
+    if rotation == PROMAX:
+        power = _whole(options.get(POWER, DEFAULTS[POWER]))
+        if power is None or not POWER_LIMITS[0] <= power <= POWER_LIMITS[1]:
+            raise _error(POWER, "power", field=POWER, low=POWER_LIMITS[0], high=POWER_LIMITS[1])
     tolerance = DEFAULTS[TOLERANCE]
-    if rotation == VARIMAX:
+    if rotation in (VARIMAX, PROMAX):
         tolerance = _finite(options.get(TOLERANCE, DEFAULTS[TOLERANCE]))
         if tolerance is None or not 0 < tolerance <= MAX_TOLERANCE:
             raise _error(TOLERANCE, "tolerance", field=TOLERANCE)
     settings = Settings(variables, identifier, factors, rotation, tolerance, _flag(options, SCORES),
-                        _flag(options, SHOW_GRAPH))
+                        _flag(options, SHOW_GRAPH), power, _flag(options, PARALLEL))
+    if settings.parallel:  # read only when the simulation runs, like the tolerance
+        simulations = _whole(options.get(SIMULATIONS, DEFAULTS[SIMULATIONS]))
+        if simulations is None or not SIMULATION_LIMITS[0] <= simulations <= SIMULATION_LIMITS[1]:
+            raise _error(SIMULATIONS, "simulations", field=SIMULATIONS, low=SIMULATION_LIMITS[0],
+                         high=f"{SIMULATION_LIMITS[1]:,}")
+        percentile = _whole(options.get(PERCENTILE, DEFAULTS[PERCENTILE]))
+        if percentile is None or not PERCENTILE_LIMITS[0] <= percentile <= PERCENTILE_LIMITS[1]:
+            raise _error(PERCENTILE, "percentile", field=PERCENTILE, low=PERCENTILE_LIMITS[0],
+                         high=PERCENTILE_LIMITS[1])
+        seed = options.get(SEED, DEFAULTS[SEED])  # saved exactly: a float is refused whatever its value
+        if isinstance(seed, (bool, np.bool_)) or not isinstance(seed, (int, np.integer)) \
+                or not 0 <= int(seed) < SEED_LIMIT:
+            raise _error(SEED, "seed", field=SEED, high=f"{SEED_LIMIT - 1}")
+        settings.simulations, settings.percentile, settings.seed = simulations, percentile, int(seed)
     if len(frame) > MAX_ROWS:
         raise _error(VARIABLES, "rows", limit=f"{MAX_ROWS:,}", count=f"{len(frame):,}")
     return settings
@@ -319,6 +406,11 @@ def check_options(frame, options):
     rows = np.flatnonzero(complete)
     if len(rows) <= p:
         raise _error(VARIABLES, "few_rows", rows=len(rows), count=p)
+    if settings.parallel and parallel_work(len(rows), p, settings.simulations) > MAX_PARALLEL_WORK:
+        most = int(MAX_PARALLEL_WORK // parallel_work(len(rows), p, 1))
+        raise _error(SIMULATIONS, "work" if most >= SIMULATION_LIMITS[0] else "work_rows", field=SIMULATIONS,
+                     rows=f"{len(rows):,}", count=p, simulations=f"{settings.simulations:,}", most=f"{most:,}",
+                     low=SIMULATION_LIMITS[0])
     x = np.column_stack([column[rows] for column in values]) if values else np.empty((len(rows), 0))
     for index, name in enumerate(settings.variables):
         if np.all(x[:, index] == x[0, index]):
@@ -467,6 +559,7 @@ def fit(r, n, k, cancel=None):
 def clear_cache():
     with _LOCK:
         _CACHE.clear()
+        _SIMULATIONS.clear()
 
 
 # ----- rotation and convention -----------------------------------------------------------------------------------------
@@ -491,6 +584,48 @@ def varimax(loadings, tolerance=DEFAULTS[TOLERANCE]):
             reached = True
             break
     return (x @ rotation) * norms[:, None], rotation, iterations, reached
+
+
+def promax(loadings, power=DEFAULTS[POWER], tolerance=DEFAULTS[TOLERANCE]):
+    """R ``promax`` (on R ``varimax`` with the given tolerance).
+
+    Returns (pattern, rotation, varimax loadings, varimax iterations, varimax reached) with pattern = loadings ·
+    rotation. Varimax loadings of rank below k or a singular U'U raise FieldError on the Rotation field.
+    """
+    k = loadings.shape[1]
+    if k < 2:
+        return loadings.copy(), np.eye(k), loadings.copy(), 0, True
+    rotated, turn, iterations, reached = varimax(loadings, tolerance)
+    singular = np.linalg.svd(rotated, compute_uv=False) if np.all(np.isfinite(rotated)) else np.zeros(k)
+    rank = int(np.sum(singular > singular[0] * PROMAX_RANK_TOLERANCE)) if singular[0] > 0 else 0
+    if rank < k:
+        raise _error(ROTATION, "promax_rank", field=ROTATION, rank=rank, factors=k)
+    target = rotated * np.abs(rotated) ** (power - 1)
+    q, r = np.linalg.qr(rotated)  # R lm.fit: least squares through a QR decomposition
+    coefficients = solve_triangular(r, q.T @ target)
+    cross = coefficients.T @ coefficients
+    condition = np.linalg.cond(cross, 1) if np.all(np.isfinite(cross)) else np.inf
+    if not np.isfinite(condition) or condition * np.finfo(float).eps >= 1:  # R solve(): reciprocal condition < eps
+        raise _error(ROTATION, "promax_singular", field=ROTATION, condition=f"{condition:.6g}")
+    scale = np.diag(np.linalg.inv(cross))
+    if not np.all(np.isfinite(scale)) or np.any(scale <= 0):
+        raise _error(ROTATION, "promax_singular", field=ROTATION, condition=f"{condition:.6g}")
+    coefficients = coefficients * np.sqrt(scale)
+    return rotated @ coefficients, turn @ coefficients, rotated, iterations, reached
+
+
+def factor_correlations(rotation):
+    """Φ = T⁻¹T⁻ᵀ, as R ``tcrossprod(solve(rotmat))``, checked and published symmetric with a unit diagonal."""
+    inverse = np.linalg.inv(rotation)
+    phi = inverse @ inverse.T
+    k = len(phi)
+    worst = max(float(np.max(np.abs(phi - phi.T))), float(np.max(np.abs(np.diag(phi) - 1))),
+                -float(np.min(np.linalg.eigvalsh((phi + phi.T) / 2))))
+    if not np.all(np.isfinite(phi)) or worst > PHI_TOLERANCE:
+        raise _error(ROTATION, "phi", field=ROTATION, worst=f"{worst:.3g}")
+    phi = (phi + phi.T) / 2
+    phi[np.arange(k), np.arange(k)] = 1.0
+    return phi
 
 
 def convention(loadings):
@@ -524,6 +659,109 @@ def bartlett(r, n):
     return statistic, df, float(stats.chi2.sf(statistic, df))
 
 
+# ----- parallel analysis -----------------------------------------------------------------------------------------------
+
+def parallel_work(n, p, simulations):
+    """The work of a parallel analysis in multiply–adds: N·p·(p + 4) per simulation (draws and cross products)."""
+    return float(n) * p * (p + 4) * simulations
+
+
+def null_eigenvalues_of(matrix):
+    """Eigenvalues of the Pearson correlation matrix of one simulated matrix (rows × p), largest first."""
+    z, _, _ = standardized(np.asarray(matrix, dtype=float))
+    return np.linalg.eigvalsh(correlation_matrix(z))[::-1]
+
+
+def null_matrix(n, p, seed, index):
+    """The N × p standard normal matrix of simulation ``index`` (0-based), drawn as ``null_eigenvalues`` draws it.
+
+    For the comparison with other software on the same null matrices (tests and acceptance); never called by the
+    analysis, which does not keep the draws.
+    """
+    stream = np.random.Generator(np.random.PCG64(np.random.SeedSequence(seed).spawn(index + 1)[index]))
+    return stream.standard_normal((n, p))
+
+
+def _simulate_one(n, p, stream, cancel):
+    """Correlation eigenvalues of N × p normal values drawn in row blocks (sums and cross products)."""
+    rows = max(1, min(n, BLOCK_VALUES // p))
+    total, cross, shift = np.zeros(p), np.zeros((p, p)), None
+    for start in range(0, n, rows):
+        check_cancel(cancel)
+        block = stream.standard_normal((min(rows, n - start), p))
+        if shift is None:  # centring on the first rows keeps the one-pass sums accurate
+            shift = block.mean(axis=0)
+        block -= shift
+        total += block.sum(axis=0)
+        cross += block.T @ block
+    mean = total / n
+    covariance = (cross - n * np.outer(mean, mean)) / (n - 1)
+    scale = 1 / np.sqrt(np.diag(covariance))
+    r = covariance * scale[:, None] * scale[None, :]
+    r = (r + r.T) / 2
+    np.fill_diagonal(r, 1.0)
+    return np.linalg.eigvalsh(r)[::-1]
+
+
+def null_eigenvalues(n, p, simulations, seed, cancel=None, progress=None):
+    """B × p eigenvalues of the correlation matrices of N × p independent standard normal values (cached).
+
+    Simulation b uses the PCG64 stream ``SeedSequence(seed).spawn(B)[b]``; nothing is cached or returned when the
+    run is cancelled.
+    """
+    key = (int(n), int(p), int(simulations), int(seed))
+    with _LOCK:
+        found = _SIMULATIONS.get(key)
+        if found is not None:
+            _SIMULATIONS.move_to_end(key)
+            if progress is not None:
+                progress(simulations, simulations)
+            return found
+    check_cancel(cancel)
+    out = np.empty((simulations, p))
+    for index, child in enumerate(np.random.SeedSequence(seed).spawn(simulations)):
+        out[index] = _simulate_one(n, p, np.random.Generator(np.random.PCG64(child)), cancel)
+        if progress is not None:
+            progress(index + 1, simulations)
+    check_cancel(cancel)
+    out.setflags(write=False)
+    with _LOCK:
+        STATS["simulations"] += 1
+        STATS["replicates"] += simulations
+        _SIMULATIONS[key] = out
+        while len(_SIMULATIONS) > SIMULATION_CACHE_SIZE:
+            _SIMULATIONS.popitem(last=False)
+    return out
+
+
+def thresholds(simulated, percentile):
+    """The percentile of each column, linear interpolation between order statistics (R quantile type 7)."""
+    return np.quantile(simulated, percentile / 100, axis=0, method="linear")
+
+
+def recommended(observed, threshold):
+    """The leading indices whose observed eigenvalue is strictly above the threshold."""
+    above = np.asarray(observed) > np.asarray(threshold)
+    return int(len(above) if above.all() else np.argmin(above))
+
+
+@dataclass
+class Parallel:
+    observed: np.ndarray
+    mean: np.ndarray
+    threshold: np.ndarray
+    recommended: int
+    identified: int
+
+
+def parallel_analysis(plan, eigenvalues, cancel=None, progress=None):
+    s = plan.settings
+    simulated = null_eigenvalues(plan.n, plan.p, s.simulations, s.seed, cancel, progress)
+    threshold = thresholds(simulated, s.percentile)
+    return Parallel(np.array(eigenvalues, dtype=float), simulated.mean(axis=0), threshold,
+                    recommended(eigenvalues, threshold), max_factors(plan.p))
+
+
 # ----- calculation -----------------------------------------------------------------------------------------------------
 
 @dataclass
@@ -543,6 +781,20 @@ class Estimate:
     bartlett: tuple
     scores: object = None
     status: list = field(default_factory=list)
+    phi: object = None  # k × k factor correlations (Promax only)
+    structure: object = None  # p × k structure ΛΦ (Promax only)
+    parallel: object = None  # Parallel, when requested
+
+    @property
+    def communalities(self):
+        if self.phi is None:
+            return np.sum(self.loadings ** 2, axis=1)
+        return np.einsum("ij,jk,ik->i", self.loadings, self.phi, self.loadings)
+
+    @property
+    def reproduced(self):
+        common = self.loadings @ self.loadings.T if self.phi is None else self.loadings @ self.phi @ self.loadings.T
+        return common + np.diag(self.uniquenesses)
 
 
 def estimate(plan, cancel=None):
@@ -551,14 +803,21 @@ def estimate(plan, cancel=None):
     result = fit(r, n, k, cancel)
     base = unrotated(result.uniquenesses, r, k)
     rotation, iterations, reached = None, 0, True
-    loadings = base
+    loadings = reference = base
     if s.rotation == VARIMAX and k > 1:
         loadings, rotation, iterations, reached = varimax(base, s.tolerance)
-    order, signs = convention(loadings)
+        reference = loadings
+    elif s.rotation == PROMAX and k > 1:
+        loadings, rotation, reference, iterations, reached = promax(base, s.power, s.tolerance)
+    order, signs = convention(reference)  # Promax keeps the order and signs of its Varimax solution
     loadings = loadings[:, order] * signs
     if rotation is not None:  # from the published unrotated loadings (same convention) to the final ones
         base_order, base_signs = convention(base)
         rotation = base_signs[:, None] * (rotation[:, order] * signs)[base_order, :]
+    phi = structure = None
+    if s.rotation == PROMAX:
+        phi = np.ones((1, 1)) if rotation is None else factor_correlations(rotation)
+        structure = loadings @ phi
     df = degrees_of_freedom(p, k)
     chi2 = (n - 1 - (2 * p + 5) / 6 - 2 * k / 3) * result.objective
     p_value = float(stats.chi2.sf(chi2, df)) if df > 0 else np.nan
@@ -575,9 +834,9 @@ def estimate(plan, cancel=None):
     if s.scores:
         check_cancel(cancel)
         z = (plan.x - plan.mean) / plan.sd
-        scores = z @ np.linalg.solve(r, loadings)
+        scores = z @ np.linalg.solve(r, loadings if structure is None else structure)
     return Estimate(loadings, result.uniquenesses, rotation, iterations, reached, result, chi2, df, p_value, eigen,
-                    overall, per, bartlett(r, n), scores, status)
+                    overall, per, bartlett(r, n), scores, status, phi, structure)
 
 
 # ----- sheets ----------------------------------------------------------------------------------------------------------
@@ -597,6 +856,43 @@ def _matrix(values, names):
     return pd.DataFrame(np.array(values, dtype=float, copy=True), index=index, columns=pd.Index(names, dtype=object))
 
 
+ORDER_TEXT = {
+    False: "Factors by decreasing sum of squared loadings (ties keep the order of the columns); the loading of "
+           "largest absolute value of each factor is positive. Scores and rotation matrix use the same order and "
+           "signs.",
+    True: "Factors in the order and with the signs of the Varimax solution (decreasing sum of squared Varimax "
+          "loadings, the Varimax loading of largest absolute value positive). Pattern, structure, factor "
+          "correlations, rotation matrix and scores use the same order and signs."}
+SCORES_TEXT = {
+    False: "Thomson regression scores Z · R⁻¹ Λ, with Z standardized by the mean and sample standard deviation of the "
+           "rows used",
+    True: "Thomson regression scores Z · R⁻¹ Λ Φ (Λ Φ the structure), with Z standardized by the mean and sample "
+          "standard deviation of the rows used"}
+PROMAX_TEXT = ("R promax on the Varimax loadings V: target Q = V·|V|^(m − 1), least squares U = (V'V)⁻¹V'Q with its "
+               "columns rescaled by √diag((U'U)⁻¹); pattern Λ = V·U, factor correlations Φ = T⁻¹T⁻ᵀ with T the "
+               "rotation from the unrotated loadings, structure ΛΦ.")
+PATTERN_TEXT = ("Pattern matrix Λ: the weights of the correlated factors in each variable. The structure matrix ΛΦ "
+                "holds the correlations between variables and factors; communalities diag(ΛΦΛ'), reproduced "
+                "correlations ΛΦΛ' + Ψ.")
+OBLIQUE_VARIANCE_TEXT = ("The factors are correlated, so their sums of squares do not add up: the variance table gives "
+                         "each factor alone (squared structure loadings) and the squared pattern loadings; the common "
+                         "variance table gives the total Σh² and the overlap, the sum of the factors alone minus the "
+                         "total.")
+PARALLEL_TEXT = ("Horn's parallel analysis on the eigenvalues of the Pearson correlation matrix (not of the reduced "
+                 "matrix): each observed eigenvalue is compared with the chosen percentile (linear interpolation, R "
+                 "quantile type 7) of the eigenvalues of the correlation matrices of simulated N × p independent "
+                 "standard normal values. The recommendation counts the leading eigenvalues strictly above the "
+                 "threshold; it does not change the number of factors of the model.")
+RANDOM_TEXT = ("PCG64, one stream per simulation from SeedSequence(seed).spawn(B); the same seed, rows, variables and "
+               "simulations give the same thresholds.")
+NOT_INCLUDED_TEXT = ("Other oblique rotations (oblimin, geomin), other estimators (principal axis, minimum residual), "
+                     "Bartlett scores, polychoric correlations, parallel analysis on the reduced correlation matrix.")
+PROMAX_REFERENCE = ("Hendrickson A. E., White P. O. Promax: a quick method for rotation to oblique simple structure. "
+                    "British Journal of Statistical Psychology 17 (1964) 65–70; R stats::promax")
+PARALLEL_REFERENCE = ("Horn J. L. A rationale and test for the number of factors in factor analysis. Psychometrika 30 "
+                      "(1965) 179–185")
+
+
 def settings_table(plan, result):
     s = plan.settings
     rows = [("Variables", ", ".join(s.variables)), ("Row identifier column", s.identifier or "None (source rows)"),
@@ -614,20 +910,29 @@ def settings_table(plan, result):
             ("Test of fit", "χ² = (N − 1 − (2p + 5) / 6 − 2k / 3) · objective, df = ((p − k)² − p − k) / 2; no p "
                             "value when df = 0"),
             ("Rotation", s.rotation)]
-    if s.rotation == VARIMAX:
+    oblique = s.rotation == PROMAX
+    if oblique:
+        rows += [("Promax power", s.power),
+                 ("Promax", PROMAX_TEXT)]
+    if s.rotation in (VARIMAX, PROMAX):
         rows.append(("Varimax tolerance", s.tolerance))
-    rows += [("Order and signs", "Factors by decreasing sum of squared loadings (ties keep the order of the "
-                                 "columns); the loading of largest absolute value of each factor is positive. Scores "
-                                 "and rotation matrix use the same order and signs."),
-             ("Factor scores", "Thomson regression scores Z · R⁻¹ Λ, with Z standardized by the mean and sample "
-                               "standard deviation of the rows used" if s.scores else "Not published"),
-             ("Sampling adequacy", "KMO = Σr² / (Σr² + Σq²) over the off-diagonal pairs, q partial correlations from "
+    if oblique:
+        rows += [("Loadings", PATTERN_TEXT), ("Variance", OBLIQUE_VARIANCE_TEXT)]
+    rows += [("Order and signs", ORDER_TEXT[oblique]),
+             ("Factor scores", SCORES_TEXT[oblique] if s.scores else "Not published")]
+    if s.parallel:
+        rows += [("Parallel analysis", PARALLEL_TEXT), ("Simulations", s.simulations), ("Percentile", s.percentile),
+                 ("Seed", str(s.seed)), ("Random numbers", RANDOM_TEXT)]
+    rows += [("Sampling adequacy", "KMO = Σr² / (Σr² + Σq²) over the off-diagonal pairs, q partial correlations from "
                                    "R⁻¹; Bartlett χ² = −(N − 1 − (2p + 5) / 6) · log det R, df = p(p − 1) / 2"),
-             ("Not included", "Oblique rotations, other estimators (principal axis, minimum residual), Bartlett "
-                              "scores, polychoric correlations, parallel analysis."),
+             ("Not included", NOT_INCLUDED_TEXT),
              ("Reference", "Lawley D. N., Maxwell A. E. Factor analysis as a statistical method, 2nd ed. (1971); "
                            "Kaiser H. F. The varimax criterion for analytic rotation in factor analysis. "
                            "Psychometrika 23 (1958) 187–200; R stats::factanal")]
+    if oblique:
+        rows.append(("Reference (Promax)", PROMAX_REFERENCE))
+    if s.parallel:
+        rows.append(("Reference (parallel analysis)", PARALLEL_REFERENCE))
     return pd.DataFrame({"Value": _objects([value for _, value in rows])},
                         index=pd.Index([name for name, _ in rows], name="Setting", dtype=object))
 
@@ -637,7 +942,7 @@ def tables(plan, result):
     names, k, p = list(s.variables), s.factors, plan.p
     factors = [factor_name(number) for number in range(1, k + 1)]
     loadings = result.loadings
-    communality = np.sum(loadings ** 2, axis=1)
+    communality = result.communalities
     bound = result.uniquenesses <= LOWER * (1 + 1e-6)
     out = {}
     table = pd.DataFrame(loadings.copy(), index=pd.Index(names, name="Variable", dtype=object),
@@ -646,9 +951,22 @@ def tables(plan, result):
     table["Uniqueness"] = result.uniquenesses.copy()
     table["At lower bound"] = _objects([YES if flag else NO for flag in bound])
     out[LOADINGS] = table
-    ss = np.sum(loadings ** 2, axis=0)
-    out[VARIANCE] = pd.DataFrame([ss, ss / p, np.cumsum(ss) / p], columns=pd.Index(factors, dtype=object),
-                                 index=pd.Index(VARIANCE_ROWS, name="Quantity", dtype=object))
+    if result.phi is None:
+        ss = np.sum(loadings ** 2, axis=0)
+        out[VARIANCE] = pd.DataFrame([ss, ss / p, np.cumsum(ss) / p], columns=pd.Index(factors, dtype=object),
+                                     index=pd.Index(VARIANCE_ROWS, name="Quantity", dtype=object))
+    else:
+        out[STRUCTURE] = pd.DataFrame(result.structure.copy(), index=pd.Index(names, name="Variable", dtype=object),
+                                      columns=pd.Index(factors, dtype=object))
+        out[PHI] = pd.DataFrame(result.phi.copy(), index=pd.Index(factors, name="Factor", dtype=object),
+                                columns=pd.Index(factors, dtype=object))
+        alone = np.sum(result.structure ** 2, axis=0)
+        out[VARIANCE] = pd.DataFrame([alone, np.sum(loadings ** 2, axis=0), alone / p],
+                                     columns=pd.Index(factors, dtype=object),
+                                     index=pd.Index(OBLIQUE_VARIANCE_ROWS, name="Quantity", dtype=object))
+        total = float(np.sum(communality))
+        out[COMMON] = pd.DataFrame({"Value": [total, total / p, float(np.sum(alone)), float(np.sum(alone)) - total]},
+                                   index=pd.Index(COMMON_ROWS, name="Quantity", dtype=object))
     status = "; ".join(result.status) or OK
     out[FIT] = pd.DataFrame({
         "Rows used": [plan.n], "Rows omitted": [len(plan.omitted)], "Variables": [p], "Factors": [k],
@@ -666,7 +984,21 @@ def tables(plan, result):
     out[EIGENVALUES] = pd.DataFrame({"Component": np.arange(1, p + 1, dtype=np.int64), "Eigenvalue": eigen.copy(),
                                      "Proportion": eigen / p, "Cumulative": np.cumsum(eigen) / p},
                                     columns=EIGEN_COLUMNS)
-    reproduced = loadings @ loadings.T + np.diag(result.uniquenesses)
+    if result.parallel is not None:
+        parallel = result.parallel
+        out[PARALLEL_SHEET] = pd.DataFrame({
+            "Component": np.arange(1, p + 1, dtype=np.int64), "Observed eigenvalue": parallel.observed.copy(),
+            "Simulated mean": parallel.mean.copy(), "Threshold": parallel.threshold.copy(),
+            "Above threshold": _objects([YES if flag else NO for flag in parallel.observed > parallel.threshold])},
+            columns=PARALLEL_COLUMNS)
+        notes = [text for flag, text in ((parallel.recommended == 0, NOTE_ZERO),
+                                         (parallel.recommended > parallel.identified, NOTE_ABOVE)) if flag]
+        out[PARALLEL_SUMMARY] = pd.DataFrame({
+            "Rows used": [plan.n], "Variables": [p], "Simulations": [s.simulations], "Percentile": [s.percentile],
+            "Seed": _objects([str(s.seed)]), "Recommended factors": [parallel.recommended],
+            "Identified up to": [parallel.identified], "Factors in the model": [k],
+            "Note": _objects(["; ".join(notes) or OK])}, columns=PARALLEL_SUMMARY_COLUMNS)
+    reproduced = result.reproduced
     out[OBSERVED] = _matrix(plan.correlation, names)
     out[REPRODUCED] = _matrix(reproduced, names)
     out[RESIDUAL] = _matrix(plan.correlation - reproduced, names)
@@ -702,24 +1034,35 @@ def notices(plan, result):
         out.append(tr("efa.notice.ill", value=f"{plan.condition:.6g}"))
     if result.df == 0:
         out.append(tr("efa.notice.df0"))
+    parallel = result.parallel
+    if parallel is not None and parallel.recommended == 0:
+        out.append(tr("efa.notice.parallel_zero", percentile=plan.settings.percentile))
+    elif parallel is not None and parallel.recommended > parallel.identified:
+        out.append(tr("efa.notice.parallel_above", recommended=parallel.recommended, high=parallel.identified,
+                      variables=plan.p))
     return tuple(out)
 
 
-def run(frame, options, cancel=None):
+def run(frame, options, cancel=None, progress=None):
     """Check, estimate and report: (sheets, plan, estimate)."""
     plan = check_options(frame, options)
     check_cancel(cancel)
     result = estimate(plan, cancel)
     check_cancel(cancel)
+    if plan.settings.parallel:
+        result.parallel = parallel_analysis(plan, result.eigenvalues, cancel, progress)
+        check_cancel(cancel)
     return tables(plan, result), plan, result
 
 
 # ----- figure ----------------------------------------------------------------------------------------------------------
 
-def figure(eigenvalues, factors, rows):
-    """Scree plot of the eigenvalues of the correlation matrix, numbered from 1, with the line at 1.
+def figure(eigenvalues, factors, rows, threshold=None, percentile=None, simulations=None):
+    """Scree plot of the eigenvalues of the correlation matrix, numbered from 1, with the line at 1 and, after a
+    parallel analysis, its thresholds.
 
-    It reads only the eigenvalues already in the results: drawing, styling or exporting it never fits again.
+    It reads only the eigenvalues (and thresholds) already in the results: drawing, styling or exporting it never fits
+    or simulates again.
     """
     eigenvalues = np.asarray(eigenvalues, dtype=float)
     p = len(eigenvalues)
@@ -732,6 +1075,11 @@ def figure(eigenvalues, factors, rows):
     line, = axes.plot(numbers, eigenvalues, color=LINE_COLOR, marker="o", markersize=6, linewidth=1.6, zorder=3,
                       label=tr("efa.graph.eigenvalues"))
     line.set_gid(GID_EIGEN)
+    if threshold is not None:
+        reference_line, = axes.plot(numbers, np.asarray(threshold, dtype=float), color=PARALLEL_COLOR, marker="s",
+                                    markersize=4.5, linestyle="--", linewidth=1.3, zorder=2,
+                                    label=tr("efa.graph.parallel", percentile=percentile, simulations=simulations))
+        reference_line.set_gid(GID_PARALLEL)
     mark = axes.axvline(factors + 0.5, color=MARK_COLOR, linestyle=":", linewidth=1.2, zorder=2,
                         label=tr("efa.graph.factors", count=factors))
     mark.set_gid(GID_FACTORS)
@@ -749,10 +1097,16 @@ def figure(eigenvalues, factors, rows):
     return chart
 
 
-def factor_analysis(frame, options, *, cancel=None):
-    """The analysis: sheets and, on request, the scree plot linked to the eigenvalues of the result."""
-    sheets, plan, result = run(frame, options, cancel)
-    chart = figure(result.eigenvalues, plan.settings.factors, plan.n) if plan.settings.show_graph else None
+def factor_analysis(frame, options, *, cancel=None, progress=None):
+    """The analysis: sheets and, on request, the scree plot linked to the eigenvalues (and parallel thresholds) of
+    the result."""
+    sheets, plan, result = run(frame, options, cancel, progress)
+    chart = None
+    if plan.settings.show_graph:
+        s = plan.settings
+        parallel = sheets.get(PARALLEL_SHEET)
+        chart = figure(sheets[EIGENVALUES]["Eigenvalue"].to_numpy(), s.factors, plan.n,
+                       None if parallel is None else parallel["Threshold"].to_numpy(), s.percentile, s.simulations)
     return Result(sheets, chart, notices=notices(plan, result))
 
 
@@ -787,7 +1141,8 @@ def hints(frame, options):
                     "df": f"{degrees_of_freedom(p, factors):g}"})]
 
 
-__all__ = ["DATA_FIELDS", "DEFAULTS", "FACTORS", "ID", "METHOD", "MODEL_FIELDS", "NO_ROTATION", "OPTIONS", "ROTATION",
-           "SCORES", "SHOW_GRAPH", "STATS", "TOLERANCE", "VARIABLES", "VARIMAX", "check_options", "clear_cache",
-           "defaults", "estimate", "factor_analysis", "figure", "fit", "hints", "kmo", "run", "varimax",
-           "visibility"]
+__all__ = ["DATA_FIELDS", "DEFAULTS", "FACTORS", "ID", "METHOD", "MODEL_FIELDS", "NO_ROTATION", "OPTIONS", "PARALLEL",
+           "PARALLEL_FIELDS", "PERCENTILE", "POWER", "PROMAX", "ROTATION", "SCORES", "SEED", "SHOW_GRAPH",
+           "SIMULATIONS", "STATS", "TOLERANCE", "VARIABLES", "VARIMAX", "check_options", "clear_cache", "defaults",
+           "estimate", "factor_analysis", "factor_correlations", "figure", "fit", "hints", "kmo", "null_eigenvalues",
+           "parallel_requested", "promax", "run", "thresholds", "varimax", "visibility"]

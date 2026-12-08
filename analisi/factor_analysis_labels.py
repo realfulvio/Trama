@@ -20,7 +20,8 @@ _REASON = {"efa." + key: re.compile("^" + re.escape(INTERFACE[key][0]).replace(r
                                     + "$")
            for key in engine.STATE_WORDS.values()}
 _FIXED_VALUES = {"Complete rows", "Correlations", "Estimation", "Test of fit", "Rotation", "Order and signs",
-                 "Factor scores", "Sampling adequacy", "Not included", "Reference"}
+                 "Factor scores", "Sampling adequacy", "Not included", "Reference", "Promax", "Loadings", "Variance",
+                 "Parallel analysis", "Random numbers", "Reference (Promax)", "Reference (parallel analysis)"}
 
 
 def _header(name):
@@ -93,6 +94,22 @@ def cells(title, frame):
         shown = frame.assign(**{"At lower bound": frame["At lower bound"].map(word)})
         shown.index.name = _index_name(frame, frame.index.name)
         return shown
+    if title == engine.STRUCTURE:
+        shown = frame.copy(deep=False)
+        shown.index.name = _index_name(frame, frame.index.name)
+        return shown
+    if title == engine.PHI:
+        shown = frame.rename(index=lambda name: _header(name) or name)
+        shown.index.name = _index_name(frame, frame.index.name)
+        return shown
+    if title == engine.COMMON:
+        shown = frame.rename(index=word)
+        shown.index.name = _index_name(frame, frame.index.name)
+        return shown
+    if title == engine.PARALLEL_SHEET:
+        return frame.assign(**{"Above threshold": frame["Above threshold"].map(word)})
+    if title == engine.PARALLEL_SUMMARY:
+        return frame.assign(Note=frame["Note"].map(word))
     if title == engine.FIT:
         return frame.assign(Status=frame["Status"].map(word),
                             Rotation=frame["Rotation"].map(lambda value: SETTINGS.get(value, value)))

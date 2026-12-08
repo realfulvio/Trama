@@ -10,14 +10,21 @@ INTERFACE = {
     "method": ("Exploratory factor analysis", "Analisi fattoriale esplorativa"),
     "tab.data": ("Variables", "Variabili"),
     "tab.model": ("Model", "Modello"),
+    "tab.parallel": ("Parallel analysis", "Analisi parallela"),
     "field.variables": ("Variables", "Variabili"),
     "field.id": ("Row identifier (optional)", "Identificativo di riga (facoltativo)"),
     "field.factors": ("Number of factors", "Numero di fattori"),
     "field.rotation": ("Rotation", "Rotazione"),
+    "field.power": ("Promax power", "Potenza Promax"),
     "field.tolerance": ("Varimax tolerance", "Tolleranza Varimax"),
     "field.scores": ("Publish factor scores", "Pubblica i punteggi fattoriali"),
     "field.show_graph": ("Show scree plot", "Mostra lo scree plot"),
+    "field.parallel": ("Run the parallel analysis", "Esegui l’analisi parallela"),
+    "field.simulations": ("Simulations", "Simulazioni"),
+    "field.percentile": ("Percentile", "Percentile"),
+    "field.seed": ("Seed", "Seme"),
     "choice.varimax": ("Varimax", "Varimax"),
+    "choice.promax": ("Promax", "Promax"),
     "choice.none": ("None", "Nessuna"),
     "note.data": (
         "Choose four or more numeric columns. The correlations use the rows with a finite number in every chosen "
@@ -42,6 +49,26 @@ INTERFACE = {
     "note.rotation.None": (
         "Unrotated maximum likelihood loadings.",
         "Carichi di massima verosimiglianza senza rotazione."),
+    "note.rotation.Promax": (
+        "Oblique Promax, as R promax: Varimax with Kaiser normalization (same tolerance), then the target V·|V|^(m − 1) "
+        "with the power m (whole number 2–6, default 4). The factors may correlate: the results give the pattern "
+        "(loadings), the structure and the factor correlations Φ, in the order and with the signs of the Varimax "
+        "solution. With one factor nothing is rotated and Φ = 1.",
+        "Promax obliqua, come promax di R: Varimax con normalizzazione di Kaiser (stessa tolleranza), poi il "
+        "bersaglio V·|V|^(m − 1) con la potenza m (intero da 2 a 6, predefinito 4). I fattori possono essere "
+        "correlati: i risultati riportano il pattern (carichi), la struttura e le correlazioni fra fattori Φ, "
+        "nell’ordine e con i segni della soluzione Varimax. Con un fattore non si ruota nulla e Φ = 1."),
+    "note.parallel": (
+        "Horn's parallel analysis on the eigenvalues of the Pearson correlation matrix (not of the reduced matrix). "
+        "It uses the same complete rows and variables as the model, simulates B correlation matrices of N × p "
+        "independent normal values and compares each observed eigenvalue with the chosen percentile of the simulated "
+        "ones (linear interpolation, R quantile type 7). The recommendation counts the leading eigenvalues above the "
+        "threshold; it does not change the number of factors. The same seed gives the same thresholds.",
+        "Analisi parallela di Horn sugli autovalori della matrice di correlazione di Pearson (non della matrice "
+        "ridotta). Usa le stesse righe complete e variabili del modello, simula B matrici di correlazione di N × p "
+        "valori normali indipendenti e confronta ogni autovalore osservato con il percentile scelto di quelli "
+        "simulati (interpolazione lineare, quantile di tipo 7 di R). La raccomandazione conta gli autovalori iniziali "
+        "sopra la soglia; non cambia il numero di fattori. Lo stesso seme dà le stesse soglie."),
     "note.order": (
         "Factors are ordered by decreasing sum of squared loadings; in each factor the loading of largest absolute "
         "value is positive. Scores follow the same order and signs.",
@@ -63,6 +90,19 @@ INTERFACE = {
     "word.ss": ("SS loadings", "Somma dei quadrati dei carichi"),
     "word.proportion": ("Proportion of variance", "Proporzione di varianza"),
     "word.cumulative": ("Cumulative proportion", "Proporzione cumulata"),
+    "word.ss_structure": ("SS structure loadings (factor alone)",
+                          "Somma dei quadrati della struttura (fattore da solo)"),
+    "word.ss_pattern": ("SS pattern loadings", "Somma dei quadrati del pattern"),
+    "word.proportion_alone": ("Proportion of variance (factor alone)", "Proporzione di varianza (fattore da solo)"),
+    "word.total_common": ("Total common variance (sum of communalities)",
+                          "Varianza comune totale (somma delle comunalità)"),
+    "word.total_proportion": ("Proportion of the total variance", "Proporzione della varianza totale"),
+    "word.sum_alone": ("Sum of the factors taken alone", "Somma dei fattori presi da soli"),
+    "word.overlap": ("Overlap of the correlated factors (sum alone − total)",
+                     "Sovrapposizione dei fattori correlati (somma da soli − totale)"),
+    "word.recommend_zero": ("No eigenvalue above the threshold", "Nessun autovalore sopra la soglia"),
+    "word.recommend_above": ("Recommendation above the identification limit",
+                             "Raccomandazione oltre il limite di identificazione"),
     "word.factor": ("Factor {number}", "Fattore {number}"),
     "word.unrotated": ("Unrotated {number}", "Non ruotato {number}"),
     "graph.title": ("Scree plot · {variables} variables · {rows} rows",
@@ -72,6 +112,8 @@ INTERFACE = {
     "graph.eigenvalues": ("Eigenvalues", "Autovalori"),
     "graph.one": ("Eigenvalue = 1", "Autovalore = 1"),
     "graph.factors": ("Factors in the model: {count}", "Fattori nel modello: {count}"),
+    "graph.parallel": ("Parallel analysis: {percentile}th percentile of {simulations} simulations",
+                       "Analisi parallela: {percentile}° percentile di {simulations} simulazioni"),
     "notice.bound": ("Exploratory factor analysis: uniqueness at the lower bound 0.005 for {names} (Heywood case).",
                      "Analisi fattoriale esplorativa: unicità al limite inferiore 0,005 per {names} (caso di Heywood)."),
     "notice.ill": ("Exploratory factor analysis: the correlation matrix is ill-conditioned (condition number "
@@ -80,6 +122,14 @@ INTERFACE = {
                    "condizione {value}); i risultati possono essere instabili."),
     "notice.df0": ("Exploratory factor analysis: 0 degrees of freedom, the χ² test of fit has no p value.",
                    "Analisi fattoriale esplorativa: 0 gradi di libertà, il test χ² di adeguatezza non ha valore p."),
+    "notice.parallel_zero": ("Parallel analysis: no eigenvalue is above the {percentile}th percentile of the "
+                             "simulated ones.",
+                             "Analisi parallela: nessun autovalore supera il {percentile}° percentile di quelli "
+                             "simulati."),
+    "notice.parallel_above": ("Parallel analysis: {recommended} eigenvalues are above the threshold, but {variables} "
+                              "variables identify at most {high} factors.",
+                              "Analisi parallela: {recommended} autovalori superano la soglia, ma {variables} "
+                              "variabili identificano al massimo {high} fattori."),
 }
 
 ERRORS = {
@@ -123,6 +173,34 @@ ERRORS = {
                    "((p − k)² − p − k) / 2 = {df} sono negativi. Usa al massimo {high} fattori."),
     "tolerance": ("{field} must be a number greater than 0 and at most 0.01.",
                   "{field} deve essere un numero maggiore di 0 e al massimo 0,01."),
+    "power": ("{field} must be a whole number from {low} to {high}.",
+              "{field} deve essere un numero intero da {low} a {high}."),
+    "simulations": ("{field} must be a whole number from {low} to {high}.",
+                    "{field} deve essere un numero intero da {low} a {high}."),
+    "percentile": ("{field} must be a whole number from {low} to {high}.",
+                   "{field} deve essere un numero intero da {low} a {high}."),
+    "seed": ("{field} must be a whole number from 0 to {high}.",
+             "{field} deve essere un numero intero da 0 a {high}."),
+    "work": ("{simulations} simulations of {rows} rows × {count} variables are too much work for the parallel "
+             "analysis: use at most {most} {field}.",
+             "{simulations} simulazioni di {rows} righe × {count} variabili sono troppo lavoro per l’analisi "
+             "parallela: usa al massimo {most} {field}."),
+    "work_rows": ("{rows} rows × {count} variables are too much work for the parallel analysis even with {low} "
+                  "{field}: choose fewer rows or variables, or turn the parallel analysis off.",
+                  "{rows} righe × {count} variabili sono troppo lavoro per l’analisi parallela anche con {low} "
+                  "{field}: scegli meno righe o variabili, oppure disattiva l’analisi parallela."),
+    "promax_rank": ("Promax cannot be computed: the Varimax loadings have rank {rank} of {factors} (a factor has "
+                    "no loading). Choose Varimax or fewer factors in {field}.",
+                    "Promax non è calcolabile: i carichi Varimax hanno rango {rank} su {factors} (un fattore non ha "
+                    "carichi). Scegli Varimax o meno fattori in {field}."),
+    "promax_singular": ("Promax cannot be computed: the matrix of the Promax rotation is singular (condition "
+                        "number {condition}). Choose Varimax or another power in {field}.",
+                        "Promax non è calcolabile: la matrice della rotazione Promax è singolare (numero di "
+                        "condizione {condition}). Scegli Varimax o un’altra potenza in {field}."),
+    "phi": ("Promax gave factor correlations that are not a correlation matrix (deviation {worst}). Choose Varimax "
+            "in {field}.",
+            "Promax ha prodotto correlazioni fra fattori che non sono una matrice di correlazione (scarto {worst}). "
+            "Scegli Varimax in {field}."),
     "not_converged": ("Maximum likelihood did not converge for {factors} factors from any of the {starts} starting "
                       "points. Try fewer factors.",
                       "La massima verosimiglianza non è giunta a convergenza per {factors} fattori da nessuno dei "
@@ -131,11 +209,16 @@ ERRORS = {
 
 SHEETS = {
     "EFA loadings": ("EFA loadings", "AFE carichi"),
+    "EFA structure matrix": ("EFA structure matrix", "AFE matrice di struttura"),
+    "EFA factor correlations": ("EFA factor correlations", "AFE correlazioni fra fattori"),
     "EFA factor variance": ("EFA factor variance", "AFE varianza dei fattori"),
+    "EFA common variance": ("EFA common variance", "AFE varianza comune"),
     "EFA model fit": ("EFA model fit", "AFE adattamento del modello"),
     "EFA sampling adequacy": ("EFA sampling adequacy", "AFE adeguatezza campionaria"),
     "EFA Bartlett sphericity": ("EFA Bartlett sphericity", "AFE sfericità di Bartlett"),
     "EFA eigenvalues": ("EFA eigenvalues", "AFE autovalori"),
+    "EFA parallel analysis": ("EFA parallel analysis", "AFE analisi parallela"),
+    "EFA parallel analysis summary": ("EFA parallel analysis summary", "AFE sintesi dell’analisi parallela"),
     "EFA observed correlations": ("EFA observed correlations", "AFE correlazioni osservate"),
     "EFA reproduced correlations": ("EFA reproduced correlations", "AFE correlazioni riprodotte"),
     "EFA residual correlations": ("EFA residual correlations", "AFE residui di correlazione"),
@@ -161,6 +244,14 @@ HEADERS = {
     "Source row": ("Source row", "Riga di origine"), "Row identity": ("Row identity", "Identità di riga"),
     "Row identifier": ("Row identifier", "Identificativo"), "Reason": ("Reason", "Motivo"),
     "Setting": ("Setting", "Impostazione"), "Value": ("Value", "Valore"),
+    "Factor": ("Factor", "Fattore"),
+    "Observed eigenvalue": ("Observed eigenvalue", "Autovalore osservato"),
+    "Simulated mean": ("Simulated mean", "Media simulata"), "Threshold": ("Threshold", "Soglia"),
+    "Above threshold": ("Above threshold", "Sopra la soglia"), "Simulations": ("Simulations", "Simulazioni"),
+    "Percentile": ("Percentile", "Percentile"), "Seed": ("Seed", "Seme"),
+    "Recommended factors": ("Recommended factors", "Fattori raccomandati"),
+    "Identified up to": ("Identified up to", "Identificati fino a"),
+    "Factors in the model": ("Factors in the model", "Fattori nel modello"), "Note": ("Note", "Nota"),
 }
 
 # Names and fixed sentences of the settings sheet (the engine writes the English, the result view shows Italian).
@@ -208,11 +299,63 @@ SETTINGS = {
         "KMO = Σr² / (Σr² + Σq²) sulle coppie fuori diagonale, q correlazioni parziali da R⁻¹; χ² di Bartlett = "
         "−(N − 1 − (2p + 5) / 6) · log det R, gl = p(p − 1) / 2",
     "Not included": "Non incluso",
-    "Oblique rotations, other estimators (principal axis, minimum residual), Bartlett scores, polychoric "
-    "correlations, parallel analysis.":
-        "Rotazioni oblique, altri stimatori (assi principali, residuo minimo), punteggi di Bartlett, correlazioni "
-        "policoriche, analisi parallela.",
+    "Other oblique rotations (oblimin, geomin), other estimators (principal axis, minimum residual), Bartlett "
+    "scores, polychoric correlations, parallel analysis on the reduced correlation matrix.":
+        "Altre rotazioni oblique (oblimin, geomin), altri stimatori (assi principali, residuo minimo), punteggi di "
+        "Bartlett, correlazioni policoriche, analisi parallela sulla matrice di correlazione ridotta.",
     "Reference": "Riferimento",
+    "Promax": "Promax", "Promax power": "Potenza Promax", "Loadings": "Carichi", "Variance": "Varianza",
+    "Parallel analysis": "Analisi parallela", "Simulations": "Simulazioni", "Percentile": "Percentile",
+    "Seed": "Seme", "Random numbers": "Numeri casuali", "Reference (Promax)": "Riferimento (Promax)",
+    "Reference (parallel analysis)": "Riferimento (analisi parallela)",
+    "Factors in the order and with the signs of the Varimax solution (decreasing sum of squared Varimax loadings, "
+    "the Varimax loading of largest absolute value positive). Pattern, structure, factor correlations, rotation "
+    "matrix and scores use the same order and signs.":
+        "Fattori nell’ordine e con i segni della soluzione Varimax (somma dei quadrati dei carichi Varimax "
+        "decrescente, il carico Varimax di valore assoluto massimo positivo). Pattern, struttura, correlazioni fra "
+        "fattori, matrice di rotazione e punteggi usano lo stesso ordine e gli stessi segni.",
+    "Thomson regression scores Z · R⁻¹ Λ Φ (Λ Φ the structure), with Z standardized by the mean and sample "
+    "standard deviation of the rows used":
+        "Punteggi di Thomson per regressione Z · R⁻¹ Λ Φ (Λ Φ la struttura), con Z standardizzata con media e "
+        "deviazione standard campionaria delle righe usate",
+    "R promax on the Varimax loadings V: target Q = V·|V|^(m − 1), least squares U = (V'V)⁻¹V'Q with its columns "
+    "rescaled by √diag((U'U)⁻¹); pattern Λ = V·U, factor correlations Φ = T⁻¹T⁻ᵀ with T the rotation from the "
+    "unrotated loadings, structure ΛΦ.":
+        "promax di R sui carichi Varimax V: bersaglio Q = V·|V|^(m − 1), minimi quadrati U = (V'V)⁻¹V'Q con le "
+        "colonne riscalate di √diag((U'U)⁻¹); pattern Λ = V·U, correlazioni fra fattori Φ = T⁻¹T⁻ᵀ con T la "
+        "rotazione dai carichi non ruotati, struttura ΛΦ.",
+    "Pattern matrix Λ: the weights of the correlated factors in each variable. The structure matrix ΛΦ holds the "
+    "correlations between variables and factors; communalities diag(ΛΦΛ'), reproduced correlations ΛΦΛ' + Ψ.":
+        "Matrice pattern Λ: i pesi dei fattori correlati in ogni variabile. La matrice di struttura ΛΦ contiene le "
+        "correlazioni fra variabili e fattori; comunalità diag(ΛΦΛ'), correlazioni riprodotte ΛΦΛ' + Ψ.",
+    "The factors are correlated, so their sums of squares do not add up: the variance table gives each factor "
+    "alone (squared structure loadings) and the squared pattern loadings; the common variance table gives the "
+    "total Σh² and the overlap, the sum of the factors alone minus the total.":
+        "I fattori sono correlati, quindi le loro somme dei quadrati non si sommano: la tabella della varianza dà "
+        "ogni fattore da solo (quadrati della struttura) e i quadrati del pattern; la tabella della varianza comune "
+        "dà il totale Σh² e la sovrapposizione, cioè la somma dei fattori da soli meno il totale.",
+    "Horn's parallel analysis on the eigenvalues of the Pearson correlation matrix (not of the reduced matrix): "
+    "each observed eigenvalue is compared with the chosen percentile (linear interpolation, R quantile type 7) of "
+    "the eigenvalues of the correlation matrices of simulated N × p independent standard normal values. The "
+    "recommendation counts the leading eigenvalues strictly above the threshold; it does not change the number of "
+    "factors of the model.":
+        "Analisi parallela di Horn sugli autovalori della matrice di correlazione di Pearson (non della matrice "
+        "ridotta): ogni autovalore osservato è confrontato con il percentile scelto (interpolazione lineare, "
+        "quantile di tipo 7 di R) degli autovalori delle matrici di correlazione di N × p valori normali standard "
+        "indipendenti simulati. La raccomandazione conta gli autovalori iniziali strettamente sopra la soglia; non "
+        "cambia il numero di fattori del modello.",
+    "PCG64, one stream per simulation from SeedSequence(seed).spawn(B); the same seed, rows, variables and "
+    "simulations give the same thresholds.":
+        "PCG64, un flusso per simulazione da SeedSequence(seme).spawn(B); stesso seme, righe, variabili e "
+        "simulazioni danno le stesse soglie.",
+    "Hendrickson A. E., White P. O. Promax: a quick method for rotation to oblique simple structure. British "
+    "Journal of Statistical Psychology 17 (1964) 65–70; R stats::promax":
+        "Hendrickson A. E., White P. O. Promax: a quick method for rotation to oblique simple structure. British "
+        "Journal of Statistical Psychology 17 (1964) 65–70; R stats::promax",
+    "Horn J. L. A rationale and test for the number of factors in factor analysis. Psychometrika 30 (1965) "
+    "179–185":
+        "Horn J. L. A rationale and test for the number of factors in factor analysis. Psychometrika 30 (1965) "
+        "179–185",
     "Lawley D. N., Maxwell A. E. Factor analysis as a statistical method, 2nd ed. (1971); Kaiser H. F. The varimax "
     "criterion for analytic rotation in factor analysis. Psychometrika 23 (1958) 187–200; R stats::factanal":
         "Lawley D. N., Maxwell A. E. Factor analysis as a statistical method, 2ª ed. (1971); Kaiser H. F. The varimax "

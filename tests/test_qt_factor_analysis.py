@@ -73,19 +73,23 @@ class FactorDialogTests(unittest.TestCase):
         self.assertEqual(self.listed(dialog, "exploratory factor"), [efa.METHOD])
         everything = self.listed(dialog, "")
         self.assertEqual(everything.index(efa.METHOD), everything.index("Principal component analysis") + 1)
-        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], ["Variables", "Model"])
+        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
+                         ["Variables", "Model", "Parallel analysis"])
         self.assertEqual(dialog.options(), {efa.VARIABLES: ["X1", "X2", "X3", "X4", "X5", "X6"], efa.ID: "id",
-                                            efa.FACTORS: 2, efa.ROTATION: efa.VARIMAX, efa.TOLERANCE: 1e-05,
-                                            efa.SCORES: False, efa.SHOW_GRAPH: True})
+                                            efa.FACTORS: 2, efa.ROTATION: efa.VARIMAX, efa.POWER: 4,
+                                            efa.TOLERANCE: 1e-05, efa.SCORES: False, efa.SHOW_GRAPH: True,
+                                            efa.PARALLEL: False, efa.SIMULATIONS: 499, efa.PERCENTILE: 95,
+                                            efa.SEED: 0})
         self.assertIn("at most 3 factors", dialog.efa_hint.text())
         set_language("it")
         dialog = self.dialog()
         self.assertEqual(dialog.heading.text(), "Analisi fattoriale esplorativa")
         self.assertEqual(self.listed(dialog, "fattoriale esplorativa"), [efa.METHOD])
-        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], ["Variabili", "Modello"])
+        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
+                         ["Variabili", "Modello", "Analisi parallela"])
         self.assertEqual(dialog.rows[efa.FACTORS][0].text(), "Numero di fattori")
         rotation = dialog.controls[efa.ROTATION][1]
-        self.assertEqual([rotation.itemText(i) for i in range(rotation.count())], ["Varimax", "Nessuna"])
+        self.assertEqual([rotation.itemText(i) for i in range(rotation.count())], ["Varimax", "Promax", "Nessuna"])
 
     def test_menu_command_in_analyze(self):
         from trama_qt.classic_bar import MENUS
@@ -131,7 +135,10 @@ class FactorDialogTests(unittest.TestCase):
         saved = {efa.VARIABLES: ["X1", "X2", "X3", "X4", "X5"], efa.ID: None, efa.FACTORS: 1,
                  efa.ROTATION: efa.NO_ROTATION, efa.TOLERANCE: "abc", efa.SCORES: True, efa.SHOW_GRAPH: False}
         reopened = self.dialog(current=(efa.METHOD, saved))
-        self.assertEqual(reopened.options(), saved)  # exactly as it was, hidden field included
+        shown = reopened.options()  # exactly as it was, hidden field included; the new fields at their defaults
+        self.assertEqual({name: shown[name] for name in saved}, saved)
+        self.assertEqual({name: shown[name] for name in set(shown) - set(saved)},
+                         {efa.POWER: 4, efa.PARALLEL: False, efa.SIMULATIONS: 499, efa.PERCENTILE: 95, efa.SEED: 0})
         reopened.accept()
         self.assertIsNotNone(reopened.result, reopened.banner.text())
 

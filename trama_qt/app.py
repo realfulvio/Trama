@@ -228,6 +228,10 @@ def main(argv=None):
             from .factor_analysis_smoke import run as efa_smoke  # Factor analysis only: EN/IT, --theme, --size WxH.
             status = efa_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                size=_option(argv, "--size"))
+        elif only == "qt-factor-promax":
+            from .factor_promax_smoke import run as promax_smoke  # Promax and parallel analysis: EN/IT, --theme, --size.
+            status = promax_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                  size=_option(argv, "--size"))
         elif only == "qt-lin-ccc":
             from .lin_ccc_smoke import run as lin_smoke  # Lin's CCC only: EN/IT, --theme, --size WxH.
             status = lin_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

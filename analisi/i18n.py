@@ -7125,6 +7125,11 @@ for _key, _en, _it in (
     ("efa.name.tolerance", "Varimax tolerance", "Tolleranza Varimax"),
     ("efa.name.scores", "Factor scores", "Punteggi fattoriali"),
     ("efa.name.show_graph", "Show scree plot", "Mostra lo scree plot"),
+    ("efa.name.power", "Promax power", "Potenza Promax"),
+    ("efa.name.parallel", "Parallel analysis", "Analisi parallela"),
+    ("efa.name.simulations", "Simulations", "Simulazioni"),
+    ("efa.name.percentile", "Percentile", "Percentile"),
+    ("efa.name.seed", "Seed", "Seme"),
     ("parallel.name.id", "ID column", "Colonna identificativa"),
     ("parallel.name.display_limit", "Display limit", "Limite di visualizzazione"),
 ):

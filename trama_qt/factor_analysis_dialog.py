@@ -1,9 +1,11 @@
 """Classic Qt parts of the Exploratory factor analysis dialog: notes, live hints and the field behaviour.
 
-Two pages, as in the PCA: Variables (the columns and the optional row identifier) and Model (factors, rotation,
-Varimax tolerance, scores, scree plot). The tolerance shows only with Varimax and is saved in the recipe as typed
-even while hidden, so a reopened analysis comes back exactly as it was. Every check that needs no estimate (columns,
-complete rows, constant columns, rank, degrees of freedom) runs in the dialog before any worker starts.
+Three pages: Variables (the columns and the optional row identifier), Model (factors, rotation, Promax power,
+Varimax tolerance, scores, scree plot) and Parallel analysis (off by default; simulations, percentile, seed). The
+tolerance shows with Varimax and Promax, the power with Promax, the simulation settings with the parallel analysis;
+each is saved in the recipe as typed even while hidden, so a reopened analysis comes back exactly as it was. Every
+check that needs no estimate (columns, complete rows, constant columns, rank, degrees of freedom, the ranges and the
+work of the simulation) runs in the dialog before any worker starts.
 """
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
@@ -13,7 +15,9 @@ from analisi.cohen_kappa_options import read_typed
 from analisi.factor_analysis_text import ERROR_PREFIX
 from analisi.i18n import localized_count, tr, translate_message, ui
 
-KEEP_HIDDEN = (engine.TOLERANCE,)  # saved even while its row is hidden
+KEEP_HIDDEN = (engine.TOLERANCE, engine.POWER, engine.SIMULATIONS, engine.PERCENTILE,
+               engine.SEED)  # saved even while their rows are hidden
+PAGE = "parallel"
 
 
 def _note(text, name="muted"):
@@ -36,11 +40,13 @@ def _checked(control):
 
 
 def attach(dialog, pages):
-    """Tolerance visibility, the notes of each page and the live hint on the factors the variables allow."""
+    """Field visibility, the notes of each page and the live hint on the factors the variables allow."""
     rotation = dialog.controls[engine.ROTATION][1]
     variables = dialog.controls[engine.VARIABLES][1]
     factors = dialog.controls[engine.FACTORS][1]
+    parallel = dialog.controls[engine.PARALLEL][1]
     pages["variables"].addRow(_note(tr("efa.note.data")))
+    pages[PAGE].addRow(_note(tr("efa.note.parallel")))
     model = pages["options"]
     model.addRow(_note(tr("efa.note.model")))
     rotation_note = _note("")
@@ -57,7 +63,7 @@ def attach(dialog, pages):
         hint.setVisible(bool(lines))
 
     def refresh(*_):
-        dialog._set_field_visibility(engine.visibility(rotation.currentData()))
+        dialog._set_field_visibility(engine.visibility(rotation.currentData(), parallel.isChecked()))
         rotation_note.setText(tr("efa.note.rotation." + str(rotation.currentData())))
         if dialog.error_field in dialog.hidden:
             dialog.clear_field_error(dialog.error_field)
@@ -73,6 +79,7 @@ def attach(dialog, pages):
     variables.itemChanged.connect(refresh_hint)
     factors.textChanged.connect(refresh_hint)
     rotation.currentIndexChanged.connect(refresh)
+    parallel.toggled.connect(refresh)
     refresh_hint()
     refresh()
 
@@ -80,6 +87,6 @@ def attach(dialog, pages):
 def message(error):
     """An engine message in the active language; field names inside it become the dialog captions."""
     caption = lambda text: tr(engine.LABEL_KEYS[text]) if text in engine.LABEL_KEYS else text  # noqa: E731
-    shown = translate_message(error, ERROR_PREFIX, convert={"field": caption, "limit": localized_count,
-                                                          "count": localized_count})
+    counts = {name: localized_count for name in ("limit", "count", "high", "rows", "most", "simulations")}
+    shown = translate_message(error, ERROR_PREFIX, convert={"field": caption, **counts})
     return ui(shown) if shown == str(error) else shown

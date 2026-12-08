@@ -19,6 +19,7 @@ from analisi import ancova_conditional, ancova_profile_plot, anova_comparison_pl
 from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
 from analisi import cox_validation, cox_validation_plot
 from analisi import multinomial_validation, multinomial_validation_plot
+from analisi import factor_analysis
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -325,6 +326,10 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
         elif (run.method == multinomial_validation.METHOD and multinomial_validation.requested(run.options)
               and control is not None):  # one progress step per fold; the other worksheets are join_data
             result = multinomial_validation.analysis(frame, run.options, join_data, cancel=control.cancel,
+                                                     progress=control.report)
+        elif (run.method == factor_analysis.METHOD and factor_analysis.parallel_requested(run.options)
+              and control is not None):  # one progress step per simulation of the parallel analysis
+            result = factor_analysis.factor_analysis(frame, run.options, cancel=control.cancel,
                                                      progress=control.report)
         elif run.method == XY_METHOD:
             result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),

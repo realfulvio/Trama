@@ -154,7 +154,7 @@ def main():
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
                  "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
                  "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Punti-XY.alab",
-                 "PERMANOVA.alab"):
+                 "PERMANOVA.alab", "Analisi-fattoriale-Promax.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

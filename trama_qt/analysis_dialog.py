@@ -678,7 +678,8 @@ class AnalysisDialog(QDialog):
             page_specs = (("variables", tr(lin_ccc.TAB_KEYS["Methods"])),
                           ("options", tr(lin_ccc.TAB_KEYS["Interval and graph"])))
         if efa_method:
-            page_specs = (("variables", tr(efa.TAB_KEYS["Variables"])), ("options", tr(efa.TAB_KEYS["Model"])))
+            page_specs = (("variables", tr(efa.TAB_KEYS["Variables"])), ("options", tr(efa.TAB_KEYS["Model"])),
+                          (factor_analysis_dialog.PAGE, tr(efa.TAB_KEYS["Parallel analysis"])))
         if permutation_method:
             page_specs = (("variables", tr(mean_permutation.TAB_KEYS["Data"])),
                           ("options", tr(mean_permutation.TAB_KEYS["Test"])))
@@ -1194,6 +1195,8 @@ class AnalysisDialog(QDialog):
                     form = variables
                 elif label in ordinal.PROFILE_FIELDS:
                     form = pages["profiles"]
+            if efa_method and label in efa.PARALLEL_FIELDS:
+                form = pages[factor_analysis_dialog.PAGE]
             caption_label = ("Report scaled observations"
                              if self.method in kmeans_options.METHODS and label == kmeans_reports.SCALED else label)
             if hierarchy_method:

@@ -180,7 +180,9 @@ class FactorSmoke(Smoke):
         self.pick(dialog)
         proposal = dialog.options()
         expected = {efa.VARIABLES: ["X1", "X2", "X3", "X4", "X5", "X6"], efa.ID: "id", efa.FACTORS: 2,
-                    efa.ROTATION: efa.VARIMAX, efa.TOLERANCE: 1e-05, efa.SCORES: False, efa.SHOW_GRAPH: True}
+                    efa.ROTATION: efa.VARIMAX, efa.POWER: 4, efa.TOLERANCE: 1e-05, efa.SCORES: False,
+                    efa.SHOW_GRAPH: True, efa.PARALLEL: False, efa.SIMULATIONS: 499, efa.PERCENTILE: 95,
+                    efa.SEED: 0}
         self.expect(proposal == expected, f"the dialog proposed {proposal}")
         self.shot(dialog, "dialog-variables")
         dialog.tabs.setCurrentIndex(1)
