@@ -448,6 +448,32 @@ Compare paired ROC curves|Confronta curve ROC appaiate
 Deming regression|Regressione di Deming
 Passing–Bablok regression|Regressione di Passing–Bablok
 Area under curve|Area sotto la curva
+AUC input|Dati per l’area
+One Y value at each X|Un valore Y per ogni X
+Replicate measurements|Misure replicate
+Means with SEM|Medie con errore standard
+Means with SD and N|Medie con deviazione standard e numerosità
+AUC replicate columns|Colonne delle repliche
+SEM column|Colonna dell’errore standard
+Sample size column|Colonna della numerosità
+Area uncertainty|Incertezza dell’area
+Note|Nota
+Trapezoid weight|Peso del trapezio
+Block|Blocco
+Net area|Area netta
+Net area standard error|Errore standard dell’area netta
+Net area lower limit|Limite inferiore dell’area netta
+Net area upper limit|Limite superiore dell’area netta
+Area observations without SEM|Osservazioni dell’area senza errore standard
+The normal-approximation interval is for net area. Measurements at different X values are assumed independent and the baseline is treated as fixed.|L’intervallo per l’area netta usa l’approssimazione normale. Le misure a valori X diversi si assumono indipendenti e il riferimento è fisso.
+Choose an input format from the list.|Scegli un formato di dati dall’elenco.
+Choose an existing worksheet column.|Scegli una colonna esistente del foglio.
+Use a different column for each input role.|Usa una colonna diversa per ogni campo.
+Choose at least two distinct replicate columns different from X.|Scegli almeno due colonne di repliche diverse fra loro e da X.
+The confidence level must be greater than 0 and less than 100.|Il livello di confidenza deve essere maggiore di 0 e minore di 100.
+Choose distinct X values for the area calculation.|Scegli valori X distinti per calcolare l’area.
+Area needs at least two consecutive observations with valid X and Y.|Per calcolare l’area servono almeno due osservazioni consecutive con X e Y valide.
+The area exceeds the numeric range. Rescale X or Y.|L’area supera l’intervallo numerico. Cambia la scala di X o Y.
 Interpolate a standard curve|Interpola una curva di calibrazione
 Fit spline/LOWESS|Adatta spline/LOWESS
 Smooth / differentiate / integrate|Smussa / deriva / integra

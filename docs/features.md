@@ -108,6 +108,8 @@ Nel consenso K-means, **Scala di Krzanowski–Lai** usa di default la correzione
 
 Trasformazioni, normalizzazione, baseline anche con repliche, frazioni del totale, potatura di righe, scambio XY, frequenze, area sotto la curva e picchi. Studi Monte Carlo con seed riproducibile, avanzamento e annullamento.
 
+- [Incertezza dell’area sotto la curva](area-under-curve-uncertainty.md) da repliche o medie riassuntive, con errore standard e intervallo di confidenza dell’area netta.
+
 ## Grafici e figure
 
 Il grafico a mosaico rappresenta le frequenze di due variabili categoriche con tessere di area proporzionale ai conteggi. Puoi colorarle per categoria o per residuo di Pearson e leggere i valori osservati e attesi dal grafico o dalla tabella dei risultati.

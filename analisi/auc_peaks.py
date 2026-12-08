@@ -6,7 +6,8 @@ which regions are listed and summed as retained peaks.
 import numpy as np
 import pandas as pd
 
-from . import exploration
+from . import auc_uncertainty as uncertainty, exploration
+from .i18n import ui
 from .processing import FieldError, _number
 from .reporting import Result, _plot, _report
 
@@ -103,17 +104,24 @@ def area_peaks(frame, x, y, baseline=0.0, mode=OFF, min_height=DEFAULT_HEIGHT, m
         return report, None, data, [], []
     xx, raw = data[x].to_numpy(dtype=float), data[y].to_numpy(dtype=float)
     found = regions(xx, raw - baseline)
+    totals, kept = _peak_totals(report, raw, found, mode, min_height, min_width)
+    return totals, peak_table(kept), data, found, kept
+
+
+def _peak_totals(report, raw, found, mode, min_height, min_width):
     kept = _retained(found, mode, min_height / 100 * float(raw.max() - raw.min()), min_width)
     totals = {**report, "Total area (geometric)": report["Area above baseline"] + report["Area below baseline"],
               "Retained peak area": sum(r["area"] for r in kept), "Retained peaks": len(kept),
               "Regions found": len(found), PEAKS: mode, HEIGHT: min_height, WIDTH: min_width}
-    return totals, peak_table(kept), data, found, kept
+    return totals, kept
 
 
 def auc_result(frame, o):
     """Workbench result for the Area under curve method, honouring old recipes without peak fields."""
-    x, y, baseline = o["X"], o["Y"], o["Baseline"]
     mode, height, width = check_options(o)
+    if o.get(uncertainty.INPUT, uncertainty.SINGLE) != uncertainty.SINGLE:
+        return _uncertain_result(frame, o, mode, height, width)
+    x, y, baseline = o["X"], o["Y"], o["Baseline"]
     totals, peaks, points, found, kept = area_peaks(frame, x, y, baseline, mode, height, width)
     fig, ax = _plot("Area under curve", x, y)
     ax.plot(points[x], points[y], "o-")
@@ -121,6 +129,35 @@ def auc_result(frame, o):
         ax.axhline(baseline, color="#aaa")
         ax.fill_between(points[x], baseline, points[y], alpha=.22)
         return Result({"Area under curve": _report(totals), "Data": points}, fig)
+    _draw_peaks(ax, baseline, found, kept)
+    return Result({"Area under curve": _report(totals), "Peaks": peaks, "Data": points}, fig)
+
+
+def _uncertain_result(frame, options, mode, height, width):
+    totals, limits, points = uncertainty.estimate(frame, options)
+    baseline = totals["Baseline"]
+    x = points["X"].to_numpy()
+    mean = points[uncertainty.MEAN_RESPONSE].to_numpy()
+    cuts = np.flatnonzero(np.diff(points[uncertainty.BLOCK].to_numpy())) + 1
+    plot_x, plot_mean = np.insert(x, cuts, np.nan), np.insert(mean, cuts, np.nan)
+    fig, ax = _plot(ui(uncertainty.METHOD), options["X"], ui(uncertainty.MEAN_RESPONSE))
+    ax.plot(plot_x, plot_mean, "o-")
+    tables = {}
+    if mode == OFF:
+        ax.axhline(baseline, color="#aaa")
+        ax.fill_between(plot_x, baseline, plot_mean, alpha=.22)
+    else:
+        found = [region for xx, yy in zip(np.split(x, cuts), np.split(mean, cuts), strict=True) if len(xx) >= 2
+                 for region in regions(xx, yy - baseline)]
+        raw = mean[points[uncertainty.WEIGHT].to_numpy() > 0]
+        totals, kept = _peak_totals(totals, raw, found, mode, height, width)
+        _draw_peaks(ax, baseline, found, kept)
+        tables["Peaks"] = peak_table(kept)
+    return Result({uncertainty.METHOD: _report(totals), uncertainty.UNCERTAINTY: limits,
+                   **tables, "Data": points}, fig)
+
+
+def _draw_peaks(ax, baseline, found, kept):
     ax.axhline(baseline, color="#486075", linestyle="--", linewidth=1)
     kept_ids = {id(region) for region in kept}
     batches = {}
@@ -136,4 +173,3 @@ def auc_result(frame, o):
         ax.fill_between(np.concatenate(xs), baseline, np.concatenate(ys), color=color, alpha=alpha, label=label)
     if batches:
         ax.legend(loc="best")
-    return Result({"Area under curve": _report(totals), "Peaks": peaks, "Data": points}, fig)

@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from analisi.category_graphs import GROUPED_GRAPH
-from analisi import meta_subgroups_labels, ordinal_brant_labels
+from analisi import auc_uncertainty, meta_subgroups_labels, ordinal_brant_labels
 from analisi.meta_analysis import META_ANALYSIS
 from analisi.ordinal_logit import ORDINAL_LOGIT
 from analisi.distribution_graphs import BOX_VIOLIN
@@ -142,6 +142,11 @@ _PARALLEL_SHEETS = {
 
 def result_labels(method, title, frame=None):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
+    if method == auc_uncertainty.METHOD and title == auc_uncertainty.UNCERTAINTY:
+        return ui(title), {"Value": ui("Value")}
+    if (method == auc_uncertainty.METHOD and title == "Data" and frame is not None
+            and auc_uncertainty.WEIGHT in frame):
+        return ui(title), {name: ui(name) for name in frame.columns}
     if method == GROUPED_GRAPH and title == "Graph data" and frame is not None and "Center" in frame:
         return tr("grouped.summary.data"), {
             "Row": qt("qt.result_row"), "Group": qt("qt.result_group"),
@@ -286,6 +291,10 @@ def result_labels(method, title, frame=None):
 
 def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
+    if method == auc_uncertainty.METHOD and title == auc_uncertainty.UNCERTAINTY:
+        display = frame.copy()
+        display.loc["Note", "Value"] = ui(auc_uncertainty.NOTE)
+        return display.rename(index=ui)
     if method == rm_sphericity.METHOD and title == rm_sphericity.SUMMARY_SHEET:
         return frame.rename(index=ui)
     if method == GROUPED_GRAPH and title == "Graph data" and "Center" in frame:

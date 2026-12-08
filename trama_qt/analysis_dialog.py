@@ -28,7 +28,7 @@ from analisi import linear_departure, linear_replicates
 from analisi import ancova_conditional
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
-from analisi import curve_pipeline, curve_pipeline_dialog, lognormal_tests, regression_range, result_display, ttest_options
+from analisi import auc_uncertainty, curve_pipeline, curve_pipeline_dialog, lognormal_tests, regression_range, result_display, ttest_options
 from analisi import linear_diagnostics as linear_fit
 from analisi.custom_fit import CUSTOM_EQUATION, DEFAULT_EQUATION, EQUATION_TEXT, EXAMPLE_PARAMETERS
 from analisi.data import decimal_comma
@@ -976,6 +976,12 @@ class AnalysisDialog(QDialog):
                       series_field: OPTIONAL_MULTIPLE, **fields}
             if series_field not in saved and saved.get("Y") is not None:
                 saved = {**saved, series_field: [saved["Y"]]}
+        if self.method == auc_uncertainty.METHOD:
+            fields = {auc_uncertainty.INPUT: auc_uncertainty.MODES,
+                      "X": fields["X"], "Y": fields["Y"],
+                      auc_uncertainty.REPLICATE_COLUMNS: OPTIONAL_MULTIPLE,
+                      auc_uncertainty.SEM: OPTIONAL, auc_uncertainty.SD: OPTIONAL,
+                      auc_uncertainty.SIZE: OPTIONAL, **fields, auc_uncertainty.CONFIDENCE: 95.}
         if hierarchy_method:
             fields = {"Variables": fields["Variables"], "Direction": fields["Direction"],
                       "Observation labels": fields["Observation labels"], "Scale columns": fields["Scale columns"],
@@ -1030,7 +1036,8 @@ class AnalysisDialog(QDialog):
                 "Comparison factor", "Condition on factors"}
             if self.method == xy_transform.METHOD:
                 variable = True
-            if self.method == curve_pipeline.CURVE_METHOD and label == "Method":
+            if ((self.method == curve_pipeline.CURVE_METHOD and label == "Method")
+                    or (self.method == auc_uncertainty.METHOD and label == auc_uncertainty.INPUT)):
                 variable = True
             if self.method == extraction.EXTRACT_REARRANGE and label == extraction.OUTPUT:
                 variable = True
@@ -1571,6 +1578,10 @@ class AnalysisDialog(QDialog):
             self._set_field_visibility(summary_fields(report.currentData()))
         if self.method == curve_pipeline.CURVE_METHOD:
             self._configure_curve_fields(options)
+            for form in (variables, options):
+                form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
+        if self.method == auc_uncertainty.METHOD:
+            self._configure_auc_fields(variables)
             for form in (variables, options):
                 form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
         if self.method == plot_function.PLOT_FUNCTION:
@@ -2285,6 +2296,23 @@ class AnalysisDialog(QDialog):
             choice.currentIndexChanged.connect(sync)
         sync()
 
+    def _configure_auc_fields(self, variables):
+        source = self.controls[auc_uncertainty.INPUT][1]
+        note = QLabel(ui(auc_uncertainty.NOTE))
+        note.setWordWrap(True)
+        note.setObjectName("infoBanner")
+        variables.addRow(note)
+
+        def sync():
+            mode = source.currentData()
+            self._set_field_visibility(auc_uncertainty.visibility(mode))
+            variables.setRowVisible(note, mode != auc_uncertainty.SINGLE)
+            if self.error_field in self.hidden:
+                self.clear_field_error(self.error_field)
+
+        source.currentIndexChanged.connect(sync)
+        sync()
+
     def _configure_power_fields(self, pages):
         notes = {}
         for page, key in (("variables", "design"), ("options", "effect"), ("curve", "curve")):
@@ -2687,6 +2715,9 @@ class AnalysisDialog(QDialog):
                 continue
             if name in self.hidden:
                 continue
+            if (self.method == auc_uncertainty.METHOD and name == auc_uncertainty.INPUT
+                    and control.currentData() == auc_uncertainty.SINGLE):
+                continue
             if name == linear_replicates.MODE and control.currentData() == linear_replicates.SINGLE:
                 continue
             if self.method == "Linear regression" and name in (linear_fit.FIX_POINT, linear_departure.OPTION) and not control.isChecked():
@@ -2969,6 +3000,8 @@ class AnalysisDialog(QDialog):
                 rosner.check_options(self.data, options)
             if self.method == "Interpolate a standard curve":
                 calibration.check_calibration_options(self.data, options)
+            if self.method == auc_uncertainty.METHOD:
+                auc_uncertainty.check_options(self.data, options)
             if self.method == XY_METHOD:
                 converted = self.graph_type_source is not None and self.graph_type_source[0] != self.method
                 check_xy_options(self.data, retain_recipe_options(options, self._saved()),
@@ -3188,6 +3221,9 @@ class AnalysisDialog(QDialog):
             return lognormal_tests.format_error(error)
         if self.method == curve_pipeline.CURVE_METHOD:
             return curve_pipeline_dialog.describe_error(error, field)
+        if self.method == auc_uncertainty.METHOD:
+            message = ui(str(error))
+            return message if message != str(error) else curve_pipeline_dialog.translate_error(error)
         if self.method in regression_range.METHODS and field in regression_range.FIELDS:
             return ui(str(error))
         if self.method in (global_fit.GLOBAL_CUSTOM_EQUATION, global_catalog.METHOD):

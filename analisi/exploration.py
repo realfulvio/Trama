@@ -164,15 +164,20 @@ def area_under_curve(frame, x, y, baseline=0.0):
     steps = np.diff(xx)
     if len(data) < 2 or (steps <= 0).any():
         raise ValueError("Area under curve needs at least two distinct X values and no duplicate X.")
-    left, right = yy[:-1], yy[1:]
+    positive, negative = trapezoidal_areas(steps, yy[:-1], yy[1:])
+    return {"Baseline": baseline, "Area above baseline": positive.sum(), "Area below baseline": negative.sum(),
+            "Net area": positive.sum() - negative.sum(), "X min": xx[0], "X max": xx[-1], "N": len(data)}, data
+
+
+def trapezoidal_areas(steps, left, right):
+    """Positive and negative areas of each linear segment, split at the baseline when it crosses."""
     cross = np.sign(left) * np.sign(right) < 0
     positive = steps * (np.maximum(left, 0) + np.maximum(right, 0)) / 2
     negative = steps * (np.maximum(-left, 0) + np.maximum(-right, 0)) / 2
     split = (np.abs(left[cross]) + np.abs(right[cross]))
     positive[cross] *= np.maximum(left[cross], right[cross]) / split
     negative[cross] *= -np.minimum(left[cross], right[cross]) / split
-    return {"Baseline": baseline, "Area above baseline": positive.sum(), "Area below baseline": negative.sum(),
-            "Net area": positive.sum() - negative.sum(), "X min": xx[0], "X max": xx[-1], "N": len(data)}, data
+    return positive, negative
 
 
 def deming(frame, x, y, error_ratio=1.0):

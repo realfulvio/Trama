@@ -188,7 +188,7 @@ class Points:
     gap_x: np.ndarray
 
 
-def _column(frame, name, field):
+def numeric_column(frame, name, field):
     """Numbers of a worksheet column with NaN for empty cells; text and infinity are errors of the field."""
     series = frame[name]
     if isinstance(series, pd.DataFrame):
@@ -219,7 +219,7 @@ def _ordered_x(frame, settings):
     rows = len(frame)
     if rows > MAX_ROWS:
         raise FieldError("X", f"The curve pipeline supports up to {MAX_ROWS:,} worksheet rows; this sheet has {rows:,}.")
-    x = _column(frame, settings.x, "X")
+    x = numeric_column(frame, settings.x, "X")
     rows_at = np.flatnonzero(~np.isnan(x))
     rows_at = rows_at[np.argsort(x[rows_at], kind="stable")]
     xs = x[rows_at]
@@ -231,7 +231,7 @@ def _ordered_x(frame, settings):
 
 def curve_points(frame, settings, ordered_x=None):
     xs, rows_at = _ordered_x(frame, settings) if ordered_x is None else ordered_x
-    ys = _column(frame, settings.y, "Y")[rows_at]
+    ys = numeric_column(frame, settings.y, "Y")[rows_at]
     usable_y = ~np.isnan(ys)
     # A block starts at a usable Y whose predecessor in X order is not usable.
     starts = usable_y & ~np.concatenate(([False], usable_y[:-1]))
