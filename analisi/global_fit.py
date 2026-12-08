@@ -10,10 +10,12 @@ from scipy import optimize, stats
 from .curve_models import MODELS, CurveModel
 from .fit_weights import (GLOBAL_WEIGHTINGS, INFERENCE_WEIGHTS, INVERSE_VARIANCE, iterate_weights,
                           observed_scales, uses_fitted_y, uses_observed_y)
+from .joint_segmental import shared_breakpoint
 from .stats import Fit, complete
 
 
 _SOLVER_TOL = 1e-11
+_SEGMENTAL = "Segmental linear regression"
 
 
 @dataclass
@@ -61,6 +63,29 @@ class _Problem:
     # Rows are series, columns are model parameters, and NaN marks a free parameter.
     fixed: np.ndarray
 
+    def _segmental_estimates(self, shared):
+        if (self.spec is not MODELS[_SEGMENTAL] or shared not in ({"X0"}, set())
+                or not np.isnan(self.fixed).all() or np.isfinite(self.lower[:, :3]).any()
+                or np.isfinite(self.upper[:, :3]).any()):
+            return None
+        if shared:
+            return shared_breakpoint(self.xs, self.ys, self.sds, self.lower[:, 3].max(), self.upper[:, 3].min())
+        fits = [shared_breakpoint([x], [y], [sd], lo, hi)
+                for x, y, sd, lo, hi in zip(self.xs, self.ys, self.sds, self.lower[:, 3], self.upper[:, 3], strict=True)]
+        return None if any(fit is None for fit in fits) else np.concatenate(fits)
+
+    def _segmental_jacobian(self, estimates, mapping, scale, n_obs):
+        jacobian = np.zeros((n_obs, len(scale)))
+        start = 0
+        for x, sd, (_, before, after, x0), columns in zip(self.xs, self.sds, estimates, mapping, strict=True):
+            hinge = np.maximum(x - x0, 0.)
+            side = (x > x0).astype(float) + .5 * (x == x0)
+            derivative = np.column_stack((np.ones_like(x), x - hinge, hinge, (before - after) * side))
+            stop = start + len(x)
+            jacobian[start:stop, columns] = derivative / np.broadcast_to(sd, x.shape)[:, None] * scale[columns]
+            start = stop
+        return jacobian
+
     def solve(self, shared, initial):
         names = self.spec.parameters
         mapping = np.full((len(self.labels), len(names)), -1, dtype=int)
@@ -100,8 +125,11 @@ class _Problem:
 
         lower, upper = np.asarray(lower), np.asarray(upper)
         start = np.clip(starts, lower, upper)
-        scale = np.where(start == 0., 1., np.abs(start))
         free = mapping >= 0
+        segmental = self._segmental_estimates(shared) if n_free else None
+        if segmental is not None:
+            start[mapping[free]] = segmental[free]
+        scale = np.where(start == 0., 1., np.abs(start))
 
         def unpack(values):
             parameters = self.fixed.copy()
@@ -122,10 +150,15 @@ class _Problem:
                 errors = residual(values)
                 factor = np.empty((0, 0))
             else:
-                optimized = _minimize(residual, start / scale, lower, upper)
-                optimized = _polish_bounds(residual, optimized, lower, upper)
-                values, errors = optimized.x, optimized.fun
-                factor = _covariance_factor(optimized.jac, errors, df)
+                if segmental is None:
+                    optimized = _minimize(residual, start / scale, lower, upper)
+                    optimized = _polish_bounds(residual, optimized, lower, upper)
+                    values, errors, jacobian = optimized.x, optimized.fun, optimized.jac
+                else:
+                    values = start / scale
+                    errors = residual(values)
+                    jacobian = self._segmental_jacobian(unpack(values), mapping, scale, n_obs)
+                factor = _covariance_factor(jacobian, errors, df)
                 # All quantities here scale together when a starting value
                 # changes the optimizer units. The optimizer's absolute
                 # active-mask tolerance is tied to those arbitrary units.
@@ -625,6 +658,8 @@ def global_nonlinear(frame, x, y, model, group, *, shared=(), fixed=None, bounds
                     grid = np.geomspace(smallest_positive, x_values.max(), 300)
             else:
                 grid = np.linspace(x_values.min(), x_values.max(), 300)
+            if model == _SEGMENTAL and grid[0] < parameters[3] < grid[-1]:
+                grid = np.unique(np.r_[grid, parameters[3]])
         fitted = spec.equation(grid, *parameters)
         if not np.isfinite(fitted).all():
             raise ValueError(f"{label}: fitted curve exceeds the numerical range.")
