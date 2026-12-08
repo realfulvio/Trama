@@ -88,6 +88,7 @@ from .lepage import METHOD as LEPAGE, OPTIONS as LEPAGE_OPTIONS, lepage
 from .ansari_bradley import METHOD as ANSARI, OPTIONS as ANSARI_OPTIONS, ansari_bradley
 from .anderson_darling import METHOD as ANDERSON_KSAMP, OPTIONS as ANDERSON_KSAMP_OPTIONS, anderson_darling
 from .mood_median import METHOD as MOOD_MEDIAN, OPTIONS as MOOD_MEDIAN_OPTIONS, mood_median
+from .sign_test import METHOD as SIGN_TEST, OPTIONS as SIGN_TEST_OPTIONS, sign_test
 from .jonckheere_terpstra import METHOD as JONCKHEERE, OPTIONS as JONCKHEERE_OPTIONS, jonckheere_terpstra
 from .page_ordered import METHOD as PAGE, OPTIONS as PAGE_OPTIONS, page_ordered
 from .skillings_mack import METHOD as SKILLINGS, OPTIONS as SKILLINGS_OPTIONS, skillings_mack
@@ -355,6 +356,7 @@ METHODS = {
     ANSARI: ANSARI_OPTIONS,
     ANDERSON_KSAMP: ANDERSON_KSAMP_OPTIONS,
     MOOD_MEDIAN: MOOD_MEDIAN_OPTIONS,
+    SIGN_TEST: SIGN_TEST_OPTIONS,
     COHEN_KAPPA: COHEN_KAPPA_OPTIONS,
     COMPETING_RISKS: COMPETING_RISKS_OPTIONS,
     FINE_GRAY: FINE_GRAY_OPTIONS,
@@ -569,7 +571,7 @@ GROUPS = {
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
                               FIRTH_LOGIT),
-    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, ANSARI, ANDERSON_KSAMP, "Wilcoxon signed-rank",
+    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, ANSARI, ANDERSON_KSAMP, "Wilcoxon signed-rank", SIGN_TEST,
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, SKILLINGS, QUADE, "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
                          "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, "Contingency table", PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
@@ -1684,6 +1686,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return van_elteren(frame, o, cancel=cancel)
     if method == MOOD_MEDIAN:
         return mood_median(frame, o, cancel=cancel)
+    if method == SIGN_TEST:
+        return sign_test(frame, o, cancel=cancel)
     if method == COHEN_KAPPA:
         return cohen_kappa(frame, o, cancel=cancel)
     if method == COMPETING_RISKS:

@@ -7050,6 +7050,16 @@ for _key in ("dcor.method", "dcor.name.x", "dcor.name.y", "dcor.field.statistic"
              "dcor.field.show_graph"):
     KEY_BY_LABEL.setdefault(_DCOR_EN[_key], _key)
 
+# Exact sign test: captions, notes, result words and the exact engine messages, from a leaf module.
+from .sign_test_text import EN as _SIGN_EN, IT as _SIGN_IT  # noqa: E402
+
+_SIGN_CLASH = sorted(_key for _key in _SIGN_EN if _key in _EN)
+if _SIGN_CLASH:
+    raise RuntimeError("Exact sign test catalog keys already in use: " + ", ".join(_SIGN_CLASH))
+_EN.update(_SIGN_EN)
+_IT.update(_SIGN_IT)
+KEY_BY_LABEL.setdefault(_SIGN_EN["sign.method"], "sign.method")
+
 # Subgroup mode of Meta-analysis of effect estimates: captions, choices, notes, graph text and engine messages.
 from .meta_subgroups_text import EN as _METASUB_EN, IT as _METASUB_IT  # noqa: E402
 
