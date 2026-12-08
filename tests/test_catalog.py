@@ -74,6 +74,7 @@ class CatalogTests(unittest.TestCase):
             NESTED_T: {}, NESTED_ANOVA: {"Post-hoc": "Holm"},
             "Mann–Whitney": {"Response": "y", "Group": "Group"},
             "Wilcoxon signed-rank": {"First": "x", "Second": "y"},
+            "Exact sign test": {"Data": "Paired columns (Second − First)", "First": "x", "Second": "y"},
             "Kruskal–Wallis": {"Response": "y", "Group": "Group"},
             "Jonckheere–Terpstra test": {"Sample format": "Separate numeric columns",
                                          "Sample columns": ["x", "y", "z"],

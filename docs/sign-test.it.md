@@ -74,7 +74,7 @@ Mediana e intervallo usano invece tutti gli n valori completi, pari compresi. L'
 
 Fino a 10.000 segni le code si calcolano con interi esatti; fino a 200.000 con coefficienti binomiali esatti e una serie in virgola fissa a 192 bit, quindi il p riportato è l'arrotondamento corretto del valore esatto. Oltre si usa la binomiale di SciPy (Boost), con errore relativo dell'ordine di 10⁻¹². Il foglio delle impostazioni scrive quale strada è stata usata.
 
-Se il p è più piccolo del più piccolo numero normale in doppia precisione (circa 2,2 · 10⁻³⁰⁸) Trama non scrive p = 0: lo stato lo segnala e **log10 p** riporta comunque il valore. Su 50.000 coppie il calcolo richiede circa 0,01 secondi senza la tabella di dettaglio.
+Se il p è più piccolo del più piccolo numero normale in doppia precisione (circa 2,2 · 10⁻³⁰⁸) Trama non scrive p = 0: lo stato lo segnala e **log10 p** riporta comunque il valore. Su 50.000 coppie il calcolo richiede circa 0,15 secondi, con o senza la tabella di dettaglio.
 
 ## Risultati
 

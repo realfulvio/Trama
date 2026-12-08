@@ -74,7 +74,7 @@ The median and the interval use all n complete values, ties included. The interv
 
 Up to 10,000 signs the tails are computed with exact integers; up to 200,000 with exact binomial coefficients and a 192-bit fixed-point series, so the reported p is the correctly rounded exact value. Beyond that SciPy's binomial (Boost) is used, with a relative error of about 10⁻¹². The settings sheet states which path was taken.
 
-When p is below the smallest normal double (about 2.2 · 10⁻³⁰⁸) Trama does not write p = 0: the status says so and **log10 p** still reports the value. On 50,000 pairs the calculation takes about 0.01 seconds without the detail table.
+When p is below the smallest normal double (about 2.2 · 10⁻³⁰⁸) Trama does not write p = 0: the status says so and **log10 p** still reports the value. On 50,000 pairs the calculation takes about 0.15 seconds, with or without the detail table.
 
 ## Results
 

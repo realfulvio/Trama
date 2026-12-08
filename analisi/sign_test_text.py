@@ -20,6 +20,7 @@ INTERFACE = {
     "field.alternative": ("Alternative", "Alternativa"),
     "field.level": ("Interval level (%)", "Livello dell’intervallo (%)"),
     "field.detail": ("Row detail table", "Tabella di dettaglio delle righe"),
+    "name.detail": ("Row detail", "Dettaglio delle righe"),  # the recipe field, named in messages
     "choice.one": ("One sample", "Un campione"),
     "choice.paired": ("Paired columns (Second − First)", "Colonne appaiate (Seconda − Prima)"),
     "choice.two": ("Two-sided: Pr(Z > δ) ≠ 1/2", "Bilaterale: Pr(Z > δ) ≠ 1/2"),

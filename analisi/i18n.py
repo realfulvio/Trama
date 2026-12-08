@@ -7059,6 +7059,9 @@ if _SIGN_CLASH:
 _EN.update(_SIGN_EN)
 _IT.update(_SIGN_IT)
 KEY_BY_LABEL.setdefault(_SIGN_EN["sign.method"], "sign.method")
+# Canonical field names that no caption registers yet (the dialog shows "Row detail table").
+for _label, _key in (("Threshold δ", "sign.field.threshold"), ("Row detail", "sign.name.detail")):
+    KEY_BY_LABEL.setdefault(_label, _key)
 
 # Subgroup mode of Meta-analysis of effect estimates: captions, choices, notes, graph text and engine messages.
 from .meta_subgroups_text import EN as _METASUB_EN, IT as _METASUB_IT  # noqa: E402
