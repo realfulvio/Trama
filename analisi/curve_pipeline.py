@@ -1,4 +1,4 @@
-"""Curve pipeline (0.93): differences, a cumulative trapezoid and Savitzky–Golay smoothing on one XY curve.
+"""Curve pipeline (0.93): differences, a cumulative trapezoid and Savitzky–Golay smoothing on XY curves.
 
 It is the fourth choice of ``Method`` in Smooth / differentiate / integrate. The three older choices keep their code
 (``exploration.curve_operation``); the dispatcher sends only ``Method = Curve pipeline`` here.
@@ -36,7 +36,7 @@ Budget
     The weights of one window are at most 101 numbers and each block is convolved on its own, so the memory is a few
     working arrays of the block length. ``MAX_ROWS`` bounds the worksheet rows before anything is converted.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from numbers import Integral, Real
 
@@ -44,10 +44,12 @@ import numpy as np
 import pandas as pd
 
 from .field_error import FieldError
+from .i18n import tr, ui
 from .reporting import Result, _plot
 
 CURVE_METHOD = "Smooth / differentiate / integrate"
 PIPELINE = "Curve pipeline"
+Y_COLUMNS = "Y columns"
 OPERATION, SMOOTHING, BASELINE, INITIAL = "Operation", "Smoothing", "Baseline", "Initial integral"
 HALF_WINDOW, DEGREE = "Half-window", "Polynomial degree"
 IDENTITY, FIRST, SECOND, CUMULATIVE = OPERATIONS = (
@@ -210,19 +212,23 @@ def _column(frame, name, field):
     return values
 
 
-def curve_points(frame, settings):
+def _ordered_x(frame, settings):
     rows = len(frame)
     if rows > MAX_ROWS:
         raise FieldError("X", f"The curve pipeline supports up to {MAX_ROWS:,} worksheet rows; this sheet has {rows:,}.")
     x = _column(frame, settings.x, "X")
-    y = _column(frame, settings.y, "Y")
-    position = np.arange(rows)
-    usable_x = ~np.isnan(x)
-    order = np.argsort(x[usable_x], kind="stable")
-    xs, ys, rows_at = x[usable_x][order], y[usable_x][order], position[usable_x][order]
+    rows_at = np.flatnonzero(~np.isnan(x))
+    rows_at = rows_at[np.argsort(x[rows_at], kind="stable")]
+    xs = x[rows_at]
     repeated = np.flatnonzero(np.diff(xs) == 0)
     if repeated.size:
         raise FieldError("X", f"X must be distinct; the value {xs[repeated[0]]:g} appears more than once.")
+    return xs, rows_at
+
+
+def curve_points(frame, settings, ordered_x=None):
+    xs, rows_at = _ordered_x(frame, settings) if ordered_x is None else ordered_x
+    ys = _column(frame, settings.y, "Y")[rows_at]
     usable_y = ~np.isnan(ys)
     # A block starts at a usable Y whose predecessor in X order is not usable.
     starts = usable_y & ~np.concatenate(([False], usable_y[:-1]))
@@ -230,7 +236,7 @@ def curve_points(frame, settings):
     if not usable_y.any():
         raise FieldError("Y", "Y has no number on a row with a valid X.")
     return Points(xs[usable_y], ys[usable_y], rows_at[usable_y], block[usable_y],
-                  int(rows - usable_x.sum()), int(usable_x.sum() - usable_y.sum()), int(starts.sum()))
+                  len(frame) - len(xs), len(xs) - int(usable_y.sum()), int(starts.sum()))
 
 
 # --- calculation ---------------------------------------------------------------------------------------------
@@ -346,10 +352,54 @@ def calculate(frame, options):
     """The settings, the usable points and the result series of one pipeline run."""
     settings = read_options(frame, options)
     points = curve_points(frame, settings)
+    return settings, points, _transform(points, settings)
+
+
+def _transform(points, settings):
     series = operate(points, settings)
-    if settings.smoothed:
-        series = smooth(series, settings)
-    return settings, points, series
+    return smooth(series, settings) if settings.smoothed else series
+
+
+def _selected_columns(frame, options):
+    columns = options[Y_COLUMNS]
+    if (not isinstance(columns, (tuple, list)) or not columns
+            or any(not isinstance(name, str) or name not in frame for name in columns)):
+        raise FieldError(Y_COLUMNS, "Choose at least one existing Y column.")
+    if len(set(columns)) != len(columns) or options.get("X") in columns:
+        raise FieldError(Y_COLUMNS, "Choose distinct Y columns different from X.")
+    return columns
+
+
+def check_options(frame, options):
+    if Y_COLUMNS in options:
+        columns = _selected_columns(frame, options)
+        options = {**options, "Y": columns[0]}
+    return read_options(frame, options)
+
+
+def _calculate_many(frame, options):
+    from .data import MAX_CELLS
+
+    columns = _selected_columns(frame, options)
+    settings = read_options(frame, {**options, "Y": columns[0]})
+    ordered_x = _ordered_x(frame, settings)
+    rows = 0
+    curves = []
+    for name in columns:
+        config = replace(settings, y=name)
+        try:
+            points = curve_points(frame, config, ordered_x)
+            series = _transform(points, config)
+        except FieldError as error:
+            from .curve_pipeline_dialog import translate_error
+
+            field = Y_COLUMNS if error.field == "Y" else error.field
+            raise FieldError(field, tr("curve.pipeline.series_error", name=name, detail=translate_error(error))) from error
+        rows += len(series)
+        if rows * (len(COLUMNS) + 1) > MAX_CELLS:
+            raise FieldError(Y_COLUMNS, "The combined curve result exceeds the worksheet cell limit. Choose fewer Y columns.")
+        curves.append((config, points, series))
+    return curves
 
 
 # --- sheets and graph ----------------------------------------------------------------------------------------
@@ -399,12 +449,10 @@ def _broken(series):
     return np.insert(series.x, cuts, np.nan), np.insert(series.value, cuts, np.nan)
 
 
-def figure(settings, points, series):
-    name = settings.operation + (f" + {settings.smoothing}" if settings.smoothed else "")
-    fig, ax = _plot(name, settings.x, _y_label(settings))
+def _draw(ax, settings, points, series, label, *, grouped=False):
     x, value = _broken(series)
     small = len(series) <= 60
-    line, = ax.plot(x, value, label=name, zorder=2, marker="o" if small else None, markersize=3)
+    line, = ax.plot(x, value, label=label, zorder=2, marker="o" if small else None, markersize=3)
     # A block of one point has no segment; it is still part of the result.
     lone = np.bincount(series.block)[series.block] == 1
     if not small and lone.any():
@@ -412,12 +460,42 @@ def figure(settings, points, series):
                 color=line.get_color(), zorder=2, label="_nolegend_")
     if settings.smoothed and settings.operation == IDENTITY:
         # Same unit as the output, so the measured points stay visible behind the smoothed curve.
-        ax.scatter(points.x, points.y, s=12, color="0.6", label="Original data", zorder=1)
+        style = ({"color": line.get_color(), "alpha": .35, "label": "_nolegend_"} if grouped
+                 else {"color": "0.6", "label": "Original data"})
+        ax.scatter(points.x, points.y, s=12, zorder=1, **style)
+    return line
+
+
+def figure(settings, points, series):
+    name = settings.operation + (f" + {settings.smoothing}" if settings.smoothed else "")
+    fig, ax = _plot(name, settings.x, _y_label(settings))
+    _draw(ax, settings, points, series, name)
     ax.legend()
     return fig
 
 
+def _many_result(curves):
+    settings = curves[0][0]
+    name = ui(settings.operation) + (f" + {ui(settings.smoothing)}" if settings.smoothed else "")
+    fig, ax = _plot(name, settings.x, name)
+    tables, summaries, handles, labels = [], [], [], []
+    for config, points, series in curves:
+        table = curve_table(series)
+        summary = settings_table(config, points, series)
+        table.insert(0, "Series", config.y)
+        summary.insert(0, "Series", config.y)
+        tables.append(table)
+        summaries.append(summary)
+        handles.append(_draw(ax, config, points, series, config.y, grouped=True))
+        labels.append(config.y)
+    for text in [ax.xaxis.label, *ax.legend(handles, labels).get_texts()]:
+        text.set_parse_math(False)
+    return Result({CURVE: pd.concat(tables, ignore_index=True), SETTINGS: pd.concat(summaries, ignore_index=True)}, fig)
+
+
 def analysis(frame, options):
+    if Y_COLUMNS in options:
+        return _many_result(_calculate_many(frame, options))
     settings, points, series = calculate(frame, options)
     return Result({CURVE: curve_table(series), SETTINGS: settings_table(settings, points, series)},
                   figure(settings, points, series))

@@ -970,6 +970,11 @@ class AnalysisDialog(QDialog):
                                            fine_gray_dialog.engine.METHOD,
                                            time_roc_dialog.engine.METHOD,
                                            time_roc_compare_dialog.engine.METHOD} else METHODS[self.method]
+        if self.method == curve_pipeline.CURVE_METHOD:
+            series_field = curve_pipeline.Y_COLUMNS
+            fields = {"X": fields["X"], "Y": fields["Y"], series_field: OPTIONAL_MULTIPLE, **fields}
+            if series_field not in saved and saved.get("Y") is not None:
+                saved = {**saved, series_field: [saved["Y"]]}
         if hierarchy_method:
             fields = {"Variables": fields["Variables"], "Direction": fields["Direction"],
                       "Observation labels": fields["Observation labels"], "Scale columns": fields["Scale columns"],
@@ -1202,7 +1207,7 @@ class AnalysisDialog(QDialog):
             elif kind == xy_transform.COEFFICIENT_TABLE:
                 widget = SeriesCoefficients(saved.get(label))
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
-                widget = (_AcceptOnReturn() if self.method in {partial_correlation.METHOD, xy_transform.METHOD}
+                widget = (_AcceptOnReturn() if self.method in {partial_correlation.METHOD, xy_transform.METHOD, curve_pipeline.CURVE_METHOD}
                           else QListWidget())
                 widget.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
                 default_columns = (numeric if label in {"Variables", "Count columns"} and not tolerance_method
@@ -2239,7 +2244,9 @@ class AnalysisDialog(QDialog):
 
         def sync():
             method, operation, smoothing = (choice.currentData() for choice in choices)
-            self._set_field_visibility(curve_pipeline.visibility(method, operation, smoothing))
+            pipeline = method == curve_pipeline.PIPELINE
+            self._set_field_visibility({"Y": not pipeline, curve_pipeline.Y_COLUMNS: pipeline,
+                                        **curve_pipeline.visibility(method, operation, smoothing)})
             visible = curve_pipeline_dialog.notes_visibility(method, smoothing, curve_pipeline.PIPELINE,
                                                             curve_pipeline.SAVITZKY_GOLAY)
             for note, shown in zip(notes, visible):
@@ -2247,6 +2254,28 @@ class AnalysisDialog(QDialog):
             if self.error_field in self.hidden:
                 self.clear_field_error(self.error_field)
 
+        columns = self.controls[curve_pipeline.Y_COLUMNS][1]
+        x, y = (self.controls[name][1] for name in ("X", "Y"))
+        if not any(columns.item(i).checkState() == Qt.CheckState.Checked for i in range(columns.count())):
+            for i in range(columns.count()):
+                item = columns.item(i)
+                if item.text() == y.currentData():
+                    item.setCheckState(Qt.CheckState.Checked)
+                    break
+
+        def sync_columns():
+            for i in range(columns.count()):
+                item = columns.item(i)
+                flags = item.flags()
+                if item.text() == x.currentData():
+                    item.setCheckState(Qt.CheckState.Unchecked)
+                    flags &= ~Qt.ItemFlag.ItemIsEnabled
+                else:
+                    flags |= Qt.ItemFlag.ItemIsEnabled
+                item.setFlags(flags)
+
+        x.currentIndexChanged.connect(sync_columns)
+        sync_columns()
         for choice in choices:
             choice.currentIndexChanged.connect(sync)
         sync()
@@ -2585,6 +2614,8 @@ class AnalysisDialog(QDialog):
             return True
         if self.cox_validation is not None and self.cox_validation.focus(name, error):
             return True
+        if self.method == curve_pipeline.CURVE_METHOD and name == "Y" and name in self.hidden:
+            name = curve_pipeline.Y_COLUMNS
         row = self.rows.get(name)
         if row is None:
             return False
@@ -2668,7 +2699,10 @@ class AnalysisDialog(QDialog):
                          if control.item(i).checkState() == Qt.CheckState.Checked]
                 if kind == MULTIPLE and not value:
                     raise FieldError(name, qt("qt.select_columns", name=field_label(name)))
-                options[name] = value
+                if self.method == curve_pipeline.CURVE_METHOD and name == curve_pipeline.Y_COLUMNS and len(value) == 1:
+                    options["Y"] = value[0]
+                else:
+                    options[name] = value
             elif type(kind) is bool:
                 options[name] = control.isChecked()
             elif self.method == power_plan.METHOD and name in power_plan.NUMBER_FIELDS:
@@ -2936,6 +2970,8 @@ class AnalysisDialog(QDialog):
                 check_select_transform(self.data, options)
             if self.method == xy_transform.METHOD:
                 xy_transform.check_options(self.data, options)
+            if self.method == curve_pipeline.CURVE_METHOD and options.get("Method") == curve_pipeline.PIPELINE:
+                curve_pipeline.check_options(self.data, options)
             if self.method == extraction.EXTRACT_REARRANGE:
                 extraction.check_options(self.data, options)
             if self.method == "Hierarchical clustering":

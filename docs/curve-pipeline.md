@@ -1,6 +1,6 @@
 # Curve pipeline — 0.93
 
-**Smooth / differentiate / integrate** (in the Analyze picker, group **Regression and Curves**) has a fourth choice in `Method`: **Curve pipeline**. It reads two columns, X and Y, as one curve and applies one operation to it, optionally followed by Savitzky–Golay smoothing. The three older choices (LOWESS, Differentiate, Cumulative integral) keep their code, sheets, numbers, graph and recipes exactly as before.
+**Smooth / differentiate / integrate** (in the Analyze picker, group **Regression and Curves**) has a fourth choice in `Method`: **Curve pipeline**. In Classic Qt, choose one X column and one or more Y columns. Trama applies the operation and optional Savitzky–Golay smoothing separately to each Y. The LOWESS, Differentiate and Cumulative integral choices still use one Y.
 
 | Option | Values | Default | Shown when |
 | --- | --- | --- | --- |
@@ -53,6 +53,12 @@ The **Curve** sheet has the columns `X`, `Value`, `Block`, `First source row`, `
 The **Settings** sheet has the columns `Setting` and `Value`: operation, smoothing, the parameters that act (baseline and initial value, half-window, degree, window points), the output unit, valid points, rows skipped, gap rows, blocks, blocks without output, output points and the numbering of the source rows. With smoothing it also carries the descriptive-transformation note.
 
 The **graph** draws the result as segments inside each block, with the operation as the legend entry, and the line is broken between blocks, so no segment enters a gap. For Identity with smoothing the measured points stay visible behind the smoothed line (they have the same unit). Exports work as for every analysis: CSV of the selected sheet (the exporter writes the sheet index as the first column), SVG, PNG and PDF of the graph, and **Use Result as Data** copies the Curve sheet into a new table.
+
+With multiple Y columns, both sheets start with **Series**. The first and last source rows still refer to the original worksheet. A blank or excluded Y breaks only its own curve. The linked graph uses one legend entry per Y. If the operation cannot run on one selected column, the error names that column. The combined result must fit within Trama’s worksheet cell limit. Selecting one Y retains the single-curve result format.
+
+### Più serie nella Classica Qt
+
+In **Smussa / deriva / integra**, scegli il metodo **Pipeline della curva**, una X e le **Colonne Y**. Il risultato e il grafico distinguono le serie. Differenze, integrale e smussamento ripartono dopo i buchi di ciascuna Y. Con una sola Y resta disponibile il formato dei risultati dei progetti già salvati.
 
 ## Worked example
 

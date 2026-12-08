@@ -8,11 +8,15 @@ captions and the choices (Operation, Smoothing, Half-window …) come from the c
 ERROR_PREFIX = "curve.pipeline.error."
 
 EN = {
-    "curve.pipeline.note": ("The pipeline reads X and Y as one curve. A row without Y splits it into blocks, and "
+    "curve.pipeline.note": ("Each Y column is a curve on the same X. A missing Y splits that curve into blocks, and "
                             "differences, areas and smoothing never cross a gap. A difference is placed halfway "
                             "between its two X values; the cumulative area starts again in every block."),
     "curve.pipeline.note.smoothing": ("Savitzky–Golay runs after the operation and needs evenly spaced X inside "
                                       "each block. It gives a descriptive transformation, not a fitted model."),
+    "curve.pipeline.series_error": "Series {name}: {detail}",
+    "curve.pipeline.error.series_required": "Choose at least one existing Y column.",
+    "curve.pipeline.error.series_distinct": "Choose distinct Y columns different from X.",
+    "curve.pipeline.error.series_limit": "The combined curve result exceeds the worksheet cell limit. Choose fewer Y columns.",
     "curve.pipeline.error.choice": "{field} must be one of the listed choices.",
     "curve.pipeline.error.finite": "{field} must be a finite number.",
     # The degree message is the more specific one: it must be tried before the general whole-number one.
@@ -44,12 +48,16 @@ EN = {
 }
 
 IT = {
-    "curve.pipeline.note": ("La pipeline legge X e Y come un’unica curva. Una riga senza Y la divide in blocchi e "
+    "curve.pipeline.note": ("Ogni colonna Y è una curva sulla stessa X. Una Y mancante divide la sua curva in blocchi e "
                             "differenze, aree e smussamento non attraversano mai un’interruzione. Una differenza è "
                             "collocata a metà tra i suoi due valori di X; l’area cumulata riparte in ogni blocco."),
     "curve.pipeline.note.smoothing": ("Savitzky–Golay agisce dopo l’operazione e richiede valori di X equidistanti "
                                       "dentro ogni blocco. Dà una trasformazione descrittiva, non un modello "
                                       "adattato."),
+    "curve.pipeline.series_error": "Serie {name}: {detail}",
+    "curve.pipeline.error.series_required": "Scegli almeno una colonna Y esistente.",
+    "curve.pipeline.error.series_distinct": "Scegli colonne Y distinte e diverse da X.",
+    "curve.pipeline.error.series_limit": "Il risultato combinato supera il limite di celle del foglio. Scegli meno colonne Y.",
     "curve.pipeline.error.choice": "{field} deve essere una delle scelte elencate.",
     "curve.pipeline.error.finite": "{field} deve essere un numero finito.",
     "curve.pipeline.error.degree": ("Il grado del polinomio deve essere un numero intero da 0 a {limit} per questa "
