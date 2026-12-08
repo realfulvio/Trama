@@ -371,6 +371,19 @@ class ParallelTests(unittest.TestCase):
         self.assertEqual(len(efa._CACHE), 1)  # the finished fit is kept; no table was published
 
 
+class ItalianIndexTests(unittest.TestCase):
+    def test_factor_index_names_are_translated(self):
+        from analisi import factor_analysis_labels as labels
+        tables = analyse(efa.METHOD, check.read(), check.recipe()).tables
+        set_language("it")
+        try:
+            names = {title: labels.cells(title, tables[title]).index.name
+                     for title in (efa.PHI, efa.ROTATION_SHEET, efa.STRUCTURE)}
+        finally:
+            set_language("en")
+        self.assertEqual(names, {efa.PHI: "Fattore", efa.ROTATION_SHEET: "Fattore", efa.STRUCTURE: "Variabile"})
+
+
 class ExampleProjectTests(unittest.TestCase):
     """docs/examples/Analisi-fattoriale-Promax.alab reopens and recalculates to the R reference."""
 

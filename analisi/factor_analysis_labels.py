@@ -124,6 +124,7 @@ def cells(title, frame):
     if title == engine.ROTATION_SHEET:
         shown = frame.rename(index=lambda name: tr("efa.word.unrotated", number=_UNROTATED.fullmatch(name).group(1))
                              if isinstance(name, str) and _UNROTATED.fullmatch(name) else name)
+        shown.index.name = _index_name(frame, frame.index.name)
         return shown
     if title == engine.OMITTED_SHEET:
         return frame.assign(Reason=frame["Reason"].map(reason))
