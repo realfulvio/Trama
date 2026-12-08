@@ -277,6 +277,26 @@ class WorkbookLinkTests(unittest.TestCase):
         self.assertEqual([str(item) for item in plan.problems],
                          ["The column Response now holds text in the file (row 2: n.d.)."])
 
+    def test_logical_column_keeps_missing_cells_across_link_updates(self):
+        write_book(self.book, [("Misure", [["ID", "Valido"], ["A", None], ["B", False]])])
+        project, title = link_workbook(self.book)
+        self.assertEqual(plan_for(project, title).count(UNCHANGED), 2)
+
+        write_book(self.book, [("Misure", [["ID", "Valido"], ["A", True], ["B", None]])])
+        plan = plan_for(project, title)
+        self.assertEqual(plan.problems, [])
+        self.assertEqual(plan.count(MODIFIED), 2)
+        project.update_from_source(title, plan)
+
+        values = project.tables[title].raw["Valido"]
+        self.assertTrue(values.iloc[0])
+        self.assertTrue(values.isna().iloc[1])
+        path = self.folder / "booleani.alab"
+        project.save(path)
+        reopened = _project()
+        reopened.load(path)
+        self.assertEqual(plan_for(reopened, title).count(UNCHANGED), 2)
+
     def test_missing_key_blocks(self):
         write_book(self.book, [("Misure", [["ID", "Dose", "Response"], ["A", 1, 3], ["B", 2, 5]])])
         project, title = link_workbook(self.book)

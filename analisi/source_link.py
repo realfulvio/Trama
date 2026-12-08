@@ -388,7 +388,7 @@ def canonical(series):
     stays an integer) or a string. Integer and decimal columns of the same numbers give the same values."""
     missing = series.isna().to_numpy(dtype=bool)
     if pd.api.types.is_bool_dtype(series):
-        values = ["TRUE" if value else "FALSE" for value in series.astype(object).tolist()]
+        values = ["TRUE" if value else "FALSE" for value in series.to_numpy(dtype=bool, na_value=False)]
     elif pd.api.types.is_numeric_dtype(series):
         if (pd.api.types.is_integer_dtype(series) and not missing.all()
                 and series.dropna().abs().max() > 2 ** 53):
