@@ -10,6 +10,7 @@ import numpy as np
 
 from .field_error import FieldError
 from .i18n import active_language
+from .scatter_matrix_catalog import EN, IT
 
 GRAPH_FIELD = "Graph"
 GRAPH_HEATMAP = "R² heat map"
@@ -28,30 +29,6 @@ CHOICE_KEYS = {
     GRAPH_HEATMAP: "scatter_matrix.choice.heatmap",
     GRAPH_SCATTER: "scatter_matrix.choice.scatter",
     GRAPH_NONE: "scatter_matrix.choice.none",
-}
-
-EN = {
-    "scatter_matrix.field.graph": "Graph",
-    "scatter_matrix.choice.heatmap": "R² heat map",
-    "scatter_matrix.choice.scatter": "Scatter matrix",
-    "scatter_matrix.choice.none": "None",
-    "scatter_matrix.error.variables_limit": (
-        "Scatter matrix supports 2 to {limit} variables (currently {count}). "
-        "Select at most {limit} variables or switch the Graph option to R² heat map."
-    ),
-    "scatter_matrix.error.graph": "Choose a valid Graph display option.",
-}
-
-IT = {
-    "scatter_matrix.field.graph": "Grafico",
-    "scatter_matrix.choice.heatmap": "Mappa di calore di R²",
-    "scatter_matrix.choice.scatter": "Matrice di dispersione",
-    "scatter_matrix.choice.none": "Nessuno",
-    "scatter_matrix.error.variables_limit": (
-        "La matrice di dispersione supporta da 2 a {limit} variabili (attualmente {count}). "
-        "Seleziona al massimo {limit} variabili oppure imposta il grafico su Mappa di calore di R²."
-    ),
-    "scatter_matrix.error.graph": "Scegli un'opzione valida per il grafico.",
 }
 
 _UI_TEXT = {

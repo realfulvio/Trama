@@ -7246,7 +7246,7 @@ for _key in _COXVAL_EN:
 KEY_BY_LABEL.setdefault(_COXVAL_EN["coxval.calibration_graph"], "coxval.calibration_graph")
 KEY_BY_LABEL.setdefault(_COXVAL_EN["coxval.brier_graph"], "coxval.brier_graph")
 
-from .scatter_matrix import EN as _SCATTER_EN, IT as _SCATTER_IT  # noqa: E402
+from .scatter_matrix_catalog import EN as _SCATTER_EN, IT as _SCATTER_IT  # noqa: E402
 
 _EN.update(_SCATTER_EN)
 _IT.update(_SCATTER_IT)

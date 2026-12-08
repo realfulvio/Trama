@@ -17,23 +17,25 @@ import pandas as pd
 from .ar1 import CANCELLED, COVARIANCE, VISIT_ORDER, WALD_DF, MixedModelCancelled, align_visit_order, stopped
 from .field_error import FieldError
 from .marginal_covariance import ARH1, CSH, STRUCTURES, UN, Patterns, fit_marginal
+from .mixed_covariance_keys import (
+    COMPARISON,
+    CORRELATION_GRAPH,
+    DUPLICATES,
+    FIXED_COVARIANCE,
+    GRAPH,
+    MEANS_GRAPH,
+    ONE_WITHIN,
+    PAIRS,
+    VISITS,
+    VISIT_CORRELATION,
+    VISIT_COVARIANCE,
+)
 
-ONE_WITHIN = "This covariance structure needs exactly one within-subject factor."
 NO_CORRELATION = "These data have no information to estimate the within-subject correlation."
-DUPLICATES = "Duplicate subject-visit measurements: {count}, for example subject {subject} at visit {visit}."
 
-GRAPH = "Graph"
-MEANS_GRAPH = "Estimated marginal means"
-CORRELATION_GRAPH = "Visit correlation matrix"
 GRAPHS = (MEANS_GRAPH, CORRELATION_GRAPH)
 
 MODEL = "Model"
-VISITS = "Visit variances"
-VISIT_COVARIANCE = "Visit covariance"
-VISIT_CORRELATION = "Visit correlation"
-PAIRS = "Visit pairs"
-FIXED_COVARIANCE = "Fixed-effect covariance"
-COMPARISON = "Covariance comparison"
 SHEETS = (VISITS, VISIT_COVARIANCE, VISIT_CORRELATION, PAIRS, FIXED_COVARIANCE, COMPARISON)
 
 # Fits already computed in this session, keyed by the exact rows, design and structure. Changing the graph, or

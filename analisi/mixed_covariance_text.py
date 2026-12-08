@@ -3,7 +3,7 @@
 Recipes, sheet keys and frame columns stay English. ``mixed.error.`` entries are the exact English messages of
 the engine and of the dialog checks, with placeholders copied literally by ``i18n.translate_message``.
 """
-from .marginal_covariance import (
+from .mixed_covariance_keys import (
     ARH1,
     CSH,
     REASON_CONVERGENCE,
@@ -19,8 +19,7 @@ from .marginal_covariance import (
     REASON_VARIANCE,
     REASON_VISIT,
     UN,
-)
-from .mixed_marginal import (
+
     COMPARISON,
     CORRELATION_GRAPH,
     DUPLICATES,

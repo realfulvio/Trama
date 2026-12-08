@@ -27,25 +27,27 @@ from scipy import linalg, optimize
 from scipy.sparse import linalg as sparse_linalg
 
 from .ar1 import CANCELLED, MixedModelCancelled, stopped
+from .mixed_covariance_keys import (
+    ARH1,
+    CSH,
+    REASON_CONVERGENCE,
+    REASON_DF,
+    REASON_EVEN_LAGS,
+    REASON_NO_PAIRS,
+    REASON_NUMERIC_RANGE,
+    REASON_PAIRS,
+    REASON_PD_LIMIT,
+    REASON_RANK,
+    REASON_RHO_LIMIT,
+    REASON_SD_LIMIT,
+    REASON_VARIANCE,
+    REASON_VISIT,
+    UN,
+)
 
-CSH = "Heterogeneous compound symmetry (CSH)"
-ARH1 = "Heterogeneous AR(1) for ordered visits (ARH1)"
-UN = "Unstructured (UN)"
 STRUCTURES = (CSH, ARH1, UN)
 SHORT = {CSH: "CSH", ARH1: "ARH1", UN: "UN"}
 
-REASON_DF = "Residual degrees of freedom are zero."
-REASON_VARIANCE = "No measurable residual variation for the mixed model."
-REASON_NUMERIC_RANGE = "The response variance is outside the numeric range. Rescale the response values."
-REASON_RANK = "The fixed effects do not have full rank, so the model is not estimable."
-REASON_NO_PAIRS = "No subject has two observed visits, so the within-subject correlation is not estimable."
-REASON_EVEN_LAGS = "The sign of the correlation cannot be estimated from even visit distances alone."
-REASON_PAIRS = "Unstructured covariance needs every pair of visits observed together. Pairs without information: {pairs}."
-REASON_VISIT = "Visit {visit} has no observation, so its variance is not estimable."
-REASON_SD_LIMIT = "The standard deviation at visit {visit} approaches zero and is not estimable."
-REASON_RHO_LIMIT = "The correlation is at a limit and is not estimable."
-REASON_PD_LIMIT = "The unstructured covariance reaches the limit of positive definiteness and is not estimable."
-REASON_CONVERGENCE = "The REML optimization did not converge for this covariance structure."
 
 _LIMIT = 1e-4
 
