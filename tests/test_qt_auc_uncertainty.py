@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 from analisi import auc_peaks
 from analisi import auc_uncertainty as auc
 from analisi.field_error import FieldError
-from analisi.i18n import active_language, set_language, ui
+from analisi.i18n import active_language, set_language
 from analisi.workbench import analyse
 from trama_qt.analysis_dialog import AnalysisDialog
 from trama_qt.project import Project
@@ -156,8 +156,10 @@ class AreaUncertaintyDialogTests(unittest.TestCase):
         self.assertEqual(result_labels(method, auc.UNCERTAINTY, report), ("Incertezza dell’area", {"Value": "Valore"}))
         display = result_cells(method, auc.UNCERTAINTY, report)
         self.assertEqual(display.at["Area netta", "Value"], 13.)
-        self.assertEqual(display.at["Nota", "Value"], ui(auc.NOTE))
-        self.assertEqual(report.at["Note", "Value"], auc.NOTE)
+        self.assertEqual(display.at["Metodo dell’intervallo", "Value"], "Approssimazione normale")
+        self.assertEqual(display.at["Misure a valori X diversi", "Value"], "Indipendenti")
+        self.assertEqual(report.at["Interval method", "Value"], "Normal approximation")
+        self.assertEqual(result_labels(method, method, tables[method])[0], "Area sotto la curva")
         self.assertEqual(result_labels(method, "Data", tables["Data"])[0], "Dati")
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "area.alab"

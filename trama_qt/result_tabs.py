@@ -142,7 +142,7 @@ _PARALLEL_SHEETS = {
 
 def result_labels(method, title, frame=None):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
-    if method == auc_uncertainty.METHOD and title == auc_uncertainty.UNCERTAINTY:
+    if method == auc_uncertainty.METHOD and title in (auc_uncertainty.METHOD, auc_uncertainty.UNCERTAINTY):
         return ui(title), {"Value": ui("Value")}
     if (method == auc_uncertainty.METHOD and title == "Data" and frame is not None
             and auc_uncertainty.WEIGHT in frame):
@@ -293,8 +293,11 @@ def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
     if method == auc_uncertainty.METHOD and title == auc_uncertainty.UNCERTAINTY:
         display = frame.copy()
-        display.loc["Note", "Value"] = ui(auc_uncertainty.NOTE)
+        assumptions = list(auc_uncertainty.ASSUMPTIONS)
+        display.loc[assumptions, "Value"] = display.loc[assumptions, "Value"].map(ui)
         return display.rename(index=ui)
+    if method == auc_uncertainty.METHOD and title == auc_uncertainty.METHOD:
+        return frame.rename(index=ui)
     if method == rm_sphericity.METHOD and title == rm_sphericity.SUMMARY_SHEET:
         return frame.rename(index=ui)
     if method == GROUPED_GRAPH and title == "Graph data" and "Center" in frame:

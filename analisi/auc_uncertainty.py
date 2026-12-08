@@ -25,6 +25,8 @@ MEAN_RESPONSE = "Mean response"
 SOURCE_ROW = "Source row"
 NOTE = ("The normal-approximation interval is for net area. Measurements at different X values are assumed independent "
         "and the baseline is treated as fixed.")
+ASSUMPTIONS = {"Interval method": "Normal approximation", "Measurements at different X values": "Independent",
+               "Baseline for uncertainty": "Fixed"}
 
 
 def visibility(mode):
@@ -116,7 +118,7 @@ def _net_interval(net, weights, sem, confidence):
             lower = upper = np.nan
     return _report({"Net area": net, "Net area standard error": se, CONFIDENCE: confidence,
                     "Net area lower limit": lower, "Net area upper limit": upper,
-                    "Area observations without SEM": missing, "Note": NOTE})
+                    "Area observations without SEM": missing, **ASSUMPTIONS})
 
 
 def estimate(frame, options):

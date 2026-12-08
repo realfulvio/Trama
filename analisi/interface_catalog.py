@@ -457,10 +457,18 @@ AUC replicate columns|Colonne delle repliche
 SEM column|Colonna dell’errore standard
 Sample size column|Colonna della numerosità
 Area uncertainty|Incertezza dell’area
-Note|Nota
 Trapezoid weight|Peso del trapezio
 Block|Blocco
 Net area|Area netta
+Area above baseline|Area sopra il riferimento
+Area below baseline|Area sotto il riferimento
+X min|X minima
+X max|X massima
+Normal approximation|Approssimazione normale
+Measurements at different X values|Misure a valori X diversi
+Independent|Indipendenti
+Baseline for uncertainty|Riferimento per l’incertezza
+Fixed|Fisso
 Net area standard error|Errore standard dell’area netta
 Net area lower limit|Limite inferiore dell’area netta
 Net area upper limit|Limite superiore dell’area netta
