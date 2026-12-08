@@ -998,6 +998,10 @@ def _curve_pipeline_scenario(smoke, window):
     from .curve_pipeline_smoke import check_curve_pipeline
     check_curve_pipeline(smoke, window)
 
+def _auc_uncertainty_scenario(smoke, window):
+    from .auc_uncertainty_smoke import check_auc_uncertainty
+    check_auc_uncertainty(smoke, window)
+
 
 SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-excel-workbook": _excel_scenario, "qt-worksheet-preview": _worksheet_preview_scenario,
              "qt-number-format": _number_format_scenario, "qt-repeat-analysis": _repeat_scenario,
@@ -1006,6 +1010,7 @@ SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-exce
              "qt-layout-rulers": _layout_rulers_scenario, "qt-graph-axis-click": _graph_axis_click_scenario,
              "qt-graph-legend-direct": _graph_legend_direct_scenario, "qt-xy-series-layers": _xy_series_layers_scenario,
              "qt-xy-transform": _xy_transform_scenario, "qt-curve-pipeline": _curve_pipeline_scenario,
+             "qt-auc-uncertainty": _auc_uncertainty_scenario,
              "qt-imported-xy-errors": _imported_xy_errors_scenario,
              "qt-imported-xy-layout": _imported_xy_layout_scenario,
              "qt-grouped-series": _grouped_series_scenario, "qt-grouped-placement": _grouped_placement_scenario,
