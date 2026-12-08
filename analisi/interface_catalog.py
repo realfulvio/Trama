@@ -364,6 +364,29 @@ Transform concentrations (X)|Trasforma concentrazioni (X)
 Transform XY values|Trasforma valori XY
 X transformation|Trasformazione X
 Y transformation|Trasformazione Y
+Custom formula|Formula personalizzata
+X formula|Formula X
+Y formula|Formula Y
+Use X, Y and K in the formula. Y formulas use the transformed X values.|Usa X, Y e K nella formula. Le formule Y usano i valori X trasformati.
+Use only X, Y and K as variables in XY formulas.|Usa solo X, Y e K come variabili nelle formule XY.
+Use supported worksheet functions in XY formulas.|Usa le funzioni del foglio ammesse nelle formule XY.
+An XY formula must return numbers.|Una formula XY deve restituire numeri.
+Enter a formula of up to 2048 characters.|Inserisci una formula di massimo 2048 caratteri.
+The X error column cannot be used as Y.|La colonna dell’errore X non può essere usata come Y.
+Y uncertainty|Incertezza Y
+XY interval confidence level (%)|Livello di confidenza (%)
+Keep exact uncertainty|Conserva l’incertezza dove esatta
+Transform interval limits|Trasforma gli estremi degli intervalli
+Exact scaling keeps SD or SEM for affine formulas. Mapping interval limits requires a monotone formula between the limits.|Le formule affini conservano SD o SEM riscalate. Per trasformare gli estremi la formula deve essere monotona nell’intervallo.
+Choose how to handle the Y uncertainty.|Scegli come trattare l’incertezza Y.
+Select the center of each summary series instead of its error columns.|Seleziona il centro di ogni serie riassuntiva al posto delle colonne d’errore.
+Enter a confidence level between 0 and 100.|Inserisci un livello di confidenza tra 0 e 100.
+The generated interval columns would overwrite existing columns.|Le colonne degli intervalli sovrascriverebbero colonne esistenti.
+Rows without transformed Y uncertainty|Righe senza incertezza Y trasformata
+Interval interpretation|Interpretazione degli intervalli
+Mapped endpoints retain at least the original coverage for monotone formulas.|La trasformazione degli estremi conserva almeno la copertura originale per le formule monotone.
+Y uncertainty assumption|Assunzione sull’incertezza Y
+X is held fixed when transforming Y uncertainty.|La trasformazione dell’incertezza Y considera X fisso.
 X coefficient|Coefficiente X
 Y coefficient|Coefficiente Y
 Separate Y coefficients|Coefficienti Y distinti per serie

@@ -125,7 +125,7 @@ from analisi import partial_correlation
 from analisi.correlation_matrix import CORRELATION_MATRIX
 from analisi.scatter_matrix import GRAPH_FIELD, GRAPH_HEATMAP, GRAPH_NONE, GRAPH_SCATTER, validate_scatter_variables
 from analisi.select_transform import SELECT_TRANSFORM, check_options as check_select_transform
-from analisi import xy_transform
+from analisi import xy_summary, xy_transform
 from .xy_coefficients import SeriesCoefficients
 from analisi.category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH,
                                      GROUPED_SERIES_COMPATIBLE_STYLES,
@@ -1211,6 +1211,11 @@ class AnalysisDialog(QDialog):
                 choices = numeric if ((hierarchy_method and label == "Variables")
                                       or (rosner_method and label == rosner.COLUMNS)
                                       or self.method == xy_transform.METHOD) else columns
+                if self.method == xy_transform.METHOD:
+                    selectable = set(xy_summary.selectable_y(self.data))
+                    roles = xy_source_roles(self.data, self.data.attrs.get("table_format") or "")
+                    horizontal_errors = set(roles["x"][1:]) if roles else set()
+                    choices = [name for name in numeric if name in selectable and name not in horizontal_errors]
                 offered = list(dict.fromkeys([*selected, *choices])) if label in saved else choices
                 checked = set(selected)
                 for name in offered:
@@ -1879,18 +1884,33 @@ class AnalysisDialog(QDialog):
             separate = self.controls[xy_transform.SEPARATE_COEFFICIENTS][1]
             coefficients = self.controls[xy_transform.Y_COEFFICIENTS][1]
             responses = self.controls[xy_transform.Y_COLUMNS][1]
+            x_formula, y_formula = (self.controls[field][1] for field in (xy_transform.X_FORMULA, xy_transform.Y_FORMULA))
+            summary_policy = self.controls[xy_summary.UNCERTAINTY][1]
+            summaries = xy_summary.summary_groups(self.data)
+            for formula_editor, example in ((x_formula, "=LOG10(X)"), (y_formula, "=K*Y+X")):
+                formula_editor.setPlaceholderText(example)
+                formula_editor.setToolTip(ui("Use X, Y and K in the formula. Y formulas use the transformed X values."))
+            summary_policy.setToolTip(ui("Exact scaling keeps SD or SEM for affine formulas. "
+                                         "Mapping interval limits requires a monotone formula between the limits."))
 
             def sync_xy_transform():
                 operation = y_choice.currentData()
                 x_operation = x_choice.currentData()
-                paired_x = x_operation in xy_transform.PAIR_OPERATIONS
+                paired_x = x_operation in xy_transform.PAIR_OPERATIONS or x_operation == xy_transform.CUSTOM
                 y_fields = paired_x or operation != xy_transform.UNCHANGED
-                y_parameterized = operation in xy_transform.PARAMETERIZED
+                y_parameterized = operation in xy_transform.PARAMETERIZED or operation == xy_transform.CUSTOM
                 by_series = y_parameterized and separate.isChecked()
+                selected = [responses.item(index).text() for index in range(responses.count())
+                            if responses.item(index).checkState() == Qt.CheckState.Checked]
+                chosen_summaries = [summaries[name] for name in selected if name in summaries]
+                show_uncertainty = operation != xy_transform.UNCHANGED and any(
+                    fields.keys() - {"N"} for fields in chosen_summaries)
+                show_confidence = (show_uncertainty and summary_policy.currentData() == xy_summary.LIMITS
+                                   and any(xy_summary.estimates_confidence_limits(fields) for fields in chosen_summaries))
                 x_choice.setToolTip(ui("Operations with Y use a separate X block for each selected series.")
                                     if paired_x else "")
                 y_choice.setToolTip(ui("Operations with X use the transformed X values.")
-                                    if operation in xy_transform.PAIR_OPERATIONS else "")
+                                    if operation in xy_transform.PAIR_OPERATIONS or operation == xy_transform.CUSTOM else "")
                 for choice, editor, field in ((x_operation, x_parameter, xy_transform.X_PARAMETER),
                                               (operation, y_parameter, xy_transform.Y_PARAMETER)):
                     label = ui("Noise standard deviation") if choice == xy_transform.GAUSSIAN_NOISE else ui(field)
@@ -1899,23 +1919,26 @@ class AnalysisDialog(QDialog):
                 coefficients.horizontalHeaderItem(1).setText(ui("Noise standard deviation")
                     if operation == xy_transform.GAUSSIAN_NOISE else ui(xy_transform.Y_PARAMETER))
                 if by_series:
-                    selected = [responses.item(index).text() for index in range(responses.count())
-                                if responses.item(index).checkState() == Qt.CheckState.Checked]
                     coefficients.sync(self.data, selected, y_parameter.text())
                 self._set_field_visibility({
-                    xy_transform.X_PARAMETER: x_operation in xy_transform.PARAMETERIZED,
+                    xy_transform.X_FORMULA: x_operation == xy_transform.CUSTOM,
+                    xy_transform.Y_FORMULA: operation == xy_transform.CUSTOM,
+                    xy_transform.X_PARAMETER: x_operation in xy_transform.PARAMETERIZED or x_operation == xy_transform.CUSTOM,
                     xy_transform.Y_PARAMETER: y_parameterized and not by_series,
                     xy_transform.SEPARATE_COEFFICIENTS: y_parameterized,
                     xy_transform.Y_COLUMNS: y_fields,
                     xy_transform.REPLICATES: y_fields,
                     xy_transform.Y_COEFFICIENTS: by_series,
                     xy_transform.SEED: xy_transform.GAUSSIAN_NOISE in (x_operation, operation),
+                    xy_summary.UNCERTAINTY: show_uncertainty,
+                    xy_summary.CONFIDENCE: show_confidence,
                 })
 
             x_choice.currentIndexChanged.connect(sync_xy_transform)
             y_choice.currentIndexChanged.connect(sync_xy_transform)
             separate.toggled.connect(sync_xy_transform)
             responses.itemChanged.connect(sync_xy_transform)
+            summary_policy.currentIndexChanged.connect(sync_xy_transform)
             sync_xy_transform()
         if self.method == extraction.EXTRACT_REARRANGE:
             output = self.controls[extraction.OUTPUT][1]
@@ -3161,7 +3184,10 @@ class AnalysisDialog(QDialog):
         if self.method == SELECT_TRANSFORM:
             return select_editor.message(error)
         if self.method == xy_transform.METHOD:
-            return translate_message(ui(str(error)), "reference.error.")
+            message = ui(str(error))
+            if field in {xy_transform.X_FORMULA, xy_transform.Y_FORMULA}:
+                return translate_message(message, "worksheet.formula.error.")
+            return translate_message(message, "reference.error.")
         if self.method in ("Hierarchical clustering", HIERARCHY_GRAPH):
             return ui(str(error))
         if self.method == extraction.EXTRACT_REARRANGE:

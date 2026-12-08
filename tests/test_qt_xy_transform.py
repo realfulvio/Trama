@@ -6,6 +6,7 @@ import pandas as pd
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+from analisi import xy_summary as summary
 from analisi import xy_transform as xy
 from analisi.field_error import FieldError
 from analisi.i18n import active_language, set_language, ui
@@ -28,6 +29,102 @@ class XYTransformTests(unittest.TestCase):
             "Control [2]": [3, 5, 6, 8, 10],
             "Aux": ["a", "b", "c", "d", "e"],
         })
+
+    def test_custom_formula_can_use_transformed_x_and_series_coefficients(self):
+        source = pd.DataFrame({"Dose": [2., 4., np.nan], "A": [1., 3., 7.], "B": [10., 20., 30.]})
+        recipe = {
+            "X": "Dose", "X transformation": "Custom formula", "X formula": "X^2",
+            "Y transformation": "Custom formula", "Y formula": "=IF(Y > 0, K * Y + X, 0)",
+            "Y columns": ["A", "B"], "Separate Y coefficients": True,
+            "Y coefficients by series": {"A": 2., "B": 3.},
+        }
+        dialog = AnalysisDialog(None, source, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        method, options = dialog.result
+        data = analyse(method, source, options).tables[xy.TRANSFORMED]
+        np.testing.assert_array_equal(data["Dose"], [4, 16, np.nan])
+        np.testing.assert_array_equal(data["A"], [6, 22, np.nan])
+        np.testing.assert_array_equal(data["B"], [34, 76, np.nan])
+
+    def test_summary_ci_transforms_the_mean_and_t_interval_not_the_sd(self):
+        from scipy.stats import t
+
+        source = pd.DataFrame({"Dose": [1., 2.], "A [Mean]": [10., 20.],
+                               "A [SD]": [2., 3.], "A [N]": [9., np.nan]})
+        source.attrs["table_format"] = "XY with precomputed error"
+        recipe = {
+            "X": "Dose", "Y transformation": "Log10", "Y columns": ["A [Mean]"],
+            "Y uncertainty": "Transform interval limits",
+        }
+        dialog = AnalysisDialog(None, source, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        method, options = dialog.result
+        data = analyse(method, source, options).tables[xy.TRANSFORMED]
+        half_width = t.ppf(.975, 8) * 2 / 3
+        np.testing.assert_allclose(data["A [Lower]"], [np.log10(10 - half_width), np.nan])
+        np.testing.assert_allclose(data["A [Upper]"], [np.log10(10 + half_width), np.nan])
+        np.testing.assert_allclose(data["A [Mean]"], np.log10([10., 20.]))
+        self.assertNotIn("A [SD]", data)
+        self.assertEqual(data["A [N]"].iloc[0], 9.)
+
+    def test_custom_x_can_depend_on_each_series_mean(self):
+        source = pd.DataFrame({"Dose": [2., 4.], "A [1]": [2., 8.], "A [2]": [6., np.nan],
+                               "B": [10., 4.], "Label": ["a", "b"]})
+        options = {
+            "X": "Dose", xy.X_OPERATION: xy.CUSTOM, xy.X_FORMULA: "X=Y/X",
+            xy.Y_OPERATION: xy.CUSTOM, xy.Y_FORMULA: "Y-X",
+            xy.Y_COLUMNS: ["A [1]", "A [2]", "B"], xy.REPLICATES: xy.MEANS,
+        }
+        data = analyse(xy.METHOD, source, options).tables[xy.TRANSFORMED]
+        np.testing.assert_array_equal(data["Dose"], [2., 2., 5., 1.])
+        np.testing.assert_array_equal(data["A"], [2., 6., np.nan, np.nan])
+        np.testing.assert_array_equal(data["B"], [np.nan, np.nan, 5., 3.])
+        self.assertEqual(data["Label"].tolist(), ["a", "b", "a", "b"])
+
+    def test_summary_affine_reverses_asymmetric_errors_and_scales_sem(self):
+        source = pd.DataFrame({"X": [2., 4., 1.], "A [Mean]": [1., 2., 3.], "A [SEM]": [.2, -.3, 0.],
+                               "A [N]": [4, 5, 6], "B [Center]": [10., 20., 30.],
+                               "B [Minus]": [1., 2., 3.], "B [Plus]": [4., 5., 6.]})
+        recipe = {
+            "X": "X", xy.Y_OPERATION: xy.CUSTOM, xy.Y_FORMULA: "10-X*Y",
+            xy.Y_COLUMNS: ["A [Mean]", "B [Center]"], summary.UNCERTAINTY: summary.EXACT,
+        }
+        tables = analyse(xy.METHOD, source, recipe).tables
+        data = tables[xy.TRANSFORMED]
+        np.testing.assert_allclose(data["A [SEM]"], [.4, np.nan, 0.])
+        np.testing.assert_array_equal(data["A [N]"], [4, 5, 6])
+        np.testing.assert_array_equal(data["B [Center]"], [-10, -70, -20])
+        np.testing.assert_array_equal(data["B [Minus]"], [8, 20, 6])
+        np.testing.assert_array_equal(data["B [Plus]"], [2, 8, 3])
+        self.assertEqual(tables["Notes"].loc["Rows without transformed Y uncertainty", "Value"], 1)
+
+    def test_summary_undefined_interval_and_untouched_columns(self):
+        source = pd.DataFrame({"X": [1., 2.], "A [Center]": [1., 4.], "A [Lower]": [-1., 2.],
+                               "A [Upper]": [2., 8.], "B [Mean]": [2., 3.], "B [SD]": [.3, .4]})
+        recipe = {"X": "X", xy.Y_OPERATION: "Reciprocal", xy.Y_COLUMNS: ["A [Center]"],
+                  summary.UNCERTAINTY: summary.LIMITS}
+        data = analyse(xy.METHOD, source, recipe).tables[xy.TRANSFORMED]
+        np.testing.assert_array_equal(data["A [Center]"], [1., .25])
+        np.testing.assert_array_equal(data["A [Lower]"], [np.nan, .125])
+        np.testing.assert_array_equal(data["A [Upper]"], [np.nan, .5])
+        pd.testing.assert_frame_equal(data[["B [Mean]", "B [SD]"]], source[["B [Mean]", "B [SD]"]])
+
+    def test_custom_formula_validation_focuses_its_editor(self):
+        options = {"X": "Dose", xy.X_OPERATION: xy.CUSTOM, xy.X_FORMULA: "Colonna + X"}
+        dialog = AnalysisDialog(None, self.frame, current=(xy.METHOD, options), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        dialog.accept()
+        self.assertIsNone(dialog.result)
+        self.assertIn("Usa solo X, Y e K", dialog.banner.text())
+        self.assertIs(dialog.focusWidget(), dialog.controls[xy.X_FORMULA][1])
+        dialog.controls[xy.X_FORMULA][1].setText("X=SQRT(X)")
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
 
     def test_edit_recipe_handles_axes_and_missing_replicates_independently(self):
         recipe = {
