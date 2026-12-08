@@ -27,3 +27,7 @@
 On Linux with Python 3.13, the linked Kaplan–Meier cancellation check used 50,000 rows and six Holm-adjusted pairs. The median time after requesting cancellation fell from 566 ms to under 1 ms. The eight tables of the completed analysis matched exactly.
 
 The 600-case project corruption check reported nine unexpected runtime errors before the fix and zero afterward. Both versions opened the same 123 cases.
+
+On a synthetic CSV with 100,000 rows and ten numerical columns, the median opening time fell from 2.38 s to 1.62 s in eight alternating runs. All values and column types matched exactly. A separate set of 300,000 short sequences matched the previous leading-zero detection rule.
+
+The initial translation catalog loaded in 0.023 s, down from 0.829 s. Overall startup on this Linux run was 2.66 s before and 2.74 s after. Statsmodels and Patsy stayed unloaded until a model required them.
