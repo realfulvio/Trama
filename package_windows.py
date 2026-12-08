@@ -77,7 +77,7 @@ def main():
                  "curve-pipeline.md", "area-under-curve-uncertainty.md", "deming-multiseries-093.md",
                  "exact-binomial.md", "repeated-measures-correlation.md",
                  "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-subgroups.md", "meta-subgroups.en.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
-                 "cox-ph-test.md", "cox-strata.md", "nb2-regression.md", "hurdle-count.md", "hurdle-count.en.md", "distance-correlation.md", "distance-correlation.it.md",
+                 "cox-ph-test.md", "cox-strata.md", "nb2-regression.md", "hurdle-count.md", "hurdle-count.en.md", "distance-correlation.md", "distance-correlation.it.md", "permanova.md", "permanova.it.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
                  "conditional-equations-081.md", "graph-legends.md", "release-082.md", "validation-082.md",
@@ -153,7 +153,8 @@ def main():
                  "Dipendenze-formule.alab", "Riquadri-ingrandimento.alab",
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
                  "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
-                 "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Punti-XY.alab"):
+                 "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Punti-XY.alab",
+                 "PERMANOVA.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

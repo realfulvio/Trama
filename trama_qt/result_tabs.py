@@ -43,6 +43,7 @@ from analisi import quantile_regression, quantile_regression_labels
 from analisi import hurdle_count, hurdle_count_labels
 from analisi import canonical_correlation, canonical_correlation_labels
 from analisi import distance_correlation, distance_correlation_labels
+from analisi import permanova, permanova_labels
 from analisi import sign_test, sign_test_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
@@ -190,6 +191,8 @@ def result_labels(method, title, frame=None):
         return canonical_correlation_labels.labels(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.labels(title, frame)
+    if method == permanova.METHOD:
+        return permanova_labels.labels(title, frame)
     if method == sign_test.METHOD:
         return sign_test_labels.labels(title, frame)
     if method == meta_regression.METHOD:
@@ -351,6 +354,8 @@ def result_cells(method, title, frame):
         return canonical_correlation_labels.cells(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.cells(title, frame)
+    if method == permanova.METHOD:
+        return permanova_labels.cells(title, frame)
     if method == sign_test.METHOD:
         return sign_test_labels.cells(title, frame)
     if method == meta_regression.METHOD:

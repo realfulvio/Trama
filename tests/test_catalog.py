@@ -87,6 +87,7 @@ class CatalogTests(unittest.TestCase):
             "Correlation matrix": {"Variables": ["x", "y", "z"]},
             "Partial correlation": {"Variables": ["x", "y"], "Covariates": ["z"]},
             "Distance correlation": {"X variables": ["x"], "Y variables": ["y"]},
+            "PERMANOVA": {"Responses": ["x", "y"], "Factor": "Group", "P value": "Monte Carlo", "Permutations": 99},
             "Contingency table": {"Rows": "Group", "Columns": "Factor"},
             "Paired proportions": {"Input format": "Observations", "Before": "Before", "After": "After",
                                    "Negative value": "off", "Positive value": "on", "Graph": False},

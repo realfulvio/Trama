@@ -94,6 +94,7 @@ from analisi.quantile_regression import GRAPH as QUANTILE_GRAPH, METHOD as QUANT
 from analisi.hurdle_count import GRAPH as HURDLE_GRAPH, METHOD as HURDLE_COUNT
 from analisi.canonical_correlation import GRAPH as CANONICAL_GRAPH, METHOD as CANONICAL_CORRELATION
 from analisi import distance_correlation
+from analisi import permanova
 from analisi import sign_test
 from analisi.tolerance_intervals import SHOW_GRAPH as TOLERANCE_GRAPH, TOLERANCE
 from analisi.weibull_aft import METHOD as WEIBULL_AFT, SHOW_GRAPH as WEIBULL_GRAPH
@@ -1109,6 +1110,7 @@ class MainWindow(QMainWindow):
         a("canonical_correlation", method_label(CANONICAL_CORRELATION) + "…",
           lambda: self.analyze(method=CANONICAL_CORRELATION))
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
+        a("permanova", tr("permanova.menu"), lambda: self.analyze(method=permanova.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
         a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
         a("parallel_coordinates", tr("parallel.menu"), lambda: self.analyze(method=parallel_coordinates.METHOD),
@@ -1676,7 +1678,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "sign_test",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "sign_test",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)

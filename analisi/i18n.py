@@ -7103,6 +7103,18 @@ for _key, _text in _METASUB_EN.items():
     if _key.startswith(("metasub.field.", "metasub.choice.")):
         KEY_BY_LABEL.setdefault(_text, _key)
 
+# PERMANOVA: captions, notes, result words and the exact engine messages, from a leaf module.
+from .permanova_text import EN as _PERMANOVA_EN, IT as _PERMANOVA_IT  # noqa: E402
+
+_PERMANOVA_CLASH = sorted(_key for _key in _PERMANOVA_EN if _key in _EN)
+if _PERMANOVA_CLASH:
+    raise RuntimeError("PERMANOVA catalog keys already in use: " + ", ".join(_PERMANOVA_CLASH))
+_EN.update(_PERMANOVA_EN)
+_IT.update(_PERMANOVA_IT)
+for _key in ("permanova.method", "permanova.name.responses", "permanova.name.factor", "permanova.name.p_value",
+             "permanova.field.distance", "permanova.field.permutations", "permanova.field.seed"):
+    KEY_BY_LABEL.setdefault(_PERMANOVA_EN[_key], _key)
+
 # The recipe names also serve as captions in generic configuration views.
 for _key, _en, _it in (
     ("missing_patterns.name.row_id", "Row ID", "Identificativo di riga"),

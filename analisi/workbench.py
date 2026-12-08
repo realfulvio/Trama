@@ -152,6 +152,7 @@ from .lin_ccc import METHOD as LIN_CCC, OPTIONS as LIN_CCC_OPTIONS, lin_ccc
 from .factor_analysis import METHOD as FACTOR_ANALYSIS, OPTIONS as FACTOR_ANALYSIS_OPTIONS, factor_analysis
 from .distance_correlation import (METHOD as DISTANCE_CORRELATION, OPTIONS as DISTANCE_CORRELATION_OPTIONS,
                                    distance_correlation)
+from .permanova import METHOD as PERMANOVA, OPTIONS as PERMANOVA_OPTIONS, permanova
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
@@ -389,6 +390,7 @@ METHODS = {
     CORRELATION_MATRIX: {"Variables": MULTIPLE, **CORRELATION_MATRIX_OPTIONS},
     PARTIAL_CORRELATION: {"Variables": MULTIPLE, "Covariates": MULTIPLE, **PARTIAL_OPTIONS},
     DISTANCE_CORRELATION: DISTANCE_CORRELATION_OPTIONS,
+    PERMANOVA: PERMANOVA_OPTIONS,
     ROW_TESTS: ROW_TEST_OPTIONS,
     **NESTED_METHODS,
     CONTINGENCY: CONTINGENCY_OPTIONS,
@@ -563,6 +565,7 @@ GROUPS = {
     "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
                                     RMCORR, PARTIAL_CORRELATION, CANONICAL_CORRELATION, DISTANCE_CORRELATION,
+                                    PERMANOVA,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
@@ -1784,6 +1787,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return partial_correlation(frame, o, cancel=cancel)
     if method == DISTANCE_CORRELATION:
         return distance_correlation(frame, o, cancel=cancel)
+    if method == PERMANOVA:
+        return permanova(frame, o, cancel=cancel)
     if method == ROW_TESTS:
         return row_tests(frame, o)
     if method in NESTED_METHODS:
