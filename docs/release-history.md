@@ -3,7 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
-- [0.143 beta — XY point exploration, exact sign test and shared breakpoint](release-143.md).
+- [0.143 beta — XY point exploration, exact sign test, shared breakpoint and multinomial validation](release-143.md).
 - [0.142 beta — Confidence set for the segmental breakpoint](release-142.md).
 - [0.141 beta — Automatic breakpoint in segmental regression](release-141.md).
 - [0.140 beta — Area and peaks for multiple XY series](release-140.md).

@@ -29,7 +29,7 @@ os.environ.setdefault("MPLBACKEND", "QtAgg")  # before pyplot can be imported an
 
 import pandas as pd  # noqa: E402
 from PySide6 import __version__ as PYSIDE_VERSION  # noqa: E402
-from PySide6.QtCore import QRect, Qt  # noqa: E402
+from PySide6.QtCore import QRect, Qt, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog  # noqa: E402
 
 from analisi import multinomial_logit as mnl, multinomial_validation as mv  # noqa: E402
@@ -134,6 +134,7 @@ class MultinomialValidationSmoke(Smoke):
     def first_dialog(self, dialog):
         from PySide6.QtTest import QTest
         from .labels import method_label
+        from .shortcuts_dialog import ShortcutsDialog
         dialog.query.setText(method_label(mnl.METHOD))
         items = [dialog.methods.topLevelItem(group).child(row)
                  for group in range(dialog.methods.topLevelItemCount())
@@ -161,6 +162,23 @@ class MultinomialValidationSmoke(Smoke):
         self.shot(dialog, "dialog-data")
         dialog.tabs.setCurrentIndex(index)
         self.shot(dialog, "dialog-validation-cross")
+        page.seed.setFocus()
+        QTest.keyClick(page.seed, Qt.Key.Key_Tab)
+        focus = dialog.focusWidget()
+        self.expect(focus is not None and focus is not page.seed, "Tab did not move focus in Validation")
+        self.expect(dialog.run_button.isDefault(), "Run is not the default button")
+        shortcuts_opened = []
+
+        def close_shortcuts():
+            shown = QApplication.activeModalWidget()
+            if isinstance(shown, ShortcutsDialog):
+                shortcuts_opened.append(True)
+                shown.reject()
+
+        QTimer.singleShot(150, close_shortcuts)
+        QTest.keyClick(focus or page.seed, Qt.Key.Key_F1)
+        QTest.qWait(250)
+        self.expect(shortcuts_opened and dialog.isVisible(), "F1 did not open shortcuts from Validation")
         page.bins.setFocus()
         self.app.processEvents()
         QTest.keyClick(page.bins, Qt.Key.Key_Return)  # Return confirms
