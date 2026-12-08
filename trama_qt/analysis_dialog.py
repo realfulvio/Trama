@@ -972,7 +972,8 @@ class AnalysisDialog(QDialog):
                                            time_roc_compare_dialog.engine.METHOD} else METHODS[self.method]
         if self.method == curve_pipeline.CURVE_METHOD:
             series_field = curve_pipeline.Y_COLUMNS
-            fields = {"X": fields["X"], "Y": fields["Y"], series_field: OPTIONAL_MULTIPLE, **fields}
+            fields = {"Method": fields["Method"], "X": fields["X"], "Y": fields["Y"],
+                      series_field: OPTIONAL_MULTIPLE, **fields}
             if series_field not in saved and saved.get("Y") is not None:
                 saved = {**saved, series_field: [saved["Y"]]}
         if hierarchy_method:
@@ -1028,6 +1029,8 @@ class AnalysisDialog(QDialog):
             variable = (kind in VARIABLE_KINDS or label == "Input format") and label not in {
                 "Comparison factor", "Condition on factors"}
             if self.method == xy_transform.METHOD:
+                variable = True
+            if self.method == curve_pipeline.CURVE_METHOD and label == "Method":
                 variable = True
             if self.method == extraction.EXTRACT_REARRANGE and label == extraction.OUTPUT:
                 variable = True
@@ -1567,6 +1570,8 @@ class AnalysisDialog(QDialog):
             report.currentIndexChanged.connect(lambda _: self._set_field_visibility(summary_fields(report.currentData())))
             self._set_field_visibility(summary_fields(report.currentData()))
         if self.method == curve_pipeline.CURVE_METHOD:
+            for form in (variables, options):
+                form.setFormAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
             self._configure_curve_fields(options)
         if self.method == plot_function.PLOT_FUNCTION:
             source = self.controls[plot_function.X_SOURCE][1]
