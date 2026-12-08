@@ -87,6 +87,21 @@ def decimal_comma(value):
     return value
 
 
+# A leading zero marks an identifier (00123), not a number. Only these prefixes can match.
+_PADDED_ID = re.compile(r"[+-]?0[0-9]+")
+_PADDED_LINE = re.compile(r"^[+-]?0[0-9]+$", re.MULTILINE)
+
+
+def _has_padded_id(values):
+    """Whether any text is a whole identifier with a leading zero, as ``_PADDED_ID.fullmatch`` decides.
+    One search over the joined texts; texts that contain a line break fall back to the cell-by-cell test."""
+    texts = [value for value in values if isinstance(value, str)]
+    joined = "\n".join(texts)
+    if joined.count("\n") == max(len(texts) - 1, 0):
+        return _PADDED_LINE.search(joined) is not None
+    return any(_PADDED_ID.fullmatch(value) for value in texts)
+
+
 def _table(headers, rows, kinds=None, *, max_columns=MAX_COLUMNS, decimal_mark="."):
     if not 1 <= len(headers) <= max_columns or len(headers) * len(rows) > MAX_CELLS:
         raise ValueError("Table has an unsupported size.")
@@ -102,10 +117,7 @@ def _table(headers, rows, kinds=None, *, max_columns=MAX_COLUMNS, decimal_mark="
         if kind == "mixed":
             continue
         original = frame[name].replace("", np.nan)
-        padded_id = kind is None and any(
-            isinstance(value, str) and re.fullmatch(r"[+-]?0[0-9]+", value)
-            for value in original
-        )
+        padded_id = kind is None and _has_padded_id(original)
         if padded_id or kind in {"text", "categorical", "label", "date", "datetime"}:
             frame[name] = original.astype("string")
             continue
