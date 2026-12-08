@@ -46,6 +46,7 @@ _SOURCES = (
     ("yuen", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("brunner_munzel", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("mood_median", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("sign_test", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("jonckheere_terpstra", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("page_ordered", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("nominal_paired", ("LABEL_KEYS",), ("CHOICE_KEYS",)),

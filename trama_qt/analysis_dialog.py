@@ -167,6 +167,7 @@ from . import reshape_long_wide as reshape_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
 from . import distance_correlation_dialog
+from . import sign_test_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -314,6 +315,7 @@ class AnalysisDialog(QDialog):
         self.hurdle = None
         self.canonical = None
         self.distance_correlation = None
+        self.sign_test = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -573,6 +575,7 @@ class AnalysisDialog(QDialog):
         self.hurdle = None
         self.canonical = None
         self.distance_correlation = None
+        self.sign_test = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -737,6 +740,8 @@ class AnalysisDialog(QDialog):
             page_specs = canonical_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
+        if self.method == sign_test_dialog.engine.METHOD:
+            page_specs = sign_test_dialog.page_specs()
         if self.method == fine_gray_dialog.engine.METHOD:
             page_specs = (("variables", tr("fg.tab.data")), ("options", tr("fg.tab.model")),
                           ("prediction", tr("fg.tab.prediction")))
@@ -968,6 +973,7 @@ class AnalysisDialog(QDialog):
                                            quantile_dialog.engine.METHOD, hurdle_dialog.engine.METHOD,
                                            canonical_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
+                                           sign_test_dialog.engine.METHOD,
                                            fine_gray_dialog.engine.METHOD,
                                            time_roc_dialog.engine.METHOD,
                                            time_roc_compare_dialog.engine.METHOD} else METHODS[self.method]
@@ -2000,6 +2006,7 @@ class AnalysisDialog(QDialog):
         self.hurdle = hurdle_dialog.attach(self, pages, saved)
         self.canonical = canonical_dialog.attach(self, pages, saved)
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
+        self.sign_test = sign_test_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
         self.time_roc = (time_roc_dialog.attach(self, pages, saved)
                          or time_roc_compare_dialog.attach(self, pages, saved))
@@ -2688,6 +2695,8 @@ class AnalysisDialog(QDialog):
             return self.canonical.focus(name, error)
         if self.distance_correlation is not None:
             return self.distance_correlation.focus(name, error)
+        if self.sign_test is not None:
+            return self.sign_test.focus(name, error)
         if self.fine_gray is not None:
             return self.fine_gray.focus(name, error)
         if self.time_roc is not None:
@@ -2743,6 +2752,8 @@ class AnalysisDialog(QDialog):
             return self.canonical.options()
         if self.distance_correlation is not None:
             return self.distance_correlation.options()
+        if self.sign_test is not None:
+            return self.sign_test.options()
         if self.fine_gray is not None:
             return self.fine_gray.options()
         if self.time_roc is not None:
@@ -3101,6 +3112,8 @@ class AnalysisDialog(QDialog):
                 self.canonical.check(options)
             if self.distance_correlation is not None:
                 self.distance_correlation.check(options)
+            if self.sign_test is not None:
+                self.sign_test.check(options)
             if self.fine_gray is not None:
                 self.fine_gray.check(options)
             if self.time_roc is not None:
@@ -3358,6 +3371,8 @@ class AnalysisDialog(QDialog):
             return canonical_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:
             return distance_correlation_dialog.message(error, field)
+        if self.method == sign_test_dialog.engine.METHOD:
+            return sign_test_dialog.message(error, field)
         if self.method == fine_gray_dialog.engine.METHOD:
             return fine_gray_dialog.message(error, field)
         if self.method == time_roc_dialog.engine.METHOD:

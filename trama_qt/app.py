@@ -195,6 +195,10 @@ def main(argv=None):
             from .distance_correlation_smoke import run as dcor_smoke  # Distance correlation only: EN/IT, --theme, --size.
             status = dcor_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                 size=_option(argv, "--size"))
+        elif only == "qt-sign-test":
+            from .sign_test_smoke import run as sign_smoke  # Exact sign test only: EN/IT, --theme, --size WxH.
+            status = sign_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                size=_option(argv, "--size"))
         elif only == "qt-hurdle-count":
             from .hurdle_smoke import run as hurdle_smoke  # Hurdle count regression only: EN/IT, --theme, --size WxH.
             status = hurdle_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
