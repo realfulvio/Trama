@@ -21,7 +21,7 @@ except ImportError:  # PySide6 missing, or libEGL/libGL missing on a headless ma
     QApplication = None
 
 from analisi.data import load_project
-from analisi.i18n import active_language, set_language
+from analisi.i18n import active_language, set_language, tr
 
 DATA = Path(__file__).resolve().parent / "data" / "qt_projects"
 
@@ -269,6 +269,23 @@ class ProjectTabsTests(unittest.TestCase):
         self.errors.clear()
         self.assertEqual(self.bar.count(), 1)
         self.assertEqual(window.sessions.find(broken), None)
+
+    def test_damaged_alab_explains_the_problem_without_switching_projects(self):
+        project = self.window.project
+        path = self.folder / "danneggiato.alab"
+        for payload, key in (
+            (b'{"version":', "project.unreadable_syntax"),
+            (b'\xff', "project.unreadable_syntax"),
+            (b'[]', "project.invalid_structure"),
+            (b'{"version":1,"tables":null}', "project.invalid_structure"),
+            (b'{"version":1,"tables":[{"title":"broken"}]}', "project.invalid_structure"),
+            (b'{"version":100000,"tables":[]}', "project.unsupported_version"),
+        ):
+            with self.subTest(payload=payload):
+                path.write_bytes(payload)
+                self.window.open_path(path)
+                self.assertIs(self.window.project, project)
+                self.assertIn(tr(key), self.errors[-1])
 
     def test_csv_import_and_text_files_work_in_the_active_tab(self):
         import pandas as pd

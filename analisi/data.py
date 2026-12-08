@@ -1593,13 +1593,24 @@ def read_workspace_bytes(path):
 
 
 def load_workspace(path, *, include_info=False, payload=None):
+    if payload is None:
+        payload = read_workspace_bytes(path)
+    try:
+        obj = json.loads(payload.decode("utf-8-sig"))
+    except (ValueError, RecursionError) as error:
+        raise ValueError(tr("project.unreadable_syntax")) from error
+    try:
+        return _decode_workspace(obj, include_info=include_info)
+    except (KeyError, TypeError, IndexError, AttributeError, ArithmeticError, RecursionError) as error:
+        raise ValueError(tr("project.invalid_structure")) from error
+
+
+def _decode_workspace(obj, *, include_info):
     from .layout_geometry import AUTO_PAPER, WHITE
     from .presentation import Layout, validated_style
 
-    path = Path(path)
-    if payload is None:
-        payload = read_workspace_bytes(path)
-    obj = json.loads(payload.decode("utf-8-sig"))
+    if not isinstance(obj, dict) or type(obj.get("version")) is not int or not isinstance(obj.get("tables"), list):
+        raise ValueError(tr("project.invalid_structure"))
     version = obj["version"]
     versions = (1, 2, 3, LEGACY_METADATA_VERSION, CATEGORY_ORDER_VERSION,
                 LAYOUT_PLACEHOLDER_VERSION, LAYOUT_ARRANGEMENT_VERSION, LAYOUT_SCALE_VERSION,
@@ -1614,8 +1625,10 @@ def load_workspace(path, *, include_info=False, payload=None):
                 REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION,
                 LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION, KMEANS_NEW_OBSERVATIONS_VERSION,
                 DASHED_INTERVAL_VERSION, GROUPED_ROW_TITLE_LABELS_VERSION, GROUPED_SERIES_DIVIDER_VERSION)
-    if version not in versions or len(obj["tables"]) > 256:
-        raise ValueError("Unsupported project version or size.")
+    if version not in versions:
+        raise ValueError(tr("project.unsupported_version"))
+    if len(obj["tables"]) > 256:
+        raise ValueError(tr("project.invalid_structure"))
     stored_info = obj.get("info_sheets", [])
     if (not isinstance(stored_info, list) or len(stored_info) > MAX_INFO_SHEETS
             or any(not isinstance(record, dict) or not isinstance(record.get("uid"), str)

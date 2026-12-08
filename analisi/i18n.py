@@ -17,6 +17,9 @@ LANGUAGE_NAMES = {"en": "English", "it": "Italiano"}
 PREFERENCES_FILE = "preferences.json"
 
 _EN = {
+    "project.unreadable_syntax": "The project file is incomplete or unreadable. Try opening a backup or a recovered copy.",
+    "project.invalid_structure": "The project contains damaged data. Try opening a backup or a recovered copy.",
+    "project.unsupported_version": "This project format is unsupported. Try a newer version of Trama.",
     "worksheet.formula.title": "Column formula",
     "worksheet.formula.columns": "Columns",
     "worksheet.formula.functions": "Functions",
@@ -477,6 +480,9 @@ _EN = {
 }
 
 _IT = {
+    "project.unreadable_syntax": "Il file del progetto è incompleto o illeggibile. Prova ad aprire un backup o una copia di recupero.",
+    "project.invalid_structure": "Il progetto contiene dati danneggiati. Prova ad aprire un backup o una copia di recupero.",
+    "project.unsupported_version": "Il formato del progetto non è supportato. Prova con una versione più recente di Trama.",
     "worksheet.formula.title": "Formula di colonna",
     "worksheet.formula.columns": "Colonne",
     "worksheet.formula.functions": "Funzioni",
