@@ -264,11 +264,13 @@ class SignTestSmoke(Smoke):
         if first:
             path = self.folder / "risultato-finestra.json"
             path.write_text(json.dumps(found, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            import subprocess
-            result = subprocess.run([sys.executable, str(DATA / "verifica.py"), str(path)], capture_output=True,
-                                    text=True, cwd=DATA)
-            self.expect(result.returncode == 0, "verifier on the exported tables: " + result.stdout + result.stderr)
-            self.note("verifier on the CSV exported from the window: " + result.stdout.strip())
+            verifier = _module("sign_test_verifier", DATA / "verifica.py")
+            try:
+                verifier.verify(path)
+            except (OSError, ValueError) as error:
+                self.problem(f"verifier on the exported tables: {error}")
+            else:
+                self.note("verifier on the CSV exported from the window: PASS")
         return indices
 
     def edges(self):

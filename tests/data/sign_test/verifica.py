@@ -30,13 +30,18 @@ def check(expected, actual, path="$"):
         raise ValueError(f"{path}: {actual!r}, atteso {expected!r}")
 
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("risultato", type=Path, help="JSON letto dalla finestra o dal motore")
-args = parser.parse_args()
-try:
+def verify(path):
     expected = json.loads(Path(__file__).with_name("atteso.json").read_text(encoding="utf-8"))
-    actual = json.loads(args.risultato.read_text(encoding="utf-8"))
+    actual = json.loads(path.read_text(encoding="utf-8"))
     check(expected, actual)
-except (OSError, ValueError) as error:
-    parser.exit(1, f"FAIL {error}\n")
-print("PASS: risultati conformi")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("risultato", type=Path, help="JSON letto dalla finestra o dal motore")
+    args = parser.parse_args()
+    try:
+        verify(args.risultato)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"FAIL {error}\n")
+    print("PASS: risultati conformi")
