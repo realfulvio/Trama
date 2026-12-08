@@ -9,6 +9,7 @@
 - **Collegamenti CSV ed Excel.** Il controllo rileva file sostituiti anche a parità di data e dimensione. L’anteprima segnala i valori testuali al posto dei numeri e conserva le celle logiche vuote.
 - **Annullamento dei calcoli.** Dopo Annulla, Trama smette di avviare i ricalcoli in coda e interrompe prima Kaplan–Meier e i confronti tra curve.
 - **Diagnostica e avvio.** Gli errori imprevisti vengono registrati in un file locale. I cataloghi delle traduzioni si caricano prima dei motori numerici e Statsmodels e Patsy si caricano al primo utilizzo.
+- **Schermi compatti.** Restano raggiungibili i comandi di conferma nei dialoghi di annotazione, contrasti, importazione Excel ed esportazione multipla.
 - **Canale stabile.** Classica Qt verifica direttamente l’ultima versione stabile pubblicata. L’installer e il portabile restano disponibili separatamente.
 
 ## English
@@ -20,6 +21,7 @@
 - **Linked CSV and Excel files.** A refresh detects source replacements even when the size and timestamp match. The preview flags text in numeric columns and preserves missing logical cells.
 - **Cancelling calculations.** Cancel prevents queued recalculations from starting and stops Kaplan–Meier and curve comparisons sooner.
 - **Diagnostics and startup.** Unexpected errors are written to a local log. Translation catalogs load before the numerical engines, and Statsmodels and Patsy load on first use.
+- **Compact displays.** Confirmation controls remain available in the annotation, contrasts, Excel import and batch export dialogs.
 - **Stable updates.** Classica Qt checks the latest published stable release directly. Separate installer and portable downloads remain available.
 
 ## Validation
