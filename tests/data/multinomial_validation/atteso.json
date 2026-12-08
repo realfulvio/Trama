@@ -1,0 +1,906 @@
+{
+  "ordine_classi": [
+    "A",
+    "B",
+    "C"
+  ],
+  "incrociata": {
+    "predizioni": [
+      {
+        "id": "S01",
+        "fold": 1,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.38461538461538464,
+          0.3076923076923077,
+          0.3076923076923077
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S02",
+        "fold": 1,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.38461538461538464,
+          0.3076923076923077,
+          0.3076923076923077
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S03",
+        "fold": 1,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.38461538461538464,
+          0.3076923076923077,
+          0.3076923076923077
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S04",
+        "fold": 1,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.38461538461538464,
+          0.3076923076923077,
+          0.3076923076923077
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S05",
+        "fold": 1,
+        "osservata": "B",
+        "predetta": "A",
+        "prob": [
+          0.38461538461538464,
+          0.3076923076923077,
+          0.3076923076923077
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S06",
+        "fold": 1,
+        "osservata": "B",
+        "predetta": "A",
+        "prob": [
+          0.38461538461538464,
+          0.3076923076923077,
+          0.3076923076923077
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S07",
+        "fold": 1,
+        "osservata": "C",
+        "predetta": "A",
+        "prob": [
+          0.38461538461538464,
+          0.3076923076923077,
+          0.3076923076923077
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S08",
+        "fold": 1,
+        "osservata": "A",
+        "predetta": "C",
+        "prob": [
+          0.1875,
+          0.375,
+          0.4375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S09",
+        "fold": 1,
+        "osservata": "B",
+        "predetta": "C",
+        "prob": [
+          0.1875,
+          0.375,
+          0.4375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S10",
+        "fold": 1,
+        "osservata": "B",
+        "predetta": "C",
+        "prob": [
+          0.1875,
+          0.375,
+          0.4375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S11",
+        "fold": 1,
+        "osservata": "B",
+        "predetta": "C",
+        "prob": [
+          0.1875,
+          0.375,
+          0.4375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S12",
+        "fold": 1,
+        "osservata": "C",
+        "predetta": "C",
+        "prob": [
+          0.1875,
+          0.375,
+          0.4375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S13",
+        "fold": 1,
+        "osservata": "C",
+        "predetta": "C",
+        "prob": [
+          0.1875,
+          0.375,
+          0.4375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S14",
+        "fold": 1,
+        "osservata": "C",
+        "predetta": "C",
+        "prob": [
+          0.1875,
+          0.375,
+          0.4375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S15",
+        "fold": 1,
+        "osservata": "C",
+        "predetta": "C",
+        "prob": [
+          0.1875,
+          0.375,
+          0.4375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S16",
+        "fold": 2,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.46153846153846156,
+          0.3076923076923077,
+          0.23076923076923078
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S17",
+        "fold": 2,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.46153846153846156,
+          0.3076923076923077,
+          0.23076923076923078
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S18",
+        "fold": 2,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.46153846153846156,
+          0.3076923076923077,
+          0.23076923076923078
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S19",
+        "fold": 2,
+        "osservata": "B",
+        "predetta": "A",
+        "prob": [
+          0.46153846153846156,
+          0.3076923076923077,
+          0.23076923076923078
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S20",
+        "fold": 2,
+        "osservata": "B",
+        "predetta": "A",
+        "prob": [
+          0.46153846153846156,
+          0.3076923076923077,
+          0.23076923076923078
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S21",
+        "fold": 2,
+        "osservata": "C",
+        "predetta": "A",
+        "prob": [
+          0.46153846153846156,
+          0.3076923076923077,
+          0.23076923076923078
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S22",
+        "fold": 2,
+        "osservata": "C",
+        "predetta": "A",
+        "prob": [
+          0.46153846153846156,
+          0.3076923076923077,
+          0.23076923076923078
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S23",
+        "fold": 2,
+        "osservata": "A",
+        "predetta": "C",
+        "prob": [
+          0.125,
+          0.3125,
+          0.5625
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S24",
+        "fold": 2,
+        "osservata": "A",
+        "predetta": "C",
+        "prob": [
+          0.125,
+          0.3125,
+          0.5625
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S25",
+        "fold": 2,
+        "osservata": "B",
+        "predetta": "C",
+        "prob": [
+          0.125,
+          0.3125,
+          0.5625
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S26",
+        "fold": 2,
+        "osservata": "B",
+        "predetta": "C",
+        "prob": [
+          0.125,
+          0.3125,
+          0.5625
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S27",
+        "fold": 2,
+        "osservata": "B",
+        "predetta": "C",
+        "prob": [
+          0.125,
+          0.3125,
+          0.5625
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S28",
+        "fold": 2,
+        "osservata": "B",
+        "predetta": "C",
+        "prob": [
+          0.125,
+          0.3125,
+          0.5625
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S29",
+        "fold": 2,
+        "osservata": "C",
+        "predetta": "C",
+        "prob": [
+          0.125,
+          0.3125,
+          0.5625
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S30",
+        "fold": 2,
+        "osservata": "C",
+        "predetta": "C",
+        "prob": [
+          0.125,
+          0.3125,
+          0.5625
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S31",
+        "fold": 3,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.5,
+          0.2857142857142857,
+          0.21428571428571427
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S32",
+        "fold": 3,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.5,
+          0.2857142857142857,
+          0.21428571428571427
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S33",
+        "fold": 3,
+        "osservata": "B",
+        "predetta": "A",
+        "prob": [
+          0.5,
+          0.2857142857142857,
+          0.21428571428571427
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S34",
+        "fold": 3,
+        "osservata": "B",
+        "predetta": "A",
+        "prob": [
+          0.5,
+          0.2857142857142857,
+          0.21428571428571427
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S35",
+        "fold": 3,
+        "osservata": "C",
+        "predetta": "A",
+        "prob": [
+          0.5,
+          0.2857142857142857,
+          0.21428571428571427
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S36",
+        "fold": 3,
+        "osservata": "C",
+        "predetta": "A",
+        "prob": [
+          0.5,
+          0.2857142857142857,
+          0.21428571428571427
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S37",
+        "fold": 3,
+        "osservata": "A",
+        "predetta": "B",
+        "prob": [
+          0.1875,
+          0.4375,
+          0.375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S38",
+        "fold": 3,
+        "osservata": "B",
+        "predetta": "B",
+        "prob": [
+          0.1875,
+          0.4375,
+          0.375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S39",
+        "fold": 3,
+        "osservata": "B",
+        "predetta": "B",
+        "prob": [
+          0.1875,
+          0.4375,
+          0.375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S40",
+        "fold": 3,
+        "osservata": "C",
+        "predetta": "B",
+        "prob": [
+          0.1875,
+          0.4375,
+          0.375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S41",
+        "fold": 3,
+        "osservata": "C",
+        "predetta": "B",
+        "prob": [
+          0.1875,
+          0.4375,
+          0.375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S42",
+        "fold": 3,
+        "osservata": "C",
+        "predetta": "B",
+        "prob": [
+          0.1875,
+          0.4375,
+          0.375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S43",
+        "fold": 3,
+        "osservata": "C",
+        "predetta": "B",
+        "prob": [
+          0.1875,
+          0.4375,
+          0.375
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "S44",
+        "fold": 3,
+        "osservata": "C",
+        "predetta": "B",
+        "prob": [
+          0.1875,
+          0.4375,
+          0.375
+        ],
+        "esito": "ok"
+      }
+    ],
+    "metriche": {
+      "n": 44,
+      "accuratezza": 0.38636363636363635,
+      "log_loss": 1.0922079065191745,
+      "brier": 0.6674824145634585,
+      "confusione": [
+        [
+          9,
+          1,
+          3
+        ],
+        [
+          6,
+          2,
+          7
+        ],
+        [
+          5,
+          5,
+          6
+        ]
+      ]
+    },
+    "per_fold": {
+      "1": {
+        "n": 15,
+        "accuratezza": 0.5333333333333333,
+        "log_loss": 1.0187459502986271,
+        "brier": 0.6166913214990138,
+        "confusione": [
+          [
+            4,
+            0,
+            1
+          ],
+          [
+            2,
+            0,
+            3
+          ],
+          [
+            1,
+            0,
+            4
+          ]
+        ]
+      },
+      "2": {
+        "n": 15,
+        "accuratezza": 0.3333333333333333,
+        "log_loss": 1.1714512271573407,
+        "brier": 0.7194033530571992,
+        "confusione": [
+          [
+            3,
+            0,
+            2
+          ],
+          [
+            2,
+            0,
+            4
+          ],
+          [
+            2,
+            0,
+            2
+          ]
+        ]
+      },
+      "3": {
+        "n": 14,
+        "accuratezza": 0.2857142857142857,
+        "log_loss": 1.0860135875002974,
+        "brier": 0.6662718658892128,
+        "confusione": [
+          [
+            2,
+            1,
+            0
+          ],
+          [
+            2,
+            2,
+            0
+          ],
+          [
+            2,
+            5,
+            0
+          ]
+        ]
+      }
+    },
+    "calibrazione": {
+      "A": [
+        {
+          "n": 24,
+          "media_p": 0.16666666666666666,
+          "frequenza": 0.16666666666666666
+        },
+        {
+          "n": 7,
+          "media_p": 0.38461538461538464,
+          "frequenza": 0.5714285714285714
+        },
+        {
+          "n": 13,
+          "media_p": 0.47928994082840237,
+          "frequenza": 0.38461538461538464
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        }
+      ],
+      "B": [
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 36,
+          "media_p": 0.32005494505494503,
+          "frequenza": 0.3611111111111111
+        },
+        {
+          "n": 8,
+          "media_p": 0.4375,
+          "frequenza": 0.25
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        }
+      ],
+      "C": [
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 28,
+          "media_p": 0.2876766091051805,
+          "frequenza": 0.35714285714285715
+        },
+        {
+          "n": 16,
+          "media_p": 0.5,
+          "frequenza": 0.375
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        }
+      ]
+    }
+  },
+  "esterna": {
+    "predizioni": [
+      {
+        "id": "E01",
+        "fold": null,
+        "osservata": "A",
+        "predetta": "A",
+        "prob": [
+          0.45,
+          0.3,
+          0.25
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "E02",
+        "fold": null,
+        "osservata": "B",
+        "predetta": "A",
+        "prob": [
+          0.45,
+          0.3,
+          0.25
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "E03",
+        "fold": null,
+        "osservata": "C",
+        "predetta": "C",
+        "prob": [
+          0.16666666666666666,
+          0.375,
+          0.4583333333333333
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "E04",
+        "fold": null,
+        "osservata": "A",
+        "predetta": "C",
+        "prob": [
+          0.16666666666666666,
+          0.375,
+          0.4583333333333333
+        ],
+        "esito": "ok"
+      },
+      {
+        "id": "E05",
+        "fold": null,
+        "osservata": "C",
+        "predetta": null,
+        "prob": null,
+        "esito": "livello_nuovo"
+      },
+      {
+        "id": "E06",
+        "fold": null,
+        "osservata": "D",
+        "predetta": "C",
+        "prob": [
+          0.16666666666666666,
+          0.375,
+          0.4583333333333333
+        ],
+        "esito": "classe_nuova"
+      },
+      {
+        "id": "E07",
+        "fold": null,
+        "osservata": null,
+        "predetta": "A",
+        "prob": [
+          0.45,
+          0.3,
+          0.25
+        ],
+        "esito": "classe_assente"
+      }
+    ],
+    "metriche": {
+      "n": 4,
+      "accuratezza": 0.5,
+      "log_loss": 1.1435996318303345,
+      "brier": 0.6792361111111112,
+      "confusione": [
+        [
+          1,
+          0,
+          1
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1
+        ]
+      ]
+    },
+    "calibrazione": {
+      "A": [
+        {
+          "n": 2,
+          "media_p": 0.16666666666666666,
+          "frequenza": 0.5
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 2,
+          "media_p": 0.45,
+          "frequenza": 0.5
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        }
+      ],
+      "B": [
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 4,
+          "media_p": 0.3375,
+          "frequenza": 0.25
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        }
+      ],
+      "C": [
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 2,
+          "media_p": 0.25,
+          "frequenza": 0.0
+        },
+        {
+          "n": 2,
+          "media_p": 0.4583333333333333,
+          "frequenza": 0.5
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        },
+        {
+          "n": 0,
+          "media_p": null,
+          "frequenza": null
+        }
+      ]
+    }
+  }
+}

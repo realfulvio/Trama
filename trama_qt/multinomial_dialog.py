@@ -314,6 +314,8 @@ class MultinomialEditor:
         self.graph.toggled.connect(self._graph_changed)
         self.graph_predictor.currentIndexChanged.connect(self._graph_predictor_changed)
         self.level.textChanged.connect(lambda _text: dialog.clear_field_error(engine.LEVEL))
+        from . import multinomial_validation_dialog  # the Validation page builds on the helpers of this module
+        self.validation = multinomial_validation_dialog.attach(self, pages, saved)
         self._enable()
 
     # -- defaults ----------------------------------------------------------------------------------------------
@@ -518,12 +520,16 @@ class MultinomialEditor:
         self.predictors.set_response(self._response())
         self._sync_classes()
         self._sync_dependents()
+        if self.validation is not None:
+            self.validation.refresh()
 
     def _predictors_changed(self):
         self.dialog.clear_field_error(engine.PREDICTORS)
         self.dialog.clear_field_error(engine.CATEGORICAL)
         self._sync_classes()
         self._sync_dependents()
+        if self.validation is not None:
+            self.validation.refresh()
 
     def _order_changed(self):
         self.dialog.clear_field_error(engine.CLASS_ORDER)
@@ -549,6 +555,8 @@ class MultinomialEditor:
             widget.setEnabled(model and has_continuous and self.graph.isChecked())
         text = ("mnl.hint.graph" if has_continuous else "mnl.hint.graph_none") if model else "mnl.hint.graph_intercept"
         self.graph_note.setText(tr(text))
+        if getattr(self, "validation", None) is not None:
+            self.validation._enable()
 
     # -- values ----------------------------------------------------------------------------------------------------
     def options(self):
@@ -587,6 +595,8 @@ class MultinomialEditor:
             fixed = self._typed_fixed()
             if fixed:
                 options[engine.GRAPH_VALUES] = fixed
+        if self.validation is not None:
+            options.update(self.validation.options())
         return options
 
     def _typed_fixed(self):
@@ -622,9 +632,13 @@ class MultinomialEditor:
                 if column and column not in available:
                     raise FieldError(engine.PREDICT_COLUMNS,
                                      engine.message("predict_column", name=name, column=column, sheet=sheet))
+        if self.validation is not None:
+            self.validation.check(options)
 
     # -- errors ----------------------------------------------------------------------------------------------------
     def focus(self, field, error=None):
+        if self.validation is not None and self.validation.focus(field):
+            return True
         target = self.forms.get(field)
         if target is None:
             return False
@@ -658,6 +672,9 @@ def attach(dialog, pages, saved):
 
 
 def message(error, field=None):
+    from . import multinomial_validation_dialog
+    if getattr(error, "field", field) in multinomial_validation_dialog.engine.OPTION_NAMES:
+        return multinomial_validation_dialog.message(error, field)
     return describe_error(error, field)
 
 

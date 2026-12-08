@@ -1,6 +1,7 @@
 """Resolve the right worksheet of a join in either desktop interface."""
 from . import (canonical_correlation, cox_validation, firth_logit, hurdle_count, kmeans_new_observations, multinomial_logit,
                pca_supplementary, quantile_regression, worksheet_join)
+from . import multinomial_validation
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
 
@@ -22,6 +23,26 @@ def side_title(method, options):
     if method == cox_validation.METHOD:
         return cox_validation.sheet_title(options)
     return None
+
+
+def side_titles(method, options):
+    """Every other worksheet an analysis reads: ``side_title`` and, for a multinomial model validated on an external
+    worksheet, that worksheet as well."""
+    titles = [side_title(method, options)]
+    if method == multinomial_logit.METHOD:
+        titles.append(multinomial_validation.sheet_title(options))
+    return tuple(dict.fromkeys(title for title in titles if title))
+
+
+def side_references(method, options):
+    """(recipe field, exact title) of every other worksheet an analysis reads, for renaming and copying."""
+    found = []
+    title, name = side_title(method, options), side_field(method)
+    if title and name:
+        found.append((name, title))
+    if method == multinomial_logit.METHOD and (validation := multinomial_validation.sheet_title(options)):
+        found.append((multinomial_validation.SHEET, validation))
+    return found
 
 
 def side_field(method):
@@ -125,10 +146,31 @@ class WorksheetJoinSources:
             return FieldError(cox_validation.SHEET, cox_validation.message("sheet_same", name=title))
         return None
 
+    def external_validation_problem(self, run):
+        """Why the external validation worksheet of a multinomial model cannot be read, or None. The exact title is the
+        identity of the sheet: a missing one is never replaced by another, the dialog asks for a new map."""
+        title = multinomial_validation.sheet_title(run.options)
+        if title is None:
+            return None
+        if title not in self.tables or stored_legacy_view(self.tables[title]):
+            return FieldError(multinomial_validation.SHEET, multinomial_validation.message("sheet_missing", name=title))
+        if run.source is None and title == run.title:
+            return FieldError(multinomial_validation.SHEET, multinomial_validation.message("sheet_same", name=title))
+        return None
+
     def join_data(self, run):
         """The evaluated second worksheet of an analysis (excluded cells blank), read on the window thread so the
         worker gets a consistent copy: the right sheet of a join or the prediction sheet of a multinomial model. The
-        FieldError of a source that cannot be read; None for other runs and when no sheet is chosen."""
+        FieldError of a source that cannot be read; None for other runs and when no sheet is chosen. A multinomial
+        model validated on an external worksheet gets both of its other sheets in a ``SideSheets``."""
+        if run.method == multinomial_logit.METHOD and multinomial_validation.sheet_title(run.options) is not None:
+            title = multinomial_logit.prediction_title(run.options)
+            prediction = None
+            if title is not None:
+                prediction = self.prediction_problem(run) or self.tables[title].frame(mask_excluded=True)
+            validation = self.external_validation_problem(run) or self.tables[
+                multinomial_validation.sheet_title(run.options)].frame(mask_excluded=True)
+            return multinomial_validation.SideSheets(prediction=prediction, validation=validation)
         if run.method in (multinomial_logit.METHOD, firth_logit.METHOD, hurdle_count.METHOD, quantile_regression.METHOD):
             title = multinomial_logit.prediction_title(run.options)
             if title is None:
