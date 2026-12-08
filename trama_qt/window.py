@@ -943,7 +943,7 @@ class MainWindow(QMainWindow):
         from .batch_figure_styles_dialog import t as batch_style_text
         a("batch_figure_styles", batch_style_text("action"), self.batch_figure_styles, icon="sparkles")
         a("inspector", tr("graph.inspector.title"), self.toggle_inspector, icon="paintbrush", shortcut="Ctrl+Shift+I")
-        a("inspect_xy_points", qt("qt.xy_points_action"), self.toggle_xy_points, shortcut="Ctrl+Alt+I")
+        a("inspect_xy_points", qt("qt.xy_points_action"), self.toggle_xy_points, icon="search", shortcut="Ctrl+Alt+I")
         self.actions["inspect_xy_points"].setCheckable(True)
         a("plot_insets", tr("plot_insets.action"), self.edit_plot_insets, icon="zoom-in",
           shortcut="Ctrl+Alt+Shift+I")
@@ -3262,11 +3262,6 @@ class MainWindow(QMainWindow):
             page.command(self.actions["linked_table"])
             page.command(self.actions["linked_table_move"])
         if kind == "graph":
-            from .xy_point_explorer import can_explore
-
-            xy_explorable = (run.method == XY_METHOD and result is not None and can_explore(result.figure))
-            if xy_explorable:
-                page.command(self.actions["inspect_xy_points"])
             if result is not None and result.figure is not None and describe_bubble_artists(result.figure):
                 page.command(self.actions["bubble_style"])
             if result is not None and result.figure is not None and getattr(result.figure, "_trama_scatter_data", None):
@@ -3415,10 +3410,12 @@ class MainWindow(QMainWindow):
                          paper=paper if paper is not None or not saved_layout else result.figure.get_size_inches(),
                          imported_layout=saved_layout and paper is not None, reference=reference,
                          placeholders=empty)
-            if kind == "graph" and xy_explorable:
-                from .xy_point_explorer import PointExplorer
+            if kind == "graph" and run.method == XY_METHOD:
+                from .xy_point_explorer import PointExplorer, can_explore
 
-                page.xy_explorer = page.add(PointExplorer(self, page, canvas, run), 0)
+                if can_explore(result.figure):
+                    self.plot_tools.insertAction(self.actions["plot_margins"], self.actions["inspect_xy_points"])
+                    page.xy_explorer = page.add(PointExplorer(self, page, canvas, run), 0)
             if kind == "graph" and getattr(result.figure, "_trama_scatter_data", None):
                 self._attach_scatter_matrix_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, "_trama_missing_data", None):

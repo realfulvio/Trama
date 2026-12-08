@@ -1,6 +1,6 @@
 # Esplora punti nei grafici XY
 
-In Classica Qt, apri un grafico XY nativo con punti o linee e scegli **Esplora punti** accanto a **Ispettore**, dal menu **Visualizza** o con **Ctrl+Alt+I**.
+In Classica Qt, apri un grafico XY nativo con punti o linee. Scegli **Esplora punti** dalla barra sotto il grafico, dal menu **Visualizza** o con **Ctrl+Alt+I**.
 
 - Passa vicino a un punto per vedere i valori di tutte le serie visibili alla stessa X, comprese più osservazioni della stessa serie. Fai clic per fissare la X. Le due scale Y si leggono nelle colonne **Asse** e **Y**.
 - Usa le frecce **X precedente** e **X successiva** per scorrere in ordine numerico. Con Tab passa all’elenco, scegli una riga e premi Invio o **Vai alla riga** per aprire la cella Y. Esc libera la X e, alla pressione successiva, chiude il pannello.
@@ -9,7 +9,7 @@ In Classica Qt, apri un grafico XY nativo con punti o linee e scegli **Esplora p
 
 ## Explore points in XY graphs
 
-In Classic Qt, open a native XY graph with points or lines and choose **Explore points** beside **Inspector**, under **View**, or with **Ctrl+Alt+I**.
+In Classic Qt, open a native XY graph with points or lines. Choose **Explore points** on the toolbar below the graph, under **View**, or with **Ctrl+Alt+I**.
 
 - Hover near a point to see observations from visible series at the same X, including duplicates. Click to hold the X value. **Axis** identifies which Y scale each value uses.
 - Use the **Previous X** and **Next X** arrows to step in numeric order. Tab to the table and select a row, then press Enter or **Go to row** to open its Y cell. Press Escape to release X, then again to close the panel.

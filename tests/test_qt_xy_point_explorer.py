@@ -57,8 +57,10 @@ class XYPointExplorerTests(unittest.TestCase):
         self.project.add_result(run, self.calculate(run))
         self.window.show_sheet("graph", self.project.runs.index(run))
         self.app.processEvents()
-        self.assertTrue(self.window.actions["inspect_xy_points"].isEnabled())
-        self.window.actions["inspect_xy_points"].trigger()
+        action = self.window.actions["inspect_xy_points"]
+        self.assertTrue(action.isEnabled())
+        self.assertIn(action, self.window.plot_tools.actions())
+        action.trigger()
         self.app.processEvents()
         panel = self.window.page.xy_explorer
         self.assertFalse(panel.isHidden())
