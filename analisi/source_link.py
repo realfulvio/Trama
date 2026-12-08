@@ -353,7 +353,7 @@ def _read_once(path, cancel, progress, text=True):
                       decode_text(content) if text else content)
 
 
-def same_file(path, stamp, sha256):
+def same_file(path, stamp, sha256, *, cancel=None):
     """Confirm the preview still describes the bytes on disk, even if a copy preserved the timestamp."""
     try:
         before = stamp_of(path)
@@ -363,6 +363,8 @@ def same_file(path, stamp, sha256):
         size = 0
         with Path(path).open("rb") as handle:
             while chunk := handle.read(CHUNK):
+                if cancel is not None and cancel():
+                    raise UpdateCancelled
                 size += len(chunk)
                 if size > stamp[0]:
                     return False
@@ -1316,9 +1318,10 @@ def file_group_key(path):
 
 
 def plan_batch(targets, *, cancel=None, progress=None):
-    """Read each distinct file once on the worker and build a ``BatchPlanResult`` per target.
+    """Build a ``BatchPlanResult`` per target on the worker, using one snapshot per distinct file.
 
     Multiple Excel sheets from the same workbook share the exact same ``SourceFile`` bytes and revision.
+    Verify the snapshots against the files after planning to flag expired results.
     Raises ``UpdateCancelled`` immediately if ``cancel()`` turns true; per-file or per-sheet failures are
     recorded on the affected targets without discarding valid plans for other files."""
     stop = cancel if cancel is not None else (lambda: False)
@@ -1375,7 +1378,7 @@ def plan_batch(targets, *, cancel=None, progress=None):
                     progress(done, total)
             continue
 
-        read_records.append((source.path, source.stamp, source.sha256, [index for index, _ in group]))
+        read_records.append((source.stamp, source.sha256, group))
         for index, target in group:
             if stop():
                 raise UpdateCancelled
@@ -1395,27 +1398,20 @@ def plan_batch(targets, *, cancel=None, progress=None):
             if progress is not None:
                 progress(done, total)
 
-    # Catch a file that changed mid-preview while later files in the batch were still being read.
-    if len(read_records) > 1:
-        for path, stamp, sha256, indices in read_records[:-1]:
+    # Check every path again after planning, since aliases can now resolve to different files.
+    for stamp, sha256, group in read_records:
+        checked_files = {}
+        for index, target in group:
             if stop():
                 raise UpdateCancelled
-            if not same_file(path, stamp, sha256):
-                for index in indices:
-                    item = results[index]
-                    if item is not None and item.plan is not None:
-                        results[index] = replace(item, stale=True)
-    if read_records:
-        path, stamp, sha256, indices = read_records[-1]
-        try:
-            current_stamp = stamp_of(path)
-        except OSError:
-            current_stamp = None
-        if current_stamp != stamp:
-            for index in indices:
-                item = results[index]
-                if item is not None and item.plan is not None:
-                    results[index] = replace(item, stale=True)
+            item = results[index]
+            if item.plan is None:
+                continue
+            key = file_group_key(target.path)
+            if key not in checked_files:
+                checked_files[key] = same_file(target.path, stamp, sha256, cancel=stop)
+            if not checked_files[key]:
+                results[index] = replace(item, stale=True)
     return results
 
 

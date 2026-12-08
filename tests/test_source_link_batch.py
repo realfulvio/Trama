@@ -2,6 +2,7 @@
 from dataclasses import replace
 from fractions import Fraction
 from hashlib import sha256
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -445,6 +446,44 @@ class BatchSourceLinkEngineTests(unittest.TestCase):
                     cancel=lambda: calls >= 1,
                 )
         self.assertEqual(calls, 1)
+
+    def test_batch_detects_changed_bytes_when_the_last_file_keeps_its_stamp(self):
+        project, path, *_ = _make_joined_project(self.folder, with_unrelated=False, with_chained_on_join=False)
+        dataset = project.tables["Misure"]
+        target = engine.BatchTarget("Misure", dataset.source_link, dataset.raw, frozenset(dataset.excluded), path)
+        stat = path.stat()
+        changed = path.read_bytes().replace(b"C,3,7", b"C,3,8")
+
+        def finish(done, total):
+            if done == total:
+                path.write_bytes(changed)
+                os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+        [result] = engine.plan_batch([target], progress=finish)
+
+        self.assertEqual(engine.stamp_of(path), result.plan.stamp)
+        self.assertTrue(result.stale)
+
+    def test_batch_expires_only_the_link_whose_path_changes(self):
+        project, _, source, *_ = _make_joined_project(self.folder, with_unrelated=False, with_chained_on_join=False)
+        alias = self.folder / "alias.xlsx"
+        try:
+            alias.symlink_to(source)
+        except OSError as error:
+            self.skipTest(f"Cannot create a symbolic link: {error}")
+        targets = []
+        for title, path in (("Taratura", source), ("Controlli", alias)):
+            dataset = project.tables[title]
+            targets.append(engine.BatchTarget(title, dataset.source_link, dataset.raw, frozenset(dataset.excluded), path))
+
+        def finish(done, total):
+            if done == total:
+                alias.unlink()
+
+        direct, via_alias = engine.plan_batch(targets, progress=finish)
+
+        self.assertFalse(direct.stale)
+        self.assertTrue(via_alias.stale)
 
 
 if __name__ == "__main__":
