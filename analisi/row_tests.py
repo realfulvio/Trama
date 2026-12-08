@@ -6,7 +6,6 @@ import re
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
 
 from .category_graphs import _SUMMARY, _title
 from .processing import FieldError, _column, _number
@@ -255,6 +254,8 @@ def _bky_q(probabilities):
 
 
 def _multiplicity(table, correction, threshold):
+    from statsmodels.stats.multitest import multipletests
+
     p = table["p"].to_numpy(dtype=float)
     valid = np.isfinite(p)
     adjusted = np.full(len(p), np.nan)

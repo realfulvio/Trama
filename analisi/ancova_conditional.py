@@ -28,7 +28,6 @@ from math import prod
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
 
 from . import anova_planned_contrasts as planned
 from .field_error import FieldError
@@ -579,6 +578,8 @@ def slopes(request, fit):
 
 
 def _slope_comparisons(request, fit, rows, cells, points, headers, other_headers, others):
+    from statsmodels.stats.multitest import multipletests
+
     factors, compare = request["factors"], request["compare"]
     position = factors.index(compare)
     levels = fit.levels[compare]

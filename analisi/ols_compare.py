@@ -22,7 +22,6 @@ import warnings
 import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
-from statsmodels.regression.linear_model import OLS
 
 from . import mlr_weighting
 from .field_error import FieldError
@@ -357,6 +356,8 @@ def fit_design(spec, design, observed, *, main=None):
 
 def _estimates(fit, design, observed):
     """Coefficient sheet of a fit: independent columns are estimated, aliased ones stay empty."""
+    from statsmodels.regression.linear_model import OLS
+
     names = fit.columns
     table = pd.DataFrame(np.nan, index=names, columns=["Estimate", "SE", "CI 95% low", "CI 95% high", "p"])
     if not fit.kept:

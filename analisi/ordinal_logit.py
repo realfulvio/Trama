@@ -34,8 +34,6 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from scipy.special import expit
-from statsmodels.miscmodels.ordinal_model import OrderedModel
-from statsmodels.tools.sm_exceptions import ConvergenceWarning, HessianInversionWarning
 
 from . import ordinal_brant
 from .analysis_chain import ChainCancelled
@@ -481,6 +479,9 @@ def category_probabilities(eta, thresholds):
 
 def _estimate(prepared, cancel=None):
     """Fit OrderedModel on the standardized design; raises on non-convergence or an unusable solution."""
+    from statsmodels.miscmodels.ordinal_model import OrderedModel
+    from statsmodels.tools.sm_exceptions import HessianInversionWarning
+
     design = prepared.design
     mean, scale = design.mean(axis=0), design.std(axis=0)
     standardized = (design - mean) / scale

@@ -14,7 +14,6 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from statsmodels.regression.linear_model import WLS
 
 from . import models
 from .processing import FieldError
@@ -260,6 +259,8 @@ def _model_rows(weights):
 
 def weighted_linear_fit(frame, options):
     """One weighted least-squares fit. Same tuple as ``models.linear_fit`` plus the :class:`Weights`."""
+    from statsmodels.regression.linear_model import WLS
+
     data, weights = prepare(frame, options)
     response, predictors = options["Response"], options["Predictors"]
     try:

@@ -5,8 +5,6 @@ from math import comb, factorial, lcm, prod
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
-from statsmodels.stats.oneway import anova_oneway
 
 from .advanced import dunnett_scores
 from .friedman_exact import ExactBudgetExceeded, friedman_exact_tail
@@ -169,6 +167,9 @@ def one_way_anova(frame, response, group, *, method="ordinary", posthoc=None, le
     ``welch-bf`` reports Welch and the original Brown–Forsythe F* together.
     Tamhane T2 uses a Šidák family adjustment. Dunnett T3 uses the studentized maximum modulus.
     """
+    from statsmodels.stats.multitest import multipletests
+    from statsmodels.stats.oneway import anova_oneway
+
     if method not in {"ordinary", "welch", "welch-bf"}:
         raise ValueError("Select ordinary, Welch or Welch and Brown–Forsythe one-way ANOVA.")
     welch = method != "ordinary"

@@ -40,6 +40,7 @@ from trama_qt.app import main
 status = main(["trama"])
 seen["status"] = status
 seen["loaded_at_window"] = [name for name in {HEAVY!r} if name in sys.modules]
+seen["loaded_model_libraries"] = [name for name in ("patsy", "statsmodels") if name in sys.modules]
 print(json.dumps(seen), flush=True)
 os._exit(0)
 """
@@ -61,6 +62,24 @@ class SplashFirstTests(unittest.TestCase):
         self.assertIn("loaded_at_splash", seen, "no splash was shown")
         self.assertEqual(seen["loaded_at_splash"], [])
         self.assertIn("numpy", seen["loaded_at_window"])  # the stack did load, after the splash
+        self.assertEqual(seen["loaded_model_libraries"], [])
+
+    def test_importing_text_catalog_does_not_load_numerical_engines(self):
+        source = """
+import sys
+
+from analisi.i18n import tr
+
+assert tr("command.open") != "command.open"
+assert not ({"numpy", "pandas", "matplotlib", "scipy", "statsmodels"} & sys.modules.keys())
+from analisi import Dataset, linear
+from analisi.data import Dataset as DatasetClass
+from analisi.stats import linear as fit_linear
+assert Dataset is DatasetClass and linear is fit_linear
+"""
+        completed = subprocess.run([sys.executable, "-c", source], cwd=ROOT, capture_output=True,
+                                   text=True, timeout=60)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
 
     def test_the_splash_uses_the_branded_panel_with_its_own_background(self):
         from PySide6.QtGui import QImage

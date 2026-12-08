@@ -8,7 +8,6 @@ from math import comb, prod
 import numpy as np
 import pandas as pd
 from scipy import linalg, optimize, stats
-from statsmodels.stats.multitest import multipletests
 
 from .ar1 import (
     AR1,
@@ -441,6 +440,8 @@ def _comparison_rows(fit, contrasts, factor, levels, condition, family):
 
 
 def _adjust_comparisons(table, method, *, level=.95):
+    from statsmodels.stats.multitest import multipletests
+
     p = table["p"].to_numpy()
     alpha = 1 - level
     table["Method"] = _ADJUSTMENTS[method]

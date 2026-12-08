@@ -17,7 +17,6 @@ import warnings
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.diagnostic import lilliefors, normal_ad
 
 from .processing import FieldError, _column
 from .qq_panels import LOGNORMAL_PANEL, NORMAL_PANEL, PANEL_ATTR, POINTS_ATTR, REFERENCE_ATTR
@@ -132,6 +131,8 @@ def _extreme(values):
 
 
 def _evaluate(test, values):
+    from statsmodels.stats.diagnostic import lilliefors, normal_ad
+
     with warnings.catch_warnings(), np.errstate(all="ignore"):
         warnings.simplefilter("ignore")
         if test == SHAPIRO:

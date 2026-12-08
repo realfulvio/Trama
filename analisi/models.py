@@ -4,10 +4,6 @@ import warnings
 import numpy as np
 import pandas as pd
 from . import cox_newton
-from statsmodels.genmod.families import Binomial, Poisson
-from statsmodels.genmod.generalized_linear_model import GLM
-from statsmodels.regression.linear_model import OLS
-from statsmodels.tools.sm_exceptions import PerfectSeparationError, PerfectSeparationWarning
 
 from .processing import FieldError
 from .stats import complete
@@ -116,6 +112,8 @@ def linear_fit(frame, response, predictors, categories):
     The returned tables are the linear branch of :func:`regression`. Diagnostics and
     profile predictions reuse this fit instead of refitting.
     """
+    from statsmodels.regression.linear_model import OLS
+
     data, design, references = _inputs(frame, [response], predictors, categories, intercept=True)
     observed = data[response]
     try:
@@ -136,6 +134,10 @@ def binomial_fit(observed, design):
     statsmodels perfect-separation warning, a singular step or a fit that has not converged after 100
     iterations raise ``ValueError`` with the historical messages.
     """
+    from statsmodels.genmod.families import Binomial
+    from statsmodels.genmod.generalized_linear_model import GLM
+    from statsmodels.tools.sm_exceptions import PerfectSeparationError, PerfectSeparationWarning
+
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", PerfectSeparationWarning)
@@ -170,6 +172,10 @@ def regression(frame, response, predictors, categories, method, exposure=None, d
 
     Poisson accepts an optional exposure column: log(mu) = X b + log(exposure). None means unit exposure.
     """
+    from statsmodels.genmod.families import Poisson
+    from statsmodels.genmod.generalized_linear_model import GLM
+    from statsmodels.tools.sm_exceptions import PerfectSeparationError, PerfectSeparationWarning
+
     if method not in {"Linear", "Logistic", "Poisson"}:
         raise ValueError("Select a regression family.")
     if method != "Poisson" and (exposure is not None or diagnostics):

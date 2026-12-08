@@ -7,11 +7,8 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from patsy import build_design_matrices, dmatrix
 from scipy import cluster, optimize, stats
 from scipy.spatial.distance import cdist, pdist
-from statsmodels.duration.survfunc import survdiff
-from statsmodels.stats.multitest import multipletests
 
 from . import kmeans_geometry
 from .curve_models import MODELS, NESTED_MODELS
@@ -298,6 +295,7 @@ def _anova_model(frame, response, factors, order, *, terms=None):
     # gives the same design in a fraction of the time (0.111.x). The returned data keep their text.
     coded = data.assign(**{key: pd.Categorical(data[key], categories=sorted(data[key].unique()))
                            for key in keys})
+    from patsy import dmatrix
     design = dmatrix(f"({' + '.join(terms)}) ** {order}", coded, return_type="dataframe")
     y = data["response"].to_numpy()
     x = design.to_numpy()
@@ -423,6 +421,8 @@ def _factor_design_rows(design, table):
     from .anova_terms import TermDesign
     if isinstance(design, TermDesign):
         return design.rows(table)
+    from patsy import build_design_matrices
+
     return np.asarray(build_design_matrices([design.design_info], table)[0])
 
 
@@ -437,6 +437,8 @@ def _design_grid(design, table):
 
 
 def marginal_comparisons(frame, response, factors, order, compare, method="holm", *, terms=None):
+    from statsmodels.stats.multitest import multipletests
+
     data, keys, _, design, beta, error, df = _anova_model(frame, response, factors, order, terms=terms)
     if terms is not None:
         from .anova_terms import active_factors, canonical_terms
@@ -755,6 +757,8 @@ def ci_columns(level=95.0):
 
 
 def survival(frame, time, event, group=None, level=95.0, strict=True, *, standard_error=False):
+    from statsmodels.duration.survfunc import survdiff
+
     data = complete(frame, [time, event], [group] if group else [])
     if data.empty or (data[time] < 0).any() or not data[event].isin([0, 1]).all():
         raise ValueError("Survival requires nonnegative time and event values 0 (censored) or 1.")

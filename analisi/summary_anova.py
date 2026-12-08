@@ -10,7 +10,6 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
 
 from .processing import FieldError
 from .reporting import Result, _plot
@@ -300,6 +299,8 @@ def _intervals(differences, half, scale):
 
 
 def _unequal(used, omitted, level, posthoc, options):
+    from statsmodels.stats.multitest import multipletests
+
     field = _field(options)
     means, sds, sizes = (used[name].to_numpy(dtype=float) for name in ("Mean", "SD", "N"))
     count, total = len(used), int(sum(map(int, used.N)))
@@ -374,6 +375,8 @@ def _unequal(used, omitted, level, posthoc, options):
 
 
 def summary_anova(frame, options):
+    from statsmodels.stats.multitest import multipletests
+
     used, omitted, level, posthoc = check_options(frame, options)
     if options.get("Method", ORDINARY) != ORDINARY:
         return _unequal(used, omitted, level, posthoc, options)

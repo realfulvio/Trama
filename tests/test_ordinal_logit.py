@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from scipy.special import expit
 from scipy.stats import norm
+from statsmodels.miscmodels.ordinal_model import OrderedModel
 
 from analisi import models, ordinal_logit as ol
 from analisi.field_error import FieldError
@@ -416,7 +417,7 @@ class IdentificationTests(unittest.TestCase):
 
     def test_a_failed_estimation_never_returns_a_partial_result(self):
         for patched in (dict(side_effect=np.linalg.LinAlgError("singular")), dict(side_effect=ValueError("nan"))):
-            with patch.object(ol.OrderedModel, "fit", **patched):
+            with patch.object(OrderedModel, "fit", **patched):
                 self.assertEqual(failure().field, "Predictors")
         with patch.object(ol, "MAX_ITERATIONS", 1):
             self.assertEqual(failure(simulated(), Response="Grade", Predictors=["Dose", "Age"],

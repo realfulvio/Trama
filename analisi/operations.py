@@ -4,7 +4,6 @@ import re
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
 
 from .stats import complete, t_test
 
@@ -92,6 +91,8 @@ def reshape_replicates(frame, columns, row_label=None):
 
 
 def adjust_p(frame, column, method):
+    from statsmodels.stats.multitest import multipletests
+
     p = _numeric_columns(frame, [column])[column]
     observed = p.dropna()
     if observed.empty or not observed.between(0, 1).all():

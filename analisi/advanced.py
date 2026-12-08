@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 from scipy import integrate, linalg, optimize, stats
 from scipy.spatial.distance import pdist, squareform
-from statsmodels.stats.multitest import multipletests
 
 from . import cluster_consensus as consensus, dunnett_exact, fdr_control, kmeans_archive, kmeans_geometry
 from .analysis_chain import ChainCancelled
@@ -507,6 +506,8 @@ def dunnett_scores(t, p, standardized, df, alpha):
 
 
 def _adjust(method, t, p, df, confidence, coordinates, standardized):
+    from statsmodels.stats.multitest import multipletests
+
     count = len(p)
     alpha = 1 - confidence
     if method in {"holm", "holm-sidak"}:

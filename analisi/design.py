@@ -4,16 +4,15 @@ from operator import index
 
 import numpy as np
 import pandas as pd
-from statsmodels.stats.power import FTestAnovaPower, TTestIndPower, TTestPower
 
 
 _POWER_LIMIT = 1_000_000
 _SIMULATION_LIMIT = 100_000
 _DESIGNS = {
-    "one-sample": ("One-sample t test", "Cohen's d", "Observations", 1, TTestPower),
-    "paired": ("Paired t test", "Cohen's d_z", "Pairs", 1, TTestPower),
-    "independent": ("Equal-size independent t test", "Cohen's d", "Per group", 2, TTestIndPower),
-    "anova": ("Balanced one-way ANOVA", "Cohen's f", "Per group", None, FTestAnovaPower),
+    "one-sample": ("One-sample t test", "Cohen's d", "Observations", 1),
+    "paired": ("Paired t test", "Cohen's d_z", "Pairs", 1),
+    "independent": ("Equal-size independent t test", "Cohen's d", "Per group", 2),
+    "anova": ("Balanced one-way ANOVA", "Cohen's f", "Per group", None),
 }
 
 
@@ -53,13 +52,14 @@ def _probability(value, label, *, endpoints=False):
 def _power_calculator(design, effect_size, alpha, groups):
     if design not in _DESIGNS:
         raise ValueError("Select a supported power analysis design.")
-    name, measure, unit, count, model_class = _DESIGNS[design]
+    name, measure, unit, count = _DESIGNS[design]
     effect_size = _number(effect_size, "Effect size")
     if effect_size <= 0:
         raise ValueError(f"Effect size must be positive ({measure}).")
     alpha = _probability(alpha, "Alpha")
     groups = _integer(groups, "Groups", 2, _POWER_LIMIT) if count is None else count
-    model = model_class()
+    from statsmodels.stats.power import FTestAnovaPower, TTestIndPower, TTestPower
+    model = {"independent": TTestIndPower, "anova": FTestAnovaPower}.get(design, TTestPower)()
 
     def calculate(n):
         try:

@@ -31,7 +31,6 @@ import numpy as np
 import pandas as pd
 from scipy.interpolate import Akima1DInterpolator, BSpline, CubicSpline, PPoly
 from scipy.optimize import brentq
-from statsmodels.nonparametric.smoothers_lowess import lowess
 
 from .processing import FieldError, _column
 
@@ -263,6 +262,8 @@ def _schoenberg_whitney(knots, x):
 
 
 def _fit(settings, x, y, counts):
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+
     center, scale = (x[0] + x[-1]) / 2, (x[-1] - x[0]) / 2
     t = (x - center) / scale
     breaks, poly, nodes = x, None, y
