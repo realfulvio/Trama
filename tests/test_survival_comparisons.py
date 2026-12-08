@@ -1,5 +1,7 @@
 import io
+import threading
 import unittest
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -7,6 +9,7 @@ from scipy import stats
 from statsmodels.duration.survfunc import survdiff
 
 from analisi import survival
+from analisi.analysis_chain import ChainCancelled
 from analisi.stats import survival_comparisons, survival_median
 from analisi.workbench import analyse, check_survival_options, survival_levels
 
@@ -166,6 +169,45 @@ class EngineTests(unittest.TestCase):
 class DispatcherTests(unittest.TestCase):
     def options(self, **extra):
         return {**BASE, **extra}
+
+    def test_kaplan_meier_cancellation_stops_the_interval_loop(self):
+        data = pd.DataFrame({"Time": np.arange(2_048), "Event": 1})
+        cancel = threading.Event()
+        sqrt = np.sqrt
+
+        def finish_interval(value):
+            cancel.set()
+            return sqrt(value)
+
+        with mock.patch("analisi.stats.np.sqrt", side_effect=finish_interval) as interval:
+            with self.assertRaises(ChainCancelled):
+                analyse(KM, data, {"Time": "Time", "Event": "Event"}, cancel=cancel)
+        self.assertGreater(interval.call_count, 0)
+        self.assertLessEqual(interval.call_count, 256)
+
+    def test_kaplan_meier_cancellation_reaches_pairwise_comparisons(self):
+        cancel = threading.Event()
+        calls = 0
+
+        def stop_in_first_pair(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                cancel.set()
+            return survival(*args, **kwargs)
+
+        with mock.patch("analisi.stats.survival", side_effect=stop_in_first_pair):
+            with self.assertRaises(ChainCancelled):
+                analyse(KM, fixture(), self.options(**{"Pairwise correction": "Holm"}), cancel=cancel)
+        self.assertEqual(calls, 2)
+
+    def test_kaplan_meier_idle_cancellation_keeps_exact_results(self):
+        options = self.options(**{"Pairwise correction": "Holm"})
+        expected = analyse(KM, fixture(), options)
+        actual = analyse(KM, fixture(), options, cancel=threading.Event())
+        self.assertEqual(list(actual.tables), list(expected.tables))
+        for name, table in expected.tables.items():
+            pd.testing.assert_frame_equal(actual.tables[name], table, check_exact=True)
 
     def test_control_families_apply_holm_sidak_before_significance(self):
         from math import expm1, log1p

@@ -1071,7 +1071,7 @@ def _pairwise_survival_fdr(report, options, method):
     return pd.DataFrame([family])
 
 
-def _pairwise_survival(frame, options, time, event, group, curves, correction, scope):
+def _pairwise_survival(frame, options, time, event, group, curves, correction, scope, *, cancel=None):
     from itertools import combinations
     from .operations import adjust_p
 
@@ -1096,7 +1096,7 @@ def _pairwise_survival(frame, options, time, event, group, curves, correction, s
         if first in by_label and second in by_label:
             labels = [by_label[first], by_label[second]] if scope == SELECTED_PAIRS else [first, second]
             chosen = frame[group].isin(labels)
-            _, test = engine.survival(frame.loc[chosen], time, event, group, strict=False)
+            _, test = engine.survival(frame.loc[chosen], time, event, group, strict=False, cancel=cancel)
             row.update(test or {"p": np.nan})
         else:
             row.update(p=np.nan, Status="A selected group has no observations for this response.")
@@ -1123,7 +1123,7 @@ def _survival(frame, o, axes=None, compact=False, risk_axes=None, cancel=None):
     settings = survival_graph_settings(o)
     show_error = settings[UNCERTAINTY] == ERROR_BARS or settings[INTERVAL] == GREENWOOD
     curves, comparison = engine.survival(frame, time, event, group, level=level, strict=False,
-                                         standard_error=show_error)
+                                         standard_error=show_error, cancel=cancel)
     graph_data = SurvivalGraphData(curves, settings, time, level, bool(o.get(RISK_TABLE)),
                                    compact and not _has_survival_orientation(o))
     simultaneous = {}
@@ -1151,7 +1151,7 @@ def _survival(frame, o, axes=None, compact=False, risk_axes=None, cancel=None):
     correction = o.get(PAIRWISE_CORRECTION, "None")
     scope = pairwise_scope(o)
     if group and correction != "None" and (len(curves) > 1 or scope == SELECTED_PAIRS):
-        outputs.update(_pairwise_survival(frame, o, time, event, group, curves, correction, scope))
+        outputs.update(_pairwise_survival(frame, o, time, event, group, curves, correction, scope, cancel=cancel))
     outputs.update(weighted_logrank.contribute(
         frame, o, curves, figure, response=event if axes is not None else None, km_axes=axes, cancel=cancel))
     if compact:
@@ -1899,7 +1899,14 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
             field = kmeans_options.ITERATION_FIELDS[o[kmeans_options.ALGORITHM]]
             raise FieldError(field, str(error)) from error
     if method == "Kaplan–Meier survival":
-        return _classic_analysis(method, frame, o, "Time", _survival, cancel=cancel)
+        from .analysis_chain import ChainCancelled
+
+        try:
+            return _classic_analysis(method, frame, o, "Time", _survival, cancel=cancel)
+        except ChainCancelled as error:
+            if weighted_logrank.active(o):
+                raise weighted_logrank.WeightedComparisonCancelled("The weighted comparison was cancelled.") from error
+            raise
     if method == "Hierarchical clustering":
         return hierarchical_result(frame, o, cancel=cancel)
     if method == HIERARCHY_GRAPH:

@@ -11,6 +11,7 @@ from scipy import cluster, optimize, stats
 from scipy.spatial.distance import cdist, pdist
 
 from . import kmeans_geometry
+from .analysis_chain import ChainCancelled
 from .curve_models import MODELS, NESTED_MODELS
 from .field_error import FieldError
 from .hierarchical_linkage import HEIGHT_CUT_RULES, LINEAR_LINKAGES, MERGE_SEQUENCE_FIRST, SUBTREE_CUT, fit_linkage
@@ -756,7 +757,13 @@ def ci_columns(level=95.0):
     return f"CI {label}% low", f"CI {label}% high"
 
 
-def survival(frame, time, event, group=None, level=95.0, strict=True, *, standard_error=False):
+def _check_survival_cancel(cancel):
+    if cancel is not None and getattr(cancel, "is_set", cancel)():
+        raise ChainCancelled
+
+
+def survival(frame, time, event, group=None, level=95.0, strict=True, *, standard_error=False, cancel=None):
+    _check_survival_cancel(cancel)
     from statsmodels.duration.survfunc import survdiff
 
     data = complete(frame, [time, event], [group] if group else [])
@@ -772,7 +779,9 @@ def survival(frame, time, event, group=None, level=95.0, strict=True, *, standar
         probabilities = (1 - events / risk).cumprod()
         intervals, errors = [], []
         greenwood = 0.
-        for n, d, p in zip(risk, events, probabilities):
+        for i, (n, d, p) in enumerate(zip(risk, events, probabilities)):
+            if i % 256 == 0:
+                _check_survival_cancel(cancel)
             if p in (0, 1):
                 intervals.append((p, p))
                 if standard_error:
@@ -792,6 +801,7 @@ def survival(frame, time, event, group=None, level=95.0, strict=True, *, standar
                                      high_name: [pair[1] for pair in intervals]})
         if standard_error:
             curves[label]["Standard error"] = errors
+    _check_survival_cancel(cancel)
     comparison = None
     if len(curves) > 1 and data[event].sum():
         try:
@@ -802,6 +812,7 @@ def survival(frame, time, event, group=None, level=95.0, strict=True, *, standar
         else:
             df = len(curves) - 1
             comparison = {"Log-rank χ²": statistic, "df": df, "p": stats.chi2.sf(statistic, df)}
+    _check_survival_cancel(cancel)
     return curves, comparison
 
 
