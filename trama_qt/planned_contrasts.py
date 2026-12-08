@@ -36,7 +36,7 @@ from analisi.data import decimal_comma
 from analisi.field_error import FieldError
 from analisi.i18n import active_language, tr
 
-from .theme import fit_dialog
+from .theme import fit_dialog, scroll_body
 
 COLUMN = "Coefficient"
 
@@ -97,10 +97,9 @@ class ContrastEditor(QDialog):
             self.items.append({"name": record["name"], "weights": weights})
         self.current = 0 if self.items else -1
         self._building = False
-        fit_dialog(self, 900, 620)
-
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(14, 14, 14, 12)
+        outer = scroll_body(self)
+        self.scroll = self.layout().itemAt(0).widget()
+        self.layout().setContentsMargins(14, 14, 14, 12)
         outer.setSpacing(8)
         intro = _plain(QLabel(tr("anova.contrasts.help")))
         intro.setObjectName("muted")
@@ -205,10 +204,11 @@ class ContrastEditor(QDialog):
         weight_tools.addWidget(self.add_weight_button)
         weight_tools.addWidget(self.remove_weight_button)
         weight_tools.addStretch(1)
-        self.sum_label = _plain(QLabel(), False)
-        self.sum_label.setObjectName("plannedContrastSum")
-        weight_tools.addWidget(self.sum_label)
         right_layout.addLayout(weight_tools)
+        self.sum_label = _plain(QLabel())
+        self.sum_label.setObjectName("plannedContrastSum")
+        self.sum_label.setAlignment(Qt.AlignmentFlag.AlignRight)
+        right_layout.addWidget(self.sum_label)
         self.coefficient_help = _plain(QLabel(tr("anova.contrasts.coefficient.help")))
         self.coefficient_help.setObjectName("muted")
         right_layout.addWidget(self.coefficient_help)
@@ -231,10 +231,11 @@ class ContrastEditor(QDialog):
         buttons.addButton(tr("interface.Cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        outer.addWidget(buttons)
+        self.layout().addWidget(buttons)
 
         self.fill_factors()
         self.fill_list()
+        fit_dialog(self, 900, 620)
         if error:
             # Reopened after a failed run: find the row again with the same checks; else show the message.
             if not self.validate(show=True):
@@ -557,18 +558,27 @@ class ContrastEditor(QDialog):
         return True
 
     def show_problem(self, message):
-        _say(self.weights_error if self.items else self.factor_error, message)
+        self._show_error_banner(self.weights_error if self.items else self.factor_error, message)
+
+    def _show_error_banner(self, label, message):
+        _say(label, message)
+
+        def reveal():
+            if label.isVisible():
+                self.scroll.ensureWidgetVisible(label, 0, 0)
+
+        QTimer.singleShot(0, self, reveal)
 
     def show_error(self, error):
         self.clear_errors()
         message = engine.localized(error)  # the field is the place shown: no caption
         field = getattr(error, "field", None)
         if field == FACTORS:
-            _say(self.factor_error, message)
+            self._show_error_banner(self.factor_error, message)
             self.factor_list.setFocus()
             return
         if field in (ALPHA, CORRECTION):
-            _say(self.alpha_error, message)
+            self._show_error_banner(self.alpha_error, message)
             (self.alpha if field == ALPHA else self.correction).setFocus()
             return
         contrast = getattr(error, "contrast", None)
@@ -576,11 +586,11 @@ class ContrastEditor(QDialog):
             self.contrast_list.setCurrentRow(contrast)
         part, row = getattr(error, "part", None), getattr(error, "weight", None)
         if part == "name":
-            _say(self.name_error, message)
+            self._show_error_banner(self.name_error, message)
             self.name.setFocus()
             self.name.selectAll()
             return
-        _say(self.weights_error, message)
+        self._show_error_banner(self.weights_error, message)
         if row is not None and 0 <= row < self.table.rowCount():
             column = len(self.factors()) if part == "coefficient" else 0
             self.table.setCurrentCell(row, column)
