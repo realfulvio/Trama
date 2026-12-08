@@ -297,6 +297,18 @@ class WorkbookLinkTests(unittest.TestCase):
         reopened.load(path)
         self.assertEqual(plan_for(reopened, title).count(UNCHANGED), 2)
 
+    def test_numeric_looking_text_in_a_numeric_column_blocks(self):
+        write_book(self.book, [("Misure", [["ID", "Response"], ["A", 3], ["B", 5]])])
+        project, title = link_workbook(self.book)
+        write_book(self.book, [("Misure", [["ID", "Response"], ["A", None], ["B", "005"]])])
+
+        plan = plan_for(project, title)
+
+        self.assertEqual([str(item) for item in plan.problems],
+                         ["The column Response now holds text in the file (row 2: 005)."])
+        self.assertIsNotNone(engine.can_apply(plan))
+        self.assertEqual(column(project, title, "Response"), [3, 5])
+
     def test_missing_key_blocks(self):
         write_book(self.book, [("Misure", [["ID", "Dose", "Response"], ["A", 1, 3], ["B", 2, 5]])])
         project, title = link_workbook(self.book)

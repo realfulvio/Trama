@@ -842,12 +842,17 @@ def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=
         if incoming == "text":
             values = frame[name]
             numeric = pd.to_numeric(values, errors="coerce")
-            line = int(np.flatnonzero(values.notna().to_numpy() & numeric.isna().to_numpy())[0])
-            problems.append(message("The column {name} now holds text in the file (row {row}: {value}).",
-                                    name=name, row=line + 1, value=str(values.iloc[line])))
-        else:
-            problems.append(message("The column {name} holds {local} values in the worksheet and {incoming} values "
-                                    "in the file.", name=name, local=local, incoming=incoming))
+            rows = np.flatnonzero(values.notna().to_numpy() & numeric.isna().to_numpy())
+            # Excel text cells remain literal even when their contents look like a number.
+            if not rows.size and kind == WORKBOOK:
+                rows = np.flatnonzero(values.map(lambda value: isinstance(value, str)).to_numpy())
+            if rows.size:
+                line = int(rows[0])
+                problems.append(message("The column {name} now holds text in the file (row {row}: {value}).",
+                                        name=name, row=line + 1, value=str(values.iloc[line])))
+                continue
+        problems.append(message("The column {name} holds {local} values in the worksheet and {incoming} values "
+                                "in the file.", name=name, local=local, incoming=incoming))
     if key_name is not None and (problem := key_problem(frame, key_name)) is not None:
         problems.append(problem)
     if problems:

@@ -144,6 +144,18 @@ class SourceLinkTests(unittest.TestCase):
         self.assertEqual([str(item) for item in plan_for(project, title).problems],
                          ["The column X now holds text in the file (row 2: due)."])
 
+    def test_numeric_looking_text_in_a_numeric_column_blocks(self):
+        path = self.write("dati.csv", "ID,X\nA,1\nB,2\n")
+        project, title = link_file(path)
+        self.write("dati.csv", "ID,X\nA,1\nB,002\n")
+
+        plan = plan_for(project, title)
+
+        self.assertEqual([str(item) for item in plan.problems],
+                         ["The column X holds numeric values in the worksheet and text values in the file."])
+        self.assertIsNotNone(engine.can_apply(plan))
+        self.assertEqual(column(project, title, "X"), [1, 2])
+
     def test_a_row_changed_in_both_needs_a_decision(self):
         path = self.copy("iniziale.csv")
         project, title = link_file(path)
