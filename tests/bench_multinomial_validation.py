@@ -106,7 +106,7 @@ def main():
     result, cold = timed(f"Cross-validation, {args.folds} folds (cold: 1 + {args.folds} fits)",
                          lambda: analyse(mnl.METHOD, frame, cross), args.repeat, before=clear)
     timed("Same recipe again (fit and folds from the cache)", lambda: analyse(mnl.METHOD, frame, cross), args.repeat)
-    timed("Calibration bins 10 → 20 only", lambda: analyse(mnl.METHOD, frame, {**cross, mv.BINS: 20}), args.repeat)
+    timed("Calibration bins 10 to 20 only", lambda: analyse(mnl.METHOD, frame, {**cross, mv.BINS: 20}), args.repeat)
     sheets = mv.SideSheets(prediction=None, validation=other)
     timed(f"External worksheet of {args.rows:,} rows (main fit from the cache)",
           lambda: analyse(mnl.METHOD, frame, external, join_data=sheets), args.repeat)
