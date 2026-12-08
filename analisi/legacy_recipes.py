@@ -587,6 +587,31 @@ def restore_log_dose_fit(sheet, parameters, frame):
     return options if replicate_groups(frame, options) == column_groups else None
 
 
+def _xy_saved_coefficient(value):
+    if type(value) not in {int, float}:
+        raise ValueError("Invalid saved coefficient")
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise ValueError("Invalid saved coefficient") from error
+    if not isfinite(number) or number != value:
+        raise ValueError("Invalid saved coefficient")
+    return number
+
+
+def _xy_saved_series_coefficients(frame, settings):
+    coefficients = {}
+    for item in settings["kList"]:
+        uid = item["id"]["col"]["uid"]
+        if uid in coefficients or uid not in frame.attrs["legacy_y"]:
+            raise ValueError("Invalid saved Y series")
+        coefficients[uid] = _xy_saved_coefficient(item["k"])
+    if coefficients.keys() != set(frame.attrs["legacy_y"]):
+        raise ValueError("Incomplete saved Y coefficients")
+    return {name: coefficient for uid, coefficient in coefficients.items()
+            for name in frame.attrs["legacy_columns"][uid]}
+
+
 def _xy_standard_transform(frame, content, _results):
     from . import xy_transform as xy
 
@@ -610,33 +635,48 @@ def _xy_standard_transform(frame, content, _results):
                                                 ("Y", xy.Y_OPERATION, xy.Y_PARAMETER, y_options)):
         if settings["enabled"] is False:
             continue
-        if (settings["enabled"] is not True
-                or (axis == "Y" and (settings["kSameForAll"] is not True or settings["kList"] != []))):
+        if settings["enabled"] is not True:
             return None
         operations = {f"LOG10({axis})": "Log10", f"LN({axis})": "Natural log",
                       f"SQRT({axis})": "Square root", f"1/{axis}": "Reciprocal",
                       f"{axis}^2": "Square", f"{axis}^K": "Raise to a power",
                       f"{axis}+K": "Add a constant", f"{axis}-K": "Subtract a constant",
                       f"{axis}*K": "Multiply by", f"{axis}/K": "Divide by",
-                      f"K/{axis}": "Constant divided by value", f"ROUND({axis})": xy.ROUND_UP_TIES}
+                      f"K/{axis}": "Constant divided by value", f"K-{axis}": "Constant minus value",
+                      f"ROUND({axis})": xy.ROUND_UP_TIES,
+                      f"-LOG10({axis})": "Negative log10", f"LOG2({axis})": "Log2",
+                      f"10^{axis}": "Power of 10", f"2^{axis}": "Power of 2", f"EXP({axis})": "Exponential",
+                      f"LOGIT({axis})": "Logit", f"PROBIT({axis})": "Probit (offset 5)",
+                      f"ABS({axis})": "Absolute value", f"SIN({axis})": "Sine (radians)",
+                      f"COS({axis})": "Cosine (radians)", f"TAN({axis})": "Tangent (radians)",
+                      f"ARCSIN({axis})": "Arcsine (radians)", f"RANK({axis})": xy.RANK,
+                      f"RND_NORMAL({axis}, K)": xy.GAUSSIAN_NOISE}
         if axis == "Y":
             operations["Y/X"] = "Y / X"
+            if replicates == "AVERAGE" or frame.attrs["legacy_y_format"] == "y_single":
+                operations["ZSCORE(Y)"] = xy.ZSCORE
         else:
             operations.update({"X-Y": "X − Y", "X/Y": "X / Y"})
         operation = operations[settings["function"]]
         k = settings["k"]
-        if operation in xy.PARAMETERIZED:
-            if type(k) not in {int, float}:
+        if axis == "Y" and settings["kSameForAll"] is False:
+            if operation not in xy.PARAMETERIZED or k != "undefined":
                 return None
-            try:
-                number = float(k)
-            except OverflowError:
+            numbers = _xy_saved_series_coefficients(frame, settings)
+            if operation == xy.GAUSSIAN_NOISE and any(numbers.values()):
                 return None
-            if not isfinite(number) or number != k:
+            options[xy.SEPARATE_COEFFICIENTS] = True
+            options[xy.Y_COEFFICIENTS] = numbers
+        else:
+            if axis == "Y" and (settings["kSameForAll"] is not True or settings["kList"] != []):
                 return None
-            options[coefficient] = number
-        elif k != "undefined":
-            return None
+            if operation in xy.PARAMETERIZED:
+                number = _xy_saved_coefficient(k)
+                if operation == xy.GAUSSIAN_NOISE and number != 0:
+                    return None  # The archive does not record a compatible random stream.
+                options[coefficient] = number
+            elif k != "undefined":
+                return None
         options[field] = operation
     if xy.Y_OPERATION in options or options.get(xy.X_OPERATION) in xy.PAIR_OPERATIONS:
         groups = frame.attrs["legacy_columns"]
@@ -645,7 +685,7 @@ def _xy_standard_transform(frame, content, _results):
             return None
         options[xy.Y_COLUMNS] = names
     if replicates == "AVERAGE":
-        if options.get(xy.Y_OPERATION) != "Y / X":
+        if options.get(xy.Y_OPERATION) not in {"Y / X", xy.RANK, xy.ZSCORE}:
             return None
         options[xy.REPLICATES] = xy.MEANS
     xy.check_options(frame, options)

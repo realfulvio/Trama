@@ -137,7 +137,7 @@ class LegacyProjectRecipeTests(unittest.TestCase):
         self.assertEqual(result["Concentration"].tolist(), [-10, -3, 0])
         pd.testing.assert_frame_equal(result.drop(columns="Concentration"), frame.drop(columns="Concentration"))
         for changed in ({"interchangeXY": True}, {"yTransform": {"enabled": True}},
-                        {"xTransform": {"enabled": True, "function": "EXP(X)", "k": "undefined"}}):
+                        {"xTransform": {"enabled": True, "function": "UNKNOWN(X)", "k": "undefined"}}):
             with self.subTest(changed=changed):
                 content["calc"]["standardFunction"] = {**settings, **changed}
                 self.assertIsNone(restore_recipe(sheet, params, sources))

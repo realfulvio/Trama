@@ -126,6 +126,7 @@ from analisi.correlation_matrix import CORRELATION_MATRIX
 from analisi.scatter_matrix import GRAPH_FIELD, GRAPH_HEATMAP, GRAPH_NONE, GRAPH_SCATTER, validate_scatter_variables
 from analisi.select_transform import SELECT_TRANSFORM, check_options as check_select_transform
 from analisi import xy_transform
+from .xy_coefficients import SeriesCoefficients
 from analisi.category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, BARS as GROUPED_BARS, GROUPED_GRAPH,
                                      GROUPED_SERIES_COMPATIBLE_STYLES,
                                      INTERVAL_DIRECTION, POINTS as GROUPED_POINTS, RANGE as GROUPED_RANGE,
@@ -1197,6 +1198,8 @@ class AnalysisDialog(QDialog):
                 widget = ridgeline_binding.GroupOrderWidget(saved.get(label, ()))
             elif kind == ridgeline_engine.COLUMN_LIST:
                 widget = ridgeline_binding.WideColumnOrderWidget(self.data, saved.get(label))
+            elif kind == xy_transform.COEFFICIENT_TABLE:
+                widget = SeriesCoefficients(saved.get(label))
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
                 widget = (_AcceptOnReturn() if self.method in {partial_correlation.METHOD, xy_transform.METHOD}
                           else QListWidget())
@@ -1871,25 +1874,48 @@ class AnalysisDialog(QDialog):
             self.tabs.setTabText(self.tabs.indexOf(scrolls["variables"]), ui("Transformation"))
             x_choice, y_choice = (self.controls[field][1] for field in
                                   (xy_transform.X_OPERATION, xy_transform.Y_OPERATION))
+            x_parameter, y_parameter = (self.controls[field][1] for field in
+                                        (xy_transform.X_PARAMETER, xy_transform.Y_PARAMETER))
+            separate = self.controls[xy_transform.SEPARATE_COEFFICIENTS][1]
+            coefficients = self.controls[xy_transform.Y_COEFFICIENTS][1]
+            responses = self.controls[xy_transform.Y_COLUMNS][1]
 
             def sync_xy_transform():
                 operation = y_choice.currentData()
                 x_operation = x_choice.currentData()
                 paired_x = x_operation in xy_transform.PAIR_OPERATIONS
                 y_fields = paired_x or operation != xy_transform.UNCHANGED
+                y_parameterized = operation in xy_transform.PARAMETERIZED
+                by_series = y_parameterized and separate.isChecked()
                 x_choice.setToolTip(ui("Operations with Y use a separate X block for each selected series.")
                                     if paired_x else "")
                 y_choice.setToolTip(ui("Operations with X use the transformed X values.")
                                     if operation in xy_transform.PAIR_OPERATIONS else "")
+                for choice, editor, field in ((x_operation, x_parameter, xy_transform.X_PARAMETER),
+                                              (operation, y_parameter, xy_transform.Y_PARAMETER)):
+                    label = ui("Noise standard deviation") if choice == xy_transform.GAUSSIAN_NOISE else ui(field)
+                    self.rows[field][0].setText(label)
+                    editor.setAccessibleName(label)
+                coefficients.horizontalHeaderItem(1).setText(ui("Noise standard deviation")
+                    if operation == xy_transform.GAUSSIAN_NOISE else ui(xy_transform.Y_PARAMETER))
+                if by_series:
+                    selected = [responses.item(index).text() for index in range(responses.count())
+                                if responses.item(index).checkState() == Qt.CheckState.Checked]
+                    coefficients.sync(self.data, selected, y_parameter.text())
                 self._set_field_visibility({
                     xy_transform.X_PARAMETER: x_operation in xy_transform.PARAMETERIZED,
-                    xy_transform.Y_PARAMETER: operation in xy_transform.PARAMETERIZED,
+                    xy_transform.Y_PARAMETER: y_parameterized and not by_series,
+                    xy_transform.SEPARATE_COEFFICIENTS: y_parameterized,
                     xy_transform.Y_COLUMNS: y_fields,
                     xy_transform.REPLICATES: y_fields,
+                    xy_transform.Y_COEFFICIENTS: by_series,
+                    xy_transform.SEED: xy_transform.GAUSSIAN_NOISE in (x_operation, operation),
                 })
 
             x_choice.currentIndexChanged.connect(sync_xy_transform)
             y_choice.currentIndexChanged.connect(sync_xy_transform)
+            separate.toggled.connect(sync_xy_transform)
+            responses.itemChanged.connect(sync_xy_transform)
             sync_xy_transform()
         if self.method == extraction.EXTRACT_REARRANGE:
             output = self.controls[extraction.OUTPUT][1]
@@ -2632,7 +2658,7 @@ class AnalysisDialog(QDialog):
                                       ridgeline_binding.GroupOrderWidget, ridgeline_binding.WideColumnOrderWidget,
                                       jt_dialog.ColumnOrder, jt_dialog.LevelOrder,
                                       page_dialog.ConditionOrder, nominal_dialog.CategoryOrder,
-                                      skillings_dialog.ConditionOrder, PairList)):
+                                      skillings_dialog.ConditionOrder, PairList, SeriesCoefficients)):
                 options[name] = control.values()
             elif isinstance(control, SeedEditor):
                 options.update(control.values())

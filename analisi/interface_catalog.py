@@ -366,6 +366,31 @@ X transformation|Trasformazione X
 Y transformation|Trasformazione Y
 X coefficient|Coefficiente X
 Y coefficient|Coefficiente Y
+Separate Y coefficients|Coefficienti Y distinti per serie
+Y coefficients by series|Coefficienti Y per serie
+Random seed|Seme casuale
+Noise standard deviation|Deviazione standard del rumore
+Enter a coefficient for each selected Y series.|Inserisci un coefficiente per ogni serie Y selezionata.
+Y coefficients by series must be a number.|Inserisci un numero per il coefficiente Y della serie.
+Y coefficients by series must be finite.|Il coefficiente Y della serie deve essere finito.
+Use the same coefficient for all replicates of a Y series.|Usa lo stesso coefficiente per tutte le repliche di una serie Y.
+Enter a nonnegative standard deviation for the noise.|Inserisci una deviazione standard del rumore maggiore o uguale a zero.
+Enter a random seed from 0 to 4294967295.|Inserisci un seme casuale da 0 a 4294967295.
+Negative log10|Logaritmo negativo in base 10
+Log2|Logaritmo in base 2
+Power of 10|Potenza di 10
+Power of 2|Potenza di 2
+Exponential|Esponenziale
+Logit|Logit
+Probit (offset 5)|Probit (offset 5)
+Absolute value|Valore assoluto
+Sine (radians)|Seno (radianti)
+Cosine (radians)|Coseno (radianti)
+Tangent (radians)|Tangente (radianti)
+Arcsine (radians)|Arcoseno (radianti)
+Rank (average ties)|Rango (media dei pareggi)
+Standardize (z-score)|Standardizza (punteggio z)
+Add Gaussian noise|Aggiungi rumore gaussiano
 Y replicate handling|Trattamento delle repliche Y
 Individual replicates|Repliche individuali
 Means of replicates|Medie delle repliche

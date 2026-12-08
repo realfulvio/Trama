@@ -103,7 +103,7 @@ Nel consenso K-means, **Scala di Krzanowski–Lai** usa di default la correzione
 
 ## Elaborazione dei dati e simulazione
 
-- **Trasforma valori XY.** Scegli un’operazione per X e una per le colonne Y selezionate. Per esempio, applica il logaritmo naturale a X e moltiplica le repliche Y per un coefficiente. Il risultato conserva righe, repliche e colonne non selezionate e si aggiorna quando cambiano i dati sorgente. I risultati fuori dominio restano vuoti e sono contati in **Note**.
+- **Trasforma valori XY.** Scegli un’operazione per X e una per le colonne Y selezionate. Puoi usare coefficienti Y distinti per serie e lavorare sulle singole repliche o sulle loro medie. Sono disponibili logaritmi, esponenziali, funzioni trigonometriche in radianti, logit, probit con offset 5, rango medio a parità di valore e standardizzazione con deviazione standard campionaria. Il rumore gaussiano usa una deviazione standard e un seme salvati nella ricetta. Il risultato si aggiorna quando cambiano i dati sorgente. I risultati fuori dominio restano vuoti e sono contati in **Note**.
 
 Trasformazioni, normalizzazione, baseline anche con repliche, frazioni del totale, potatura di righe, scambio XY, frequenze, area sotto la curva e picchi. Studi Monte Carlo con seed riproducibile, avanzamento e annullamento.
 

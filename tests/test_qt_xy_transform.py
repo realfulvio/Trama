@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from analisi import xy_transform as xy
+from analisi.field_error import FieldError
 from analisi.i18n import active_language, set_language, ui
 from analisi.workbench import analyse
 from trama_qt.analysis_dialog import AnalysisDialog
@@ -77,6 +78,87 @@ class XYTransformTests(unittest.TestCase):
         result = analyse(method, self.frame, options).tables[xy.TRANSFORMED]
         np.testing.assert_allclose(result["Control [1]"], [.5, np.nan, np.nan, .25, .125])
         pd.testing.assert_series_equal(result["Control [2]"], self.frame["Control [2]"])
+
+    def test_logit_and_probit_keep_invalid_probabilities_blank(self):
+        source = pd.DataFrame({"Probability": [.025, .5, .975, 0, 1, -1, np.nan],
+                               "Response": [.975, .5, .025, 0, 1, 2, np.nan]})
+        recipe = {
+            "X": "Probability", xy.Y_COLUMNS: ["Response"],
+            xy.X_OPERATION: "Logit", xy.Y_OPERATION: "Probit (offset 5)",
+        }
+        dialog = AnalysisDialog(None, source, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        self.assertEqual(dialog.result[1][xy.Y_OPERATION], recipe[xy.Y_OPERATION])
+        tables = analyse(dialog.result[0], source, dialog.result[1]).tables
+        data = tables[xy.TRANSFORMED]
+        np.testing.assert_allclose(data["Probability"], [-3.6635616461296463, 0, 3.6635616461296454, *[np.nan] * 4])
+        np.testing.assert_allclose(data["Response"], [6.95996398454005, 5, 3.04003601545995, *[np.nan] * 4])
+        self.assertEqual(tables["Notes"].loc["Undefined transformed Y values", "Value"], 3)
+
+    def test_series_coefficients_survive_edit_and_apply_to_the_replicate_means(self):
+        source = pd.DataFrame({"Dose": [0., 1.], "A [1]": [2., np.nan],
+                               "A [2]": [4., 8.], "B": [10., 20.]})
+        recipe = {
+            "X": "Dose", xy.Y_COLUMNS: ["A [1]", "A [2]", "B"],
+            xy.Y_OPERATION: "Multiply by", xy.REPLICATES: xy.MEANS,
+            "Separate Y coefficients": True,
+            "Y coefficients by series": {"A [1]": 2., "A [2]": 2., "B": -1.},
+        }
+        dialog = AnalysisDialog(None, source, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        self.assertIn(xy.Y_PARAMETER, dialog.hidden)
+        table = dialog.controls["Y coefficients by series"][1]
+        self.assertEqual(table.rowCount(), 2)
+        table.item(1, 1).setText("-1,5")
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        method, options = dialog.result
+        self.assertEqual(options["Y coefficients by series"], {"A [1]": 2., "A [2]": 2., "B": -1.5})
+        data = analyse(method, source, options).tables[xy.TRANSFORMED]
+        np.testing.assert_array_equal(data[["A", "B"]], [[6., -15.], [16., -30.]])
+
+    def test_gaussian_noise_repeats_by_column_and_preserves_blanks(self):
+        source = self.frame.rename(columns={"Control [2]": "Treated"})
+        recipe = {
+            "X": "Dose", xy.X_OPERATION: xy.GAUSSIAN_NOISE, xy.X_PARAMETER: 0.,
+            xy.Y_OPERATION: xy.GAUSSIAN_NOISE, xy.Y_PARAMETER: .2,
+            xy.Y_COLUMNS: ["Control [1]", "Treated"], xy.SEED: 743,
+        }
+        dialog = AnalysisDialog(None, source, current=(xy.METHOD, recipe), only=xy.METHOD)
+        self.addCleanup(dialog.deleteLater)
+        self.assertNotIn(xy.SEED, dialog.hidden)
+        self.assertEqual(dialog.rows[xy.Y_PARAMETER][0].text(), ui("Noise standard deviation"))
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        method, options = dialog.result
+        tables = analyse(method, source, options).tables
+        first = tables[xy.TRANSFORMED]
+        self.assertEqual(tables["Notes"].loc[xy.SEED, "Value"], 743)
+        pd.testing.assert_series_equal(first["Dose"], source["Dose"])
+        self.assertTrue(np.isnan(first["Control [1]"].iloc[1]))
+        reversed_options = {**options, xy.Y_COLUMNS: options[xy.Y_COLUMNS][::-1]}
+        pd.testing.assert_frame_equal(first, analyse(method, source, reversed_options).tables[xy.TRANSFORMED])
+        changed = analyse(method, source, {**options, xy.SEED: 744}).tables[xy.TRANSFORMED]
+        self.assertNotEqual(first["Treated"].iloc[0], changed["Treated"].iloc[0])
+        for field, value in ((xy.Y_PARAMETER, -.1), (xy.SEED, 1.5), (xy.SEED, 2**32)):
+            with self.subTest(field=field, value=value), self.assertRaises(FieldError):
+                analyse(method, source, {**options, field: value})
+
+    def test_rank_and_zscore_transform_selected_row_means(self):
+        source = pd.DataFrame({"Dose": [2., 1., 2., np.nan, 3.],
+                               "A [1]": [1., 2., 0., np.nan, 0.],
+                               "A [2]": [3., 1., 2., 1., 4.],
+                               "B": [3., 3., 3., 3., 3.]})
+        recipe = {
+            "X": "Dose", xy.X_OPERATION: xy.RANK, xy.Y_OPERATION: xy.ZSCORE,
+            xy.Y_COLUMNS: ["A [1]", "A [2]", "B"], xy.REPLICATES: xy.MEANS,
+        }
+        result = analyse(xy.METHOD, source, recipe).tables[xy.TRANSFORMED]
+        np.testing.assert_array_equal(result["Dose"], [2.5, 1, 2.5, np.nan, 4])
+        np.testing.assert_allclose(result["A"], np.array([.5, 0., -.5, -.5, .5]) / .5)
+        self.assertTrue(result["B"].isna().all())
 
     def test_y_over_x_uses_transformed_x_for_every_selected_replicate(self):
         recipe = {
