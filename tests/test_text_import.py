@@ -2,14 +2,43 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
 
-from analisi.data import Dataset, load_project, save_project
+from analisi.data import Dataset, load_project, load_tables, save_project
 from analisi.text_import import ImportOptions, TextImport, read_text_file
 
 
 class TextImportTests(unittest.TestCase):
+    def test_quick_open_stops_reading_at_the_worksheet_size_limit(self):
+        class Reader:
+            dialect = type("Dialect", (), {"delimiter": ","})
+
+            @staticmethod
+            def records():
+                yield ["A", "B"]
+                yield ["1", "2"]
+                yield ["3", "4"]
+                yield ["5", "6"]
+                raise AssertionError("The rest of the oversized file was read")
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                return next(self.rows)
+
+            def __init__(self):
+                self.rows = self.records()
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "source.csv"
+            path.touch()
+            with patch("analisi.data.delimited_reader", return_value=Reader()), patch("analisi.data.MAX_CELLS", 4):
+                with self.assertRaisesRegex(ValueError, "unsupported size"):
+                    load_tables(path)
+
     def test_ranges_decimation_exclusions_and_locale_before_inference(self):
         source = TextImport.parse(
             'ID;Comment;Score;Skip;Control\n'

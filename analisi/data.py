@@ -171,7 +171,19 @@ def load_tables(path, *, restore_legacy=False, info_sheets=None, initial_sheet=N
         raise ValueError("Choose a CSV, TSV, XLSX or supported legacy project.")
     with path.open(encoding="utf-8-sig", newline="") as handle:
         reader = delimited_reader(handle, path.suffix.lower())
-        return {path.stem: _table(next(reader, []), list(reader),
+        header = next(reader, [])
+        width = len(header)
+        if not 1 <= width <= MAX_COLUMNS:
+            raise ValueError("Table has an unsupported size.")
+        rows = []
+        max_rows = MAX_CELLS // width
+        for row in reader:
+            if len(rows) >= max_rows:
+                raise ValueError("Table has an unsupported size.")
+            if len(row) > width:
+                raise ValueError("Table contains rows wider than the column metadata.")
+            rows.append(row)
+        return {path.stem: _table(header, rows,
                                   decimal_mark="," if reader.dialect.delimiter == ";" else ".")}
 
 
@@ -1539,9 +1551,11 @@ def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=N
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
             tmp = Path(handle.name)
             json.dump(data, handle, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            handle.flush()
+            if os.fstat(handle.fileno()).st_size > MAX_ENTRY:
+                raise ValueError("The project exceeds the 32 MiB limit.")
+            os.fsync(handle.fileno())
         status = tmp.stat()
-        if status.st_size > MAX_ENTRY:
-            raise ValueError("The project exceeds the 32 MiB limit.")
         stamp = None
         if record_source:
             with tmp.open("rb") as stream:

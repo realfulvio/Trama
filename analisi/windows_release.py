@@ -7,7 +7,9 @@ from ._version import RELEASE_CHANNEL, VERSION
 
 
 RELEASES_URL = "https://github.com/realfulvio/Trama/releases"
-RELEASES_API = "https://api.github.com/repos/realfulvio/Trama/releases?per_page=20"
+_RELEASES_API_BASE = "https://api.github.com/repos/realfulvio/Trama/releases"
+RELEASES_API = _RELEASES_API_BASE + "?per_page=20"
+STABLE_RELEASE_API = _RELEASES_API_BASE + "/latest"
 INSTALLER_APP_ID = "{7EC53091-8938-42DC-A484-5D3BEB34719F}"
 MAX_UPDATE_BYTES = 2 * 1024**3
 _VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})")

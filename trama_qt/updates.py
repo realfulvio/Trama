@@ -14,7 +14,8 @@ from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QP
 
 from analisi.i18n import active_language
 from analisi._version import RELEASE_CHANNEL, VERSION_LABEL
-from analisi.windows_release import INSTALLER_APP_ID, RELEASES_API, RELEASES_URL, newer_release, windows_asset_name
+from analisi.windows_release import (INSTALLER_APP_ID, RELEASES_API, RELEASES_URL, STABLE_RELEASE_API,
+                                     newer_release, windows_asset_name)
 from . import theme
 from .strings import qt
 from .windows_update import PreparePortable, launch_update
@@ -47,6 +48,7 @@ class UpdatesDialog(QDialog):
         if (show_shortcuts := getattr(parent, "show_shortcuts", None)) is not None:
             QShortcut(QKeySequence("F1"), self, activated=show_shortcuts)
         self.installed = is_installed()
+        self.channel = RELEASE_CHANNEL
         self.network = QNetworkAccessManager(self)
         self.reply = None
         self.timeout = QTimer(self)
@@ -123,7 +125,7 @@ class UpdatesDialog(QDialog):
         self.error.hide()
         self.message.setText(qt("qt.update_checking"))
         self.message.show()
-        request = QNetworkRequest(QUrl(RELEASES_API))
+        request = QNetworkRequest(QUrl(STABLE_RELEASE_API if self.channel == "stable" else RELEASES_API))
         request.setRawHeader(b"Accept", b"application/vnd.github+json")
         request.setRawHeader(b"User-Agent", b"Trama")
         request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
@@ -146,7 +148,11 @@ class UpdatesDialog(QDialog):
                     or reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) != 200):
                 raise ValueError("Could not retrieve releases")
             releases = json.loads(bytes(reply.readAll()))
-            self.release = newer_release(releases, installed=self.installed, channel=RELEASE_CHANNEL)
+            if self.channel == "stable":
+                if not isinstance(releases, dict):
+                    raise ValueError("Invalid stable release")
+                releases = [releases]
+            self.release = newer_release(releases, installed=self.installed, channel=self.channel)
         except (ValueError, UnicodeError):
             self.message.hide()
             self.error.setText(qt("qt.update_check_failed"))

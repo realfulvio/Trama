@@ -79,6 +79,7 @@ class UpdatesDialogTests(unittest.TestCase):
     def setUp(self):
         class ReleaseHandler(BaseHTTPRequestHandler):
             def do_GET(handler):
+                handler.server.requests.append(handler.path)
                 if handler.path == "/package":
                     package = handler.server.package
                     handler.send_response(200)
@@ -94,7 +95,7 @@ class UpdatesDialogTests(unittest.TestCase):
                     return
                 handler.send_response(handler.server.status)
                 handler.end_headers()
-                handler.wfile.write(handler.server.data)
+                handler.wfile.write(handler.server.stable_data if handler.path == "/latest" else handler.server.data)
 
             def log_message(self, *_args):
                 pass
@@ -102,6 +103,8 @@ class UpdatesDialogTests(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), ReleaseHandler)
         server.status = 200
         server.data = b"[]"
+        server.stable_data = b"{}"
+        server.requests = []
         server.resume = threading.Event()
         server.resume.set()
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
@@ -113,6 +116,9 @@ class UpdatesDialogTests(unittest.TestCase):
         endpoint = patch.object(self.updates, "RELEASES_API", f"http://127.0.0.1:{server.server_port}/releases")
         endpoint.start()
         self.addCleanup(endpoint.stop)
+        channel = patch.object(self.updates, "RELEASE_CHANNEL", "beta")
+        channel.start()
+        self.addCleanup(channel.stop)
 
     def wait(self, dialog):
         self.wait_for(lambda: dialog.reply is None)
@@ -293,9 +299,13 @@ class UpdatesDialogTests(unittest.TestCase):
     def test_stable_dialog_ignores_a_newer_beta(self):
         major, minor, _ = map(int, VERSION.split("."))
         version = f"{major}.{minor + 1}.0"
-        self.server.data = json.dumps([release(f"{major}.{minor + 2}.0"), release(version, beta=False)]).encode()
-        with patch.object(self.updates, "RELEASE_CHANNEL", "stable"):
+        betas = [release(f"{major}.{number}.0") for number in range(minor + 30, minor + 10, -1)]
+        self.server.data = json.dumps(betas).encode()
+        self.server.stable_data = json.dumps(release(version, beta=False)).encode()
+        with patch.object(self.updates, "RELEASE_CHANNEL", "stable"), \
+                patch.object(self.updates, "STABLE_RELEASE_API", f"http://127.0.0.1:{self.server.server_port}/latest"):
             dialog = self.show()
+        self.assertEqual(self.server.requests, ["/latest"])
         self.assertEqual(dialog.release.version, version)
         self.assertFalse(dialog.release.beta)
         self.assertTrue(dialog.download.isVisible())

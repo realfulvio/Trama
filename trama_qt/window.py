@@ -3,7 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
 from math import ceil
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from weakref import WeakKeyDictionary
 
 from matplotlib.backend_bases import FigureCanvasBase
@@ -199,6 +201,16 @@ def preferred_view(run, result):
     return view
 
 
+def _export_text_file(path, write):
+    path = Path(path)
+    with TemporaryDirectory(prefix=".trama-export-", dir=path.parent) as folder:
+        staged = Path(folder) / path.name
+        write(staged)
+        with staged.open("r+b") as output:
+            os.fsync(output.fileno())
+        os.replace(staged, path)
+
+
 def safe_csv(path, frame, index=False):
     """CSV for spreadsheets: text that looks like a formula is quoted, as in the classic export."""
     import pandas as pd
@@ -218,7 +230,7 @@ def safe_csv(path, frame, index=False):
         else:
             data.index = pd.Index([plain(str(value) if isinstance(value, tuple) else value) for value in labels],
                                   name=plain(labels.name), tupleize_cols=False)
-    data.to_csv(path, index=index, encoding="utf-8-sig")
+    _export_text_file(path, lambda staged: data.to_csv(staged, index=index, encoding="utf-8-sig"))
 
 
 def export_graph(figure, path, settings=None, *, size_inches=None):
@@ -7056,6 +7068,8 @@ class MainWindow(QMainWindow):
             return
         kind, key = self.selected
         try:
+            if kind in RUN_KINDS and self.project.runs[key].calculation_error:
+                raise ValueError(qt("qt.export_stale_result"))
             if kind == "info":
                 sheet = self.project.info_sheets[key]
                 path, _ = QFileDialog.getSaveFileName(self, tr("command.export"), f"{sheet.title}.txt", "Text (*.txt)")
@@ -7063,7 +7077,7 @@ class MainWindow(QMainWindow):
                     lines = [f"Info sheet · {sheet.title}", "", "Constants"]
                     lines += [f"• {name} = {value}" for name, value in sheet.fields]
                     lines += ["", "Notes", *(f"> {line}" for line in sheet.notes.splitlines())]
-                    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    _export_text_file(path, lambda staged: staged.write_text("\n".join(lines) + "\n", encoding="utf-8"))
             elif kind in {"graph", "layout", "saved-layout"}:
                 run = None
                 if kind == "layout":
@@ -7153,7 +7167,7 @@ class MainWindow(QMainWindow):
             figure = run.result.figure if run.result is not None else None
             name = run.name
             if run.calculation_error:
-                self.error(tr("reference.stale_export"))
+                self.error(qt("qt.export_stale_result"))
                 return
         if figure is None or not figure.axes:
             self.error(ui("Export with options is available for calculated native graphs and layouts. "

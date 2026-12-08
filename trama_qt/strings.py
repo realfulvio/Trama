@@ -538,6 +538,8 @@ _TEXT = {
     "qt.failed": ("The analysis could not be completed.", "Non è stato possibile completare l'analisi."),
     "qt.cancelled": ("Calculation cancelled.", "Calcolo annullato."),
     "qt.wait": ("Wait for the current calculation to finish.", "Attendi la fine del calcolo in corso."),
+    "qt.export_stale_result": ("Recalculate this analysis successfully before exporting its results.",
+                               "Completa il ricalcolo di questa analisi prima di esportare i risultati."),
     "qt.not_calculated": ("This analysis has not been calculated with the current data.",
                           "Questa analisi non è ancora stata calcolata con i dati attuali."),
     "qt.stale": ("These results are not current: {error}", "Questi risultati non sono aggiornati: {error}"),

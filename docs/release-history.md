@@ -3,6 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.145 stable — Project saves, exports, imports and update checks](release-145.md).
 - [0.144 beta — Windows updates inside Classica Qt](release-144.md).
 - [0.143 beta — XY point exploration, exact sign test, shared breakpoint and multinomial validation](release-143.md).
 - [0.142 beta — Confidence set for the segmental breakpoint](release-142.md).

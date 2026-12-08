@@ -572,6 +572,53 @@ class ProjectTabsTests(unittest.TestCase):
         self.assertEqual(self.cell(window.project, 0, 1), 456)
         self.assertIn("changed on disk", self.errors[-1])
 
+    def test_save_preserves_the_previous_project_when_disk_flush_fails(self):
+        self.open(self.a)
+        self.type_cell(0, 1, "123")
+        self.wait()
+        project = self.window.project
+        original = self.a.read_bytes()
+        with mock.patch("os.fsync", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                project.save(self.a)
+        self.assertEqual(self.a.read_bytes(), original)
+        self.assertTrue(project.dirty)
+        self.assertEqual(self.cell(project, 0, 1), 123)
+        self.assertEqual(set(self.folder.iterdir()), {self.a, self.b})
+
+    def test_quick_export_refuses_an_earlier_analysis_result(self):
+        from PySide6.QtWidgets import QFileDialog
+        from trama_qt.strings import qt
+
+        self.open(self.a)
+        window = self.window
+        window.open_sheet(("result", 0))
+        self.wait()
+        run = window.project.runs[0]
+        self.assertIsNotNone(run.result)
+        run.calculation_error = "Recalculation failed"
+        with mock.patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as chooser:
+            window.export()
+        chooser.assert_not_called()
+        self.assertIn(qt("qt.export_stale_result"), self.errors[-1])
+
+    def test_csv_export_preserves_an_existing_file_when_writing_fails(self):
+        from trama_qt.window import safe_csv
+
+        path = self.folder / "result.csv"
+        path.write_text("original\n", encoding="utf-8")
+        frame = load_project(self.a)["Misure"].raw
+
+        def partial_write(_frame, target, **_kwargs):
+            Path(target).write_text("partial\n", encoding="utf-8")
+            raise OSError("disk full")
+
+        with mock.patch.object(type(frame), "to_csv", autospec=True, side_effect=partial_write):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                safe_csv(path, frame)
+        self.assertEqual(path.read_bytes(), b"original\n")
+        self.assertEqual(set(self.folder.iterdir()), {self.a, self.b, path})
+
     def test_open_leaves_the_active_tab_if_the_project_changes_while_loading(self):
         from trama_qt.project import load_workspace
 
