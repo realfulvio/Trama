@@ -466,7 +466,7 @@ class PermanovaSmoke(Smoke):
             self.wait(other)
             after = other.project.runs[0].result.tables[pm.SUMMARY]["Pseudo-F"].iloc[0]
             self.expect(after != before, "a value changed in the reopened project did not recalculate")
-            self.note(f"reopened project, r6 Y changed: pseudo-F {before!r} → {after!r}")
+            self.note(f"reopened project, r6 Y changed: pseudo-F {float(before)!r} → {float(after)!r}")
         finally:
             other.project.dirty = False
             other.close()
