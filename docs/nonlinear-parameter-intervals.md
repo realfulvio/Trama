@@ -31,6 +31,8 @@ Con le SD inserite, un valore invalido in una riga completa dà errore sul campo
 
 Restano necessari gradi di libertà residui positivi, dispersione residua misurabile e incertezza finita e non nulla dei coefficienti. Le ricette con profili pesati richiedono la 0.75 o successiva per essere ricalcolate.
 
+Nella **regressione lineare segmentata**, con coefficienti liberi e automatici, Trama cerca il minimo dei residui in tutti gli intervalli fra la seconda e la penultima X distinta. La ricerca vale con minimi quadrati ordinari, SD relative o pesi ricavati dalle Y osservate. Richiede almeno quattro X distinte e gradi di libertà residui positivi. Se i dati giacciono su una retta, il punto di cambio non è stimabile. Gli intervalli Wald restano approssimati, soprattutto quando il punto di cambio coincide con una X osservata o cade al limite della ricerca.
+
 La ricerca segue la soluzione locale attorno al fit confermato; non enumera tutte le eventuali soluzioni disgiunte di un modello non identificabile. Se durante la ricerca si trova un fit sensibilmente migliore, l'intervallo viene segnalato come non disponibile: occorre prima affinare il fit puntuale.
 
 Per mantenere il lavoro limitato, sono supportate fino a 5.000 osservazioni complete e 8 parametri per fit. Tutti i gruppi e tutte le risposte della stessa richiesta condividono un budget di 20.000 valutazioni residue e 10 milioni di valori, con 32 espansioni per lato. Il raggiungimento di un limite di lavoro è riportato negli stati.

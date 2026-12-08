@@ -19,6 +19,7 @@ from .field_error import FieldError
 from .hierarchical_linkage import HEIGHT_CUT_RULES, LINEAR_LINKAGES, MERGE_SEQUENCE_FIRST, SUBTREE_CUT, fit_linkage
 from .fit_weights import (INFERENCE_WEIGHTS, INVERSE_VARIANCE, NONLINEAR_WEIGHTINGS, UNWEIGHTED, iterate_weights,
                           observed_scales, uses_fitted_y, uses_observed_y)
+from .segmental_fit import fit_segmental
 
 
 def complete(frame, numbers, labels=()):
@@ -544,8 +545,11 @@ def _fit_once(part, x, y, model, label, sigma, initial=None, weighting=None,
     if spec.domain == "nonnegative" and np.any(xx < 0):
         raise ValueError(f"{model} requires nonnegative X values.")
 
+    automatic_segmental = (
+        model == "Segmental linear regression" and initial is None and not (fixed or start or precise)
+    )
     if initial is None:
-        initial = spec.initial(xx, yy)
+        initial = np.ones(estimated) if automatic_segmental else spec.initial(xx, yy)
     initial = np.asarray(initial, dtype=float)
     if start or fixed:
         initial = initial.copy()
@@ -572,14 +576,17 @@ def _fit_once(part, x, y, model, label, sigma, initial=None, weighting=None,
     with warnings.catch_warnings():
         warnings.simplefilter("error", optimize.OptimizeWarning)
         try:
-            params, cov = optimize.curve_fit(equation, xx, yy, p0=(initial / magnitudes)[free],
-                                             bounds=(lower, upper), sigma=fit_scales,
-                                             maxfev=20000, absolute_sigma=True, **tolerances)
+            if automatic_segmental:
+                params, cov = fit_segmental(xx, yy, fit_scales)
+            else:
+                params, cov = optimize.curve_fit(equation, xx, yy, p0=(initial / magnitudes)[free],
+                                                 bounds=(lower, upper), sigma=fit_scales,
+                                                 maxfev=20000, absolute_sigma=True, **tolerances)
         except (RuntimeError, ValueError, FloatingPointError, optimize.OptimizeWarning) as error:
             raise ValueError(f"{label}: could not estimate the regression reliably.") from error
     sd = np.sqrt(np.diag(cov))
     if (not np.isfinite(sd).all() or (sd <= 0).any()
-            or np.linalg.matrix_rank(cov / np.outer(sd, sd)) < estimated):
+            or (not automatic_segmental and np.linalg.matrix_rank(cov / np.outer(sd, sd)) < estimated)):
         raise ValueError(f"{label}: could not estimate the regression reliably.")
 
     if fixed:
@@ -621,6 +628,8 @@ def _fit_once(part, x, y, model, label, sigma, initial=None, weighting=None,
             grid = np.geomspace(xx.min(), xx.max(), 300)
     else:
         grid = np.linspace(xx.min(), xx.max(), 300)
+    if automatic_segmental:
+        grid = np.unique(np.r_[grid, params[-1]])
     curve = np.column_stack([grid, fn(grid, *params)])
     centered = yy - yy.mean()
     total_ss = centered @ centered
