@@ -453,6 +453,9 @@ One Y value at each X|Un valore Y per ogni X
 Replicate measurements|Misure replicate
 Means with SEM|Medie con errore standard
 Means with SD and N|Medie con deviazione standard e numerosità
+XY worksheet series|Serie del foglio XY
+AUC worksheet series|Serie da analizzare
+Each series is integrated separately. A blank mean breaks that curve.|L’area si calcola per serie. Una media vuota interrompe soltanto la sua curva.
 AUC replicate columns|Colonne delle repliche
 SEM column|Colonna dell’errore standard
 Sample size column|Colonna della numerosità
@@ -462,6 +465,22 @@ Block|Blocco
 Net area|Area netta
 Area above baseline|Area sopra il riferimento
 Area below baseline|Area sotto il riferimento
+Total area (geometric)|Area geometrica totale
+Retained peak area|Area dei picchi mantenuti
+Retained peaks|Picchi mantenuti
+Regions found|Regioni trovate
+Peak|Picco
+Side|Lato
+Start X|X iniziale
+End X|X finale
+Peak X|X del picco
+Duration|Durata
+Signed area|Area con segno
+Fraction of retained area (%)|Quota dell’area mantenuta (%)
+Truncated|Troncato
+Above|Sopra
+Below|Sotto
+Start and end|Inizio e fine
 X min|X minima
 X max|X massima
 Normal approximation|Approssimazione normale
@@ -480,6 +499,9 @@ Use a different column for each input role.|Usa una colonna diversa per ogni cam
 Choose at least two distinct replicate columns different from X.|Scegli almeno due colonne di repliche diverse fra loro e da X.
 The confidence level must be greater than 0 and less than 100.|Il livello di confidenza deve essere maggiore di 0 e minore di 100.
 Choose distinct X values for the area calculation.|Scegli valori X distinti per calcolare l’area.
+Choose at least one existing XY series.|Scegli almeno una serie XY esistente.
+Choose distinct XY series that do not contain the X column.|Scegli serie XY distinte che non contengano la colonna X.
+The area result exceeds the worksheet cell limit. Choose fewer series.|Il risultato supera il limite di celle del foglio. Scegli meno serie.
 Area needs at least two consecutive observations with valid X and Y.|Per calcolare l’area servono almeno due osservazioni consecutive con X e Y valide.
 The area exceeds the numeric range. Rescale X or Y.|L’area supera l’intervallo numerico. Cambia la scala di X o Y.
 Interpolate a standard curve|Interpola una curva di calibrazione

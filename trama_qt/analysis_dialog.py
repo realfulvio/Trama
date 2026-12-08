@@ -28,7 +28,8 @@ from analisi import linear_departure, linear_replicates
 from analisi import ancova_conditional
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
-from analisi import auc_uncertainty, curve_pipeline, curve_pipeline_dialog, lognormal_tests, regression_range, result_display, ttest_options
+from analisi import auc_series, auc_uncertainty, curve_pipeline, curve_pipeline_dialog
+from analisi import lognormal_tests, regression_range, result_display, ttest_options
 from analisi import linear_diagnostics as linear_fit
 from analisi.custom_fit import CUSTOM_EQUATION, DEFAULT_EQUATION, EQUATION_TEXT, EXAMPLE_PARAMETERS
 from analisi.data import decimal_comma
@@ -976,9 +977,17 @@ class AnalysisDialog(QDialog):
                       series_field: OPTIONAL_MULTIPLE, **fields}
             if series_field not in saved and saved.get("Y") is not None:
                 saved = {**saved, series_field: [saved["Y"]]}
-        if self.method == auc_uncertainty.METHOD:
+        area_method = self.method == auc_uncertainty.METHOD
+        if area_method:
+            area_series = auc_series.offered_series(self.data)
+            area_roles = auc_series.worksheet_roles(self.data)
+            if not saved and area_roles and area_roles["x"]:
+                saved = {"X": area_roles["x"][0]}
+                if area_series:
+                    saved["Y"] = next(iter(area_series))
             fields = {auc_uncertainty.INPUT: auc_uncertainty.MODES,
                       "X": fields["X"], "Y": fields["Y"],
+                      auc_uncertainty.SERIES_COLUMNS: OPTIONAL_MULTIPLE,
                       auc_uncertainty.REPLICATE_COLUMNS: OPTIONAL_MULTIPLE,
                       auc_uncertainty.SEM: OPTIONAL, auc_uncertainty.SD: OPTIONAL,
                       auc_uncertainty.SIZE: OPTIONAL, **fields, auc_uncertainty.CONFIDENCE: 95.}
@@ -1217,8 +1226,9 @@ class AnalysisDialog(QDialog):
             elif kind == xy_transform.COEFFICIENT_TABLE:
                 widget = SeriesCoefficients(saved.get(label))
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
-                widget = (_AcceptOnReturn() if self.method in {partial_correlation.METHOD, xy_transform.METHOD, curve_pipeline.CURVE_METHOD}
-                          else QListWidget())
+                area_list = area_method and label == auc_uncertainty.SERIES_COLUMNS
+                direct_return = self.method in {partial_correlation.METHOD, xy_transform.METHOD, curve_pipeline.CURVE_METHOD}
+                widget = _AcceptOnReturn() if direct_return or area_list else QListWidget()
                 widget.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
                 default_columns = (numeric if label in {"Variables", "Count columns"} and not tolerance_method
                                    and self.method != partial_correlation.METHOD else ())
@@ -1232,10 +1242,17 @@ class AnalysisDialog(QDialog):
                     roles = xy_source_roles(self.data, self.data.attrs.get("table_format") or "")
                     horizontal_errors = set(roles["x"][1:]) if roles else set()
                     choices = [name for name in numeric if name in selectable and name not in horizontal_errors]
+                if area_list:
+                    choices = list(area_series)
                 offered = list(dict.fromkeys([*selected, *choices])) if label in saved else choices
                 checked = set(selected)
                 for name in offered:
-                    item = QListWidgetItem(name)
+                    candidate = area_series.get(name) if area_list else None
+                    item = QListWidgetItem(candidate.label if candidate is not None else name)
+                    if area_list:
+                        item.setData(Qt.ItemDataRole.UserRole, name)
+                        if candidate is not None:
+                            item.setToolTip("\n".join(candidate.columns))
                     item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
                     item.setCheckState(Qt.CheckState.Checked if name in checked
                                        else Qt.CheckState.Unchecked)
@@ -1503,8 +1520,8 @@ class AnalysisDialog(QDialog):
             self._add_deming_paired(options, saved)
         variable_lists = [(self.rows[label][0], widget) for label, (kind, widget) in self.controls.items()
                           if kind in (MULTIPLE, OPTIONAL_MULTIPLE) and self.rows[label][2] is variables]
-        if any(widget.count() > 8 for _, widget in variable_lists):
-            self._add_column_search(variables, variable_lists)
+        column_search = (self._add_column_search(variables, variable_lists)
+                         if any(widget.count() > 8 for _, widget in variable_lists) else None)
         if hierarchy_method:
             plot = self.controls["Graph output"][1]
             report_gap = self.controls[GAP_DATA][1]
@@ -1580,8 +1597,8 @@ class AnalysisDialog(QDialog):
             self._configure_curve_fields(options)
             for form in (variables, options):
                 form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
-        if self.method == auc_uncertainty.METHOD:
-            self._configure_auc_fields(variables)
+        if area_method:
+            self._configure_auc_fields(variables, area_series, column_search)
             for form in (variables, options):
                 form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
         if self.method == plot_function.PLOT_FUNCTION:
@@ -2196,7 +2213,10 @@ class AnalysisDialog(QDialog):
         if self.method == "Hierarchical clustering":
             lists[0][1].itemChanged.connect(lambda: filter_columns(search.text()) if search.text() else None)
         for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            QShortcut(QKeySequence(key), search, focus_first_match, Qt.ShortcutContext.WidgetShortcut)
+            shortcut = QShortcut(QKeySequence(key), search)
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(focus_first_match)
+        return search
 
     def _configure_kmeans_plots(self, form, saved):
         choices = saved
@@ -2296,22 +2316,55 @@ class AnalysisDialog(QDialog):
             choice.currentIndexChanged.connect(sync)
         sync()
 
-    def _configure_auc_fields(self, variables):
+    def _configure_auc_fields(self, variables, choices, search):
         source = self.controls[auc_uncertainty.INPUT][1]
-        note = QLabel(ui(auc_uncertainty.NOTE))
+        x = self.controls["X"][1]
+        series_list = self.controls[auc_uncertainty.SERIES_COLUMNS][1]
+        note = QLabel()
         note.setWordWrap(True)
         note.setObjectName("infoBanner")
         variables.addRow(note)
 
         def sync():
             mode = source.currentData()
-            self._set_field_visibility(auc_uncertainty.visibility(mode))
+            mixed = mode == auc_uncertainty.WORKSHEET
+            visibility = auc_uncertainty.visibility(mode)
+            if mixed:
+                checked = [series_list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(series_list.count())
+                           if series_list.item(i).checkState() == Qt.CheckState.Checked]
+                visibility[auc_uncertainty.CONFIDENCE] = any(
+                    choices[key].has_uncertainty for key in checked if key in choices)
+            self._set_field_visibility(visibility)
+            if search is not None:
+                searchable = any(visibility[field] and self.controls[field][1].count() > 8
+                                 for field in (auc_uncertainty.REPLICATE_COLUMNS, auc_uncertainty.SERIES_COLUMNS))
+                if not searchable:
+                    search.clear()
+                variables.setRowVisible(search, searchable)
+            summary = ui(auc_series.NOTE) if mixed else ""
+            if visibility[auc_uncertainty.CONFIDENCE]:
+                summary = " ".join(filter(None, (summary, ui(auc_uncertainty.NOTE))))
+            note.setText(summary)
             variables.setRowVisible(note, mode != auc_uncertainty.SINGLE)
             if self.error_field in self.hidden:
                 self.clear_field_error(self.error_field)
 
+        def filter_series():
+            with QSignalBlocker(series_list):
+                for i in range(series_list.count()):
+                    item = series_list.item(i)
+                    candidate = choices.get(item.data(Qt.ItemDataRole.UserRole))
+                    uses_x = candidate is not None and x.currentData() in candidate.columns
+                    flags = item.flags()
+                    if uses_x:
+                        item.setCheckState(Qt.CheckState.Unchecked)
+                    item.setFlags(flags & ~Qt.ItemFlag.ItemIsEnabled if uses_x else flags | Qt.ItemFlag.ItemIsEnabled)
+            sync()
+
         source.currentIndexChanged.connect(sync)
-        sync()
+        x.currentIndexChanged.connect(filter_series)
+        series_list.itemChanged.connect(sync)
+        filter_series()
 
     def _configure_power_fields(self, pages):
         notes = {}
@@ -2731,7 +2784,9 @@ class AnalysisDialog(QDialog):
             if kind == "kept":
                 options[name] = deepcopy(control)
             elif kind in (MULTIPLE, OPTIONAL_MULTIPLE):
-                value = [control.item(i).text() for i in range(control.count())
+                series = self.method == auc_uncertainty.METHOD and name == auc_uncertainty.SERIES_COLUMNS
+                value = [control.item(i).data(Qt.ItemDataRole.UserRole) if series else control.item(i).text()
+                         for i in range(control.count())
                          if control.item(i).checkState() == Qt.CheckState.Checked]
                 if kind == MULTIPLE and not value:
                     raise FieldError(name, qt("qt.select_columns", name=field_label(name)))
@@ -3001,7 +3056,10 @@ class AnalysisDialog(QDialog):
             if self.method == "Interpolate a standard curve":
                 calibration.check_calibration_options(self.data, options)
             if self.method == auc_uncertainty.METHOD:
-                auc_uncertainty.check_options(self.data, options)
+                if options.get(auc_uncertainty.INPUT) == auc_uncertainty.WORKSHEET:
+                    auc_series.check_options(self.data, options)
+                else:
+                    auc_uncertainty.check_options(self.data, options)
             if self.method == XY_METHOD:
                 converted = self.graph_type_source is not None and self.graph_type_source[0] != self.method
                 check_xy_options(self.data, retain_recipe_options(options, self._saved()),

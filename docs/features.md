@@ -108,7 +108,7 @@ Nel consenso K-means, **Scala di Krzanowski–Lai** usa di default la correzione
 
 Trasformazioni, normalizzazione, baseline anche con repliche, frazioni del totale, potatura di righe, scambio XY, frequenze, area sotto la curva e picchi. Studi Monte Carlo con seed riproducibile, avanzamento e annullamento.
 
-- [Incertezza dell’area sotto la curva](area-under-curve-uncertainty.md) da repliche o medie riassuntive, con errore standard e intervallo di confidenza dell’area netta.
+- [Area sotto la curva per più serie](area-under-curve-uncertainty.md), con picchi per curva e intervallo di confidenza dell’area netta da repliche o medie riassuntive.
 
 ## Grafici e figure
 

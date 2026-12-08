@@ -13,10 +13,12 @@ from .worksheet_series import row_means
 
 METHOD = "Area under curve"
 INPUT = "AUC input"
-SINGLE, REPLICATES, MEAN_SEM, MEAN_SD = MODES = (
-    "One Y value at each X", "Replicate measurements", "Means with SEM", "Means with SD and N"
+SINGLE, REPLICATES, MEAN_SEM, MEAN_SD, WORKSHEET = MODES = (
+    "One Y value at each X", "Replicate measurements", "Means with SEM", "Means with SD and N",
+    "XY worksheet series",
 )
 REPLICATE_COLUMNS, SEM, SD, SIZE = "AUC replicate columns", "SEM column", "SD column", "Sample size column"
+SERIES_COLUMNS = "AUC worksheet series"
 CONFIDENCE = "Confidence level (%)"
 UNCERTAINTY = "Area uncertainty"
 WEIGHT = "Trapezoid weight"
@@ -30,8 +32,9 @@ ASSUMPTIONS = {"Interval method": "Normal approximation", "Measurements at diffe
 
 
 def visibility(mode):
-    return {"Y": mode != REPLICATES, REPLICATE_COLUMNS: mode == REPLICATES, SEM: mode == MEAN_SEM,
-            SD: mode == MEAN_SD, SIZE: mode == MEAN_SD, CONFIDENCE: mode != SINGLE}
+    return {"Y": mode not in (REPLICATES, WORKSHEET), REPLICATE_COLUMNS: mode == REPLICATES,
+            SERIES_COLUMNS: mode == WORKSHEET, SEM: mode == MEAN_SEM, SD: mode == MEAN_SD,
+            SIZE: mode == MEAN_SD, CONFIDENCE: mode != SINGLE}
 
 
 def _columns(frame, roles):
@@ -55,7 +58,9 @@ def check_options(frame, options):
     if not 0 < confidence < 100:
         raise FieldError(CONFIDENCE, "The confidence level must be greater than 0 and less than 100.")
     x = options.get("X")
-    if mode == REPLICATES:
+    if mode == WORKSHEET:
+        _columns(frame, {"X": x})
+    elif mode == REPLICATES:
         _columns(frame, {"X": x})
         names = options.get(REPLICATE_COLUMNS)
         if (not isinstance(names, (list, tuple)) or len(names) < 2
@@ -92,9 +97,16 @@ def _summary(frame, options, mode):
     if mode == REPLICATES:
         return _replicate_summary(frame, options[REPLICATE_COLUMNS])
     center = numeric_column(frame, options["Y"], "Y")
+    if mode == SINGLE:
+        return center, np.full(len(frame), np.nan), np.full(len(frame), np.nan)
     if mode == MEAN_SEM:
         sem = numeric_column(frame, options[SEM], SEM)
-        return center, np.where(sem >= 0, sem, np.nan), np.full(len(frame), np.nan)
+        size = np.full(len(frame), np.nan)
+        if options.get(SIZE):
+            size = numeric_column(frame, options[SIZE], SIZE)
+            valid = (size >= 1) & (size <= 2**53) & (size == np.trunc(size))
+            size = np.where(valid, size, np.nan)
+        return center, np.where(sem >= 0, sem, np.nan), size
     sd = numeric_column(frame, options[SD], SD)
     size = numeric_column(frame, options[SIZE], SIZE)
     valid = (size >= 2) & (size <= 2**53) & (size == np.trunc(size))
@@ -121,16 +133,24 @@ def _net_interval(net, weights, sem, confidence):
                     "Area observations without SEM": missing, **ASSUMPTIONS})
 
 
-def estimate(frame, options):
-    """Report signed area and its uncertainty; a blank mean separates adjacent blocks."""
-    mode, baseline, confidence = check_options(frame, options)
-    center, sem, size = _summary(frame, options, mode)
-    x = numeric_column(frame, options["X"], "X")
+def ordered_x(frame, column):
+    x = numeric_column(frame, column, "X")
     index = np.flatnonzero(np.isfinite(x))
     index = index[np.argsort(x[index], kind="stable")]
-    x, center, sem, size = (values[index] for values in (x, center, sem, size))
+    x = x[index]
     if (x[1:] == x[:-1]).any():
         raise FieldError("X", "Choose distinct X values for the area calculation.")
+    return x, index
+
+
+def estimate(frame, options, *, order=None):
+    """Report signed area and its uncertainty; a blank mean separates adjacent blocks."""
+    mode, baseline, confidence = check_options(frame, options)
+    summary = _summary(frame, options, mode)
+    if order is None:
+        order = ordered_x(frame, options["X"])
+    x, index = order
+    center, sem, size = (values[index] for values in summary)
     valid = np.isfinite(center)
     adjacent, = np.nonzero(valid[:-1] & valid[1:])
     if not len(adjacent):
@@ -155,5 +175,5 @@ def estimate(frame, options):
                            WEIGHT: weights[valid], BLOCK: blocks[valid], SOURCE_ROW: index[valid] + 1})
     totals = {"Baseline": baseline, "Area above baseline": positive, "Area below baseline": negative,
               "Net area": net, "X min": x[adjacent[0]], "X max": x[following[-1]], "N": int(np.count_nonzero(weights))}
-    uncertainty = _net_interval(net, weights, sem, confidence)
-    return totals, uncertainty, points
+    interval = _net_interval(net, weights, sem, confidence) if confidence is not None else None
+    return totals, interval, points

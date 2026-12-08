@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from analisi.category_graphs import GROUPED_GRAPH
-from analisi import auc_uncertainty, meta_subgroups_labels, ordinal_brant_labels
+from analisi import auc_series, auc_uncertainty, meta_subgroups_labels, ordinal_brant_labels
 from analisi.meta_analysis import META_ANALYSIS
 from analisi.ordinal_logit import ORDINAL_LOGIT
 from analisi.distribution_graphs import BOX_VIOLIN
@@ -142,6 +142,8 @@ _PARALLEL_SHEETS = {
 
 def result_labels(method, title, frame=None):
     """Localize the view while keeping the result keys and frame columns for linked recipes."""
+    if method == auc_uncertainty.METHOD and frame is not None and auc_series.SERIES in frame:
+        return ui(title), {name: ui(name) for name in frame.columns}
     if method == auc_uncertainty.METHOD and title in (auc_uncertainty.METHOD, auc_uncertainty.UNCERTAINTY):
         return ui(title), {"Value": ui("Value")}
     if (method == auc_uncertainty.METHOD and title == "Data" and frame is not None
@@ -291,6 +293,9 @@ def result_labels(method, title, frame=None):
 
 def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
+    if method == auc_uncertainty.METHOD and auc_series.SERIES in frame:
+        fields = (*auc_uncertainty.ASSUMPTIONS, "Peaks", "Side", "Truncated")
+        return frame.assign(**{field: frame[field].map(ui) for field in fields if field in frame})
     if method == auc_uncertainty.METHOD and title == auc_uncertainty.UNCERTAINTY:
         display = frame.copy()
         assumptions = list(auc_uncertainty.ASSUMPTIONS)

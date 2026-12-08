@@ -6,7 +6,9 @@ which regions are listed and summed as retained peaks.
 import numpy as np
 import pandas as pd
 
-from . import auc_uncertainty as uncertainty, exploration
+from . import auc_series, auc_uncertainty as uncertainty, exploration
+from .curve_pipeline_dialog import translate_error
+from .data import MAX_CELLS
 from .i18n import ui
 from .processing import FieldError, _number
 from .reporting import Result, _plot, _report
@@ -119,7 +121,10 @@ def _peak_totals(report, raw, found, mode, min_height, min_width):
 def auc_result(frame, o):
     """Workbench result for the Area under curve method, honouring old recipes without peak fields."""
     mode, height, width = check_options(o)
-    if o.get(uncertainty.INPUT, uncertainty.SINGLE) != uncertainty.SINGLE:
+    source = o.get(uncertainty.INPUT, uncertainty.SINGLE)
+    if source == uncertainty.WORKSHEET:
+        return _worksheet_result(frame, o, mode, height, width)
+    if source != uncertainty.SINGLE:
         return _uncertain_result(frame, o, mode, height, width)
     x, y, baseline = o["X"], o["Y"], o["Baseline"]
     totals, peaks, points, found, kept = area_peaks(frame, x, y, baseline, mode, height, width)
@@ -136,10 +141,7 @@ def auc_result(frame, o):
 def _uncertain_result(frame, options, mode, height, width):
     totals, limits, points = uncertainty.estimate(frame, options)
     baseline = totals["Baseline"]
-    x = points["X"].to_numpy()
-    mean = points[uncertainty.MEAN_RESPONSE].to_numpy()
-    cuts = np.flatnonzero(np.diff(points[uncertainty.BLOCK].to_numpy())) + 1
-    plot_x, plot_mean = np.insert(x, cuts, np.nan), np.insert(mean, cuts, np.nan)
+    totals, found, kept, plot_x, plot_mean = _estimated_peaks(totals, points, mode, height, width)
     fig, ax = _plot(ui(uncertainty.METHOD), options["X"], ui(uncertainty.MEAN_RESPONSE))
     ax.plot(plot_x, plot_mean, "o-")
     tables = {}
@@ -147,14 +149,76 @@ def _uncertain_result(frame, options, mode, height, width):
         ax.axhline(baseline, color="#aaa")
         ax.fill_between(plot_x, baseline, plot_mean, alpha=.22)
     else:
-        found = [region for xx, yy in zip(np.split(x, cuts), np.split(mean, cuts), strict=True) if len(xx) >= 2
-                 for region in regions(xx, yy - baseline)]
-        raw = mean[points[uncertainty.WEIGHT].to_numpy() > 0]
-        totals, kept = _peak_totals(totals, raw, found, mode, height, width)
         _draw_peaks(ax, baseline, found, kept)
         tables["Peaks"] = peak_table(kept)
     return Result({uncertainty.METHOD: _report(totals), uncertainty.UNCERTAINTY: limits,
                    **tables, "Data": points}, fig)
+
+
+def _estimated_peaks(totals, points, mode, height, width):
+    x = points["X"].to_numpy()
+    mean = points[uncertainty.MEAN_RESPONSE].to_numpy()
+    cuts = np.flatnonzero(np.diff(points[uncertainty.BLOCK].to_numpy())) + 1
+    plot_x, plot_mean = np.insert(x, cuts, np.nan), np.insert(mean, cuts, np.nan)
+    found, kept = [], []
+    if mode != OFF:
+        baseline = totals["Baseline"]
+        found = [region for xx, yy in zip(np.split(x, cuts), np.split(mean, cuts), strict=True) if len(xx) >= 2
+                 for region in regions(xx, yy - baseline)]
+        raw = mean[points[uncertainty.WEIGHT].to_numpy() > 0]
+        totals, kept = _peak_totals(totals, raw, found, mode, height, width)
+    return totals, found, kept, plot_x, plot_mean
+
+
+def _worksheet_result(frame, options, mode, height, width):
+    series, baseline, confidence = auc_series.check_options(frame, options)
+    order = uncertainty.ordered_x(frame, options["X"])
+    common = {"X": options["X"], "Baseline": baseline, uncertainty.CONFIDENCE: confidence}
+    fig, ax = _plot(ui(uncertainty.METHOD), options["X"], ui(uncertainty.MEAN_RESPONSE))
+    summaries, limits, data, peaks, lines = [], [], [], [], []
+    cells = 0
+    for item in series:
+        try:
+            totals, interval, points = uncertainty.estimate(frame, {**common, **item.options}, order=order)
+        except FieldError as error:
+            detail = ui(str(error))
+            if detail == str(error):
+                detail = translate_error(error)
+            field = "X" if error.field == "X" else uncertainty.SERIES_COLUMNS
+            raise FieldError(field, f"{item.label} · {detail}") from error
+        totals, _, kept, x, y = _estimated_peaks(totals, points, mode, height, width)
+        cells += len(points) * (len(points.columns) + 1) + len(kept) * (len(COLUMNS) + 1)
+        if cells > MAX_CELLS:
+            raise FieldError(uncertainty.SERIES_COLUMNS, "The area result exceeds the worksheet cell limit. Choose fewer series.")
+        name = {auc_series.SERIES: item.label}
+        summaries.append({**name, **totals})
+        if interval is not None:
+            limits.append({**name, **interval["Value"].to_dict()})
+        data.append(points.assign(**name))
+        if mode != OFF:
+            peaks.append(peak_table(kept).assign(**name))
+        line, = ax.plot(x, y, "o-", label=item.label)
+        lines.append(line)
+        if mode == OFF:
+            ax.fill_between(x, baseline, y, color=line.get_color(), alpha=.16)
+        elif kept:
+            xx = np.concatenate([np.r_[region["x"], np.nan] for region in kept])
+            yy = np.concatenate([np.r_[baseline + region["sign"] * region["y"], np.nan] for region in kept])
+            ax.fill_between(xx, baseline, yy, color=line.get_color(), alpha=.25)
+    ax.axhline(baseline, color="#486075", linestyle="--", linewidth=1)
+    ax.legend(lines, [item.label for item in series], loc="best")
+    tables = {uncertainty.METHOD: pd.DataFrame(summaries)}
+    if limits:
+        tables[uncertainty.UNCERTAINTY] = pd.DataFrame(limits)
+    if mode != OFF:
+        tables["Peaks"] = _series_table(peaks)
+    tables["Data"] = _series_table(data)
+    return Result(tables, fig)
+
+
+def _series_table(frames):
+    columns = [auc_series.SERIES, *frames[0].columns.drop(auc_series.SERIES)]
+    return pd.concat(frames, ignore_index=True)[columns]
 
 
 def _draw_peaks(ax, baseline, found, kept):
