@@ -2704,7 +2704,9 @@ class AnalysisDialog(QDialog):
                          if control.item(i).checkState() == Qt.CheckState.Checked]
                 if kind == MULTIPLE and not value:
                     raise FieldError(name, qt("qt.select_columns", name=field_label(name)))
-                if self.method == curve_pipeline.CURVE_METHOD and name == curve_pipeline.Y_COLUMNS and len(value) == 1:
+                # Keep the XY tab of the surviving series when an existing multi-series recipe is narrowed.
+                if (self.method == curve_pipeline.CURVE_METHOD and name == curve_pipeline.Y_COLUMNS
+                        and len(value) == 1 and name not in self._saved()):
                     options["Y"] = value[0]
                 else:
                     options[name] = value

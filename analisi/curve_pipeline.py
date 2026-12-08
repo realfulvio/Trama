@@ -38,6 +38,7 @@ Budget
 """
 from dataclasses import dataclass, replace
 from functools import lru_cache
+from hashlib import sha256
 from numbers import Integral, Real
 
 import numpy as np
@@ -64,6 +65,7 @@ OPTIONS = {OPERATION: OPERATIONS, SMOOTHING: SMOOTHERS, BASELINE: 0.0, INITIAL: 
 PIPELINE_FIELDS = tuple(OPTIONS)
 
 CURVE, SETTINGS = "Curve", "Settings"
+XY_PREFIX = "XY · "
 COLUMNS = ["X", "Value", "Block", "First source row", "Last source row"]
 # 200,000 worksheet rows: the working arrays and the Curve sheet stay a few tens of megabytes, a 50,000 row curve
 # (the size the pipeline is exercised at) takes well under a second, and the drawn line stays interactive.
@@ -183,6 +185,7 @@ class Points:
     rows_without_x: int
     rows_without_y: int
     blocks: int
+    gap_x: np.ndarray
 
 
 def _column(frame, name, field):
@@ -235,8 +238,12 @@ def curve_points(frame, settings, ordered_x=None):
     block = np.cumsum(starts)
     if not usable_y.any():
         raise FieldError("Y", "Y has no number on a row with a valid X.")
+    # Keep one original, missing X before each block after the first. These X values separate a
+    # reused curve even if its output points sit on midpoints or smoothing dropped a whole block.
+    block_starts = np.flatnonzero(starts)
     return Points(xs[usable_y], ys[usable_y], rows_at[usable_y], block[usable_y],
-                  len(frame) - len(xs), len(xs) - int(usable_y.sum()), int(starts.sum()))
+                  len(frame) - len(xs), len(xs) - int(usable_y.sum()), len(block_starts),
+                  xs[block_starts[1:] - 1])
 
 
 # --- calculation ---------------------------------------------------------------------------------------------
@@ -410,6 +417,22 @@ def curve_table(series):
                          "Last source row": series.last.astype(np.int64)}, columns=COLUMNS)
 
 
+def xy_table_name(name):
+    title = XY_PREFIX + name
+    if len(title) > 1024:  # Persistent result links limit the length of their table key.
+        return f"XY # {name[:940]}… {sha256(name.encode('utf-8')).hexdigest()}"
+    return title
+
+
+def _xy_table(settings, points, series):
+    starts = np.flatnonzero(np.diff(series.block) != 0) + 1
+    x = np.insert(series.x, starts, points.gap_x[series.block[starts] - 2])
+    y = np.insert(series.value, starts, np.nan)
+    table = pd.DataFrame({settings.x: x, settings.y: y})
+    table.attrs.update(table_format="xy", worksheet_roles={"x": [settings.x], "y": [[settings.y]]})
+    return table
+
+
 def unit_text(settings):
     x, y = settings.x, settings.y
     return {IDENTITY: y, FIRST: f"{y} per {x}", SECOND: f"{y} per {x} squared",
@@ -479,6 +502,7 @@ def _many_result(curves):
     name = ui(settings.operation) + (f" + {ui(settings.smoothing)}" if settings.smoothed else "")
     fig, ax = _plot(name, settings.x, name)
     tables, summaries, handles, labels = [], [], [], []
+    xy_tables = {}
     for config, points, series in curves:
         table = curve_table(series)
         summary = settings_table(config, points, series)
@@ -486,11 +510,13 @@ def _many_result(curves):
         summary.insert(0, "Series", config.y)
         tables.append(table)
         summaries.append(summary)
+        xy_tables[xy_table_name(config.y)] = _xy_table(config, points, series)
         handles.append(_draw(ax, config, points, series, config.y, grouped=True))
         labels.append(config.y)
     for text in [ax.xaxis.label, *ax.legend(handles, labels).get_texts()]:
         text.set_parse_math(False)
-    return Result({CURVE: pd.concat(tables, ignore_index=True), SETTINGS: pd.concat(summaries, ignore_index=True)}, fig)
+    return Result({CURVE: pd.concat(tables, ignore_index=True),
+                   SETTINGS: pd.concat(summaries, ignore_index=True), **xy_tables}, fig)
 
 
 def analysis(frame, options):

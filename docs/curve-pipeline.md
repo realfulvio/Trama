@@ -54,11 +54,15 @@ The **Settings** sheet has the columns `Setting` and `Value`: operation, smoothi
 
 The **graph** draws the result as segments inside each block, with the operation as the legend entry, and the line is broken between blocks, so no segment enters a gap. For Identity with smoothing the measured points stay visible behind the smoothed line (they have the same unit). Exports work as for every analysis: CSV of the selected sheet (the exporter writes the sheet index as the first column), SVG, PNG and PDF of the graph, and **Use Result as Data** copies the Curve sheet into a new table.
 
-With multiple Y columns, both sheets start with **Series**. The first and last source rows still refer to the original worksheet. A blank or excluded Y breaks only its own curve. The linked graph uses one legend entry per Y. If the operation cannot run on one selected column, the error names that column. The combined result must fit within Trama’s worksheet cell limit. Selecting one Y retains the single-curve result format.
+With multiple Y columns, both sheets start with **Series**. The first and last source rows still refer to the original worksheet. A blank or excluded Y breaks only its own curve. The linked graph uses one legend entry per Y. If the operation cannot run on one selected column, the error names that column. The combined result must fit within Trama’s worksheet cell limit.
+
+Each series has its own **XY · name** result tab with its computed coordinates. Between two blocks it contains one original X at which Y was missing or excluded, with Y blank. **Analyze this result…** links an analysis to that curve and recalculates it when the source changes. **Use Result as Data** makes an independent XY worksheet. If you remove other series from the recipe, the tab and links of the remaining series persist. An analysis originally created with a single Y uses the original two result tabs.
 
 ### Più serie nella Classica Qt
 
-In **Smussa / deriva / integra**, scegli il metodo **Pipeline della curva**, una X e le **Colonne Y**. Il risultato e il grafico distinguono le serie. Differenze, integrale e smussamento ripartono dopo i buchi di ciascuna Y. Con una sola Y resta disponibile il formato dei risultati dei progetti già salvati.
+In **Smussa / deriva / integra**, scegli il metodo **Pipeline della curva**, una X e le **Colonne Y**. Il risultato e il grafico distinguono le serie. Differenze, integrale e smussamento ripartono dopo i buchi di ciascuna Y.
+
+La scheda **XY · nome** contiene le coordinate calcolate di una serie. Tra due blocchi conserva una X originale con Y vuota. **Analizza questo risultato…** crea un’analisi collegata. **Usa risultato come dati** crea un foglio XY indipendente. Togliendo le altre serie dalla ricetta si conservano la scheda e i collegamenti della serie rimasta. Le analisi nate con una sola Y usano le due schede originali.
 
 ## Worked example
 
