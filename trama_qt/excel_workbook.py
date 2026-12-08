@@ -245,10 +245,10 @@ class ExcelImportDialog(QDialog):
         self.header.setAccessibleName(t("Header row"))
         label.setBuddy(self.header)
         controls.addWidget(self.header)
-        self.no_header = QCheckBox(t("No headers"))
-        controls.addWidget(self.no_header)
         controls.addStretch(1)
         column.addLayout(controls)
+        self.no_header = QCheckBox(t("No headers"))
+        column.addWidget(self.no_header)
         self.names = QLabel()
         self.names.setWordWrap(True)
         self.names.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -281,7 +281,7 @@ class ExcelImportDialog(QDialog):
         self.show_sheet(first)
         self.update_state()
         hint = self.sizeHint()
-        self.resize(max(900, hint.width()), max(560, hint.height()))
+        theme.fit_dialog(self, max(900, hint.width()), max(560, hint.height()))
 
     # -- state ---------------------------------------------------------------------------------------
     def checked(self):
