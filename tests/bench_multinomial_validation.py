@@ -15,7 +15,8 @@ Phases, each with its wall time, the number of fits it made and the peak residen
 * Cancel: the delay between the request and the end of the calculation, requested at several points of a cold
   cross-validation; nothing is cached after a cancelled run.
 
-The data are simulated from a known model (``bench_multinomial.simulate``).
+The data are simulated from a known model (``bench_multinomial.simulate``). On Windows the peak memory is the peak
+working set of the process (``GetProcessMemoryInfo``), because ``resource`` exists only on Unix.
 """
 import argparse
 from pathlib import Path
@@ -34,6 +35,35 @@ from analisi import multinomial_logit as mnl, multinomial_validation as mv  # no
 from analisi import multinomial_validation_plot as plot  # noqa: E402
 from analisi.workbench import analyse  # noqa: E402
 
+
+def _windows_resource():
+    """A stand-in for the Unix-only ``resource`` module: the peak working set of this process, in KiB."""
+    import ctypes
+    from ctypes import wintypes
+    from types import ModuleType, SimpleNamespace
+
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+
+    def getrusage(_who):
+        counters = Counters()
+        counters.cb = ctypes.sizeof(Counters)
+        process = ctypes.windll.kernel32.GetCurrentProcess()
+        ctypes.windll.psapi.GetProcessMemoryInfo(process, ctypes.byref(counters), counters.cb)
+        return SimpleNamespace(ru_maxrss=counters.PeakWorkingSetSize // 1024)
+
+    module = ModuleType("resource")
+    module.RUSAGE_SELF = 0
+    module.getrusage = getrusage
+    return module
+
+
+if sys.platform == "win32" and "resource" not in sys.modules:
+    sys.modules["resource"] = _windows_resource()  # bench_multinomial measures the peak with resource.getrusage
 BENCH = runpy.run_path(str(Path(__file__).with_name("bench_multinomial.py")))
 simulate, recipe, peak_mb, hardware = BENCH["simulate"], BENCH["recipe"], BENCH["peak_mb"], BENCH["hardware"]
 
