@@ -47,6 +47,7 @@ class Series:
     side: str
     order: np.ndarray
     x: np.ndarray
+    worksheet_values: tuple
 
     @classmethod
     def from_artist(cls, artist, primary, fallback):
@@ -59,8 +60,19 @@ class Series:
         positions = np.flatnonzero(valid)
         order = positions[np.argsort(points.x[positions], kind="stable")]
         uid, sheet, column_id = getattr(artist, XY_SOURCE_ATTR)
+        worksheet_values = tuple(points.data[column].array
+                                 if points.data is not None and column in points.data else None
+                                 for column in points.recipe)
         return cls(artist, points, getattr(artist, XY_NAME_ATTR), sheet or fallback,
-                   uid, column_id, "Y" if artist.axes is primary else "Y2", order, points.x[order])
+                   uid, column_id, "Y" if artist.axes is primary else "Y2", order, points.x[order], worksheet_values)
+
+    def values_at(self, position):
+        row = int(self.points.rows[position])
+        x, y = self.worksheet_values
+        # Matplotlib draws doubles. Keep the worksheet values for the table and clipboard,
+        # including integers outside the range where a double can represent every integer.
+        return (row, x[row - 1] if x is not None else self.points.x[position],
+                y[row - 1] if y is not None else self.points.y[position])
 
     def nearest(self, x, y, tolerance):
         axes = self.artist.axes
@@ -115,8 +127,8 @@ class Observations(QAbstractTableModel):
 
     def values(self, row):
         item, pos = self.observation(row)
-        points = item.points
-        return item.name, item.sheet, int(points.rows[pos]), item.side, float(points.x[pos]), float(points.y[pos])
+        source_row, x, y = item.values_at(pos)
+        return item.name, item.sheet, source_row, item.side, x, y
 
     def rowCount(self, parent=None):
         return 0 if (parent is not None and parent.isValid()) or not self.ends else int(self.ends[-1])

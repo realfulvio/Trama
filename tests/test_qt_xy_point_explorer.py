@@ -182,3 +182,13 @@ class XYPointExplorerTests(unittest.TestCase):
                 path = Path(directory) / f"xy.{ext}"
                 run.result.figure.savefig(path)
                 self.assertGreater(path.stat().st_size, 1000)
+
+    def test_integer_precision_in_table_and_clipboard(self):
+        large = 2**53 + 1
+        self.project.tables[self.title].raw["S1"] = [large + 20*i for i in range(6)]
+        _, panel = self.graph()
+        panel.step(1)
+        row = next(i for i, values in enumerate(self.values(panel)) if values[0] == "S1")
+        self.assertEqual(panel.model.index(row, 5).data(), str(large + 100))
+        panel.copy.click()
+        self.assertIn(str(large + 100), self.app.clipboard().text())
