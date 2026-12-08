@@ -20,7 +20,7 @@ from analisi.i18n import active_language, ui
 from . import batch_export as bx
 from .export_options import SESSION
 from .pdf_bundle import bundle_sheets
-from .theme import fit_dialog
+from .theme import fit_dialog, scroll_body
 
 FORMAT_LABELS = (("PNG", "png"), ("SVG", "svg"), ("PDF", "pdf"))
 
@@ -162,9 +162,9 @@ class BatchExportDialog(QDialog):
         self.setWindowTitle(text("title"))
         self.project, self.rows = project, list(rows)
         self.batch, self.outcomes, self.names, self.running = None, None, {}, False
-        outer = QVBoxLayout(self)
+        body = scroll_body(self)
         self.pages = QStackedWidget()
-        outer.addWidget(self.pages, 1)
+        body.addWidget(self.pages, 1)
         self.pages.addWidget(self._setup_page(folder))
         self.pages.addWidget(self._run_page())
         footer = QHBoxLayout()
@@ -177,7 +177,7 @@ class BatchExportDialog(QDialog):
         self.close_button.clicked.connect(self.reject)
         footer.addWidget(self.export_button)
         footer.addWidget(self.close_button)
-        outer.addLayout(footer)
+        self.layout().addLayout(footer)
         self.refresh()
         fit_dialog(self, 760, 600)
 
