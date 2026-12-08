@@ -15,7 +15,6 @@ import argparse
 from io import BytesIO
 from pathlib import Path
 import platform
-import resource
 import sys
 import threading
 import time
@@ -34,11 +33,7 @@ from analisi.data import Dataset  # noqa: E402
 from analisi.presentation import apply_style  # noqa: E402
 from analisi.workbench import analyse  # noqa: E402
 from trama_qt.project import Project, compute  # noqa: E402
-
-
-def peak_mb() -> float:
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
+from tests._benchmark_memory import peak_rss_mib as peak_mb  # noqa: E402
 
 
 def build_frame(rows: int) -> pd.DataFrame:

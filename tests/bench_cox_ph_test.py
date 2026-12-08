@@ -7,7 +7,6 @@ none. Times are rounded to 1 decimal (heavy ties) and to 4 decimals (few ties).
 import argparse
 import json
 from pathlib import Path
-import resource
 import subprocess
 import sys
 import time
@@ -17,6 +16,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+from tests._benchmark_memory import peak_rss_mib  # noqa: E402
 
 PREDICTORS = ["X1", "X2", "X3", "X4", "X5", "Gruppo"]
 
@@ -51,7 +52,7 @@ def run(rows, ties, test, transform, decimals):
     start = time.perf_counter()
     result = cox.cox_result(frame, options)
     seconds = time.perf_counter() - start
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024     # MiB on Linux
+    peak = peak_rss_mib()
     sheet = result.tables.get(ph.SHEET)
     return {"rows": rows, "time_decimals": decimals, "ties": ties, "test": test, "transform": transform if test else None,
             "seconds": round(seconds, 3), "peak_rss_mib": round(peak, 1), "newton_fits": len(fits),

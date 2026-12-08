@@ -9,7 +9,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import resource
 import sys
 import time
 
@@ -18,14 +17,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
+from tests._benchmark_memory import current_rss_bytes, peak_rss_bytes  # noqa: E402
+
 
 def rss_mb():
-    with open("/proc/self/statm") as handle:
-        return int(handle.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e6
+    return current_rss_bytes() / 1e6
 
 
 def peak_mb():
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e3  # Linux reports kilobytes.
+    return peak_rss_bytes() / (1024 * 1000)  # Keep the existing scale of thousands of KiB.
 
 
 def main():

@@ -18,6 +18,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from tests._benchmark_memory import current_rss_mib, peak_rss_mib  # noqa: E402
 
 # name -> (rows, variables, clusters, distance, standardize, graph)
 SCENARIOS = {
@@ -82,25 +85,8 @@ def options(variables, distance="Euclidean", standardize=False, graph=False):
             "Standardize": standardize, "Graph": graph}
 
 
-def peak_rss_mib():
-    import resource
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak / 1024 if sys.platform != "darwin" else peak / 2**20
-
-
-def current_rss_mib():
-    try:
-        for line in Path("/proc/self/status").read_text().splitlines():
-            if line.startswith("VmRSS"):
-                return int(line.split()[1]) / 1024
-    except OSError:
-        pass
-    return 0.
-
-
 def measure(name, mode):
     """One scenario in this interpreter. ``mode`` is time, memory or cancel."""
-    sys.path.insert(0, str(ROOT))
     from analisi import cluster_silhouette as module
     from analisi.workbench import analyse
     rows, variables, clusters, distance, standardize, graph = SCENARIOS[name]
@@ -122,7 +108,10 @@ def measure(name, mode):
                        "mean_silhouette": round(float(mean), 6)})
     elif mode == "memory":
         import tracemalloc
-        baseline = current_rss_mib()
+        try:
+            baseline = current_rss_mib()
+        except OSError:
+            baseline = 0.0
         tracemalloc.start()
         analyse(module.METHOD, data, request)
         _, peak = tracemalloc.get_traced_memory()
@@ -177,7 +166,6 @@ def cancel_latency(module, analyse, data, request, rows, clusters):
 
 def rejection(name):
     """Time and peak allocation of an early rejection. Nothing near the size of a distance array may be allocated."""
-    sys.path.insert(0, str(ROOT))
     import numpy as np
     import pandas as pd
     import tracemalloc

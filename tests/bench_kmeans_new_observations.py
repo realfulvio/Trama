@@ -11,7 +11,6 @@ peak resident memory of the process. A last phase sets the cancel flag from anot
 import argparse
 from pathlib import Path
 import platform
-import resource
 import sys
 import threading
 import time
@@ -24,13 +23,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from analisi import kmeans_new_observations as new  # noqa: E402
 from analisi.workbench import analyse  # noqa: E402
+from tests._benchmark_memory import peak_rss_mib as peak_mb  # noqa: E402
 
 VARIABLES = [f"v{i}" for i in range(1, 7)]
-
-
-def peak_mb():
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
 
 
 def data(rows):

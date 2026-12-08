@@ -13,7 +13,6 @@ and the peak resident size of the process. Times come from a run without tracing
 from io import BytesIO, StringIO
 from pathlib import Path
 import platform
-import resource
 import sys
 import time
 import tracemalloc
@@ -31,6 +30,7 @@ import pandas as pd  # noqa: E402
 from analisi import meta_analysis as ma  # noqa: E402
 from analisi import meta_subgroups as ms  # noqa: E402
 from analisi.i18n import set_language  # noqa: E402
+from tests._benchmark_memory import peak_rss_mib  # noqa: E402
 
 STUDIES, GROUPS, SEED = 50_000, 8, 20261207
 
@@ -122,7 +122,7 @@ def main():
               f"sheets · labels, {cells} cells, CSV  {sheet_time:8.3f} s   peak {sheet_peak:8.1f} MiB",
               f"drawing · forest plot, PNG and SVG {draw_time:8.3f} s   peak {draw_peak:8.1f} MiB",
               f"graph-only change (cached fit)     {cached_time:8.3f} s   new fits {ms.STATS['fits'] - fits}",
-              f"peak resident memory of the process: {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:.1f} MiB",
+              f"peak resident memory of the process: {peak_rss_mib():.1f} MiB",
               "",
               f"studies in the sheets: {len(tables[ms.STUDIES_SHEET]):,}; drawn: {info['drawn']:,} of "
               f"{info['estimated']:,}",

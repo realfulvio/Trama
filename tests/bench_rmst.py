@@ -12,7 +12,6 @@ import argparse
 import json
 import platform
 from pathlib import Path
-import resource
 import statistics
 import sys
 import time
@@ -21,10 +20,9 @@ import tracemalloc
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-def rss_mb():
-    with open("/proc/self/statm") as handle:
-        return int(handle.read().split()[1]) * resource.getpagesize() / 1048576
+from tests._benchmark_memory import current_rss_mib as rss_mb  # noqa: E402
 
 
 def frame(rows, seed=2026):

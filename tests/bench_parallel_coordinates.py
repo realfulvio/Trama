@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -19,9 +20,15 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from tests._benchmark_memory import peak_rss_mib  # noqa: E402
 
 
 def _vm_hwm_mib() -> float | None:
+    if sys.platform == "win32":
+        peak = peak_rss_mib()
+        return round(peak, 2) if math.isfinite(peak) else None
     status = Path("/proc/self/status")
     if not status.exists():
         return None
@@ -53,8 +60,6 @@ def main(argv=None) -> int:
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.setdefault("MPLBACKEND", "QtAgg")
-    sys.path.insert(0, str(ROOT))
-
     from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
     from PySide6 import __version__ as pyside
     from PySide6.QtCore import QEvent

@@ -1,10 +1,10 @@
 """Benchmark 50,000 rows x 6 series across 0, 1 and 2 plot insets + throttled canvas drag."""
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import time
 import tracemalloc
 from types import SimpleNamespace
-import os
 
 import matplotlib
 matplotlib.use("Agg")
@@ -19,17 +19,18 @@ try:
 except ImportError:  # pragma: no cover
     QApplication = None
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from analisi.figure_export import export_figure
 from analisi.plot_insets import PLOT_INSETS, inset_axes
 from analisi.presentation import apply_style
 from analisi.xy_series import XY_METHOD, xy_series
+from tests._benchmark_memory import current_rss_mib
 
 
 def _rss_mb():
     try:
-        with open("/proc/self/statm", "r", encoding="utf-8") as fh:
-            pages = int(fh.read().split()[1])
-        return pages * os.sysconf("SC_PAGE_SIZE") / (1024 * 1024)
+        return current_rss_mib()
     except OSError:
         return 0.0
 

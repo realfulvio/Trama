@@ -10,7 +10,6 @@ warm-up pass) and the resident memory in MB before, after the first table is ope
 import argparse
 import json
 from pathlib import Path
-import resource
 import statistics
 import sys
 import time
@@ -19,10 +18,9 @@ import tkinter as tk
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-def rss_mb():
-    with open("/proc/self/statm") as handle:
-        return int(handle.read().split()[1]) * resource.getpagesize() / 1048576
+from tests._benchmark_memory import current_rss_mib as rss_mb  # noqa: E402
 
 
 def settle(root):

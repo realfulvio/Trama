@@ -15,7 +15,6 @@ import argparse
 import os
 from pathlib import Path
 import platform
-import resource
 import sys
 import time
 
@@ -27,11 +26,7 @@ matplotlib.use("Agg")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from analisi import fleiss_kappa as fk  # noqa: E402
-
-
-def peak_mb():
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
+from tests._benchmark_memory import peak_rss_mib as peak_mb  # noqa: E402
 
 
 def hardware():

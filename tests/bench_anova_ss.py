@@ -14,13 +14,16 @@ from itertools import combinations, product
 import json
 from math import prod
 from pathlib import Path
-import resource
 import statistics
 import sys
 import time
 
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tests._benchmark_memory import peak_rss_mib  # noqa: E402
 
 TYPES = ("Type III", "Type I", "Type II")
 
@@ -86,7 +89,7 @@ def main(argv=None):
                 reference = table
             # The residual row is the same in every type.
             assert abs(table.loc["Residual", "SS"] - reference.loc["Residual", "SS"]) <= 1e-9 * reference.loc["Residual", "SS"]
-        record["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+        record["peak_rss_mb"] = round(peak_rss_mib(), 1)
         print(json.dumps(record), flush=True)
 
 
