@@ -136,7 +136,7 @@ from .spline_fit import SPLINE_FIT
 from .outlier_screening import OPTIONS as OUTLIER_OPTIONS, OUTLIERS, identify_outliers
 from .rosner_esd import METHOD as ROSNER, OPTIONS as ROSNER_OPTIONS, rosner_esd
 from .parameter_intervals import (OPTIONS as PARAMETER_CI_OPTIONS, WALD, settings as parameter_ci_settings,
-                                  parameter_outputs, ProfileBudget, REPORT_LOG_IC50,
+                                  BREAKPOINT_SET, parameter_reports, ProfileBudget, REPORT_LOG_IC50,
                                   TRANSFORMED_PARAMETERS, has_ic50, log_ic50_table)
 from .normality import NORMALITY, OPTIONS as NORMALITY_OPTIONS, is_legacy as legacy_normality, normality
 from .paired_proportions import OPTIONS as PAIRED_PROPORTIONS_OPTIONS, PAIRED_PROPORTIONS, paired_proportions
@@ -1240,12 +1240,15 @@ def _nonlinear(frame, o, axes=None, compact=False, *, parameter_budget=None, ran
         axes.plot(curve_x, curve_y, color=colors[label])
         if residual_axes is not None:
             residual_axes.scatter(fit.residuals["X"], fit.residuals["Residual"], color=colors[label])
-        parameters, parameter_status = parameter_outputs(fit, model, parameter_config, budget=parameter_budget)
+        parameters, parameter_status, components = parameter_reports(fit, model, parameter_config,
+                                                                     budget=parameter_budget)
         if interval_band is not None:
             draw_fit_interval_band(axes, interval_band, parameters, parameter_config.level)
         tables["Parameters"][label] = parameters.rename_axis("Parameter")
         if parameter_status is not None:
             tables.setdefault("Parameter CI status", {})[label] = parameter_status.rename_axis("Parameter")
+        if components is not None:
+            tables.setdefault(BREAKPOINT_SET, {})[label] = components
         if report_log_ic50:
             tables.setdefault(TRANSFORMED_PARAMETERS, {})[label] = log_ic50_table(parameters)
         tables["Fit"][label] = _report({**fit.diagnostics, **fit_bounds}).rename_axis("Metric")
@@ -1264,7 +1267,8 @@ def _nonlinear(frame, o, axes=None, compact=False, *, parameter_budget=None, ran
     if compact:
         outputs = {title: pd.concat(parts, names=["Group"]) for title, parts in tables.items()}
     else:
-        outputs = {f"{title}: {label}": parts[label] for label in fits for title, parts in tables.items()}
+        outputs = {f"{title}: {label}": parts[label] for label in fits
+                   for title, parts in tables.items() if label in parts}
     # Additions below receive the Fits already computed. Never refit here: other packages hook in as well.
     if band:
         sheets, status = band_outputs(fits, model, y, band, o.get("Weighting", "Unweighted"), axes, colors)

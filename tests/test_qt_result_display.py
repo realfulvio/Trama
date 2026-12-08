@@ -41,6 +41,27 @@ class ReportDisplayTests(unittest.TestCase):
         self.addCleanup(set_language, active_language())
         set_language("en")
 
+    def test_breakpoint_components_have_bilingual_labels_and_copy_full_precision(self):
+        from PySide6.QtCore import Qt
+        from tests.test_breakpoint_profile import LEVEL, OPTIONS, SHEET, local_minimum_example
+        from trama_qt.models import FrameModel
+        from trama_qt.result_tabs import result_cells, result_labels
+
+        report = analyse(NONLINEAR, local_minimum_example(), {**OPTIONS, LEVEL: 65}).tables[SHEET]
+        for language, title, lower, selected, status in (
+            ("en", "Breakpoint confidence set", "Lower limit", "Yes", "Data bound"),
+            ("it", "Insieme di confidenza del punto di cambio", "Limite inferiore", "Sì", "Limite dai dati"),
+        ):
+            set_language(language)
+            caption, headers = result_labels(NONLINEAR, SHEET, report)
+            self.assertEqual(caption, title)
+            display = result_cells(NONLINEAR, SHEET, report)
+            model = FrameModel(display, header_labels=headers)
+            self.assertEqual(model.headerData(1, Qt.Orientation.Horizontal), lower)
+            self.assertEqual(model.index(0, 3).data(), selected)
+            self.assertEqual(model.index(2, 5).data(), status)
+            self.assertEqual(float(model.plain_text(0, 1).replace(",", ".")), report.at[1, "Lower limit"])
+
     def test_p_value_row_is_formatted_in_both_short_and_multiresponse_reports(self):
         from trama_qt.models import FrameModel
 

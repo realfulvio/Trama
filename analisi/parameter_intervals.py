@@ -17,6 +17,7 @@ from .field_error import FieldError
 from .fit_weights import (UNWEIGHTED, INVERSE_VARIANCE, NONLINEAR_WEIGHTINGS,
                          FITTED_WEIGHTINGS, INFERENCE_WEIGHTS, uses_observed_y, observed_scales)
 from .monte_carlo import MonteCarloCancelled
+from .segmental_fit import breakpoint_confidence
 
 METHOD, LEVEL = 'Parameter intervals', 'Parameter confidence level (%)'
 WALD, PROFILE = METHODS = ('Symmetric (Wald)', 'Profile likelihood')
@@ -24,6 +25,7 @@ OPTIONS = {METHOD: METHODS, LEVEL: 95.0}
 LABEL_KEYS = {METHOD: 'parameter_ci.method', LEVEL: 'parameter_ci.level'}
 CHOICE_KEYS = {WALD: 'parameter_ci.wald', PROFILE: 'parameter_ci.profile'}
 STATUS = 'Parameter CI status'
+BREAKPOINT_SET = 'Breakpoint confidence set'
 REPORT_LOG_IC50 = 'Report log10(IC50)'
 TRANSFORMED_PARAMETERS = 'Transformed parameters'
 MAX_POINTS, MAX_PARAMETERS = 5000, 8
@@ -121,11 +123,7 @@ class ProfileBudget:
             raise BudgetExceeded('Profile refitting budget exceeded; no substitute interval was used.')
 
 
-def _profile(fit, model, level, budget):
-    return profile_limits(fit, MODELS[model], level, budget)
-
-
-def profile_limits(fit, spec, level, budget=None, *, max_parameters=None):
+def profile_limits(fit, spec, level, budget=None, *, max_parameters=None, skip=()):
     """Profile a confirmed fit using explicit equation and parameter bounds.
 
     ``spec.equation(X, *free_parameters)`` includes any fixed coefficients in
@@ -211,6 +209,8 @@ def profile_limits(fit, spec, level, budget=None, *, max_parameters=None):
         return intervals, kinds, reasons
 
     for k in range(p):
+        if k in skip:
+            continue
         nuisance = np.arange(p) != k
         cache = {0.: base-target}
 
@@ -269,19 +269,62 @@ def profile_limits(fit, spec, level, budget=None, *, max_parameters=None):
     return intervals, kinds, reasons
 
 
-def parameter_outputs(fit, model, config, *, budget=None):
-    """Return an independent parameter frame and optional per-parameter status.
+def _breakpoint_report(fit, level, budget):
+    n = len(fit.residuals)
+    if n > MAX_POINTS:
+        raise Unavailable(f'Profile intervals support at most {MAX_POINTS} complete observations per fit.')
+    budget.consume(n)
+    df = fit.diagnostics['df']
+    multiplier = 1 + stats.f.ppf(level / 100, 1, df) / df
+    data = fit.residuals
+    components, bounds = breakpoint_confidence(data['X'].to_numpy(float), data['Observed'].to_numpy(float),
+                                                fit.residual_scales, data['Residual'].to_numpy(float), multiplier)
+    low, high = components.T
+    estimate = fit.parameters.at['X0', 'Estimate']
+    selected = (low <= estimate) & (estimate <= high)
+    if selected.sum() != 1:
+        raise Unavailable('Breakpoint profile could not be resolved across the estimable X range.')
+    return pd.DataFrame({'Lower limit': low, 'Upper limit': high, 'Contains estimate': selected,
+                         'Lower status': np.where(low == bounds[0], 'Data bound', 'Profile root'),
+                         'Upper status': np.where(high == bounds[1], 'Data bound', 'Profile root')},
+                        index=pd.RangeIndex(1, len(low) + 1, name='Component'))
+
+
+def parameter_reports(fit, model, config, *, budget=None):
+    """Return estimates, optional status and the supported breakpoint components.
 
     The exact legacy frame is returned unchanged for Wald/95. Bounds, failed
     searches and budget exhaustion are explicit; no failed profile becomes a
     Wald interval and no finite search is described as proof of infinity.
     """
     if config.method == WALD and config.level == 95.:
-        return fit.parameters, None
+        return fit.parameters, None, None
     level = float(config.level)
     table = fit.parameters.drop(columns=['CI 95% low', 'CI 95% high']).copy()
+    components = None
     if config.method == PROFILE:
-        limits, kinds, reasons = _profile(fit, model, level, budget if budget is not None else ProfileBudget())
+        budget = budget if budget is not None else ProfileBudget()
+        breakpoint = ()
+        if getattr(fit, 'automatic_breakpoint', False):
+            position = table.index.get_loc('X0')
+            breakpoint = (position,)
+            try:
+                components = _breakpoint_report(fit, level, budget)
+            except (Unavailable, ValueError, FloatingPointError) as error:
+                breakpoint_error = str(error)
+        limits, kinds, reasons = profile_limits(fit, MODELS[model], level, budget, skip=breakpoint)
+        if breakpoint:
+            if components is None:
+                reasons[position] = breakpoint_error
+            else:
+                selected = components.loc[components['Contains estimate']].iloc[0]
+                limits[position] = selected[['Lower limit', 'Upper limit']]
+                kinds[position] = selected[['Lower status', 'Upper status']]
+                for side, kind in enumerate(kinds[position]):
+                    if len(components) > 1:
+                        reasons[position, side] = 'See Breakpoint confidence set for all components.'
+                    elif kind == 'Data bound':
+                        reasons[position, side] = 'The confidence set reaches the limit of the estimable X range.'
     else:
         delta = stats.t.isf((100-level)/200, fit.diagnostics['df'])*table['SE'].to_numpy(float)
         limits = table['Estimate'].to_numpy(float)[:,None] + delta[:,None]*np.array([-1.,1.])
@@ -303,4 +346,10 @@ def parameter_outputs(fit, model, config, *, budget=None):
         status['Inference'] = (INFERENCE_WEIGHTS if weighting in FITTED_WEIGHTINGS else
                                'Supplied relative SDs, held fixed' if weighting == INVERSE_VARIANCE else
                                'Observed Y weights, held fixed')
+    return table, status, components
+
+
+def parameter_outputs(fit, model, config, *, budget=None):
+    """Return a parameter frame and optional status for existing callers."""
+    table, status, _ = parameter_reports(fit, model, config, budget=budget)
     return table, status

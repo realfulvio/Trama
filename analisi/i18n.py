@@ -6349,6 +6349,32 @@ _IT.update({
 })
 KEY_BY_LABEL[_EN["parameter_ci.level"]] = "parameter_ci.level"
 
+_BREAKPOINT_LABELS = {
+    "sheet": ("Breakpoint confidence set", "Insieme di confidenza del punto di cambio"),
+    "component": ("Component", "Componente"),
+    "lower_limit": ("Lower limit", "Limite inferiore"),
+    "upper_limit": ("Upper limit", "Limite superiore"),
+    "contains_estimate": ("Contains estimate", "Contiene la stima"),
+    "lower_status": ("Lower status", "Stato inferiore"),
+    "upper_status": ("Upper status", "Stato superiore"),
+    "root": ("Profile root", "Radice del profilo"),
+    "data_bound": ("Data bound", "Limite dai dati"),
+    "bound_reason": ("The confidence set reaches the limit of the estimable X range.",
+                     "L’insieme di confidenza raggiunge il limite dell’intervallo stimabile di X."),
+    "multiple": ("See Breakpoint confidence set for all components.",
+                 "Tutte le componenti sono nel foglio Insieme di confidenza del punto di cambio."),
+    "insufficient_precision": ("Breakpoint profile uncertainty is below the available numerical precision.",
+                               "L’incertezza del punto di cambio è sotto la precisione numerica disponibile."),
+    "unresolved": ("Breakpoint profile could not be resolved across the estimable X range.",
+                   "Impossibile determinare il profilo del punto di cambio in tutto l’intervallo stimabile di X."),
+}
+for _id, (_english, _italian) in _BREAKPOINT_LABELS.items():
+    _key = f"breakpoint_ci.{_id}"
+    _EN[_key], _IT[_key] = _english, _italian
+    KEY_BY_LABEL[_english] = _key
+_EN.update({"breakpoint_ci.yes": "Yes", "breakpoint_ci.no": "No"})
+_IT.update({"breakpoint_ci.yes": "Sì", "breakpoint_ci.no": "No"})
+
 _EN.update({
     "gfit.profile.hint": "Parameter profiles refit all series jointly, counting each shared coefficient once. The confidence level on this page applies to parameters; response bands use their separate level. Bounds and unavailable limits are reported explicitly. You can cancel the calculation.",
     "gfit.error.profile_parameters": "Global profile intervals support at most {count} free coordinates.",

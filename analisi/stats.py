@@ -485,6 +485,7 @@ class Fit:
     # Exact per-observation scales used in the confirmed WLS/last IRLS fit.
     # Retaining them avoids reconstructing weights from rounded or zero residuals.
     residual_scales: np.ndarray | None = field(default=None, kw_only=True)
+    automatic_breakpoint: bool = field(default=False, kw_only=True)
 
 
 def _fit_curve(part, x, y, model, label, sigma, initial=None, weighting=None, *, fixed=None, start=None):
@@ -649,7 +650,7 @@ def _fit_once(part, x, y, model, label, sigma, initial=None, weighting=None,
         retained_scales = np.array(scales, dtype=float, copy=True)
         retained_scales.setflags(write=False)
     return Fit(summary, part, curve, ss, diagnostics, residuals, covariance=covariance,
-               residual_scales=retained_scales), magnitudes
+               residual_scales=retained_scales, automatic_breakpoint=automatic_segmental), magnitudes
 
 
 def _coefficient_values(spec, values):
