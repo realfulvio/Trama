@@ -33,8 +33,8 @@ from .presentation import Layout
 from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
 from . import (canonical_correlation, cox_validation, firth_logit, hurdle_count, kmeans_new_observations,
-               multinomial_logit, pca_supplementary, quantile_regression, worksheet_join)
-from .worksheet_join_app import side_title
+               multinomial_logit, multinomial_validation, pca_supplementary, quantile_regression, worksheet_join)
+from .worksheet_join_app import side_titles
 from .xy_series import SERIES_SOURCES, XY_METHOD, xy_source_references
 
 MAX_TABLES = 256
@@ -512,9 +512,7 @@ def _join_sources(tables, members):
     found = set()
     for title, slot in members:
         method, options = tables[title].analyses[slot]
-        right = side_title(method, options)
-        if right in tables:
-            found.add(right)
+        found.update(right for right in side_titles(method, options) if right in tables)
     return found
 
 
@@ -552,6 +550,9 @@ def _remap_options(options, slot_map, old_count, new_count, link_map, table_name
     new_rows = kmeans_new_observations.sheet_title(options)
     if new_rows is not None and table_names and new_rows in table_names:
         options[kmeans_new_observations.SHEET] = table_names[new_rows]  # And the new rows of a K-means fit.
+    external = multinomial_validation.sheet_title(options)
+    if external is not None and table_names and external in table_names:
+        options[multinomial_validation.SHEET] = table_names[external]  # And the external sheet of a validation.
     validation = cox_validation.sheet_title(options)
     if validation is not None and table_names and validation in table_names:
         options[cox_validation.SHEET] = table_names[validation]  # And the validation cohort of a Cox regression.

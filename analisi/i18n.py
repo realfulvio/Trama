@@ -6099,6 +6099,19 @@ for _key in ("mnl.method", "mnl.field.order", "mnl.field.reference", "mnl.field.
              "mnl.field.graph_values"):
     KEY_BY_LABEL.setdefault(_MNL_EN[_key], _key)
 
+# Validation of a multinomial logistic model (cross-validation or an external worksheet): the Validation page, its
+# sheets, the linked calibration graph and the exact engine messages. Only its own field names join the label map.
+from .multinomial_validation_text import EN as _MNLVAL_EN, IT as _MNLVAL_IT  # noqa: E402
+
+_MNLVAL_CLASH = sorted(_key for _key in _MNLVAL_EN if _key in _EN)
+if _MNLVAL_CLASH:
+    raise RuntimeError("Multinomial validation catalog keys already in use: " + ", ".join(_MNLVAL_CLASH))
+_EN.update(_MNLVAL_EN)
+_IT.update(_MNLVAL_IT)
+for _key in ("mnlval.field.mode", "mnlval.field.folds", "mnlval.field.seed", "mnlval.field.fold_column",
+             "mnlval.field.columns", "mnlval.field.calibration_graph"):
+    KEY_BY_LABEL.setdefault(_MNLVAL_EN[_key], _key)
+
 # Firth logistic regression: captions, hints, result labels and engine messages in a leaf module, merged like the
 # multinomial ones; only the method name and its own field names join the label map.
 from .firth_logit_catalog import EN as _FIRTH_EN, IT as _FIRTH_IT

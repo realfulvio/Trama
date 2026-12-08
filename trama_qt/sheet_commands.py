@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from analisi import linked_tables
 from analisi.layout_legend import remap_common_legend_sheet, remap_common_legend_slots
-from analisi.worksheet_join_app import side_field, side_title
+from analisi.worksheet_join_app import side_references
 from analisi.data import info_references
 from analisi.info import InfoSheet, info_contexts
 from analisi.legacy_layout_edit import LEGACY_PANEL_DATA
@@ -178,8 +178,9 @@ class SheetCommands:
         for run in self.runs:
             if run.title == title:
                 run.title = name
-            if side_title(run.method, run.options) == title:
-                run.options = {**run.options, side_field(run.method): name}
+            renamed = {field: name for field, side in side_references(run.method, run.options) if side == title}
+            if renamed:
+                run.options = {**run.options, **renamed}
                 self.tables[run.title].analyses[run.slot] = run.method, run.options
             if run.method == XY_METHOD and isinstance(run.options, dict) and SERIES_SOURCES in run.options:
                 entries = run.options[SERIES_SOURCES]

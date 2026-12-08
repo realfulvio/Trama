@@ -33,6 +33,7 @@ from analisi import lin_ccc, lin_ccc_labels
 from analisi import factor_analysis, factor_analysis_labels
 from analisi import cox_intervals, cox_intervals_labels
 from analisi import cox_validation, cox_validation_labels
+from analisi import multinomial_validation_labels
 from analisi import mixed_covariance_labels, rm_sphericity
 from analisi import (kmeans_options, kmeans_reports, meta_regression, meta_regression_labels, multinomial_logit,
                      multinomial_logit_labels)
@@ -175,6 +176,8 @@ def result_labels(method, title, frame=None):
         return ordinal_brant_labels.labels(title, frame)
     if method == META_ANALYSIS and meta_subgroups_labels.owns(title):
         return meta_subgroups_labels.labels(title, frame)
+    if method == multinomial_logit.METHOD and multinomial_validation_labels.owns(title, frame):
+        return multinomial_validation_labels.labels(title, frame)
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.labels(title, frame)
     if method == firth_logit.METHOD:
@@ -334,6 +337,8 @@ def result_cells(method, title, frame):
         return ordinal_brant_labels.cells(title, frame)
     if method == META_ANALYSIS and meta_subgroups_labels.owns(title):
         return meta_subgroups_labels.cells(title, frame)
+    if method == multinomial_logit.METHOD and multinomial_validation_labels.owns(title, frame):
+        return multinomial_validation_labels.cells(title, frame)
     if method == multinomial_logit.METHOD:
         return multinomial_logit_labels.cells(title, frame)
     if method == firth_logit.METHOD:

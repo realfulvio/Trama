@@ -726,7 +726,8 @@ class AnalysisDialog(QDialog):
             page_specs = (*page_specs, ("supplementary", tr("pca.supp.tab")))
         if self.method == multinomial_dialog.engine.METHOD:
             page_specs = (("variables", tr("mnl.tab.data")), ("options", tr("mnl.tab.model")),
-                          ("prediction", tr("mnl.tab.prediction")), ("graph", tr("mnl.tab.graph")))
+                          ("prediction", tr("mnl.tab.prediction")), ("graph", tr("mnl.tab.graph")),
+                          ("validation", tr("mnlval.field.tab")))
         if self.method == firth_dialog.engine.METHOD:
             page_specs = (("variables", tr("firth.tab.data")), ("options", tr("firth.tab.model")),
                           ("prediction", tr("firth.tab.prediction")), ("graph", tr("firth.tab.graph")))

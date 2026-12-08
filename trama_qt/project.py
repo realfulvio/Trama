@@ -17,6 +17,7 @@ import pandas as pd
 from analisi import ancova_conditional, ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot
 from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
 from analisi import cox_validation, cox_validation_plot
+from analisi import multinomial_validation, multinomial_validation_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -99,7 +100,7 @@ from analisi.select_transform import SELECT_TRANSFORM, seeded_transform_options
 from analisi.survival_plot import style_after_parameter_change as survival_style
 from analisi.survival_plot import SURVIVAL_GRAPH
 from analisi.workbench import GROUPS, analyse
-from analisi.worksheet_join_app import WorksheetJoinSources, side_title, stored_legacy_view
+from analisi.worksheet_join_app import WorksheetJoinSources, side_titles, stored_legacy_view
 from analisi.worksheet_history import WorksheetChange, WorksheetHistory, WorksheetState
 from analisi.conditional_formatting import sync_rule_names, validate_rules as validate_conditional_rules
 from analisi.worksheet_column_identity import (COLUMN_IDS, after_deletion as column_ids_after_deletion,
@@ -148,7 +149,7 @@ def run_view(method):
     if method in LEGACY_GRAPH_METHODS or method in {
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
             ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
-            *cox_validation_plot.METHODS}:
+            *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS}:
         return "graph"
     return "result"
 
@@ -206,6 +207,8 @@ class Run:
             return f"{tr('coxval.sheet.Calibration')} · {self.title}"
         if self.method == cox_validation_plot.BRIER_METHOD:
             return f"{tr('coxval.graph.brier_title')} · {self.title}"
+        if self.method == multinomial_validation_plot.METHOD:
+            return f"{tr('mnlval.graph.title')} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
@@ -316,6 +319,10 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
             # one progress step per bootstrap replicate; the validation worksheet is join_data
             result = cox_validation.analysis(frame, run.options, join_data, cancel=control.cancel,
                                              progress=control.report)
+        elif (run.method == multinomial_validation.METHOD and multinomial_validation.requested(run.options)
+              and control is not None):  # one progress step per fold; the other worksheets are join_data
+            result = multinomial_validation.analysis(frame, run.options, join_data, cancel=control.cancel,
+                                                     progress=control.report)
         elif run.method == XY_METHOD:
             result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),
                                sources=xy_sources)
@@ -1342,7 +1349,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         multinomial models that predict on them, and multi-sheet XY graphs referencing them."""
         titles = set(titles)
         found = [run for run in self.runs if run.title in titles and run.source is None
-                 or side_title(run.method, run.options) in titles]
+                 or not titles.isdisjoint(side_titles(run.method, run.options))]
         if include_xy_sources:
             seen = {id(run) for run in found}
             for run in self.xy_source_readers(titles):
@@ -1621,7 +1628,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         """Confirm a calculated candidate. Returns its index and the analyses that read it."""
         previous = self.runs[index] if index is not None else None
         children = (self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
-                    + self._cox_validation_linked_plots(run))
+                    + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run))
         hierarchy_source = None
         if run.method == "Hierarchical clustering":
             hierarchy_source = next((table for table in hierarchy.MERGE_TABLES if table in result.table_contexts), None)
@@ -1650,6 +1657,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != hierarchy.LINKED_GRAPHS}
         if run.method == cox_validation.METHOD and not set(cox_validation.LINKED).isdisjoint(run.options):  # once
             run.options = {key: value for key, value in run.options.items() if key not in cox_validation.LINKED}
+        if (run.method == multinomial_validation.METHOD
+                and not set(multinomial_validation.LINKED).isdisjoint(run.options)):  # once
+            run.options = {key: value for key, value in run.options.items()
+                           if key not in multinomial_validation.LINKED}
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1740,6 +1751,16 @@ class Project(WorksheetJoinSources, SheetCommands):
             if not any(child.method == method and child.source == source for child in self.runs):
                 children.append(Run(method, run.title, {}, source=source))
         return children
+
+    def _multinomial_validation_linked_plots(self, run):
+        """The calibration graph that reads the validation sheet of a multinomial model, added once when asked for."""
+        if not multinomial_validation.linked_requests(run.options):
+            return []
+        method = multinomial_validation_plot.METHOD
+        source = ResultSource(run.uid, multinomial_validation_plot.SOURCE_TABLE)
+        if any(child.method == method and child.source == source for child in self.runs):
+            return []
+        return [Run(method, run.title, {}, source=source)]
 
     def _hierarchy_linked_plots(self, run, table):
         requested = hierarchy.requested_graphs(run.options)
@@ -3410,7 +3431,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 or any(sheet.uid not in info_ids and (sheet.table in titles or sheet.worksheet in owners)
                        for sheet in self.info_sheets.values())
                 or any(run.title in titles or run.source and run.source.analysis_id in uids
-                       or side_title(run.method, run.options) in titles
+                       or not set(titles).isdisjoint(side_titles(run.method, run.options))
                        or reads_copy((run.style or {}).get(TABLES, ())) for run in self.runs[:-len(runs)])
                 or any(refs.intersection(layout.panels) or reads_copy(layout.tables)
                        for index, layout in enumerate(self.layouts) if index != change.index)):

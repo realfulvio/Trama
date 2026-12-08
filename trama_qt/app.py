@@ -171,6 +171,11 @@ def main(argv=None):
             status = cox_validation_smoke(folder,
                                           dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                           size=_option(argv, "--size"))
+        elif only == "qt-multinomial-validation":
+            from .multinomial_validation_smoke import run as mnl_validation_smoke  # EN/IT, --theme, --size WxH.
+            status = mnl_validation_smoke(folder,
+                                          dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                          size=_option(argv, "--size"))
         elif only == "qt-time-roc-compare":
             from .time_roc_compare_smoke import run as compare_smoke  # Two time-dependent AUCs: EN/IT, --theme, --size.
             status = compare_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

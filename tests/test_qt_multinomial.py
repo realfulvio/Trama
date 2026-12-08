@@ -229,7 +229,7 @@ class QtMultinomialTests(unittest.TestCase):
         dialog = self.dialog_for()
         editor = dialog.multinomial
         self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
-                         ["Data", "Model", "Prediction", "Graph"])
+                         ["Data", "Model", "Prediction", "Graph", "Validation"])
         self.assertEqual(editor.response.currentData(), "Esito")  # the text column with three classes
         self.assertEqual(editor.order.values(), CLASSES)
         self.assertEqual([editor.reference.itemData(i) for i in range(editor.reference.count())], CLASSES)
@@ -930,7 +930,7 @@ class QtMultinomialTests(unittest.TestCase):
         dialog = self.dialog_for(run)
         self.assertEqual(dialog.heading.text(), "Regressione logistica multinomiale")
         self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
-                         ["Dati", "Modello", "Predizione", "Grafico"])
+                         ["Dati", "Modello", "Predizione", "Grafico", "Validazione"])
         self.assertEqual(dialog.multinomial.options(), run.options)  # the recipe keeps the canonical names
         window.open_sheet(("result", 0))
         self.wait()
