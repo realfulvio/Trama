@@ -18,7 +18,7 @@ Windows 10/11 x64 · Installer and portable ZIP · Italian and English interface
 2. **Open Trama.** With the installer, find Trama in the Start menu. For the ZIP, extract the entire folder and run `Trama.exe`.
 3. **Work.** Paste your data or import CSV, TSV, TXT and XLSX, choose an analysis, save the `.alab` project and export tables as CSV and figures as SVG, PDF, PNG or TIFF.
 
-**Help → Check for updates…** opens the download in your browser when a new release is available. The installer upgrades the existing installation. For the portable edition, extract the new ZIP to a folder of your choice.
+Under **Help → Check for updates…**, choose **Download and update** to follow the download and verification in Trama. **Apply and restart** gives you a chance to save any open projects. The installer upgrades the existing installation. The portable edition opens from a new folder alongside the current one, which is kept. Use the installer or ZIP button to download manually.
 
 [Getting started](docs/getting-started.md).
 

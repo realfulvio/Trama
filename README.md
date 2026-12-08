@@ -18,7 +18,7 @@ Windows 10/11 a 64 bit · Installer e ZIP portabile · Interfaccia in italiano e
 2. **Avvia Trama.** Con l’installer trovi Trama nel menu Start. Per lo ZIP, estrai tutta la cartella e apri `Trama.exe`.
 3. **Lavora.** Incolla i tuoi dati o importa CSV, TSV, TXT e XLSX, scegli un'analisi, salva il progetto `.alab` ed esporta tabelle in CSV e figure in SVG, PDF, PNG o TIFF.
 
-**Aiuto → Controlla aggiornamenti…** apre il download nel browser quando è disponibile una nuova versione. L’installer aggiorna la stessa installazione. Per il portabile, estrai il nuovo ZIP in una cartella a tua scelta.
+Da **Aiuto → Controlla aggiornamenti…**, scegli **Scarica e aggiorna** per seguire il download e la verifica in Trama. Con **Applica e riavvia** puoi salvare i progetti aperti prima di procedere. L’installer aggiorna la stessa installazione. Il portabile si apre da una nuova cartella accanto a quella in uso, che viene conservata. Per scaricare manualmente, usa il pulsante dell’installer o dello ZIP.
 
 [Guida rapida](docs/getting-started.md).
 

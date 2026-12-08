@@ -9,7 +9,9 @@ from ._version import RELEASE_CHANNEL, VERSION
 RELEASES_URL = "https://github.com/realfulvio/Trama/releases"
 RELEASES_API = "https://api.github.com/repos/realfulvio/Trama/releases?per_page=20"
 INSTALLER_APP_ID = "{7EC53091-8938-42DC-A484-5D3BEB34719F}"
+MAX_UPDATE_BYTES = 2 * 1024**3
 _VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})")
+_DIGEST_RE = re.compile(r"sha256:([a-fA-F0-9]{64})")
 
 
 def windows_asset_name(version, installed=False):
@@ -23,6 +25,8 @@ class WindowsRelease:
     beta: bool
     notes_url: str
     download_url: str | None
+    size: int | None = None
+    sha256: str | None = None
 
 
 def newer_release(releases, *, installed, current=VERSION, channel=RELEASE_CHANNEL):
@@ -47,13 +51,19 @@ def newer_release(releases, *, installed, current=VERSION, channel=RELEASE_CHANN
         asset_name = windows_asset_name(version, installed)
         url = f"{RELEASES_URL}/download/{tag}/{asset_name}"
         assets = release.get("assets", [])
-        downloadable = isinstance(assets, list) and any(
-            isinstance(asset, dict)
-            and asset.get("name") == asset_name
-            and asset.get("state") == "uploaded"
-            and asset.get("browser_download_url") == url
-            for asset in assets
-        )
-        newest = WindowsRelease(version, beta, f"{RELEASES_URL}/tag/{tag}", url if downloadable else None)
+        if not isinstance(assets, list):
+            assets = []
+        package = next(
+            (asset for asset in assets if isinstance(asset, dict)
+             and asset.get("name") == asset_name and asset.get("state") == "uploaded"
+             and asset.get("browser_download_url") == url), None)
+        size = sha256 = None
+        if package is not None:
+            length, digest = package.get("size"), package.get("digest")
+            match = _DIGEST_RE.fullmatch(digest) if isinstance(digest, str) else None
+            if match and type(length) is int and 0 < length <= MAX_UPDATE_BYTES:
+                size, sha256 = length, match[1].lower()
+        newest = WindowsRelease(version, beta, f"{RELEASES_URL}/tag/{tag}",
+                                url if package is not None else None, size, sha256)
         current_version = number
     return newest

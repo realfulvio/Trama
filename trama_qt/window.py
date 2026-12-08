@@ -704,6 +704,7 @@ class MainWindow(QMainWindow):
         self._queued = []  # Files that arrived (drop, command line) while a calculation ran.
         self._deferred = []  # Tab changes that wait for the recalculation a just-typed edit started.
         self._close_pending = False
+        self._pending_update = None
         self.page = None
         self.plot_tools = None
         self.sheet = None
@@ -6839,7 +6840,7 @@ class MainWindow(QMainWindow):
         self._sync_formula_dependencies()
         return True
 
-    def confirm_close(self):
+    def confirm_close(self, *, updating=False):
         """Closing the window: a decision for every project with changes before any tab is lost. Cancel (or a
         failed save) keeps the window with all its tabs, on the project asked about."""
         if not self.settle_graph_draft():
@@ -6847,8 +6848,9 @@ class MainWindow(QMainWindow):
         self._commit_sheet_edit()
         self.flush_info()
         if self.job is not None:  # The last edit started a recalculation: close when it ends.
-            self._close_pending = True
-            self.status(qt("qt.closing_after_job"))
+            if not updating:
+                self._close_pending = True
+                self.status(qt("qt.closing_after_job"))
             return False
         active = self.sessions.active
         decisions = []
@@ -7332,7 +7334,15 @@ class MainWindow(QMainWindow):
     def check_updates(self):
         from .updates import UpdatesDialog
         dialog = UpdatesDialog(self)
-        dialog.exec()
+        while dialog.exec() == QDialog.DialogCode.Accepted:
+            self._pending_update = dialog.apply_update
+            try:
+                if self.close():
+                    break
+                if self.job is not None:
+                    dialog.show_error("qt.update_wait_for_job")
+            finally:
+                self._pending_update = None
         dialog.deleteLater()
 
     def about(self):
@@ -7351,6 +7361,9 @@ class MainWindow(QMainWindow):
                 break
 
     def closeEvent(self, event):
+        if self._pending_update is not None and self.job is not None:
+            event.ignore()
+            return
         self.drawing.cancel()
         self.table_move.cancel()
         self.insets.cancel()
@@ -7360,9 +7373,16 @@ class MainWindow(QMainWindow):
             self.status(qt("qt.closing_after_job"))
             event.ignore()
             return
-        if not self.confirm_close():
+        if not self.confirm_close(updating=self._pending_update is not None):
             event.ignore()
             return
+        if self._pending_update is not None:
+            try:
+                self._pending_update()
+            except OSError:
+                QMessageBox.warning(self, qt("qt.check_updates"), qt("qt.update_launch_failed"))
+                event.ignore()
+                return
         self.timer.stop()
         self.live_layout.timer.stop()
         self.close_worksheet_notes()
