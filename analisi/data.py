@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from decimal import Context, Decimal, ROUND_HALF_UP, localcontext
 from functools import lru_cache, reduce
 from graphlib import CycleError, TopologicalSorter
+from hashlib import file_digest
 from io import StringIO
 import json
 from math import factorial, isfinite
@@ -1524,7 +1525,9 @@ def project_bytes(tables, *, layouts=(), info_sheets=None, sheet_metadata=None):
     return data
 
 
-def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=None, before_replace=None):
+def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=None, before_replace=None,
+                 record_source=False):
+    """Write a project atomically, optionally returning the signature of the file committed."""
     import os
     from tempfile import NamedTemporaryFile
 
@@ -1536,24 +1539,41 @@ def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=N
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
             tmp = Path(handle.name)
             json.dump(data, handle, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-        if tmp.stat().st_size > MAX_ENTRY:
+        status = tmp.stat()
+        if status.st_size > MAX_ENTRY:
             raise ValueError("The project exceeds the 32 MiB limit.")
+        stamp = None
+        if record_source:
+            with tmp.open("rb") as stream:
+                stamp = [status.st_size, status.st_mtime_ns, file_digest(stream, "sha256").hexdigest()]
         if before_replace is not None:
             before_replace()
         os.replace(tmp, path)
+        return stamp
     finally:
         if tmp is not None:
             tmp.unlink(missing_ok=True)
 
 
-def load_workspace(path, *, include_info=False):
+def read_workspace_bytes(path):
+    path = Path(path)
+    if path.stat().st_size > MAX_ENTRY:
+        raise ValueError("Project file exceeds 32 MiB.")
+    with path.open("rb") as stream:
+        payload = stream.read(MAX_ENTRY + 1)
+    if len(payload) > MAX_ENTRY:
+        raise ValueError("Project file exceeds 32 MiB.")
+    return payload
+
+
+def load_workspace(path, *, include_info=False, payload=None):
     from .layout_geometry import AUTO_PAPER, WHITE
     from .presentation import Layout, validated_style
 
     path = Path(path)
-    if path.stat().st_size > MAX_ENTRY:
-        raise ValueError("Project file exceeds 32 MiB.")
-    obj = json.loads(path.read_text(encoding="utf-8-sig"))
+    if payload is None:
+        payload = read_workspace_bytes(path)
+    obj = json.loads(payload.decode("utf-8-sig"))
     version = obj["version"]
     versions = (1, 2, 3, LEGACY_METADATA_VERSION, CATEGORY_ORDER_VERSION,
                 LAYOUT_PLACEHOLDER_VERSION, LAYOUT_ARRANGEMENT_VERSION, LAYOUT_SCALE_VERSION,

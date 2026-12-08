@@ -6,6 +6,7 @@ that the Qt interface never imports Tk.
 """
 from copy import copy, deepcopy
 from dataclasses import dataclass, field, replace
+from hashlib import sha256
 import json
 from pathlib import Path
 import threading
@@ -30,7 +31,8 @@ from analisi.point_style import POINTS, point_styles_status
 from analisi.grouped_bar_style import BAR_STYLES, unavailable_bar_styles
 from analisi.data import (EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_FIXED_VALUES,
                           EDITABLE_LEGACY_XY, MAX_CELLS, MAX_COLUMNS, MAX_ENTRY, Dataset, info_references,
-                          load_tables, load_workspace, project_document, rename_formula_columns, save_project)
+                          load_tables, load_workspace, project_document, read_workspace_bytes, rename_formula_columns,
+                          save_project)
 from analisi.ecdf_graph import METHOD as ECDF_GRAPH, style_after_parameter_change as ecdf_style
 from analisi.frequency import FREQUENCY, style_after_parameter_change as frequency_style
 from analisi.interaction_plot import METHOD as INTERACTION_PLOT, style_after_parameter_change as interaction_style
@@ -762,9 +764,13 @@ class Project(WorksheetJoinSources, SheetCommands):
         """Open a project or import a data file into this project. Returns the titles added."""
         path = Path(path)
         if path.suffix.lower() == ".alab":
-            stamp = source_stamp(path)
-            loaded, layouts, info_sheets = load_workspace(path, include_info=True)
-            if stamp is None or source_stamp(path) != stamp:
+            metadata = source_stamp(path)
+            payload = read_workspace_bytes(path)
+            if metadata is None or len(payload) != metadata[0]:
+                raise ValueError(qt("qt.project_changed_on_open", name=path.name))
+            stamp = [*metadata, sha256(payload).hexdigest()]
+            loaded, layouts, info_sheets = load_workspace(path, include_info=True, payload=payload)
+            if original_state(path, stamp) != "unchanged":
                 raise ValueError(qt("qt.project_changed_on_open", name=path.name))
             folder = path.absolute().parent if link_folder is None else Path(link_folder).absolute()
             for dataset in loaded.values():
@@ -1012,7 +1018,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 if original_state(path, stamp) not in {"unchanged", "missing"}:
                     raise OSError(qt("qt.project_changed_on_save", name=path.name))
 
-            check_original()
+            if original_state(path, stamp[:2]) not in {"unchanged", "missing"}:
+                raise OSError(qt("qt.project_changed_on_save", name=path.name))
             before_replace = check_original
         self.sync_links(persist=True)
         tables = dict(self.tables)
@@ -1020,15 +1027,15 @@ class Project(WorksheetJoinSources, SheetCommands):
             if dataset.source_link is not None:
                 tables[title] = copy(dataset)
                 tables[title].source_link = dataset.source_link.with_relative(path.absolute().parent)
-        save_project(path, tables, layouts=self._layouts_for_save(), info_sheets=tuple(self.info_sheets.values()),
-                     sheet_metadata=self.sheet_metadata, before_replace=before_replace)
+        stamp = save_project(path, tables, layouts=self._layouts_for_save(), info_sheets=tuple(self.info_sheets.values()),
+                             sheet_metadata=self.sheet_metadata, before_replace=before_replace, record_source=True)
         for title, dataset in tables.items():
             if dataset.source_link is not None:
                 self.tables[title].source_link = dataset.source_link
         self.path = path
         self.dirty = False
         self.recovered_from = self.recovered_title = self.recovery_base_title = self.save_suggestion = None
-        self.source_stamp = source_stamp(path)
+        self.source_stamp = stamp
 
     def snapshot(self):
         """What a recovery copy holds, detached from the live project: data, formulas, exclusions, Info, recipes,

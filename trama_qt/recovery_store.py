@@ -713,7 +713,7 @@ def source_stamp(path):
 
 def original_state(source, stamp):
     """``"none"`` (never saved), ``"unchanged"``, ``"changed"``, ``"missing"`` or ``"unknown"`` for the original of
-    a copy, comparing the file on disk with the stamp taken when the project was opened or last saved."""
+    a copy. New .alab stamps include the digest of the bytes opened or saved. Older metadata-only stamps still work."""
     if source is None:
         return "none"
     try:
@@ -722,6 +722,14 @@ def original_state(source, stamp):
         return "missing"
     except OSError:
         return "unknown"
-    if not isinstance(stamp, list) or len(stamp) != 2:
+    if not isinstance(stamp, list) or len(stamp) not in {2, 3}:
         return "unknown"
-    return "unchanged" if [status.st_size, status.st_mtime_ns] == stamp else "changed"
+    if [status.st_size, status.st_mtime_ns] != stamp[:2]:
+        return "changed"
+    if len(stamp) == 3:
+        try:
+            if _digest(source) != stamp[2] or source_stamp(source) != stamp[:2]:
+                return "changed"
+        except OSError:
+            return "unknown"
+    return "unchanged"

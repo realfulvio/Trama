@@ -5,6 +5,7 @@ sheet name and the same internal identifiers with different data, so a mix-up be
 """
 from concurrent.futures import Future
 import json
+import os
 from pathlib import Path
 from shutil import copy2
 import tempfile
@@ -546,6 +547,29 @@ class ProjectTabsTests(unittest.TestCase):
         self.assertEqual(self.a.read_bytes(), revised)
         self.assertTrue(window.project.dirty)
         self.assertEqual(set(self.folder.iterdir()), {self.a, self.b})
+        self.assertIn("changed on disk", self.errors[-1])
+
+    def test_save_protects_external_change_with_same_size_and_timestamp(self):
+        window = self.window
+        self.open(self.a)
+        self.type_cell(0, 1, "123")
+        self.wait()
+        self.assertTrue(window.save())
+        original = self.a.read_bytes()
+        revised = original.replace(b"[1,123,2]", b"[1,321,2]", 1)
+        self.assertNotEqual(original, revised)
+        stat = self.a.stat()
+        self.a.write_bytes(revised)
+        os.utime(self.a, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.assertEqual(self.a.stat().st_size, stat.st_size)
+        self.assertEqual(self.a.stat().st_mtime_ns, stat.st_mtime_ns)
+
+        self.type_cell(0, 1, "456")
+        self.wait()
+        self.assertFalse(window.save())
+        self.assertEqual(self.a.read_bytes(), revised)
+        self.assertTrue(window.project.dirty)
+        self.assertEqual(self.cell(window.project, 0, 1), 456)
         self.assertIn("changed on disk", self.errors[-1])
 
     def test_open_leaves_the_active_tab_if_the_project_changes_while_loading(self):
