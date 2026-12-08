@@ -623,7 +623,7 @@ class ProjectTabsTests(unittest.TestCase):
         from trama_qt.window import safe_csv
 
         path = self.folder / "result.csv"
-        path.write_text("original\n", encoding="utf-8")
+        path.write_bytes(b"original\n")
         frame = load_project(self.a)["Misure"].raw
 
         def partial_write(_frame, target, **_kwargs):
