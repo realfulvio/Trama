@@ -151,6 +151,8 @@ class UpdatesDialogTests(unittest.TestCase):
         self.server.resume.clear()
         dialog.install_button.click()
         self.wait_for(lambda: dialog.progress.value() == 50)
+        self.assertEqual(dialog.percent.text(), "50%")
+        self.assertFalse(dialog.progress.isTextVisible())
         self.assertFalse(dialog.install_button.isEnabled())
         self.server.resume.set()
         self.wait_for(lambda: dialog.ready)

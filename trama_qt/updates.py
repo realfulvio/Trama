@@ -10,7 +10,7 @@ from tempfile import mkdtemp
 from PySide6.QtCore import QTimer, QUrl, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QProgressBar, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
 from analisi.i18n import active_language
 from analisi._version import RELEASE_CHANNEL, VERSION_LABEL
@@ -71,31 +71,39 @@ class UpdatesDialog(QDialog):
         self.error = QLabel(qt("qt.update_check_failed"), objectName="errorBanner", wordWrap=True)
         self.error.hide()
         layout.addWidget(self.error)
-        self.progress = QProgressBar(objectName="updateProgress", accessibleName=qt("qt.update_progress"))
+        self.progress_row = QWidget()
+        progress_layout = QHBoxLayout(self.progress_row)
+        progress_layout.setContentsMargins(0, 0, 0, 0)
+        self.progress = QProgressBar(accessibleName=qt("qt.update_progress"))
         self.progress.setRange(0, 100)
-        self.progress.hide()
-        layout.addWidget(self.progress)
+        self.progress.setTextVisible(False)
+        progress_layout.addWidget(self.progress, 1)
+        self.percent = QLabel(alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.percent.setMinimumWidth(self.percent.fontMetrics().horizontalAdvance("100%") + 4)
+        self.progress.valueChanged.connect(self.show_percent)
+        progress_layout.addWidget(self.percent)
+        self.progress_row.hide()
+        layout.addWidget(self.progress_row)
         layout.addStretch()
 
-        self.install_button = QPushButton(qt("qt.update_in_app"))
-        self.install_button.clicked.connect(self.download_or_apply)
-        self.install_button.hide()
-        layout.addWidget(self.install_button, alignment=Qt.AlignmentFlag.AlignRight)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.notes = buttons.addButton(qt("qt.release_notes"), QDialogButtonBox.ButtonRole.ActionRole)
         self.notes.clicked.connect(self.open_notes)
-        self.download = QPushButton(qt("qt.download_installer" if self.installed else "qt.download_portable"))
-        buttons.addButton(self.download, QDialogButtonBox.ButtonRole.ActionRole)
+        edition = "qt.download_installer" if self.installed else "qt.download_portable"
+        self.download = buttons.addButton(qt(edition), QDialogButtonBox.ButtonRole.ActionRole)
         self.download.clicked.connect(self.open_download)
         self.retry = buttons.addButton(qt("qt.update_try_again"), QDialogButtonBox.ButtonRole.ActionRole)
         self.retry.clicked.connect(self.check)
+        self.install_button = buttons.addButton(qt("qt.update_in_app"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.install_button.clicked.connect(self.download_or_apply)
+        self.install_button.hide()
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.close_button = buttons.button(QDialogButtonBox.StandardButton.Close)
         self.close_button.setText(qt("qt.update_close"))
         self.close_button.setDefault(True)
         self.install_button.setAutoDefault(False)
-        theme.fit_dialog(self, 530, 210)
+        theme.fit_dialog(self, 530, 155)
         self.finished.connect(self.abort)
         self.check()
 
@@ -108,7 +116,8 @@ class UpdatesDialog(QDialog):
         self.retry.hide()
         self.download.hide()
         self.install_button.hide()
-        self.progress.hide()
+        self.progress_row.hide()
+        self.close_button.setDefault(True)
         self.error.hide()
         self.message.setText(qt("qt.update_checking"))
         self.message.show()
@@ -151,6 +160,7 @@ class UpdatesDialog(QDialog):
             self.download.show()
             if can_update_in_app() and self.release.sha256:
                 self.install_button.show()
+                self.install_button.setDefault(True)
         else:
             self.message.setText(self.message.text() + "\n" + qt("qt.release_missing_package"))
 
@@ -181,7 +191,7 @@ class UpdatesDialog(QDialog):
         self.transfer_failed = False
         self.message.setText(qt("qt.update_downloading", version=self.release.version))
         self.progress.setValue(0)
-        self.progress.show()
+        self.progress_row.show()
         self.set_working(True)
         request = QNetworkRequest(QUrl(self.release.download_url))
         request.setRawHeader(b"User-Agent", b"Trama")
@@ -281,11 +291,16 @@ class UpdatesDialog(QDialog):
         self.download.setEnabled(not working)
         self.notes.setEnabled(not working)
         self.close_button.setText(qt("qt.update_cancel" if working else "qt.update_close"))
+        self.close_button.setDefault(working)
+        self.install_button.setDefault(not working)
+
+    def show_percent(self, value):
+        self.percent.setText(f"{value}%")
 
     def update_failed(self, key):
         self.clean_up()
         self.set_working(False)
-        self.progress.hide()
+        self.progress_row.hide()
         self.message.setText(qt("qt.update_available", version=self.release.version))
         self.show_error(key)
 
