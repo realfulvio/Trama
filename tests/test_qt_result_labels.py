@@ -34,6 +34,17 @@ class ResultLabelTests(unittest.TestCase):
             self.assertEqual(headers[ecdf.EPSILON_COL], expected_header)
             self.assertEqual(tuple(frame.columns), ecdf.BANDS_COLUMNS)
 
+    def test_linked_kmeans_plot_sheets_have_bilingual_titles(self):
+        from analisi import kmeans_options as k, kmeans_reports as reports
+        from trama_qt.result_tabs import result_labels
+
+        self.addCleanup(set_language, active_language())
+        for language, assignments, points in (("en", reports.ASSIGNMENTS_TABLE, "Plot values"),
+                                               ("it", "Assegnazioni per ogni k", "Valori del grafico")):
+            set_language(language)
+            self.assertEqual(result_labels(k.SELECTION, reports.ASSIGNMENTS_TABLE), (assignments, {}))
+            self.assertEqual(result_labels(reports.PARTITION_GRAPH, "Plot values"), (points, {}))
+
     def test_italian_distribution_labels_preserve_frame_and_copy_headers(self):
         from trama_qt.project import compute
         from trama_qt.window import MainWindow

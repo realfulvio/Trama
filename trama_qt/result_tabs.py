@@ -297,7 +297,9 @@ def result_labels(method, title, frame=None):
     if method == kmeans_options.SELECTION and title == "Gap statistics":
         return ui(title), {"Log WSS observed": ui("Log observed dispersion"),
                            "Mean log WSS reference": ui("Mean log reference dispersion")}
-    if method == kmeans_options.SELECTION and title == "Selection":
+    if method == kmeans_options.SELECTION and title in {"Selection", kmeans_reports.ASSIGNMENTS_TABLE}:
+        return ui(title), {}
+    if method == kmeans_reports.PARTITION_GRAPH and title == "Plot values":
         return ui(title), {}
     if method == "Hierarchical clustering" and active_language() == "it":
         axis, _, body = title.partition(" ")
