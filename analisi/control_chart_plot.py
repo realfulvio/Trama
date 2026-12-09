@@ -65,6 +65,8 @@ def titles(chart, method):
 def sheet_name(method, meta=None):
     """The navigator name of a linked graph: the chart when it is drawn, a generic name before."""
     chart = (meta or {}).get("chart")
+    if chart == XBAR:  # a combining macron (X̄) is drawn badly by the interface font: words in the navigator
+        return tr("spc.graph.sheet_xbar_values" if method == VALUES_METHOD else "spc.graph.sheet_xbar_ranges")
     if chart in VALUE_COLUMNS:
         return titles(chart, method)[0]
     return tr("spc.graph.values_generic" if method == VALUES_METHOD else "spc.graph.dispersion_generic")
