@@ -1565,8 +1565,11 @@ class AnalysisDialog(QDialog):
             self._add_deming_paired(options, saved)
         variable_lists = [(self.rows[label][0], widget) for label, (kind, widget) in self.controls.items()
                           if kind in (MULTIPLE, OPTIONAL_MULTIPLE) and self.rows[label][2] is variables]
-        column_search = (self._add_column_search(variables, variable_lists)
-                         if any(widget.count() > 8 for _, widget in variable_lists) else None)
+        column_search = None
+        if self.method == anova_model.METHOD:
+            column_search = self._add_column_search(variables, variable_lists, numeric_columns=set(numeric))
+        elif any(widget.count() > 8 for _, widget in variable_lists):
+            column_search = self._add_column_search(variables, variable_lists)
         if hierarchy_method:
             plot = self.controls["Graph output"][1]
             report_gap = self.controls[GAP_DATA][1]
@@ -2213,13 +2216,28 @@ class AnalysisDialog(QDialog):
         if options.rowCount() == 0:
             self.tabs.removeTab(self.tabs.indexOf(scrolls["options"]))
 
-    def _add_column_search(self, form, lists):
+    def _add_column_search(self, form, lists, *, numeric_columns=None):
         search = QLineEdit()
         search.setObjectName("analysisColumnSearch")
         search.setPlaceholderText(qt("qt.find_columns"))
         search.setAccessibleName(qt("qt.find_columns"))
         search.setClearButtonEnabled(True)
-        form.insertRow(0, search)
+        types = None
+        if numeric_columns is None:
+            form.insertRow(0, search)
+        else:
+            types = QComboBox()
+            types.setObjectName("anovaColumnTypeFilter")
+            types.setAccessibleName(qt("qt.anova.column_type_filter"))
+            types.setToolTip(qt("qt.anova.column_type_filter_hint"))
+            for key in ("all", "numeric", "other"):
+                types.addItem(qt(f"qt.anova.column_type_filter.{key}"), key)
+            bar = QWidget()
+            layout = QHBoxLayout(bar)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(search, 1)
+            layout.addWidget(types)
+            form.insertRow(0, bar)
         outside = QLabel()
         outside.setObjectName("muted")
         outside.setTextFormat(Qt.TextFormat.PlainText)
@@ -2231,24 +2249,32 @@ class AnalysisDialog(QDialog):
         def folded(text):
             return "".join(char for char in normalize("NFKD", text.casefold()) if not combining(char))
 
-        def filter_columns(query):
-            needle = folded(query.strip())
+        def filter_columns():
+            needle = folded(search.text().strip())
+            kind = types.currentData() if types is not None else "all"
+            shown = 0
             kept = []
             for caption, widget in lists:
                 visible = checked_outside = 0
                 for index in range(widget.count()):
                     item = widget.item(index)
-                    matches = needle in folded(item.text())
+                    name = item.text()
+                    matches_kind = kind == "all" or (name in numeric_columns) == (kind == "numeric")
+                    matches = matches_kind and needle in folded(name)
                     item.setHidden(not matches)
                     if matches:
                         visible += 1
                     elif item.checkState() == Qt.CheckState.Checked:
                         checked_outside += 1
                 widget.setMaximumHeight(min(limits[widget], max(70, 24 * visible + 8)))
+                shown += visible
                 if checked_outside:
                     kept.append(f"{caption.text()} ({checked_outside})")
-            outside.setText(qt("qt.filtered_selection", fields=" · ".join(kept)) if kept else "")
-            outside.setVisible(bool(kept))
+            notices = [qt("qt.filtered_selection", fields=" · ".join(kept))] if kept else []
+            if types is not None and not shown and (needle or kind != "all"):
+                notices.append(qt("qt.anova.column_type_filter.empty"))
+            outside.setText("\n".join(notices))
+            outside.setVisible(bool(notices))
 
         def focus_first_match():
             for _, widget in lists:
@@ -2260,8 +2286,11 @@ class AnalysisDialog(QDialog):
                             return
 
         search.textChanged.connect(filter_columns)
-        if self.method == "Hierarchical clustering":
-            lists[0][1].itemChanged.connect(lambda: filter_columns(search.text()) if search.text() else None)
+        if types is not None:
+            types.currentIndexChanged.connect(filter_columns)
+        if lists and (types is not None or self.method == "Hierarchical clustering"):
+            lists[0][1].itemChanged.connect(
+                lambda: filter_columns() if search.text() or (types is not None and types.currentData() != "all") else None)
         for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             shortcut = QShortcut(QKeySequence(key), search)
             shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)

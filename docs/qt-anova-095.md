@@ -14,13 +14,15 @@ Dalla 0.95 l'interfaccia Qt espone gli stessi editor della finestra classica per
 
 ## Comportamento
 
-**Variabili** tiene Risposta e Fattori. **Opzioni** mostra, nell'ordine:
+In **Variabili** puoi filtrare l’elenco dei fattori per nome e tipo. Il filtro conserva le spunte, il ruolo della risposta e l’ordine dei fattori. Il riepilogo indica quante colonne spuntate sono fuori filtro.
+
+**Opzioni** mostra, nell'ordine:
 
 1. *Selezione dei termini*: Gerarchia completa (predefinita) o Termini scelti.
 2. *Ordine delle interazioni*: visibile solo con Gerarchia completa. Con Termini scelti è nascosto e resta fuori dalla ricetta, salvo che la ricetta aperta lo avesse già (il motore lo ignora; il valore torna utile se si rientra in Gerarchia completa).
 3. *Somme dei quadrati*: Tipo III (predefinito, anche per le ricette senza la chiave), Tipo I, Tipo II. Sotto compare la nota del tipo: il ruolo dell'ordine per il Tipo I, la marginalità per il Tipo II quando il modello ha un'interazione.
 4. Solo per il Tipo I: *Ordine dei fattori*, la lista dei fattori spuntati con **Su**/**Giù** (anche **Ctrl+Su**/**Ctrl+Giù** sulla lista) e la riga *I termini entrano in quest'ordine: …*. L'ordine diventa `Factors` della ricetta anche se differisce dall'ordine delle colonne. Un fattore tolto e rimesso riprende il suo posto; uno spuntato per la prima volta va in fondo. Cambiare tipo non perde l'ordine.
-5. *Termini del modello*: con Gerarchia completa mostra il riepilogo del modello e la nota; con Termini scelti mostra **Seleziona tutto**, **Deseleziona**, **Aggiungi i termini richiesti** e tre gruppi di caselle: effetti principali, interazioni a due fattori, interazioni a tre fattori (limiti del motore: 8 fattori, ordine 3; oltre 8 fattori il riquadro lo dice e non mostra caselle).
+5. *Termini del modello*: con Gerarchia completa mostra il riepilogo del modello e la nota; con Termini scelti mostra **Seleziona tutto**, **Deseleziona**, **Aggiungi i termini richiesti** e tre gruppi di caselle: effetti principali, interazioni a due fattori, interazioni a tre fattori. **Tutto il gruppo** cambia le spunte di un solo ordine e mostra quando la selezione è parziale (limiti del motore: 8 fattori, ordine 3; oltre 8 fattori il riquadro lo dice e non mostra caselle).
 
 ### Termini non gerarchici
 
@@ -29,7 +31,6 @@ In **Opzioni → Termini scelti**, attiva **Consenti termini non gerarchici** pe
 Il foglio **Termini del modello** elenca i termini inferiori omessi per ogni interazione. I tipi I, II e III usano il disegno selezionato. Il tipo I segue l’ordine dei fattori, il tipo II confronta i modelli senza le interazioni che contengono il termine esaminato e il tipo III confronta il modello completo con quello privo del termine. I tre tipi usano la stessa varianza residua. Il controllo di rango si applica anche con la casella attiva.
 
 La ricetta `.alab` salva la scelta. Tornare a **Gerarchia completa** usa il modello definito dall’ordine delle interazioni. Se torni a **Termini scelti** prima di confermare, ritrovi le spunte del modello e l’impostazione della casella.
-
 
 Regole del draft:
 

@@ -328,6 +328,7 @@ class Smoke:
         from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QComboBox
         from .analysis_dialog import AnalysisDialog
         from .shortcuts_dialog import ShortcutsDialog
         a, b = "Treatment $", "Visit : phase"
@@ -348,6 +349,13 @@ class Smoke:
                 item = factors.item(row)
                 item.setCheckState(Qt.CheckState.Checked if item.text() in (a, b) else Qt.CheckState.Unchecked)
             dialog.tabs.setCurrentIndex(0)
+            kinds = dialog.findChild(QComboBox, "anovaColumnTypeFilter")
+            kinds.setCurrentIndex(kinds.findData("numeric"))
+            visible = [factors.item(i).text() for i in range(factors.count()) if not factors.item(i).isHidden()]
+            self.expect(visible == ["Response"] and dialog.options()["Factors"] == [a, b],
+                        "anova: filtering columns changed the assigned factors or showed the wrong types")
+            self.shot(dialog, "anova-variables-filtered")
+            kinds.setCurrentIndex(kinds.findData("all"))
             self.shot(dialog, "anova-variables")
             dialog.tabs.setCurrentIndex(1)
             choose(dialog, TERM_SELECTION, SELECTED)
@@ -434,8 +442,7 @@ class Smoke:
         def nonhierarchical(dialog):
             dialog.tabs.setCurrentIndex(1)
             editor = dialog.controls[MODEL_TERMS][1]
-            for factor in (a, b):
-                editor.boxes[(factor,)].setChecked(False)
+            editor.group_selection[1].click()
             dialog.accept()
             self.expect(dialog.result is None and dialog.focusWidget() is editor.add_button,
                         "anova: strong hierarchy did not report the missing terms")

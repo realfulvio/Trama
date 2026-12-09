@@ -135,13 +135,21 @@ class TermEditor(QWidget):
         self.allow_nonhierarchical.toggled.connect(self.describe)
         layout.addWidget(self.allow_nonhierarchical)
         self.groups = {}
+        self.group_selection = {}
         for size, key in GROUP_KEYS.items():
             box = QGroupBox(tr(key))
             grid = QGridLayout(box)
             grid.setContentsMargins(10, 6, 10, 6)
             grid.setHorizontalSpacing(14)
             grid.setVerticalSpacing(4)
+            group_choice = QCheckBox(tr("anova.terms.group_toggle"))
+            group_choice.setAccessibleName(tr("anova.terms.group_toggle_name", group=tr(key)))
+            group_choice.clicked.connect(
+                lambda checked, size=size: self._set_terms((term for term in self.available() if len(term) == size),
+                                                           checked))
+            grid.addWidget(group_choice, 0, 0, 1, _COLUMNS)
             self.groups[size] = box
+            self.group_selection[size] = group_choice
             layout.addWidget(box)
         self.summary = _plain(QLabel())
         layout.addWidget(self.summary)
@@ -239,19 +247,21 @@ class TermEditor(QWidget):
         self.touched = True
         self.describe()
 
-    def select_all(self):
+    def _set_terms(self, terms, checked):
         self._follow_full()
-        for term in self.available():
-            self.chosen.setdefault(frozenset(term), term)
+        for term in terms:
+            if checked:
+                self.chosen.setdefault(frozenset(term), term)
+            else:
+                self.chosen.pop(frozenset(term), None)
         self.touched = True
         self.refresh()
 
+    def select_all(self):
+        self._set_terms(self.available(), True)
+
     def clear(self):
-        self._follow_full()
-        for term in self.available():
-            self.chosen.pop(frozenset(term), None)
-        self.touched = True
-        self.refresh()
+        self._set_terms(self.available(), False)
 
     def add_required(self):
         for term in prerequisites(self.terms(), self.names()):
@@ -292,7 +302,7 @@ class TermEditor(QWidget):
                     box.setToolTip(" × ".join(term))
                     box.setChecked(frozenset(term) in self.chosen)
                     box.toggled.connect(lambda checked, term=term: self._toggle(term, checked))
-                    grid.addWidget(box, index // _COLUMNS, index % _COLUMNS)
+                    grid.addWidget(box, 1 + index // _COLUMNS, index % _COLUMNS)
                     # Shown now, not by the layout's queued show: the page measures the new boxes at once,
                     # so a scrolling page never squeezes them under their height.
                     box.setVisible(True)
@@ -345,8 +355,19 @@ class TermEditor(QWidget):
         self.all_button.setEnabled(bool(self.available()))
         self.clear_button.setEnabled(any(frozenset(term) in self.chosen for term in self.available()))
         self.add_button.setEnabled(selected and require_hierarchy and bool(prerequisites(terms, names)))
+        self._sync_group_selection()
         self.setFocusProxy(self._focus_target(selected))
         self.changed.emit()
+
+    def _sync_group_selection(self):
+        for size, group_choice in self.group_selection.items():
+            checks = [box.isChecked() for term, box in self.boxes.items() if len(term) == size]
+            partial = any(checks) and not all(checks)
+            group_choice.setTristate(partial)
+            if partial:
+                group_choice.setCheckState(Qt.CheckState.PartiallyChecked)
+            else:
+                group_choice.setChecked(bool(checks) and all(checks))
 
     def _focus_target(self, selected):
         """Where ``focus_field('Model terms')`` lands: the fix for the problem shown, else the first term."""

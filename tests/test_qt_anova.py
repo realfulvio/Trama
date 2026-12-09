@@ -129,6 +129,62 @@ class QtAnovaDialogTests(unittest.TestCase):
         self.assertEqual(dialog.rows[MODEL_TERMS][0].text(), "Termini del modello")
         self.assertEqual(dialog.controls[SUMS_OF_SQUARES][1].currentText(), "Tipo I")
 
+    def test_term_groups_switch_independently_and_show_partial_selection(self):
+        frame = UNBALANCED.assign(**{C: ["East", "West"] * 5 + ["East"]})
+        dialog = self.dialog(frame, {**LEGACY, "Factors": [A, B, C], "Interaction order": 1})
+        _choose(dialog, TERM_SELECTION, SELECTED)
+        editor = dialog.controls[MODEL_TERMS][1]
+        main, pair, triple = (editor.group_selection[size] for size in (1, 2, 3))
+        self.assertEqual(main.checkState(), Qt.CheckState.Checked)
+        self.assertEqual(pair.checkState(), Qt.CheckState.Unchecked)
+        pair.click()
+        self.assertEqual(editor.values(), [[A], [B], [C], [A, B], [A, C], [B, C]])
+        self.assertEqual(triple.checkState(), Qt.CheckState.Unchecked)
+        editor.boxes[(A, C)].setChecked(False)
+        self.assertEqual(pair.checkState(), Qt.CheckState.PartiallyChecked)
+        pair.click()
+        self.assertEqual(pair.checkState(), Qt.CheckState.Checked)
+        main.click()
+        self.assertEqual(editor.values(), [[A, B], [A, C], [B, C]])
+        self.assertTrue(editor.add_button.isEnabled())
+        self.assertTrue(editor.problem.text())
+
+    def test_column_type_filter_preserves_hidden_factors_and_response(self):
+        from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit
+        from trama_qt.strings import qt
+
+        set_language("it")
+        frame = UNBALANCED.assign(**{C: [1, 2] * 5 + [1], "Ignored": ["N", "S"] * 5 + ["N"]})
+        saved = {**RECIPE, "Factors": [B, A, C], MODEL_TERMS: [[B], [A], [C], [B, A]]}
+        dialog = self.dialog(frame, saved)
+        before = dialog.options()
+        kinds = dialog.findChild(QComboBox, "anovaColumnTypeFilter")
+        search = dialog.findChild(QLineEdit, "analysisColumnSearch")
+        self.assertIsNotNone(kinds)
+        self.assertIsNotNone(search)
+        factors = dialog.controls["Factors"][1]
+
+        def shown():
+            return [factors.item(i).text() for i in range(factors.count()) if not factors.item(i).isHidden()]
+
+        kinds.setCurrentIndex(kinds.findData("numeric"))
+        self.assertEqual(shown(), [C, "Response"])
+        self.assertEqual(dialog.options(), before)
+        caption = dialog.rows["Factors"][0].text()
+        self.assertIn(qt("qt.filtered_selection", fields=f"{caption} (2)"),
+                      [label.text() for label in dialog.findChildren(QLabel) if label.isVisible()])
+        search.setText("site")
+        self.assertEqual(shown(), [C])
+        search.setFocus()
+        QTest.keyClick(search, Qt.Key.Key_Return)
+        self.assertEqual(factors.currentItem().text(), C)
+        kinds.setCurrentIndex(kinds.findData("other"))
+        self.assertEqual(shown(), [])
+        search.clear()
+        self.assertEqual(shown(), [B, A, "Ignored"])
+        kinds.setCurrentIndex(kinds.findData("all"))
+        self.assertEqual(dialog.options(), before)
+
     def test_comparison_confidence_follows_the_design_and_validates_the_active_field(self):
         set_language("it")
         dialog = self.dialog(BALANCED, LEGACY)
