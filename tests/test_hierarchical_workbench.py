@@ -457,6 +457,10 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
         with self.assertRaises(FieldError) as error:
             hierarchical_result(points, {**options, "Row cut": "No cut"})
         self.assertEqual(error.exception.field, "Graph output")
+        with self.assertRaises(FieldError) as error:
+            hierarchical_result(points, {**options, "Row cut": "No cut", "Graph output": "Dendrogram",
+                                         "Add linked hierarchy graphs": ["Clustered data plot"]})
+        self.assertEqual(error.exception.field, "Add linked hierarchy graphs")
 
     def test_clustered_data_with_many_groups_keeps_color_scale_vectorial(self):
         from io import StringIO

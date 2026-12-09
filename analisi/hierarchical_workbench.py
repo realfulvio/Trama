@@ -81,7 +81,7 @@ HIERARCHY_GRAPH = "Hierarchy graph"
 TREE_AXIS = "Hierarchy axis"
 ALL_TREES = "All fitted axes"
 LINKED_GRAPHS = "Add linked hierarchy graphs"
-LINKED_GRAPH_TYPES = tuple(name for name in HIERARCHICAL_OPTIONS["Graph output"] if name != CLUSTERED_DATA_PLOT)
+LINKED_GRAPH_TYPES = HIERARCHICAL_OPTIONS["Graph output"]
 MERGE_TABLES = ("Merges", "Row Merges", "Column Merges")
 HIERARCHY_GRAPH_OPTIONS = {
     "Graph output": HIERARCHICAL_OPTIONS["Graph output"],
@@ -686,9 +686,13 @@ def check_leaf_options(frame, options):
 
 
 def _check_clustered_data_cut(options, axes):
-    if (options.get("Graph output") == CLUSTERED_DATA_PLOT
-            and all(options.get(f"{axis} cut", "Count") == "No cut" for axis in axes)):
-        raise FieldError("Graph output", "Define clusters by count or height to plot clustered data.")
+    if any(options.get(f"{axis} cut", "Count") != "No cut" for axis in axes):
+        return
+    message = "Define clusters by count or height to plot clustered data."
+    if options.get("Graph output") == CLUSTERED_DATA_PLOT:
+        raise FieldError("Graph output", message)
+    if CLUSTERED_DATA_PLOT in requested_graphs(options):
+        raise FieldError(LINKED_GRAPHS, message)
 
 
 def check_hierarchical_options(frame, options):

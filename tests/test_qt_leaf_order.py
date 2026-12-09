@@ -168,6 +168,23 @@ class LeafOrderDialogTests(unittest.TestCase):
         self.assertEqual(saved.options()["Gap reference datasets"], 5)
         self.assertEqual(saved.options()["Gap seed"], 195)
 
+    def test_linked_clustered_data_is_available_when_a_fitted_axis_is_cut(self):
+        dialog = self.dialog(current=(METHOD, {**RECIPE, "Row cut": "No cut", "Column cut": "No cut"}))
+        box = dialog.hierarchy_graphs[hierarchy.CLUSTERED_DATA_PLOT]
+        self.assertFalse(box.isEnabled())
+        choose(dialog, "Column cut", "Count")
+        self.assertTrue(box.isEnabled())
+        box.setChecked(True)
+        self.assertEqual(dialog.options()[hierarchy.LINKED_GRAPHS], [hierarchy.CLUSTERED_DATA_PLOT])
+        choose(dialog, "Direction", "Rows")
+        self.assertFalse(box.isEnabled())
+        self.assertNotIn(hierarchy.LINKED_GRAPHS, dialog.options())
+        choose(dialog, "Row cut", "Count")
+        self.assertTrue(box.isEnabled())
+        choose(dialog, "Graph output", hierarchy.CLUSTERED_DATA_PLOT)
+        self.assertFalse(box.isEnabled())
+        self.assertNotIn(hierarchy.LINKED_GRAPHS, dialog.options())
+
     def test_an_engine_error_reopens_on_the_field_in_the_active_language(self):
         message = ("Optimal leaf ordering is limited to 2000 leaves per axis. "
                    "Use fewer observations or variables, or choose Default.")
@@ -271,7 +288,7 @@ class LeafOrderWindowTests(unittest.TestCase):
     def test_adds_hierarchy_graphs_from_one_fit_per_axis_and_rebinds_merges(self):
         window = self.window
         title = self.open_table()
-        plots = ["Dendrogram", "Elbow plot", "Row distance heat map"]
+        plots = ["Dendrogram", "Elbow plot", "Row distance heat map", hierarchy.CLUSTERED_DATA_PLOT]
         requested = {**RECIPE, hierarchy.LINKED_GRAPHS: plots}
         with mock.patch.object(hierarchy, "hierarchical", wraps=hierarchy.hierarchical) as fit:
             self.calculate(requested)
@@ -279,7 +296,7 @@ class LeafOrderWindowTests(unittest.TestCase):
         project = window.project
         parent, *children = project.runs
         self.assertNotIn(hierarchy.LINKED_GRAPHS, parent.options)
-        self.assertEqual(len({child.name for child in children}), 3)
+        self.assertEqual(len({child.name for child in children}), len(plots))
         self.assertEqual([child.options["Graph output"] for child in children], plots)
         self.assertTrue(all(child.source.table == "Row Merges" and child.source.analysis_id == parent.uid
                             and child.result.figure and child.calculation_error is None for child in children))
@@ -291,6 +308,21 @@ class LeafOrderWindowTests(unittest.TestCase):
         self.assertEqual(project.runs[1:], children)
         self.assertTrue(all(child.source.table == "Merges" and child.source.analysis_id == parent.uid
                             and child.calculation_error is None for child in children))
+        scatter, = children[-1].result.figure.axes
+        self.assertIn("rows", scatter.get_title())
+        self.assertEqual(sum(len(group.get_offsets()) for group in scatter.collections), len(PROFILES))
+        saved = self.folder / "multi-graph.alab"
+        project.save(saved)
+        self.assertTrue(window.close_project())
+        window.open_path(saved)
+        self.wait()
+        for index, plot in enumerate(plots, start=1):
+            window.open_sheet(("graph", index))
+            self.wait()
+            reopened = window.project.runs[index]
+            self.assertEqual(reopened.options["Graph output"], plot)
+            self.assertEqual(reopened.source.analysis_id, parent.uid)
+            self.assertIsNotNone(reopened.result.figure)
 
     def test_run_edit_recalculate_export_save_and_reopen(self):
         window = self.window

@@ -63,7 +63,7 @@ from analisi.parameter_intervals import REPORT_LOG_IC50, has_ic50
 from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
 from analisi.hierarchical_gap import GAP_DATA, GAP_OPTIONS, GAP_PLOT
 from analisi.hierarchical_linkage import HEIGHT_CUT_RULE
-from analisi.hierarchical_workbench import (DIRECTIONS as HIERARCHY_DIRECTIONS, DISTANCE_MAPS, HIERARCHICAL_TABS,
+from analisi.hierarchical_workbench import (CLUSTERED_DATA_PLOT, DIRECTIONS as HIERARCHY_DIRECTIONS, DISTANCE_MAPS, HIERARCHICAL_TABS,
                                            GROUP_NUMBERING, HIERARCHY_GRAPH, LINKED_GRAPHS as HIERARCHY_LINKED,
                                            LINKED_GRAPH_TYPES, MERGE_ORDER, NUMBERED_ROWS, SCALE_AVAILABLE, TREE_AXIS,
                                            check_hierarchical_options, check_hierarchy_view, saved_hierarchical_options)
@@ -2720,16 +2720,21 @@ class AnalysisDialog(QDialog):
         form.insertRow(row + 1, caption, panel)
         self.rows[HIERARCHY_LINKED] = caption, panel, form
         direction = self.controls["Direction"][1]
+        cuts = {axis: self.controls[f"{axis} cut"][1] for axis in ("Row", "Column")}
 
         def sync():
             axes = HIERARCHY_DIRECTIONS.get(direction.currentData(), ())
+            has_cut = any(cuts[axis].currentData() != "No cut" for axis in axes)
             for graph, box in self.hierarchy_graphs.items():
                 axis = DISTANCE_MAPS.get(graph)
-                box.setEnabled(graph != primary.currentData() and (axis is None or axis in axes))
+                box.setEnabled(graph != primary.currentData() and (axis is None or axis in axes)
+                               and (graph != CLUSTERED_DATA_PLOT or has_cut))
             panel.setFocusProxy(next(box for box in self.hierarchy_graphs.values() if box.isEnabled()))
 
         primary.currentIndexChanged.connect(sync)
         direction.currentIndexChanged.connect(sync)
+        for cut in cuts.values():
+            cut.currentIndexChanged.connect(sync)
         sync()
 
     def _configure_anova_grouped_plot(self):
