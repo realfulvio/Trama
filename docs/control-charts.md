@@ -26,7 +26,7 @@ The `sottogruppi` sheet has seven lots of three rows (A–D reference, E–G mon
 
 | Chart | Center | LCL | UCL |
 |---|---|---|---|
-| Subgroup means | 10.083333333333334 | 8.037333333333335 | 12.129333333333333 |
+| Subgroup means | 10.083333333333334 | 8.037333333333333 | 12.129333333333333 |
 | Subgroup ranges | 2 | 0 | 5.148 |
 
 Lot E (mean 15) is beyond the UCL of the means, lot G (range 15) beyond the UCL of the ranges. Lot F has one blank value: it is listed as omitted with n expected 3 and n valid 2, and it stays in the sequence as a gap at position 6.
@@ -58,7 +58,7 @@ The limits come from the reference phase only, at three sigma, with the tabulate
 - I–MR: X̄ ± 3·MR̄/d2 with d2 = 1.128; moving range limits D3·MR̄ and D4·MR̄ with D3 = 0, D4 = 3.267.
 - X̄–R: X̿ ± A2·R̄; range limits D3·R̄ and D4·R̄, with A2, D3 and D4 for the chosen n (for n ≥ 7, D3 > 0 and the range chart has a positive lower limit).
 
-The LCL of the values can be negative; it is not cut at zero. I–MR needs at least two valid moving ranges in the reference, X̄–R at least two complete reference subgroups: otherwise the dialog explains what is missing before running. When the reference has no variability (all values equal) the limits collapse onto the center, the Note column of the Limits sheet says so and a warning is shown above the results.
+Means, ranges and limits are computed in exact rational arithmetic on the stored values and on the constants as printed (1.128, not its binary neighbour), rounded once at the end: they match the package oracle to the last digit. The LCL of the values can be negative; it is not cut at zero. I–MR needs at least two valid moving ranges in the reference, X̄–R at least two complete reference subgroups: otherwise the dialog explains what is missing before running. When the reference has no variability (all values equal) the limits collapse onto the center, the Note column of the Limits sheet says so and a warning is shown above the results.
 
 ## Signals
 

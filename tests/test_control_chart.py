@@ -49,18 +49,36 @@ class OracleTests(unittest.TestCase):
         expected = json.loads((DATA / "atteso.json").read_text(encoding="utf-8"))
         verifica.compare(expected, found, "risultati")
 
-    def test_limits_match_rational_arithmetic(self):
+    def test_limits_are_the_rational_values_rounded_once(self):
         values = [Fraction(v) for v in ("10", "11", "10", "9", "10", "11", "9", "10")]
         mean = sum(values) / len(values)
         mrbar = sum(abs(b - a) for a, b in zip(values, values[1:])) / 7
+        width = 3 * mrbar / Fraction("1.128")
         _tables, _plan, estimate = run(adapter.frame("individuali"), adapter.RECIPES[cc.IMR])
-        self.assertEqual(estimate.location.center, float(mean))
-        self.assertEqual(estimate.dispersion.center, float(mrbar))
-        self.assertTrue(math.isclose(estimate.location.upper, float(mean + 3 * mrbar / Fraction("1.128")),
-                                     rel_tol=0, abs_tol=4e-15))
-        self.assertTrue(math.isclose(estimate.dispersion.upper, float(Fraction("3.267") * mrbar), rel_tol=0,
-                                     abs_tol=4e-15))
-        self.assertEqual(estimate.dispersion.lower, 0.0)
+        self.assertEqual((estimate.location.center, estimate.location.lower, estimate.location.upper),
+                         (float(mean), float(mean - width), float(mean + width)))
+        self.assertEqual((estimate.dispersion.center, estimate.dispersion.lower, estimate.dispersion.upper),
+                         (float(mrbar), 0.0, float(Fraction("3.267") * mrbar)))
+        self.assertEqual(estimate.sigma, float(mrbar / Fraction("1.128")))
+        lots = adapter.frame("sottogruppi").groupby("Lotto")["Valore"]
+        base = [[Fraction(repr(float(v))) for v in lots.get_group(lot)] for lot in "ABCD"]
+        center = sum(sum(lot) for lot in base) / 12
+        rbar = sum(max(lot) - min(lot) for lot in base) / 4
+        _tables, _plan, estimate = run(adapter.frame("sottogruppi"), adapter.RECIPES[cc.XBAR])
+        self.assertEqual((estimate.location.center, estimate.location.lower, estimate.location.upper),
+                         (float(center), float(center - Fraction("1.023") * rbar),
+                          float(center + Fraction("1.023") * rbar)))
+        self.assertEqual(estimate.location.lower, 8.037333333333333)  # the oracle, to the last digit
+        self.assertEqual(estimate.dispersion.upper, float(Fraction("2.574") * rbar))
+
+    def test_exact_means_do_not_overflow_or_lose_small_terms(self):
+        frame, recipe = imr([8e307, -8e307, 8e307, -8e307, 1.0, 2.0], phases=["ref"] * 4 + ["mon"] * 2)
+        _tables, _plan, estimate = run(frame, recipe)
+        self.assertEqual(estimate.location.center, 0.0)
+        self.assertEqual(estimate.location.upper, math.inf)  # beyond the doubles, not an error
+        frame, recipe = imr([1e16, 1.0, -1e16, 1.0, 5.0, 5.0], phases=["ref"] * 4 + ["mon"] * 2)
+        _tables, _plan, estimate = run(frame, recipe)
+        self.assertEqual(estimate.location.center, 0.5)
 
     def test_tables_and_settings(self):
         tables, _plan, _estimate = run(adapter.frame("individuali"), adapter.RECIPES[cc.IMR])

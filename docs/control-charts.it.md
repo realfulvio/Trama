@@ -26,7 +26,7 @@ Il foglio `sottogruppi` ha sette lotti di tre righe (A–D riferimento, E–G mo
 
 | Carta | Centro | LIC | LSC |
 |---|---|---|---|
-| Medie dei sottogruppi | 10.083333333333334 | 8.037333333333335 | 12.129333333333333 |
+| Medie dei sottogruppi | 10.083333333333334 | 8.037333333333333 | 12.129333333333333 |
 | Range dei sottogruppi | 2 | 0 | 5.148 |
 
 Il lotto E (media 15) è oltre il LSC delle medie, il lotto G (range 15) oltre il LSC dei range. Il lotto F ha un valore vuoto: compare tra gli omessi con n atteso 3 e n valido 2, e resta nella sequenza come lacuna in posizione 6.
@@ -58,7 +58,7 @@ I limiti vengono solo dalla fase di riferimento, a tre sigma, con le costanti ta
 - I–MR: X̄ ± 3·MR̄/d2 con d2 = 1,128; limiti del range mobile D3·MR̄ e D4·MR̄ con D3 = 0, D4 = 3,267.
 - X̄–R: X̿ ± A2·R̄; limiti del range D3·R̄ e D4·R̄, con A2, D3 e D4 per la n scelta (per n ≥ 7, D3 > 0 e la carta dei range ha un limite inferiore positivo).
 
-Il LIC dei valori può essere negativo: non viene tagliato a zero. La I–MR richiede almeno due range mobili validi nel riferimento, la X̄–R almeno due sottogruppi di riferimento completi: altrimenti la finestra spiega cosa manca prima di eseguire. Quando il riferimento non ha variabilità (tutti i valori uguali) i limiti coincidono con il centro, la colonna Nota del foglio Limiti lo dice e sopra i risultati compare un avviso.
+Medie, range e limiti si calcolano in aritmetica razionale esatta sui valori memorizzati e sulle costanti come sono stampate (1,128, non il suo vicino binario), con un solo arrotondamento finale: coincidono fino all’ultima cifra con l’oracolo del pacchetto. Il LIC dei valori può essere negativo: non viene tagliato a zero. La I–MR richiede almeno due range mobili validi nel riferimento, la X̄–R almeno due sottogruppi di riferimento completi: altrimenti la finestra spiega cosa manca prima di eseguire. Quando il riferimento non ha variabilità (tutti i valori uguali) i limiti coincidono con il centro, la colonna Nota del foglio Limiti lo dice e sopra i risultati compare un avviso.
 
 ## Segnali
 

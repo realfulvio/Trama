@@ -28,6 +28,7 @@ References: NIST/SEMATECH e-Handbook of Statistical Methods, §6.3.2.1–6.3.2.2
 Statistical Quality Control, 8th ed., Wiley 2019, ch. 6 and Appendix VI.
 """
 from dataclasses import dataclass, field
+from fractions import Fraction
 import math
 
 import numpy as np
@@ -468,7 +469,7 @@ def _subgroups(frame, plan):
         elif group.valid < s.size:
             group.reason = INCOMPLETE
         else:
-            group.mean = math.fsum(member_values.tolist()) / s.size
+            group.mean = _rounded(_exact_mean(member_values.tolist()))
             group.spread = float(member_values.max() - member_values.min())
     # Rows without a subgroup leave the sequence: the points are the subgroups.
     keep = np.asarray(keep, dtype=np.int64)
@@ -509,8 +510,37 @@ class Estimate:
     degenerate: bool
 
 
-def _mean(values):
-    return math.fsum(values.tolist()) / len(values)
+def _scaled(values):
+    """Finite floats as integers over one power-of-two denominator: sums and differences stay exact."""
+    pairs = [value.as_integer_ratio() for value in values]
+    denominator = max((pair[1] for pair in pairs), default=1)
+    return [numerator * (denominator // below) for numerator, below in pairs], denominator
+
+
+def _exact_mean(values):
+    """The exact mean of finite floats, as a fraction (rounded once, when the caller converts it)."""
+    numbers, denominator = _scaled(list(values))
+    return Fraction(sum(numbers), denominator * len(numbers))
+
+
+def _exact_mean_spread(highs, lows):
+    """The exact mean of high − low over pairs of finite floats."""
+    numbers, denominator = _scaled(list(highs) + list(lows))
+    half = len(numbers) // 2
+    return Fraction(sum(numbers[:half]) - sum(numbers[half:]), denominator * half)
+
+
+def _rounded(value):
+    """A fraction to the nearest double; beyond the double range, an infinity of its sign."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
+def _constant(value):
+    """A tabulated constant as the decimal it is printed as (1.128, not its binary neighbour)."""
+    return Fraction(repr(float(value)))
 
 
 def moving_ranges(values, phase):
@@ -566,12 +596,16 @@ def calculate(plan, cancel=None):
         a2, d2, d3, d4 = SUBGROUP_CONSTANTS[s.size]
         # The grand mean from the individual values (all complete subgroups have n of them): one rounding, not the
         # rounded means of the subgroups averaged again.
-        members = np.concatenate([plan.values[group.members] for group, keep in zip(plan.groups, complete.tolist())
-                                  if keep])
-        center, rbar = _mean(members), _mean(spread[complete])
-        location = Limits(center, center - a2 * rbar, center + a2 * rbar)
-        dispersion = Limits(rbar, d3 * rbar, d4 * rbar)
-        sigma, constants = rbar / d2, (a2, d2, d3, d4)
+        # Exact rational arithmetic on the stored values and the printed constants, rounded once per limit.
+        chosen = [group for group, keep in zip(plan.groups, complete.tolist()) if keep]
+        members = np.concatenate([plan.values[group.members] for group in chosen]).tolist()
+        center = _exact_mean(members)
+        rbar = _exact_mean_spread([float(np.max(plan.values[group.members])) for group in chosen],
+                                  [float(np.min(plan.values[group.members])) for group in chosen])
+        width = _constant(a2) * rbar
+        location = Limits(_rounded(center), _rounded(center - width), _rounded(center + width))
+        dispersion = Limits(_rounded(rbar), _rounded(_constant(d3) * rbar), _rounded(_constant(d4) * rbar))
+        sigma, constants = _rounded(rbar / _constant(d2)), (a2, d2, d3, d4)
         reference_values = reference_spreads = count
     else:
         values, phase = plan.values, plan.phase
@@ -581,11 +615,16 @@ def calculate(plan, cancel=None):
         count = int(reference_mr.sum())
         if count < 2:
             raise _error(VALUES, "imr_limits", count=count)
-        center, mrbar = _mean(values[reference]), _mean(spread[reference_mr])
-        width = 3 * mrbar / D2_IMR
-        location = Limits(center, center - width, center + width)
-        dispersion = Limits(mrbar, D3_IMR * mrbar, D4_IMR * mrbar)
-        sigma, constants = mrbar / D2_IMR, (D2_IMR, D3_IMR, D4_IMR)
+        # Exact rational arithmetic on the stored values and the printed constants, rounded once per limit.
+        center = _exact_mean(values[reference].tolist())
+        after = np.flatnonzero(reference_mr)
+        mrbar = _exact_mean_spread(np.maximum(values[after], values[after - 1]).tolist(),
+                                   np.minimum(values[after], values[after - 1]).tolist())
+        width = 3 * mrbar / _constant(D2_IMR)
+        location = Limits(_rounded(center), _rounded(center - width), _rounded(center + width))
+        dispersion = Limits(_rounded(mrbar), _rounded(_constant(D3_IMR) * mrbar),
+                            _rounded(_constant(D4_IMR) * mrbar))
+        sigma, constants = _rounded(mrbar / _constant(D2_IMR)), (D2_IMR, D3_IMR, D4_IMR)
         reference_values, reference_spreads = int(reference.sum()), count
     check_cancel(cancel)
     run = runs(values, phase, location.center) if s.rule8 else np.zeros(len(values), dtype=np.int8)
