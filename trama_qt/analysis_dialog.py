@@ -172,6 +172,7 @@ from . import standard_curve as calibration_options
 from . import distance_correlation_dialog
 from . import permanova_dialog
 from . import sign_test_dialog
+from . import control_chart_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -321,6 +322,7 @@ class AnalysisDialog(QDialog):
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
+        self.control_chart = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -586,6 +588,7 @@ class AnalysisDialog(QDialog):
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
+        self.control_chart = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -757,6 +760,8 @@ class AnalysisDialog(QDialog):
             page_specs = permanova_dialog.page_specs()
         if self.method == sign_test_dialog.engine.METHOD:
             page_specs = sign_test_dialog.page_specs()
+        if self.method == control_chart_dialog.engine.METHOD:
+            page_specs = control_chart_dialog.page_specs()
         if self.method == fine_gray_dialog.engine.METHOD:
             page_specs = (("variables", tr("fg.tab.data")), ("options", tr("fg.tab.model")),
                           ("prediction", tr("fg.tab.prediction")))
@@ -996,6 +1001,7 @@ class AnalysisDialog(QDialog):
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
+                                           control_chart_dialog.engine.METHOD,
                                            fine_gray_dialog.engine.METHOD,
                                            time_roc_dialog.engine.METHOD,
                                            time_roc_compare_dialog.engine.METHOD} else METHODS[self.method]
@@ -2035,6 +2041,7 @@ class AnalysisDialog(QDialog):
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
+        self.control_chart = control_chart_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
         self.time_roc = (time_roc_dialog.attach(self, pages, saved)
                          or time_roc_compare_dialog.attach(self, pages, saved))
@@ -2727,6 +2734,8 @@ class AnalysisDialog(QDialog):
             return self.permanova.focus(name, error)
         if self.sign_test is not None:
             return self.sign_test.focus(name, error)
+        if self.control_chart is not None:
+            return self.control_chart.focus(name, error)
         if self.fine_gray is not None:
             return self.fine_gray.focus(name, error)
         if self.time_roc is not None:
@@ -2786,6 +2795,8 @@ class AnalysisDialog(QDialog):
             return self.permanova.options()
         if self.sign_test is not None:
             return self.sign_test.options()
+        if self.control_chart is not None:
+            return self.control_chart.options()
         if self.fine_gray is not None:
             return self.fine_gray.options()
         if self.time_roc is not None:
@@ -3152,6 +3163,8 @@ class AnalysisDialog(QDialog):
                 self.permanova.check(options)
             if self.sign_test is not None:
                 self.sign_test.check(options)
+            if self.control_chart is not None:
+                self.control_chart.check(options)
             if self.fine_gray is not None:
                 self.fine_gray.check(options)
             if self.time_roc is not None:
@@ -3415,6 +3428,8 @@ class AnalysisDialog(QDialog):
             return permanova_dialog.message(error, field)
         if self.method == sign_test_dialog.engine.METHOD:
             return sign_test_dialog.message(error, field)
+        if self.method == control_chart_dialog.engine.METHOD:
+            return control_chart_dialog.message(error, field)
         if self.method == fine_gray_dialog.engine.METHOD:
             return fine_gray_dialog.message(error, field)
         if self.method == time_roc_dialog.engine.METHOD:

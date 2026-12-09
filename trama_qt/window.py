@@ -33,6 +33,7 @@ from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, co
 from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, parallel_coordinates, result_display
 from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
 from analisi import cox_validation_plot, multinomial_validation_plot
+from analisi import control_chart, control_chart_plot
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
@@ -185,7 +186,7 @@ def _saved_recipe(run):
             or run.method in {anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
                               ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD,
                               time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
-                              *multinomial_validation_plot.METHODS}
+                              *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
 
@@ -1113,6 +1114,7 @@ class MainWindow(QMainWindow):
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
         a("permanova", tr("permanova.menu"), lambda: self.analyze(method=permanova.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
+        a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
         a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
         a("parallel_coordinates", tr("parallel.menu"), lambda: self.analyze(method=parallel_coordinates.METHOD),
           icon="chart-line")
@@ -1683,7 +1685,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "sign_test",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "sign_test", "control_chart",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -3304,6 +3306,9 @@ class MainWindow(QMainWindow):
             if result is not None and result.figure is not None and getattr(result.figure, calendar_heatmap.ATTR_DATA, None):
                 page.calendar_show_rows_action = QAction(tr("calendar_heatmap.select.show_rows"), page)
                 page.command(page.calendar_show_rows_action)
+            if result is not None and result.figure is not None and getattr(result.figure, control_chart_plot.ATTR_DATA, None):
+                page.control_chart_rows_action = QAction(tr("spc.select.show_rows"), page)
+                page.command(page.control_chart_rows_action)
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
@@ -3328,6 +3333,9 @@ class MainWindow(QMainWindow):
             if run.method == ROSNER_ESD and result is not None:
                 page.rosner_source_action = QAction(tr("rosner.action.source"), page)
                 page.command(page.rosner_source_action)
+            if run.method == control_chart.METHOD and result is not None:
+                page.control_chart_rows_action = QAction(tr("spc.select.show_rows"), page)
+                page.command(page.control_chart_rows_action)
         if pca_page and run.source is not None:
             page.command(self.actions["source_analysis"])
         elif imported_pca_input:
@@ -3416,6 +3424,9 @@ class MainWindow(QMainWindow):
             if run.method == calendar_heatmap.METHOD:
                 from .calendar_heatmap import attach_result_interactions as attach_calendar_results
                 attach_calendar_results(self, page, results, run)
+            if run.method == control_chart.METHOD and hasattr(page, "control_chart_rows_action"):
+                from .control_chart import attach_result_interactions
+                attach_result_interactions(self, page, results, run)
             if run.method == ROSNER_ESD and hasattr(page, "rosner_source_action"):
                 from .rosner_esd_dialog import open_source
                 page.rosner_source_action.triggered.connect(lambda _checked=False, run=run: open_source(self, run))
@@ -3466,6 +3477,9 @@ class MainWindow(QMainWindow):
                 attach_calendar_graph(self, page, canvas, run)
             if kind == "graph" and getattr(result.figure, ridgeline_plot.ATTR_DATA, None):
                 self._attach_ridgeline_plot_interactions(page, canvas, run)
+            if kind == "graph" and getattr(result.figure, control_chart_plot.ATTR_DATA, None):
+                from .control_chart import attach_graph_interactions
+                attach_graph_interactions(self, page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:

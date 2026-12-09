@@ -75,6 +75,8 @@ class CatalogTests(unittest.TestCase):
             "Mann–Whitney": {"Response": "y", "Group": "Group"},
             "Wilcoxon signed-rank": {"First": "x", "Second": "y"},
             "Exact sign test": {"Data": "Paired columns (Second − First)", "First": "x", "Second": "y"},
+            "Shewhart control charts": {"Measurement": "y", "Phase column": "Group", "Reference phase": "A",
+                                       "Monitoring phase": "B"},
             "Kruskal–Wallis": {"Response": "y", "Group": "Group"},
             "Jonckheere–Terpstra test": {"Sample format": "Separate numeric columns",
                                          "Sample columns": ["x", "y", "z"],

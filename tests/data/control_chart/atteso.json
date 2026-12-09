@@ -1,0 +1,66 @@
+{
+  "I-MR": {
+    "individuali": {
+      "centro": 10.0,
+      "lic": 6.96048632218845,
+      "lsc": 13.03951367781155
+    },
+    "range-mobile": {
+      "centro": 1.1428571428571428,
+      "lic": 0.0,
+      "lsc": 3.7337142857142855
+    },
+    "monitoraggio": {
+      "I09": {
+        "mr": null
+      },
+      "I10": {
+        "mr": 3.5,
+        "fuori-individuale": true
+      },
+      "I11": {
+        "mr": null
+      },
+      "I12": {
+        "mr": null
+      },
+      "I19": {
+        "otto-stesso-lato": true
+      }
+    },
+    "omesse": [
+      "I11"
+    ]
+  },
+  "Xbar-R": {
+    "medie": {
+      "centro": 10.083333333333334,
+      "lic": 8.037333333333333,
+      "lsc": 12.129333333333333
+    },
+    "range": {
+      "centro": 2.0,
+      "lic": 0.0,
+      "lsc": 5.148
+    },
+    "monitoraggio": {
+      "E": {
+        "media": 15.0,
+        "range": 2.0,
+        "fuori-media": true
+      },
+      "F": {
+        "media": null,
+        "range": null
+      },
+      "G": {
+        "media": 9.666666666666666,
+        "range": 15.0,
+        "fuori-range": true
+      }
+    },
+    "omessi": [
+      "F"
+    ]
+  }
+}

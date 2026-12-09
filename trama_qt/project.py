@@ -20,6 +20,7 @@ from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_comp
 from analisi import cox_validation, cox_validation_plot
 from analisi import multinomial_validation, multinomial_validation_plot
 from analisi import factor_analysis
+from analisi import control_chart, control_chart_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -153,7 +154,7 @@ def run_view(method):
     if method in LEGACY_GRAPH_METHODS or method in {
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
             ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
-            *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS}:
+            *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS}:
         return "graph"
     return "result"
 
@@ -213,6 +214,9 @@ class Run:
             return f"{tr('coxval.graph.brier_title')} · {self.title}"
         if self.method == multinomial_validation_plot.METHOD:
             return f"{tr('mnlval.graph.title')} · {self.title}"
+        if self.method in control_chart_plot.METHODS:
+            meta = getattr(getattr(self.result, "figure", None), control_chart_plot.ATTR_DATA, None)
+            return f"{control_chart_plot.sheet_name(self.method, meta)} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
@@ -1643,7 +1647,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         """Confirm a calculated candidate. Returns its index and the analyses that read it."""
         previous = self.runs[index] if index is not None else None
         children = (self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
-                    + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run))
+                    + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run)
+                    + self._control_chart_linked_plots(run))
         hierarchy_source = None
         if run.method == "Hierarchical clustering":
             hierarchy_source = next((table for table in hierarchy.MERGE_TABLES if table in result.table_contexts), None)
@@ -1676,6 +1681,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 and not set(multinomial_validation.LINKED).isdisjoint(run.options)):  # once
             run.options = {key: value for key, value in run.options.items()
                            if key not in multinomial_validation.LINKED}
+        if run.method == control_chart.METHOD and control_chart.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != control_chart.LINKED}
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1776,6 +1783,14 @@ class Project(WorksheetJoinSources, SheetCommands):
         if any(child.method == method and child.source == source for child in self.runs):
             return []
         return [Run(method, run.title, {}, source=source)]
+
+    def _control_chart_linked_plots(self, run):
+        """The values and dispersion charts that read the points sheet, added once each when a new analysis asks."""
+        if run.method != control_chart.METHOD or not control_chart.linked_requests(run.options):
+            return []
+        source = ResultSource(run.uid, control_chart_plot.SOURCE_TABLE)
+        return [Run(method, run.title, {}, source=source) for method in control_chart_plot.METHODS
+                if not any(child.method == method and child.source == source for child in self.runs)]
 
     def _hierarchy_linked_plots(self, run, table):
         requested = hierarchy.requested_graphs(run.options)

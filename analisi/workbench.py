@@ -101,6 +101,7 @@ from . import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_pl
 from .cox_exact import METHOD as COX_REGRESSION, cox_exact_result, is_exact as is_cox_exact
 from . import cox_intervals, cox_validation, cox_validation_plot
 from . import multinomial_validation, multinomial_validation_plot
+from . import control_chart, control_chart_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -360,6 +361,7 @@ METHODS = {
     ANDERSON_KSAMP: ANDERSON_KSAMP_OPTIONS,
     MOOD_MEDIAN: MOOD_MEDIAN_OPTIONS,
     SIGN_TEST: SIGN_TEST_OPTIONS,
+    control_chart.METHOD: control_chart.OPTIONS,
     COHEN_KAPPA: COHEN_KAPPA_OPTIONS,
     COMPETING_RISKS: COMPETING_RISKS_OPTIONS,
     FINE_GRAY: FINE_GRAY_OPTIONS,
@@ -564,7 +566,7 @@ GROUPS = {
                         "Remove baseline and column math", "Fraction of total", EXTRACT_REARRANGE, SELECT_TRANSFORM,
                         "Reshape replicates", RESHAPE_LONG_WIDE, TRANSPOSE_XY, WORKSHEET_JOIN,
                         "Outlier test (Grubbs)", OUTLIERS, ROSNER),
-    "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, "Row statistics", NORMALITY,
+    "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, control_chart.METHOD, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
                                     RMCORR, PARTIAL_CORRELATION, CANONICAL_CORRELATION, DISTANCE_CORRELATION,
                                     PERMANOVA,
@@ -604,7 +606,7 @@ GRAPH_METHODS = frozenset({
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
     time_roc_compare.METHOD, time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
-    *multinomial_validation_plot.METHODS,
+    *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1723,6 +1725,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return weibull_aft(frame, o)
     if method == ORDINAL_LOGIT:
         return ordinal_logit(frame, o, cancel=cancel)
+    if method == control_chart.METHOD:
+        return control_chart.control_chart(frame, o, cancel=cancel)
+    if method in control_chart_plot.METHODS:
+        return control_chart_plot.graph(method, frame, o)
     if method in multinomial_validation_plot.METHODS:
         return multinomial_validation_plot.graph(frame, o)
     if method == MULTINOMIAL_LOGIT and (multinomial_validation.MODE in o

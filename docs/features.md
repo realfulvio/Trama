@@ -99,6 +99,8 @@ La [silhouette dei cluster](cluster-silhouette-092.md) valuta una partizione gi�
 
 Nel consenso K-means, **Scala di Krzanowski–Lai** usa di default la correzione per il numero di variabili. **WSS senza riscalatura** usa il rapporto assoluto fra due cali consecutivi della somma dei quadrati entro i gruppi. Il foglio dei risultati lo identifica come **WSS-drop ratio** e il rapporto occupa un solo voto nel consenso.
 
+Le [carte di controllo di Shewhart](control-charts.it.md) seguono una misura nel tempo con limiti stimati solo sulla fase di riferimento: I–MR per valori individuali o X̄–R per sottogruppi di 2–10 righe, lacune mantenute nella sequenza, segnali oltre i limiti e regola facoltativa degli otto punti, due carte collegate con lo stesso asse e da ogni punto le righe del foglio.
+
 ## Controllo delle false scoperte
 
 [Control false discoveries](fdr-control.md) applica BH, BY o BKY a due stadi a più colonne p e famiglie esplicite. Distingue p mancanti e famiglie vuote e offre un grafico diagnostico facoltativo. I p aggiustati BKY dipendono dal livello scelto; quelli BH e BY no.

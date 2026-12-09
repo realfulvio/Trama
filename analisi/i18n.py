@@ -7091,6 +7091,26 @@ KEY_BY_LABEL.setdefault(_SIGN_EN["sign.method"], "sign.method")
 for _label, _key in (("Threshold δ", "sign.field.threshold"), ("Row detail", "sign.name.detail")):
     KEY_BY_LABEL.setdefault(_label, _key)
 
+# Shewhart control charts: captions, notes, sheet names, graph text, words and engine messages, from a leaf module.
+from .control_chart_text import EN as _SPC_EN, IT as _SPC_IT  # noqa: E402
+
+_SPC_CLASH = sorted(_key for _key in _SPC_EN if _key in _EN)
+if _SPC_CLASH:
+    raise RuntimeError("Control chart catalog keys already in use: " + ", ".join(_SPC_CLASH))
+_EN.update(_SPC_EN)
+_IT.update(_SPC_IT)
+KEY_BY_LABEL.setdefault(_SPC_EN["spc.method"], "spc.method")
+KEY_BY_LABEL.setdefault(_SPC_EN["spc.notice.zero"], "spc.notice.zero")
+# Canonical field names of the recipe, as messages and the recipe view name them.
+for _label, _key in (("Shewhart control charts", "spc.method"), ("Chart", "spc.field.chart"),
+                     ("Measurement", "spc.field.values"), ("Phase column", "spc.field.phase"),
+                     ("Reference phase", "spc.field.reference"), ("Monitoring phase", "spc.field.monitoring"),
+                     ("Order", "spc.field.order"), ("Subgroup", "spc.field.subgroup"),
+                     ("Subgroup size n", "spc.field.size"), ("Eight on one side", "spc.name.rule8"),
+                     ("Individuals and moving range (I–MR)", "spc.choice.imr"),
+                     ("Subgroup mean and range (X̄–R)", "spc.choice.xbar")):
+    KEY_BY_LABEL.setdefault(_label, _key)
+
 # Subgroup mode of Meta-analysis of effect estimates: captions, choices, notes, graph text and engine messages.
 from .meta_subgroups_text import EN as _METASUB_EN, IT as _METASUB_IT  # noqa: E402
 
