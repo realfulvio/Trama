@@ -61,6 +61,23 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.assertIsNone(stale.result)
         self.assertEqual(stale.error_field, "Number of clusters")
 
+    def test_linked_assignment_plot_requests_its_source_table_only_on_confirmation(self):
+        for language, caption in (("en", "Add linked assignment plot"),
+                                  ("it", "Aggiungi il grafico collegato delle assegnazioni")):
+            with self.subTest(language=language):
+                set_language(language)
+                dialog = self.dialog(km.SELECTION, {"Variables": ["Signal"], "Maximum k": 3})
+                box = dialog.add_kmeans_assignment_plot
+                self.assertEqual(box.text(), caption)
+                self.assertFalse(box.isChecked())
+                self.assertNotIn(kmeans_reports.ADD_PARTITION_GRAPH, dialog.options())
+                box.setChecked(True)
+                self.assertTrue(dialog.options()[kmeans_reports.ASSIGNMENTS])
+                self.assertTrue(dialog.options()[kmeans_reports.ADD_PARTITION_GRAPH])
+                box.setChecked(False)
+                self.assertFalse(dialog.options().get(kmeans_reports.ASSIGNMENTS, False))
+                self.assertNotIn(kmeans_reports.ADD_PARTITION_GRAPH, dialog.options())
+
     def test_evaluation_plots_share_a_page_and_defaults_apply_only_to_new_recipes(self):
         from analisi.i18n import load_preferences, save_preferences
         from trama_qt.analysis_dialog import AnalysisDialog

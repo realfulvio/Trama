@@ -73,7 +73,7 @@ from analisi.pca_overlays import SAVED_APPEARANCE as PCA_OVERLAY_APPEARANCE
 from analisi.pca_parallel_archive import ARCHIVE as PCA_PARALLEL_ARCHIVE
 from analisi.monte_carlo import MONTE_CARLO as MONTE_CARLO_METHOD, MonteCarloCancelled, monte_carlo
 from analisi.kmeans_archive import ARCHIVE as KMEANS_ARCHIVE
-from analisi.kmeans_reports import PARTITION_GRAPH as KMEANS_ASSIGNMENT_PLOT
+from analisi import kmeans_options, kmeans_reports
 from analisi.kmeans_stability import METHOD as KMEANS_STABILITY, analysis as kmeans_stability
 from analisi import logistic_validation
 from analisi.pairwise_graph import (SECTION as PAIRWISE_SECTION, attach as attach_pairwise,
@@ -182,7 +182,7 @@ class Run:
     @property
     def name(self):
         source_title = self.source.table if self.source is not None else self.title
-        if self.method == KMEANS_ASSIGNMENT_PLOT and self.source is not None:
+        if self.method == kmeans_reports.PARTITION_GRAPH and self.source is not None:
             source_title = ui(source_title)
         if name := self.label or self.options.get(LEGACY_TITLE):
             return name
@@ -1651,7 +1651,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         previous = self.runs[index] if index is not None else None
         children = (self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
                     + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run)
-                    + self._control_chart_linked_plots(run))
+                    + self._control_chart_linked_plots(run)
+                    + self._kmeans_linked_assignment_plot(run, result))
         hierarchy_source = None
         if run.method == "Hierarchical clustering":
             hierarchy_source = next((table for table in hierarchy.MERGE_TABLES if table in result.table_contexts), None)
@@ -1684,6 +1685,9 @@ class Project(WorksheetJoinSources, SheetCommands):
                 and not set(multinomial_validation.LINKED).isdisjoint(run.options)):  # once
             run.options = {key: value for key, value in run.options.items()
                            if key not in multinomial_validation.LINKED}
+        if run.method == kmeans_options.SELECTION and kmeans_reports.ADD_PARTITION_GRAPH in run.options:
+            run.options = {key: value for key, value in run.options.items()
+                           if key != kmeans_reports.ADD_PARTITION_GRAPH}
         if run.method == control_chart.METHOD and control_chart.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != control_chart.LINKED}
         run.result, run.calculation_error = result, None
@@ -1794,6 +1798,17 @@ class Project(WorksheetJoinSources, SheetCommands):
         source = ResultSource(run.uid, control_chart_plot.SOURCE_TABLE)
         return [Run(method, run.title, {}, source=source) for method in control_chart_plot.METHODS
                 if not any(child.method == method and child.source == source for child in self.runs)]
+
+    def _kmeans_linked_assignment_plot(self, run, result):
+        if run.method != kmeans_options.SELECTION or run.options.get(kmeans_reports.ADD_PARTITION_GRAPH) is not True:
+            return []
+        source = ResultSource(run.uid, kmeans_reports.ASSIGNMENTS_TABLE)
+        if any(child.method == kmeans_reports.PARTITION_GRAPH and child.source == source for child in self.runs):
+            return []
+        assignments = result.table_contexts.get(source.table)
+        if not isinstance(assignments, kmeans_reports.AssignmentPlotData):
+            return []
+        return [Run(kmeans_reports.PARTITION_GRAPH, run.title, assignments.default_options(), source=source)]
 
     def _hierarchy_linked_plots(self, run, table):
         requested = hierarchy.requested_graphs(run.options)

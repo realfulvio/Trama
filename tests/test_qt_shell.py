@@ -4132,6 +4132,53 @@ class QtShellTests(unittest.TestCase):
                     parent = window.project.runs[parent_index]
                     self.assertEqual(tabs.tabText(tabs.currentIndex()), result_labels(parent.method, ASSIGNMENTS_TABLE)[0])
 
+    def test_kmeans_selection_creates_one_linked_assignment_plot_on_confirmation(self):
+        from analisi.analysis_chain import ResultSource
+        from analisi import kmeans_options as km, kmeans_reports as reports
+        from trama_qt.analysis_dialog import AnalysisDialog
+        from unittest.mock import patch
+
+        window = self.window
+        path = self.folder / "auto-assignments.csv"
+        pd.DataFrame({"X": [1., 2., 4., 7., 8., 20.], "Y": [2., 3., 1., 2., 3., 5.]}).to_csv(path, index=False)
+        window.open_path(path)
+        self.wait()
+        title = window.selected[1]
+        frame = window.project.tables[title].frame(mask_excluded=True)
+        setup = {"Variables": ["X", "Y"], "Maximum k": 3, "Seed": 7, "Criterion": "Silhouette"}
+        dialog = AnalysisDialog(window, frame, current=(km.SELECTION, setup), only=km.SELECTION)
+        self.addCleanup(dialog.deleteLater)
+        dialog.add_kmeans_assignment_plot.setChecked(True)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result)
+        method, options = dialog.result
+
+        window.calculate_candidate(window.project.candidate(title, method, options), frame, None)
+        self.wait()
+        source, view = window.project.runs
+        self.assertEqual(view.source, ResultSource(source.uid, reports.ASSIGNMENTS_TABLE))
+        self.assertNotIn(reports.ADD_PARTITION_GRAPH, source.options)
+        self.assertTrue(source.options[reports.ASSIGNMENTS])
+        self.assertEqual(view.options, source.result.table_contexts[reports.ASSIGNMENTS_TABLE].default_options())
+        view_uid = view.uid
+        window.calculate_candidate(window.project.candidate(title, method, options, index=0), frame, 0)
+        self.wait()
+        self.assertEqual([run.uid for run in window.project.runs], [source.uid, view_uid])
+
+        project_path = self.folder / "auto-assignments.alab"
+        window.project.path = project_path
+        self.assertTrue(window.save())
+        self.reopen(project_path)
+        window.open_sheet(("result", 0))
+        self.wait()
+        with patch("analisi.workbench.kmeans_scan", side_effect=AssertionError("Unexpected second fit")):
+            window.open_sheet(("graph", 1))
+            self.wait()
+        opened = window.project.runs[1]
+        self.assertEqual(opened.uid, view_uid)
+        self.assertEqual(opened.source, view.source)
+        self.assertEqual(len(opened.result.tables["Plot values"]), len(frame))
+
     def test_kmeans_assignment_plot_is_linked_and_reopens_with_its_count(self):
         from unittest.mock import patch
         from analisi.analysis_chain import ResultSource

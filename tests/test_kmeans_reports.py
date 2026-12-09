@@ -65,6 +65,19 @@ class KmeansReportTests(unittest.TestCase):
                 analyse(reports.PARTITION_GRAPH, linked, {"Number of clusters": 4, "X": "signal", "Y": "x"})
             self.assertEqual(caught.exception.field, "Number of clusters")
 
+    def test_linked_cluster_plot_keeps_all_groups_with_a_compact_color_scale(self):
+        from analisi.analysis_chain import RESULT_CONTEXT
+
+        frame = pd.DataFrame({"x": range(30), "y": range(30), "Group": range(1, 31)})
+        frame.attrs[RESULT_CONTEXT] = reports.AssignmentPlotData(("x", "y"), {30: "Group"}, 30)
+        plot = reports.partition_plot(frame, {"Number of clusters": 30, "X": "x", "Y": "y"})
+        axes, scale = plot.figure.axes
+        np.testing.assert_array_equal(axes.collections[0].get_array(), np.arange(1, 31))
+        ticks = scale.get_yticks()
+        self.assertEqual((ticks[0], ticks[-1]), (1, 30))
+        self.assertLessEqual(len(ticks), 7)
+        self.assertTrue(np.all(np.diff(ticks) > 0))
+
     def test_single_fit_reports_hand_calculated_values_and_actual_initial_centers(self):
         options = {**self.fit, **dict.fromkeys(reports.COMMON, True)}
         result = analyse(k.CLUSTERING, self.frame, options)

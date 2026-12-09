@@ -2346,6 +2346,9 @@ class AnalysisDialog(QDialog):
             self.controls[field] = (False, box)
             self.rows[field] = (box, box, form)
         form.addRow(group)
+        self.add_kmeans_assignment_plot = QCheckBox(qt("qt.kmeans_add_assignment_plot"))
+        self.add_kmeans_assignment_plot.setToolTip(qt("qt.kmeans_add_assignment_plot_hint"))
+        form.addRow(self.add_kmeans_assignment_plot)
         form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
         self.remember_kmeans_plots = QCheckBox(qt("qt.kmeans_plot_defaults"))
         form.addRow(self.remember_kmeans_plots)
@@ -3049,6 +3052,9 @@ class AnalysisDialog(QDialog):
                     options.pop(key, None)
         if self.method == "Kaplan–Meier survival":
             options = weighted_logrank.canonical(options)
+        if self.method == kmeans_options.SELECTION and self.add_kmeans_assignment_plot.isChecked():
+            options[kmeans_reports.ASSIGNMENTS] = True
+            options[kmeans_reports.ADD_PARTITION_GRAPH] = True
         if self.method == "Hierarchical clustering":
             linked = [name for name, box in self.hierarchy_graphs.items() if box.isEnabled() and box.isChecked()]
             if linked:

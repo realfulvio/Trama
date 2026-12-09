@@ -35,6 +35,7 @@ METRIC = "Cluster metric"
 PLOT_TITLES = {"WSS": "WSS elbow", "Silhouette": "Mean silhouette", "Gap": "Gap statistic"}
 MODEL_GRAPH_OPTIONS = {METRIC: tuple(PLOT_TITLES)}
 PARTITION_GRAPH = "K-means assignment plot"
+ADD_PARTITION_GRAPH = "Add linked K-means assignment plot"
 PARTITION_COUNT = "Number of clusters"
 PARTITION_GRAPH_OPTIONS = {PARTITION_COUNT: (), "X": (), "Y": ()}
 
@@ -49,6 +50,11 @@ class AssignmentPlotData:
     variables: tuple[str, ...]
     columns: dict[int, str]
     recommended: int | None
+
+    def default_options(self):
+        count = self.recommended if self.recommended in self.columns else next(iter(self.columns))
+        return {PARTITION_COUNT: count, "X": self.variables[0],
+                "Y": self.variables[1] if len(self.variables) > 1 else None}
 
 
 def partition_plot_available(frame):
@@ -67,8 +73,7 @@ def partition_plot_defaults(frame):
     data = frame.attrs.get(RESULT_CONTEXT)
     if not isinstance(data, AssignmentPlotData):
         return {}
-    return {PARTITION_COUNT: data.recommended if data.recommended in data.columns else next(iter(data.columns)),
-            "X": data.variables[0], "Y": data.variables[1] if len(data.variables) > 1 else None}
+    return data.default_options()
 
 
 def check_partition_plot(frame, options):
@@ -107,7 +112,8 @@ def partition_plot(frame, options):
     else:
         points_artist = axes.scatter(horizontal, vertical, c=groups, cmap="viridis",
                                      norm=BoundaryNorm(np.arange(.5, count + 1.5), 256))
-        figure.colorbar(points_artist, ax=axes, label=group_name, ticks=range(1, count + 1))
+        ticks = np.rint(np.linspace(1, count, 7)).astype(int)
+        figure.colorbar(points_artist, ax=axes, label=group_name, ticks=ticks)
     if y is None:
         axes.yaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1))
     return Result({"Plot values": points}, figure)

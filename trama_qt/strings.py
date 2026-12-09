@@ -606,6 +606,10 @@ _TEXT = {
     "qt.kmeans_elbow_plot": ("Elbow plot", "Grafico a gomito"),
     "qt.kmeans_silhouette_plot": ("Silhouette plot", "Grafico della silhouette"),
     "qt.kmeans_gap_plot": ("Gap plot", "Grafico Gap"),
+    "qt.kmeans_add_assignment_plot": ("Add linked assignment plot", "Aggiungi il grafico collegato delle assegnazioni"),
+    "qt.kmeans_add_assignment_plot_hint": (
+        "Creates a plot from the assignments for each fitted cluster count.",
+        "Crea un grafico dalle assegnazioni per ogni numero di gruppi stimato."),
     "qt.kmeans_save_error": ("Could not save your K-means preferences. {error}",
                              "Impossibile salvare le preferenze K-means. {error}"),
     "qt.kmeans_choice_raw": ("Keep the worksheet values.", "Usa i valori del foglio."),
