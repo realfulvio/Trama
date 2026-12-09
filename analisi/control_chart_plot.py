@@ -134,6 +134,7 @@ def graph(method, frame, options=None):
         line.set_gid(GID_PHASE)
     if count:
         axes.set_xlim(0.5, count + 0.5)
+    axes.margins(y=0.1)  # Keep the largest signal markers inside the plotting area on compact pages.
     # Below the chart, in two columns: the limits keep every digit and still fit a narrow window, and the sequence
     # axis keeps the whole width (constrained layout reserves the room).
     figure.legend(*axes.get_legend_handles_labels(), loc="outside lower center", ncols=2, frameon=False,

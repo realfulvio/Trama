@@ -365,6 +365,28 @@ class GraphTests(unittest.TestCase):
                         self.assertTrue(all(float(tick).is_integer() for tick in ticks), ticks)
         set_language("en")
 
+    def test_compact_chart_keeps_axis_caption_and_signal_marker_visible(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+        set_language("it")
+        self.addCleanup(set_language, "en")
+        points = adapter.engine_tables(cc.XBAR)[cc.POINTS]
+        figure = plot.graph(plot.DISPERSION_METHOD, points).figure
+        figure.set_size_inches(7.55, 2.55)
+        figure.set_dpi(150)
+        canvas = FigureCanvasAgg(figure)
+        canvas.draw()
+        renderer = canvas.get_renderer()
+        axes = figure.axes[0]
+        caption = axes.yaxis.label.get_window_extent(renderer)
+        marker = next(line for line in axes.lines if line.get_gid() == plot.GID_BEYOND)
+        _, height = axes.transData.transform(marker.get_xydata()).T
+        radius = renderer.points_to_pixels((marker.get_markersize() + marker.get_markeredgewidth()) / 2)
+        self.assertGreaterEqual(caption.y0, figure.bbox.y0)
+        self.assertLessEqual(caption.y1, figure.bbox.y1)
+        self.assertGreaterEqual(height.min() - radius, axes.bbox.y0)
+        self.assertLessEqual(height.max() + radius, axes.bbox.y1)
+
     def test_vector_exports_keep_the_gap(self):
         points = self.tables[cc.POINTS]
         figure = plot.graph(plot.VALUES_METHOD, points).figure
