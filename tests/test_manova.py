@@ -14,6 +14,7 @@ import tempfile
 import threading
 import tracemalloc
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -326,6 +327,15 @@ class SheetTests(unittest.TestCase):
 
 
 class CacheCancelMemoryTests(unittest.TestCase):
+    def test_rejects_an_oversized_design_before_coding_factors(self):
+        frame = adapter.frame("fattoriale")
+        options = adapter.recipe("due-fattori-dose")
+        prepared = mv.prepare(frame, mv.read_settings(frame, options))
+        with patch.object(mv, "MAX_WORK", 1), patch.object(mv, "_sum_coded", wraps=mv._sum_coded) as code:
+            with self.assertRaises(FieldError):
+                mv.build_design(prepared)
+        code.assert_not_called()
+
     def test_statistic_and_matrices_reuse_the_fit(self):
         mv.clear_cache()
         data = adapter.frame("fattoriale")

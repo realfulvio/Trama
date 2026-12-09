@@ -458,7 +458,7 @@ def build_design(prepared):
     """The model columns, block by block, with the rank checked after each block on the field that adds it."""
     s = prepared.settings
     n = prepared.n
-    blocks = [("(Intercept)", None, np.ones((n, 1)) / math.sqrt(max(n, 1)))]
+    factors = []
     for position, (name, field_name) in enumerate(zip(s.factors, (FACTOR_A, FACTOR_B))):
         levels = prepared.levels[position]
         if len(levels) < 2:
@@ -466,8 +466,8 @@ def build_design(prepared):
                          levels=", ".join(levels) or "–", dropped=", ".join(prepared.dropped[position]) or "–")
         if len(levels) > MAX_LEVELS:
             raise _error(field_name, "many_levels", field=field_name, name=name, count=len(levels), limit=MAX_LEVELS)
-        blocks.append((name, field_name, _sum_coded(prepared.codes[position], len(levels))))
-    centres = []
+        factors.append((name, field_name, len(levels)))
+    centres, covariate_blocks = [], []
     for position, name in enumerate(s.covariates):
         values = prepared.covariates[:, position]
         if n and np.ptp(values) == 0:
@@ -475,19 +475,29 @@ def build_design(prepared):
         centre = float(np.mean(values)) if n else math.nan
         centre += float(np.mean(values - centre)) if n else 0.0  # one refinement step
         centres.append(centre)
-        blocks.append((name, COVARIATES, (values - centre)[:, None]))
-    index, labels, counts = _cells(prepared)
+        covariate_blocks.append((name, COVARIATES, (values - centre)[:, None]))
+    _, labels, counts = _cells(prepared)
     empty = [_cell_text(label) for label, count in zip(labels, counts) if count == 0]
+    widths = [count - 1 for _, _, count in factors]
+    columns = 1 + sum(widths) + len(covariate_blocks)
+    block_count = 1 + len(widths) + len(covariate_blocks)
     if s.interaction_term:
         if empty:
             raise _error(INTERACTION, "empty_cells", field=INTERACTION, cells=", ".join(empty))
+        columns += widths[0] * widths[1]
+        block_count += 1
+    work = float(n) * (columns + len(s.responses)) ** 2 * block_count
+    if work > MAX_WORK:
+        raise _error(FACTOR_A, "work", field=FACTOR_A, rows=f"{n:,}", columns=columns)
+
+    blocks = [("(Intercept)", None, np.ones((n, 1)) / math.sqrt(max(n, 1)))]
+    for codes, (name, field_name, count) in zip(prepared.codes, factors):
+        blocks.append((name, field_name, _sum_coded(codes, count)))
+    blocks.extend(covariate_blocks)
+    if s.interaction_term:
         a, b = blocks[1][2], blocks[2][2]
         product = (a[:, :, None] * b[:, None, :]).reshape(n, -1)
         blocks.append((s.interaction_term, INTERACTION, product))
-    columns = sum(block.shape[1] for _name, _field, block in blocks)
-    work = float(n) * (columns + len(s.responses)) ** 2 * (len(blocks))
-    if work > MAX_WORK:
-        raise _error(FACTOR_A, "work", field=FACTOR_A, rows=f"{n:,}", columns=columns)
     matrix = np.empty((n, columns))
     terms, start = [], 0
     for name, field_name, block in blocks:
