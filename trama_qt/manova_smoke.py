@@ -302,7 +302,8 @@ class ManovaSmoke(Smoke):
                            else self.window.project.runs[index].result.tables[mv.TESTS])
             self.digits_and_copy(index)
         if first:
-            path = self.adapter.write(self.folder / "risultato-finestra.csv", found)
+            # The verifier runs from its own folder: give it an absolute path.
+            path = self.adapter.write(self.folder.resolve() / "risultato-finestra.csv", found)
             result = subprocess.run([sys.executable, str(DATA / "verifica.py"), str(path)], capture_output=True,
                                     text=True, cwd=DATA) if not getattr(sys, "frozen", False) else None
             if result is None:
