@@ -326,7 +326,7 @@ class Smoke:
         from analisi.anova_terms import ALLOW_NONHIERARCHICAL, MODEL_TERMS, OMITTED_LOWER_TERMS
         from analisi.anova_terms import SELECTED, TERM_SELECTION, label
         from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I
-        from PySide6.QtCore import Qt
+        from PySide6.QtCore import Qt, QTimer
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QComboBox
         from .analysis_dialog import AnalysisDialog
@@ -397,16 +397,28 @@ class Smoke:
             return False
 
         steps = [new_model]
+        execute = AnalysisDialog.exec
 
         def drive(dialog):
-            dialog.show()
-            self.app.processEvents()
             if not steps:
                 self.problem(f"anova: unexpected dialog: {dialog.banner.text()}")
-                dialog.reject()
                 return QDialog.DialogCode.Rejected
-            accepted = steps.pop(0)(dialog)
-            return QDialog.DialogCode.Accepted if accepted else QDialog.DialogCode.Rejected
+            step = steps.pop(0)
+            errors = []
+
+            def interact():
+                try:
+                    accepted = step(dialog)
+                    dialog.done(QDialog.DialogCode.Accepted if accepted else QDialog.DialogCode.Rejected)
+                except Exception as error:
+                    errors.append(error)
+                    dialog.reject()
+
+            QTimer.singleShot(0, dialog, interact)
+            result = execute(dialog)
+            if errors:
+                raise errors[0]
+            return result
 
         expected = [[b], [a], [b, a]]
         with mock.patch.object(AnalysisDialog, "exec", drive):
