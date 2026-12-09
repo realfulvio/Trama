@@ -14,6 +14,7 @@ INTERFACE = {
     "field.responses": ("Responses (in order)", "Risposte (in ordine)"),
     "field.factor_a": ("Factor A", "Fattore A"),
     "field.factor_b": ("Factor B (optional)", "Fattore B (facoltativo)"),
+    "label.factor_b": ("Factor B", "Fattore B"),  # the recipe field name, shown where a recipe is listed
     "field.interaction": ("Interaction A × B", "Interazione A × B"),
     "field.covariates": ("Covariates (optional, up to 2)", "Covariate (facoltative, fino a 2)"),
     "field.id": ("Row identifier (optional)", "Identificativo di riga (facoltativo)"),

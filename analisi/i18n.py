@@ -7087,6 +7087,9 @@ if _SIGN_CLASH:
 _EN.update(_SIGN_EN)
 _IT.update(_SIGN_IT)
 KEY_BY_LABEL.setdefault(_SIGN_EN["sign.method"], "sign.method")
+# Canonical field names that no caption registers yet (the dialog shows "Row detail table").
+for _label, _key in (("Threshold δ", "sign.field.threshold"), ("Row detail", "sign.name.detail")):
+    KEY_BY_LABEL.setdefault(_label, _key)
 
 # MANOVA: captions, notes, result words, settings and the engine messages, from a leaf module.
 from .manova_text import EN as _MANOVA_EN, IT as _MANOVA_IT  # noqa: E402
@@ -7097,9 +7100,9 @@ if _MANOVA_CLASH:
 _EN.update(_MANOVA_EN)
 _IT.update(_MANOVA_IT)
 KEY_BY_LABEL.setdefault(_MANOVA_EN["manova.method"], "manova.method")
-# Canonical field names that no caption registers yet (the dialog shows "Row detail table").
-for _label, _key in (("Threshold δ", "sign.field.threshold"), ("Row detail", "sign.name.detail")):
-    KEY_BY_LABEL.setdefault(_label, _key)
+for _key in ("manova.field.factor_a", "manova.label.factor_b", "manova.field.interaction", "manova.field.statistic",
+             "manova.field.matrices"):
+    KEY_BY_LABEL.setdefault(_MANOVA_EN[_key], _key)  # recipe field names, English text identical to the field
 
 # Shewhart control charts: captions, notes, sheet names, graph text, words and engine messages, from a leaf module.
 from .control_chart_text import EN as _SPC_EN, IT as _SPC_IT  # noqa: E402
