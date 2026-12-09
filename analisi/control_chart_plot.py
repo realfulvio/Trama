@@ -13,6 +13,7 @@ tell the state without colour.
 """
 import numpy as np
 from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator
 
 from .control_chart import (ABOVE, BELOW, GAP, IMR, POINTS, ROWS_ATTR, VALUE_COLUMNS, XBAR, YES)
 from .field_error import FieldError
@@ -29,7 +30,6 @@ GID_CENTER, GID_UCL, GID_LCL, GID_PHASE, GID_SELECTED = ("spc-center", "spc-ucl"
                                                         "spc-selected")
 COLOR, SIGNAL_COLOR, LIMIT_COLOR = "#216a94", "#b23a2e", "0.35"
 RING_COLOR = "#e0a100"
-MARGINS = {"left": 0.1, "right": 0.62, "bottom": 0.12, "top": 0.9}
 DENSE = 600  # above this many points the markers shrink so the line stays readable
 _COMMON = ("Position", "Phase", "Point", "Source rows", "Center", "LCL", "UCL", "Dispersion center", "Dispersion LCL",
            "Dispersion UCL", "Value signal", "Dispersion signal", "Eight on one side", "Status")
@@ -134,12 +134,11 @@ def graph(method, frame, options=None):
         line.set_gid(GID_PHASE)
     if count:
         axes.set_xlim(0.5, count + 0.5)
-    axes.legend(frameon=False, loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize="small")
-    # Fixed margins, the same for both charts: their sequence axes have the same place and width whatever the
-    # legend and the tick labels hold, so the two charts line up on screen and one above the other in a layout.
-    figure.set_layout_engine("none")
-    axes.set_position([MARGINS["left"], MARGINS["bottom"], MARGINS["right"] - MARGINS["left"],
-                       MARGINS["top"] - MARGINS["bottom"]])
+    # Below the chart, in two columns: the limits keep every digit and still fit a narrow window, and the sequence
+    # axis keeps the whole width (constrained layout reserves the room).
+    figure.legend(*axes.get_legend_handles_labels(), loc="outside lower center", ncols=2, frameon=False,
+                  fontsize="small")
+    axes.xaxis.set_major_locator(MaxNLocator(integer=True))  # positions are whole numbers
     axes._tramastat_numeric_axes = ("x", "y")
     for text in (axes.title, axes.xaxis.label, axes.yaxis.label):
         text.set_parse_math(False)

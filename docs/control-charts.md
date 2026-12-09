@@ -26,7 +26,7 @@ The `sottogruppi` sheet has seven lots of three rows (A–D reference, E–G mon
 
 | Chart | Center | LCL | UCL |
 |---|---|---|---|
-| Subgroup means | 10.083333333333332 | 8.037333333333333 | 12.129333333333332 |
+| Subgroup means | 10.083333333333334 | 8.037333333333335 | 12.129333333333333 |
 | Subgroup ranges | 2 | 0 | 5.148 |
 
 Lot E (mean 15) is beyond the UCL of the means, lot G (range 15) beyond the UCL of the ranges. Lot F has one blank value: it is listed as omitted with n expected 3 and n valid 2, and it stays in the sequence as a gap at position 6.

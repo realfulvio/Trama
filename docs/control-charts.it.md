@@ -26,7 +26,7 @@ Il foglio `sottogruppi` ha sette lotti di tre righe (A–D riferimento, E–G mo
 
 | Carta | Centro | LIC | LSC |
 |---|---|---|---|
-| Medie dei sottogruppi | 10.083333333333332 | 8.037333333333333 | 12.129333333333332 |
+| Medie dei sottogruppi | 10.083333333333334 | 8.037333333333335 | 12.129333333333333 |
 | Range dei sottogruppi | 2 | 0 | 5.148 |
 
 Il lotto E (media 15) è oltre il LSC delle medie, il lotto G (range 15) oltre il LSC dei range. Il lotto F ha un valore vuoto: compare tra gli omessi con n atteso 3 e n valido 2, e resta nella sequenza come lacuna in posizione 6.

@@ -324,25 +324,27 @@ class GraphTests(unittest.TestCase):
         beyond = next(line for line in values.lines if line.get_gid() == plot.GID_BEYOND)
         run_marks = next(line for line in values.lines if line.get_gid() == plot.GID_RUN)
         self.assertEqual((beyond.get_xdata().tolist(), run_marks.get_xdata().tolist()), ([10.0], [19.0]))
-        legend = [text.get_text() for text in values.get_legend().get_texts()]
+        legend = [text.get_text() for text in figures[0].legends[0].get_texts()]
         self.assertIn("UCL = 13.03951367781155", legend)
         self.assertIn("LCL = 6.96048632218845", legend)
 
-    def test_both_charts_keep_the_same_axes_box_and_the_legend_fits(self):
+    def test_legend_keeps_every_digit_and_fits_a_narrow_window(self):
         from matplotlib.backends.backend_agg import FigureCanvasAgg
         for language in ("en", "it"):
             set_language(language)
             for chart in (cc.IMR, cc.XBAR):
                 points = adapter.engine_tables(chart)[cc.POINTS]
-                boxes = set()
                 for method in plot.METHODS:
-                    figure = plot.graph(method, points).figure
-                    canvas = FigureCanvasAgg(figure)
-                    canvas.draw()
-                    boxes.add(tuple(figure.axes[0].get_position().bounds))
-                    legend = figure.axes[0].get_legend().get_window_extent(canvas.get_renderer())
-                    self.assertLess(legend.x1, figure.bbox.x1, (language, chart, method))
-                self.assertEqual(len(boxes), 1, (language, chart))
+                    for size in ((8, 5), (5.5, 4)):  # the page of a 1024×768 window is about 7 in wide
+                        figure = plot.graph(method, points).figure
+                        figure.set_size_inches(*size)
+                        canvas = FigureCanvasAgg(figure)
+                        canvas.draw()
+                        legend = figure.legends[0].get_window_extent(canvas.get_renderer())
+                        self.assertTrue(figure.bbox.x0 <= legend.x0 and legend.x1 <= figure.bbox.x1,
+                                        (language, chart, method, size))
+                        ticks = figure.axes[0].get_xticks()
+                        self.assertTrue(all(float(tick).is_integer() for tick in ticks), ticks)
         set_language("en")
 
     def test_vector_exports_keep_the_gap(self):

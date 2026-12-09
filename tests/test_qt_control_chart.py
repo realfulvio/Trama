@@ -7,6 +7,7 @@ edit that recalculates them once, undo and redo, and a project round trip in a n
 Skipped when PySide6 (or the Qt platform libraries) are not installed.
 """
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -158,6 +159,11 @@ class ControlChartWindowTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name)
+        home = tempfile.TemporaryDirectory()  # recent projects and preferences never reach the real ones
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"HOME": home.name, "APPDATA": home.name, "XDG_CONFIG_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.window = self.make_window(MainWindow)
         self.errors = []
         self.window.error = lambda error: self.errors.append(str(error))

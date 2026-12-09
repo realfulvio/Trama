@@ -564,7 +564,11 @@ def calculate(plan, cancel=None):
         if count < 2:
             raise _error(SUBGROUP if plan.groups else VALUES, "xbar_limits", count=count, size=s.size)
         a2, d2, d3, d4 = SUBGROUP_CONSTANTS[s.size]
-        center, rbar = _mean(values[complete]), _mean(spread[complete])
+        # The grand mean from the individual values (all complete subgroups have n of them): one rounding, not the
+        # rounded means of the subgroups averaged again.
+        members = np.concatenate([plan.values[group.members] for group, keep in zip(plan.groups, complete.tolist())
+                                  if keep])
+        center, rbar = _mean(members), _mean(spread[complete])
         location = Limits(center, center - a2 * rbar, center + a2 * rbar)
         dispersion = Limits(rbar, d3 * rbar, d4 * rbar)
         sigma, constants = rbar / d2, (a2, d2, d3, d4)
