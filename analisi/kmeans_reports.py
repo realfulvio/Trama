@@ -3,11 +3,14 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+from matplotlib.colors import BoundaryNorm
+from matplotlib.ticker import MaxNLocator
 from scipy.stats import f
 
 from . import kmeans_geometry
 from .analysis_chain import RESULT_CONTEXT
 from .field_error import FieldError
+from .i18n import tr, ui
 from .kmeans_options import GAP_PLOT, scale
 from .reporting import Result, _plot
 
@@ -31,11 +34,83 @@ MODEL_GRAPH = "K-means metric plot"
 METRIC = "Cluster metric"
 PLOT_TITLES = {"WSS": "WSS elbow", "Silhouette": "Mean silhouette", "Gap": "Gap statistic"}
 MODEL_GRAPH_OPTIONS = {METRIC: tuple(PLOT_TITLES)}
+PARTITION_GRAPH = "K-means assignment plot"
+PARTITION_COUNT = "Number of clusters"
+PARTITION_GRAPH_OPTIONS = {PARTITION_COUNT: (), "X": (), "Y": ()}
 
 
 @dataclass(frozen=True, eq=False)
 class ModelPlotData:
     metrics: pd.DataFrame
+
+
+@dataclass(frozen=True, eq=False)
+class AssignmentPlotData:
+    variables: tuple[str, ...]
+    columns: dict[int, str]
+    recommended: int | None
+
+
+def partition_plot_available(frame):
+    return isinstance(frame.attrs.get(RESULT_CONTEXT), AssignmentPlotData)
+
+
+def partition_plot_choices(frame):
+    data = frame.attrs.get(RESULT_CONTEXT)
+    if not isinstance(data, AssignmentPlotData):
+        return PARTITION_GRAPH_OPTIONS
+    return {PARTITION_COUNT: tuple(data.columns), "X": data.variables,
+            "Y": data.variables if len(data.variables) > 1 else (None,)}
+
+
+def partition_plot_defaults(frame):
+    data = frame.attrs.get(RESULT_CONTEXT)
+    if not isinstance(data, AssignmentPlotData):
+        return {}
+    return {PARTITION_COUNT: data.recommended if data.recommended in data.columns else next(iter(data.columns)),
+            "X": data.variables[0], "Y": data.variables[1] if len(data.variables) > 1 else None}
+
+
+def check_partition_plot(frame, options):
+    data = frame.attrs.get(RESULT_CONTEXT)
+    if not isinstance(data, AssignmentPlotData):
+        raise FieldError(PARTITION_COUNT, "Choose the linked K-means assignments for every k.")
+    count = options.get(PARTITION_COUNT)
+    if type(count) is not int or count not in data.columns:
+        raise FieldError(PARTITION_COUNT, "Choose a cluster count fitted by the source analysis.")
+    x, y = options.get("X"), options.get("Y")
+    if x not in data.variables:
+        raise FieldError("X", "Choose a variable fitted by the source K-means analysis.")
+    if y not in partition_plot_choices(frame)["Y"]:
+        raise FieldError("Y", "Choose a variable fitted by the source K-means analysis.")
+    if x == y:
+        raise FieldError("Y", "Choose different X and Y variables.")
+    return count, x, y, data.columns[count]
+
+
+def partition_plot(frame, options):
+    count, x, y, group = check_partition_plot(frame, options)
+    points = frame.loc[frame[group].notna(), [x, y, group] if y is not None else [x, group]].copy()
+    horizontal = pd.to_numeric(points[x]).to_numpy(dtype=float)
+    groups = points[group].to_numpy(dtype=int)
+    vertical = pd.to_numeric(points[y]).to_numpy(dtype=float) if y is not None else groups
+    group_name = tr("kmeans.assignment.group")
+    figure, axes = _plot(f"{ui(PARTITION_GRAPH)} · k = {count}", x, y if y is not None else group_name)
+    for label in (axes.xaxis.label, axes.yaxis.label):
+        label.set_parse_math(False)
+    if count <= 12:
+        for label in range(1, count + 1):
+            rows = groups == label
+            axes.scatter(horizontal[rows], vertical[rows], marker="o" if label <= 10 else "s",
+                         label=f"{group_name} {label}")
+        axes.legend(ncols=2 if count > 6 else 1)
+    else:
+        points_artist = axes.scatter(horizontal, vertical, c=groups, cmap="viridis",
+                                     norm=BoundaryNorm(np.arange(.5, count + 1.5), 256))
+        figure.colorbar(points_artist, ax=axes, label=group_name, ticks=range(1, count + 1))
+    if y is None:
+        axes.yaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1))
+    return Result({"Plot values": points}, figure)
 
 
 def model_plot_available(frame):

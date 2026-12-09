@@ -41,6 +41,30 @@ class KmeansReportTests(unittest.TestCase):
                 self.assertEqual(third, fourth)
                 self.assertNotEqual(left, third)
 
+    def test_linked_cluster_plot_uses_original_coordinates_and_each_fitted_partition(self):
+        frame = self.frame.assign(signal=[12., 20., 80., 100., 110.], **{"Cluster (k=2)": 9})
+        opts = {**self.fit, "Variables": ["x", "signal"], "Standardize": True, "Maximum k": 3,
+                "Criterion": k.MANUAL_COMPARISON, k.ALGORITHM: k.LLOYD, reports.ASSIGNMENTS: True}
+        scan = analyse(k.SELECTION, frame, opts)
+        linked = result_frame(scan, reports.ASSIGNMENTS_TABLE)
+        self.assertEqual(reports.partition_plot_choices(linked), {
+            "Number of clusters": (1, 2, 3), "X": ("x", "signal"), "Y": ("x", "signal"),
+        })
+        with patch("analisi.workbench.kmeans_scan", side_effect=AssertionError("Unexpected second fit")):
+            for count, group in ((2, "Cluster (k=2) (2)"), (3, "Cluster (k=3)")):
+                view = analyse(reports.PARTITION_GRAPH, linked, {"Number of clusters": count, "X": "signal", "Y": "x"})
+                axes, = view.figure.axes
+                self.assertEqual((axes.get_xlabel(), axes.get_ylabel()), ("signal", "x"))
+                assignment = scan.tables[reports.ASSIGNMENTS_TABLE]
+                for label, series in enumerate(axes.collections, 1):
+                    expected = assignment.loc[assignment[group].eq(label), ["signal", "x"]]
+                    np.testing.assert_array_equal(series.get_offsets(), expected.to_numpy())
+                self.assertEqual(len(axes.collections), count)
+                self.assertEqual(sum(len(artist.get_offsets()) for artist in axes.collections), 4)
+            with self.assertRaises(FieldError) as caught:
+                analyse(reports.PARTITION_GRAPH, linked, {"Number of clusters": 4, "X": "signal", "Y": "x"})
+            self.assertEqual(caught.exception.field, "Number of clusters")
+
     def test_single_fit_reports_hand_calculated_values_and_actual_initial_centers(self):
         options = {**self.fit, **dict.fromkeys(reports.COMMON, True)}
         result = analyse(k.CLUSTERING, self.frame, options)

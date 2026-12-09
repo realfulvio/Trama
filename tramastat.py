@@ -1238,6 +1238,7 @@ class AnalysisDialog(simpledialog.Dialog):
         from analisi.passing_bablok import listed_in_classic
         for group, methods in GROUPS.items():
             matches = [name for name in methods if listed_in_classic(name, self.method)
+                       and name != kmeans_reports.PARTITION_GRAPH
                        and (not self.only or name in self.only)
                        and (name != HIERARCHY_GRAPH or name == self.method or hierarchy_view_available(self.data))
                        and (name != kmeans_reports.MODEL_GRAPH or name == self.method

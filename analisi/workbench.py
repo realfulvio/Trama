@@ -510,6 +510,7 @@ METHODS = {
                            kmeans_options.INITIAL_ROWS: TEXT, **dict.fromkeys(kmeans_reports.COMMON, False)},
     KMEANS_STABILITY: {**KMEANS_STABILITY_OPTIONS, "Variables": MULTIPLE},
     kmeans_reports.MODEL_GRAPH: kmeans_reports.MODEL_GRAPH_OPTIONS,
+    kmeans_reports.PARTITION_GRAPH: kmeans_reports.PARTITION_GRAPH_OPTIONS,
     "Hierarchical clustering": {"Variables": MULTIPLE, "Observation labels": OPTIONAL, **HIERARCHICAL_OPTIONS},
     HIERARCHY_GRAPH: HIERARCHY_GRAPH_OPTIONS,
     CLUSTER_SILHOUETTE: SILHOUETTE_OPTIONS,
@@ -589,8 +590,8 @@ GROUPS = {
                          precision_recall.METHOD),
     "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, RMST,
                           time_roc.METHOD, time_roc_compare.METHOD),
-    "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, "Hierarchical clustering",
-                   HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
+    "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
+                   kmeans_reports.PARTITION_GRAPH, "Hierarchical clustering", HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
     "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP, CALENDAR_HEAT_MAP,
                  PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, ALLUVIAL_PLOT, SET_INTERSECTIONS, WATERFALL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, RIDGELINE_PLOT, BUBBLE,
                  PARALLEL_COORDINATES, BEFORE_AFTER, TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
@@ -605,7 +606,7 @@ GRAPH_METHODS = frozenset({
     COMPARE_INDEPENDENT, CORRELATION_MATRIX, PARTIAL_CORRELATION, DISTANCE_CORRELATION, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA, "Deming regression", PASSING_BABLOK,
     "Global nonlinear regression", "Hierarchical clustering", HIERARCHY_GRAPH, "Histogram", FREQUENCY,
     "Interpolate a standard curve",
-    "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
+    "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, kmeans_reports.PARTITION_GRAPH,
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
     time_roc_compare.METHOD, time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
     *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
@@ -965,6 +966,12 @@ def _cluster_selection(frame, o, *, cancel=None):
                                                           restored=scan.restored,
                                                           distance=kmeans_options.distance(o),
                                                           gap_dispersion=scan.gap_dispersion))
+        if kmeans_reports.ASSIGNMENTS in reports:
+            table = kmeans_reports.ASSIGNMENTS_TABLE
+            counts = scan.report_fits.keys()
+            columns = result.tables[table].columns[-len(counts):]
+            result.table_contexts[table] = kmeans_reports.AssignmentPlotData(
+                tuple(o["Variables"]), dict(zip(counts, columns, strict=True)), scan.recommended_k)
         if scan.restored and kmeans_reports.CENTROIDS in reports:
             title = kmeans_reports.INITIAL_CENTROIDS_TABLE
             result.tables["Selection"].loc[title, "Value"] = (
@@ -1929,6 +1936,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return hierarchy_graph(frame, o, cancel=cancel)
     if method == kmeans_reports.MODEL_GRAPH:
         return kmeans_reports.model_plot(frame, o)
+    if method == kmeans_reports.PARTITION_GRAPH:
+        return kmeans_reports.partition_plot(frame, o)
     if method == CLUSTER_SILHOUETTE:
         return cluster_silhouette(frame, o, cancel=cancel)
     if method == SELECT_TRANSFORM:

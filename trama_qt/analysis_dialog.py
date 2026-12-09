@@ -362,8 +362,12 @@ class AnalysisDialog(QDialog):
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
         self.reshape = None  # Reshape long and wide editor (trama_qt.reshape_long_wide)
         method = current[0] if current and (current[0] in METHODS or current[0] == anova_grouped.METHOD) else None
-        self.method = method or self._first_method()
-        if self.only == {xy_transform.METHOD}:
+        self.method = method
+        if self.method is None:
+            self.method = self._first_method()
+        if self.only == {kmeans_reports.PARTITION_GRAPH}:
+            fit_dialog(self, 620, 340)
+        elif self.only == {xy_transform.METHOD}:
             fit_dialog(self, 690, 480)
         else:
             fit_dialog(self, 940, 640)
@@ -469,6 +473,8 @@ class AnalysisDialog(QDialog):
             return False
         if name == kmeans_reports.MODEL_GRAPH:
             return name == self.method or kmeans_reports.model_plot_available(self.data)
+        if name == kmeans_reports.PARTITION_GRAPH:
+            return name == self.method or kmeans_reports.partition_plot_available(self.data)
         return name != HIERARCHY_GRAPH or name == self.method or hierarchy_view_available(self.data)
 
     def _first_method(self):
@@ -788,6 +794,14 @@ class AnalysisDialog(QDialog):
             self.tabs.addTab(scroll, name)
         variables, options = pages["variables"], pages["options"]
         saved = self._saved()
+        partition_graph = self.method == kmeans_reports.PARTITION_GRAPH
+        if partition_graph:
+            saved = {**kmeans_reports.partition_plot_defaults(self.data), **saved}
+            self.tabs.removeTab(self.tabs.indexOf(scrolls["options"]))
+            hint = QLabel(ui("Points use the original scale of the selected variables."))
+            hint.setObjectName("infoBanner")
+            hint.setWordWrap(True)
+            variables.addRow(hint)
         if kmeans_method:
             prefix = "kmeans_selection" if self.method == kmeans_options.SELECTION else "kmeans_clustering"
             self.kmeans_output_key = prefix + "_output"
@@ -1052,6 +1066,8 @@ class AnalysisDialog(QDialog):
             fields = {**{key: fields[key] for key in fit_order if key in fields}, **fields}
         if self.method == kmeans_options.SELECTION:
             self._configure_kmeans_plots(pages["Graph"], saved)
+        if partition_graph:
+            fields = kmeans_reports.partition_plot_choices(self.data)
         for label, kind in fields.items():
             if hierarchy_method and label in ("Row cut", "Column cut"):
                 axis = label.split()[0]
@@ -1083,6 +1099,8 @@ class AnalysisDialog(QDialog):
                 continue  # the simple-slopes and prediction-profile panels hold these fields
             variable = (kind in VARIABLE_KINDS or label == "Input format") and label not in {
                 "Comparison factor", "Condition on factors"}
+            if partition_graph:
+                variable = True
             if self.method == xy_transform.METHOD:
                 variable = True
             if ((self.method == curve_pipeline.CURVE_METHOD and label == "Method")
@@ -1224,7 +1242,16 @@ class AnalysisDialog(QDialog):
                 self.recommend_kmeans = QCheckBox(qt("qt.kmeans_recommend_count"))
                 self.recommend_kmeans.setChecked(saved.get(label) != kmeans_options.MANUAL_COMPARISON)
                 form.addRow(self.recommend_kmeans)
-            if kind == cochran.ORDERED_COLUMNS:
+            if partition_graph:
+                widget = QComboBox()
+                value = saved.get(label)
+                for choice in kind:
+                    widget.addItem(tr("kmeans.assignment.group") if choice is None else str(choice), choice)
+                if label in saved and value not in kind:
+                    widget.addItem(str(value), value)
+                widget.setCurrentIndex(widget.findData(value))
+                caption.setBuddy(widget)
+            elif kind == cochran.ORDERED_COLUMNS:
                 widget = cochran_q_dialog.ConditionOrder(columns, saved.get(label, ()))
             elif kind == jonckheere.COLUMN_LIST:
                 import pandas as pd
@@ -2814,6 +2841,8 @@ class AnalysisDialog(QDialog):
 
     # -- values ----------------------------------------------------------------------------------
     def options(self):
+        if self.method == kmeans_reports.PARTITION_GRAPH:
+            return {name: control.currentData() for name, (_, control) in self.controls.items()}
         if self.reshape is not None:
             return self.reshape.options()
         if self.join is not None:
@@ -3183,6 +3212,8 @@ class AnalysisDialog(QDialog):
                 kmeans_options.fit_options(self.method, self.data, options)
             if self.method == kmeans_reports.MODEL_GRAPH:
                 kmeans_reports.check_model_plot(self.data, options)
+            if self.method == kmeans_reports.PARTITION_GRAPH:
+                kmeans_reports.check_partition_plot(self.data, options)
             logistic_validation.check(self, options)  # Validate binary logistic model: no fit before the worker
             if self.reshape is not None:
                 self.reshape.check(options)  # keys and levels only; the matrix is built on the worker
@@ -3395,7 +3426,7 @@ class AnalysisDialog(QDialog):
             return global_fit.describe_error(error, field)
         if self.method == CUSTOM_EQUATION:
             return coefficient_links.describe_error(error, global_fit.translate_error)
-        if self.method in (*kmeans_options.METHODS, kmeans_reports.MODEL_GRAPH):
+        if self.method in (*kmeans_options.METHODS, kmeans_reports.MODEL_GRAPH, kmeans_reports.PARTITION_GRAPH):
             return ui(str(error))
         if self.stability is not None:  # K-means stability: engine messages in the active language
             return self.stability.message(error)

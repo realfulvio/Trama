@@ -4132,6 +4132,60 @@ class QtShellTests(unittest.TestCase):
                     parent = window.project.runs[parent_index]
                     self.assertEqual(tabs.tabText(tabs.currentIndex()), result_labels(parent.method, ASSIGNMENTS_TABLE)[0])
 
+    def test_kmeans_assignment_plot_is_linked_and_reopens_with_its_count(self):
+        from unittest.mock import patch
+        from analisi.analysis_chain import ResultSource
+        from analisi import kmeans_options as k, kmeans_reports as reports
+        from trama_qt.analysis_dialog import AnalysisDialog
+
+        window = self.window
+        path = self.folder / "signals.csv"
+        pd.DataFrame({"Temperature": [10, 11, 12, 30, 50, 60],
+                      "Measure": [3, 5, 6, 12, 70, 71], "Batch": list("aaabbb")}).to_csv(path, index=False)
+        window.open_path(path)
+        self.wait()
+        command = window.actions["kmeans_assignment_plot"]
+        self.assertFalse(command.isEnabled())
+        parent = self.run_method(k.SELECTION, {"Variables": ["Temperature", "Measure"], "Maximum k": 3,
+                                               "Criterion": "Silhouette", reports.ASSIGNMENTS: True})
+        window.open_sheet(("result", 0))
+        self.wait()
+        self.assertTrue(command.isEnabled())
+        ask = type(window)._ask.__get__(window)
+        window._ask = lambda *args, error=None, **kwargs: (self.fail(f"calculation failed: {error}") if error
+                                                          else ask(*args, **kwargs))
+
+        def choose(dialog):
+            self.assertEqual(dialog.method, reports.PARTITION_GRAPH)
+            options = dialog.controls["Y"][1]
+            self.assertEqual([options.itemData(i) for i in range(options.count())], ["Temperature", "Measure"])
+            choices = dialog.controls[reports.PARTITION_COUNT][1]
+            self.assertEqual([choices.itemData(i) for i in range(choices.count())], [1, 2, 3])
+            choices.setCurrentIndex(choices.findData(3))
+            dialog.accept()
+            self.assertIsNotNone(dialog.result)
+            return AnalysisDialog.DialogCode.Accepted
+
+        with patch.object(AnalysisDialog, "exec", choose), \
+                patch("analisi.workbench.kmeans_scan", side_effect=AssertionError("Unexpected second fit")):
+            command.trigger()
+            self.wait()
+        view = window.project.runs[1]
+        self.assertEqual(view.source, ResultSource(parent.uid, reports.ASSIGNMENTS_TABLE))
+        self.assertEqual(window.selected, ("graph", 1))
+        expected = view.result.tables["Plot values"].copy()
+        self.assertEqual(len(view.result.figure.axes[0].collections), 3)
+        project_path = self.folder / "assignments.alab"
+        window.project.path = project_path
+        self.assertTrue(window.save())
+        self.reopen(project_path)
+        window.open_sheet(("graph", 1))
+        self.wait()
+        restored = window.project.runs[1]
+        self.assertEqual(restored.source, view.source)
+        self.assertEqual(restored.options[reports.PARTITION_COUNT], 3)
+        pd.testing.assert_frame_equal(restored.result.tables["Plot values"], expected)
+
     def test_analysis_chains(self):
         from unittest import mock
         from analisi.analysis_chain import ResultSource

@@ -48,6 +48,12 @@ Apri la scheda **Risultati** per scegliere le tabelle aggiuntive e le cifre sign
 
 **ANOVA descrittiva dei gruppi** scompone la variazione per variabile e riporta F e p nominale quando calcolabili. Poiché i gruppi sono ricavati dalle stesse variabili, questi valori descrivono la partizione e richiedono dati indipendenti per un uso confermativo. La tabella **Variazione dei gruppi** riporta le quote interna e spiegata se la variazione totale è positiva.
 
+## Grafico delle assegnazioni
+
+Nella **Selezione del modello k-means**, attiva **Mostra le assegnazioni per ogni k** nella scheda **Risultati**. Dal risultato apri **Analisi → Grafico delle assegnazioni k-means…**. Scegli un numero di gruppi già calcolato e le variabili sugli assi. I punti sono sulla scala originale, con colori per gruppo. Con una sola variabile, l’ordinata indica il gruppo assegnato. Il grafico salta le righe prive di assegnazione e mostra i valori tracciati in un foglio.
+
+Il collegamento si salva nel progetto ALAB. Cambiare gli assi o il numero di gruppi nel grafico riusa le partizioni esistenti. Quando cambia il calcolo di origine, anche il grafico si aggiorna. Se il nuovo risultato esclude il numero di gruppi scelto, il grafico chiede di sceglierne un altro.
+
 **Mostra il resoconto delle iterazioni k-means** aggiunge una riga per ciascun modello con i passaggi della partenza scelta e il motivo dell’arresto. Lloyd con distanza euclidea esegue un numero fisso di passaggi. Con le altre distanze, Lloyd può fermarsi prima quando le assegnazioni restano stabili. Forgy–Lloyd conta gli aggiornamenti dei centroidi e indica se ha confermato la stabilità delle assegnazioni prima di fermarsi. Hartigan–Wong e MacQueen riportano i giri della soluzione convergente. Se un progetto importato contiene modelli verificabili con il conteggio salvato, Trama apre il report con quei conteggi. Per i modelli salvati con motivo dell’arresto sconosciuto, il report mostra **Non registrato**.
 
 ## Selezione del modello importata

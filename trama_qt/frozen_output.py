@@ -26,10 +26,10 @@ _SERIES_DTYPES = _NUMPY_DTYPES | {"object", "string", "str", "boolean", "Float32
 
 def _context_types():
     from analisi.hierarchical_workbench import AssignmentCoordinates, _HierarchyView, _Tree
-    from analisi.kmeans_reports import ModelPlotData
+    from analisi.kmeans_reports import AssignmentPlotData, ModelPlotData
     from analisi.survival_plot import SurvivalGraphData
 
-    return {cls.__name__: cls for cls in (AssignmentCoordinates, _HierarchyView, _Tree,
+    return {cls.__name__: cls for cls in (AssignmentCoordinates, AssignmentPlotData, _HierarchyView, _Tree,
                                          ModelPlotData, SurvivalGraphData)}
 
 

@@ -53,7 +53,8 @@ from analisi.i18n import (LANGUAGE_NAMES, config_path, load_preferences, save_la
                           translate_message, ui)
 from analisi.kmeans_options import METHODS as KMEANS_METHODS
 from analisi.kmeans_options import SELECTION as KMEANS_SELECTION
-from analisi.kmeans_reports import FIT_DIAGNOSTICS_TABLE, FIT_REASON, FIT_SOURCE
+from analisi.kmeans_reports import (ASSIGNMENTS_TABLE as KMEANS_ASSIGNMENTS, FIT_DIAGNOSTICS_TABLE,
+                                    FIT_REASON, FIT_SOURCE, PARTITION_GRAPH as KMEANS_ASSIGNMENT_PLOT)
 from analisi.pca_supplementary import METHOD as PCA
 from analisi.category_graphs import (
     GROUPED_GRAPH, GROUPED_SERIES_ORDER, category_graph, grouped_graph_metadata,
@@ -1031,6 +1032,8 @@ class MainWindow(QMainWindow):
         self.actions["layout_snap_objects"].setChecked(self._initial_layout_snap[1])
         a("plot_margins", qt("qt.plot_margins"), self.adjust_plot_margins, icon="sliders-horizontal")
         a("analyze_result", tr("chain.analyze_result"), self.analyze_result_table, icon="git-compare")
+        a("kmeans_assignment_plot", method_label(KMEANS_ASSIGNMENT_PLOT) + "…",
+          self.kmeans_assignment_plot, icon="chart-line")
         a("source_analysis", tr("chain.source_analysis"), self.source_analysis, icon="chevron-up")
         a("change_input", tr("chain.change_input"), self.change_input_result, icon="arrow-up-down")
         a("repeat_analysis", repeat_text("command"), self.repeat_analysis, icon="copy", tip=repeat_text("tip"))
@@ -1681,6 +1684,9 @@ class MainWindow(QMainWindow):
         self.actions["plot_margins"].setEnabled(plot and not locked)
         chained = kind in {"result", "graph"} and self.project.runs[self.selected[1]].source is not None
         self.actions["analyze_result"].setEnabled(kind == "result" and idle)
+        self.actions["kmeans_assignment_plot"].setEnabled(
+            idle and kind == "result" and result is not None and not run.calculation_error
+            and KMEANS_ASSIGNMENTS in result.table_contexts)
         self.actions["source_analysis"].setEnabled(chained)
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
@@ -3314,6 +3320,8 @@ class MainWindow(QMainWindow):
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
+            if result is not None and KMEANS_ASSIGNMENTS in result.table_contexts:
+                page.command(self.actions["kmeans_assignment_plot"])
             if run.source is None:
                 page.command(self.actions["change_input"])
             if (run.method == missing_patterns.METHOD and result is not None
@@ -4807,6 +4815,18 @@ class MainWindow(QMainWindow):
         self._ask(run.title, frame, current=(run.method, run.options), index=index, initial_field=initial_field)
 
     # -- analysis chains ----------------------------------------------------------------------------------
+    def kmeans_assignment_plot(self):
+        if not self.actions["kmeans_assignment_plot"].isEnabled():
+            return
+        run = self.project.runs[self.selected[1]]
+        from analisi.analysis_chain import ResultSource, result_frame
+        try:
+            frame = result_frame(run.result, KMEANS_ASSIGNMENTS)
+        except ValueError as error:
+            self.error(error)
+            return
+        self._ask(run.title, frame, only=(KMEANS_ASSIGNMENT_PLOT,), source=ResultSource(run.uid, KMEANS_ASSIGNMENTS))
+
     def analyze_result_table(self):
         """Analyze this result…: a new analysis reading the open result table, recalculated with its source."""
         if self.busy():

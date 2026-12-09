@@ -8,6 +8,7 @@ from analisi.analysis_chain import result_frame
 from analisi.hierarchical_workbench import HIERARCHY_GRAPH
 from analisi.kmeans_options import SELECTION as KMEANS_SELECTION
 from analisi.kmeans_reports import METRIC as KMEANS_METRIC, MODEL_GRAPH as KMEANS_METRIC_GRAPH
+from analisi.kmeans_reports import ASSIGNMENTS, ASSIGNMENTS_TABLE, PARTITION_GRAPH as KMEANS_ASSIGNMENT_PLOT
 from analisi.nested import NESTED_ANOVA, NESTED_T
 from analisi.reference_normalization import METHOD as REFERENCE_NORMALIZATION
 from analisi.tolerance_intervals import TOLERANCE
@@ -128,6 +129,7 @@ class CatalogTests(unittest.TestCase):
                                         "Standardize": True, "Seed": 42, "Criterion": "Silhouette"},
             "K-means clustering": {"Variables": ["x", "z"], "Clusters": 2, "Standardize": True, "Seed": 42},
             "K-means stability": {"Variables": ["x", "z"], "Maximum k": 3, "Resamples": 10, "Seed": 42},
+            KMEANS_ASSIGNMENT_PLOT: {"Number of clusters": 2, "X": "x", "Y": "z"},
             "Hierarchical clustering": {"Variables": ["x", "z"], "Clusters": 2, "Standardize": True,
                                         "Linkage": "average", "Distance": "euclidean"},
             HIERARCHY_GRAPH: {"Graph output": "Heat map"},
@@ -357,6 +359,9 @@ class CatalogTests(unittest.TestCase):
                 if name == KMEANS_METRIC_GRAPH:
                     scan = analyse(KMEANS_SELECTION, data, cases[KMEANS_SELECTION])
                     selected = result_frame(scan, "Selection")
+                if name == KMEANS_ASSIGNMENT_PLOT:
+                    scan = analyse(KMEANS_SELECTION, data, {**cases[KMEANS_SELECTION], ASSIGNMENTS: True})
+                    selected = result_frame(scan, ASSIGNMENTS_TABLE)
                 # The application resolves the right worksheet of a join and passes it with the recipe.
                 extra = ({"join_data": pd.DataFrame({"Group": ["A", "B"], "Site": ["North", "South"]})}
                          if name == "Join worksheets by key" else {})

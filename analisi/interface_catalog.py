@@ -237,6 +237,14 @@ Show WSS plot|Mostra il grafico WSS
 Show silhouette plot|Mostra il grafico della silhouette
 Show Gap plot|Mostra il grafico Gap
 K-means metric plot|Grafico delle metriche k-means
+K-means assignment plot|Grafico delle assegnazioni k-means
+Assignments by k|Assegnazioni per ogni k
+Plot values|Valori del grafico
+Points use the original scale of the selected variables.|I punti usano la scala originale delle variabili scelte.
+Choose the linked K-means assignments for every k.|Scegli le assegnazioni k-means collegate per ogni k.
+Choose a cluster count fitted by the source analysis.|Scegli un numero di gruppi calcolato dall’analisi di origine.
+Choose a variable fitted by the source K-means analysis.|Scegli una variabile usata nell’analisi k-means di origine.
+Choose different X and Y variables.|Scegli variabili diverse per X e Y.
 Cluster metric|Metrica del raggruppamento
 Choose a linked result from K-means model selection.|Scegli un risultato collegato della selezione del modello k-means.
 Choose a K-means metric.|Scegli una metrica k-means.
@@ -1437,6 +1445,7 @@ CAPTIONS.update({
 
 # Formatted sentences use named placeholders so data supplied by users stays literal.
 MESSAGES = {
+    "kmeans.assignment.group": ("Cluster", "Gruppo"),
     "interface.rows_position": ("Rows {first}–{last} of {total}", "Righe {first}–{last} di {total}"),
     "interface.paste_into": ("Paste into {address}", "Incolla in {address}"),
     "interface.clipboard_size": ("Clipboard  ·  {rows} rows × {columns} columns", "Appunti  ·  {rows} righe × {columns} colonne"),

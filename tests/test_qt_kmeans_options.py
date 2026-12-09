@@ -37,6 +37,30 @@ class QtKmeansOptionsTests(unittest.TestCase):
         self.addCleanup(dialog.reject)
         return dialog
 
+    def test_assignment_plot_accepts_one_variable_and_reports_an_unavailable_count(self):
+        from trama_qt.analysis_dialog import AnalysisDialog
+
+        source = analyse(km.SELECTION, self.frame, {
+            "Variables": ["Signal"], "Maximum k": 2, "Seed": 7, "Criterion": "Silhouette",
+            kmeans_reports.ASSIGNMENTS: True,
+        })
+        linked = result_frame(source, kmeans_reports.ASSIGNMENTS_TABLE)
+        method = kmeans_reports.PARTITION_GRAPH
+        dialog = AnalysisDialog(None, linked, only=method)
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.method, method)
+        self.assertEqual(dialog.controls["Y"][1].currentText(), "Gruppo")
+        self.assertEqual(dialog.options(), {"Number of clusters": 2, "X": "Signal", "Y": None})
+        dialog.accept()
+        self.assertIsNotNone(dialog.result)
+        graph = analyse(method, linked, dialog.result[1])
+        self.assertEqual(graph.figure.axes[0].get_ylabel(), "Gruppo")
+        stale = AnalysisDialog(None, linked, current=(method, {**dialog.result[1], "Number of clusters": 3}))
+        self.addCleanup(stale.deleteLater)
+        stale.accept()
+        self.assertIsNone(stale.result)
+        self.assertEqual(stale.error_field, "Number of clusters")
+
     def test_evaluation_plots_share_a_page_and_defaults_apply_only_to_new_recipes(self):
         from analisi.i18n import load_preferences, save_preferences
         from trama_qt.analysis_dialog import AnalysisDialog

@@ -73,6 +73,7 @@ from analisi.pca_overlays import SAVED_APPEARANCE as PCA_OVERLAY_APPEARANCE
 from analisi.pca_parallel_archive import ARCHIVE as PCA_PARALLEL_ARCHIVE
 from analisi.monte_carlo import MONTE_CARLO as MONTE_CARLO_METHOD, MonteCarloCancelled, monte_carlo
 from analisi.kmeans_archive import ARCHIVE as KMEANS_ARCHIVE
+from analisi.kmeans_reports import PARTITION_GRAPH as KMEANS_ASSIGNMENT_PLOT
 from analisi.kmeans_stability import METHOD as KMEANS_STABILITY, analysis as kmeans_stability
 from analisi import logistic_validation
 from analisi.pairwise_graph import (SECTION as PAIRWISE_SECTION, attach as attach_pairwise,
@@ -181,6 +182,8 @@ class Run:
     @property
     def name(self):
         source_title = self.source.table if self.source is not None else self.title
+        if self.method == KMEANS_ASSIGNMENT_PLOT and self.source is not None:
+            source_title = ui(source_title)
         if name := self.label or self.options.get(LEGACY_TITLE):
             return name
         if self.method == rm_sphericity.METHOD:
