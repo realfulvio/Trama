@@ -12,7 +12,8 @@ from scipy import stats
 
 from analisi import i18n
 from analisi.advanced import anova_comparisons
-from analisi.anova_terms import (CELLS_FIELD, COMPARE_FIELD, CONTROL_FIELD, FULL, MODEL_TERMS, SELECTED, TERM_SELECTION,
+from analisi.anova_terms import (ALLOW_NONHIERARCHICAL, CELLS_FIELD, COMPARE_FIELD, CONTROL_FIELD, FULL, MODEL_TERMS,
+                                 OMITTED_LOWER_TERMS, SELECTED, TERM_SELECTION,
                                  TermDesign, WITHIN_FIELD, active_factors, canonical_terms, format_error, full_terms,
                                  prerequisites, summary)
 from analisi.field_error import FieldError
@@ -130,6 +131,72 @@ class SelectedTermFit(unittest.TestCase):
                           [("A dose",), ("B group",), ("A dose", "B group")]):
                 with self.subTest(unbalanced=unbalanced, terms=terms):
                     self.check_against_oracle(frame, [tuple(term) for term in terms])
+
+    def test_nonhierarchical_fit_uses_only_the_requested_terms(self):
+        frame = synthetic(True)
+        a, b, c = FACTORS
+        terms = [(a,), (a, b), (a, b, c)]
+        requested = options(terms)
+        with self.assertRaisesRegex(FieldError, "strong hierarchy"):
+            analyse("Multifactor ANOVA", frame, requested)
+        requested[ALLOW_NONHIERARCHICAL] = True
+        n, df, error, effects, full, y = oracle(frame, terms)
+        widths = [item[1] for item in effects.values()]
+        bounds = np.r_[1, 1 + np.cumsum(widths)]
+        columns = [list(range(lo, hi)) for lo, hi in zip(bounds[:-1], bounds[1:])]
+
+        def sse(included):
+            indices = [0, *(column for index in included for column in columns[index])]
+            q, _ = np.linalg.qr(full[:, indices])
+            residual = y - q @ (q.T @ y)
+            return float(residual @ residual)
+
+        for kind in ("I", "II", "III"):
+            with self.subTest(kind=kind):
+                result = analyse("Multifactor ANOVA", frame, {**requested, "Sums of squares": f"Type {kind}"})
+                table = result.tables[f"ANOVA (type {kind})"]
+                self.assertEqual(list(table.index), [*effects, "Residual"])
+                omitted = result.tables["Model terms"][OMITTED_LOWER_TERMS]
+                self.assertEqual(omitted[a], "")
+                self.assertEqual(omitted[f"{a}:{b}"], b)
+                self.assertEqual(omitted[f"{a}:{b}:{c}"], f"{b}, {c}, {a}:{c}, {b}:{c}")
+                np.testing.assert_allclose(table.loc["Residual", ["SS", "df"]], [error, df], rtol=1e-10)
+                self.assertEqual(result.tables["Model fit"].loc["N", "Value"], n)
+                for index, term in enumerate(terms):
+                    if kind == "I":
+                        before = list(range(index))
+                    elif kind == "II":
+                        before = [j for j, other in enumerate(terms)
+                                  if j != index and not set(term) < set(other)]
+                    else:
+                        before = [j for j in range(len(terms)) if j != index]
+                    ss = sse(before) - sse([*before, index])
+                    width = widths[index]
+                    statistic = ss / width / (error / df)
+                    np.testing.assert_allclose(table.loc[":".join(term), ["SS", "df", "F", "p"]],
+                                               [ss, width, statistic, stats.f.sf(statistic, width, df)],
+                                               rtol=1e-9, atol=1e-12)
+
+    def test_nonhierarchical_comparisons_and_covariate_reuse_the_same_design(self):
+        from analisi.anova_covariates import COVARIATES
+
+        a, b, _ = FACTORS
+        frame = synthetic().assign(Time=np.arange(36, dtype=float))
+        requested = options([(a,), (a, b)], **{
+            ALLOW_NONHIERARCHICAL: True, CELLS_FIELD: [a], WITHIN_FIELD: [b],
+            COVARIATES: ["Time"],
+        })
+        result = analyse("Multifactor ANOVA", frame, requested)
+        table = result.tables["ANOVA (type III)"]
+        self.assertEqual(list(table.index), [a, f"{a}:{b}", "Time", "Residual"])
+        self.assertEqual(table.at["Residual", "df"], 32)
+        comparisons = result.tables["Multiple comparisons"]
+        self.assertEqual(len(comparisons), 2)
+        self.assertTrue(np.isfinite(comparisons["Difference"].to_numpy(float)).all())
+        with self.assertRaisesRegex(FieldError, "must be on or off"):
+            analyse("Multifactor ANOVA", frame, {**requested, ALLOW_NONHIERARCHICAL: "True"})
+        with self.assertRaisesRegex(FieldError, "listed more than once"):
+            analyse("Multifactor ANOVA", frame, {**requested, MODEL_TERMS: [[a, b], [b, a]]})
 
     def test_row_selection_uses_only_the_factors_of_the_model(self):
         frame = synthetic(True)

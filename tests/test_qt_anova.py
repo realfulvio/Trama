@@ -25,7 +25,7 @@ import pandas as pd
 from analisi import anova_diagnostics as diag
 from analisi import anova_grouped_plot as grouped
 from analisi import anova_comparison_plot as comparison_plot
-from analisi.anova_terms import (CELLS_FIELD, COMPARISON_CONFIDENCE, COMPARE_FIELD, FULL, MODEL_TERMS,
+from analisi.anova_terms import (ALLOW_NONHIERARCHICAL, CELLS_FIELD, COMPARISON_CONFIDENCE, COMPARE_FIELD, FULL, MODEL_TERMS,
                                   SELECTED, TERM_SELECTION, WITHIN_FIELD, label)
 from analisi.fdr_control import BKY, LEVEL
 from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I, TYPE_II
@@ -230,6 +230,31 @@ class QtAnovaDialogTests(unittest.TestCase):
         self.assertFalse(editor.add_button.isEnabled())
         dialog.accept()
         self.assertEqual(dialog.result[1][MODEL_TERMS], [[A], [B], [A, B]])
+
+    def test_nonhierarchical_terms_need_an_explicit_saved_choice(self):
+        set_language("it")
+        dialog = self.dialog(UNBALANCED, RECIPE)
+        editor = dialog.controls[MODEL_TERMS][1]
+        editor.boxes[(A,)].setChecked(False)
+        editor.boxes[(B,)].setChecked(False)
+        option = editor.allow_nonhierarchical
+        self.assertFalse(option.isChecked())
+        self.assertTrue(editor.add_button.isEnabled())
+        option.setChecked(True)
+        self.assertFalse(editor.add_button.isEnabled())
+        self.assertIn("termini di ordine inferiore", editor.note.text())
+        _choose(dialog, TERM_SELECTION, FULL)
+        self.assertNotIn(ALLOW_NONHIERARCHICAL, dialog.options())
+        _choose(dialog, TERM_SELECTION, SELECTED)
+        self.assertTrue(option.isChecked())
+        dialog.accept()
+        self.assertIsNotNone(dialog.result, dialog.banner.text())
+        saved = dialog.result[1]
+        self.assertIs(saved[ALLOW_NONHIERARCHICAL], True)
+        self.assertEqual(saved[MODEL_TERMS], [[B, A]])
+        reopened = self.dialog(UNBALANCED, saved)
+        self.assertTrue(reopened.controls[MODEL_TERMS][1].allow_nonhierarchical.isChecked())
+        self.assertEqual(reopened.options(), saved)
 
     def test_italian_error_is_translated(self):
         set_language("it")

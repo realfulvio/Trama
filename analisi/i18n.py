@@ -4877,6 +4877,11 @@ _ANOVA_TERMS_EN = {
     "anova.terms.field.terms": "Model terms",
     "anova.terms.choice.full": "Full hierarchy",
     "anova.terms.choice.selected": "Selected terms",
+    "anova.terms.allow_nonhierarchical": "Allow nonhierarchical terms",
+    "anova.terms.nonhierarchical_note": "Only the selected terms are fitted. An interaction can be estimated without "
+                                        "its lower-order terms; interpret its test for this sum-coded model.",
+    "anova.terms.omitted_lower_terms": "Omitted lower-order terms",
+    "anova.terms.error.nonhierarchical": "The option to allow nonhierarchical terms must be on or off.",
     "anova.terms.group.main": "Main effects",
     "anova.terms.group.two": "Two-way interactions",
     "anova.terms.group.three": "Three-way interactions",
@@ -4916,6 +4921,11 @@ _ANOVA_TERMS_IT = {
     "anova.terms.field.terms": "Termini del modello",
     "anova.terms.choice.full": "Gerarchia completa",
     "anova.terms.choice.selected": "Termini scelti",
+    "anova.terms.allow_nonhierarchical": "Consenti termini non gerarchici",
+    "anova.terms.nonhierarchical_note": "Si stimano solo i termini scelti. Puoi includere un’interazione senza i suoi "
+                                        "termini di ordine inferiore. Interpreta il test nel modello con contrasti a somma zero.",
+    "anova.terms.omitted_lower_terms": "Termini di ordine inferiore omessi",
+    "anova.terms.error.nonhierarchical": "Attiva o disattiva l’opzione per consentire i termini non gerarchici.",
     "anova.terms.group.main": "Effetti principali",
     "anova.terms.group.two": "Interazioni a due fattori",
     "anova.terms.group.three": "Interazioni a tre fattori",

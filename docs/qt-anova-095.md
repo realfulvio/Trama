@@ -22,10 +22,19 @@ Dalla 0.95 l'interfaccia Qt espone gli stessi editor della finestra classica per
 4. Solo per il Tipo I: *Ordine dei fattori*, la lista dei fattori spuntati con **Su**/**Giù** (anche **Ctrl+Su**/**Ctrl+Giù** sulla lista) e la riga *I termini entrano in quest'ordine: …*. L'ordine diventa `Factors` della ricetta anche se differisce dall'ordine delle colonne. Un fattore tolto e rimesso riprende il suo posto; uno spuntato per la prima volta va in fondo. Cambiare tipo non perde l'ordine.
 5. *Termini del modello*: con Gerarchia completa mostra il riepilogo del modello e la nota; con Termini scelti mostra **Seleziona tutto**, **Deseleziona**, **Aggiungi i termini richiesti** e tre gruppi di caselle: effetti principali, interazioni a due fattori, interazioni a tre fattori (limiti del motore: 8 fattori, ordine 3; oltre 8 fattori il riquadro lo dice e non mostra caselle).
 
+### Termini non gerarchici
+
+In **Opzioni → Termini scelti**, attiva **Consenti termini non gerarchici** per stimare un’interazione senza alcuni o tutti i termini di ordine inferiore. La casella è inizialmente disattivata. Il modello include l’intercetta e i soli termini spuntati. Per ogni fattore i contrasti hanno somma zero. I test valutano i termini nel disegno così definito.
+
+Il foglio **Termini del modello** elenca i termini inferiori omessi per ogni interazione. I tipi I, II e III usano il disegno selezionato. Il tipo I segue l’ordine dei fattori, il tipo II confronta i modelli senza le interazioni che contengono il termine esaminato e il tipo III confronta il modello completo con quello privo del termine. I tre tipi usano la stessa varianza residua. Il controllo di rango si applica anche con la casella attiva.
+
+La ricetta `.alab` salva la scelta. Tornare a **Gerarchia completa** usa il modello definito dall’ordine delle interazioni. Se torni a **Termini scelti** prima di confermare, ritrovi le spunte del modello e l’impostazione della casella.
+
+
 Regole del draft:
 
 - Un editor mai toccato segue la Gerarchia completa dei Fattori e dell'Ordine delle interazioni, quindi passando a Termini scelti si parte dal modello completo e si toglie. Il primo clic lo fissa. Passare a Gerarchia completa e tornare indietro conserva il draft.
-- Un'interazione senza i suoi termini di ordine inferiore mostra *X richiede Y* in evidenza e abilita **Aggiungi i termini richiesti**. La conferma con gerarchia incompleta resta nel dialogo: banner con il messaggio del motore tradotto, scheda Opzioni, focus su **Aggiungi i termini richiesti**.
+- Con la gerarchia forte, un'interazione senza i suoi termini di ordine inferiore mostra *X richiede Y* in evidenza e abilita **Aggiungi i termini richiesti**. La conferma con gerarchia incompleta resta nel dialogo: banner con il messaggio del motore tradotto, scheda Opzioni, focus su **Aggiungi i termini richiesti**.
 - Se si toglie un fattore, i termini che lo usano restano nel draft e vengono elencati (*Fuori dal modello finché i loro fattori non sono spuntati*). Rispuntando il fattore tornano. **Rimuovi i termini non disponibili** li elimina in modo esplicito. La conferma con termini non disponibili dà l'errore del motore su Termini del modello con il focus su quel pulsante: nulla sparisce in silenzio.
 - Un termine orfano di una ricetta salvata (un fattore che non è più nell'elenco) è segnalato come *Dall'analisi salvata, non disponibili: … X non è nell'elenco dei Fattori* e si toglie con lo stesso pulsante.
 - I nomi sono letterali: `Treatment $` e `Visit : phase` compaiono come nelle etichette dei risultati del motore (`"Visit : phase":Treatment $`). Una `&` nel nome resta visibile e non diventa una scorciatoia.

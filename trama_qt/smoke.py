@@ -323,10 +323,13 @@ class Smoke:
         order, Run, a cancelled change, save, reopen and recalculation (synthetic 2×2 data, literal names)."""
         from copy import deepcopy
         from unittest import mock
-        from analisi.anova_terms import MODEL_TERMS, SELECTED, TERM_SELECTION, label
+        from analisi.anova_terms import ALLOW_NONHIERARCHICAL, MODEL_TERMS, OMITTED_LOWER_TERMS
+        from analisi.anova_terms import SELECTED, TERM_SELECTION, label
         from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I
         from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
         from .analysis_dialog import AnalysisDialog
+        from .shortcuts_dialog import ShortcutsDialog
         a, b = "Treatment $", "Visit : phase"
         data = self.folder / "anova.csv"
         pd.DataFrame({"Response": [9, 11, 13, 15, 15, 17, 23, 25, 12, 22, 26],
@@ -427,6 +430,66 @@ class Smoke:
         if reopened.options != confirmed or reopened.result is None:
             self.problem("anova: the reopened analysis differs or was not recalculated")
         self.shot(window, "anova-reopened")
+
+        def nonhierarchical(dialog):
+            dialog.tabs.setCurrentIndex(1)
+            editor = dialog.controls[MODEL_TERMS][1]
+            for factor in (a, b):
+                editor.boxes[(factor,)].setChecked(False)
+            dialog.accept()
+            self.expect(dialog.result is None and dialog.focusWidget() is editor.add_button,
+                        "anova: strong hierarchy did not report the missing terms")
+            option = editor.allow_nonhierarchical
+            option.setChecked(True)
+            option.setFocus()
+            dialog.tabs.widget(1).ensureWidgetVisible(option)
+            self.shot(dialog, "anova-nonhierarchical-options")
+            QTest.keyClick(option, Qt.Key.Key_Tab)
+            self.expect(dialog.focusWidget() is not option, "anova: Tab did not move focus from the hierarchy option")
+            with mock.patch.object(ShortcutsDialog, "exec", return_value=QDialog.DialogCode.Rejected) as shortcuts:
+                QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_F1)
+            self.expect(shortcuts.called and dialog.isVisible(), "anova: F1 did not open the shortcuts")
+            dialog.run_button.setFocus()
+            QTest.keyClick(dialog.run_button, Qt.Key.Key_Return)
+            return dialog.result is not None
+
+        steps.append(nonhierarchical)
+        with mock.patch.object(AnalysisDialog, "exec", drive):
+            window.change_parameters()
+        self.wait()
+        run = window.project.runs[index]
+        terms = run.result.tables["Model terms"]
+        self.expect(run.options.get(ALLOW_NONHIERARCHICAL) is True and run.options[MODEL_TERMS] == [[b, a]],
+                    "anova: the recipe did not retain the interaction alone")
+        self.expect(list(terms.index) == [label((b, a))] and OMITTED_LOWER_TERMS in terms,
+                    "anova: the terms sheet did not identify omitted lower-order terms")
+        # For these two-level factors the interaction has two values, −1 and +1.
+        # With an intercept it is equivalent to fitting the means of those two groups independently.
+        source = pd.read_csv(data)
+        y = source["Response"]
+        coding = (source[a] == "Control") == (source[b] == "Start")
+        residual = y - y.groupby(coding).transform("mean")
+        error = float(residual @ residual)
+        centered = y - y.mean()
+        statistic = (float(centered @ centered) - error) / (error / (len(y) - 2))
+        table = run.result.tables["ANOVA (type I)"]
+        self.expect(abs(float(table.at[label((b, a)), "F"]) - statistic) < 1e-10,
+                    "anova: interaction statistic differs from the two-group oracle")
+        window.result_tabs.setCurrentIndex(list(run.result.tables).index("Model terms"))
+        self.shot(window, "anova-nonhierarchical-terms")
+        saved = self.folder / "anova-nonhierarchical.alab"
+        window.project.save(saved)
+        window.close_project()
+        window.open_path(saved)
+        self.wait()
+        window.open_sheet(("result", index))
+        self.wait()
+        run = window.project.runs[index]
+        self.expect(run.options.get(ALLOW_NONHIERARCHICAL) is True and run.result is not None
+                    and run.result.tables["ANOVA (type I)"].equals(table),
+                    "anova: the nonhierarchical result did not survive save and reopen")
+        if run.result is not None:
+            self.shot(window, "anova-nonhierarchical-reopened")
 
     # -- the gallery -------------------------------------------------------------------------------
     def previews(self, gallery, timeout=40):
@@ -1028,6 +1091,7 @@ SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-exce
              "qt-graph-legend-direct": _graph_legend_direct_scenario, "qt-xy-series-layers": _xy_series_layers_scenario,
              "qt-xy-transform": _xy_transform_scenario, "qt-curve-pipeline": _curve_pipeline_scenario,
              "qt-auc-uncertainty": _auc_uncertainty_scenario, "qt-auc-worksheet-series": _auc_worksheet_scenario,
+             "qt-anova-terms": Smoke.anova,
              "qt-segmental": _segmental_scenario, "qt-breakpoint-ci": _breakpoint_ci_scenario,
              "qt-release-143": _release_143_scenario,
              "qt-imported-xy-errors": _imported_xy_errors_scenario,

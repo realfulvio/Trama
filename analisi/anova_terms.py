@@ -11,8 +11,9 @@ every selected main effect, and for each interaction the row-wise products of it
 columns. Only the selected terms are built. The last level of a factor, in sorted order of its text,
 is the reference that carries −1.
 
-Strong hierarchy is enforced and nothing is added silently: a two-way interaction needs both of
-its factors, a three-way interaction needs its three factors and its three two-way interactions.
+Strong hierarchy is the default: an interaction needs all its lower-order terms. Chosen-term
+recipes can explicitly allow nonhierarchical terms, using the same contrast coding and testing
+only the terms selected. No term is added implicitly.
 Terms are sorted by order, then by the position of their factors in ``Factors``; the factors of a
 term follow ``Factors`` too, so ``B group:A dose`` and ``A dose:B group`` are the same term.
 
@@ -40,6 +41,8 @@ from .i18n import tr, translate_message, ui
 
 TERM_SELECTION = "Term selection"
 MODEL_TERMS = "Model terms"
+ALLOW_NONHIERARCHICAL = "Allow nonhierarchical terms"
+OMITTED_LOWER_TERMS = "Omitted lower-order terms"
 FULL = "Full hierarchy"
 SELECTED = "Selected terms"
 CHOICES = (FULL, SELECTED)
@@ -62,6 +65,7 @@ _BUDGET = 4_000_000
 
 # English sentences raised by this module. i18n registers translations under "anova.terms.error.".
 ERRORS = {
+    "nonhierarchical": "The option to allow nonhierarchical terms must be on or off.",
     "empty": "Select at least one model term.",
     "empty_term": "A model term needs at least one factor.",
     "type": "Model terms must be a list of terms, and each term a list of factor names.",
@@ -121,7 +125,10 @@ def selection(options):
     """The canonical terms of a ``Selected terms`` recipe, or None for Full hierarchy."""
     if not selected(options):
         return None
-    return canonical_terms(options.get(MODEL_TERMS), options.get(FACTORS))
+    allow = options.get(ALLOW_NONHIERARCHICAL, False)
+    if type(allow) is not bool:
+        raise FieldError(MODEL_TERMS, ERRORS["nonhierarchical"])
+    return canonical_terms(options.get(MODEL_TERMS), options.get(FACTORS), require_hierarchy=not allow)
 
 
 def check_options(options):
@@ -136,7 +143,7 @@ def _factor_list(factors):
     return list(factors)
 
 
-def canonical_terms(raw, factors):
+def canonical_terms(raw, factors, *, require_hierarchy=True):
     """Validate a ``Model terms`` list against ``Factors``; return a tuple of tuples of factor names.
 
     Raises FieldError on ``Model terms``. The result is ordered by order, then by factor position.
@@ -167,20 +174,25 @@ def canonical_terms(raw, factors):
         seen.add(canonical)
         ordered.append(canonical)
     ordered.sort(key=lambda term: (len(term), [position[name] for name in term]))
-    for term in ordered:
-        needed = [part for size in range(1, len(term)) for part in combinations(term, size)]
-        missing = [label(part) for part in needed if part not in seen]
-        if missing:
-            raise FieldError(MODEL_TERMS, ERRORS["hierarchy"].format(term=label(term), missing=", ".join(missing)))
+    if require_hierarchy:
+        for term in ordered:
+            missing = missing_lower_terms(term, seen)
+            if missing:
+                raise FieldError(MODEL_TERMS, ERRORS["hierarchy"].format(
+                    term=label(term), missing=", ".join(map(label, missing))))
     return tuple(ordered)
+
+
+def missing_lower_terms(term, included):
+    """The lower-order terms of one interaction omitted from the selected model."""
+    return [part for size in range(1, len(term)) for part in combinations(term, size) if part not in included]
 
 
 def prerequisites(terms, factors):
     """Lower-order terms that the hierarchy needs and ``terms`` lacks, in model order."""
     position = {name: index for index, name in enumerate(factors)}
     have = {tuple(sorted(term, key=position.__getitem__)) for term in terms}
-    missing = {part for term in have for size in range(1, len(term))
-               for part in combinations(term, size) if part not in have}
+    missing = {part for term in have for part in missing_lower_terms(term, have)}
     return sorted(missing, key=lambda term: (len(term), [position[name] for name in term]))
 
 
@@ -287,7 +299,7 @@ def _fail(key, **values):
     return FieldError(MODEL_TERMS, ERRORS[key].format(**values))
 
 
-def fit_model(frame, response, factors, terms):
+def fit_model(frame, response, factors, terms, *, require_hierarchy=True):
     """One least-squares fit of the selected terms: ``(data, keys, names, design, beta, error, df)``.
 
     Same shape as the full-hierarchy fit. ``data`` holds the response and the internal factor
@@ -297,7 +309,7 @@ def fit_model(frame, response, factors, terms):
     """
     from .stats import complete
 
-    terms = canonical_terms(terms, factors)
+    terms = canonical_terms(terms, factors, require_hierarchy=require_hierarchy)
     used = active_factors(list(factors), terms)
     data = complete(frame, [response], used)
     keys = [f"factor{index}" for index in range(len(used))]
@@ -327,7 +339,7 @@ def fit_model(frame, response, factors, terms):
     return data, keys, names, design, beta, error, df
 
 
-def terms_table(terms, used, data):
+def terms_table(terms, used, data, *, require_hierarchy=True):
     """The ``Model terms`` sheet: one row per selected term with its order, df and kind of effect.
 
     ``used`` lists the model's factor names in the order of ``Factors``. ``data`` is the frame of
@@ -336,4 +348,8 @@ def terms_table(terms, used, data):
     counts = {name: data[key].nunique() for name, key in zip(used, data.columns[1:])}
     rows = [{"Term": label(term), "Order": len(term), "df": int(prod(counts[name] - 1 for name in term)),
              "Effect": EFFECT_KINDS[len(term)]} for term in terms]
+    if not require_hierarchy:
+        included = set(terms)
+        for row, term in zip(rows, terms):
+            row[OMITTED_LOWER_TERMS] = ", ".join(map(label, missing_lower_terms(term, included)))
     return pd.DataFrame(rows).set_index("Term")

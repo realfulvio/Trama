@@ -528,7 +528,7 @@ def _format_levels(factors, levels):
 
 def anova_comparisons(frame, response, factors, order, compare, *, within=(), method="holm",
                       family="separate", confidence=.95, control=None, reverse=False, terms=None,
-                      covariates=None, references=None, cancel=None, q=.05, fitted=None):
+                      covariates=None, references=None, cancel=None, q=.05, fitted=None, require_hierarchy=True):
     """Compare equal-weight estimated means from the ordinary factorial model.
 
     Select one compared factor for main/simple effects or multiple factors for
@@ -543,7 +543,7 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
     """
     if terms is not None:
         from .anova_terms import active_factors, canonical_terms
-        factors = active_factors(list(factors), canonical_terms(terms, factors))
+        factors = active_factors(list(factors), canonical_terms(terms, factors, require_hierarchy=require_hierarchy))
     compared = (compare,) if isinstance(compare, str) else tuple(compare)
     within = (within,) if isinstance(within, str) else tuple(within)
     selected = (*within, *compared)
@@ -561,7 +561,7 @@ def anova_comparisons(frame, response, factors, order, compare, *, within=(), me
     if fitted is None:
         data, keys, _, design, beta, error, df = _anova_fit(
             frame, response, factors, order, terms=terms, covariates=covariates, references=references,
-            cancel=cancel)
+            cancel=cancel, require_hierarchy=require_hierarchy)
     else:
         data, design, beta, error, df = fitted
         keys = data.columns[1:]  # the fitted data contain the response followed by the model factors.

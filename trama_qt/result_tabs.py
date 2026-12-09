@@ -10,7 +10,7 @@ from analisi.meta_analysis import META_ANALYSIS
 from analisi.ordinal_logit import ORDINAL_LOGIT
 from analisi.distribution_graphs import BOX_VIOLIN
 from analisi.grouped_summaries import GEOMETRIC_SD, MEDIAN_CI, WEIBULL_IQR
-from analisi.anova_terms import RANGE_TESTED
+from analisi.anova_terms import OMITTED_LOWER_TERMS, RANGE_TESTED, SHEET as MODEL_TERMS_SHEET
 from analisi.hierarchical_gap import GAP_DATA
 from analisi.hierarchical_workbench import SILHOUETTE_DATA
 from analisi.i18n import active_language, tr, ui
@@ -273,6 +273,8 @@ def result_labels(method, title, frame=None):
         return calendar_heatmap_labels.labels(title, frame)
     if method == ridgeline_plot.METHOD:
         return ridgeline_plot_labels.labels(title, frame)
+    if method == "Multifactor ANOVA" and title == MODEL_TERMS_SHEET and frame is not None and OMITTED_LOWER_TERMS in frame:
+        return ui(title), {OMITTED_LOWER_TERMS: tr("anova.terms.omitted_lower_terms")}
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
         return str(title), {RANGE_TESTED: ui(RANGE_TESTED), "Discovery": tr("fdr.legend.discovery")}
     if method == "Kaplan–Meier survival":

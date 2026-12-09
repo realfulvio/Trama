@@ -21,8 +21,6 @@ and III sums of squares. This module gives the Qt dialog the two editors the cla
 
 Every editor starts from copies of the recipe being edited, so Cancel leaves the analysis untouched.
 """
-from itertools import combinations
-
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
@@ -41,11 +39,11 @@ from analisi.anova_diagnostics import validate as validate_diagnostics
 from analisi.anova_ss import KEY as SUMS_OF_SQUARES, TYPE_I, TYPE_II, TYPE_III, sums_of_squares
 from analisi.anova_covariates import COVARIATES, TERMS as COVARIATE_TERMS, check_request as check_covariates
 from analisi.anova_covariates import requested_terms
-from analisi.anova_terms import (CELLS_FIELD, COMPARE_FIELD, COMPARISON_CONFIDENCE, COMPARISONS_WITHOUT_INTERVALS,
+from analisi.anova_terms import (ALLOW_NONHIERARCHICAL, CELLS_FIELD, COMPARE_FIELD, COMPARISON_CONFIDENCE, COMPARISONS_WITHOUT_INTERVALS,
                                  CONTROL_FIELD, FULL, MAX_FACTORS, MAX_ORDER, MODEL_TERMS, NEWMAN_KEULS, SELECTED,
                                  TERM_SELECTION, WITHIN_FIELD, active_factors, check_comparison_controls,
                                  check_newman_keuls, check_options, comparison_confidence, full_terms, label,
-                                 prerequisites)
+                                 missing_lower_terms, prerequisites)
 from analisi.field_error import FieldError
 from analisi.i18n import tr, ui
 
@@ -102,7 +100,7 @@ class TermEditor(QWidget):
 
     changed = Signal()
 
-    def __init__(self, saved=None, parent=None):
+    def __init__(self, saved=None, parent=None, *, allow_nonhierarchical=False):
         super().__init__(parent)
         self.setObjectName("anovaTermEditor")
         self.chosen = _clean(saved)
@@ -131,6 +129,11 @@ class TermEditor(QWidget):
             tools.addWidget(button)
         tools.addStretch(1)
         layout.addWidget(self.tools)
+        self.allow_nonhierarchical = QCheckBox(tr("anova.terms.allow_nonhierarchical"))
+        self.allow_nonhierarchical.setObjectName("anovaAllowNonhierarchical")
+        self.allow_nonhierarchical.setChecked(allow_nonhierarchical)
+        self.allow_nonhierarchical.toggled.connect(self.describe)
+        layout.addWidget(self.allow_nonhierarchical)
         self.groups = {}
         for size, key in GROUP_KEYS.items():
             box = QGroupBox(tr(key))
@@ -303,6 +306,7 @@ class TermEditor(QWidget):
         """Show what the mode needs: the term check boxes and tools only for Selected terms."""
         selected = bool(self.selected())
         self.tools.setVisible(selected)
+        self.allow_nonhierarchical.setVisible(selected)
         for size, group in self.groups.items():
             group.setVisible(selected and any(len(term) == size for term in self.boxes))
         self.describe()
@@ -322,7 +326,8 @@ class TermEditor(QWidget):
         used = {name for term in terms for name in term}
         idle = [name for name in names if name not in used]
         _say(self.outside, tr("anova.terms.outside", factors=", ".join(idle)) if selected and idle else "")
-        _say(self.problem, self._problems(terms) if selected else "")
+        require_hierarchy = not self.allow_nonhierarchical.isChecked()
+        _say(self.problem, self._problems(terms) if selected and require_hierarchy else "")
         aside, orphan = self.unavailable() if selected else ([], [])
         lines = []
         if aside:
@@ -334,10 +339,12 @@ class TermEditor(QWidget):
                             factors=", ".join(missing)))
         _say(self.unavailable_note, "\n".join(lines))
         self.remove_button.setVisible(bool(aside or orphan))
-        _say(self.note, tr("anova.terms.selected_note" if selected else "anova.terms.full_note"))
+        note = ("anova.terms.full_note" if not selected else "anova.terms.selected_note"
+                if require_hierarchy else "anova.terms.nonhierarchical_note")
+        _say(self.note, tr(note))
         self.all_button.setEnabled(bool(self.available()))
         self.clear_button.setEnabled(any(frozenset(term) in self.chosen for term in self.available()))
-        self.add_button.setEnabled(bool(prerequisites(terms, names)) if selected else False)
+        self.add_button.setEnabled(selected and require_hierarchy and bool(prerequisites(terms, names)))
         self.setFocusProxy(self._focus_target(selected))
         self.changed.emit()
 
@@ -356,13 +363,12 @@ class TermEditor(QWidget):
 
     @staticmethod
     def _problems(terms):
-        have = {frozenset(term) for term in terms}
+        have = set(terms)
         lines = []
         for term in terms:
-            missing = [label(part) for size in range(1, len(term)) for part in combinations(term, size)
-                       if frozenset(part) not in have]
+            missing = missing_lower_terms(term, have)
             if missing:
-                lines.append(tr("anova.terms.needs", term=label(term), missing=", ".join(missing)))
+                lines.append(tr("anova.terms.needs", term=label(term), missing=", ".join(map(label, missing))))
         return "\n".join(lines)
 
 
@@ -797,8 +803,11 @@ class AnovaFields:
         options = dict(options)
         if FACTORS in options:
             options[FACTORS] = self.order.arrange(list(options[FACTORS]))
+        options.pop(ALLOW_NONHIERARCHICAL, None)
         if options.get(TERM_SELECTION) == SELECTED:
             options[MODEL_TERMS] = self.editor.values()
+            if self.editor.allow_nonhierarchical.isChecked():
+                options[ALLOW_NONHIERARCHICAL] = True
             if ORDER in self.saved:
                 try:
                     options[ORDER] = int(self.interaction.text().strip())

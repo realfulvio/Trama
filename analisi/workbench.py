@@ -30,7 +30,7 @@ from . import anova_planned_contrasts as planned_contrasts
 from .anova_covariates import COVARIATES, PANEL as COVARIATE_PANEL, REFERENCES as COVARIATE_REFERENCES
 from .anova_covariates import requested_terms as requested_covariate_terms
 from .anova_covariates import check_request as check_anova_covariates
-from .anova_terms import (CHOICES as TERM_CHOICES, COMPARISON_CONFIDENCE, DEFAULT_COMPARISON_CONFIDENCE,
+from .anova_terms import (ALLOW_NONHIERARCHICAL, CHOICES as TERM_CHOICES, COMPARISON_CONFIDENCE, DEFAULT_COMPARISON_CONFIDENCE,
                           MODEL_TERMS, NEWMAN_KEULS, SHEET as MODEL_TERMS_SHEET, TERM_LIST, TERM_SELECTION,
                           active_factors as anova_active_factors, check_comparison_controls as check_anova_comparisons,
                           comparison_confidence, selection as anova_term_selection, terms_table as anova_terms_table)
@@ -685,6 +685,7 @@ def _anova(frame, o, cancel=None):
     covariate_references = o.get(COVARIATE_REFERENCES) if covariate_names else None
     # Selected terms (0.83): None means Full hierarchy, whose Interaction order and Patsy fit are unchanged.
     terms = anova_term_selection(o)
+    require_hierarchy = terms is None or not o.get(ALLOW_NONHIERARCHICAL, False)
     # Sums of squares: Type III (also when the key is absent), Type I or Type II. All three share one fit.
     kind = anova_sums_of_squares(o)
     order = o.get("Interaction order", 1) if terms is not None else o["Interaction order"]
@@ -721,10 +722,11 @@ def _anova(frame, o, cancel=None):
             ensure_anova_graph_budget(count, graph, linked)
     table, fit, data, design, beta, error, df = engine._factorial_anova_components(
         frame, y, factors, order, terms=terms, sums_of_squares=kind, covariates=covariate_names,
-        references=covariate_references, cancel=cancel, covariate_terms=covariate_terms)
+        references=covariate_references, cancel=cancel, covariate_terms=covariate_terms,
+        require_hierarchy=require_hierarchy)
     tables = {ANOVA_SHEETS[kind]: table}
     if terms is not None:
-        tables[MODEL_TERMS_SHEET] = anova_terms_table(terms, anova_active_factors(factors, terms), data)
+        tables[MODEL_TERMS_SHEET] = anova_terms_table(terms, model_factors, data, require_hierarchy=require_hierarchy)
     if alpha is not None:
         tables[ANOVA_EFFECTS], tables[ANOVA_MODEL_FIT] = engine.anova_effect_sizes(table, fit, alpha)
     compare = o.get("Cell comparison factors") or o.get("Compare marginal means by")
@@ -743,7 +745,7 @@ def _anova(frame, o, cancel=None):
             method=correction, family=o.get("Families", "Separate").lower(), confidence=confidence,
             control=control or None,
             reverse=o.get("Reverse comparisons", False), terms=terms, cancel=cancel, q=q,
-            fitted=(data, design, beta, error, df))
+            fitted=(data, design, beta, error, df), require_hierarchy=require_hierarchy)
     elif within or control:
         raise ValueError("Choose which factor or cells to compare.")
     anova_comparison_plot.check_linked_request(tables.get(anova_comparison_plot.SOURCE_TABLE), o)

@@ -270,12 +270,12 @@ def linear(frame, x, y):
             "Slope CI 95% low": lower, "Slope CI 95% high": upper}
 
 
-def _anova_model(frame, response, factors, order, *, terms=None):
+def _anova_model(frame, response, factors, order, *, terms=None, require_hierarchy=True):
     if terms is not None:
         # Selected terms (0.83): its own sum-coded design, built from internal keys. The Full hierarchy
         # fit below is untouched, so recipes without the new options reproduce the earlier results.
         from .anova_terms import fit_model
-        return fit_model(frame, response, factors, terms)
+        return fit_model(frame, response, factors, terms, require_hierarchy=require_hierarchy)
     data = complete(frame, [response], factors)
     if not factors or len(factors) > 8 or not 1 <= order <= min(3, len(factors)):
         raise ValueError("Select up to eight factors and an interaction order from 1 to 3.")
@@ -345,28 +345,30 @@ def _anova_type_iii(data, factors, design, error, df, *, term_label=":".join):
     return table, summary
 
 
-def factorial_anova(frame, response, factors, order=1, *, terms=None, sums_of_squares=None):
-    return factorial_anova_fit(frame, response, factors, order, terms=terms, sums_of_squares=sums_of_squares)[0]
+def factorial_anova(frame, response, factors, order=1, *, terms=None, sums_of_squares=None, require_hierarchy=True):
+    return factorial_anova_fit(frame, response, factors, order, terms=terms, sums_of_squares=sums_of_squares,
+                               require_hierarchy=require_hierarchy)[0]
 
 
-def factorial_anova_fit(frame, response, factors, order=1, *, terms=None, sums_of_squares=None):
+def factorial_anova_fit(frame, response, factors, order=1, *, terms=None, sums_of_squares=None, require_hierarchy=True):
     """ANOVA table (Type III unless asked otherwise) and the summary of the same fit: N, residual df, SST, SSE."""
     return _factorial_anova_components(frame, response, factors, order, terms=terms,
-                                       sums_of_squares=sums_of_squares)[:2]
+                                       sums_of_squares=sums_of_squares, require_hierarchy=require_hierarchy)[:2]
 
 
 def _anova_fit(frame, response, factors, order, *, terms=None, covariates=None, references=None, cancel=None,
-               covariate_terms=None):
+               covariate_terms=None, require_hierarchy=True):
     """The factorial fit. Covariates append centred columns; without them this is ``_anova_model``."""
     if covariates:
         from .anova_covariates import augment
         return augment(frame, response, factors, order, terms, list(covariates), references, cancel,
-                       covariate_terms)
-    return _anova_model(frame, response, factors, order, terms=terms)
+                       covariate_terms, require_hierarchy=require_hierarchy)
+    return _anova_model(frame, response, factors, order, terms=terms, require_hierarchy=require_hierarchy)
 
 
 def _factorial_anova_components(frame, response, factors, order=1, *, terms=None, sums_of_squares=None,
-                               covariates=None, references=None, cancel=None, covariate_terms=None):
+                               covariates=None, references=None, cancel=None, covariate_terms=None,
+                               require_hierarchy=True):
     """One full fit, its ANOVA table, and the design used for that fit.
 
     Callers that also need diagnostics reuse ``design``, ``beta``, ``error`` and ``df``.
@@ -383,11 +385,11 @@ def _factorial_anova_components(frame, response, factors, order=1, *, terms=None
         raise FieldError(SUMS_KEY, COVARIATE_ERRORS["sums"])
     data, _, _, design, beta, error, df = _anova_fit(
         frame, response, factors, order, terms=terms, covariates=covariates, references=references,
-        cancel=cancel, covariate_terms=covariate_terms)
+        cancel=cancel, covariate_terms=covariate_terms, require_hierarchy=require_hierarchy)
     options = {"term_label": ":".join}
     if terms is not None:
         from .anova_terms import active_factors, canonical_terms, label
-        factors = active_factors(list(factors), canonical_terms(terms, factors))
+        factors = active_factors(list(factors), canonical_terms(terms, factors, require_hierarchy=require_hierarchy))
         options = {"term_label": label}
     if sums_of_squares in (None, "Type III"):
         table, summary = _anova_type_iii(data, factors, design, error, df, **options)
@@ -437,13 +439,14 @@ def _design_grid(design, table):
     return _factor_design_rows(design, table)
 
 
-def marginal_comparisons(frame, response, factors, order, compare, method="holm", *, terms=None):
+def marginal_comparisons(frame, response, factors, order, compare, method="holm", *, terms=None, require_hierarchy=True):
     from statsmodels.stats.multitest import multipletests
 
-    data, keys, _, design, beta, error, df = _anova_model(frame, response, factors, order, terms=terms)
+    data, keys, _, design, beta, error, df = _anova_model(
+        frame, response, factors, order, terms=terms, require_hierarchy=require_hierarchy)
     if terms is not None:
         from .anova_terms import active_factors, canonical_terms
-        factors = active_factors(list(factors), canonical_terms(terms, factors))
+        factors = active_factors(list(factors), canonical_terms(terms, factors, require_hierarchy=require_hierarchy))
         if compare not in factors:
             raise ValueError("Select a comparison factor from the model terms.")
     idx = factors.index(compare)

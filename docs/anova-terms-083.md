@@ -76,14 +76,14 @@ A `.alab` project keeps the recipe, with `Term selection` and `Model terms` in t
 
 ## Choices made
 
-* Strong hierarchy only. A model with an interaction and no main effect (weak hierarchy) is refused instead of being fitted, because Type III with sum coding only means what it says under strong hierarchy.
+* Strong hierarchy is the default. In Classic Qt, **Allow nonhierarchical terms** enables an explicit sum-coded model with just the selected terms. The **Model terms** sheet identifies omitted lower-order terms. Tests refer to the fitted design specified by that choice.
 * The ticked set is the truth. Changing Factors or Interaction order after the first edit never adds or removes a term silently; a term that uses a deselected factor is dropped from the request, not from the set.
 * Type III removes columns of the one design that is fitted, so the design is built once per analysis and its size is checked once.
 * The Model tab is a scrollable page, the same way the heat map Layout tab is, so 1024 × 768 needs no smaller font or fewer terms.
 
 ## Not covered
 
-* Weak hierarchy, nested terms, covariates and terms of order higher than 3. The dialog still takes one to eight Factors, each with 2 to 128 levels in the rows the model uses.
+* Nested terms and terms of order higher than 3. The dialog still takes one to eight Factors, each with 2 to 128 levels in the rows the model uses.
 * Type I and Type II sums of squares are described in [anova-ss-types.md](anova-ss-types.md); this page describes the Type III default.
 * Windows and native Windows DPI were not available while this was written: **NON PROVATO**. Linux/Xvfb runs are not a Windows result.
 

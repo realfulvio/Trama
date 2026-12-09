@@ -434,7 +434,8 @@ def _blocks(design, keys, model_factors, names, covariate_terms, scaled, start):
     return blocks, columns
 
 
-def augment(frame, response, factors, order, terms, names, references, cancel=None, covariate_terms=None):
+def augment(frame, response, factors, order, terms, names, references, cancel=None, covariate_terms=None, *,
+            require_hierarchy=True):
     """The factorial fit with centred covariate columns appended. Same tuple as ``_anova_model``.
 
     ``covariate_terms`` (from ``requested_terms``) adds covariate-by-factor and covariate-by-covariate
@@ -447,7 +448,10 @@ def augment(frame, response, factors, order, terms, names, references, cancel=No
     _stop(cancel)
     if not isinstance(response, str) or response not in frame.columns:
         raise _fail("same", name=names[0])
-    model_factors = active_factors(list(factors), canonical_terms(terms, factors)) if terms is not None else list(factors)
+    model_factors = list(factors)
+    if terms is not None:
+        terms = canonical_terms(terms, factors, require_hierarchy=require_hierarchy)
+        model_factors = active_factors(factors, terms)
     for name in names:
         if name == response or name in model_factors:
             raise _fail("same", name=name)
@@ -462,7 +466,7 @@ def augment(frame, response, factors, order, terms, names, references, cancel=No
     scales = np.max(np.abs(centered), axis=0)
     subset = frame.iloc[positions]
     data, keys, term_names, design, _beta, _error, _df = _anova_model(
-        subset, response, factors, order, terms=terms)
+        subset, response, factors, order, terms=terms, require_hierarchy=require_hierarchy)
     if len(data) != len(centered):
         raise _fail("rows")
     _stop(cancel)

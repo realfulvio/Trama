@@ -1394,7 +1394,8 @@ class AnalysisDialog(QDialog):
                 widget = ols_compare_panel.InteractionList(self.controls[ols_compare.SECOND_PREDICTORS][1],
                                                            saved.get(label, ()))
             elif kind == TERM_LIST:  # Multifactor ANOVA model terms; bound below by anova_model.attach
-                widget = anova_model.TermEditor(saved.get(label))
+                widget = anova_model.TermEditor(
+                    saved.get(label), allow_nonhierarchical=saved.get(anova_model.ALLOW_NONHIERARCHICAL) is True)
             elif kind == CONTRAST_LIST:  # Multifactor ANOVA planned contrasts; bound by anova_model.attach
                 widget = planned_contrasts.ContrastPanel(saved)
             elif kind == MEANS_PANEL:  # Estimated marginal means; the panel writes the four recipe keys
