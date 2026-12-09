@@ -61,7 +61,7 @@ def main():
                  "quantile-regression.md", "quantile-regression.en.md",
                  "canonical-correlation.md", "canonical-correlation.en.md",
                  "ols-model-comparison.md",
-                 "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "sign-test.md", "sign-test.it.md", "control-charts.md", "control-charts.it.md", "factor-analysis.md", "factor-analysis.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
+                 "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "sign-test.md", "sign-test.it.md", "control-charts.md", "control-charts.it.md", "manova.md", "manova.it.md", "factor-analysis.md", "factor-analysis.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
                  "survival-simultaneous-bands.md", "linked-axes.md",
                  "point-style.md", "xy-point-explorer.md", "observation-labels.md", "anova-marginal-means.md", "release-106.md", "release-105.md", "release-104.md", "release-103.md", "release-102.md", "release-101.md", "release-100.md", "release-099.md", "release-098.md", "release-097.md", "release-094.md",
                  "release-093.md", "validation-093.md",
@@ -153,7 +153,7 @@ def main():
                  "Dipendenze-formule.alab", "Riquadri-ingrandimento.alab",
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
                  "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
-                 "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Punti-XY.alab",
+                 "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Punti-XY.alab", "MANOVA.alab",
                  "PERMANOVA.alab", "Analisi-fattoriale-Promax.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():

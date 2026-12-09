@@ -98,6 +98,7 @@ from analisi.canonical_correlation import GRAPH as CANONICAL_GRAPH, METHOD as CA
 from analisi import distance_correlation
 from analisi import permanova
 from analisi import sign_test
+from analisi import manova
 from analisi.tolerance_intervals import SHOW_GRAPH as TOLERANCE_GRAPH, TOLERANCE
 from analisi.weibull_aft import METHOD as WEIBULL_AFT, SHOW_GRAPH as WEIBULL_GRAPH
 from analisi.workbench import GRAPH_METHODS
@@ -1115,6 +1116,7 @@ class MainWindow(QMainWindow):
         a("permanova", tr("permanova.menu"), lambda: self.analyze(method=permanova.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
+        a("manova", tr("manova.menu"), lambda: self.analyze(method=manova.METHOD))
         a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
         a("parallel_coordinates", tr("parallel.menu"), lambda: self.analyze(method=parallel_coordinates.METHOD),
           icon="chart-line")
@@ -1685,7 +1687,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "sign_test", "control_chart",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "sign_test", "control_chart", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)

@@ -7087,6 +7087,16 @@ if _SIGN_CLASH:
 _EN.update(_SIGN_EN)
 _IT.update(_SIGN_IT)
 KEY_BY_LABEL.setdefault(_SIGN_EN["sign.method"], "sign.method")
+
+# MANOVA: captions, notes, result words, settings and the engine messages, from a leaf module.
+from .manova_text import EN as _MANOVA_EN, IT as _MANOVA_IT  # noqa: E402
+
+_MANOVA_CLASH = sorted(_key for _key in _MANOVA_EN if _key in _EN)
+if _MANOVA_CLASH:
+    raise RuntimeError("MANOVA catalog keys already in use: " + ", ".join(_MANOVA_CLASH))
+_EN.update(_MANOVA_EN)
+_IT.update(_MANOVA_IT)
+KEY_BY_LABEL.setdefault(_MANOVA_EN["manova.method"], "manova.method")
 # Canonical field names that no caption registers yet (the dialog shows "Row detail table").
 for _label, _key in (("Threshold δ", "sign.field.threshold"), ("Row detail", "sign.name.detail")):
     KEY_BY_LABEL.setdefault(_label, _key)

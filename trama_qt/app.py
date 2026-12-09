@@ -216,6 +216,10 @@ def main(argv=None):
             from .control_chart_smoke import run as spc_smoke  # Control charts only: EN/IT, --theme, --size WxH.
             status = spc_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                size=_option(argv, "--size"))
+        elif only == "qt-manova":
+            from .manova_smoke import run as manova_smoke  # MANOVA only: EN/IT, --theme, --size WxH.
+            status = manova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                  size=_option(argv, "--size"))
         elif only == "qt-sign-test":
             from .sign_test_smoke import run as sign_smoke  # Exact sign test only: EN/IT, --theme, --size WxH.
             status = sign_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

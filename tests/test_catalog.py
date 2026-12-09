@@ -120,6 +120,8 @@ class CatalogTests(unittest.TestCase):
             "ANCOVA": {"Response": "y", "Covariate": "x", "Group": "Group", "Slope model": "By group",
                        "Reference X": None, "Reference domain": "Allow extrapolation", "Comparisons": "All pairs",
                        "Adjustment": "Holm", "Confidence level (%)": 95., "Graph": "Fitted lines"},
+            "MANOVA": {"Responses": ["y", "z"], "Factor A": "Group", "Factor B": "Factor",
+                       "Interaction A × B": True, "Covariates": ["x"], "Test statistic": "All four statistics"},
             "Kaplan–Meier survival": {"Time": "x", "Event": "Event", "Group": "Factor",
                                     "Pairwise correction": "Holm", "Show risk table below graph": True},
             "K-means model selection": {"Variables": ["x", "z"], "Maximum k": 4,
