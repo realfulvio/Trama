@@ -460,6 +460,7 @@ class Smoke:
                         "anova: strong hierarchy did not report the missing terms")
             option = editor.allow_nonhierarchical
             option.setChecked(True)
+            self.expect(not dialog.banner.isVisible(), "anova: the corrected hierarchy warning stayed visible")
             option.setFocus()
             dialog.tabs.widget(1).ensureWidgetVisible(option)
             self.shot(dialog, "anova-nonhierarchical-options")

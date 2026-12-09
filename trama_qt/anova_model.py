@@ -624,6 +624,20 @@ class AnovaFields:
             self.covariates.changed.connect(self.sync_ancova)
             self.sync_covariates()
         self.sync_ancova()
+        self.editor.changed.connect(self.clear_resolved_term_error)
+
+    def clear_resolved_term_error(self):
+        if self.dialog.error_field != MODEL_TERMS:
+            return
+        options = {
+            FACTORS: self.editor.names(), TERM_SELECTION: self.selection.currentData(),
+            MODEL_TERMS: self.editor.values(), ALLOW_NONHIERARCHICAL: self.editor.allow_nonhierarchical.isChecked(),
+        }
+        try:
+            check_options(options)
+        except FieldError:
+            return
+        self.dialog.clear_field_error(MODEL_TERMS)
 
     def attach_linked_plots(self):
         self.diagnostics = self.dialog.controls[diagnostic.DIAGNOSTICS][1]
