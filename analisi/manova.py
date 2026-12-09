@@ -108,6 +108,11 @@ LABEL_KEYS = {RESPONSES: "manova.field.responses", FACTOR_A: "manova.field.facto
               FACTOR_B: "manova.field.factor_b", INTERACTION: "manova.field.interaction",
               COVARIATES: "manova.field.covariates", ID: "manova.field.id", STATISTIC: "manova.field.statistic",
               MATRICES: "manova.field.matrices"}
+# Shared caption table of the window (trama_qt.labels): only the names no other analysis uses. Responses, Covariates
+# and Row identifier are left to the analyses that registered them first, so their captions do not change.
+CAPTION_KEYS = {FACTOR_A: "manova.field.factor_a", FACTOR_B: "manova.label.factor_b",
+                INTERACTION: "manova.field.interaction", STATISTIC: "manova.field.statistic",
+                MATRICES: "manova.field.matrices"}
 CHOICE_KEYS = {PILLAI: "manova.choice.pillai", WILKS: "manova.choice.wilks", HOTELLING: "manova.choice.hotelling",
                ROY: "manova.choice.roy", ALL: "manova.choice.all", MATRICES_OFF: "manova.choice.matrices_off",
                MATRICES_SSCP: "manova.choice.matrices_sscp", MATRICES_DF: "manova.choice.matrices_df"}
