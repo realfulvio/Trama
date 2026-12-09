@@ -56,8 +56,11 @@ def main(argv=None):
     from PySide6.QtGui import QGuiApplication, QIcon, QPixmap
     from PySide6.QtWidgets import QApplication, QSplashScreen
 
-    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
-    app = QApplication.instance() or QApplication(argv)
+    app = QApplication.instance()
+    owns_application = app is None
+    if owns_application:
+        QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+        app = QApplication(argv)
     app.setApplicationName("Trama")
     app.setOrganizationName("TramaStat")
 
@@ -74,7 +77,8 @@ def main(argv=None):
     from analisi.i18n import active_language, config_path, load_language, set_language
     path = config_path()
     set_language(load_language(path))
-    if "--smoke" not in argv:
+    if owns_application and "--smoke" not in argv:
+        # The process-wide hooks belong to the standalone application.
         from analisi._version import VERSION
         from . import crash_log
         crash_log.install(path.parent, VERSION, notify=crash_log.notify_window)

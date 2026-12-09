@@ -912,9 +912,11 @@ class ProjectTabsTests(unittest.TestCase):
         language = active_language()
         self.addCleanup(set_language, language)
         with mock.patch.object(QApplication, "exec", fake_exec), \
+                mock.patch("trama_qt.crash_log.install") as install_log, \
                 mock.patch.dict("os.environ", {"XDG_CONFIG_HOME": str(self.folder / "config"),
                                                "APPDATA": str(self.folder / "config")}):
             self.assertEqual(trama_app.main(["trama", "--flag", str(self.b)]), 0)
+        install_log.assert_not_called()
         window = seen["window"]
         self.addCleanup(window.close)
         self.assertEqual(len(window.sessions), 1)
