@@ -34,6 +34,8 @@ from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostic
 from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_plot
 from analisi import cox_validation_plot, multinomial_validation_plot
 from analisi import control_chart, control_chart_plot
+from analisi import gage_rr, gage_rr_plot
+from analisi import pcoa, pcoa_plot
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
@@ -188,7 +190,8 @@ def _saved_recipe(run):
             or run.method in {anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
                               ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD,
                               time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
-                              *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS}
+                              *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
+                              *gage_rr_plot.METHODS, pcoa_plot.DISPERSION_METHOD}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
 
@@ -1117,8 +1120,10 @@ class MainWindow(QMainWindow):
           lambda: self.analyze(method=CANONICAL_CORRELATION))
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
         a("permanova", tr("permanova.menu"), lambda: self.analyze(method=permanova.METHOD))
+        a("pcoa", tr("pcoa.menu"), lambda: self.analyze(method=pcoa.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
+        a("gage_rr", tr("grr.menu"), lambda: self.analyze(method=gage_rr.METHOD), icon="chart-column")
         a("manova", tr("manova.menu"), lambda: self.analyze(method=manova.METHOD))
         a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
         a("parallel_coordinates", tr("parallel.menu"), lambda: self.analyze(method=parallel_coordinates.METHOD),
@@ -1693,7 +1698,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "sign_test", "control_chart", "manova",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "sign_test", "control_chart", "gage_rr", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -3317,6 +3322,17 @@ class MainWindow(QMainWindow):
             if result is not None and result.figure is not None and getattr(result.figure, control_chart_plot.ATTR_DATA, None):
                 page.control_chart_rows_action = QAction(tr("spc.select.show_rows"), page)
                 page.command(page.control_chart_rows_action)
+            if (result is not None and result.figure is not None
+                    and (getattr(result.figure, gage_rr_plot.ATTR_DATA, None) or {}).get("method")
+                    == gage_rr_plot.INTERACTION_METHOD):
+                page.gage_rr_rows_action = QAction(tr("grr.select.show_rows"), page)
+                page.command(page.gage_rr_rows_action)
+            if result is not None and result.figure is not None and getattr(result.figure, pcoa_plot.ATTR_DATA, None):
+                page.pcoa_rows_action = QAction(tr("pcoa.select.show_rows"), page)
+                page.command(page.pcoa_rows_action)
+                if run.method == pcoa_plot.ORDINATION_METHOD:
+                    page.pcoa_axes_action = QAction(tr("pcoa.select.axes"), page)
+                    page.command(page.pcoa_axes_action)
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
@@ -3346,6 +3362,12 @@ class MainWindow(QMainWindow):
             if run.method == control_chart.METHOD and result is not None:
                 page.control_chart_rows_action = QAction(tr("spc.select.show_rows"), page)
                 page.command(page.control_chart_rows_action)
+            if run.method == gage_rr.METHOD and result is not None:
+                page.gage_rr_rows_action = QAction(tr("grr.select.show_rows"), page)
+                page.command(page.gage_rr_rows_action)
+            if run.method == pcoa.METHOD and result is not None:
+                page.pcoa_rows_action = QAction(tr("pcoa.select.show_rows"), page)
+                page.command(page.pcoa_rows_action)
         if pca_page and run.source is not None:
             page.command(self.actions["source_analysis"])
         elif imported_pca_input:
@@ -3437,6 +3459,12 @@ class MainWindow(QMainWindow):
             if run.method == control_chart.METHOD and hasattr(page, "control_chart_rows_action"):
                 from .control_chart import attach_result_interactions
                 attach_result_interactions(self, page, results, run)
+            if run.method == gage_rr.METHOD and hasattr(page, "gage_rr_rows_action"):
+                from .gage_rr import attach_result_interactions as attach_gage_results
+                attach_gage_results(self, page, results, run)
+            if run.method == pcoa.METHOD and hasattr(page, "pcoa_rows_action"):
+                from .pcoa import attach_result_interactions as attach_pcoa_results
+                attach_pcoa_results(self, page, results, run)
             if run.method == ROSNER_ESD and hasattr(page, "rosner_source_action"):
                 from .rosner_esd_dialog import open_source
                 page.rosner_source_action.triggered.connect(lambda _checked=False, run=run: open_source(self, run))
@@ -3490,6 +3518,12 @@ class MainWindow(QMainWindow):
             if kind == "graph" and getattr(result.figure, control_chart_plot.ATTR_DATA, None):
                 from .control_chart import attach_graph_interactions
                 attach_graph_interactions(self, page, canvas, run)
+            if kind == "graph" and getattr(result.figure, gage_rr_plot.ATTR_DATA, None):
+                from .gage_rr import attach_graph_interactions as attach_gage_graph
+                attach_gage_graph(self, page, canvas, run)
+            if kind == "graph" and getattr(result.figure, pcoa_plot.ATTR_DATA, None):
+                from .pcoa import attach_graph_interactions as attach_pcoa_graph
+                attach_pcoa_graph(self, page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:

@@ -21,6 +21,8 @@ from analisi import cox_validation, cox_validation_plot
 from analisi import multinomial_validation, multinomial_validation_plot
 from analisi import factor_analysis
 from analisi import control_chart, control_chart_plot
+from analisi import gage_rr, gage_rr_plot
+from analisi import pcoa, pcoa_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -155,7 +157,8 @@ def run_view(method):
     if method in LEGACY_GRAPH_METHODS or method in {
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
             ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
-            *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS}:
+            *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
+            *gage_rr_plot.METHODS, *pcoa_plot.METHODS}:
         return "graph"
     return "result"
 
@@ -220,6 +223,10 @@ class Run:
         if self.method in control_chart_plot.METHODS:
             meta = getattr(getattr(self.result, "figure", None), control_chart_plot.ATTR_DATA, None)
             return f"{control_chart_plot.sheet_name(self.method, meta)} · {self.title}"
+        if self.method in gage_rr_plot.METHODS:
+            return f"{gage_rr_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in pcoa_plot.METHODS:
+            return f"{pcoa_plot.sheet_name(self.method)} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
@@ -338,6 +345,8 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
               and control is not None):  # one progress step per simulation of the parallel analysis
             result = factor_analysis.factor_analysis(frame, run.options, cancel=control.cancel,
                                                      progress=control.report)
+        elif run.method == pcoa.METHOD and control is not None:  # distances, decomposition and permutations
+            result = pcoa.pcoa(frame, run.options, cancel=control.cancel, progress=control.report)
         elif run.method == XY_METHOD:
             result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),
                                sources=xy_sources)
@@ -1651,8 +1660,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         previous = self.runs[index] if index is not None else None
         children = (self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
                     + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run)
-                    + self._control_chart_linked_plots(run)
-                    + self._kmeans_linked_assignment_plot(run, result))
+                    + self._control_chart_linked_plots(run) + self._gage_rr_linked_plots(run)
+                    + self._pcoa_linked_plots(run) + self._kmeans_linked_assignment_plot(run, result))
         hierarchy_source = None
         if run.method == "Hierarchical clustering":
             hierarchy_source = next((table for table in hierarchy.MERGE_TABLES if table in result.table_contexts), None)
@@ -1690,6 +1699,10 @@ class Project(WorksheetJoinSources, SheetCommands):
                            if key != kmeans_reports.ADD_PARTITION_GRAPH}
         if run.method == control_chart.METHOD and control_chart.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != control_chart.LINKED}
+        if run.method == gage_rr.METHOD and gage_rr.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != gage_rr.LINKED}
+        if run.method == pcoa.METHOD and pcoa.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != pcoa.LINKED}
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1791,6 +1804,17 @@ class Project(WorksheetJoinSources, SheetCommands):
             return []
         return [Run(method, run.title, {}, source=source)]
 
+    def _gage_rr_linked_plots(self, run):
+        """The components and interaction graphs that read the study's sheets, added once each when a new study asks."""
+        if run.method != gage_rr.METHOD or not gage_rr.linked_requests(run.options):
+            return []
+        out = []
+        for method in gage_rr_plot.METHODS:
+            source = ResultSource(run.uid, gage_rr_plot.SOURCE_TABLES[method])
+            if not any(child.method == method and child.source == source for child in self.runs):
+                out.append(Run(method, run.title, {}, source=source))
+        return out
+
     def _control_chart_linked_plots(self, run):
         """The values and dispersion charts that read the points sheet, added once each when a new analysis asks."""
         if run.method != control_chart.METHOD or not control_chart.linked_requests(run.options):
@@ -1809,6 +1833,18 @@ class Project(WorksheetJoinSources, SheetCommands):
         if not isinstance(assignments, kmeans_reports.AssignmentPlotData):
             return []
         return [Run(kmeans_reports.PARTITION_GRAPH, run.title, assignments.default_options(), source=source)]
+
+    def _pcoa_linked_plots(self, run):
+        """The ordination graph, and with the dispersion test the distances graph, added once each when asked."""
+        if run.method != pcoa.METHOD or not pcoa.linked_requests(run.options):
+            return []
+        methods = [pcoa_plot.ORDINATION_METHOD] + ([pcoa_plot.DISPERSION_METHOD] if run.options.get(pcoa.TEST) else [])
+        plots = []
+        for method in methods:
+            source = ResultSource(run.uid, pcoa_plot.SOURCES[method])
+            if not any(child.method == method and child.source == source for child in self.runs):
+                plots.append(Run(method, run.title, dict(pcoa_plot.GRAPH_OPTIONS[method]), source=source))
+        return plots
 
     def _hierarchy_linked_plots(self, run, table):
         requested = hierarchy.requested_graphs(run.options)

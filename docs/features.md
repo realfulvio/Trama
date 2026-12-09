@@ -93,6 +93,8 @@ PCA con scree, scores, loadings e biplot, [colori per gruppo, contorni e report 
 La [correlazione di distanza](distance-correlation.it.md) misura la dipendenza anche non lineare fra due blocchi di variabili numeriche, con dCor classica o dCor² corretta (U-centrata), scala originale o z-score, test di permutazione esatto o Monte Carlo con seme e limiti controllati prima del calcolo.
 
 La [PERMANOVA](permanova.it.md) a un fattore confronta i gruppi su più risposte insieme a partire dalle distanze fra le righe (euclidea, euclidea standardizzata o Bray–Curtis), con pseudo-F, R², p esatto o Monte Carlo con seme e permutazioni facoltative solo dentro i blocchi.
+
+Le [coordinate principali e la PERMDISP](pcoa-permdisp.it.md) dispongono le righe su pochi assi che conservano le distanze (euclidea, euclidea standardizzata o Bray–Curtis con correzione di Lingoes) e verificano se i gruppi sono ugualmente dispersi attorno al proprio centroide, con ANOVA delle distanze e p dalle permutazioni dei residui con seme; due grafici collegati, assi scelti senza ricalcolo e da ogni punto la sua riga del foglio.
 Per ogni k calcolato consulta assegnazioni, centri e metriche e affianca WSS, Silhouette e Gap nel grafico. Una PCA collegata alla tabella delle assegnazioni si aggiorna dopo una modifica della sorgente.
 
 La [meta-analisi](meta-analysis.md) combina differenze o rapporti degli studi con i loro errori standard. Riporta un forest plot modificabile, l’eterogeneità e, su richiesta, l’analisi escludendo uno studio alla volta. Con una colonna di categorie stima un effetto per [sottogruppo](meta-subgroups.md) (effetto comune, tau² condivisa o separata con REML), verifica le differenze con Q_M e disegna un forest plot per sottogruppi. La [meta-regressione](meta-regression.md) stima con REML come l’effetto cambia con moderatori numerici e categoriali, con inferenza di Wald o Knapp–Hartung modificata e un profilo con grafico collegato.
@@ -102,6 +104,8 @@ La [silhouette dei cluster](cluster-silhouette-092.md) valuta una partizione gi�
 Nel consenso K-means, **Scala di Krzanowski–Lai** usa di default la correzione per il numero di variabili. **WSS senza riscalatura** usa il rapporto assoluto fra due cali consecutivi della somma dei quadrati entro i gruppi. Il foglio dei risultati lo identifica come **WSS-drop ratio** e il rapporto occupa un solo voto nel consenso.
 
 Le [carte di controllo di Shewhart](control-charts.it.md) seguono una misura nel tempo con limiti stimati solo sulla fase di riferimento: I–MR per valori individuali o X̄–R per sottogruppi di 2–10 righe, lacune mantenute nella sequenza, segnali oltre i limiti e regola facoltativa degli otto punti, due carte collegate con lo stesso asse e da ogni punto le righe del foglio.
+
+Lo [studio del sistema di misura (Gage R&R)](gage-rr.it.md) incrociato separa ripetibilità, riproducibilità e variazione tra pezzi con l’ANOVA a due vie, con o senza interazione: componenti esatte, % variazione di studio con k a scelta, % tolleranza se ci sono i limiti, ndc, una griglia che mostra subito la combinazione che rompe il bilanciamento e due grafici collegati da cui si risale alle righe del foglio.
 
 ## Controllo delle false scoperte
 

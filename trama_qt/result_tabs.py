@@ -46,6 +46,8 @@ from analisi import distance_correlation, distance_correlation_labels
 from analisi import permanova, permanova_labels
 from analisi import sign_test, sign_test_labels
 from analisi import control_chart, control_chart_labels
+from analisi import gage_rr, gage_rr_labels
+from analisi import pcoa, pcoa_labels
 from analisi import manova, manova_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
@@ -200,6 +202,10 @@ def result_labels(method, title, frame=None):
         return sign_test_labels.labels(title, frame)
     if method == control_chart.METHOD:
         return control_chart_labels.labels(title, frame)
+    if method == gage_rr.METHOD:
+        return gage_rr_labels.labels(title, frame)
+    if method == pcoa.METHOD:
+        return pcoa_labels.labels(title, frame)
     if method == manova.METHOD:
         return manova_labels.labels(title, frame)
     if method == meta_regression.METHOD:
@@ -373,6 +379,10 @@ def result_cells(method, title, frame):
         return sign_test_labels.cells(title, frame)
     if method == control_chart.METHOD:
         return control_chart_labels.cells(title, frame)
+    if method == gage_rr.METHOD:
+        return gage_rr_labels.cells(title, frame)
+    if method == pcoa.METHOD:
+        return pcoa_labels.cells(title, frame)
     if method == manova.METHOD:
         return manova_labels.cells(title, frame)
     if method == meta_regression.METHOD:

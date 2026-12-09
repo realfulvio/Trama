@@ -78,6 +78,7 @@ class CatalogTests(unittest.TestCase):
             "Exact sign test": {"Data": "Paired columns (Second − First)", "First": "x", "Second": "y"},
             "Shewhart control charts": {"Measurement": "y", "Phase column": "Group", "Reference phase": "A",
                                        "Monitoring phase": "B"},
+            "Measurement system study (Gage R&R)": {"Measurement": "y", "Part": "Factor", "Operator": "Group"},
             "Kruskal–Wallis": {"Response": "y", "Group": "Group"},
             "Jonckheere–Terpstra test": {"Sample format": "Separate numeric columns",
                                          "Sample columns": ["x", "y", "z"],
@@ -91,6 +92,9 @@ class CatalogTests(unittest.TestCase):
             "Partial correlation": {"Variables": ["x", "y"], "Covariates": ["z"]},
             "Distance correlation": {"X variables": ["x"], "Y variables": ["y"]},
             "PERMANOVA": {"Responses": ["x", "y"], "Factor": "Group", "P value": "Monte Carlo", "Permutations": 99},
+            "Principal coordinates and PERMDISP": {"Variables": ["x", "y"], "Group": "Group",
+                                                   "Dispersion test": True, "Permutations": 99, "Seed": 1},
+            "PCoA ordination graph": {"Horizontal axis": 1, "Vertical axis": 2},
             "Contingency table": {"Rows": "Group", "Columns": "Factor"},
             "Paired proportions": {"Input format": "Observations", "Before": "Before", "After": "After",
                                    "Negative value": "off", "Positive value": "on", "Graph": False},
@@ -359,6 +363,10 @@ class CatalogTests(unittest.TestCase):
                 if name == KMEANS_METRIC_GRAPH:
                     scan = analyse(KMEANS_SELECTION, data, cases[KMEANS_SELECTION])
                     selected = result_frame(scan, "Selection")
+                if name == "PCoA ordination graph":
+                    ordination = analyse("Principal coordinates and PERMDISP", data,
+                                         cases["Principal coordinates and PERMDISP"])
+                    selected = result_frame(ordination, "Coordinates")
                 if name == KMEANS_ASSIGNMENT_PLOT:
                     scan = analyse(KMEANS_SELECTION, data, {**cases[KMEANS_SELECTION], ASSIGNMENTS: True})
                     selected = result_frame(scan, ASSIGNMENTS_TABLE)

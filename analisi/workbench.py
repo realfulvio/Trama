@@ -103,6 +103,7 @@ from .cox_exact import METHOD as COX_REGRESSION, cox_exact_result, is_exact as i
 from . import cox_intervals, cox_validation, cox_validation_plot
 from . import multinomial_validation, multinomial_validation_plot
 from . import control_chart, control_chart_plot
+from . import gage_rr, gage_rr_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -155,6 +156,7 @@ from .factor_analysis import METHOD as FACTOR_ANALYSIS, OPTIONS as FACTOR_ANALYS
 from .distance_correlation import (METHOD as DISTANCE_CORRELATION, OPTIONS as DISTANCE_CORRELATION_OPTIONS,
                                    distance_correlation)
 from .permanova import METHOD as PERMANOVA, OPTIONS as PERMANOVA_OPTIONS, permanova
+from . import pcoa, pcoa_plot
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
@@ -363,6 +365,7 @@ METHODS = {
     MOOD_MEDIAN: MOOD_MEDIAN_OPTIONS,
     SIGN_TEST: SIGN_TEST_OPTIONS,
     control_chart.METHOD: control_chart.OPTIONS,
+    gage_rr.METHOD: gage_rr.OPTIONS,
     MANOVA: MANOVA_OPTIONS,
     COHEN_KAPPA: COHEN_KAPPA_OPTIONS,
     COMPETING_RISKS: COMPETING_RISKS_OPTIONS,
@@ -396,6 +399,8 @@ METHODS = {
     PARTIAL_CORRELATION: {"Variables": MULTIPLE, "Covariates": MULTIPLE, **PARTIAL_OPTIONS},
     DISTANCE_CORRELATION: DISTANCE_CORRELATION_OPTIONS,
     PERMANOVA: PERMANOVA_OPTIONS,
+    pcoa.METHOD: pcoa.OPTIONS,
+    pcoa_plot.ORDINATION_METHOD: pcoa_plot.GRAPH_OPTIONS[pcoa_plot.ORDINATION_METHOD],
     ROW_TESTS: ROW_TEST_OPTIONS,
     **NESTED_METHODS,
     CONTINGENCY: CONTINGENCY_OPTIONS,
@@ -569,10 +574,10 @@ GROUPS = {
                         "Remove baseline and column math", "Fraction of total", EXTRACT_REARRANGE, SELECT_TRANSFORM,
                         "Reshape replicates", RESHAPE_LONG_WIDE, TRANSPOSE_XY, WORKSHEET_JOIN,
                         "Outlier test (Grubbs)", OUTLIERS, ROSNER),
-    "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, control_chart.METHOD, "Row statistics", NORMALITY,
+    "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, control_chart.METHOD, gage_rr.METHOD, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
                                     RMCORR, PARTIAL_CORRELATION, CANONICAL_CORRELATION, DISTANCE_CORRELATION,
-                                    PERMANOVA,
+                                    PERMANOVA, pcoa.METHOD, pcoa_plot.ORDINATION_METHOD,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
@@ -609,7 +614,7 @@ GRAPH_METHODS = frozenset({
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, kmeans_reports.PARTITION_GRAPH,
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
     time_roc_compare.METHOD, time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
-    *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
+    *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS, *gage_rr_plot.METHODS, *pcoa_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1737,6 +1742,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return control_chart.control_chart(frame, o, cancel=cancel)
     if method in control_chart_plot.METHODS:
         return control_chart_plot.graph(method, frame, o)
+    if method == gage_rr.METHOD:
+        return gage_rr.gage_rr(frame, o, cancel=cancel)
+    if method in gage_rr_plot.METHODS:
+        return gage_rr_plot.graph(method, frame, o)
     if method in multinomial_validation_plot.METHODS:
         return multinomial_validation_plot.graph(frame, o)
     if method == MULTINOMIAL_LOGIT and (multinomial_validation.MODE in o
@@ -1805,6 +1814,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return distance_correlation(frame, o, cancel=cancel)
     if method == PERMANOVA:
         return permanova(frame, o, cancel=cancel)
+    if method == pcoa.METHOD:
+        return pcoa.pcoa(frame, o, cancel=cancel)
+    if method in pcoa_plot.METHODS:
+        return pcoa_plot.graph(method, frame, o)
     if method == ROW_TESTS:
         return row_tests(frame, o)
     if method in NESTED_METHODS:

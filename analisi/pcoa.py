@@ -1,0 +1,879 @@
+"""Principal coordinates (PCoA) with an optional test of multivariate dispersion (PERMDISP, Anderson 2006).
+
+Input. One worksheet row is one unit: two or more numeric variables (their order is kept), an optional group and an
+optional row identifier. A row with a blank, excluded, non-numeric (text, logical) or non-finite value in a variable,
+or, when the group role is assigned, a blank or excluded group, is left out before any calculation and listed with its
+1-based worksheet row, its identifier and the reason. The identifier is a label only: two rows with the same label stay
+two rows, told apart by the identity of the worksheet row.
+
+Distances. *Euclidean* on the values as they are; *Euclidean (standardized)*: every variable centred on its mean and
+divided by its sample SD (divisor N − 1), both on the rows used (a variable that is constant there is refused on its
+field); *Bray–Curtis*, d_ij = Σ_k |x_ik − x_jk| / Σ_k (x_ik + x_jk), on the original values, refused before any
+distance when a value is negative (the rows and columns are named) or when two rows are all 0 (their dissimilarity is
+0/0; one such row among positive rows is allowed).
+
+Ordination (Gower 1966). B = −½ J D² J with J = I − 11ᵀ/n and D² squared element by element. Euclidean: B = X_c X_cᵀ
+for the centred values X_c, so a thin SVD X_c = U S Vᵀ gives the eigenvalues s² and the coordinates U S without any
+N × N matrix. Bray–Curtis: the N × N matrix of squared dissimilarities is built (its size is checked first) and B is
+decomposed with ``numpy.linalg.eigh``. When its smallest eigenvalue λ_min is negative beyond the noise (|λ_min| >
+τ = 10⁻¹⁰ · the largest |eigenvalue|), the Lingoes correction c = −λ_min replaces every off-diagonal distance by
+√(d² + 2c), the diagonal stays 0, and B is decomposed again (B + cJ). The original λ_min and c are reported. The axes
+are the eigenvalues λ_j > 10⁻¹⁰ · λ_max; the coordinate of row i on axis j is v_ij √λ_j and the share of inertia is
+λ_j / Σ positive λ. The sign of every axis is fixed: its entry of largest absolute value is positive (the first one on a
+tie). With equal eigenvalues the axes of their subspace are not unique, the distances between the rows are: the tests
+compare those. Every row used identical to the others gives no positive axis (rank zero): the summary says so, the
+graph is not drawn and no p value is computed.
+
+Dispersion (PERMDISP, centroid). For each row, the distance z_i from the centroid of its group in the space of every
+positive axis (whatever the graph shows), optionally times √(n_g / (n_g − 1)). The distances are compared by a one-way
+ANOVA: SS, df, MS and F. The permutations follow vegan::permutest.betadisper: the residuals r = z − (group mean of z) of
+the full model are shuffled, the same groups are fitted to the shuffled residuals and F* is computed again; the
+observed centroids stay fixed. An F* ≥ F − √ε (ε of float64) is extreme; p = (extreme + 1) / (B + 1). B shuffles come
+from ``numpy.random.Generator(PCG64(seed))``: each draws random(N) keys and orders the residuals by them, so the same
+seed and B give the same p. ``index_matrix`` replaces them with explicit 0-based permutations (the reference R script
+does the same). A residual variance of 0 (all distances equal within every group) leaves F and p blank with the reason;
+inside a permutation a residual variance of 0 counts as F* = ∞ with a positive numerator, 0 otherwise.
+
+Budgets. Bray–Curtis up to 2,000 rows (N × N float64 matrices), checked before any allocation; permutations · N up to
+500,000,000. The work is done in blocks that check Cancel and report the progress; a cancelled run publishes nothing.
+The last ordination is kept: a change of the seed, the permutations, the group or the correction reuses it.
+
+The module never changes the worksheet.
+"""
+from collections import OrderedDict
+from dataclasses import dataclass, field
+import hashlib
+from math import fsum, sqrt
+import threading
+
+import numpy as np
+import pandas as pd
+
+from .field_error import FieldError
+from .lin_ccc import read_values
+from .monte_carlo import MonteCarloCancelled
+from .pcoa_text import LIMITS, MESSAGES
+from .permanova import _codes, _excluded, label, read_labels
+from .reporting import Result
+from .worksheet_row_identity import row_tokens
+
+METHOD = "Principal coordinates and PERMDISP"
+VARIABLES, GROUP, ID = "Variables", "Group", "Row identifier"
+DISTANCE, TEST, BIAS, PERMUTATIONS, SEED = ("Distance", "Dispersion test", "Small-sample correction", "Permutations",
+                                            "Seed")
+LINKED = "Linked graphs"  # asked by the dialog: the missing linked graphs are added once, then the project drops it
+EUCLIDEAN, STANDARDIZED, BRAY = DISTANCES = ("Euclidean", "Euclidean (standardized)",
+                                             "Bray–Curtis (Lingoes correction)")
+COLUMNS = "Ordered condition columns"  # the dialog kind of Cochran's Q: ticked columns in list order
+OPTIONAL = "Optional"
+DEFAULTS = {DISTANCE: EUCLIDEAN, TEST: False, BIAS: False, PERMUTATIONS: 999, SEED: 0}
+OPTIONS = {VARIABLES: COLUMNS, GROUP: OPTIONAL, ID: OPTIONAL, DISTANCE: DISTANCES, TEST: DEFAULTS[TEST],
+           BIAS: DEFAULTS[BIAS], PERMUTATIONS: DEFAULTS[PERMUTATIONS], SEED: DEFAULTS[SEED]}
+OPTION_NAMES = frozenset(OPTIONS)
+DATA_FIELDS = (VARIABLES, GROUP, ID)
+TYPED_FIELDS = (PERMUTATIONS, SEED)
+
+MIN_VARIABLES, MAX_VARIABLES = 2, 1_000
+MIN_ROWS = 2
+MAX_ROWS = 5_000_000
+MIN_PERMUTATIONS, MAX_PERMUTATIONS = 99, 9_999
+SEED_LIMIT = 2 ** 64
+BRAY_ROWS = 2_000  # N × N float64 matrices: 32 MB each at the limit
+EUCLID_CELLS = 500_000_000  # N · variables of the values (the SVD reads them once)
+PERMUTATION_WORK = 500_000_000  # B · N
+BLOCK_CELLS = 2_000_000  # distances computed at once: rows × N × variables
+BATCH_CELLS = 2_000_000  # shuffled residuals handled at once: permutations × N
+AXIS_TOLERANCE = 1e-10  # an eigenvalue is an axis when it exceeds this share of the largest one
+NEGATIVE_TOLERANCE = 1e-10  # a negative eigenvalue below −this · max |λ| asks for the Lingoes correction
+RESIDUAL_TOLERANCE = 1e-24  # residual SS ≤ this · Σ z² is a residual variance of 0 (relative RMS 10⁻¹²)
+TAIL_TOLERANCE = sqrt(np.finfo(float).eps)  # F* ≥ F − √ε, as vegan::permutest.betadisper
+SHEET_AXES = 100  # axis columns of the coordinates sheet (the eigenvalues sheet and the dispersion use every axis)
+LIMIT_VALUES = {"bray_rows": f"{BRAY_ROWS:,}", "work": f"{PERMUTATION_WORK:,}",
+                "low": f"{MIN_PERMUTATIONS:,}", "high": f"{MAX_PERMUTATIONS:,}"}
+
+SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, OMITTED_SHEET, SETTINGS_SHEET = (
+    "Summary", "Eigenvalues and inertia", "Coordinates", "Distances to centroids", "Dispersion by group",
+    "PERMDISP table", "Omitted rows", "Settings")
+SHEETS = (SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, OMITTED_SHEET, SETTINGS_SHEET)
+SUMMARY_COLUMNS = ["Distance", "N", "Omitted rows", "Variables", "Positive axes", "Total inertia",
+                   "Minimum eigenvalue (original)", "Lingoes constant", "Group", "Groups", "Dispersion test", "F", "p",
+                   "Permutations", "Extreme permutations", "Seed", "Status"]
+EIGEN_COLUMNS = ["Axis", "Eigenvalue", "Inertia (%)", "Cumulative inertia (%)"]
+ROW_COLUMNS = ["Source row", "Row identifier"]
+DISTANCE_COLUMN = "Distance to centroid"
+GROUPS_COLUMNS = ["Group", "N", "Mean distance", "SD of distances"]
+TABLE_COLUMNS = ["Source", "Df", "Sum of squares", "Mean square", "F", "p"]
+OMITTED_COLUMNS = ["Source row", "Row identifier", "Reason"]
+SOURCE_GROUPS, SOURCE_RESIDUAL, SOURCE_TOTAL = "Groups", "Residual", "Total"
+ROWS_ATTR = "pcoa_rows"  # coordinates/distances frame attrs: the worksheet row identity of every row
+INERTIA_ATTR = "pcoa_inertia"  # coordinates frame attrs: the share (fraction) of inertia of every axis
+
+
+def axis_name(index):
+    """The column of axis ``index`` (1-based) in the coordinates sheet."""
+    return f"Axis {index}"
+
+
+OK = "OK"
+RANK_ZERO = "No positive axis: every row used is identical (rank zero), so there is no ordination"
+ONE_AXIS = "One positive axis: the graph shows a single coordinate"
+RESIDUAL_ZERO = ("F and p not computed: the distances to the centroid are equal within every group (residual "
+                 "variance 0)")
+NOT_REQUESTED = "Not requested"
+YES, NO = "Yes", "No"
+NONE = "None"
+STATUS_WORDS = (OK, RANK_ZERO, ONE_AXIS, RESIDUAL_ZERO)
+MISSING, EXCLUDED, TEXT, INFINITE = "missing", "excluded", "not a number", "not finite"
+
+TAB_KEYS = {"Data": "pcoa.tab.data", "Options": "pcoa.tab.options"}
+LABEL_KEYS = {VARIABLES: "pcoa.field.variables", GROUP: "pcoa.field.group", ID: "pcoa.field.id",
+              DISTANCE: "pcoa.field.distance", TEST: "pcoa.field.test", BIAS: "pcoa.field.bias",
+              PERMUTATIONS: "pcoa.field.permutations", SEED: "pcoa.field.seed"}
+CHOICE_KEYS = {EUCLIDEAN: "pcoa.choice.euclidean", STANDARDIZED: "pcoa.choice.standardized",
+               BRAY: "pcoa.choice.bray"}
+
+# Measured by the tests: how many decompositions and how many permutations really ran.
+COUNTERS = {"decompositions": 0, "permutations": 0}
+_COUNTER_LOCK = threading.Lock()
+
+
+def _count(name, value=1):
+    with _COUNTER_LOCK:
+        COUNTERS[name] += value
+
+
+class PcoaCancelled(MonteCarloCancelled):
+    """The calculation was cancelled before a result was published."""
+
+
+class RowIdentities(tuple):
+    """Worksheet row identities (one per sheet row); pandas copies of the frame share them."""
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+def check_cancel(cancel):
+    if cancel is not None and cancel.is_set():
+        raise PcoaCancelled("Principal coordinates calculation cancelled.")
+
+
+def _error(field_name, key, **values):
+    return FieldError(field_name, MESSAGES[key].format(**values))
+
+
+# ----- recipe ----------------------------------------------------------------------------------------------------------
+
+def _whole(value):
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        return None
+    return int(value)
+
+
+def _flag(options, name):
+    value = options.get(name, DEFAULTS[name])
+    if not isinstance(value, (bool, np.bool_)):
+        raise _error(name, "flag", field=name)
+    return bool(value)
+
+
+@dataclass
+class Settings:
+    variables: list
+    group: object
+    identifier: object
+    distance: str
+    test: bool
+    bias: bool
+    permutations: int = None
+    seed: int = None
+
+
+def _column(frame, options, name):
+    value = options.get(name)
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if not isinstance(value, str) or value not in frame.columns:
+        raise _error(name, "exists", field=name, name=value)
+    if isinstance(frame[value], pd.DataFrame):
+        raise _error(name, "unique", name=value)
+    return value
+
+
+def _variables(frame, options):
+    value = options.get(VARIABLES)
+    if not isinstance(value, (list, tuple)):
+        value = []
+    names = []
+    for column in value:
+        if not isinstance(column, str) or column not in frame.columns:
+            raise _error(VARIABLES, "exists", field=VARIABLES, name=column)
+        if isinstance(frame[column], pd.DataFrame):
+            raise _error(VARIABLES, "unique", name=column)
+        if column in names:
+            raise _error(VARIABLES, "twice", field=VARIABLES, name=column)
+        names.append(column)
+    if len(names) < MIN_VARIABLES:
+        raise _error(VARIABLES, "columns", field=VARIABLES)
+    if len(names) > MAX_VARIABLES:
+        raise _error(VARIABLES, "many", field=VARIABLES, limit=f"{MAX_VARIABLES:,}", count=len(names))
+    return names
+
+
+def read_settings(frame, options):
+    """The recipe checked against the worksheet columns (no cell is read). Raises FieldError on its field."""
+    if not isinstance(options, dict):
+        options = {}
+    variables = _variables(frame, options)
+    group = _column(frame, options, GROUP)
+    if group is not None and group in variables:
+        raise _error(GROUP, "reused", field=GROUP, name=group, other=VARIABLES)
+    identifier = _column(frame, options, ID)
+    if identifier is not None and identifier in variables:
+        raise _error(ID, "reused", field=ID, name=identifier, other=VARIABLES)
+    if identifier is not None and identifier == group:
+        raise _error(ID, "reused", field=ID, name=identifier, other=GROUP)
+    distance = options.get(DISTANCE, DEFAULTS[DISTANCE])
+    if not isinstance(distance, str) or distance not in DISTANCES:
+        raise _error(DISTANCE, "choice", field=DISTANCE)
+    settings = Settings(variables, group, identifier, distance, _flag(options, TEST), _flag(options, BIAS))
+    if settings.test:
+        if group is None:
+            raise _error(GROUP, "test_group", field=GROUP, test=TEST)
+        count = _whole(options.get(PERMUTATIONS, DEFAULTS[PERMUTATIONS]))
+        if count is None or not MIN_PERMUTATIONS <= count <= MAX_PERMUTATIONS:
+            raise _error(PERMUTATIONS, "whole", field=PERMUTATIONS, low=MIN_PERMUTATIONS,
+                         high=f"{MAX_PERMUTATIONS:,}")
+        seed = _whole(options.get(SEED, DEFAULTS[SEED]))
+        if seed is None or not 0 <= seed < SEED_LIMIT:
+            raise _error(SEED, "whole", field=SEED, low=0, high=SEED_LIMIT - 1)
+        settings.permutations, settings.seed = count, seed
+    if len(frame) > MAX_ROWS:
+        raise _error(VARIABLES, "rows", limit=f"{MAX_ROWS:,}", count=f"{len(frame):,}")
+    return settings
+
+
+def cancellable(method, options):
+    """The ordination and the permutations can take a while: the Cancel button is always offered."""
+    return method == METHOD
+
+
+def linked_requests(options):
+    return bool(isinstance(options, dict) and options.get(LINKED) is True)
+
+
+# ----- rows ------------------------------------------------------------------------------------------------------------
+
+@dataclass
+class Plan:
+    settings: Settings
+    values: np.ndarray  # rows used × variables: the values the distances read (standardized when chosen)
+    raw: np.ndarray = field(repr=False)  # the worksheet values of the rows used
+    rows: np.ndarray = field(repr=False)  # 0-based worksheet rows used
+    groups: object = field(default=None, repr=False)  # group code per row used, or None without a group
+    group_levels: list = field(default_factory=list)
+    omitted: list = field(default_factory=list)  # (row, reason)
+    identifiers: np.ndarray = field(default=None, repr=False)
+    centres: dict = field(default_factory=dict)  # variable -> (mean, SD with divisor N − 1)
+    tokens: list = field(default=None, repr=False)  # worksheet row identity of every row used
+    sheet_rows: int = 0
+
+    @property
+    def n(self):
+        return len(self.rows)
+
+    @property
+    def a(self):
+        return len(self.group_levels)
+
+    @property
+    def counts(self):
+        return np.bincount(self.groups, minlength=self.a) if self.groups is not None else np.zeros(0, dtype=np.intp)
+
+
+def _mean_sd(values):
+    n = len(values)
+    mean = fsum(values.tolist()) / n
+    if n < 2:
+        return mean, float("nan")
+    return mean, sqrt(fsum((value - mean) ** 2 for value in values.tolist()) / (n - 1))
+
+
+def _row_names(plan_rows, identifiers, positions, limit=10):
+    """'9 (b08), 10 (b09)': 1-based worksheet rows with their identifier, at most ``limit``."""
+    shown = []
+    for position in positions[:limit]:
+        row = int(plan_rows[position])
+        name = "" if identifiers is None else _cell(identifiers[row])
+        shown.append(f"{row + 1} ({name})" if name != "" else str(row + 1))
+    return ", ".join(shown) + (", …" if len(positions) > limit else "")
+
+
+def check_budget(n, p, settings):
+    """Refuse, before any allocation, a calculation beyond the declared limits."""
+    if n < MIN_ROWS:
+        raise _error(VARIABLES, "few_rows", field=VARIABLES, n=n, low=MIN_ROWS)
+    if settings.distance == BRAY and n > BRAY_ROWS:
+        raise _error(DISTANCE, "bray_rows", field=DISTANCE, limit=f"{BRAY_ROWS:,}", n=f"{n:,}")
+    if settings.distance != BRAY and n * p > EUCLID_CELLS:
+        raise _error(VARIABLES, "cells", field=VARIABLES, cells=f"{n * p:,}", limit=f"{EUCLID_CELLS:,}")
+    if settings.test and settings.permutations * n > PERMUTATION_WORK:
+        raise _error(PERMUTATIONS, "work", field=PERMUTATIONS, work=f"{settings.permutations * n:,}", n=f"{n:,}",
+                     limit=f"{PERMUTATION_WORK:,}", most=f"{PERMUTATION_WORK // n:,}")
+
+
+def check_options(frame, options):
+    """Every check that needs no distance: recipe, cells, groups, values and the budgets. Returns the plan."""
+    s = read_settings(frame, options)
+    values, states = {}, {}
+    for name in s.variables:
+        values[name], states[name] = read_values(frame[name], _excluded(frame, name))
+    complete = np.ones(len(frame), dtype=bool)
+    for name in s.variables:
+        complete &= states[name] == ""
+    if s.group is not None:
+        group_levels, group_state = read_labels(frame[s.group], _excluded(frame, s.group))
+        complete &= group_state == ""
+    rows = np.flatnonzero(complete)
+    omitted = []
+    if not complete.all():
+        named = [(name, states[name]) for name in s.variables]
+        if s.group is not None:
+            named.append((s.group, group_state))
+        for row in np.flatnonzero(~complete):
+            omitted.append((int(row), "; ".join(f"{name}: {state[row]}" for name, state in named if state[row])))
+    identifiers = frame[s.identifier].to_numpy(dtype=object) if s.identifier is not None else None
+    groups, levels = None, []
+    if s.group is not None:
+        groups, levels = _codes(group_levels[rows])
+    n, p = len(rows), len(s.variables)
+    if s.test:
+        counts = np.bincount(groups, minlength=len(levels)) if groups is not None else []
+        if len(levels) < 2:
+            raise _error(GROUP, "levels", field=GROUP, count=len(levels), test=TEST)
+        single = [levels[g] for g, count in enumerate(counts) if count < 2]
+        if single:
+            raise _error(GROUP, "single", field=GROUP, levels=", ".join(f'"{level}"' for level in single[:10]),
+                         test=TEST)
+    check_budget(n, p, s)
+    raw = np.column_stack([values[name][rows] for name in s.variables]).astype(float)
+    centres = {name: _mean_sd(raw[:, index]) for index, name in enumerate(s.variables)}
+    used = raw
+    if s.distance == STANDARDIZED:
+        used = np.empty_like(raw)
+        for index, name in enumerate(s.variables):
+            column = raw[:, index]
+            if bool(np.all(column == column[0])):
+                raise _error(VARIABLES, "constant_z", field=VARIABLES, name=name)
+            mean, sd = centres[name]
+            used[:, index] = (column - mean) / sd
+    elif s.distance == BRAY:
+        negative = np.argwhere(raw < 0)
+        if len(negative):
+            first = {}
+            for position, column in negative:
+                first.setdefault(int(position), []).append(s.variables[int(column)])
+            parts = [f"{_row_names(rows, identifiers, [position])}: {', '.join(names)}"
+                     for position, names in list(first.items())[:10]]
+            raise _error(DISTANCE, "negative", field=DISTANCE, count=len(first),
+                         rows="; ".join(parts) + ("; …" if len(first) > 10 else ""))
+        zero = np.flatnonzero((raw == 0).all(axis=1))
+        if len(zero) > 1:
+            raise _error(DISTANCE, "zero_rows", field=DISTANCE, count=len(zero),
+                         rows=_row_names(rows, identifiers, zero))
+    tokens = row_tokens(frame, rows.tolist()) if len(rows) else []
+    return Plan(s, used, raw, rows, groups, levels, omitted, identifiers, centres, tokens, len(frame))
+
+
+# ----- ordination ------------------------------------------------------------------------------------------------------
+
+@dataclass
+class Ordination:
+    eigenvalues: np.ndarray  # the positive eigenvalues, decreasing
+    coordinates: np.ndarray  # N × axes
+    minimum: float  # the smallest eigenvalue of B before any correction
+    lingoes: float  # the Lingoes constant c (0 when not applied)
+    rank_zero: bool
+
+
+def _identical(values):
+    return bool(np.all(values == values[0]))
+
+
+def _fix_signs(vectors):
+    """The entry of largest absolute value of every column positive (the first one on a tie)."""
+    if vectors.size == 0:
+        return vectors
+    rows = np.argmax(np.abs(vectors), axis=0)
+    signs = np.where(vectors[rows, np.arange(vectors.shape[1])] < 0, -1.0, 1.0)
+    return vectors * signs
+
+
+def _axes(values, vectors):
+    """(positive eigenvalues decreasing, coordinates) of an eigendecomposition in any order."""
+    order = np.argsort(-values, kind="stable")
+    values, vectors = values[order], vectors[:, order]
+    top = values[0] if len(values) else 0.0
+    keep = values > AXIS_TOLERANCE * top if top > 0 else np.zeros(len(values), dtype=bool)
+    values, vectors = values[keep], _fix_signs(vectors[:, keep])
+    return values, vectors * np.sqrt(values)
+
+
+def euclidean_ordination(values, cancel=None):
+    """Thin SVD of the centred values: eigenvalues s² and coordinates U·S, no N × N matrix."""
+    n = len(values)
+    if _identical(values):
+        return Ordination(np.zeros(0), np.zeros((n, 0)), 0.0, 0.0, True)
+    centred = values - values.mean(axis=0)
+    centred -= centred.mean(axis=0)  # a second pass removes the rounding of the first mean
+    check_cancel(cancel)
+    _count("decompositions")
+    u, s, _vt = np.linalg.svd(centred, full_matrices=False)
+    check_cancel(cancel)
+    eigenvalues = s * s
+    minimum = 0.0 if n > len(s) else float(eigenvalues.min())
+    positive, coordinates = _axes(eigenvalues, u)
+    return Ordination(positive, coordinates, minimum, 0.0, len(positive) == 0)
+
+
+def bray_distances(values, cancel=None, progress=None):
+    """The N × N matrix of Bray–Curtis dissimilarities (0 on the diagonal), built in blocks that check Cancel."""
+    n, p = values.shape
+    sums = values.sum(axis=1)
+    out = np.empty((n, n))
+    step = max(1, BLOCK_CELLS // max(1, n * p))
+    for start in range(0, n, step):
+        check_cancel(cancel)
+        stop = min(n, start + step)
+        numerator = np.abs(values[start:stop, None, :] - values[None, :, :]).sum(axis=2)
+        denominator = sums[start:stop, None] + sums[None, :]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            block = numerator / denominator
+        block[np.arange(stop - start), np.arange(start, stop)] = 0.0  # a row of zeros against itself
+        out[start:stop] = block
+        if progress is not None:
+            progress(stop, n)
+    return out
+
+
+def _gower(squared):
+    """−½ J D² J, in place on ``squared``."""
+    row = squared.mean(axis=1)
+    total = row.mean()
+    squared -= row[:, None]
+    squared -= row[None, :]
+    squared += total
+    squared *= -0.5
+    return squared
+
+
+def bray_ordination(values, cancel=None, progress=None):
+    n = len(values)
+    if _identical(values):
+        return Ordination(np.zeros(0), np.zeros((n, 0)), 0.0, 0.0, True)
+    distances = bray_distances(values, cancel, progress)
+    gram = _gower(distances * distances)
+    del distances
+    check_cancel(cancel)
+    _count("decompositions")
+    eigenvalues, vectors = np.linalg.eigh(gram)
+    check_cancel(cancel)
+    minimum = float(eigenvalues[0])
+    scale = float(np.abs(eigenvalues).max())
+    lingoes = 0.0
+    if minimum < -NEGATIVE_TOLERANCE * scale:
+        lingoes = -minimum
+        # √(d² + 2c) off the diagonal: −½ J (D² + 2c(11ᵀ − I)) J = B + cJ
+        gram[np.diag_indices(n)] += lingoes
+        gram -= lingoes / n
+        del vectors
+        _count("decompositions")
+        eigenvalues, vectors = np.linalg.eigh(gram)
+        check_cancel(cancel)
+    del gram
+    positive, coordinates = _axes(eigenvalues, vectors)
+    return Ordination(positive, coordinates, minimum, lingoes, len(positive) == 0)
+
+
+_ORDINATIONS, _ORDINATION_LOCK = OrderedDict(), threading.Lock()
+
+
+def _ordination_key(plan):
+    digest = hashlib.sha256()
+    digest.update(plan.settings.distance.encode())
+    digest.update(np.asarray(plan.values.shape, dtype=np.int64).tobytes())
+    digest.update(np.ascontiguousarray(plan.values).tobytes())
+    return digest.hexdigest()
+
+
+def ordination(plan, cancel=None, progress=None):
+    """The ordination of the plan; the last one is kept, so a new seed, B, group or correction reuses it."""
+    key = _ordination_key(plan)
+    with _ORDINATION_LOCK:
+        if key in _ORDINATIONS:
+            return _ORDINATIONS[key]
+    if plan.settings.distance == BRAY:
+        result = bray_ordination(plan.values, cancel, progress)
+    else:
+        result = euclidean_ordination(plan.values, cancel)
+    with _ORDINATION_LOCK:
+        _ORDINATIONS.clear()  # one ordination at a time: never two Bray–Curtis results in memory because of the cache
+        _ORDINATIONS[key] = result
+    return result
+
+
+# ----- dispersion ------------------------------------------------------------------------------------------------------
+
+def centroid_distances(coordinates, groups, a, bias=False):
+    """Distance of every row from the centroid of its group (every positive axis), optionally × √(n_g/(n_g − 1))."""
+    counts = np.bincount(groups, minlength=a).astype(float)
+    if coordinates.shape[1] == 0:
+        distances = np.zeros(len(groups))
+    else:
+        sums = np.zeros((a, coordinates.shape[1]))
+        np.add.at(sums, groups, coordinates)
+        centres = sums / counts[:, None]
+        distances = np.sqrt(((coordinates - centres[groups]) ** 2).sum(axis=1))
+    if bias:
+        distances = distances * np.sqrt(counts / (counts - 1))[groups]
+    return distances
+
+
+@dataclass
+class Anova:
+    ss_groups: float
+    ss_residual: float
+    df_groups: int
+    df_residual: int
+    f: object  # float or None when the residual variance is 0
+    means: np.ndarray
+    residuals: np.ndarray
+
+
+def one_way(values, groups, a):
+    """One-way ANOVA of ``values`` on ``groups`` (two passes, math.fsum)."""
+    n = len(values)
+    counts = np.bincount(groups, minlength=a)
+    means = np.array([fsum(values[groups == g].tolist()) / counts[g] for g in range(a)])
+    grand = fsum(values.tolist()) / n
+    residuals = values - means[groups]
+    ss_residual = fsum((residuals * residuals).tolist())
+    ss_groups = fsum((counts * (means - grand) ** 2).tolist())
+    df_groups, df_residual = a - 1, n - a
+    scale = fsum((values * values).tolist())
+    zero = ss_residual <= RESIDUAL_TOLERANCE * scale
+    f = None if zero else (ss_groups / df_groups) / (ss_residual / df_residual)
+    return Anova(ss_groups, ss_residual, df_groups, df_residual, f, means, residuals)
+
+
+class Statistic:
+    """F of the same groups fitted to many shuffled residual vectors at once (k × N)."""
+
+    def __init__(self, residuals, groups, a):
+        self.residuals, self.groups, self.a = residuals, groups, a
+        self.counts = np.bincount(groups, minlength=a).astype(float)
+        self.one_hot = np.zeros((len(groups), a))
+        self.one_hot[np.arange(len(groups)), groups] = 1.0
+        self.df = (a - 1, len(groups) - a)
+        self.tolerance = RESIDUAL_TOLERANCE * float(np.dot(residuals, residuals))
+
+    def __call__(self, order):
+        shuffled = self.residuals[order]  # k × N
+        means = (shuffled @ self.one_hot) / self.counts  # k × a
+        grand = shuffled.mean(axis=1)
+        ss_groups = ((means - grand[:, None]) ** 2 * self.counts).sum(axis=1)
+        deviation = shuffled - means[:, self.groups]
+        ss_residual = (deviation * deviation).sum(axis=1)
+        zero = ss_residual <= self.tolerance
+        with np.errstate(divide="ignore", invalid="ignore"):
+            f = (ss_groups / self.df[0]) / (ss_residual / self.df[1])
+        f[zero] = np.where(ss_groups[zero] > self.tolerance, np.inf, 0.0)
+        return f
+
+
+@dataclass
+class Test:
+    anova: Anova
+    permutations: int = 0
+    extreme: int = 0
+    p: object = None
+    seed: object = None
+    examples: object = None  # F* of every permutation when asked (the reference check)
+
+
+def permutation_test(anova, groups, a, *, permutations=0, seed=0, index_matrix=None, cancel=None, progress=None,
+                     keep=False):
+    """p of the observed F by shuffling the residuals; ``index_matrix`` (k × N, 0-based) replaces the random ones."""
+    test = Test(anova, seed=None if index_matrix is not None else seed)
+    if anova.f is None:
+        return test
+    statistic = Statistic(anova.residuals, groups, a)
+    n = len(groups)
+    threshold = anova.f - TAIL_TOLERANCE
+    total = len(index_matrix) if index_matrix is not None else permutations
+    size = max(1, BATCH_CELLS // n)
+    generator = np.random.Generator(np.random.PCG64(seed)) if index_matrix is None else None
+    examples = [] if keep else None
+    done = extreme = 0
+    while done < total:
+        check_cancel(cancel)
+        count = min(size, total - done)
+        if index_matrix is not None:
+            order = np.asarray(index_matrix[done:done + count], dtype=np.intp)
+        else:
+            order = np.argsort(generator.random((count, n)), axis=1, kind="stable")
+        values = statistic(order)
+        extreme += int(np.count_nonzero(values >= threshold))
+        if keep:
+            examples.extend(values.tolist())
+        done += count
+        _count("permutations", count)
+        if progress is not None:
+            progress(done, total)
+    check_cancel(cancel)
+    test.permutations, test.extreme, test.p = total, extreme, (extreme + 1) / (total + 1)
+    test.examples = examples
+    return test
+
+
+@dataclass
+class Outcome:
+    plan: Plan
+    ordination: Ordination
+    distances: object = None  # z per row when the test runs
+    test: object = None
+
+
+def calculate(plan, cancel=None, progress=None, index_matrix=None, keep=False):
+    """The ordination and, when asked, the dispersion test."""
+    s = plan.settings
+    stages = 2 if s.test else 1
+
+    def stage(index):
+        if progress is None:
+            return None
+        return lambda done, total: progress(index * 1000 + int(1000 * done / max(1, total)), stages * 1000)
+
+    result = ordination(plan, cancel, stage(0))
+    check_cancel(cancel)
+    outcome = Outcome(plan, result)
+    if s.test:
+        outcome.distances = centroid_distances(result.coordinates, plan.groups, plan.a, s.bias)
+        anova = one_way(outcome.distances, plan.groups, plan.a)
+        outcome.test = permutation_test(anova, plan.groups, plan.a, permutations=s.permutations, seed=s.seed,
+                                        index_matrix=index_matrix, cancel=cancel, progress=stage(1), keep=keep)
+    return outcome
+
+
+# ----- sheets ----------------------------------------------------------------------------------------------------------
+
+def _cell(value):
+    if value is None or value is pd.NA or value is pd.NaT:
+        return ""
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, float) and np.isnan(value):
+        return ""
+    return value if isinstance(value, (int, float, str)) and not isinstance(value, bool) else str(value)
+
+
+def _objects(values):
+    array = np.empty(len(values), dtype=object)
+    array[:] = list(values)
+    return array
+
+
+def _number(value):
+    return np.nan if value is None else float(value)
+
+
+def _identifier(plan, row):
+    return "" if plan.identifiers is None else _cell(plan.identifiers[row])
+
+
+def status(outcome):
+    if outcome.ordination.rank_zero:
+        return RANK_ZERO
+    test = outcome.test
+    if test is not None and test.anova.f is None:
+        return RESIDUAL_ZERO
+    if len(outcome.ordination.eigenvalues) == 1:
+        return ONE_AXIS
+    return OK
+
+
+def _row_frame(plan):
+    return {"Source row": (plan.rows + 1).astype(np.int64),
+            "Row identifier": _objects([_identifier(plan, int(row)) for row in plan.rows])}
+
+
+def settings_table(outcome):
+    plan, ordination_result, test = outcome.plan, outcome.ordination, outcome.test
+    s = plan.settings
+    rows = [("Variables", ", ".join(s.variables)), ("Group", s.group or NONE),
+            ("Row identifier column", s.identifier or "None (source rows)"),
+            ("Cases used", "Rows with a finite number in every variable (and a level of the group when it is "
+                           "assigned). A blank, excluded, non-numeric or non-finite value leaves the whole row out; it "
+                           "is listed in the omitted rows with its reason. The identifier is a label only."),
+            ("N", plan.n), ("Omitted rows", len(plan.omitted)), ("Distance", s.distance)]
+    if s.distance == STANDARDIZED:
+        rows.append(("Standardization", "(value − mean) / SD of each variable, mean and SD (divisor N − 1) on the rows "
+                                        "used"))
+    rows.append(("Definition", "d_ij = Σ_k |x_ik − x_jk| / Σ_k (x_ik + x_jk), original values not negative"
+                 if s.distance == BRAY else "d_ij = √Σ_k (x_ik − x_jk)²"))
+    rows += [("Ordination", "B = −½ J D² J, J = I − 11ᵀ/N; coordinate of row i on axis j = v_ij √λ_j for every "
+                            "positive eigenvalue λ_j; share of inertia = λ_j / Σ positive λ"),
+             ("Calculation", "Bray–Curtis: the N × N matrix of dissimilarities and a symmetric eigendecomposition"
+              if s.distance == BRAY else "Euclidean: thin SVD of the centred values (eigenvalues s², coordinates U·S), "
+                                         "no N × N matrix"),
+             ("Axes kept", f"eigenvalues above {AXIS_TOLERANCE:g} · the largest one"),
+             ("Axis signs", "the entry of largest absolute value of each axis is positive")]
+    if s.distance == BRAY:
+        rows += [("Lingoes correction", "When the smallest eigenvalue λ_min is below −10⁻¹⁰ · max |λ|: c = −λ_min, every "
+                                        "distance off the diagonal becomes √(d² + 2c) and B is decomposed again"),
+                 ("Minimum eigenvalue (original)", ordination_result.minimum),
+                 ("Lingoes constant", ordination_result.lingoes)]
+    rows.append(("Positive axes", len(ordination_result.eigenvalues)))
+    if len(ordination_result.eigenvalues) > SHEET_AXES:
+        rows.append(("Coordinates sheet", f"the first {SHEET_AXES} axes; the eigenvalues sheet and the distances to "
+                                          "the centroids use every positive axis"))
+    if s.test:
+        rows += [("Dispersion test", "PERMDISP: distance of every row from the centroid of its group in the space of "
+                                     "every positive axis; one-way ANOVA of the distances"),
+                 ("Group center", "Centroid"),
+                 ("Small-sample correction", "distances × √(n_group / (n_group − 1))" if s.bias else NO),
+                 ("Permutations", s.permutations), ("Seed", str(s.seed)),  # text: all 64 bits
+                 ("Random generator", "numpy Generator(PCG64(seed)); each permutation draws random(N) keys and orders "
+                                      "the residuals by their keys"),
+                 ("Permutation of residuals", "the residuals of distance ~ group are shuffled, the same groups are "
+                                              "fitted again and F is computed; the observed centroids stay fixed"),
+                 ("Tail rule", "F* ≥ observed F − √ε (ε of float64), the observed F is counted once"),
+                 ("p calculation", "p = (extreme + 1) / (B + 1)")]
+    else:
+        rows.append(("Dispersion test", NOT_REQUESTED))
+    rows += [("Not included", "Designs with blocks, pairwise comparisons, the spatial median and supplementary rows"),
+             ("Limits", LIMITS[0].format(**LIMIT_VALUES)),
+             ("Reference", "Gower J. C. Some distance properties of latent root and vector methods used in "
+                           "multivariate analysis. Biometrika 53 (1966) 325–338; Anderson M. J. Distance-based tests "
+                           "for homogeneity of multivariate dispersions. Biometrics 62 (2006) 245–253; "
+                           "vegan::wcmdscale, betadisper and permutest (Oksanen et al.)")]
+    return pd.DataFrame({"Value": _objects([value for _, value in rows])},
+                        index=pd.Index([name for name, _ in rows], name="Setting", dtype=object))
+
+
+def tables(outcome):
+    plan, result, test = outcome.plan, outcome.ordination, outcome.test
+    s = plan.settings
+    eigenvalues = result.eigenvalues
+    total = fsum(eigenvalues.tolist())
+    anova = test.anova if test is not None else None
+    summary = {
+        "Distance": [s.distance], "N": [plan.n], "Omitted rows": [len(plan.omitted)],
+        "Variables": [len(s.variables)], "Positive axes": [len(eigenvalues)], "Total inertia": [total],
+        "Minimum eigenvalue (original)": [result.minimum],
+        "Lingoes constant": [result.lingoes if s.distance == BRAY else np.nan],
+        "Group": [s.group or NONE], "Groups": [float(plan.a) if s.group is not None else np.nan],
+        "Dispersion test": [YES if s.test else NOT_REQUESTED],
+        "F": [np.nan if anova is None else _number(anova.f)],
+        "p": [np.nan if test is None or test.p is None else test.p],
+        "Permutations": [np.nan if test is None or test.p is None else float(test.permutations)],
+        "Extreme permutations": [np.nan if test is None or test.p is None else float(test.extreme)],
+        "Seed": ["" if test is None or test.seed is None else str(test.seed)], "Status": [status(outcome)]}
+    out = {SUMMARY: pd.DataFrame({name: _objects(value) if isinstance(value[0], str) else value
+                                  for name, value in summary.items()}, columns=SUMMARY_COLUMNS)}
+    shares = eigenvalues / total if total > 0 else eigenvalues
+    out[EIGEN] = pd.DataFrame({
+        "Axis": np.arange(1, len(eigenvalues) + 1, dtype=np.int64), "Eigenvalue": eigenvalues,
+        "Inertia (%)": 100.0 * shares, "Cumulative inertia (%)": 100.0 * np.cumsum(shares)}, columns=EIGEN_COLUMNS)
+    columns = _row_frame(plan)
+    if s.group is not None:
+        columns["Group"] = _objects([plan.group_levels[g] for g in plan.groups])
+    for index in range(min(SHEET_AXES, result.coordinates.shape[1])):
+        columns[axis_name(index + 1)] = result.coordinates[:, index]
+    coordinates = pd.DataFrame(columns)
+    coordinates.attrs[ROWS_ATTR] = RowIdentities(plan.tokens)
+    coordinates.attrs[INERTIA_ATTR] = tuple(float(value) for value in shares[:SHEET_AXES])
+    out[COORDINATES] = coordinates
+    if test is not None:
+        distances = pd.DataFrame({**_row_frame(plan), "Group": _objects([plan.group_levels[g] for g in plan.groups]),
+                                  DISTANCE_COLUMN: outcome.distances})
+        distances.attrs[ROWS_ATTR] = RowIdentities(plan.tokens)
+        out[DISTANCES_SHEET] = distances
+        means, sds = [], []
+        for g in range(plan.a):
+            member = outcome.distances[plan.groups == g]
+            mean, sd = _mean_sd(member)
+            means.append(mean)
+            sds.append(sd)
+        out[GROUPS_SHEET] = pd.DataFrame({"Group": _objects(plan.group_levels), "N": plan.counts.astype(np.int64),
+                                          "Mean distance": means, "SD of distances": sds}, columns=GROUPS_COLUMNS)
+        p = np.nan if test.p is None else test.p
+        f = _number(anova.f)
+        ms_groups = anova.ss_groups / anova.df_groups
+        ms_residual = anova.ss_residual / anova.df_residual
+        out[TABLE] = pd.DataFrame({
+            "Source": _objects([SOURCE_GROUPS, SOURCE_RESIDUAL, SOURCE_TOTAL]),
+            "Df": [anova.df_groups, anova.df_residual, plan.n - 1],
+            "Sum of squares": [anova.ss_groups, anova.ss_residual, anova.ss_groups + anova.ss_residual],
+            "Mean square": [ms_groups, ms_residual, np.nan],
+            "F": [f, np.nan, np.nan], "p": [p, np.nan, np.nan]}, columns=TABLE_COLUMNS)
+    if plan.omitted:
+        out[OMITTED_SHEET] = pd.DataFrame({
+            "Source row": np.array([row + 1 for row, _ in plan.omitted], dtype=np.int64),
+            "Row identifier": _objects([_identifier(plan, row) for row, _ in plan.omitted]),
+            "Reason": _objects([reason for _, reason in plan.omitted])}, columns=OMITTED_COLUMNS)
+    out[SETTINGS_SHEET] = settings_table(outcome)
+    return out
+
+
+def run(frame, options, cancel=None, progress=None, index_matrix=None, keep=False):
+    """Check, calculate and report: (sheets, outcome)."""
+    plan = check_options(frame, options)
+    outcome = calculate(plan, cancel, progress, index_matrix, keep)
+    sheets = tables(outcome)
+    check_cancel(cancel)  # a late cancel still publishes nothing
+    return sheets, outcome
+
+
+def notices(outcome):
+    word = status(outcome)
+    return (word,) if word in (RANK_ZERO, RESIDUAL_ZERO) else ()
+
+
+def pcoa(frame, options, *, cancel=None, progress=None):
+    """The analysis: result sheets (the graphs are linked analyses that read the coordinates and distances)."""
+    sheets, outcome = run(frame, options, cancel, progress)
+    return Result(sheets, notices=notices(outcome))
+
+
+# ----- dialog helpers --------------------------------------------------------------------------------------------------
+
+def numeric_columns(frame):
+    return [str(name) for name in frame.columns if not isinstance(frame[name], pd.DataFrame)
+            and pd.api.types.is_numeric_dtype(frame[name]) and not pd.api.types.is_bool_dtype(frame[name])]
+
+
+def defaults(frame):
+    """A new dialog: a leading text column of distinct values is the ID, the first other text column the group and
+    every numeric column a variable."""
+    proposal = {}
+    columns = [str(name) for name in frame.columns if not isinstance(frame[name], pd.DataFrame)]
+    numeric = numeric_columns(frame)
+    text = [name for name in columns if name not in numeric]
+    if text and frame[text[0]].is_unique and len(text) > 1:
+        proposal[ID] = text[0]
+        text = text[1:]
+    if text:
+        proposal[GROUP] = text[0]
+    if len(numeric) >= 2:
+        proposal[VARIABLES] = numeric[:MAX_VARIABLES]
+    return proposal
+
+
+__all__ = ["BIAS", "BRAY", "COORDINATES", "DATA_FIELDS", "DEFAULTS", "DISTANCE", "DISTANCES_SHEET", "EUCLIDEAN",
+           "GROUP", "ID", "LINKED", "METHOD", "OPTIONS", "PERMUTATIONS", "SEED", "STANDARDIZED", "TEST", "VARIABLES",
+           "axis_name", "calculate", "cancellable", "check_options", "defaults", "label", "linked_requests", "pcoa",
+           "run"]

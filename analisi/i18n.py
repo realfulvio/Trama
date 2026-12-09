@@ -7138,6 +7138,26 @@ for _label, _key in (("Shewhart control charts", "spc.method"), ("Chart", "spc.f
                      ("Subgroup mean and range (X̄–R)", "spc.choice.xbar")):
     KEY_BY_LABEL.setdefault(_label, _key)
 
+# Crossed Gage R&R study: captions, notes, sheet names, graph text, words and engine messages, from a leaf module.
+from .gage_rr_text import EN as _GRR_EN, IT as _GRR_IT  # noqa: E402
+
+_GRR_CLASH = sorted(_key for _key in _GRR_EN if _key in _EN)
+if _GRR_CLASH:
+    raise RuntimeError("Gage R&R catalog keys already in use: " + ", ".join(_GRR_CLASH))
+_EN.update(_GRR_EN)
+_IT.update(_GRR_IT)
+KEY_BY_LABEL.setdefault(_GRR_EN["grr.method"], "grr.method")
+# Canonical field names of the recipe, as messages and the recipe view name them.
+for _label, _key in (("Measurement system study (Gage R&R)", "grr.method"), ("Part", "grr.field.part"),
+                     ("Operator", "grr.field.operator"), ("Replicate", "grr.name.replicate"),
+                     ("Gage R&R model", "grr.label.model"), ("Study variation multiplier k", "grr.name.k"),
+                     ("Lower specification limit", "grr.name.lsl"), ("Upper specification limit", "grr.name.usl"),
+                     ("With part × operator interaction", "grr.choice.interaction"),
+                     ("Additive (no interaction)", "grr.choice.additive"),
+                     ("Gage R&R components graph", "grr.graph.components_method"),
+                     ("Gage R&R interaction graph", "grr.graph.interaction_method")):
+    KEY_BY_LABEL.setdefault(_label, _key)
+
 # Subgroup mode of Meta-analysis of effect estimates: captions, choices, notes, graph text and engine messages.
 from .meta_subgroups_text import EN as _METASUB_EN, IT as _METASUB_IT  # noqa: E402
 
@@ -7161,6 +7181,22 @@ _IT.update(_PERMANOVA_IT)
 for _key in ("permanova.method", "permanova.name.responses", "permanova.name.factor", "permanova.name.p_value",
              "permanova.field.distance", "permanova.field.permutations", "permanova.field.seed"):
     KEY_BY_LABEL.setdefault(_PERMANOVA_EN[_key], _key)
+
+# Principal coordinates and PERMDISP: captions, notes, words, graph text and the exact engine messages, from a leaf
+# module.
+from .pcoa_text import EN as _PCOA_EN, IT as _PCOA_IT  # noqa: E402
+
+_PCOA_CLASH = sorted(_key for _key in _PCOA_EN if _key in _EN)
+if _PCOA_CLASH:
+    raise RuntimeError("PCoA catalog keys already in use: " + ", ".join(_PCOA_CLASH))
+_EN.update(_PCOA_EN)
+_IT.update(_PCOA_IT)
+# The method and the canonical field names of the recipe (English text identical to the field).
+for _key in ("pcoa.method", "pcoa.name.variables", "pcoa.name.group", "pcoa.name.test", "pcoa.name.bias",
+             "pcoa.name.linked", "pcoa.field.distance", "pcoa.field.permutations", "pcoa.field.seed",
+             "pcoa.graph.method_ordination", "pcoa.graph.method_dispersion", "pcoa.graph.field.x", "pcoa.graph.field.y",
+             "pcoa.graph.name.centroids", "pcoa.graph.name.segments"):
+    KEY_BY_LABEL.setdefault(_PCOA_EN[_key], _key)
 
 # The recipe names also serve as captions in generic configuration views.
 for _key, _en, _it in (

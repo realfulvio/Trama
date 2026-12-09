@@ -212,10 +212,18 @@ def main(argv=None):
             from .distance_correlation_smoke import run as dcor_smoke  # Distance correlation only: EN/IT, --theme, --size.
             status = dcor_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                 size=_option(argv, "--size"))
+        elif only == "qt-gage-rr":
+            from .gage_rr_smoke import run as grr_smoke  # Gage R&R only: EN/IT, --theme, --size WxH.
+            status = grr_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                               size=_option(argv, "--size"))
         elif only == "qt-control-chart":
             from .control_chart_smoke import run as spc_smoke  # Control charts only: EN/IT, --theme, --size WxH.
             status = spc_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                size=_option(argv, "--size"))
+        elif only == "qt-pcoa":
+            from .pcoa_smoke import run as pcoa_smoke  # PCoA and PERMDISP only: EN/IT, --theme, --size WxH.
+            status = pcoa_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                size=_option(argv, "--size"))
         elif only == "qt-manova":
             from .manova_smoke import run as manova_smoke  # MANOVA only: EN/IT, --theme, --size WxH.
             status = manova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
