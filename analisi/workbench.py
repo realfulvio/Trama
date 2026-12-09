@@ -872,7 +872,7 @@ def _kmeans(frame, o, new_observations=None, cancel=None):
         axes.scatter(subset[variables[0]], y, label=f"Cluster {label}")
     if o["Clusters"] <= 12:
         axes.legend()
-    tables = {"Assignments": fit.data.assign(Cluster=fit.labels),
+    tables = {"Assignments": kmeans_reports.fitted_assignments(fit),
               "Centers (fitting scale)": fit.centers.set_axis(range(1, len(fit.centers) + 1)),
               "Fit": _report({"Within-cluster SS": fit.inertia, "N": len(fit.data)})}
     _record_kmeans_algorithm(tables["Fit"], o, explicit_start="initial_rows" in fit_options)
@@ -925,12 +925,7 @@ def _consensus_selection(scan, o):
     tables = {"Cluster metrics": scan.metrics, "Consensus votes": scan.votes, "Selection": _report(report)}
     _record_kmeans_algorithm(tables["Selection"], o)
     if scan.fit is not None:
-        label = "Cluster"
-        suffix = 2
-        while label in scan.fit.data:
-            label = f"Cluster ({suffix})"
-            suffix += 1
-        tables["Assignments"] = scan.fit.data.assign(**{label: scan.fit.labels})
+        tables["Assignments"] = kmeans_reports.fitted_assignments(scan.fit)
     return Result(tables, figure)
 
 
@@ -1011,7 +1006,7 @@ def _scan_result(scan, o, criterion, metric):
     tables = {"Model metrics": scan.metrics, "Selection": _report(report)}
     _record_kmeans_algorithm(tables["Selection"], o)
     if scan.fit is not None:
-        tables["Assignments"] = scan.fit.data.assign(Cluster=scan.fit.labels)
+        tables["Assignments"] = kmeans_reports.fitted_assignments(scan.fit)
     return Result(tables, figure)
 
 

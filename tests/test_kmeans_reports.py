@@ -26,6 +26,21 @@ class KmeansReportTests(unittest.TestCase):
         self.fit = {"Variables": ["x"], "Clusters": 2, "Standardize": False, "Seed": 42,
                     k.ALGORITHM: k.HARTIGAN, k.INITIAL_ROWS: "1, 4"}
 
+    def test_primary_assignments_never_replace_a_fitted_variable_named_cluster(self):
+        frame = pd.DataFrame({"Cluster": [10., 11., None, 90., 91.],
+                              "Cluster (2)": [101., 100., 123., 1., 0.]}, index=[7, 9, 13, 18, 24])
+        options = {**self.fit, "Variables": list(frame.columns), k.ALGORITHM: k.LLOYD}
+        comparison = {**options, "Minimum k": 2, "Maximum k": 2, "Criterion": "Silhouette"}
+        for method, recipe in ((k.CLUSTERING, options), (k.SELECTION, comparison)):
+            with self.subTest(method=method):
+                result = analyse(method, frame, recipe).tables["Assignments"]
+                self.assertEqual(list(result.columns), ["Cluster", "Cluster (2)", "Cluster (3)"])
+                pd.testing.assert_frame_equal(result[list(frame.columns)], frame.dropna())
+                left, right, third, fourth = result["Cluster (3)"]
+                self.assertEqual(left, right)
+                self.assertEqual(third, fourth)
+                self.assertNotEqual(left, third)
+
     def test_single_fit_reports_hand_calculated_values_and_actual_initial_centers(self):
         options = {**self.fit, **dict.fromkeys(reports.COMMON, True)}
         result = analyse(k.CLUSTERING, self.frame, options)

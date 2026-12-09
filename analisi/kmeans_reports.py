@@ -99,6 +99,11 @@ def assignment_column(frame, count):
     return _unique_column(frame, f"Cluster (k={count})")
 
 
+def fitted_assignments(fit):
+    label = _unique_column(fit.data, "Cluster")
+    return fit.data.assign(**{label: fit.labels})
+
+
 def _gap_table(metrics, dispersion):
     columns = [name for name in ("WSS", "Gap", "Gap SE") if name in metrics]
     table = metrics.loc[:, columns].copy()
