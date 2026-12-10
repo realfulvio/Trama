@@ -96,7 +96,7 @@ La [correlazione di distanza](distance-correlation.it.md) misura la dipendenza a
 
 La [PERMANOVA](permanova.it.md) a un fattore confronta i gruppi su più risposte insieme a partire dalle distanze fra le righe (euclidea, euclidea standardizzata o Bray–Curtis), con pseudo-F, R², p esatto o Monte Carlo con seme e permutazioni facoltative solo dentro i blocchi.
 
-Le [coordinate principali e la PERMDISP](pcoa-permdisp.it.md) dispongono le righe su pochi assi che conservano le distanze (euclidea, euclidea standardizzata o Bray–Curtis con correzione di Lingoes) e verificano se i gruppi sono ugualmente dispersi attorno al proprio centroide, con ANOVA delle distanze e p dalle permutazioni dei residui con seme; due grafici collegati, assi scelti senza ricalcolo e da ogni punto la sua riga del foglio.
+Le [coordinate principali e la PERMDISP](pcoa-permdisp.it.md) dispongono le righe su pochi assi che conservano le distanze (euclidea, euclidea standardizzata o Bray–Curtis con correzione di Lingoes) e verificano se i gruppi sono ugualmente dispersi attorno al proprio centroide, con ANOVA delle distanze. Il p omnibus viene dalle permutazioni dei residui con seme, oppure da una permutazione condizionale delle distanze dentro blocchi facoltativi (enumerazione completa o Monte Carlo). I confronti a coppie riusano le distanze del fit globale e applicano Holm alle coppie stimabili; due grafici collegati, assi scelti senza ricalcolo e da ogni punto la sua riga del foglio.
 
 La [PERMANOVA fattoriale](permanova-factorial.it.md) porta la PERMANOVA a due fattori fissi incrociati, additivi o con interazione, su distanze euclidee originali o standardizzate: test omnibus, effetti aggiustati o interazione, pseudo-F, R² sul totale, gradi di libertà dal rango del disegno, permutazioni dei residui di Freedman–Lane anche dentro i blocchi, p esatto fino a 100.000 permutazioni o Monte Carlo con seme; celle vuote e fattori confusi vengono segnalati prima del calcolo.
 Per ogni k calcolato consulta assegnazioni, centri e metriche e affianca WSS, Silhouette e Gap nel grafico. Una PCA collegata alla tabella delle assegnazioni si aggiorna dopo una modifica della sorgente.
@@ -134,6 +134,8 @@ Le [intersezioni tra insiemi (vista UpSet)](set-intersections.md) confrontano da
 
 La [mappa di calore a calendario](calendar-heatmap.md) colora i giorni di un intervallo fino a 5 anni civili, con un pannello per anno, una riga per giorno della settimana e i mesi segnati. Il valore del giorno è somma, media o conteggio; lo zero, i giorni senza dati e quelli fuori intervallo restano distinguibili, e da ogni giorno si risale alle sue righe nel foglio.
 
+I [tracciati XY per replica](replicate-traces.md) disegnano una linea per ogni sottocolonna di repliche di un foglio XY, nell'ordine delle righe: una X o una Y mancante o esclusa interrompe il tratto, i punti isolati restano visibili e il foglio *Valori delle repliche* elenca ogni punto con il suo tratto.
+
 Le [densità sovrapposte](ridgeline-plot.md) confrontano le distribuzioni di più campioni con curve impilate su una griglia comune. Puoi riordinare i gruppi, scegliere la larghezza di banda e mostrare le mediane.
 
 Le [coordinate parallele](parallel-coordinates.md) mostrano i profili contemporanei di più variabili. Puoi riordinare e invertire gli assi, passare dalla scala per variabile a quella comune e selezionare un’osservazione per leggere i valori originali. Il [grafico della risposta per soggetto](waterfall-plot.md) ordina valori o variazioni individuali e mostra la posizione di ogni soggetto rispetto alle soglie scelte.
@@ -153,6 +155,8 @@ Gli [assi secondari sincronizzati](linked-axes.md) mostrano la stessa coordinata
 I [riquadri di ingrandimento nei grafici XY](plot-insets.md) ([English](plot-insets.en.md)) mostrano fino a 4 zone ingrandite su grafici XY nativi a pannello singolo con evidenziazione sorgente, connettori facoltativi, legenda indipendente opzionale ed export vettoriale SVG e PDF.
 
 Layout fino a 12 pannelli; export PNG, TIFF, SVG, PDF e PDF multipagina. Le porzioni vettoriali compatibili restano vettoriali negli export nativi; una heat map rasterizzata o una vista importata non diventa automaticamente un disegno nativo.
+
+Il pannello **Oggetti del layout** nel menu Visualizza mostra l'ordine degli oggetti e permette di selezionare anche quelli coperti. Si possono spostare oggetti e gruppi di un livello, portarli davanti o dietro, bloccarli e aprire il grafico di origine.
 
 ## Interoperabilità e verifiche
 

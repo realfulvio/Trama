@@ -2,10 +2,12 @@
 columns that are renamed, deleted and created again, .alab, family copies, exports (EN and IT)."""
 from copy import deepcopy
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("MPLBACKEND", "QtAgg")
@@ -15,6 +17,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from PySide6.QtCore import QPoint, QTimer, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from analisi import observation_labels as ol
@@ -639,6 +643,146 @@ class ExportFlowTests(QtCase):
         recalc(self.project)
         self.assertEqual(texts(self.project.runs[1], XY), ["Riga $α", "Riga $α", "Terza", "Quinta", "Sesta"])
         self.assertIsNone(self.project.runs[1].result.style_warning)
+
+
+class LabelDragTests(QtCase):
+    def setUp(self):
+        from trama_qt.window import MainWindow
+
+        set_language("en")
+        self.window = MainWindow()
+        project, self.title = new_project()
+        self.window.project = project
+        self.run = project.runs[1]
+        style_run(project, self.run, {ol.LABELS: [{"series": XY, "from": {"kind": ol.ROW_TITLE}}]})
+        project.dirty = False
+        self.window.resize(1024, 680)
+        self.window.show()
+        self.window.activateWindow()
+        self.window.show_sheet("graph", 1)
+        QTest.qWait(120)
+        self.addCleanup(self.close_window)
+
+    def close_window(self):
+        self.window.project.dirty = False
+        self.window.close()
+        self.app.processEvents()
+
+    def gesture(self, *, cancel=False):
+        canvas, = self.window.page.canvases
+        canvas.draw()
+        layer, = ol.label_layers(canvas.figure)
+        text = next(label for label in layer.texts if label.get_text() == "Terza")
+        bounds = text.get_window_extent(canvas.renderer)
+        ratio = canvas.device_pixel_ratio
+        points_per_pixel = 72 * ratio / canvas.figure.dpi
+        start = QPoint(round((bounds.x0 + bounds.x1) / (2 * ratio)),
+                       round((canvas.figure.bbox.height - (bounds.y0 + bounds.y1) / 2) / ratio))
+        end = start + QPoint(34, 21)
+        QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(canvas, end)
+        if cancel:
+            QTest.keyClick(canvas, Qt.Key.Key_Escape)
+        QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=end)
+        self.app.processEvents()
+        return points_per_pixel
+
+    def test_dragging_the_text_moves_only_its_observation_and_is_undoable(self):
+        before = self.run.result.tables["Series values"].copy()
+        original = deepcopy(self.run.style)
+        figure = self.run.result.figure
+        figure.axes[0].set_xlim(0.9, 4.5)
+        limits = figure.axes[0].get_xlim()
+        units = self.gesture()
+        (record,) = self.run.style[ol.LABELS]
+        self.assertEqual(len(record.get("observations", ())), 1)
+        (entry,) = record["observations"]
+        np.testing.assert_allclose(entry["offset"], [34 * units, -21 * units], atol=1e-12)
+        self.assertNotIn("show", entry)
+        self.assertEqual(figure.axes[0].get_xlim(), limits)
+        self.assertTrue(self.run.result.tables["Series values"].equals(before))
+        self.window.undo()
+        self.assertEqual(self.run.style, original)
+        self.window.undo(redo=True)
+        self.assertEqual(self.run.style[ol.LABELS][0]["observations"], [entry])
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "moved-label.alab"
+            self.window.project.save(path)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["version"], 47)
+            reopened, title = new_project(path)
+            recalc(reopened, reopened.move_rows(title, 2, 3, 0))
+            run = reopened.runs[1]
+            (status,) = ol.label_statuses(run.result.figure)
+            (point,) = status.observations
+            layer, = ol.label_layers(run.result.figure)
+            text = next(text for text, vertex in zip(layer.texts, layer.vertices, strict=True) if vertex == point.index)
+            self.assertEqual(text.get_text(), "Terza")
+            self.assertEqual(run.style[ol.LABELS][0]["observations"], [entry])
+
+            def vector_positions(filename):
+                target = Path(temp_dir) / filename
+                export_graph(run.result.figure, target, settings={"format": "svg", "svg_text": "text"})
+                root = ElementTree.parse(target)
+                layer = next(item for item in root.iter() if item.get("id") == f"{ol.GID_PREFIX}{XY}")
+                return [(item.text, float(item.attrib["x"]), float(item.attrib["y"]))
+                        for item in layer.findall(".//{*}text")]
+
+            moved = vector_positions("moved.svg")
+            apply_style(run.result.figure, original)
+            automatic = vector_positions("automatic.svg")
+            for (name, x, y), (earlier, ax, ay) in zip(moved, automatic, strict=True):
+                self.assertEqual(name, earlier)
+                delta = (entry["offset"][0], -entry["offset"][1]) if name == "Terza" else (0, 0)
+                np.testing.assert_allclose([x - ax, y - ay], delta, atol=1.1e-6)
+
+    def test_escape_restores_the_text_without_saving_a_position(self):
+        original = deepcopy(self.run.style)
+        figure = self.run.result.figure
+        before = png(figure)
+        self.gesture(cancel=True)
+        self.assertEqual(self.run.style, original)
+        self.assertFalse(self.window.project.dirty)
+        self.assertEqual(png(figure), before)
+
+    def test_exact_position_validates_the_number_and_commits_through_inspector(self):
+        original = deepcopy(self.run.style)
+        self.window.toggle_inspector()
+        inspector = self.window.inspector
+        series = next(element["item"] for element in inspector.elements if element["key"] == XY)
+        inspector.points.select(series, 2)
+        self.assertTrue(inspector.labels.exact_position.isEnabled())
+        errors = []
+
+        def finish():
+            dialog = self.app.activeModalWidget()
+            try:
+                horizontal, vertical = dialog.fields
+                horizontal.setText("1500")
+                QTest.keyClick(horizontal, Qt.Key.Key_Return)
+                self.assertTrue(dialog.error.isVisible())
+                horizontal.setText("12,5")
+                QTest.keyClick(horizontal, Qt.Key.Key_Tab)
+                self.assertEqual(dialog.focusWidget(), vertical)
+                vertical.setText("-19.25")
+                QTest.keyClick(vertical, Qt.Key.Key_Return)
+            except Exception as error:
+                errors.append(error)
+            finally:
+                if dialog is not None and dialog.isVisible():
+                    dialog.reject()
+
+        QTimer.singleShot(100, finish)
+        inspector.labels.exact_position.click()
+        if errors:
+            raise errors[0]
+        self.assertEqual(self.run.style, original)
+        self.assertTrue(inspector.has_draft)
+        self.assertTrue(inspector.apply())
+        entry, = self.run.style[ol.LABELS][0]["observations"]
+        self.assertEqual(entry["offset"], [12.5, -19.25])
+        self.window.undo()
+        self.assertEqual(self.run.style, original)
 
 
 class DatasetTests(unittest.TestCase):

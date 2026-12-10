@@ -13,6 +13,10 @@ Any observation of an **XY series** (drawn with symbols) or of a **Scatter plot*
 
 The ring that marks the selected point is drawn on screen only. It is never part of a figure, an export, a layout or a thumbnail.
 
+After applying the labels, drag the text itself to move a single label. Escape cancels the gesture and releasing the pointer saves one undoable change. For exact offsets or keyboard editing, select the observation in **Single point** and open **Exact position…** in **Data labels**. Enter the offsets and apply the Inspector draft. **Labels set on observations** lists moved labels. **Reset label in list** clears the selected observation’s settings. The offset is measured in points from the automatic position, so it follows its observation when the data, zoom, window or export size change. Projects with manually moved labels use ALAB 47.
+
+Dopo aver applicato le etichette, trascina il testo di quella che vuoi spostare. Esc annulla il gesto e al rilascio del mouse lo spostamento entra in Annulla/Ripeti come una sola modifica. Per inserire uno scostamento esatto o usare la tastiera, seleziona l’osservazione in **Punto singolo**, apri **Posizione esatta…** in **Etichette dati** e applica le modifiche nell’Ispettore. L’etichetta spostata appare in **Etichette impostate sulle osservazioni**, da cui puoi ripristinarla. Lo scostamento in punti segue l’osservazione quando cambiano i dati, lo zoom o le dimensioni del grafico. I progetti con etichette spostate usano il formato ALAB 47.
+
 ## The text
 
 The text of a label is **literal**: `$`, symbols, accents and backslashes are drawn as they are and never read as math. A number is written with up to twelve significant digits (`0.3`, not `0.30000000000000004`). A cell that is empty or blank, missing or **excluded**, a number that is not finite, and an observation that the graph does not draw (a missing or excluded Y) make **no label**. A text longer than 200 characters is cut with `…`.

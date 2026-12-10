@@ -529,6 +529,24 @@ def stylesheet():
     QTableView#xySourceSheetTable:focus {{ border: 1px solid {t['accent']}; }}
     QSplitter#xySourceSplitter::handle {{ background: {t['border']}; }}
     QSplitter#xySourceSplitter::handle:hover {{ background: {t['accent']}; }}
+    QFrame#layoutObjectsPane {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 0px; }}
+    QFrame#layoutObjectsHeader {{ background: {t['panel2']}; border-bottom: 1px solid {t['border']}; border-radius: 0px; }}
+    QFrame#layoutObjectsActions {{ background: {t['panel2']}; border-bottom: 1px solid {t['border']}; border-radius: 0px; }}
+    QToolButton#layoutObjAction {{ background: {t['panel']}; border: 1px solid {t['field']};
+        border-bottom-color: {t['field_hover']}; padding: 3px 7px; border-radius: 0px; }}
+    QToolButton#layoutObjAction:hover {{ background: {t['hover']}; border-color: {t['field_hover']}; }}
+    QToolButton#layoutObjAction:pressed {{ background: {t['tint']}; border-color: {t['accent']}; }}
+    QToolButton#layoutObjAction:focus {{ border-color: {t['accent']}; }}
+    QToolButton#layoutObjAction:disabled {{ background: {t['panel2']}; border-color: {t['border']}; color: {t['icon_off']}; }}
+    QTreeWidget#layoutObjectsTree {{ border: 1px solid transparent; background: {t['panel']}; padding: 2px; }}
+    QTreeWidget#layoutObjectsTree:focus {{ border: 1px solid {t['accent']}; }}
+    QTreeWidget#layoutObjectsTree::branch:open:has-children {{ image: url({down}); }}
+    QTreeWidget#layoutObjectsTree::branch:closed:has-children {{ image: url({right}); }}
+    QTreeWidget#layoutObjectsTree::item {{ padding: 3px 5px; border-radius: 0px; }}
+    QTreeWidget#layoutObjectsTree::item:hover {{ background: {t['hover']}; }}
+    QTreeWidget#layoutObjectsTree::item:selected {{ background: {t['tint']}; color: {t['accent_dark']}; font-weight: 600; }}
+    QSplitter#layoutObjectsSplitter::handle {{ background: {t['border']}; }}
+    QSplitter#layoutObjectsSplitter::handle:hover {{ background: {t['accent']}; }}
     QLineEdit#worksheetEditor {{ padding: 0 3px; border: 1px solid {t['accent']}; }}
     QHeaderView {{ background: {t['header']}; border: none; }}
     QHeaderView::section, QLabel#infoNotesHeading {{ background: {t['header']}; color: {t['text2']}; border: none;

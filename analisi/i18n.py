@@ -7138,6 +7138,20 @@ for _key in ("manova.field.factor_a", "manova.label.factor_b", "manova.field.int
              "manova.field.matrices"):
     KEY_BY_LABEL.setdefault(_MANOVA_EN[_key], _key)  # recipe field names, English text identical to the field
 
+# XY traces per replicate: captions, notes, sheet, headers, notices and engine messages, from a leaf module.
+from .replicate_traces_text import EN as _XYTRACES_EN, IT as _XYTRACES_IT  # noqa: E402
+
+_XYTRACES_CLASH = sorted(_key for _key in _XYTRACES_EN if _key in _EN)
+if _XYTRACES_CLASH:
+    raise RuntimeError("XY traces catalog keys already in use: " + ", ".join(_XYTRACES_CLASH))
+_EN.update(_XYTRACES_EN)
+_IT.update(_XYTRACES_IT)
+KEY_BY_LABEL.setdefault(_XYTRACES_EN["xytraces.method"], "xytraces.method")
+for _key in ("xytraces.sheet.Replicate values", "xytraces.choice.points_and_lines",
+             "xytraces.field.draw", "xytraces.recipe.x_identity",
+             "xytraces.recipe.hidden_replicates", "xytraces.recipe.lines"):
+    KEY_BY_LABEL.setdefault(_XYTRACES_EN[_key], _key)
+
 # Shewhart control charts: captions, notes, sheet names, graph text, words and engine messages, from a leaf module.
 from .control_chart_text import EN as _SPC_EN, IT as _SPC_IT  # noqa: E402
 
@@ -7216,7 +7230,8 @@ if _PCOA_CLASH:
 _EN.update(_PCOA_EN)
 _IT.update(_PCOA_IT)
 # The method and the canonical field names of the recipe (English text identical to the field).
-for _key in ("pcoa.method", "pcoa.name.variables", "pcoa.name.group", "pcoa.name.test", "pcoa.name.bias",
+for _key in ("pcoa.method", "pcoa.name.variables", "pcoa.name.group", "pcoa.name.block", "pcoa.name.test",
+             "pcoa.name.bias", "pcoa.name.scheme", "pcoa.name.method", "pcoa.name.pairs", "pcoa.name.reference",
              "pcoa.name.linked", "pcoa.field.distance", "pcoa.field.permutations", "pcoa.field.seed",
              "pcoa.graph.method_ordination", "pcoa.graph.method_dispersion", "pcoa.graph.field.x", "pcoa.graph.field.y",
              "pcoa.graph.name.centroids", "pcoa.graph.name.segments"):

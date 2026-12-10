@@ -446,3 +446,58 @@ class LayoutArrangementTests(unittest.TestCase):
                                       panel_size="both", axis_alignment="both")
             self.assertFalse(target.exists())
         self.assertEqual([figure_state(graph) for graph in graphs], original)
+
+
+class StepLayeredArrangementTests(unittest.TestCase):
+    def test_single_panel_steps_forward_and_backward_and_normalizes_default_layers(self):
+        from analisi.layout_arrangement import PanelArrangement, step_layered, step_layered_status
+
+        arrangement = PanelArrangement()
+        forward, reason = step_layered_status(arrangement, {1}, 4, forward=True)
+        self.assertEqual(reason, "")
+        self.assertIsNotNone(forward)
+        self.assertEqual(forward.paint_order(4), (0, 2, 1, 3))
+
+        back_to_default, reason = step_layered_status(forward, {1}, 4, forward=False)
+        self.assertEqual(reason, "")
+        self.assertEqual(back_to_default.layers, ())
+        self.assertEqual(back_to_default.paint_order(4), (0, 1, 2, 3))
+        self.assertIsNone(step_layered(arrangement, {3}, 4, forward=True))
+        self.assertEqual(step_layered_status(arrangement, {3}, 4, forward=True), (None, "at_front"))
+        self.assertEqual(step_layered_status(arrangement, {0}, 4, forward=False), (None, "at_back"))
+
+    def test_contiguous_group_moves_across_single_panel_and_adjacent_group(self):
+        from analisi.layout_arrangement import PanelArrangement, step_layered_status
+
+        arrangement = PanelArrangement(groups=((0, 1), (2, 3)), layers=(0, 1, 4, 2, 3))
+        over_single, reason = step_layered_status(arrangement, {1}, 5, forward=True)
+        self.assertEqual(reason, "")
+        self.assertEqual(over_single.paint_order(5), (4, 0, 1, 2, 3))
+
+        over_group, reason = step_layered_status(over_single, {0}, 5, forward=True)
+        self.assertEqual(reason, "")
+        self.assertEqual(over_group.paint_order(5), (4, 2, 3, 0, 1))
+
+        back_over_group, reason = step_layered_status(over_group, {0, 1}, 5, forward=False)
+        self.assertEqual(reason, "")
+        self.assertEqual(back_over_group.paint_order(5), (4, 0, 1, 2, 3))
+
+    def test_step_layered_rejects_empty_multi_and_split_groups(self):
+        from analisi.layout_arrangement import PanelArrangement, step_layered, step_layered_status
+
+        arrangement = PanelArrangement(groups=((0, 2), (1, 3)), layers=(0, 1, 2, 3, 4))
+        self.assertEqual(step_layered_status(arrangement, set(), 5, forward=True), (None, "selection"))
+        self.assertEqual(step_layered_status(arrangement, {0}, 1, forward=True), (None, "selection"))
+        self.assertEqual(step_layered_status(arrangement, {0, 4}, 5, forward=True), (None, "multi"))
+        self.assertEqual(step_layered_status(arrangement, {0}, 5, forward=True), (None, "split_group"))
+
+        neighbor_split = PanelArrangement(groups=((1, 3),), layers=(0, 1, 2, 3))
+        self.assertEqual(
+            step_layered_status(neighbor_split, {0}, 4, forward=True),
+            (None, "split_neighbor_group"),
+        )
+        self.assertEqual(
+            step_layered_status(neighbor_split, {2}, 4, forward=False),
+            (None, "split_neighbor_group"),
+        )
+        self.assertIsNone(step_layered(neighbor_split, {0}, 4, forward=True))

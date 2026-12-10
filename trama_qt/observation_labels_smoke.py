@@ -133,6 +133,24 @@ def main(argv=None):
                          QPoint(round(px / ratio), round((canvas.figure.bbox.height - py) / ratio)))
         settle()
 
+    def drag_label(canvas, caption, *, cancel=False):
+        canvas.draw()
+        layer, = ol.label_layers(canvas.figure)
+        text = next(label for label in layer.texts if label.get_text() == caption)
+        bounds = text.get_window_extent(canvas.renderer)
+        ratio = canvas.device_pixel_ratio
+        start = QPoint(round((bounds.x0 + bounds.x1) / (2 * ratio)),
+                       round((canvas.figure.bbox.height - (bounds.y0 + bounds.y1) / 2) / ratio))
+        end = start + QPoint(34, 21)
+        points_per_pixel = 72 * ratio / canvas.figure.dpi
+        QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(canvas, end)
+        if cancel:
+            QTest.keyClick(canvas, Qt.Key.Key_Escape)
+        QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=end)
+        settle()
+        return [34 * points_per_pixel, -21 * points_per_pixel]
+
     def open_inspector():
         """The Inspector stays wanted between pages: open it only when it is not open."""
         if window.inspector is None:
@@ -413,7 +431,38 @@ def main(argv=None):
         check(texts(1, XY)[:3] == ["Riga $α", "Riga $α", "Terza"], f"XY labels {texts(1, XY)}")
         show_section(inspector)
         shot(window, "xy-series")
+        inspector.apply_button.click()
+        settle()
         close_inspector()
+        run = window.project.runs[1]
+        previous = deepcopy(run.style)
+        values = run.result.tables["Series values"].copy()
+        canvas, = window.page.canvases
+        drag_label(canvas, "Terza", cancel=True)
+        check(run.style == previous, "Escape saved an observation label offset")
+        expected = drag_label(canvas, "Terza")
+        record, = run.style[ol.LABELS]
+        entry, = record["observations"]
+        np.testing.assert_allclose(entry["offset"], expected, atol=1e-12)
+        check(run.result.tables["Series values"].equals(values), "moving the label changed the series values")
+        shot(window, "xy-label-moved")
+        window.undo()
+        settle()
+        check(run.style == previous, "Undo did not restore the automatic label position")
+        window.undo(redo=True)
+        settle()
+        check(run.style[ol.LABELS][0]["observations"] == [entry], "Redo lost the label offset")
+
+        moved = out / "casi-etichette-spostate.alab"
+        window.project.save(moved)
+        reopen(moved)
+        goto_graph(1)
+        check(window.project.runs[1].style[ol.LABELS][0]["observations"] == [entry],
+              "the reopened project lost the label offset")
+        check(texts(1, XY)[:3] == ["Riga $α", "Riga $α", "Terza"], "the reopened graph lost its labels")
+        shot(window, "xy-label-reopened")
+        (out / f"{tag}-drag-offset.txt").write_text(f"{entry['offset'][0]}, {entry['offset'][1]}\n",
+                                                   encoding="utf-8")
         check(errors == [], f"errors shown: {errors}")
         (out / "casi-etichette-applicate.alab").write_bytes(saved.read_bytes())
     except Exception:  # noqa: BLE001 - the report says what broke.

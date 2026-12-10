@@ -555,6 +555,23 @@ class StyleHelperTests(unittest.TestCase):
         again = ol.with_override(records, status, CONTROL, pmap, 1, False)
         self.assertEqual(ol.without_override(again, CONTROL, 0)[0].get("observations"), None)
 
+    def test_move_and_visibility_overrides_can_be_changed_independently(self):
+        figure = scatter()
+        points = ps.point_map(series_of(figure, CONTROL).artist)
+        records = [labelled(figure, observations=[override(figure, CONTROL, 2, False)])]
+        apply_style(figure, {ol.LABELS: records})
+        status, = ol.label_statuses(figure)
+        edge = status.observations[0].index
+        moved = ol.with_offset(records, status, CONTROL, points, edge, [12.5, -8])
+        self.assertEqual(ol.offset_of(moved[0], status, points, edge), (12.5, -8))
+        self.assertFalse(ol.override_of(moved[0], status, edge))
+        apply_style(figure, {ol.LABELS: moved})
+        self.assertNotIn("Campione $2", texts(figure))
+        inherited = ol.with_override(moved, status, CONTROL, points, edge, None)
+        self.assertEqual(ol.offset_of(inherited[0], status, points, edge), (12.5, -8))
+        self.assertIsNone(ol.override_of(inherited[0], status, edge))
+        self.assertEqual(ol.with_offset(moved, status, CONTROL, points, edge, None), records)
+
     def test_text_at_and_status_line(self):
         figure = scatter()
         series = series_of(figure, CONTROL)

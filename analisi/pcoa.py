@@ -26,13 +26,23 @@ graph is not drawn and no p value is computed.
 
 Dispersion (PERMDISP, centroid). For each row, the distance z_i from the centroid of its group in the space of every
 positive axis (whatever the graph shows), optionally times √(n_g / (n_g − 1)). The distances are compared by a one-way
-ANOVA: SS, df, MS and F. The permutations follow vegan::permutest.betadisper: the residuals r = z − (group mean of z) of
-the full model are shuffled, the same groups are fitted to the shuffled residuals and F* is computed again; the
-observed centroids stay fixed. An F* ≥ F − √ε (ε of float64) is extreme; p = (extreme + 1) / (B + 1). B shuffles come
-from ``numpy.random.Generator(PCG64(seed))``: each draws random(N) keys and orders the residuals by them, so the same
-seed and B give the same p. ``index_matrix`` replaces them with explicit 0-based permutations (the reference R script
-does the same). A residual variance of 0 (all distances equal within every group) leaves F and p blank with the reason;
-inside a permutation a residual variance of 0 counts as F* = ∞ with a positive numerator, 0 otherwise.
+ANOVA: SS, df, MS and F. The default permutations follow vegan::permutest.betadisper: the residuals r = z − (group mean
+of z) of the full model are shuffled across the whole sample, the same groups are fitted to the shuffled residuals and
+F* is computed again; the observed centroids stay fixed. An F* ≥ F − √ε (ε of float64) is extreme; p = (extreme + 1) /
+(B + 1). B shuffles come from ``numpy.random.Generator(PCG64(seed))``: each draws random(N) keys and orders the
+residuals by them, so the same seed and B give the same p. ``index_matrix`` replaces them with explicit 0-based
+permutations (the reference R script does the same). A residual variance of 0 (all distances equal within every group)
+leaves F and p blank with the reason; inside a permutation a residual variance of 0 counts as F* = ∞ with a positive
+numerator, 0 otherwise.
+
+Conditional permutation of the distances (optional). The observed distances are permuted among the rows of the same
+block; centroids and group labels stay as estimated. Without a block the whole sample is one block. Block levels keep
+their type (the number 1 and the text "1" are different blocks) and a block with one row stays its own block. If every
+block has a single row, no distance can move and p is left empty. Full enumeration lists every index permutation,
+including the identity, up to 100,000 and within the same work budget; p = extreme / total. Above either limit the
+observed ANOVA stays and p is empty. Monte Carlo draws random(n_b) keys inside each block and uses (extreme + 1) /
+(B + 1). Pairwise comparisons always use this conditional scheme, on the distances of the global fit restricted to the
+two groups, even when the omnibus permutes residuals.
 
 Budgets. Bray–Curtis up to 2,000 rows (N × N float64 matrices), checked before any allocation; permutations · N up to
 500,000,000. The work is done in blocks that check Cancel and report the progress; a cancelled run publishes nothing.
@@ -42,7 +52,10 @@ The module never changes the worksheet.
 """
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from fractions import Fraction
 import hashlib
+from itertools import combinations
+from itertools import permutations as index_permutations
 from math import fsum, sqrt
 import threading
 
@@ -58,19 +71,26 @@ from .reporting import Result
 from .worksheet_row_identity import row_tokens
 
 METHOD = "Principal coordinates and PERMDISP"
-VARIABLES, GROUP, ID = "Variables", "Group", "Row identifier"
+VARIABLES, GROUP, BLOCK, ID = "Variables", "Group", "Block", "Row identifier"
 DISTANCE, TEST, BIAS, PERMUTATIONS, SEED = ("Distance", "Dispersion test", "Small-sample correction", "Permutations",
                                             "Seed")
+SCHEME, P_METHOD = "Permutation scheme", "Conditional permutations"
+RESIDUALS, CONDITIONAL = SCHEMES = ("Permutation of residuals", "Conditional permutation of distances")
+EXACT, MONTE_CARLO = P_METHODS = ("Full enumeration", "Monte Carlo")
+PAIRS, REFERENCE = "Pairwise comparisons", "Reference group"
+PAIRS_NONE, PAIRS_ALL, PAIRS_REFERENCE = PAIR_CHOICES = ("None", "All pairs", "Versus reference")
 LINKED = "Linked graphs"  # asked by the dialog: the missing linked graphs are added once, then the project drops it
 EUCLIDEAN, STANDARDIZED, BRAY = DISTANCES = ("Euclidean", "Euclidean (standardized)",
                                              "Bray–Curtis (Lingoes correction)")
 COLUMNS = "Ordered condition columns"  # the dialog kind of Cochran's Q: ticked columns in list order
 OPTIONAL = "Optional"
-DEFAULTS = {DISTANCE: EUCLIDEAN, TEST: False, BIAS: False, PERMUTATIONS: 999, SEED: 0}
-OPTIONS = {VARIABLES: COLUMNS, GROUP: OPTIONAL, ID: OPTIONAL, DISTANCE: DISTANCES, TEST: DEFAULTS[TEST],
-           BIAS: DEFAULTS[BIAS], PERMUTATIONS: DEFAULTS[PERMUTATIONS], SEED: DEFAULTS[SEED]}
+DEFAULTS = {DISTANCE: EUCLIDEAN, TEST: False, BIAS: False, PERMUTATIONS: 999, SEED: 0, SCHEME: RESIDUALS,
+            P_METHOD: MONTE_CARLO, PAIRS: PAIRS_NONE}
+OPTIONS = {VARIABLES: COLUMNS, GROUP: OPTIONAL, BLOCK: OPTIONAL, ID: OPTIONAL, DISTANCE: DISTANCES,
+           TEST: DEFAULTS[TEST], BIAS: DEFAULTS[BIAS], SCHEME: SCHEMES, P_METHOD: P_METHODS, PAIRS: PAIR_CHOICES,
+           REFERENCE: "", PERMUTATIONS: DEFAULTS[PERMUTATIONS], SEED: DEFAULTS[SEED]}
 OPTION_NAMES = frozenset(OPTIONS)
-DATA_FIELDS = (VARIABLES, GROUP, ID)
+DATA_FIELDS = (VARIABLES, GROUP, BLOCK, ID)
 TYPED_FIELDS = (PERMUTATIONS, SEED)
 
 MIN_VARIABLES, MAX_VARIABLES = 2, 1_000
@@ -80,7 +100,8 @@ MIN_PERMUTATIONS, MAX_PERMUTATIONS = 99, 9_999
 SEED_LIMIT = 2 ** 64
 BRAY_ROWS = 2_000  # N × N float64 matrices: 32 MB each at the limit
 EUCLID_CELLS = 500_000_000  # N · variables of the values (the SVD reads them once)
-PERMUTATION_WORK = 500_000_000  # B · N
+PERMUTATION_WORK = 500_000_000  # B · N, and index permutations · N for a full enumeration
+EXACT_ASSIGNMENTS = 100_000  # index permutations of a full enumeration, identity included
 BLOCK_CELLS = 2_000_000  # distances computed at once: rows × N × variables
 BATCH_CELLS = 2_000_000  # shuffled residuals handled at once: permutations × N
 AXIS_TOLERANCE = 1e-10  # an eigenvalue is an axis when it exceeds this share of the largest one
@@ -89,12 +110,14 @@ RESIDUAL_TOLERANCE = 1e-24  # residual SS ≤ this · Σ z² is a residual varia
 TAIL_TOLERANCE = sqrt(np.finfo(float).eps)  # F* ≥ F − √ε, as vegan::permutest.betadisper
 SHEET_AXES = 100  # axis columns of the coordinates sheet (the eigenvalues sheet and the dispersion use every axis)
 LIMIT_VALUES = {"bray_rows": f"{BRAY_ROWS:,}", "work": f"{PERMUTATION_WORK:,}",
-                "low": f"{MIN_PERMUTATIONS:,}", "high": f"{MAX_PERMUTATIONS:,}"}
+                "low": f"{MIN_PERMUTATIONS:,}", "high": f"{MAX_PERMUTATIONS:,}",
+                "exact": f"{EXACT_ASSIGNMENTS:,}"}
 
-SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, OMITTED_SHEET, SETTINGS_SHEET = (
+SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, PAIRS_SHEET, OMITTED_SHEET, SETTINGS_SHEET = (
     "Summary", "Eigenvalues and inertia", "Coordinates", "Distances to centroids", "Dispersion by group",
-    "PERMDISP table", "Omitted rows", "Settings")
-SHEETS = (SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, OMITTED_SHEET, SETTINGS_SHEET)
+    "PERMDISP table", "Pairwise dispersions", "Omitted rows", "Settings")
+SHEETS = (SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, PAIRS_SHEET, OMITTED_SHEET,
+          SETTINGS_SHEET)
 SUMMARY_COLUMNS = ["Distance", "N", "Omitted rows", "Variables", "Positive axes", "Total inertia",
                    "Minimum eigenvalue (original)", "Lingoes constant", "Group", "Groups", "Dispersion test", "F", "p",
                    "Permutations", "Extreme permutations", "Seed", "Status"]
@@ -103,6 +126,8 @@ ROW_COLUMNS = ["Source row", "Row identifier"]
 DISTANCE_COLUMN = "Distance to centroid"
 GROUPS_COLUMNS = ["Group", "N", "Mean distance", "SD of distances"]
 TABLE_COLUMNS = ["Source", "Df", "Sum of squares", "Mean square", "F", "p"]
+PAIRS_COLUMNS = ["Group A", "Group B", "N A", "N B", "Mean A", "Mean B", "Difference (B − A)", "F", "Df numerator",
+                 "Df residual", "Extreme permutations", "Assignments", "p", "Holm p", "Reason"]
 OMITTED_COLUMNS = ["Source row", "Row identifier", "Reason"]
 SOURCE_GROUPS, SOURCE_RESIDUAL, SOURCE_TOTAL = "Groups", "Residual", "Total"
 ROWS_ATTR = "pcoa_rows"  # coordinates/distances frame attrs: the worksheet row identity of every row
@@ -119,18 +144,30 @@ RANK_ZERO = "No positive axis: every row used is identical (rank zero), so there
 ONE_AXIS = "One positive axis: the graph shows a single coordinate"
 RESIDUAL_ZERO = ("F and p not computed: the distances to the centroid are equal within every group (residual "
                  "variance 0)")
+STATUS_SINGLE = "Inference unavailable: every block has a single row"
+STATUS_COUNT = "p not computed: the full enumeration exceeds the limit of 100,000 index permutations"
+STATUS_WORK = "p not computed: the full enumeration exceeds the work budget"
+REASON_SINGLE = "Every block of this comparison has a single row"
+REASON_COUNT = "The full enumeration exceeds the limit of 100,000 index permutations"
+REASON_WORK = "The full enumeration exceeds the work budget"
+REASON_RESIDUAL = "Residual variance is 0"
 NOT_REQUESTED = "Not requested"
 YES, NO = "Yes", "No"
 NONE = "None"
-STATUS_WORDS = (OK, RANK_ZERO, ONE_AXIS, RESIDUAL_ZERO)
+STATUS_WORDS = (OK, RANK_ZERO, ONE_AXIS, RESIDUAL_ZERO, STATUS_SINGLE, STATUS_COUNT, STATUS_WORK)
 MISSING, EXCLUDED, TEXT, INFINITE = "missing", "excluded", "not a number", "not finite"
 
-TAB_KEYS = {"Data": "pcoa.tab.data", "Options": "pcoa.tab.options"}
-LABEL_KEYS = {VARIABLES: "pcoa.field.variables", GROUP: "pcoa.field.group", ID: "pcoa.field.id",
-              DISTANCE: "pcoa.field.distance", TEST: "pcoa.field.test", BIAS: "pcoa.field.bias",
+TAB_KEYS = {"Data": "pcoa.tab.data", "Options": "pcoa.tab.options", "Comparisons": "pcoa.tab.comparisons"}
+LABEL_KEYS = {VARIABLES: "pcoa.field.variables", GROUP: "pcoa.field.group", BLOCK: "pcoa.field.block",
+              ID: "pcoa.field.id", DISTANCE: "pcoa.field.distance", TEST: "pcoa.field.test",
+              BIAS: "pcoa.field.bias", SCHEME: "pcoa.field.scheme", P_METHOD: "pcoa.field.method",
+              PAIRS: "pcoa.field.pairs", REFERENCE: "pcoa.field.reference",
               PERMUTATIONS: "pcoa.field.permutations", SEED: "pcoa.field.seed"}
 CHOICE_KEYS = {EUCLIDEAN: "pcoa.choice.euclidean", STANDARDIZED: "pcoa.choice.standardized",
-               BRAY: "pcoa.choice.bray"}
+               BRAY: "pcoa.choice.bray", RESIDUALS: "pcoa.choice.residuals", CONDITIONAL: "pcoa.choice.conditional",
+               EXACT: "pcoa.choice.enumeration", MONTE_CARLO: "pcoa.choice.monte_carlo",
+               PAIRS_NONE: "pcoa.choice.pairs_none", PAIRS_ALL: "pcoa.choice.pairs_all",
+               PAIRS_REFERENCE: "pcoa.choice.pairs_reference"}
 
 # Measured by the tests: how many decompositions and how many permutations really ran.
 COUNTERS = {"decompositions": 0, "permutations": 0}
@@ -184,12 +221,21 @@ def _flag(options, name):
 class Settings:
     variables: list
     group: object
+    block: object
     identifier: object
     distance: str
     test: bool
     bias: bool
+    scheme: str = RESIDUALS
+    p_method: str = MONTE_CARLO
+    pairs: str = PAIRS_NONE
+    reference: object = None
     permutations: int = None
     seed: int = None
+
+    def uses_random(self):
+        """Monte Carlo draws: the residual omnibus, or conditional permutations that are not a full enumeration."""
+        return self.test and (self.scheme == RESIDUALS or self.p_method == MONTE_CARLO)
 
 
 def _column(frame, options, name):
@@ -200,6 +246,22 @@ def _column(frame, options, name):
         raise _error(name, "exists", field=name, name=value)
     if isinstance(frame[value], pd.DataFrame):
         raise _error(name, "unique", name=value)
+    return value
+
+
+def _choice(options, name, choices):
+    value = options.get(name, DEFAULTS[name])
+    if not isinstance(value, str) or value not in choices:
+        raise _error(name, "choice", field=name)
+    return value
+
+
+def _reference(options):
+    value = options.get(REFERENCE, "")
+    if value is None or (isinstance(value, str) and not str(value).strip()):
+        return None
+    if not isinstance(value, str):
+        raise _error(REFERENCE, "reference_text", field=REFERENCE)
     return value
 
 
@@ -231,26 +293,38 @@ def read_settings(frame, options):
     group = _column(frame, options, GROUP)
     if group is not None and group in variables:
         raise _error(GROUP, "reused", field=GROUP, name=group, other=VARIABLES)
+    block = _column(frame, options, BLOCK)
+    if block is not None and block in variables:
+        raise _error(BLOCK, "reused", field=BLOCK, name=block, other=VARIABLES)
+    if block is not None and block == group:
+        raise _error(BLOCK, "reused", field=BLOCK, name=block, other=GROUP)
     identifier = _column(frame, options, ID)
     if identifier is not None and identifier in variables:
         raise _error(ID, "reused", field=ID, name=identifier, other=VARIABLES)
     if identifier is not None and identifier == group:
         raise _error(ID, "reused", field=ID, name=identifier, other=GROUP)
+    if identifier is not None and identifier == block:
+        raise _error(ID, "reused", field=ID, name=identifier, other=BLOCK)
     distance = options.get(DISTANCE, DEFAULTS[DISTANCE])
     if not isinstance(distance, str) or distance not in DISTANCES:
         raise _error(DISTANCE, "choice", field=DISTANCE)
-    settings = Settings(variables, group, identifier, distance, _flag(options, TEST), _flag(options, BIAS))
+    settings = Settings(variables, group, block, identifier, distance, _flag(options, TEST), _flag(options, BIAS),
+                        _choice(options, SCHEME, SCHEMES), _choice(options, P_METHOD, P_METHODS),
+                        _choice(options, PAIRS, PAIR_CHOICES), _reference(options))
     if settings.test:
         if group is None:
             raise _error(GROUP, "test_group", field=GROUP, test=TEST)
-        count = _whole(options.get(PERMUTATIONS, DEFAULTS[PERMUTATIONS]))
-        if count is None or not MIN_PERMUTATIONS <= count <= MAX_PERMUTATIONS:
-            raise _error(PERMUTATIONS, "whole", field=PERMUTATIONS, low=MIN_PERMUTATIONS,
-                         high=f"{MAX_PERMUTATIONS:,}")
-        seed = _whole(options.get(SEED, DEFAULTS[SEED]))
-        if seed is None or not 0 <= seed < SEED_LIMIT:
-            raise _error(SEED, "whole", field=SEED, low=0, high=SEED_LIMIT - 1)
-        settings.permutations, settings.seed = count, seed
+        if settings.pairs == PAIRS_REFERENCE and settings.reference is None:
+            raise _error(REFERENCE, "reference_missing", field=REFERENCE)
+        if settings.uses_random():
+            count = _whole(options.get(PERMUTATIONS, DEFAULTS[PERMUTATIONS]))
+            if count is None or not MIN_PERMUTATIONS <= count <= MAX_PERMUTATIONS:
+                raise _error(PERMUTATIONS, "whole", field=PERMUTATIONS, low=MIN_PERMUTATIONS,
+                             high=f"{MAX_PERMUTATIONS:,}")
+            seed = _whole(options.get(SEED, DEFAULTS[SEED]))
+            if seed is None or not 0 <= seed < SEED_LIMIT:
+                raise _error(SEED, "whole", field=SEED, low=0, high=SEED_LIMIT - 1)
+            settings.permutations, settings.seed = count, seed
     if len(frame) > MAX_ROWS:
         raise _error(VARIABLES, "rows", limit=f"{MAX_ROWS:,}", count=f"{len(frame):,}")
     return settings
@@ -275,6 +349,10 @@ class Plan:
     rows: np.ndarray = field(repr=False)  # 0-based worksheet rows used
     groups: object = field(default=None, repr=False)  # group code per row used, or None without a group
     group_levels: list = field(default_factory=list)
+    blocks: object = field(default=None, repr=False)  # block code per row used (all 0 without a block column)
+    block_levels: list = field(default_factory=list)  # display labels; empty when no block column was chosen
+    block_sizes: object = field(default=None, repr=False)
+    assignments: int = 1  # product of the block factorials, capped at EXACT_ASSIGNMENTS + 1
     omitted: list = field(default_factory=list)  # (row, reason)
     identifiers: np.ndarray = field(default=None, repr=False)
     centres: dict = field(default_factory=dict)  # variable -> (mean, SD with divisor N − 1)
@@ -312,6 +390,98 @@ def _row_names(plan_rows, identifiers, positions, limit=10):
     return ", ".join(shown) + (", …" if len(positions) > limit else "")
 
 
+def _typed_token(value):
+    """Identity of a block level. The number 1, the float 1.0 and the text "1" stay different."""
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, bool):
+        return f"bool:{value}"
+    if isinstance(value, int):
+        return f"int:{value}"
+    if isinstance(value, float):
+        return f"float:{value!r}"
+    if isinstance(value, str):
+        return f"str:{value}"
+    if hasattr(value, "isoformat") and callable(value.isoformat):
+        return f"datetime:{value.isoformat()}"
+    return f"repr:{type(value).__name__}:{value!r}"
+
+
+def read_block_levels(series, excluded):
+    """(token or None, display text or None, state per row). A blank or excluded cell is not a level."""
+    count = len(series)
+    state = np.full(count, "", dtype=object)
+    tokens = np.empty(count, dtype=object)
+    displays = np.empty(count, dtype=object)
+    for row, value in enumerate(series.to_numpy(dtype=object)):
+        if isinstance(value, np.generic):
+            value = value.item()
+        if value is None or value is pd.NA or value is pd.NaT or (isinstance(value, str) and not value.strip()):
+            state[row] = MISSING
+        elif isinstance(value, (float, np.floating)) and np.isnan(value):
+            state[row] = MISSING
+        else:
+            tokens[row] = _typed_token(value)
+            displays[row] = label(value)
+    state[excluded] = EXCLUDED
+    tokens[state != ""] = None
+    displays[state != ""] = None
+    return tokens, displays, state
+
+
+def _block_codes(tokens, displays):
+    """(codes in order of first appearance, display labels). Shared display texts gain their type."""
+    order = {}
+    codes = np.empty(len(tokens), dtype=np.intp)
+    first_display = {}
+    for position, token in enumerate(tokens):
+        if token not in order:
+            order[token] = len(order)
+            first_display[token] = displays[position]
+        codes[position] = order[token]
+    by_display = {}
+    for token, display in first_display.items():
+        by_display.setdefault(display, []).append(token)
+    levels = []
+    for token, display in first_display.items():
+        if len(by_display[display]) > 1:
+            levels.append(f"{display} [{token.split(':', 1)[0]}]")
+        else:
+            levels.append(display)
+    return codes, levels
+
+
+def _factorial_product(sizes, cap):
+    """Π n_b!, or cap + 1 once the product passes ``cap``. A block of one row contributes 1."""
+    total = 1
+    for size in sizes:
+        for factor in range(2, int(size) + 1):
+            total *= factor
+            if total > cap:
+                return cap + 1
+    return total
+
+
+def block_structure(codes, n_levels):
+    """Sizes in block order and the capped product of their factorials. No column: one block of every row."""
+    if len(codes) == 0:
+        return np.zeros(0, dtype=np.int64), 1
+    sizes = np.bincount(codes, minlength=max(1, n_levels) if n_levels else 1).astype(np.int64)
+    return sizes, _factorial_product(sizes.tolist(), EXACT_ASSIGNMENTS)
+
+
+def level_names(frame, column):
+    """Usable group levels of ``column``, in order of first appearance (the reference list)."""
+    if column is None or column not in getattr(frame, "columns", ()):
+        return []
+    levels, state = read_labels(frame[column], _excluded(frame, column))
+    names = []
+    for level, ok in zip(levels, state):
+        if ok == "" and level not in names:
+            names.append(level)
+    return names
+
+
 def check_budget(n, p, settings):
     """Refuse, before any allocation, a calculation beyond the declared limits."""
     if n < MIN_ROWS:
@@ -320,7 +490,7 @@ def check_budget(n, p, settings):
         raise _error(DISTANCE, "bray_rows", field=DISTANCE, limit=f"{BRAY_ROWS:,}", n=f"{n:,}")
     if settings.distance != BRAY and n * p > EUCLID_CELLS:
         raise _error(VARIABLES, "cells", field=VARIABLES, cells=f"{n * p:,}", limit=f"{EUCLID_CELLS:,}")
-    if settings.test and settings.permutations * n > PERMUTATION_WORK:
+    if settings.uses_random() and settings.permutations * n > PERMUTATION_WORK:
         raise _error(PERMUTATIONS, "work", field=PERMUTATIONS, work=f"{settings.permutations * n:,}", n=f"{n:,}",
                      limit=f"{PERMUTATION_WORK:,}", most=f"{PERMUTATION_WORK // n:,}")
 
@@ -337,19 +507,31 @@ def check_options(frame, options):
     if s.group is not None:
         group_levels, group_state = read_labels(frame[s.group], _excluded(frame, s.group))
         complete &= group_state == ""
+    if s.block is not None:
+        block_tokens, block_displays, block_state = read_block_levels(frame[s.block], _excluded(frame, s.block))
+        complete &= block_state == ""
     rows = np.flatnonzero(complete)
     omitted = []
     if not complete.all():
         named = [(name, states[name]) for name in s.variables]
         if s.group is not None:
             named.append((s.group, group_state))
+        if s.block is not None:
+            named.append((s.block, block_state))
         for row in np.flatnonzero(~complete):
             omitted.append((int(row), "; ".join(f"{name}: {state[row]}" for name, state in named if state[row])))
     identifiers = frame[s.identifier].to_numpy(dtype=object) if s.identifier is not None else None
     groups, levels = None, []
     if s.group is not None:
         groups, levels = _codes(group_levels[rows])
+    if s.block is not None and len(rows):
+        block_codes, block_names = _block_codes(block_tokens[rows], block_displays[rows])
+    else:
+        block_codes, block_names = np.zeros(len(rows), dtype=np.intp), []
+    block_sizes, assignments = block_structure(block_codes, len(block_names))
     n, p = len(rows), len(s.variables)
+    if s.test and s.pairs == PAIRS_REFERENCE and s.reference not in levels:
+        raise _error(REFERENCE, "reference", field=REFERENCE, name=s.reference)
     if s.test:
         counts = np.bincount(groups, minlength=len(levels)) if groups is not None else []
         if len(levels) < 2:
@@ -385,7 +567,8 @@ def check_options(frame, options):
             raise _error(DISTANCE, "zero_rows", field=DISTANCE, count=len(zero),
                          rows=_row_names(rows, identifiers, zero))
     tokens = row_tokens(frame, rows.tolist()) if len(rows) else []
-    return Plan(s, used, raw, rows, groups, levels, omitted, identifiers, centres, tokens, len(frame))
+    return Plan(s, used, raw, rows, groups, levels, block_codes, block_names, block_sizes, assignments, omitted,
+                identifiers, centres, tokens, len(frame))
 
 
 # ----- ordination ------------------------------------------------------------------------------------------------------
@@ -602,6 +785,13 @@ class Test:
     p: object = None
     seed: object = None
     examples: object = None  # F* of every permutation when asked (the reference check)
+    assignments: object = None  # index permutations when a full enumeration was counted, else None
+    reason: object = None  # why p is empty, when the observed ANOVA is still reported
+
+
+def counts_as_extreme(values, observed):
+    """How many F* meet F* ≥ F − √ε. The identity of an enumeration reproduces F and is included."""
+    return int(np.count_nonzero(np.asarray(values, dtype=float) >= float(observed) - TAIL_TOLERANCE))
 
 
 def permutation_test(anova, groups, a, *, permutations=0, seed=0, index_matrix=None, cancel=None, progress=None,
@@ -612,7 +802,6 @@ def permutation_test(anova, groups, a, *, permutations=0, seed=0, index_matrix=N
         return test
     statistic = Statistic(anova.residuals, groups, a)
     n = len(groups)
-    threshold = anova.f - TAIL_TOLERANCE
     total = len(index_matrix) if index_matrix is not None else permutations
     size = max(1, BATCH_CELLS // n)
     generator = np.random.Generator(np.random.PCG64(seed)) if index_matrix is None else None
@@ -626,7 +815,7 @@ def permutation_test(anova, groups, a, *, permutations=0, seed=0, index_matrix=N
         else:
             order = np.argsort(generator.random((count, n)), axis=1, kind="stable")
         values = statistic(order)
-        extreme += int(np.count_nonzero(values >= threshold))
+        extreme += counts_as_extreme(values, anova.f)
         if keep:
             examples.extend(values.tolist())
         done += count
@@ -639,18 +828,198 @@ def permutation_test(anova, groups, a, *, permutations=0, seed=0, index_matrix=N
     return test
 
 
+def _block_rows(codes):
+    if len(codes) == 0:
+        return []
+    return [np.flatnonzero(codes == index) for index in range(int(np.max(codes)) + 1)]
+
+
+def _radix_orders(block_perms, dests, start, count, n):
+    """``count`` index permutations of the product, last block varying fastest. Index 0 is the identity."""
+    orders = np.empty((count, n), dtype=np.intp)
+    orders[:] = np.arange(n, dtype=np.intp)
+    index = np.arange(start, start + count, dtype=np.int64)
+    for perms, dest in zip(reversed(block_perms), reversed(dests)):
+        size = len(perms)
+        choice = (index % size).astype(np.intp)
+        index //= size
+        orders[:, dest] = perms[choice]
+    return orders
+
+
+def _random_block_orders(block_rows, count, n, generator):
+    """Monte Carlo orders: random(n_b) keys inside each block, in block order. Rows of other blocks stay put."""
+    orders = np.empty((count, n), dtype=np.intp)
+    orders[:] = np.arange(n, dtype=np.intp)
+    for rows in block_rows:
+        if len(rows) < 2:
+            continue
+        local = np.argsort(generator.random((count, len(rows))), axis=1, kind="stable")
+        orders[:, rows] = rows[local]
+    return orders
+
+
+def _enumeration_stop(assignments, n):
+    if assignments > EXACT_ASSIGNMENTS:
+        return "count"
+    if assignments * n > PERMUTATION_WORK:
+        return "work"
+    return None
+
+
+def _exhaust(statistic, orders_of, total, observed, cancel, progress):
+    done = extreme = 0
+    while done < total:
+        check_cancel(cancel)
+        count = min(max(1, BATCH_CELLS // max(1, len(statistic.residuals))), total - done)
+        extreme += counts_as_extreme(statistic(orders_of(done, count)), observed)
+        done += count
+        _count("permutations", count)
+        if progress is not None:
+            progress(done, total)
+    check_cancel(cancel)
+    return extreme
+
+
+def conditional_test(anova, distances, groups, a, block_codes, *, method, permutations=0, seed=0, cancel=None,
+                     progress=None):
+    """Permute the observed distances within blocks. Centroids and group labels stay fixed.
+
+    Full enumeration includes the identity and uses p = extreme / total. Monte Carlo starts a fresh
+    ``Generator(PCG64(seed))`` and uses p = (extreme + 1) / (B + 1). Above the enumeration limits, or when every
+    block has one row, p stays empty and the observed ANOVA is kept.
+    """
+    test = Test(anova, seed=None if method == EXACT else seed)
+    if anova.f is None:
+        return test
+    rows = _block_rows(block_codes)
+    if rows and all(len(item) == 1 for item in rows):
+        test.assignments, test.reason = 1, STATUS_SINGLE
+        return test
+    counted = _factorial_product((len(item) for item in rows), EXACT_ASSIGNMENTS)
+    test.assignments = counted if counted <= EXACT_ASSIGNMENTS else None
+    if method == EXACT:
+        stop = _enumeration_stop(counted, len(groups))
+        if stop == "count":
+            test.reason = STATUS_COUNT
+            return test
+        if stop == "work":
+            test.reason = STATUS_WORK
+            return test
+        stored = [(item, np.asarray(list(index_permutations(item.tolist())), dtype=np.intp))
+                  for item in rows if len(item) > 1]
+        perms = [array for _item, array in stored]
+        dests = [item for item, _array in stored]
+        statistic = Statistic(np.asarray(distances, dtype=float), groups, a)
+        extreme = _exhaust(statistic, lambda start, count: _radix_orders(perms, dests, start, count, len(groups)),
+                           counted, anova.f, cancel, progress)
+        test.permutations, test.extreme, test.p = counted, extreme, float(Fraction(extreme, counted))
+        return test
+    statistic = Statistic(np.asarray(distances, dtype=float), groups, a)
+    generator = np.random.Generator(np.random.PCG64(seed))
+    extreme = _exhaust(statistic, lambda _start, count: _random_block_orders(rows, count, len(groups), generator),
+                       permutations, anova.f, cancel, progress)
+    test.permutations, test.extreme = permutations, extreme
+    test.assignments = permutations
+    test.p = (extreme + 1) / (permutations + 1)
+    return test
+
+
+@dataclass
+class PairResult:
+    a: str
+    b: str
+    n_a: int
+    n_b: int
+    mean_a: float
+    mean_b: float
+    difference: float
+    f: object
+    df1: int
+    df2: int
+    extreme: object = None
+    assignments: object = None
+    p: object = None
+    p_holm: object = None
+    reason: object = None
+
+
+def holm_adjust(p_values):
+    """Holm p on the estimable values, in their original order. Empty p values stay empty and leave the family."""
+    adjusted = [None] * len(p_values)
+    ranked = sorted((p, index) for index, p in enumerate(p_values) if p is not None)
+    previous, family = 0.0, len(ranked)
+    for rank, (p, index) in enumerate(ranked):
+        previous = min(1.0, max(previous, float(p) * (family - rank)))
+        adjusted[index] = previous
+    return adjusted
+
+
+def _renumber(codes):
+    order, out = {}, np.empty(len(codes), dtype=np.intp)
+    for position, code in enumerate(codes):
+        out[position] = order.setdefault(int(code), len(order))
+    return out
+
+
+def pair_comparisons(distances, groups, levels, block_codes, settings, cancel=None, progress_for=None):
+    """Every requested pair: two-group ANOVA of the global distances, then conditional permutation inside the pair."""
+    chosen = list(combinations(sorted(levels), 2))
+    if settings.pairs == PAIRS_REFERENCE:
+        chosen = [pair for pair in chosen if settings.reference in pair]
+    code = {level: index for index, level in enumerate(levels)}
+    results = []
+    for number, (left, right) in enumerate(chosen):
+        check_cancel(cancel)
+        mask = (groups == code[left]) | (groups == code[right])
+        sub_groups = np.where(groups[mask] == code[left], 0, 1).astype(np.intp)
+        sub_distances = np.asarray(distances, dtype=float)[mask]
+        anova = one_way(sub_distances, sub_groups, 2)
+        record = PairResult(left, right, int(np.count_nonzero(sub_groups == 0)),
+                            int(np.count_nonzero(sub_groups == 1)), float(anova.means[0]), float(anova.means[1]),
+                            float(anova.means[1] - anova.means[0]), anova.f, anova.df_groups, anova.df_residual)
+        if anova.f is None:
+            record.reason = REASON_RESIDUAL
+        else:
+            progress = None if progress_for is None else progress_for(number)
+            tested = conditional_test(anova, sub_distances, sub_groups, 2, _renumber(block_codes[mask]),
+                                      method=settings.p_method, permutations=settings.permutations or 0,
+                                      seed=0 if settings.seed is None else settings.seed, cancel=cancel,
+                                      progress=progress)
+            record.p = tested.p
+            record.extreme = None if tested.p is None else tested.extreme
+            record.assignments = tested.assignments
+            record.reason = {STATUS_SINGLE: REASON_SINGLE, STATUS_COUNT: REASON_COUNT,
+                             STATUS_WORK: REASON_WORK}.get(tested.reason)
+        results.append(record)
+    for record, adjusted in zip(results, holm_adjust([item.p for item in results]), strict=True):
+        record.p_holm = adjusted
+    return results
+
+
 @dataclass
 class Outcome:
     plan: Plan
     ordination: Ordination
     distances: object = None  # z per row when the test runs
     test: object = None
+    pairs: object = None  # PairResult list when pairwise comparisons were requested
+
+
+def _pair_count(plan):
+    settings = plan.settings
+    if not settings.test or settings.pairs == PAIRS_NONE or plan.a < 2:
+        return 0
+    chosen = list(combinations(sorted(plan.group_levels), 2))
+    if settings.pairs == PAIRS_REFERENCE:
+        chosen = [pair for pair in chosen if settings.reference in pair]
+    return len(chosen)
 
 
 def calculate(plan, cancel=None, progress=None, index_matrix=None, keep=False):
-    """The ordination and, when asked, the dispersion test."""
+    """The ordination and, when asked, the dispersion test. Pairwise comparisons follow the omnibus."""
     s = plan.settings
-    stages = 2 if s.test else 1
+    stages = 1 + (1 if s.test else 0) + _pair_count(plan)
 
     def stage(index):
         if progress is None:
@@ -663,8 +1032,16 @@ def calculate(plan, cancel=None, progress=None, index_matrix=None, keep=False):
     if s.test:
         outcome.distances = centroid_distances(result.coordinates, plan.groups, plan.a, s.bias)
         anova = one_way(outcome.distances, plan.groups, plan.a)
-        outcome.test = permutation_test(anova, plan.groups, plan.a, permutations=s.permutations, seed=s.seed,
-                                        index_matrix=index_matrix, cancel=cancel, progress=stage(1), keep=keep)
+        if s.scheme == CONDITIONAL:
+            outcome.test = conditional_test(anova, outcome.distances, plan.groups, plan.a, plan.blocks, method=s.p_method,
+                                            permutations=s.permutations or 0, seed=0 if s.seed is None else s.seed,
+                                            cancel=cancel, progress=stage(1))
+        else:
+            outcome.test = permutation_test(anova, plan.groups, plan.a, permutations=s.permutations, seed=s.seed,
+                                            index_matrix=index_matrix, cancel=cancel, progress=stage(1), keep=keep)
+        if s.pairs != PAIRS_NONE:
+            outcome.pairs = pair_comparisons(outcome.distances, plan.groups, plan.group_levels, plan.blocks, s,
+                                             cancel=cancel, progress_for=lambda number: stage(2 + number))
     return outcome
 
 
@@ -700,6 +1077,8 @@ def status(outcome):
     test = outcome.test
     if test is not None and test.anova.f is None:
         return RESIDUAL_ZERO
+    if test is not None and test.reason:
+        return test.reason
     if len(outcome.ordination.eigenvalues) == 1:
         return ONE_AXIS
     return OK
@@ -708,6 +1087,82 @@ def status(outcome):
 def _row_frame(plan):
     return {"Source row": (plan.rows + 1).astype(np.int64),
             "Row identifier": _objects([_identifier(plan, int(row)) for row in plan.rows])}
+
+
+def _blank(value):
+    return np.nan if value is None else float(value)
+
+
+def _pairs_frame(pairs):
+    frame = pd.DataFrame({
+        "Group A": _objects([item.a for item in pairs]),
+        "Group B": _objects([item.b for item in pairs]),
+        "N A": [item.n_a for item in pairs], "N B": [item.n_b for item in pairs],
+        "Mean A": [item.mean_a for item in pairs], "Mean B": [item.mean_b for item in pairs],
+        "Difference (B − A)": [item.difference for item in pairs],
+        "F": [_blank(item.f) for item in pairs],
+        "Df numerator": [item.df1 for item in pairs], "Df residual": [item.df2 for item in pairs],
+        "Extreme permutations": [_blank(item.extreme) for item in pairs],
+        "Assignments": [_blank(item.assignments) for item in pairs],
+        "p": [_blank(item.p) for item in pairs], "Holm p": [_blank(item.p_holm) for item in pairs],
+        "Reason": _objects([item.reason or "" for item in pairs])}, columns=PAIRS_COLUMNS)
+    return frame
+
+
+def _dispersion_settings(outcome):
+    """Scheme, blocks and pairwise definition. Absent from a recipe that keeps the original residual test."""
+    plan, test, s = outcome.plan, outcome.test, outcome.plan.settings
+    rows = [("Permutation scheme", s.scheme)]
+    if s.block is None:
+        rows.append(("Block", "None (the whole sample is one block)"))
+    else:
+        single = int(np.count_nonzero(plan.block_sizes == 1)) if len(plan.block_sizes) else 0
+        rows += [("Block", s.block), ("Blocks", len(plan.block_levels)), ("Single-row blocks", single)]
+    rows.append(("Exchangeability", "Distances are exchangeable among the rows of the same block. A conditional "
+                                    "result is conditional on the observed distances: the centroids stay at the values "
+                                    "already estimated and the group labels stay on their rows. The number 1 and the "
+                                    "text \"1\" are different blocks, and a block with one row stays its own block."))
+    if s.scheme == RESIDUALS:
+        rows += [("Permutations", s.permutations), ("Seed", str(s.seed)),
+                 ("Random generator", "numpy Generator(PCG64(seed)); each permutation draws random(N) keys and orders "
+                                      "the residuals by their keys"),
+                 ("Permutation of residuals", "the residuals of distance ~ group are shuffled across the whole sample, "
+                                              "the same groups are fitted again and F is computed; the observed "
+                                              "centroids stay fixed. The block does not restrict this omnibus."),
+                 ("Tail rule", "F* ≥ observed F − √ε (ε of float64)"),
+                 ("p calculation", "p = (extreme + 1) / (B + 1)")]
+    elif s.p_method == EXACT:
+        shown = "more than 100,000" if plan.assignments > EXACT_ASSIGNMENTS else plan.assignments
+        rows += [("Conditional permutations", EXACT),
+                 ("Index permutations", shown),
+                 ("Permutation of distances", "every order of the observed distances inside each block is listed, "
+                                              "including the identity, which reproduces the observed F. Centroids and "
+                                              "group labels stay fixed."),
+                 ("Tail rule", "F* ≥ observed F − √ε (ε of float64), the observed F is counted once"),
+                 ("p calculation", "p = extreme / total, over the listed index permutations")]
+        if test is not None and test.reason:
+            rows.append(("Enumeration", test.reason))
+    else:
+        rows += [("Conditional permutations", MONTE_CARLO),
+                 ("Permutations", s.permutations), ("Seed", str(s.seed)),
+                 ("Random generator", "numpy Generator(PCG64(seed)); each permutation draws random(n_b) keys inside "
+                                      "every block, in block order, and orders that block's distances by the keys"),
+                 ("Permutation of distances", "the observed distances are shuffled within each block and F is computed "
+                                              "again; centroids and group labels stay fixed"),
+                 ("Tail rule", "F* ≥ observed F − √ε (ε of float64)"),
+                 ("p calculation", "p = (extreme + 1) / (B + 1)")]
+    if s.pairs == PAIRS_NONE:
+        rows.append(("Pairwise comparisons", NOT_REQUESTED))
+    else:
+        rows += [("Pairwise comparisons", PAIRS_ALL if s.pairs == PAIRS_ALL else f"{PAIRS_REFERENCE}: {s.reference}"),
+                 ("Pairwise definition", "For each pair, the two-group ANOVA uses the distances to the centroid from "
+                                         "the global fit, restricted to the rows of the two groups. Those distances "
+                                         "are then permuted within the blocks of the pair, with the same conditional "
+                                         "scheme, even when the omnibus permutes residuals. Holm adjustment uses only "
+                                         "the pairs whose p was computed. Difference (B − A) is the mean distance of "
+                                         "the second label minus the mean distance of the first, labels in "
+                                         "alphabetical order.")]
+    return rows
 
 
 def settings_table(outcome):
@@ -744,17 +1199,20 @@ def settings_table(outcome):
         rows += [("Dispersion test", "PERMDISP: distance of every row from the centroid of its group in the space of "
                                      "every positive axis; one-way ANOVA of the distances"),
                  ("Group center", "Centroid"),
-                 ("Small-sample correction", "distances × √(n_group / (n_group − 1))" if s.bias else NO),
-                 ("Permutations", s.permutations), ("Seed", str(s.seed)),  # text: all 64 bits
-                 ("Random generator", "numpy Generator(PCG64(seed)); each permutation draws random(N) keys and orders "
-                                      "the residuals by their keys"),
-                 ("Permutation of residuals", "the residuals of distance ~ group are shuffled, the same groups are "
-                                              "fitted again and F is computed; the observed centroids stay fixed"),
-                 ("Tail rule", "F* ≥ observed F − √ε (ε of float64), the observed F is counted once"),
-                 ("p calculation", "p = (extreme + 1) / (B + 1)")]
+                 ("Small-sample correction", "distances × √(n_group / (n_group − 1))" if s.bias else NO)]
+        if s.scheme != RESIDUALS or s.block is not None or s.pairs != PAIRS_NONE:
+            rows.extend(_dispersion_settings(outcome))
+        else:
+            rows += [("Permutations", s.permutations), ("Seed", str(s.seed)),  # text: all 64 bits
+                     ("Random generator", "numpy Generator(PCG64(seed)); each permutation draws random(N) keys and "
+                                          "orders the residuals by their keys"),
+                     ("Permutation of residuals", "the residuals of distance ~ group are shuffled, the same groups are "
+                                                  "fitted again and F is computed; the observed centroids stay fixed"),
+                     ("Tail rule", "F* ≥ observed F − √ε (ε of float64), the observed F is counted once"),
+                     ("p calculation", "p = (extreme + 1) / (B + 1)")]
     else:
         rows.append(("Dispersion test", NOT_REQUESTED))
-    rows += [("Not included", "Designs with blocks, pairwise comparisons, the spatial median and supplementary rows"),
+    rows += [("Not included", "The spatial median and supplementary rows"),
              ("Limits", LIMITS[0].format(**LIMIT_VALUES)),
              ("Reference", "Gower J. C. Some distance properties of latent root and vector methods used in "
                            "multivariate analysis. Biometrika 53 (1966) 325–338; Anderson M. J. Distance-based tests "
@@ -820,6 +1278,8 @@ def tables(outcome):
             "Sum of squares": [anova.ss_groups, anova.ss_residual, anova.ss_groups + anova.ss_residual],
             "Mean square": [ms_groups, ms_residual, np.nan],
             "F": [f, np.nan, np.nan], "p": [p, np.nan, np.nan]}, columns=TABLE_COLUMNS)
+        if outcome.pairs:
+            out[PAIRS_SHEET] = _pairs_frame(outcome.pairs)
     if plan.omitted:
         out[OMITTED_SHEET] = pd.DataFrame({
             "Source row": np.array([row + 1 for row, _ in plan.omitted], dtype=np.int64),
@@ -840,7 +1300,7 @@ def run(frame, options, cancel=None, progress=None, index_matrix=None, keep=Fals
 
 def notices(outcome):
     word = status(outcome)
-    return (word,) if word in (RANK_ZERO, RESIDUAL_ZERO) else ()
+    return (word,) if word in (RANK_ZERO, RESIDUAL_ZERO, STATUS_SINGLE, STATUS_COUNT, STATUS_WORK) else ()
 
 
 def pcoa(frame, options, *, cancel=None, progress=None):
@@ -873,7 +1333,9 @@ def defaults(frame):
     return proposal
 
 
-__all__ = ["BIAS", "BRAY", "COORDINATES", "DATA_FIELDS", "DEFAULTS", "DISTANCE", "DISTANCES_SHEET", "EUCLIDEAN",
-           "GROUP", "ID", "LINKED", "METHOD", "OPTIONS", "PERMUTATIONS", "SEED", "STANDARDIZED", "TEST", "VARIABLES",
-           "axis_name", "calculate", "cancellable", "check_options", "defaults", "label", "linked_requests", "pcoa",
-           "run"]
+__all__ = ["BIAS", "BLOCK", "BRAY", "CONDITIONAL", "COORDINATES", "DATA_FIELDS", "DEFAULTS", "DISTANCE",
+           "DISTANCES_SHEET", "EUCLIDEAN", "EXACT", "EXACT_ASSIGNMENTS", "GROUP", "ID", "LINKED", "METHOD",
+           "MONTE_CARLO", "OPTIONS", "PAIRS", "PAIRS_ALL", "PAIRS_NONE", "PAIRS_REFERENCE", "PAIRS_SHEET", "P_METHOD",
+           "PERMUTATIONS", "REFERENCE", "RESIDUALS", "SCHEME", "SEED", "STANDARDIZED", "TEST", "VARIABLES",
+           "axis_name", "calculate", "cancellable", "check_options", "defaults", "label", "level_names",
+           "linked_requests", "pcoa", "run"]

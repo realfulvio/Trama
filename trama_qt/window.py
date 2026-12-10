@@ -24,6 +24,7 @@ from analisi import krippendorff_alpha
 from analisi import alluvial_plot
 from analisi import set_intersections
 from analisi import calendar_heatmap
+from analisi import replicate_traces
 from analisi import mosaic_plot
 from analisi import ridgeline_plot
 from analisi import waterfall_plot
@@ -40,7 +41,7 @@ from analisi import pivot_table
 from analisi import pls_regression, pls_regression_plot
 from analisi import pcoa, pcoa_plot
 from analisi import pca_graphs, pca_overlays
-from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
+from analisi.layout_arrangement import change_objects, layered, positioned, step_layered, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
                                    copy_layout_panels, layout_shifts, panel_rectangle, plan_panels,
@@ -737,6 +738,8 @@ class Page(QWidget):
             self.xy_explorer.disconnect()
         if hasattr(self, "xy_source_dock") and self.xy_source_dock is not None:
             self.xy_source_dock.release()
+        if hasattr(self, "layout_objects_dock") and self.layout_objects_dock is not None:
+            self.layout_objects_dock.release()
         for toolbar in self.findChildren(PlotNavigation):
             toolbar.release()
         for canvas in self.canvases:
@@ -1025,6 +1028,8 @@ class MainWindow(QMainWindow):
         a("layout_ungroup", tr("shape.objects.ungroup"), lambda: self.arrange_layout_selection("ungroup"),
           shortcut="Ctrl+Shift+G")
         a("layout_front", qt("qt.layout_front"), lambda: self.arrange_layout_selection("front"))
+        a("layout_forward", qt("qt.layout_forward"), lambda: self.arrange_layout_selection("forward"))
+        a("layout_backward", qt("qt.layout_backward"), lambda: self.arrange_layout_selection("backward"))
         a("layout_back", qt("qt.layout_back"), lambda: self.arrange_layout_selection("back"))
         a("layout_center_page", qt("qt.layout_center_page"), self.center_layout_panels,
           tip=qt("qt.layout_center_page_tip"))
@@ -1051,6 +1056,8 @@ class MainWindow(QMainWindow):
           tip=qt("qt.layout_clear_background_tip")).setCheckable(True)
         a("layout_go_origin", qt("qt.layout_go_origin"), self.go_to_layout_origin, icon="move-up-right",
           shortcut="Ctrl+Alt+Shift+O")
+        a("layout_objects", qt("qt.layout_objects"), self.toggle_layout_objects, icon="rows-3",
+          shortcut="Ctrl+Alt+O", tip=qt("qt.layout_objects_tip")).setCheckable(True)
         a("recalculate", qt("qt.recalculate"), self.recalculate, icon="history", shortcut="F9")
         a("use_result", qt("qt.use_as_data"), self.use_result_as_data, icon="table-2")
         a("analysis_graph", qt("qt.show_analysis_graph"), lambda: self.switch_run_view("graph"), icon="chart-line")
@@ -1176,6 +1183,8 @@ class MainWindow(QMainWindow):
           lambda: self.analyze(method=set_intersections.METHOD), icon="grid-3x3")
         a("calendar_heatmap", tr("calendar_heatmap.menu"),
           lambda: self.analyze(method=calendar_heatmap.METHOD), icon="calendar-days")
+        a("replicate_traces", tr("xytraces.menu"),
+          lambda: self.analyze(method=replicate_traces.METHOD), icon="chart-line")
         a("ridgeline_plot", tr("ridgeline.menu"),
           lambda: self.analyze(method=ridgeline_plot.METHOD), icon="chart-line")
         self.drawing = GraphDrawing(self)  # Pointer tools of the graph canvas: actions before the ribbon.
@@ -1741,6 +1750,10 @@ class MainWindow(QMainWindow):
         self.actions["layout_page_grid"].setEnabled(has_layout_view)
         self.actions["layout_snap_grid"].setEnabled(has_layout_view)
         self.actions["layout_snap_objects"].setEnabled(has_layout_view)
+        objects_dock = getattr(self.page, "layout_objects_dock", None)
+        objects_ready = idle and self.gallery is None and kind in {"layout", "saved-layout"} and objects_dock is not None
+        self.actions["layout_objects"].setEnabled(objects_ready)
+        self.actions["layout_objects"].setChecked(objects_ready and objects_dock.is_open)
         self.actions["plot_margins"].setEnabled(plot and not locked)
         chained = kind in {"result", "graph"} and self.project.runs[self.selected[1]].source is not None
         self.actions["analyze_result"].setEnabled(kind == "result" and idle)
@@ -1751,7 +1764,7 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+        for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "pls_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
                     "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "permanova_factorial", "sign_test", "control_chart", "gage_rr", "manova",
                     "monte_carlo",
@@ -2514,6 +2527,8 @@ class MainWindow(QMainWindow):
 
     def show_sheet(self, kind, key, *, restoring_session=False):
         sheet_changed = self.selected != (kind, key)
+        if sheet_changed and not restoring_session and (old_dock := getattr(self.page, "layout_objects_dock", None)) is not None:
+            old_dock.clear_saved_selection()
         explorer = getattr(self.page, "xy_explorer", None)
         keep_xy_explorer = not sheet_changed and not restoring_session and explorer is not None and not explorer.isHidden()
         if self.worksheet_notes is not None and self.project.sheet_key((kind, key)) != self.worksheet_notes.sheet_key:
@@ -2542,6 +2557,8 @@ class MainWindow(QMainWindow):
         else:
             page = self._run_page(kind, key)
         self._replace_page(page)
+        if hasattr(page, "layout_objects_dock"):
+            page.layout_objects_dock.restore_session(restore_selection=restoring_session)
         if keep_xy_explorer and hasattr(page, "xy_explorer"):
             page.xy_explorer.open_panel(True)
         self.page_layout.activate()
@@ -2654,8 +2671,7 @@ class MainWindow(QMainWindow):
                 self.cell_changed(self.sheet.currentIndex())
                 self.update_title()
                 self.update_actions()
-                if dialog.original.columns != settings.columns:
-                    self.refresh_runs(self.project.worksheet_title_graphs(title))
+                self.refresh_runs(self.project.worksheet_title_graphs(title, dialog.original, settings))
         finally:
             dialog.deleteLater()
 
@@ -3002,7 +3018,7 @@ class MainWindow(QMainWindow):
             self._worksheet_command(self.selected, "delete")
 
     def _canvas(self, page, figure, *, toolbar=True, run=None, paper=None, imported_layout=False, reference=None,
-                placeholders=()):
+                placeholders=(), saved_layout=False):
         canvas = SheetCanvas(figure) if paper is None else PaperCanvas(figure, paper, placeholders=placeholders)
         canvas.setMinimumSize(200, 160)
         page.canvases.append(canvas)
@@ -3035,8 +3051,14 @@ class MainWindow(QMainWindow):
         if toolbar and paper is not None and not imported_layout and reference and reference[0] == "layout":
             page.layout_view = LayoutView(preview)
             self.update_layout_view(page=page)
-            line.addWidget(page.layout_view, 1)
-        elif run is not None and run.method == XY_METHOD and paper is None:
+            page.layout_objects_split = QSplitter(Qt.Orientation.Horizontal)
+            page.layout_objects_split.addWidget(page.layout_view)
+            line.addWidget(page.layout_objects_split, 1)
+        elif saved_layout and toolbar:
+            page.layout_objects_split = QSplitter(Qt.Orientation.Horizontal)
+            page.layout_objects_split.addWidget(preview)
+            line.addWidget(page.layout_objects_split, 1)
+        elif run is not None and run.method in (XY_METHOD, replicate_traces.METHOD) and paper is None:
             page.xy_source_split = QSplitter(Qt.Orientation.Horizontal)
             page.xy_source_split.addWidget(preview)
             line.addWidget(page.xy_source_split, 1)
@@ -3054,6 +3076,14 @@ class MainWindow(QMainWindow):
             self.drawing.attach(page, canvas, tools if toolbar else None, run)
             self.insets.attach(page, canvas, tools if toolbar else None, run)
             if toolbar:
+                from .label_drag import LabelDrag
+
+                page.label_drag = LabelDrag(
+                    canvas, records=lambda: (run.style or {}).get("observation_labels", []),
+                    allowed=lambda: (self._graph_mouse_available(page, run)
+                                     and (self.inspector is None or not self.inspector.has_draft)),
+                    commit=lambda records: self._move_observation_label(run, records),
+                )
                 callbacks = canvas.callbacks
                 press_cid = canvas.mpl_connect(
                     "button_press_event", lambda event: self._graph_format_click(event, page, run))
@@ -3065,19 +3095,59 @@ class MainWindow(QMainWindow):
             self._open_inspector(run, canvas, line)
         return canvas  # No draw_idle(): showing the page resizes the canvas, which draws it once (SheetCanvas).
 
+    def _graph_mouse_available(self, page, run):
+        return (self.page is page and self.selected and self.selected[0] == "graph"
+                and self.project.runs[self.selected[1]] is run and self.gallery is None
+                and self.job is None and not self.table_move.active
+                and self.plot_tools is not None and not self.plot_tools.mode
+                and not (self.drawing.controller and self.drawing.controller.mode)
+                and not (self.insets.controller and self.insets.controller.mode))
+
+    def _move_observation_label(self, run, records):
+        from analisi.observation_labels import LABELS, translate_label_error
+
+        try:
+            changed = self.project.change_graph_style_option(run, LABELS, records, tr("label.move"))
+        except ValueError as error:
+            self.error(translate_label_error(error))
+            return
+        if changed:
+            self._after_style_batch((run.uid,), tr("label.move"))
+
     def _graph_format_click(self, event, page, run):
         def active():
-            return (self.page is page and self.selected and self.selected[0] == "graph"
-                    and self.project.runs[self.selected[1]] is run and self.gallery is None
-                    and self.job is None and not self.table_move.active
-                    and self.plot_tools is not None and not self.plot_tools.mode
-                    and not (self.drawing.controller and self.drawing.controller.mode)
-                    and not (self.insets.controller and self.insets.controller.mode))
+            return self._graph_mouse_available(page, run)
 
         if not active():
             return
         from .legend import legend_at
 
+        if event.button == 3 and self.actions["bubble_style"].isEnabled():
+            from .bubble_style import categorical_legend_role
+
+            mouse = event.guiEvent
+            target = legend_at(event)
+            if target and mouse is not None and hasattr(mouse, "globalPosition"):
+                role = categorical_legend_role(event.canvas.figure, target[0])
+                if role is not None:
+                    position = mouse.globalPosition().toPoint()
+
+                    def open_bubble_legend_menu():
+                        if not active():
+                            return
+                        menu = QMenu(page)
+                        formatting = menu.addAction(self.actions["format_legend"].text())
+                        order = menu.addAction(tr("bubble.style.level_order.context"))
+                        choice = menu.exec(position)
+                        menu.deleteLater()
+                        if active():
+                            if choice is formatting:
+                                self.format_legend(entry=target[1])
+                            elif choice is order:
+                                self.reorder_bubble_legend(run, role)
+
+                    QTimer.singleShot(0, page, open_bubble_legend_menu)
+            return
         if event.button == 3 and self.actions["format_grouped_bar"].isEnabled():
             mouse = event.guiEvent
             if mouse is not None and hasattr(mouse, "globalPosition") and legend_at(event) is None:
@@ -3148,6 +3218,7 @@ class MainWindow(QMainWindow):
 
     # == inspector =================================================================================
     def _open_inspector(self, run, canvas, line):
+        from analisi.observation_labels import LABELS, has_label_offsets
         from .inspector import GraphInspector
 
         def closed():
@@ -3155,9 +3226,14 @@ class MainWindow(QMainWindow):
             self.dispose_inspector()
 
         project = self.project
+
+        def commit(style):
+            previous = run.style or {}
+            label_edit = previous.get(LABELS) != style.get(LABELS) and (has_label_offsets(previous) or has_label_offsets(style))
+            self.commit_style(run, style, project=project, record_history=run.method == GROUPED_GRAPH or label_edit)
+
         self.inspector = GraphInspector(run, canvas, confirmed=lambda: run.style,
-                                        commit=lambda style: self.commit_style(run, style, project=project,
-                                                                               record_history=run.method == GROUPED_GRAPH),
+                                        commit=commit,
                                         closed=closed, element=self.inspector_element)
         line.addWidget(self.inspector)
 
@@ -3204,6 +3280,9 @@ class MainWindow(QMainWindow):
 
     def settle_graph_draft(self):
         """Before leaving the drawn style behind: apply or discard an Inspector draft, or stay."""
+        label_drag = getattr(self.page, "label_drag", None)
+        if label_drag is not None:
+            label_drag.cancel()
         self.drawing.cancel()  # A pointer preview is never saved, exported or recalculated.
         self.table_move.cancel()
         self.insets.cancel()
@@ -3228,6 +3307,7 @@ class MainWindow(QMainWindow):
             page.command(self.actions["place_layout_graph"])
         if layout.graph_links or any(ref is not None for ref in layout.panels):
             page.command(self.actions["layout_go_origin"])
+        page.command(self.actions["layout_objects"])
         page.command(self.actions["linked_table"])
         page.command(self.actions["linked_table_move"])
         page.finish_actions()
@@ -3287,6 +3367,12 @@ class MainWindow(QMainWindow):
                 canvas.layout_drop = LayoutDrop(canvas, self.navigator, lambda point: slots.get(canvas.inaxes(point)),
                                                 resolve_graph,
                                                 lambda slot, graph: self._assign_layout_graph(index, slot, graph))
+            if hasattr(page, "layout_objects_split"):
+                from .layout_objects import LayoutObjectsDockController
+
+                page.layout_objects_dock = LayoutObjectsDockController(
+                    self, page, page.layout_objects_split, layout_index=index
+                )
         return page
 
     def _stale(self, page, runs):
@@ -3311,6 +3397,8 @@ class MainWindow(QMainWindow):
         if positioned.get("panels") or positioned.get("placeholders"):
             page.command(self.actions["layout_position"])
             page.command(self.actions["insert_layout_text"])
+        if run.result is not None and run.result.figure is not None:
+            page.command(self.actions["layout_objects"])
         graphs = self.project.layout_panel_graphs(run)
         panels = run.options.get(LEGACY_EDITABLE_PANELS)
         if self.project.imported_vector_format(run) == "emf":
@@ -3477,6 +3565,10 @@ class MainWindow(QMainWindow):
         if result.style_warning:
             page.notice(result.style_warning)
         for notice in result.notices:
+            if run.method == replicate_traces.METHOD:
+                from .replicate_traces_dialog import notice as replicate_notice
+                page.notice(replicate_notice(notice))
+                continue
             page.notice(gage_rr_labels.notice(notice) if run.method == "Measurement system study (Gage R&R)"
                         else ui(notice))
         if kind == "result":
@@ -3576,8 +3668,9 @@ class MainWindow(QMainWindow):
             canvas = self._canvas(page, result.figure, run=run if kind == "graph" else None,
                          paper=paper if paper is not None or not saved_layout else result.figure.get_size_inches(),
                          imported_layout=saved_layout and paper is not None, reference=reference,
-                         placeholders=empty)
-            if kind == "graph" and run.method == XY_METHOD:
+                         placeholders=empty, saved_layout=saved_layout)
+            if kind == "graph" and run.method in (XY_METHOD, replicate_traces.METHOD):
+                # The traces per replicate carry the native XY point metadata: the same explorer and source sheet.
                 from .xy_point_explorer import PointExplorer, can_explore
                 from .xy_source_dock import XYSourceDockController
 
@@ -3626,6 +3719,12 @@ class MainWindow(QMainWindow):
                 attach_graph_interactions(self, page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
+            if saved_layout and hasattr(page, "layout_objects_split"):
+                from .layout_objects import LayoutObjectsDockController
+
+                page.layout_objects_dock = LayoutObjectsDockController(
+                    self, page, page.layout_objects_split, imported_run=run
+                )
         else:
             page.notice(qt("qt.not_calculated"))
             page.layout_.addStretch(1)
@@ -3648,6 +3747,11 @@ class MainWindow(QMainWindow):
             self.actions["xy_source_sheet"].setChecked(False)
             return
         if self.actions["xy_source_sheet"].isEnabled():
+            dock.open_panel(not dock.is_open, focus=True)
+
+    def toggle_layout_objects(self):
+        dock = getattr(self.page, "layout_objects_dock", None)
+        if dock is not None and self.actions["layout_objects"].isEnabled():
             dock.open_panel(not dock.is_open, focus=True)
 
     def _attach_scatter_matrix_interactions(self, page, canvas, run):
@@ -5266,6 +5370,32 @@ class MainWindow(QMainWindow):
         order = [item.key for _, group in groups for item in reversed(group)]
         self._apply_series_drawing_order(run, series, previous, order, qt("qt.reverse_series_drawing_order"))
 
+    def reorder_bubble_legend(self, run, role):
+        if not self.actions["bubble_style"].isEnabled() or not self.settle_graph_draft():
+            return
+        from .bubble_style import edit_bubble_level_order
+
+        project, reference = self.project, self.selected
+        figure = run.result.figure
+        section = deepcopy((run.style or {}).get("bubble") or {})
+        order = edit_bubble_level_order(self, describe_bubble_artists(figure), role, section.get("level_orders", {}))
+        if (order is None or self.project is not project or self.selected != reference
+                or reference[1] >= len(project.runs) or project.runs[reference[1]] is not run
+                or run.result is None or run.result.figure is not figure):
+            return
+        if order:
+            section["level_orders"] = order
+        else:
+            section.pop("level_orders", None)
+        try:
+            changed = project.change_graph_style_option(run, "bubble", section, tr("bubble.style.level_order.title"))
+        except ValueError as error:
+            self.error(error)
+            return
+        if changed:
+            self.show_sheet(*reference)
+            self.status(qt("qt.style_applied"))
+
     def edit_bubble_style(self):
         """Preview the encoding and store one undoable change."""
         if not self.actions["bubble_style"].isEnabled() or not self.settle_graph_draft():
@@ -5958,6 +6088,15 @@ class MainWindow(QMainWindow):
         self.actions["layout_group"].setEnabled(can_align)
         self.actions["layout_front"].setEnabled(bool(selected_objects))
         self.actions["layout_back"].setEnabled(bool(selected_objects))
+        arr_count = len(arrangable.panels) if arrangable is not None else 0
+        self.actions["layout_forward"].setEnabled(
+            arrangable is not None
+            and step_layered(arrangable.arrangement, arrangable.selected, arr_count, forward=True) is not None
+        )
+        self.actions["layout_backward"].setEnabled(
+            arrangable is not None
+            and step_layered(arrangable.arrangement, arrangable.selected, arr_count, forward=False) is not None
+        )
         center = self.actions["layout_center_page"]
         center.setEnabled(bool(self._layout_centerable(arrangable)))
         center.setToolTip(qt("qt.positioned_center_page_tip" if positioned_selection else "qt.layout_center_page_tip"))
@@ -6000,6 +6139,8 @@ class MainWindow(QMainWindow):
             shortcuts = [] if selected_objects else [QKeySequence(shortcut)]
             if self.actions[key].shortcuts() != shortcuts:
                 self.actions[key].setShortcuts(shortcuts)
+        if (dock := getattr(self.page, "layout_objects_dock", None)) is not None and not dock._syncing:
+            dock.sync_selection_from_controller()
 
     def _commit_layout_arrangement(self, controller, arrangement):
         if arrangement == controller.layout.arrangement:
@@ -6146,16 +6287,19 @@ class MainWindow(QMainWindow):
     def arrange_layout_selection(self, command):
         controller = self._active_layout_selection()
         imported_command = command in (*LAYOUT_EDGES, *LAYOUT_DISTRIBUTIONS, *LAYOUT_AXIS_ALIGNMENT,
-                                       "group", "ungroup", "lock", "front", "back")
+                                       "group", "ungroup", "lock", "unlock", "front", "back", "forward", "backward")
         positioned_selection = self._active_positioned_selection() if imported_command else None
         controller = controller or positioned_selection
-        if controller is None or not self.actions[f"layout_{command}"].isEnabled():
+        action_key = "layout_lock" if command == "unlock" else f"layout_{command}"
+        if controller is None or not self.actions[action_key].isEnabled():
             return
         objects = controller.objects
         arrangement = controller.arrangement
         if command == "lock" and controller.selected.issubset(arrangement.locked):
             command = "unlock"
-        if positioned_selection is not None and command in {"front", "back", "group", "ungroup", "lock", "unlock"}:
+        if positioned_selection is not None and command in {
+            "front", "back", "forward", "backward", "group", "ungroup", "lock", "unlock"
+        }:
             run = self.project.runs[self.selected[1]]
             try:
                 changed = self.project.arrange_imported_layout_panels(run, controller.selected, command)
@@ -6167,6 +6311,11 @@ class MainWindow(QMainWindow):
             return
         if command in {"front", "back"}:
             arrangement = layered(arrangement, controller.selected, len(controller.panels), front=command == "front")
+        elif command in {"forward", "backward"}:
+            updated = step_layered(arrangement, controller.selected, len(controller.panels), forward=command == "forward")
+            if updated is None:
+                return
+            arrangement = updated
         elif command in {"group", "ungroup", "lock", "unlock"}:
             arrangement = change_objects(arrangement, objects, command, len(controller.panels))
         else:
@@ -6287,6 +6436,8 @@ class MainWindow(QMainWindow):
             self.update_title()
             self.update_actions()
             self.table_move.sync()
+            if (dock := getattr(self.page, "layout_objects_dock", None)) is not None:
+                dock.refresh()
         else:
             self.show_sheet(kind, key)
         self.status(tr("linked_table.applied"))
@@ -6915,6 +7066,8 @@ class MainWindow(QMainWindow):
     def _capture(self):
         """What the active tab shows, kept for when it comes back. Nothing of the project is copied."""
         session = self.sessions.active
+        if self.page is not None and (dock := getattr(self.page, "layout_objects_dock", None)) is not None:
+            dock.save_session_selection()
         self.dispose_inspector()  # Stores the element the Inspector had selected in this session.
         self.flush_info()
         self.info_editor = None
@@ -7539,8 +7692,12 @@ class MainWindow(QMainWindow):
         source_dock = getattr(self.page, "xy_source_dock", None) if self.gallery is None else None
         source_scope = source_dock.pane if (source_dock is not None and source_dock.is_open) else None
         source_target = source_dock.table if source_scope is not None else None
+        objects_dock = getattr(self.page, "layout_objects_dock", None) if self.gallery is None else None
+        objects_scope = objects_dock.pane if (objects_dock is not None and objects_dock.is_open) else None
+        objects_target = objects_dock.tree if objects_scope is not None else None
         panes = [(scope, destination) for scope, widget in (
-            (self.nav_card, self.navigator), (body, preferred), (source_scope, source_target), (notes, notes_target),
+            (self.nav_card, self.navigator), (body, preferred), (source_scope, source_target),
+            (objects_scope, objects_target), (notes, notes_target),
             (inspector, inspector.selector if inspector is not None else None))
                  if (destination := target(scope, widget)) is not None]
         if not panes:

@@ -444,6 +444,51 @@ class MappingFieldWidget(QWidget):
             self.button.setEnabled(True)
 
 
+def categorical_legend_role(figure, legend):
+    """Match a visible native Bubble guide to the level list it displays."""
+    state = describe_bubble_artists(figure)
+    if not state:
+        return None
+    if legend.get_gid() == "bubble-shape-legend":
+        role = "shape"
+    elif (legend.get_gid() == "bubble-group-legend"
+          or (figure.axes and legend is figure.axes[0].get_legend()
+              and getattr(legend, "_tramastat_bubble_owned", False))):
+        role = "group"
+    else:
+        return None
+    return role if state[f"{role}_levels"] else None
+
+
+def edit_bubble_level_order(parent, state, role, orders):
+    """Return all local level orders after a confirmed edit, or None on cancel or no change."""
+    from .category_order import CategoryOrderDialog
+
+    column = state[f"{role}_column"]
+    counts = Counter(entry[0] for entry in state[f"{role}_rows"] if entry is not None)
+    display = state[f"{role}_display_map"]
+    entries = {
+        token: LevelEntry(token, None, raw_label, display[token], counts[token], raw_label != display[token])
+        for token, raw_label, *_ in state[f"{role}_levels"]
+    }
+    order = bubble_level_order(state, {"level_orders": orders}, role)
+    draft = LevelOrderDraft(entries.values(), order, row_order=(entries[token] for token in counts))
+    dialog = CategoryOrderDialog(parent, column, draft, graph_order=True)
+    try:
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            value = draft.result()
+            if value is not None:
+                updated = dict(orders)
+                if value:
+                    updated[role] = {"column": column, "levels": value}
+                else:
+                    updated.pop(role, None)
+                return updated
+    finally:
+        dialog.deleteLater()
+    return None
+
+
 class BubbleStyleDialog(QDialog):
     """Live-previewing, single-Apply dialog for all multivariate Bubble plot encodings."""
 
@@ -687,28 +732,10 @@ class BubbleStyleDialog(QDialog):
             status.setText(tr("bubble.style.level_order.local" if order else "bubble.style.level_order.following"))
 
     def edit_level_order(self, role):
-        from .category_order import CategoryOrderDialog
-
-        column = self.state[f"{role}_column"]
-        counts = Counter(entry[0] for entry in self.state[f"{role}_rows"] if entry is not None)
-        display = self.state[f"{role}_display_map"]
-        entries = {
-            token: LevelEntry(token, None, raw_label, display[token], counts[token], raw_label != display[token])
-            for token, raw_label, *_ in self.state[f"{role}_levels"]
-        }
-        order = bubble_level_order(self.state, {"level_orders": self.level_orders}, role)
-        draft = LevelOrderDraft(entries.values(), order, row_order=(entries[token] for token in counts))
-        dialog = CategoryOrderDialog(self, column, draft, graph_order=True)
-        try:
-            if dialog.exec() == QDialog.DialogCode.Accepted:
-                value = draft.result()
-                if value:
-                    self.level_orders[role] = {"column": column, "levels": value}
-                elif value == []:
-                    self.level_orders.pop(role, None)
-                self._sync_level_orders()
-        finally:
-            dialog.deleteLater()
+        order = edit_bubble_level_order(self, self.state, role, self.level_orders)
+        if order is not None:
+            self.level_orders = order
+            self._sync_level_orders()
 
     def _edit_category_colors(self):
         levels = [(item[0], item[1], item[2]) for item in self.state.get("group_levels", ())]

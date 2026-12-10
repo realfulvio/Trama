@@ -1,0 +1,8 @@
+{
+  "initial": {"list": [3, 2, 1, 0], "locked": [2], "selected": []},
+  "click_group_member": {"list": [3, 2, 1, 0], "locked": [2], "selected": [0, 1]},
+  "front": {"list": [1, 0, 3, 2], "locked": [2], "selected": [0, 1]},
+  "undo": {"list": [3, 2, 1, 0], "locked": [2]},
+  "redo": {"list": [1, 0, 3, 2], "locked": [2]},
+  "reopen": {"list": [1, 0, 3, 2], "locked": [2], "selected": []}
+}

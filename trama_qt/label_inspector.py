@@ -11,15 +11,18 @@ selected in the "Single point" section (a click on the graph or the list there),
 point. An observation setting that cannot be drawn stays in the list with its reason and can always be reset.
 """
 from copy import deepcopy
+from math import isfinite
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QPushButton, QWidget)
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget)
 
 from analisi.i18n import tr
-from analisi.observation_labels import (DEFAULT_LIMIT, LABELS, MAX_LIMIT, POSITIONS, ROW_TITLE, find_series_record,
-                                        label_statuses, override_of, reason_text, resolve_origin, source_choices,
-                                        text_at, with_override, with_series, without_override)
+from analisi.observation_labels import (DEFAULT_LIMIT, LABELS, MAX_LIMIT, MAX_OFFSET, POSITIONS, ROW_TITLE,
+                                        find_series_record, label_statuses, offset_of, override_of, reason_text,
+                                        resolve_origin, source_choices, text_at, with_offset, with_override,
+                                        with_series, without_override)
 from analisi.point_style import PointStatus, point_map, support_reason
 from analisi.presentation import GROUPED_PREFIX
 
@@ -42,6 +45,55 @@ def _muted(text=""):
     label.setObjectName("muted")
     label.setWordWrap(True)
     return label
+
+
+class LabelPositionDialog(QDialog):
+    def __init__(self, parent, offset):
+        super().__init__(parent)
+        self.setWindowTitle(tr("label.exact_position").removesuffix("…"))
+        self.offset = None
+        layout = QVBoxLayout(self)
+        layout.addWidget(_muted(tr("label.offset_hint")))
+        form = QFormLayout()
+        self.fields = [QLineEdit(str(value) if value else "") for value in offset]
+        for field, key in zip(self.fields, ("label.offset_x", "label.offset_y"), strict=True):
+            field.setAccessibleName(tr(key))
+            field.setPlaceholderText("0")
+            form.addRow(tr(key), field)
+        layout.addLayout(form)
+        self.error = QLabel()
+        self.error.setObjectName("errorBanner")
+        self.error.setWordWrap(True)
+        self.error.hide()
+        layout.addWidget(self.error)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setDefault(True)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        shortcuts = getattr(parent.window(), "show_shortcuts", None)
+        if shortcuts is not None:
+            QShortcut(QKeySequence("F1"), self, shortcuts)
+        theme.fit_dialog(self, 390, 230)
+        self.fields[0].setFocus()
+        self.fields[0].selectAll()
+
+    def accept(self):
+        values = []
+        for field in self.fields:
+            try:
+                value = float(field.text().strip().replace(",", ".") or "0")
+                if not isfinite(value) or abs(value) > MAX_OFFSET:
+                    raise ValueError
+            except ValueError:
+                self.error.setText(tr("label.offset_range", maximum=MAX_OFFSET))
+                self.error.show()
+                field.setFocus()
+                field.selectAll()
+                return
+            values.append(value)
+        self.offset = tuple(values)
+        super().accept()
 
 
 class LabelEditor:
@@ -102,6 +154,8 @@ class LabelEditor:
         host.messages[OBSERVATION] = host.messages[SOURCE]
         self.summary = _muted()
         form.addRow(self.summary)
+        self.drag_hint = _muted(tr("label.drag_hint"))
+        form.addRow(self.drag_hint)
 
         title = QLabel(tr("label.point"))
         title.setObjectName("sectionTitle")
@@ -112,6 +166,10 @@ class LabelEditor:
         self.mode.setAccessibleName(tr("label.point"))
         self.mode.currentIndexChanged.connect(lambda _i: self._edited(OBSERVATION))
         form.addRow(self.mode)
+        self.exact_position = QPushButton(tr("label.exact_position"))
+        self.exact_position.setAutoDefault(False)
+        self.exact_position.clicked.connect(self._edit_position)
+        form.addRow(self.exact_position)
 
         title = QLabel(tr("label.observations"))
         title.setObjectName("sectionTitle")
@@ -194,9 +252,11 @@ class LabelEditor:
         supported = self._supported()
         record = supported and self._position() is not None
         self.source.setEnabled(supported)
+        self.drag_hint.setVisible(record and not self.host.has_draft)
         for widget in (self.show, self.color.row, self.position, self.size, self.limit):
             widget.setEnabled(record)
         self.mode.setEnabled(record and self._selected() is not None)
+        self.exact_position.setEnabled(self.mode.isEnabled())
         self.listing.setEnabled(bool(self._flat()))
         self.reset_selected_button.setEnabled(self.listing.currentRow() >= 0)
         reason = None
@@ -344,9 +404,13 @@ class LabelEditor:
             point = None
             if number < len(statuses) and position < len(statuses[number].observations):
                 point = statuses[number].observations[position]
-            state = tr("label.state.show" if item_record["show"] else "label.state.hide")
+            states = []
+            if "show" in item_record:
+                states.append(tr("label.state.show" if item_record["show"] else "label.state.hide"))
+            if "offset" in item_record:
+                states.append(tr("label.state.moved"))
             item = QListWidgetItem(tr("label.observation_item", row=item_record["source"]["row"],
-                                      series=self._name(record["series"]), state=state))
+                                      series=self._name(record["series"]), state=" · ".join(states)))
             item.setData(Qt.ItemDataRole.UserRole, (number, position))
             item.setToolTip(item.text())
             if point is None:
@@ -419,6 +483,23 @@ class LabelEditor:
         mode = self.mode.value()
         self._store(style, with_override(records, self._status(), self.series.key, point_map(self.series.artist),
                                          vertex, None if mode == FOLLOW else mode == SHOW))
+
+    def _edit_position(self):
+        self.host._flush()
+        record, vertex = self._record(), self._selected()
+        if record is None or vertex is None:
+            return
+        points = point_map(self.series.artist)
+        status = self._status()
+        dialog = LabelPositionDialog(self.host, offset_of(record, status, points, vertex))
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                candidate = deepcopy(self.host.draft)
+                self._store(candidate, with_offset(self._records(), status, self.series.key, points, vertex, dialog.offset))
+                if candidate != self.host.draft:
+                    self.host._preview(candidate)
+        finally:
+            dialog.deleteLater()
 
     def reset_selected(self):
         """Remove the setting chosen in the list of observations, whatever its state."""

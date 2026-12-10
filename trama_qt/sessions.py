@@ -65,6 +65,8 @@ class Session:
     section_sheets: dict = field(default_factory=dict)
     empty_section: str | None = None
     xy_source_states: dict = field(default_factory=dict)
+    layout_objects_open: bool = False
+    layout_objects_states: dict = field(default_factory=dict)
 
     def reset(self, project):
         """A fresh project in this tab (the last tab closed)."""
@@ -78,6 +80,8 @@ class Session:
         self.sheet_history.clear()
         self.sheet_position = -1
         self.xy_source_states.clear()
+        self.layout_objects_open = False
+        self.layout_objects_states.clear()
 
     def remap_sheet(self, ref, replacement=None):
         def remap(item):
@@ -92,6 +96,16 @@ class Session:
         self.sheet_history = [item for item in history if item is not None]
         self.section_sheets = {kind: mapped for kind, item in self.section_sheets.items()
                                if (mapped := remap(item)) is not None}
+        remapped_objects = {}
+        for key, state in self.layout_objects_states.items():
+            if isinstance(key, tuple) and key[0] == "layout":
+                if (mapped := remap(key)) is not None:
+                    remapped_objects[mapped] = state
+            elif isinstance(key, tuple) and key[0] == "saved-layout" and key == ref and replacement is None:
+                continue
+            else:
+                remapped_objects[key] = state
+        self.layout_objects_states = remapped_objects
 
     def visit(self, ref):
         self.section_sheets[sheet_section(ref[0])] = ref

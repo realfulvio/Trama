@@ -178,6 +178,7 @@ from . import permanova_dialog
 from . import sign_test_dialog
 from . import control_chart_dialog
 from . import gage_rr_dialog
+from . import replicate_traces_dialog
 from . import manova_dialog
 from . import pcoa_dialog
 from . import permanova_factorial_dialog
@@ -334,6 +335,7 @@ class AnalysisDialog(QDialog):
         self.sign_test = None
         self.control_chart = None
         self.gage_rr = None
+        self.replicate_traces = None
         self.manova = None
         self.pcoa = None
         self.permanova_factorial = None
@@ -615,6 +617,7 @@ class AnalysisDialog(QDialog):
         self.sign_test = None
         self.control_chart = None
         self.gage_rr = None
+        self.replicate_traces = None
         self.manova = None
         self.pcoa = None
         self.permanova_factorial = None
@@ -812,6 +815,8 @@ class AnalysisDialog(QDialog):
             page_specs = control_chart_dialog.page_specs()
         if self.method == gage_rr_dialog.engine.METHOD:
             page_specs = gage_rr_dialog.page_specs()
+        if self.method == replicate_traces_dialog.engine.METHOD:
+            page_specs = replicate_traces_dialog.page_specs()
         if self.method == pivot_editor.METHOD:
             page_specs = pivot_editor.page_specs()
         if self.method == manova_dialog.engine.METHOD:
@@ -1071,6 +1076,7 @@ class AnalysisDialog(QDialog):
                                            sign_test_dialog.engine.METHOD,
                                            control_chart_dialog.engine.METHOD,
                                            gage_rr_dialog.engine.METHOD,
+                                           replicate_traces_dialog.engine.METHOD,
                                            manova_dialog.engine.METHOD,
                                            *pcoa_dialog.METHODS,
                                            permanova_factorial_dialog.engine.METHOD,
@@ -2170,6 +2176,7 @@ class AnalysisDialog(QDialog):
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
         self.control_chart = control_chart_dialog.attach(self, pages, saved)
         self.gage_rr = gage_rr_dialog.attach(self, pages, saved)
+        self.replicate_traces = replicate_traces_dialog.attach(self, pages, saved)
         self.manova = manova_dialog.attach(self, pages, saved)
         self.pcoa = pcoa_dialog.attach(self, pages, saved)
         self.permanova_factorial = permanova_factorial_dialog.attach(self, pages, saved)
@@ -2913,6 +2920,8 @@ class AnalysisDialog(QDialog):
             return self.control_chart.focus(name, error)
         if self.gage_rr is not None:
             return self.gage_rr.focus(name, error)
+        if self.replicate_traces is not None:
+            return self.replicate_traces.focus(name, error)
         if self.manova is not None:
             return self.manova.focus(name, error)
         if self.pcoa is not None:
@@ -2986,6 +2995,8 @@ class AnalysisDialog(QDialog):
             return self.control_chart.options()
         if self.gage_rr is not None:
             return self.gage_rr.options()
+        if self.replicate_traces is not None:
+            return self.replicate_traces.options()
         if self.manova is not None:
             return self.manova.options()
         if self.pcoa is not None:
@@ -3382,6 +3393,8 @@ class AnalysisDialog(QDialog):
                 self.control_chart.check(options)
             if self.gage_rr is not None:
                 self.gage_rr.check(options)
+            if self.replicate_traces is not None:
+                self.replicate_traces.check(options)
             if self.manova is not None:
                 self.manova.check(options)
             if self.pcoa is not None:
@@ -3659,6 +3672,8 @@ class AnalysisDialog(QDialog):
             return control_chart_dialog.message(error, field)
         if self.method == gage_rr_dialog.engine.METHOD:
             return gage_rr_dialog.message(error, field)
+        if self.method == replicate_traces_dialog.engine.METHOD:
+            return replicate_traces_dialog.message(error, field)
         if self.method == manova_dialog.engine.METHOD:
             return manova_dialog.message(error, field)
         if self.method in pcoa_dialog.METHODS:

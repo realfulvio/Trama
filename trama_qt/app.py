@@ -363,6 +363,14 @@ def main(argv=None):
         elif only == "qt-set-intersections":
             from .set_intersections_smoke import run
             status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")
+        elif only == "qt-replicate-traces":
+            from .replicate_traces_smoke import run
+            status = run(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                         size=_option(argv, "--size"))
+        elif only == "qt-layout-objects":
+            from .layout_objects_smoke import run
+            status = run(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                         size=_option(argv, "--size"))
         elif only == "qt-calendar-heatmap":
             from .calendar_heatmap_smoke import run
             status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")

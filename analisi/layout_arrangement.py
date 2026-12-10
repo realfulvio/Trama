@@ -217,6 +217,59 @@ def layered(arrangement, selected, count, *, front):
     return replace(arrangement, layers=() if layers == tuple(range(count)) else layers)
 
 
+def step_layered_status(arrangement, selected, count, *, forward):
+    """Move one single object or contiguous group by one depth step without splitting groups.
+
+    Returns ``(updated_arrangement, "")`` when possible, else ``(None, reason_code)``.
+    """
+    selected = set(selected)
+    if not selected or count < 2:
+        return None, "selection"
+    objects = arrangement.objects(selected)
+    if len(objects) != 1:
+        return None, "multi"
+    order = list(arrangement.paint_order(count))
+    target, = objects
+    positions = [pos for pos, index in enumerate(order) if index in target]
+    if len(positions) != len(target) or positions[-1] - positions[0] + 1 != len(positions):
+        return None, "split_group"
+    lo, hi = positions[0], positions[-1]
+    block = order[lo:hi + 1]
+    group_of = {index: group for group in arrangement.groups for index in group}
+    if forward:
+        if hi >= count - 1:
+            return None, "at_front"
+        neighbor = order[hi + 1]
+        neighbor_group = group_of.get(neighbor)
+        if neighbor_group is None:
+            new_order = [*order[:lo], neighbor, *block, *order[hi + 2:]]
+        else:
+            end = hi + 1 + len(neighbor_group)
+            if end > count or set(order[hi + 1:end]) != set(neighbor_group):
+                return None, "split_neighbor_group"
+            new_order = [*order[:lo], *order[hi + 1:end], *block, *order[end:]]
+    else:
+        if lo <= 0:
+            return None, "at_back"
+        neighbor = order[lo - 1]
+        neighbor_group = group_of.get(neighbor)
+        if neighbor_group is None:
+            new_order = [*order[:lo - 1], *block, neighbor, *order[hi + 1:]]
+        else:
+            start = lo - len(neighbor_group)
+            if start < 0 or set(order[start:lo]) != set(neighbor_group):
+                return None, "split_neighbor_group"
+            new_order = [*order[:start], *block, *order[start:lo], *order[hi + 1:]]
+    layers = () if tuple(new_order) == tuple(range(count)) else tuple(new_order)
+    return replace(arrangement, layers=layers), ""
+
+
+def step_layered(arrangement, selected, count, *, forward):
+    """Return the arrangement shifted by one depth step, or None if unavailable."""
+    updated, _reason = step_layered_status(arrangement, selected, count, forward=forward)
+    return updated
+
+
 def positioned(arrangement, panels, targets, page):
     """Set page coordinates and the actual drawing scale for the specified panels."""
     scales = dict(arrangement.scales)

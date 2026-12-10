@@ -7,7 +7,7 @@ Choose **Analyze → Principal coordinates and PERMDISP…** (in the analysis wi
 
 The two questions differ from PERMANOVA. PERMANOVA asks whether the groups sit in different places in the space of the distances; PERMDISP asks whether they are equally dispersed. A significant PERMANOVA with very different dispersions can come from the spread rather than from the position, which is why the two are usually read together.
 
-The analysis writes eight sheets and adds two linked graphs: the ordination and, when the test is on, the distances to the centroids. The worksheet is only read.
+The analysis writes eight sheets, plus **Pairwise dispersions** when comparisons are requested, and adds two linked graphs: the ordination and, when the test is on, the distances to the centroids. The worksheet is only read. A project saved before blocks and pairs existed reopens on the residual test, with no pairs.
 
 ## An example
 
@@ -42,9 +42,10 @@ PERMDISP: sums of squares 6.9946406668922405 (groups, 2 df) and 2.39548380059713
 |---|---|
 | Variables | At least two distinct numeric columns, ticked in the list; the order you give is the order of the recipe. |
 | Group (optional) | Colours the points and is needed for the test. |
+| Block (optional) | Restricts conditional permutations and pairwise comparisons to exchanges inside a block. A missing or excluded block omits the row. The number 1, the float 1.0 and the text "1" are different blocks. A block of one row stays its own block and is not pooled with the others. |
 | Row identifier (optional) | A label for the points, the tables and the selection banner. It is never used in the calculation; two rows with the same identifier stay two points. |
 
-The three roles must use different columns. A row with a blank, excluded, text or non-finite value in any variable is left out as a whole and listed with its reason; with a group assigned, a row without a group level is left out too.
+The roles must use different columns. A row with a blank, excluded, text or non-finite value in any variable is left out as a whole and listed with its reason; with a group or a block assigned, a row without that level is left out too.
 
 ## Distances
 
@@ -66,11 +67,26 @@ When every row used is identical there is no positive axis (rank zero): the Summ
 
 Tick **Dispersion test (PERMDISP)** to compute, for each row, the distance from the centroid of its group in the space of all positive axes, then a one-way ANOVA of those distances (sums of squares, df, mean squares and F). The test needs a group with at least two levels and at least two complete rows in each level; otherwise the dialog explains what is missing and the ordination alone can still be run with the test unticked.
 
-p comes from permutations of the residuals of the full model (as `vegan::permutest.betadisper`): the residuals are shuffled, added back to the fitted values, and the ANOVA is refitted. A permutation counts as extreme when F* ≥ F − √ε, and p = (extreme + 1) / (B + 1). **Permutations** goes from 99 to 9,999 (999 by default) and **Seed** is an integer: the same seed and the same number of permutations give the same p, also after the project is reopened.
+**Permutation scheme** chooses how the omnibus p is obtained.
+
+- **Permutation of residuals** (the default, as `vegan::permutest.betadisper`): the residuals of distance ~ group are shuffled across the whole sample, the same groups are fitted again and F* is computed. The observed centroids stay fixed. A block column still filters rows, but it does not restrict this shuffle. p = (extreme + 1) / (B + 1).
+- **Conditional permutation of distances**: the observed distances are shuffled inside each block. Centroids and group labels stay on the rows where they were estimated, so the result is conditional on those distances. Without a block column the whole sample is one block. If every block has a single row, nothing can move: F stays and p is left empty.
+
+**Conditional permutations** is **Full enumeration** or **Monte Carlo**. Enumeration lists every index order inside each block, including the identity, which reproduces the observed F. It stops, without refusing the analysis, when the product of the block factorials exceeds 100,000 or when that product times N exceeds 500,000,000: p stays empty, the observed ANOVA stays, and the Settings sheet says which limit was crossed. Enumeration uses p = extreme / total. Monte Carlo draws B orders from `numpy.random.Generator(PCG64(seed))`, with random(n_b) keys inside each block in block order, and uses p = (extreme + 1) / (B + 1). A Monte Carlo request past the work budget is refused before any draw.
+
+A permutation counts as extreme when F* ≥ F − √ε (ε of float64). **Permutations** goes from 99 to 9,999 (999 by default) and **Seed** is an integer from 0 to 2^64 − 1. They are hidden when the run does not draw (conditional full enumeration). The same seed and the same B give the same p, also after the project is reopened. The omnibus and each pairwise comparison start their own generator from that seed.
 
 **Small-sample correction** multiplies each distance by √(n_g / (n_g − 1)), as `betadisper(bias.adjust = TRUE)`; it is off by default.
 
 When the distances are equal inside every group the residual variance is zero: F and p are left blank and the Status column says why.
+
+## Pairwise dispersions
+
+**Comparisons** offers **None** (the default), **All pairs** or **Versus reference**. The choice is saved with the project. Pairs always use the conditional scheme above, with the same enumeration or Monte Carlo, the same B and the same seed, even when the omnibus permutes residuals.
+
+For a pair A/B the two-group ANOVA uses the distances to the centroid from the global fit, restricted to the rows of the two groups. Those distances are then permuted within the blocks of the pair (empty blocks dropped, the remaining blocks renumbered). Centroids are not fitted again. Labels are sorted alphabetically, so the sheet order is A–B, A–C, B–C. **Difference (B − A)** is the mean distance of the second label minus the mean distance of the first.
+
+The sheet reports N and the mean of each group, that difference, F, the numerator and residual degrees of freedom, the extreme count, the number of assignments, p, Holm p and, when p was not computed, the reason. Holm is applied only to the pairs whose p exists: those p values are sorted ascending (ties keep their order), multiplied by (m − rank) with rank starting at 0, replaced by the cumulative maximum and capped at 1. A pair is not estimable when every one of its blocks has a single row, when its enumeration crosses either limit, or when its residual variance is 0. A block that contains only one group, with several rows, is a valid test: every reassignment leaves F unchanged and p is 1.
 
 ## Results and graphs
 
@@ -78,6 +94,7 @@ When the distances are equal inside every group the residual variance is zero: F
 - **Eigenvalues and inertia**: every positive axis with its eigenvalue, share and cumulative share of inertia.
 - **Coordinates**: one row per observation with its source row, identifier, group and coordinates (at most 100 axis columns; the Settings sheet says when more axes exist).
 - **Distances to centroids**, **Dispersion by group** (N, mean and SD of the distances), **PERMDISP table**.
+- **Pairwise dispersions**, only when comparisons were requested and the test ran.
 - **Omitted rows** with their reason, and **Settings** with the recipe and the formulas.
 
 All numbers are shown, copied and exported with every stored digit.
@@ -86,15 +103,19 @@ The **ordination graph** shows two axes (1 and 2 by default) with the share of i
 
 Click a point in either graph to select it; the banner names its row, identifier and group. Double-click it, or use **Show source rows**, to select its row in the worksheet. Rows are found by identity, so this still works after the worksheet is reordered or when two rows share an identifier. Both graphs are ordinary graphs for style, export (PNG, SVG, PDF) and layouts; the selection ring is never exported.
 
-Changing the variables, the rows used or the distance recalculates the ordination. Changing only the seed, the number of permutations or the correction, or a group that leaves the same rows, reuses the last ordination.
+Changing the variables, the rows used or the distance recalculates the ordination. Changing the scheme, the seed, the number of permutations, the pairs or the small-sample correction reuses the last ordination when the same rows remain. A block column that drops a row (a missing or excluded block) is a new mask and a new ordination. The linked graphs keep reading the sheets already computed.
 
 ## Speed
 
-Measured in the build container (4 cores): Euclidean, 50,000 rows × 8 variables in 5 groups, ordination alone about 1 s and with 999 permutations about 6 s, with a traced memory peak of about 70 MiB (one N × N matrix would take 19 GB). Bray–Curtis, 1,500 × 8 with 999 permutations about 0.8 s, and 2,000 rows about 1.3 s. A calculation can be cancelled; the previous results stay as they were.
+Measured in the build container (4 cores): Euclidean, 50,000 rows × 8 variables in 5 groups, ordination alone about 1 s and with 999 permutations about 6 s, with a traced memory peak of about 70 MiB (one N × N matrix would take 19 GB). Bray–Curtis, 1,500 × 8 with 999 permutations about 0.8 s, and 2,000 rows about 1.3 s.
+
+On this notebook (Python 3.13.14, numpy 2.5.4): Euclidean, 50,000 rows × 6 responses in 8 groups, with the largest allowed Monte Carlo sample, B = 9,999. That is 499,950,000 shuffled distances, inside the limit of 500,000,000. The run took 50.13 s, with a traced peak of 73.5 MiB and a process peak of 292 MB, and it did not allocate an N × N matrix. Cancelling 0.5 s into a second run stopped it in 0.182 s and published nothing. B = 10,000 is refused before any permutation because it is outside 99–9,999.
+
+A calculation can be cancelled; the previous results stay as they were.
 
 ## Not included
 
-Permutations within blocks, pairwise comparisons of the dispersions, the spatial median as centre, and supplementary rows projected onto the axes.
+The spatial median as centre, and supplementary rows projected onto the axes.
 
 ## References
 

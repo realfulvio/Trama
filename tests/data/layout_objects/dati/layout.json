@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {"slot": 0, "title": "Risposta", "kind": "linked_graph", "source": "Studio A", "rect": [10, 10, 90, 85]},
+    {"slot": 1, "title": "Nota", "kind": "text", "rect": [15, 15, 85, 30]},
+    {"slot": 2, "title": "Riferimento", "kind": "static_picture", "rect": [10, 10, 90, 85]},
+    {"slot": 3, "title": "Risposta", "kind": "linked_graph", "source": "Studio B", "rect": [105, 10, 185, 85]}
+  ],
+  "paint_order": [0, 1, 2, 3],
+  "groups": [[0, 1]],
+  "locked": [2]
+}

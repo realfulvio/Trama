@@ -56,6 +56,7 @@ from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
 from analisi import set_intersections, set_intersections_labels
 from analisi import calendar_heatmap, calendar_heatmap_labels
+from analisi import replicate_traces, replicate_traces_labels
 from analisi import mosaic_plot, mosaic_plot_labels
 from analisi import ridgeline_plot, ridgeline_plot_labels
 from analisi import waterfall_plot, waterfall_plot_labels
@@ -286,6 +287,8 @@ def result_labels(method, title, frame=None):
         return set_intersections_labels.labels(title, frame)
     if method == calendar_heatmap.METHOD:
         return calendar_heatmap_labels.labels(title, frame)
+    if method == replicate_traces.METHOD:
+        return replicate_traces_labels.labels(title, frame)
     if method == ridgeline_plot.METHOD:
         return ridgeline_plot_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == MODEL_TERMS_SHEET and frame is not None and OMITTED_LOWER_TERMS in frame:
@@ -338,6 +341,8 @@ def result_labels(method, title, frame=None):
 def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
     sheet = title.partition(": ")[0]
+    if method == replicate_traces.METHOD:
+        return replicate_traces_labels.cells(title, frame)
     if title == "Confidence overlays":
         return frame.assign(**{name: frame[name].map(ui) for name in ("Overlay", "Status", "Hierarchy axis") if name in frame})
     if method in {"Nonlinear regression", "Global nonlinear regression"} and sheet == BREAKPOINT_SET:

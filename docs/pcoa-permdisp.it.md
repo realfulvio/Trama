@@ -7,7 +7,7 @@ Scegli **Analisi → Coordinate principali e PERMDISP…** (nella finestra delle
 
 Le due domande non sono quelle della PERMANOVA. La PERMANOVA chiede se i gruppi occupano posizioni diverse nello spazio delle distanze; la PERMDISP chiede se sono dispersi allo stesso modo. Una PERMANOVA significativa con dispersioni molto diverse può dipendere dalla dispersione e non dalla posizione: per questo di solito si leggono insieme.
 
-L'analisi scrive otto fogli e aggiunge due grafici collegati: l'ordinamento e, quando il test è attivo, le distanze dai centroidi. Il foglio di lavoro viene solo letto.
+L'analisi scrive otto fogli, più **Dispersioni a coppie** quando i confronti sono richiesti, e aggiunge due grafici collegati: l'ordinamento e, quando il test è attivo, le distanze dai centroidi. Il foglio di lavoro viene solo letto. Un progetto salvato prima di blocchi e coppie si riapre sul test dei residui, senza coppie.
 
 ## Un esempio
 
@@ -42,9 +42,10 @@ Scheda **Dati**:
 |---|---|
 | Variabili | Almeno due colonne numeriche diverse, spuntate nell'elenco; l'ordine che dai è quello della ricetta. |
 | Gruppo (facoltativo) | Colora i punti ed è necessario per il test. |
+| Blocco (facoltativo) | Limita le permutazioni condizionali e i confronti a coppie agli scambi dentro un blocco. Un blocco mancante o escluso omette la riga. Il numero 1, il decimale 1,0 e il testo "1" sono blocchi diversi. Un blocco di una riga resta un blocco a sé e non viene unito agli altri. |
 | Identificativo di riga (facoltativo) | Un'etichetta per i punti, le tabelle e la barra della selezione. Non entra mai nel calcolo; due righe con lo stesso identificativo restano due punti. |
 
-I tre ruoli devono usare colonne diverse. Una riga con un valore vuoto, escluso, testuale o non finito in una qualsiasi variabile viene omessa per intero ed elencata con il motivo; se il gruppo è assegnato, viene omessa anche una riga senza livello del gruppo.
+I ruoli devono usare colonne diverse. Una riga con un valore vuoto, escluso, testuale o non finito in una qualsiasi variabile viene omessa per intero ed elencata con il motivo; se il gruppo o il blocco è assegnato, viene omessa anche una riga senza quel livello.
 
 ## Distanze
 
@@ -66,11 +67,26 @@ Quando tutte le righe usate sono identiche non c'è nessun asse positivo (rango 
 
 Spunta **Test della dispersione (PERMDISP)** per calcolare, per ogni riga, la distanza dal centroide del suo gruppo nello spazio di tutti gli assi positivi, e poi un'ANOVA a una via di queste distanze (somme dei quadrati, gdl, medie dei quadrati e F). Il test richiede un gruppo con almeno due livelli e almeno due righe complete per livello; altrimenti il dialogo spiega cosa manca, e togliendo la spunta si può eseguire comunque il solo ordinamento.
 
-p viene dalle permutazioni dei residui del modello completo (come `vegan::permutest.betadisper`): i residui vengono rimescolati, sommati ai valori stimati e l'ANOVA viene ricalcolata. Una permutazione è estrema quando F* ≥ F − √ε, e p = (estreme + 1) / (B + 1). **Permutazioni** va da 99 a 9.999 (999 predefinito) e **Seme** è un intero: lo stesso seme con lo stesso numero di permutazioni dà lo stesso p, anche dopo aver riaperto il progetto.
+Lo **schema di permutazione** sceglie come si ottiene il p omnibus.
+
+- **Permutazione dei residui** (il predefinito, come `vegan::permutest.betadisper`): i residui di distanza ~ gruppo sono rimescolati su tutto il campione, gli stessi gruppi vengono adattati di nuovo e si calcola F*. I centroidi osservati restano fissi. Una colonna di blocco filtra ancora le righe, ma non restringe questo rimescolamento. p = (estreme + 1) / (B + 1).
+- **Permutazione condizionale delle distanze**: le distanze osservate sono rimescolate dentro ogni blocco. Centroidi ed etichette dei gruppi restano sulle righe in cui sono stati stimati, quindi il risultato è condizionato a quelle distanze. Senza colonna di blocco tutto il campione è un solo blocco. Se ogni blocco ha una sola riga, niente si può muovere: F resta e p resta vuoto.
+
+**Permutazioni condizionali** è **Enumerazione completa** o **Monte Carlo**. L'enumerazione elenca ogni ordine degli indici dentro ogni blocco, identità compresa, che riproduce la F osservata. Si ferma, senza rifiutare l'analisi, quando il prodotto dei fattoriali dei blocchi supera 100.000 o quando quel prodotto per N supera 500.000.000: p resta vuoto, l'ANOVA osservata resta e il foglio Impostazioni dice quale limite è stato superato. L'enumerazione usa p = estreme / totale. Il Monte Carlo estrae B ordini da `numpy.random.Generator(PCG64(seed))`, con random(n_b) chiavi dentro ogni blocco nell'ordine dei blocchi, e usa p = (estreme + 1) / (B + 1). Una richiesta Monte Carlo oltre il budget di lavoro è rifiutata prima di qualsiasi estrazione.
+
+Una permutazione è estrema quando F* ≥ F − √ε (ε di float64). **Permutazioni** va da 99 a 9.999 (999 predefinito) e **Seme** è un intero da 0 a 2^64 − 1. Restano nascosti quando il calcolo non estrae (enumerazione completa condizionale). Lo stesso seme con lo stesso B dà lo stesso p, anche dopo aver riaperto il progetto. L'omnibus e ogni confronto a coppie avviano un proprio generatore da quel seme.
 
 **Correzione per la numerosità** moltiplica ogni distanza per √(n_g / (n_g − 1)), come `betadisper(bias.adjust = TRUE)`; è spenta in partenza.
 
 Quando le distanze sono uguali dentro ogni gruppo la varianza residua è zero: F e p restano vuoti e la colonna Stato ne dice il motivo.
+
+## Dispersioni a coppie
+
+**Confronti** offre **Nessuno** (il predefinito), **Tutte le coppie** o **Contro il riferimento**. La scelta è salvata nel progetto. Le coppie usano sempre lo schema condizionale sopra, con la stessa enumerazione o lo stesso Monte Carlo, lo stesso B e lo stesso seme, anche quando l'omnibus permuta i residui.
+
+Per una coppia A/B l'ANOVA a due gruppi usa le distanze al centroide del fit globale, limitate alle righe dei due gruppi. Quelle distanze sono poi permutate dentro i blocchi della coppia (i blocchi vuoti si tolgono, gli altri si rinumerano). I centroidi non vengono stimati di nuovo. Le etichette sono ordinate alfabeticamente, quindi l'ordine del foglio è A–B, A–C, B–C. La **differenza (B − A)** è la distanza media della seconda etichetta meno la distanza media della prima.
+
+Il foglio riporta N e la media di ciascun gruppo, quella differenza, F, i gradi di libertà del numeratore e del residuo, il conteggio delle estreme, il numero di assegnazioni, p, il p di Holm e, quando p non è stato calcolato, il motivo. Holm si applica solo alle coppie di cui esiste p: quei p sono ordinati in modo crescente (i pari tengono l'ordine), moltiplicati per (m − rango) con rango che parte da 0, sostituiti dal massimo cumulato e limitati a 1. Una coppia non è stimabile quando ogni suo blocco ha una sola riga, quando la sua enumerazione supera uno dei due limiti, o quando la sua varianza residua è 0. Un blocco che contiene un solo gruppo, con più righe, è un test valido: ogni riassegnazione lascia F invariata e p è 1.
 
 ## Risultati e grafici
 
@@ -78,6 +94,7 @@ Quando le distanze sono uguali dentro ogni gruppo la varianza residua è zero: F
 - **Autovalori e inerzia**: ogni asse positivo con autovalore, quota e quota cumulata di inerzia.
 - **Coordinate per osservazione**: una riga per osservazione con riga di origine, identificativo, gruppo e coordinate (al massimo 100 colonne di assi; il foglio Impostazioni lo segnala quando gli assi sono di più).
 - **Distanze dai centroidi**, **Dispersione per gruppo** (N, media e DS delle distanze), **Tabella PERMDISP**.
+- **Dispersioni a coppie**, solo quando i confronti sono stati richiesti e il test è stato eseguito.
 - **Righe omesse** con il motivo, e **Impostazioni** con la ricetta e le formule.
 
 Tutti i numeri sono mostrati, copiati ed esportati con tutte le cifre memorizzate.
@@ -86,15 +103,19 @@ Il **grafico di ordinamento** mostra due assi (1 e 2 in partenza) con la quota d
 
 Fai clic su un punto di uno dei due grafici per selezionarlo; la barra indica riga, identificativo e gruppo. Con il doppio clic, o con **Mostra righe sorgenti**, la sua riga viene selezionata nel foglio. Le righe sono ritrovate per identità, quindi funziona anche dopo aver riordinato il foglio o quando due righe hanno lo stesso identificativo. Per stile, esportazione (PNG, SVG, PDF) e layout i due grafici si comportano come tutti gli altri; l'anello della selezione non viene mai esportato.
 
-Cambiare le variabili, le righe usate o la distanza ricalcola l'ordinamento. Cambiare solo il seme, il numero di permutazioni o la correzione, oppure un gruppo che lascia le stesse righe, riusa l'ultimo ordinamento.
+Cambiare le variabili, le righe usate o la distanza ricalcola l'ordinamento. Cambiare schema, seme, numero di permutazioni, coppie o correzione per la numerosità riusa l'ultimo ordinamento se restano le stesse righe. Una colonna di blocco che toglie una riga (blocco mancante o escluso) è una maschera nuova e un ordinamento nuovo. I grafici collegati continuano a leggere i fogli già calcolati.
 
 ## Velocità
 
-Misure nel container di build (4 core): euclidea, 50.000 righe × 8 variabili in 5 gruppi, solo ordinamento circa 1 s e con 999 permutazioni circa 6 s, con un picco di memoria tracciata di circa 70 MiB (una sola matrice N × N occuperebbe 19 GB). Bray–Curtis, 1.500 × 8 con 999 permutazioni circa 0,8 s, e 2.000 righe circa 1,3 s. Il calcolo si può annullare; i risultati precedenti restano come erano.
+Misure nel container di build (4 core): euclidea, 50.000 righe × 8 variabili in 5 gruppi, solo ordinamento circa 1 s e con 999 permutazioni circa 6 s, con un picco di memoria tracciata di circa 70 MiB (una sola matrice N × N occuperebbe 19 GB). Bray–Curtis, 1.500 × 8 con 999 permutazioni circa 0,8 s, e 2.000 righe circa 1,3 s.
+
+Su questo notebook (Python 3.13.14, numpy 2.5.4): euclidea, 50.000 righe × 6 risposte in 8 gruppi, con il campione Monte Carlo più grande ammesso, B = 9.999. Sono 499.950.000 distanze permutate, dentro il limite di 500.000.000. Il calcolo ha impiegato 50,13 s, con un picco tracciato di 73,5 MiB e un picco del processo di 292 MB, e non ha allocato una matrice N × N. Annullare a 0,5 s di una seconda esecuzione l’ha fermato in 0,182 s senza pubblicare nulla. B = 10.000 è rifiutato prima di qualsiasi permutazione perché è fuori da 99–9.999.
+
+Il calcolo si può annullare; i risultati precedenti restano come erano.
 
 ## Non incluso
 
-Permutazioni dentro i blocchi, confronti a coppie delle dispersioni, la mediana spaziale come centro e le righe supplementari proiettate sugli assi.
+La mediana spaziale come centro e le righe supplementari proiettate sugli assi.
 
 ## Bibliografia
 

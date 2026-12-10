@@ -75,10 +75,13 @@ class PcoaDialogTests(unittest.TestCase):
         everything = self.listed(dialog, "")
         self.assertEqual(everything.index(pcoa.METHOD), everything.index("PERMANOVA") + 1)
         self.assertNotIn(plot.ORDINATION_METHOD, everything)  # offered only for a coordinates sheet
-        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], ["Data", "Options"])
+        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
+                         ["Data", "Options", "Comparisons"])
         self.assertEqual(dialog.options(), {pcoa.VARIABLES: ["X", "Y", "Z"], pcoa.GROUP: "Gruppo", pcoa.ID: "ID",
                                             pcoa.DISTANCE: pcoa.EUCLIDEAN, pcoa.TEST: False, pcoa.BIAS: False,
-                                            pcoa.PERMUTATIONS: 999, pcoa.SEED: 0, pcoa.LINKED: True})
+                                            pcoa.SCHEME: pcoa.RESIDUALS, pcoa.P_METHOD: pcoa.MONTE_CARLO,
+                                            pcoa.PAIRS: pcoa.PAIRS_NONE, pcoa.PERMUTATIONS: 999, pcoa.SEED: 0,
+                                            pcoa.LINKED: True})
         editor = dialog.pcoa
         self.assertFalse(editor.typed[pcoa.SEED][1].isEnabled() or editor.checks[pcoa.BIAS].isEnabled())
         editor.checks[pcoa.TEST].setChecked(True)
@@ -87,12 +90,20 @@ class PcoaDialogTests(unittest.TestCase):
         dialog = self.dialog()
         self.assertEqual(dialog.heading.text(), "Coordinate principali e PERMDISP")
         self.assertEqual(self.listed(dialog, "coordinate principali"), [pcoa.METHOD])
-        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], ["Dati", "Opzioni"])
+        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
+                         ["Dati", "Opzioni", "Confronti"])
+        self.assertEqual(dialog.pcoa.combos[pcoa.SCHEME].itemText(1), "Permutazione condizionale delle distanze")
+        dialog.pcoa.checks[pcoa.TEST].setChecked(True)
+        dialog.pcoa.combos[pcoa.SCHEME].setCurrentIndex(1)
+        dialog.pcoa.combos[pcoa.P_METHOD].setCurrentIndex(0)
+        self.assertFalse(dialog.pcoa.typed[pcoa.SEED][1].isVisible())
 
     def test_recipe_round_trip(self):
         saved = adapter.recipe("bray_lingoes", seed=12, permutations=199)
         dialog = self.dialog(adapter.frame("bray"), current=(pcoa.METHOD, saved))
-        self.assertEqual(dialog.options(), {**saved, pcoa.BIAS: False, pcoa.LINKED: True})
+        self.assertEqual(dialog.options(), {**saved, pcoa.BIAS: False, pcoa.SCHEME: pcoa.RESIDUALS,
+                                            pcoa.P_METHOD: pcoa.MONTE_CARLO, pcoa.PAIRS: pcoa.PAIRS_NONE,
+                                            pcoa.LINKED: True})
 
     def test_refusals_before_any_distance(self):
         from trama_qt.pcoa_smoke import fill
@@ -343,6 +354,27 @@ class PcoaWindowTests(unittest.TestCase):
             other.open_sheet(("graph" if run.method in plot.METHODS else "result", position))
             self.wait(other)
             self.assertIsNone(other.project.runs[position].calculation_error, run.method)
+        self.assertEqual(self.errors, [])
+
+    def test_conditional_oracle_through_the_window(self):
+        from test_pcoa_blocks import conditional, contract_of, oracle_frame, verify_contract
+        from trama_qt.pcoa_smoke import fill
+        self.window.project.add_tables({"blocchi": oracle_frame()})
+        self.window.open_sheet(("data", "blocchi"))
+        options = conditional()
+        self.run_dialog(self.window.actions["pcoa"].trigger, lambda dialog: fill(dialog, options))
+        run = next(item for item in reversed(self.window.project.runs) if item.method == pcoa.METHOD)
+        self.assertIsNone(run.calculation_error)
+        verify_contract(contract_of(run.result.tables))
+        self.assertEqual(run.options[pcoa.SCHEME], pcoa.CONDITIONAL)
+        self.assertEqual(run.options[pcoa.PAIRS], pcoa.PAIRS_ALL)
+        self.assertEqual(run.options[pcoa.BLOCK], "Blocco")
+        ordination, dispersion = self.graphs(run)
+        self.assertIsNotNone(ordination)
+        self.assertIsNotNone(dispersion)
+        self.window.open_sheet(("graph", self.index(dispersion)))
+        self.wait()
+        self.assertIsNone(self.current(dispersion).calculation_error)
         self.assertEqual(self.errors, [])
 
 

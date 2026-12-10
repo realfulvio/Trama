@@ -50,6 +50,7 @@ MESSAGES = {
     "bubble.style.tab.color": ("Color", "Colore"),
     "bubble.style.tab.shape": ("Shapes", "Forme"),
     "bubble.style.tab.legends": ("Legends and labels", "Legende ed etichette"),
+    "bubble.style.level_order.context": ("Reorder levels…", "Riordina livelli…"),
     "bubble.style.level_order.title": ("Graph level order", "Ordine dei livelli del grafico"),
     "bubble.style.level_order.note": (
         "Reorder the entries in this graph’s legend. The levels keep their colors and symbols.",

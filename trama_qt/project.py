@@ -21,6 +21,7 @@ from analisi import cox_validation, cox_validation_plot
 from analisi import multinomial_validation, multinomial_validation_plot
 from analisi import factor_analysis
 from analisi import control_chart, control_chart_plot
+from analisi import replicate_traces
 from analisi import gage_rr, gage_rr_plot
 from analisi import pls_regression, pls_regression_plot
 from analisi import pcoa, pcoa_plot
@@ -98,7 +99,7 @@ from analisi.legacy_restore import (LEGACY_GRAPH_LINK,
                                    SAVED_EDITABLE_GRAPH, SAVED_XY, linked_curve_view, linked_panel_readers, panel_source_style,
                                    resolve_layout_panel_graphs)
 from analisi.legacy_xml_binding import SCATCHARD
-from analisi.layout_arrangement import change_objects, layered
+from analisi.layout_arrangement import change_objects, layered, step_layered
 from analisi.legacy_zip_layout import (ZIP_LAYOUT, append_centered_layout_text, can_duplicate_positioned_panels,
                                        duplicate_positioned_panels, fit_edited_layout_text, fitted_panel,
                                        position_panels, positioned_arrangement, positioned_object_count,
@@ -314,6 +315,12 @@ def _attach_pairwise(result, frame, pairwise, method):
     attach_pairwise(result.figure, rows, pairwise["settings"], message=message)
 
 
+def replicate_scales(style):
+    """The axis scales an XY traces per replicate graph is drawn with."""
+    style = style or {}
+    return {"x_scale": style.get("xscale", "linear"), "y_scale": style.get("yscale", "linear")}
+
+
 def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result=None, join_data=None, xy_sources=None):
     """Calculate a run and apply its style and comparisons on the window's worker thread.
 
@@ -355,6 +362,9 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
         elif run.method == XY_METHOD:
             result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),
                                sources=xy_sources)
+        elif run.method == replicate_traces.METHOD:
+            # The axis scales decide where a trace breaks (a value that is not above 0 on a log axis).
+            result = replicate_traces.replicate_traces(frame, run.options, **replicate_scales(run.style))
         else:
             result = analyse(run.method, frame, run.options, layout_data=layout_data,
                              cancel=control.cancel if control is not None else None, join_data=join_data)
@@ -2132,7 +2142,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         return True
 
     def arrange_imported_layout_panels(self, run, selected, command):
-        stacking = command in {"front", "back"}
+        stacking = command in {"front", "back", "forward", "backward"}
         index = next((i for i, item in enumerate(self.runs) if item is run), None)
         if (index is None or run.method != SAVED_BINARY_LAYOUT or ZIP_LAYOUT not in run.options
                 or self.sheet_locked(("saved-layout", index)) or not selected
@@ -2151,9 +2161,14 @@ class Project(WorksheetJoinSources, SheetCommands):
             return False
         if command == "group" and len(objects) < 2:
             return False
-        if stacking:
+        if command in {"front", "back"}:
             picked = (index for members in objects for index in members)
             updated = layered(arrangement, picked, count, front=command == "front")
+        elif command in {"forward", "backward"}:
+            picked = (index for members in objects for index in members)
+            updated = step_layered(arrangement, picked, count, forward=command == "forward")
+            if updated is None:
+                return False
         else:
             updated = change_objects(arrangement, objects, command, count)
         if updated == arrangement:
@@ -2481,6 +2496,17 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.history.record_style_batch(tr("plot_insets.title"), {run.uid: before_style}, {run.uid: deepcopy(style)})
         self.dirty = True
 
+    def _restyle(self, run, style):
+        """Draw ``run``'s graph with ``style``. XY traces per replicate are drawn again when an axis scale changes:
+        a log axis moves the breaks, the segments of the Replicate values sheet and the points that can be found."""
+        if run.method == replicate_traces.METHOD and run.result is not None and run.result.figure is not None \
+                and replicate_traces.scales_differ(run.result.figure, **replicate_scales(style)):
+            candidate = copy(run)
+            candidate.style = style
+            run.result = compute(candidate, self.input_frame(run))
+        else:
+            apply_style(run.result.figure, style)
+
     def _apply_style_updates(self, targets, styles_by_uid):
         """Validate every target figure first, then redraw all of them with full rollback on error."""
         for uid, run in targets:
@@ -2495,11 +2521,11 @@ class Project(WorksheetJoinSources, SheetCommands):
                 previous = deepcopy(run.style)
                 target = styles_by_uid[uid]
                 applied.append((run, previous))
-                apply_style(run.result.figure, deepcopy(target or {}))
+                self._restyle(run, deepcopy(target or {}))
         except Exception:
             for prev_run, prev_style in reversed(applied):
                 try:
-                    apply_style(prev_run.result.figure, deepcopy(prev_style or {}))
+                    self._restyle(prev_run, deepcopy(prev_style or {}))
                 except Exception:
                     pass
             raise
@@ -2600,7 +2626,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options, run.result = imported_error_edit
             self.tables[run.title].analyses[run.slot] = (run.method, run.options)
         else:
-            apply_style(run.result.figure, style)
+            self._restyle(run, style)
         if not (grouped or bubble_changed or imported_error_changed):
             self.record_shapes(run, style)
         run.style = style
@@ -2761,8 +2787,15 @@ class Project(WorksheetJoinSources, SheetCommands):
             return True
         return False
 
-    def worksheet_title_graphs(self, title):
-        return [run for run in self.table_runs(title) if run.method == XY_METHOD and run.source is None]
+    def worksheet_title_graphs(self, title, before, after):
+        methods = set()
+        if before.columns != after.columns:
+            methods.update((XY_METHOD, replicate_traces.METHOD))
+        old_subtitles = before.common if before.shared else before.individual
+        new_subtitles = after.common if after.shared else after.individual
+        if before.shared != after.shared or old_subtitles != new_subtitles:
+            methods.add(replicate_traces.METHOD)
+        return [run for run in self.table_runs(title) if run.method in methods and run.source is None]
 
     def set_worksheet_titles(self, title, settings):
         dataset = self.editable(title)
@@ -3636,11 +3669,11 @@ class Project(WorksheetJoinSources, SheetCommands):
             title_graphs = []
             seen = set()
             for item in change.changes:
-                if item.before.worksheet_titles.columns != item.after.worksheet_titles.columns:
-                    for run in self.worksheet_title_graphs(item.title):
-                        if id(run) not in seen:
-                            title_graphs.append(run)
-                            seen.add(id(run))
+                for run in self.worksheet_title_graphs(item.title, item.before.worksheet_titles,
+                                                       item.after.worksheet_titles):
+                    if id(run) not in seen:
+                        title_graphs.append(run)
+                        seen.add(id(run))
             return change.changes[0].title, title_graphs
         if isinstance(change, LayoutChange):
             expected, target = (change.before, change.after) if redo else (change.after, change.before)
@@ -3682,7 +3715,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 run.result = fresh
                 self.tables[run.title].analyses[run.slot] = (run.method, run.options)
             else:
-                apply_style(run.result.figure, deepcopy(target_style or {}))
+                self._restyle(run, deepcopy(target_style or {}))
             run.style = target_style
             run.result.style_warning = graph_warning(run.result.figure, target_style)
             if target_style is None:
@@ -3726,9 +3759,9 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.update_linked_tables()  # Number formats are undone too, and a linked table shows them.
         if self.undo_changed_data:
             return change.title, self.table_runs(change.title)
-        if change.before.worksheet_titles.columns != change.after.worksheet_titles.columns:
-            return change.title, self.worksheet_title_graphs(change.title)
-        return change.title, []
+        graphs = self.worksheet_title_graphs(change.title, change.before.worksheet_titles,
+                                             change.after.worksheet_titles)
+        return change.title, graphs
 
 
 def _with_spans(raw):

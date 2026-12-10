@@ -12,7 +12,9 @@ of traced Python/NumPy memory (``tracemalloc``) for:
 * Bray–Curtis 1,500 × 8 and 2,000 × 8 (the largest accepted) with 999 permutations;
 * refusal: Bray–Curtis at 2,001 rows, refused by the cheap checks before any distance;
 * cancel: time from the cancel request to the end of the worker call during the 50,000-row test, and the proof that
-  nothing was returned.
+  nothing was returned;
+* Euclidean 50,000 × 6 responses × 8 groups, the largest Monte Carlo that fits permutations · N ≤ 500,000,000
+  (B = 9,999), traced memory, and the cancel latency. No N × N matrix is built.
 
 Then the peak resident memory of the process.
 """
@@ -25,6 +27,7 @@ import tempfile
 import threading
 import time
 import tracemalloc
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -107,10 +110,71 @@ def report(label, frame, options, repeat):
     return cold_peak
 
 
+def wide_case():
+    """50,000 observations, 6 responses, 8 groups. Euclidean only: the largest Monte Carlo is B = 9,999."""
+    rows, responses, groups = 50_000, 6, 8
+    rng = np.random.default_rng(7)
+    frame = pd.DataFrame(rng.normal(size=(rows, responses)), columns=[f"X{index}" for index in range(1, responses + 1)])
+    frame["Gruppo"] = [f"G{index}" for index in range(groups) for _ in range(rows // groups)]
+    options = {pcoa.VARIABLES: list(frame.columns[:responses]), pcoa.GROUP: "Gruppo", pcoa.TEST: True,
+               pcoa.SCHEME: pcoa.RESIDUALS, pcoa.PERMUTATIONS: pcoa.MAX_PERMUTATIONS, pcoa.SEED: 1}
+    work = pcoa.MAX_PERMUTATIONS * rows
+    print(f"Euclidean {rows:,} x {responses} x {groups} groups: B = {pcoa.MAX_PERMUTATIONS:,} gives "
+          f"permutations · N = {work:,} ≤ {pcoa.PERMUTATION_WORK:,}. "
+          f"B = {pcoa.MAX_PERMUTATIONS + 1:,} is outside {pcoa.MIN_PERMUTATIONS}–{pcoa.MAX_PERMUTATIONS:,}.")
+    pcoa.check_options(frame, options)
+    try:
+        pcoa.check_options(frame, {**options, pcoa.PERMUTATIONS: pcoa.MAX_PERMUTATIONS + 1})
+        print(f"  B = {pcoa.MAX_PERMUTATIONS + 1:,} was NOT refused")
+    except FieldError as error:
+        print(f"  B = {pcoa.MAX_PERMUTATIONS + 1:,} refused before any permutation: {error}")
+    real = np.zeros
+
+    def guarded(shape, *args, **kwargs):
+        if isinstance(shape, tuple) and len(shape) == 2 and shape[0] >= rows and shape[1] >= rows:
+            raise AssertionError(f"square matrix {shape}")
+        return real(shape, *args, **kwargs)
+
+    def run():
+        with mock.patch.object(pcoa.np, "zeros", side_effect=guarded):
+            return pcoa.run(frame, options)
+
+    cold, cold_peak, (sheets, _outcome) = measure(run, clear=True)
+    summary = sheets[pcoa.SUMMARY].iloc[0]
+    print(f"Euclidean {rows:,} x {responses}, {groups} groups, {pcoa.MAX_PERMUTATIONS:,} permutations: "
+          f"{cold:.2f} s, traced peak {cold_peak:.1f} MiB, axes {int(summary['Positive axes'])}, "
+          f"permutations recorded {int(summary['Permutations'])}")
+    cancel, outcome = threading.Event(), {}
+
+    def work():
+        try:
+            with mock.patch.object(pcoa.np, "zeros", side_effect=guarded):
+                outcome["result"] = pcoa.run(frame, {**options, pcoa.SEED: 2}, cancel=cancel)
+        except pcoa.PcoaCancelled:
+            outcome["cancelled"] = True
+
+    pcoa._ORDINATIONS.clear()
+    worker = threading.Thread(target=work)
+    worker.start()
+    time.sleep(.5)
+    started = time.perf_counter()
+    cancel.set()
+    worker.join()
+    print(f"Cancel after 0.5 s of the {rows:,} x {responses} run: stopped in {time.perf_counter() - started:.3f} s, "
+          f"result returned: {'result' in outcome}, cancelled: {outcome.get('cancelled', False)}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repeat", type=int, default=2)
+    parser.add_argument("--only-wide", action="store_true",
+                        help="measure only the 50,000 x 6 x 8 Euclidean case")
     args = parser.parse_args()
+    if args.only_wide:
+        print(f"Python {platform.python_version()} · numpy {np.__version__} · {platform.platform()}")
+        wide_case()
+        print(f"Peak resident memory: {rss_mb():.0f} MB")
+        return
     print(f"Python {platform.python_version()} · numpy {np.__version__} · {platform.platform()}")
     with tempfile.TemporaryDirectory() as folder:
         big = generated(folder, "euclidea-50000.csv", 50_000)
@@ -155,6 +219,7 @@ def main():
     worker.join()
     print(f"Cancel after 0.5 s of a 50,000-row 999-permutation run: stopped in {time.perf_counter() - started:.3f} s, "
           f"result returned: {'result' in outcome}, cancelled: {outcome.get('cancelled', False)}")
+    wide_case()
     print(f"Peak resident memory: {rss_mb():.0f} MB")
 
 

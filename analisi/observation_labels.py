@@ -15,7 +15,8 @@ column named *Row title*), ``{"kind": "column", ...}`` any other column, numeric
 identity (``analisi.worksheet_column_identity``), not by its name: a rename follows the column, and a column that
 is deleted leaves the label source *missing* until someone chooses a column again, even when another column takes
 the old name. ``show``, ``color``, ``position`` (``above``, ``below``, ``left``, ``right``), ``size`` (points) and
-``limit`` are optional. ``observations`` are the overrides of single observations (``show`` true or false). They
+``limit`` are optional. ``observations`` store visibility overrides (``show`` true or false), offsets in points
+from the automatic position (``offset`` with positive X to the right and positive Y upward), or both. They
 reuse the identity of ``analisi.point_style`` (the worksheet row, its stable token, the coordinates, the position
 among identical points): the label follows its row when the rows are reordered, and an override whose row is gone
 or whose identity became uncertain is *suspended* (never given to another row) and stays listed so it can be
@@ -65,6 +66,7 @@ DEFAULT_LIMIT = 250
 MAX_LIMIT = 1000
 MAX_LABEL_SERIES = 64
 MAX_OVERRIDES = 256
+MAX_OFFSET = 1440  # points from the automatic text position
 POSITIONS = ("above", "below", "left", "right")
 DEFAULT_POSITION = "above"
 DEFAULT_SIZE = 8.0
@@ -141,8 +143,15 @@ def validate_labels(records):
             raise ValueError(f"Set the labels of up to {MAX_OVERRIDES} individual observations.")
         seen = set()
         for item in found:
-            if not isinstance(item, dict) or item.keys() != {"source", "show"} or type(item["show"]) is not bool:
+            if (not isinstance(item, dict) or item.keys() - {"source", "show", "offset"}
+                    or "source" not in item or not item.keys() & {"show", "offset"}
+                    or ("show" in item and type(item["show"]) is not bool)):
                 raise ValueError("Invalid label of an observation.")
+            if "offset" in item:
+                offset = item["offset"]
+                if not (isinstance(offset, list) and len(offset) == 2
+                        and all(_number(value) and abs(value) <= MAX_OFFSET for value in offset)):
+                    raise ValueError("Invalid observation label position.")
             _check_source(item["source"])
             source = item["source"]
             identity = (source["row_token"] if "row_token" in source
@@ -151,6 +160,11 @@ def validate_labels(records):
                 raise ValueError("An observation has two label settings.")
             seen.add(identity)
     return records
+
+
+def has_label_offsets(style):
+    return any("offset" in item for record in (style or {}).get(LABELS, ())
+               for item in record.get("observations", ()))
 
 
 def translate_label_error(error):
@@ -366,6 +380,15 @@ class _LabelLayer(Artist):
         renderer.close_group("observation-labels")
         self.stale = False
 
+    def label_at(self, renderer, x, y):
+        if self.rows is not None or not self.get_visible() or not _artist_visible(self._series):
+            return None
+        for i in np.flatnonzero(self.inside())[::-1]:
+            text = self.texts[i]
+            if text.get_window_extent(renderer).contains(x, y):
+                return text, point_map(self._series), int(self.vertices[i])
+        return None
+
 
 def restore_observation_labels(figure):
     """Remove the labels a previous style drew."""
@@ -403,7 +426,7 @@ def _plan(pmap, values, record):
     for item in record.get("observations", ()):
         status = resolve(item["source"], pmap)
         statuses.append(status)
-        if status.ok:
+        if status.ok and "show" in item:
             forced[status.index] = item["show"]
     eligible = pmap.drawn & _text_mask(values)
     explicit = np.array(sorted(index for index, show in forced.items() if show and eligible[index]), dtype=np.int64)
@@ -580,10 +603,16 @@ def _apply_record(figure, item, record, breaks, state, font_family):
     ha, va, step_x, step_y = _alignment(record.get("position", DEFAULT_POSITION))
     gap = (series_defaults(item)[2] / 2 + GAP) / 72
     transform = _data_transform(artist) + ScaledTranslation(step_x * gap, step_y * gap, figure.dpi_scale_trans)
+    offsets = {point.index: entry["offset"] for point, entry in zip(statuses, record.get("observations", ()), strict=True)
+               if point.ok and "offset" in entry}
     texts = []
     for vertex in chosen:
+        text_transform = transform
+        if vertex in offsets:
+            dx, dy = offsets[vertex]
+            text_transform += ScaledTranslation(dx / 72, dy / 72, figure.dpi_scale_trans)
         text = Text(float(pmap.x[vertex]), float(pmap.y[vertex]), label_text(values.iloc[vertex]), color=color,
-                    fontsize=size, ha=ha, va=va, transform=transform, clip_on=False, parse_math=False, usetex=False,
+                    fontsize=size, ha=ha, va=va, transform=text_transform, clip_on=False, parse_math=False, usetex=False,
                     **({"fontfamily": font_family} if font_family else {}))
         text.set_figure(figure)
         texts.append(text)
@@ -651,9 +680,8 @@ def find_override(record, statuses, pmap, vertex):
     return None
 
 
-def with_override(records, status, series_key, pmap, vertex, show):
-    """A copy of ``records`` where observation ``vertex`` of the series is shown (True), hidden (False) or follows
-    the series (None). An override takes the identity of the point as it is now, so an edited row stays found."""
+def _edit_override(records, status, series_key, pmap, vertex, field, value):
+    """Change one setting, keeping the other settings attached to the same observation."""
     updated = with_series(records, series_key)
     position = find_series_record(updated, series_key)
     if position is None:
@@ -661,10 +689,13 @@ def with_override(records, status, series_key, pmap, vertex, show):
     record = updated[position]
     found = record.setdefault("observations", [])
     current = find_override(record, status.observations if status else (), pmap, vertex)
-    if current is not None:
-        found.pop(current)
-    if show is not None:
-        entry = {"source": source_record(pmap, vertex), "show": show}
+    entry = found.pop(current) if current is not None else {}
+    if value is None:
+        entry.pop(field, None)
+    else:
+        entry[field] = value
+    if entry.keys() - {"source"}:
+        entry["source"] = source_record(pmap, vertex)
         if current is None:
             found.append(entry)
         else:
@@ -672,6 +703,23 @@ def with_override(records, status, series_key, pmap, vertex, show):
     if not found:
         del record["observations"]
     return updated
+
+
+def with_override(records, status, series_key, pmap, vertex, show):
+    """Show, hide or let this observation follow its series."""
+    return _edit_override(records, status, series_key, pmap, vertex, "show", show)
+
+
+def with_offset(records, status, series_key, pmap, vertex, offset):
+    """Move this label from its automatic position by a pair of distances in points."""
+    value = list(offset) if offset and any(offset) else None
+    return _edit_override(records, status, series_key, pmap, vertex, "offset", value)
+
+
+def offset_of(record, status, pmap, vertex):
+    """The observation's stored displacement, or zero when it uses its automatic position."""
+    index = find_override(record, status.observations, pmap, vertex) if status else None
+    return (0.0, 0.0) if index is None else tuple(record["observations"][index].get("offset", (0.0, 0.0)))
 
 
 def without_override(records, series_key, position):
@@ -695,7 +743,7 @@ def override_of(record, status, vertex):
         return None
     for item, point in zip(record.get("observations", ()), status.observations, strict=False):
         if point.ok and point.index == vertex:
-            return item["show"]
+            return item.get("show")
     return None
 
 

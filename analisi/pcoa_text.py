@@ -12,22 +12,40 @@ INTERFACE = {
     "menu": ("Principal coordinates and PERMDISP…", "Coordinate principali e PERMDISP…"),
     "tab.data": ("Data", "Dati"),
     "tab.options": ("Options", "Opzioni"),
+    "tab.comparisons": ("Comparisons", "Confronti"),
     "field.variables": ("Variables", "Variabili"),
     "field.group": ("Group (optional)", "Gruppo (facoltativo)"),
+    "field.block": ("Block (optional)", "Blocco (facoltativo)"),
     "field.id": ("Row identifier (optional)", "Identificativo di riga (facoltativo)"),
     "field.distance": ("Distance", "Distanza"),
     "field.test": ("Dispersion test (PERMDISP)", "Test della dispersione (PERMDISP)"),
     "field.bias": ("Small-sample correction √(n/(n − 1))", "Correzione per la numerosità √(n/(n − 1))"),
+    "field.scheme": ("Permutation scheme", "Schema di permutazione"),
+    "field.method": ("Conditional permutations", "Permutazioni condizionali"),
+    "field.pairs": ("Pairwise comparisons", "Confronti a coppie"),
+    "field.reference": ("Reference group", "Gruppo di riferimento"),
     "field.permutations": ("Permutations", "Permutazioni"),
     "field.seed": ("Seed", "Seme"),
     "name.variables": ("Variables", "Variabili"),
     "name.group": ("Group", "Gruppo"),
+    "name.block": ("Block", "Blocco"),
     "name.test": ("Dispersion test", "Test della dispersione"),
     "name.bias": ("Small-sample correction", "Correzione per la numerosità"),
+    "name.scheme": ("Permutation scheme", "Schema di permutazione"),
+    "name.method": ("Conditional permutations", "Permutazioni condizionali"),
+    "name.pairs": ("Pairwise comparisons", "Confronti a coppie"),
+    "name.reference": ("Reference group", "Gruppo di riferimento"),
     "name.linked": ("Linked graphs", "Grafici collegati"),
     "choice.euclidean": ("Euclidean", "Euclidea"),
     "choice.standardized": ("Euclidean (standardized)", "Euclidea (standardizzata)"),
     "choice.bray": ("Bray–Curtis (Lingoes correction)", "Bray–Curtis (correzione di Lingoes)"),
+    "choice.residuals": ("Permutation of residuals", "Permutazione dei residui"),
+    "choice.conditional": ("Conditional permutation of distances", "Permutazione condizionale delle distanze"),
+    "choice.enumeration": ("Full enumeration", "Enumerazione completa"),
+    "choice.monte_carlo": ("Monte Carlo", "Monte Carlo"),
+    "choice.pairs_none": ("None", "Nessuno"),
+    "choice.pairs_all": ("All pairs", "Tutte le coppie"),
+    "choice.pairs_reference": ("Versus reference", "Contro il riferimento"),
     "caption.none": ("None", "Nessuno"),
     "caption.missing_column": ("{column} (missing)", "{column} (mancante)"),
     "note.purpose": (
@@ -41,11 +59,20 @@ INTERFACE = {
     "note.data": (
         "One row per unit. Tick at least two numeric columns (their order is kept). The group colours the graph and is "
         "needed by the dispersion test; the identifier is a label only. A row with a blank, excluded or non-numeric "
-        "value, or without a group when the group is chosen, is left out and listed with its reason.",
+        "value, or without a group or a block when that column is chosen, is left out and listed with its reason.",
         "Una riga per unità. Spunta almeno due colonne numeriche (l’ordine viene conservato). Il gruppo colora il "
         "grafico ed è necessario per il test della dispersione; l’identificativo è solo un’etichetta. Una riga con un "
-        "valore vuoto, escluso o non numerico, o senza gruppo quando il gruppo è scelto, viene omessa ed elencata con "
-        "il motivo."),
+        "valore vuoto, escluso o non numerico, o senza gruppo o blocco quando quella colonna è scelta, viene omessa "
+        "ed elencata con il motivo."),
+    "note.block": (
+        "Optional. A missing or excluded block omits the row. Conditional permutations and pairwise comparisons "
+        "exchange distances only inside a block; without a block the whole sample is one block. The number 1 and the "
+        "text \"1\" are different blocks, and a block of one row stays fixed. If every block has one row, inference "
+        "is unavailable. Residual permutations of the omnibus still use the whole sample.",
+        "Facoltativo. Un blocco mancante o escluso omette la riga. Le permutazioni condizionali e i confronti a coppie "
+        "scambiano le distanze solo dentro un blocco; senza blocco tutto il campione è un solo blocco. Il numero 1 e "
+        "il testo \"1\" sono blocchi diversi, e un blocco di una riga resta fermo. Se ogni blocco ha una sola riga, "
+        "l’inferenza non è disponibile. Le permutazioni dei residui dell’omnibus usano comunque tutto il campione."),
     "note.Euclidean": ("Euclidean distances on the values as they are: a variable with a larger unit weighs more.",
                        "Distanze euclidee sui valori così come sono: una variabile con un’unità più grande pesa di "
                        "più."),
@@ -64,17 +91,52 @@ INTERFACE = {
         "correzione di Lingoes aggiunge la stessa costante 2c a ogni distanza al quadrato: c e l’autovalore originale "
         "sono riportati. Al massimo {limit} righe complete."),
     "note.test": (
-        "PERMDISP: distance of each row from the centroid of its group, compared by a one-way ANOVA; p from "
-        "permutations of the residuals. It needs a group with at least two levels and at least two complete rows in "
-        "every level.",
-        "PERMDISP: distanza di ogni riga dal centroide del suo gruppo, confrontata con un’ANOVA a una via; p dalle "
-        "permutazioni dei residui. Servono un gruppo con almeno due livelli e almeno due righe complete per livello."),
+        "PERMDISP: distance of each row from the centroid of its group, compared by a one-way ANOVA. It needs a group "
+        "with at least two levels and at least two complete rows in every level. The scheme below chooses how p is "
+        "obtained. Changing the seed, the permutations, the pairs or the correction reuses the ordination when the "
+        "rows stay the same.",
+        "PERMDISP: distanza di ogni riga dal centroide del suo gruppo, confrontata con un’ANOVA a una via. Servono un "
+        "gruppo con almeno due livelli e almeno due righe complete per livello. Lo schema sotto sceglie come si ottiene "
+        "p. Cambiare seme, permutazioni, coppie o correzione riusa l’ordinamento se le righe restano le stesse."),
+    "note.Permutation of residuals": (
+        "The omnibus shuffles the residuals of distance ~ group across the whole sample (vegan::permutest.betadisper). "
+        "Centroids stay fixed. p = (extreme + 1) / (B + 1).",
+        "L’omnibus rimescola i residui di distanza ~ gruppo su tutto il campione (vegan::permutest.betadisper). I "
+        "centroidi restano fissi. p = (estreme + 1) / (B + 1)."),
+    "note.Conditional permutation of distances": (
+        "The omnibus shuffles the observed distances inside each block. Centroids and group labels stay fixed, so the "
+        "result is conditional on the distances already computed.",
+        "L’omnibus rimescola le distanze osservate dentro ogni blocco. Centroidi ed etichette dei gruppi restano fissi: "
+        "il risultato è condizionato alle distanze già calcolate."),
+    "note.Full enumeration": (
+        "Lists every order of the distances inside each block, including the observed one. p = extreme / total. At "
+        "most 100,000 index permutations; above that or above the work budget, p is empty and the observed F stays. "
+        "Pairwise comparisons use this choice even when the omnibus permutes residuals.",
+        "Elenca ogni ordine delle distanze dentro ogni blocco, identità compresa. p = estreme / totale. Al massimo "
+        "100.000 permutazioni di indici; oltre quel tetto o il budget di lavoro, p resta vuoto e la F osservata resta. "
+        "I confronti a coppie usano questa scelta anche se l’omnibus permuta i residui."),
+    "note.Monte Carlo": (
+        "Draws B orders with the seed. p = (extreme + 1) / (B + 1). Pairwise comparisons use this choice too; each "
+        "comparison starts its own generator from the same seed.",
+        "Estrae B ordini con il seme. p = (estreme + 1) / (B + 1). Anche i confronti a coppie usano questa scelta; "
+        "ogni confronto avvia un proprio generatore dallo stesso seme."),
+    "note.pairs": (
+        "All pairs, or each other group against the reference. Each ANOVA reuses the distances to the centroid from "
+        "the global fit and permutes those distances inside the blocks of the pair. Holm adjusts only the pairs whose "
+        "p was computed. A pair that cannot be exchanged reports the reason.",
+        "Tutte le coppie, oppure ogni altro gruppo contro il riferimento. Ogni ANOVA riusa le distanze al centroide del "
+        "fit globale e le permuta dentro i blocchi della coppia. Holm corregge solo le coppie di cui è stato calcolato "
+        "p. Una coppia che non si può scambiare riporta il motivo."),
     "note.seed": ("The same seed and the same number of permutations give the same p. p = (extreme + 1) / (B + 1).",
                   "Lo stesso seme e lo stesso numero di permutazioni danno lo stesso p. p = (estreme + 1) / (B + 1)."),
-    "hint.plan": ("{n} complete rows, {variables} variables, {groups}.", "{n} righe complete, {variables} variabili, "
-                                                                         "{groups}."),
+    "hint.plan": ("{n} complete rows, {variables} variables, {groups}; {blocks}.",
+                  "{n} righe complete, {variables} variabili, {groups}; {blocks}."),
     "hint.groups": ("{count} groups", "{count} gruppi"),
     "hint.no_group": ("no group", "nessun gruppo"),
+    "hint.blocks": ("{count} blocks", "{count} blocchi"),
+    "hint.no_block": ("no block column", "nessuna colonna di blocco"),
+    "hint.assignments": ("{count} index permutations", "{count} permutazioni di indici"),
+    "hint.assignments_over": ("more than {limit} index permutations", "più di {limit} permutazioni di indici"),
     "word.ok": ("OK", "OK"),
     "word.none": ("None", "Nessuno"),
     "word.yes": ("Yes", "Sì"),
@@ -89,6 +151,20 @@ INTERFACE = {
                            "(residual variance 0)",
                            "F e p non calcolati: le distanze dal centroide sono uguali dentro ogni gruppo (varianza "
                            "residua 0)"),
+    "word.single_blocks": ("Inference unavailable: every block has a single row",
+                           "Inferenza non disponibile: ogni blocco ha una sola riga"),
+    "word.enumeration_count": ("p not computed: the full enumeration exceeds the limit of 100,000 index permutations",
+                               "p non calcolato: l’enumerazione completa supera il limite di 100.000 permutazioni di "
+                               "indici"),
+    "word.enumeration_work": ("p not computed: the full enumeration exceeds the work budget",
+                              "p non calcolato: l’enumerazione completa supera il budget di lavoro"),
+    "word.reason_single": ("Every block of this comparison has a single row",
+                           "Ogni blocco di questo confronto ha una sola riga"),
+    "word.reason_count": ("The full enumeration exceeds the limit of 100,000 index permutations",
+                          "L’enumerazione completa supera il limite di 100.000 permutazioni di indici"),
+    "word.reason_work": ("The full enumeration exceeds the work budget",
+                         "L’enumerazione completa supera il budget di lavoro"),
+    "word.reason_residual": ("Residual variance is 0", "Varianza residua 0"),
     "word.groups": ("Groups", "Gruppi"),
     "word.residual": ("Residual", "Residuo"),
     "word.total": ("Total", "Totale"),
@@ -201,6 +277,11 @@ ERRORS = {
              "permutations.",
              "{field}: {work} distanze permutate con {n} righe; il limite è {limit}. Scegli al massimo {most} "
              "permutazioni."),
+    "reference_missing": ("{field}: choose the reference group.", "{field}: scegli il gruppo di riferimento."),
+    "reference_text": ("{field}: the reference group is the text of a level.",
+                       "{field}: il gruppo di riferimento è il testo di un livello."),
+    "reference": ("{field}: \"{name}\" is not a level of the complete rows.",
+                  "{field}: \"{name}\" non è un livello delle righe complete."),
 }
 
 SHEETS = {
@@ -210,6 +291,7 @@ SHEETS = {
     "Distances to centroids": ("Distances to centroids", "Distanze dai centroidi"),
     "Dispersion by group": ("Dispersion by group", "Dispersione per gruppo"),
     "PERMDISP table": ("PERMDISP table", "Tabella PERMDISP"),
+    "Pairwise dispersions": ("Pairwise dispersions", "Dispersioni a coppie"),
     "Omitted rows": ("Omitted rows", "Righe omesse"),
     "Settings": ("Settings", "Impostazioni"),
 }
@@ -231,6 +313,12 @@ HEADERS = {
     "Mean distance": ("Mean distance", "Distanza media"), "SD of distances": ("SD of distances", "DS delle distanze"),
     "Source": ("Source", "Fonte"), "Df": ("Df", "Gdl"), "Sum of squares": ("Sum of squares", "Somma dei quadrati"),
     "Mean square": ("Mean square", "Media dei quadrati"), "Reason": ("Reason", "Motivo"),
+    "Group A": ("Group A", "Gruppo A"), "Group B": ("Group B", "Gruppo B"),
+    "N A": ("N A", "N A"), "N B": ("N B", "N B"),
+    "Mean A": ("Mean A", "Media A"), "Mean B": ("Mean B", "Media B"),
+    "Difference (B − A)": ("Difference (B − A)", "Differenza (B − A)"),
+    "Df numerator": ("Df numerator", "Gdl numeratore"), "Df residual": ("Df residual", "Gdl residuo"),
+    "Assignments": ("Assignments", "Assegnazioni"), "Holm p": ("Holm p", "p di Holm"),
     "Setting": ("Setting", "Impostazione"), "Value": ("Value", "Valore"),
 }
 
@@ -302,15 +390,77 @@ SETTINGS = {
     "Not included": "Non incluso",
     "Designs with blocks, pairwise comparisons, the spatial median and supplementary rows":
         "Disegni con blocchi, confronti a coppie, mediana spaziale e righe supplementari",
+    "The spatial median and supplementary rows": "La mediana spaziale e le righe supplementari",
+    "Permutation scheme": "Schema di permutazione",
+    "Conditional permutation of distances": "Permutazione condizionale delle distanze",
+    "Block": "Blocco", "Blocks": "Blocchi", "Single-row blocks": "Blocchi di una sola riga",
+    "None (the whole sample is one block)": "Nessuno (tutto il campione è un solo blocco)",
+    "Exchangeability": "Scambiabilità",
+    "Distances are exchangeable among the rows of the same block. A conditional result is conditional on the observed "
+    "distances: the centroids stay at the values already estimated and the group labels stay on their rows. The "
+    "number 1 and the text \"1\" are different blocks, and a block with one row stays its own block.":
+        "Le distanze sono scambiabili fra le righe dello stesso blocco. Un risultato condizionale è condizionato alle "
+        "distanze osservate: i centroidi restano ai valori già stimati e le etichette dei gruppi restano sulle loro "
+        "righe. Il numero 1 e il testo \"1\" sono blocchi diversi, e un blocco di una riga resta un blocco a sé.",
+    "the residuals of distance ~ group are shuffled across the whole sample, the same groups are fitted again and F "
+    "is computed; the observed centroids stay fixed. The block does not restrict this omnibus.":
+        "i residui di distanza ~ gruppo sono rimescolati su tutto il campione, gli stessi gruppi vengono adattati di "
+        "nuovo e si calcola F; i centroidi osservati restano fissi. Il blocco non restringe questo omnibus.",
+    "F* ≥ observed F − √ε (ε of float64)": "F* ≥ F osservata − √ε (ε di float64)",
+    "Conditional permutations": "Permutazioni condizionali",
+    "Full enumeration": "Enumerazione completa", "Monte Carlo": "Monte Carlo",
+    "Index permutations": "Permutazioni di indici", "more than 100,000": "più di 100.000",
+    "Permutation of distances": "Permutazione delle distanze",
+    "every order of the observed distances inside each block is listed, including the identity, which reproduces the "
+    "observed F. Centroids and group labels stay fixed.":
+        "viene elencato ogni ordine delle distanze osservate dentro ogni blocco, identità compresa, che riproduce la "
+        "F osservata. Centroidi ed etichette dei gruppi restano fissi.",
+    "p = extreme / total, over the listed index permutations":
+        "p = estreme / totale, sulle permutazioni di indici elencate",
+    "Enumeration": "Enumerazione",
+    "Inference unavailable: every block has a single row":
+        "Inferenza non disponibile: ogni blocco ha una sola riga",
+    "p not computed: the full enumeration exceeds the limit of 100,000 index permutations":
+        "p non calcolato: l’enumerazione completa supera il limite di 100.000 permutazioni di indici",
+    "p not computed: the full enumeration exceeds the work budget":
+        "p non calcolato: l’enumerazione completa supera il budget di lavoro",
+    "numpy Generator(PCG64(seed)); each permutation draws random(n_b) keys inside every block, in block order, and "
+    "orders that block's distances by the keys":
+        "numpy Generator(PCG64(seed)); ogni permutazione estrae random(n_b) chiavi dentro ogni blocco, nell’ordine dei "
+        "blocchi, e ordina le distanze di quel blocco secondo le chiavi",
+    "the observed distances are shuffled within each block and F is computed again; centroids and group labels stay "
+    "fixed":
+        "le distanze osservate sono rimescolate dentro ogni blocco e si ricalcola F; centroidi ed etichette dei gruppi "
+        "restano fissi",
+    "Pairwise comparisons": "Confronti a coppie",
+    "All pairs": "Tutte le coppie", "Versus reference": "Contro il riferimento",
+    "Pairwise definition": "Definizione dei confronti",
+    "For each pair, the two-group ANOVA uses the distances to the centroid from the global fit, restricted to the "
+    "rows of the two groups. Those distances are then permuted within the blocks of the pair, with the same "
+    "conditional scheme, even when the omnibus permutes residuals. Holm adjustment uses only the pairs whose p was "
+    "computed. Difference (B − A) is the mean distance of the second label minus the mean distance of the first, "
+    "labels in alphabetical order.":
+        "Per ogni coppia, l’ANOVA a due gruppi usa le distanze al centroide del fit globale, limitate alle righe dei "
+        "due gruppi. Quelle distanze sono poi permutate dentro i blocchi della coppia, con lo stesso schema "
+        "condizionale, anche se l’omnibus permuta i residui. La correzione di Holm usa solo le coppie di cui è stato "
+        "calcolato p. La differenza (B − A) è la distanza media della seconda etichetta meno la distanza media della "
+        "prima, etichette in ordine alfabetico.",
+    "Every block of this comparison has a single row": "Ogni blocco di questo confronto ha una sola riga",
+    "The full enumeration exceeds the limit of 100,000 index permutations":
+        "L’enumerazione completa supera il limite di 100.000 permutazioni di indici",
+    "The full enumeration exceeds the work budget": "L’enumerazione completa supera il budget di lavoro",
+    "Residual variance is 0": "Varianza residua 0",
     "Limits": "Limiti", "Reference": "Riferimento",
 }
 
 LIMITS = ("Bray–Curtis at most {bray_rows} complete rows (N × N matrices, refused before they are allocated); "
-          "permutations · N ≤ {work}; permutations from {low} to {high}. A larger calculation is refused, never "
-          "subsampled.",
+          "permutations · N ≤ {work}; permutations from {low} to {high}. Full enumeration lists at most {exact} "
+          "index permutations and the same work budget; above either limit p is left empty and the observed "
+          "statistics stay. A larger Monte Carlo calculation is refused, never subsampled.",
           "Bray–Curtis al massimo {bray_rows} righe complete (matrici N × N, rifiutate prima di allocarle); "
-          "permutazioni · N ≤ {work}; permutazioni da {low} a {high}. Un calcolo più grande viene rifiutato, mai "
-          "sottocampionato.")
+          "permutazioni · N ≤ {work}; permutazioni da {low} a {high}. L’enumerazione completa elenca al massimo "
+          "{exact} permutazioni di indici e lo stesso budget di lavoro; oltre uno dei due limiti p resta vuoto e le "
+          "statistiche osservate restano. Un Monte Carlo più grande viene rifiutato, mai sottocampionato.")
 
 PREFIX = "pcoa."
 ERROR_PREFIX = PREFIX + "error."

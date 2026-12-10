@@ -148,6 +148,74 @@ class QtBubbleMultivariateTests(unittest.TestCase):
         self.assertEqual(labels(updated.figure, "group"), ["Active", "Control", "New"])
         self.assertEqual(labels(analyse(BUBBLE, edited, options).figure, "group"), ["Control", "New", "Dose"])
 
+    def test_right_click_opens_the_order_editor_for_the_clicked_categorical_legend(self):
+        from matplotlib.backend_bases import MouseEvent
+        from PySide6.QtCore import QPointF, QTimer
+        from PySide6.QtWidgets import QMenu
+
+        window = MainWindow()
+        self.addCleanup(window.deleteLater)
+        def close():
+            window.project.dirty = False
+            window.close()
+        self.addCleanup(close)
+        df = pd.DataFrame({
+            "X": [1., 2., 3., 4.], "Y": [2., 3., 5., 8.], "Area": [1., 4., 9., 16.],
+            "Treatment": ["Control", "Dose", "Dose", "Control"],
+            "Visit": ["Early", "Late", "Early", "Late"],
+        })
+        title, = window.project.add_tables({"Study": df})
+        options = {"X": "X", "Y": "Y", "Size": "Area", "Group": "Treatment",
+                   SHAPE_COLUMN: "Visit", SHAPE_MODE: SHAPE_BY_CATEGORY}
+        run = window.project.candidate(title, BUBBLE, options)
+        window.project.add_result(run, compute(run, window.project.input_frame(run)))
+        window.resize(1150, 765)
+        window.show()
+        window.open_sheet(("graph", 0))
+        self.app.processEvents()
+        window.project.dirty = False
+        canvas = window.plot_tools.canvas
+        canvas.draw()
+
+        recognized = []
+        def select_order():
+            menu = QApplication.activePopupWidget()
+            if isinstance(menu, QMenu):
+                actions = menu.actions()
+                recognized.append([action.text() for action in actions])
+                menu.setActiveAction(actions[-1])
+                QTest.keyClick(menu, Qt.Key.Key_Return)
+
+        def reverse_levels(dialog):
+            dialog.last.click()
+            dialog.accept()
+            return dialog.DialogCode.Accepted
+
+        def click(guide):
+            bounds = guide.get_window_extent(canvas.renderer)
+            source = mock.Mock()
+            source.globalPosition.return_value = QPointF(400, 200)
+            event = MouseEvent("button_press_event", canvas, bounds.x0 + bounds.width/2,
+                               bounds.y0 + bounds.height/2, button=3, guiEvent=source)
+            window._graph_format_click(event, window.page, run)
+            QTest.qWait(100)
+
+        with mock.patch("trama_qt.category_order.CategoryOrderDialog.exec", new=reverse_levels):
+            size = next(leg for leg in canvas.figure.legends if leg.get_gid()=="bubble-size-legend")
+            click(size)
+            self.assertIsNone(QApplication.activePopupWidget())
+            shape = next(leg for leg in canvas.figure.legends if leg.get_gid()=="bubble-shape-legend")
+            QTimer.singleShot(55, select_order)
+            click(shape)
+
+        self.assertEqual(len(recognized), 1)
+        self.assertIn(tr("bubble.style.level_order.context"), recognized[0])
+        self.assertEqual(set(run.style["bubble"]["level_orders"]), {"shape"})
+        self.assertEqual(run.style["bubble"]["level_orders"]["shape"]["levels"], ["str:Late", "str:Early"])
+        window.undo()
+        self.assertFalse((run.style or {}).get("bubble", {}).get("level_orders"))
+        window.project.dirty = False
+
     def test_analysis_dialog_modes_fixed_area_and_mixed_level_symbols(self):
         df = pd.DataFrame({
             "X": [1.0, 2.0, 3.0],

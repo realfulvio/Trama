@@ -991,6 +991,11 @@ class Dataset:
                 name: labels[ids[name]] + (suffix.group() if (suffix := re.search(r" \[.*?\](?: \(\d+\))?$", name)) else "")
                 for name in computed if ids[name] in labels
             }
+        titles = self.worksheet_titles
+        if titles.common or titles.individual:
+            # Titles written for replicate subcolumns: labels for graphs that name single subcolumns.
+            computed.attrs["worksheet_subtitles"] = {"shared": titles.shared, "common": dict(titles.common),
+                                                     "individual": dict(titles.individual)}
         if excluded_cells is not None:
             computed.attrs["excluded_cells"] = excluded_cells
         return computed
@@ -1272,6 +1277,8 @@ DASHED_INTERVAL_VERSION = 43
 GROUPED_ROW_TITLE_LABELS_VERSION = 44
 GROUPED_SERIES_DIVIDER_VERSION = 45
 BUBBLE_LEVEL_ORDER_VERSION = 46
+OBSERVATION_LABEL_POSITION_VERSION = 47
+PERMDISP_COMPARISONS_VERSION = 48
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1289,7 +1296,7 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     so a detached copy of a project can be serialised away from the GUI thread (Qt recovery copies)."""
     from dataclasses import asdict
 
-    from . import kmeans_new_observations, rm_sphericity
+    from . import kmeans_new_observations, pcoa, rm_sphericity
     from .category_graphs import (BAR_BLOCK_PLACEMENTS, BAR_DIRECTION, GROUPED_GRAPH, HORIZONTAL_BARS,
                                   INTERVAL_DIRECTION, LOWER_INTERVAL, SERIES_DIVIDERS, STACK_BY_AXIS,
                                   UPPER_INTERVAL, grouped_bar_baseline, grouped_bar_spacing, grouped_right_series, grouped_series_order,
@@ -1298,6 +1305,7 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     from .presentation import GROUPED_PREFIX, INTERVAL_STYLE_FIELDS
     from .grouped_bar_style import BAR_APPEARANCE, BAR_STYLES, EXTENDED_PATTERNS
     from .bubble import BUBBLE, MULTIVARIATE_OPTIONS
+    from .observation_labels import has_label_offsets
 
     if len(tables) > 256:
         raise ValueError("A project supports up to 256 data tables.")
@@ -1458,6 +1466,12 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     if any((style or {}).get("bubble", {}).get("level_orders")
            for table in tables.values() for style in table.graph_styles.values()):
         version = max(version, BUBBLE_LEVEL_ORDER_VERSION)
+    if any(has_label_offsets(style) for table in tables.values() for style in table.graph_styles.values()):
+        version = max(version, OBSERVATION_LABEL_POSITION_VERSION)
+    if any(method == pcoa.METHOD and (options.get(pcoa.SCHEME) == pcoa.CONDITIONAL
+                                     or options.get(pcoa.PAIRS) in (pcoa.PAIRS_ALL, pcoa.PAIRS_REFERENCE))
+           for table in tables.values() for method, options in table.analyses):
+        version = max(version, PERMDISP_COMPARISONS_VERSION)
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
@@ -1701,6 +1715,7 @@ def load_workspace(path, *, include_info=False, payload=None):
 
 def _decode_workspace(obj, *, include_info):
     from .layout_geometry import AUTO_PAPER, WHITE
+    from .observation_labels import has_label_offsets
     from .presentation import Layout, validated_style
 
     if not isinstance(obj, dict) or type(obj.get("version")) is not int or not isinstance(obj.get("tables"), list):
@@ -1719,7 +1734,7 @@ def _decode_workspace(obj, *, include_info):
                 REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION,
                 LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION, KMEANS_NEW_OBSERVATIONS_VERSION,
                 DASHED_INTERVAL_VERSION, GROUPED_ROW_TITLE_LABELS_VERSION, GROUPED_SERIES_DIVIDER_VERSION,
-                BUBBLE_LEVEL_ORDER_VERSION)
+                BUBBLE_LEVEL_ORDER_VERSION, OBSERVATION_LABEL_POSITION_VERSION, PERMDISP_COMPARISONS_VERSION)
     if version not in versions:
         raise ValueError(tr("project.unsupported_version"))
     if len(obj["tables"]) > 256:
@@ -1905,6 +1920,8 @@ def _decode_workspace(obj, *, include_info):
                 raise ValueError("Series separator lines require project format version 45 or later.")
             checked_style = validated_style(style)
             if version < BUBBLE_LEVEL_ORDER_VERSION and checked_style.get("bubble", {}).get("level_orders"):
+                raise ValueError(tr("project.unsupported_version"))
+            if version < OBSERVATION_LABEL_POSITION_VERSION and has_label_offsets(checked_style):
                 raise ValueError(tr("project.unsupported_version"))
             data.graph_styles[int(index)] = checked_style
         if table["title"] in result:

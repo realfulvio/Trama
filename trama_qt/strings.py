@@ -1079,6 +1079,94 @@ _TEXT = {
         "Draft syntax incomplete or invalid: {error}",
         "Sintassi della bozza incompleta o non valida: {error}",
     ),
+    # Layout objects panel.
+    "qt.layout_objects": ("Layout objects", "Oggetti del layout"),
+    "qt.layout_objects_tip": ("Show or hide the layout objects panel", "Mostra o nascondi il riquadro degli oggetti del layout"),
+    "qt.layout_objects_close": ("Close layout objects panel", "Chiudi riquadro oggetti del layout"),
+    "qt.layout_objects_order_hint": ("Drawing order: front to back", "Ordine di disegno: dal davanti al fondo"),
+    "qt.layout_objects_col_object": ("Object", "Oggetto"),
+    "qt.layout_objects_col_status": ("Status", "Stato"),
+    "qt.layout_forward": ("Bring forward one level", "Porta avanti di un livello"),
+    "qt.layout_backward": ("Send backward one level", "Porta indietro di un livello"),
+    "qt.layout_objects_front_short": ("To front", "In primo piano"),
+    "qt.layout_objects_forward_short": ("Forward", "Avanti"),
+    "qt.layout_objects_backward_short": ("Backward", "Indietro"),
+    "qt.layout_objects_back_short": ("To back", "Sullo sfondo"),
+    "qt.layout_objects_lock_short": ("Lock", "Blocca"),
+    "qt.layout_objects_unlock_short": ("Unlock", "Sblocca"),
+    "qt.layout_objects_group_count": ("Group ({count})", "Gruppo ({count})"),
+    "qt.layout_object_graph_local": ("Project graph", "Grafico del progetto"),
+    "qt.layout_object_graph_linked": ("Linked graph", "Grafico collegato"),
+    "qt.layout_object_picture": ("Static picture", "Copia statica"),
+    "qt.layout_object_text": ("Text", "Testo"),
+    "qt.layout_object_table": ("Table", "Tabella"),
+    "qt.layout_object_connector": ("Connector", "Connettore"),
+    "qt.layout_object_empty": ("Empty panel", "Pannello vuoto"),
+    "qt.layout_object_locked": ("Locked", "Bloccato"),
+    "qt.layout_object_broken": ("Broken link", "Collegamento interrotto"),
+    "qt.layout_object_missing_result": ("Not calculated", "Non calcolato"),
+    "qt.layout_object_empty_status": ("Assignable", "Da assegnare"),
+    "qt.layout_object_table_copy": ("Static copy", "Copia statica"),
+    "qt.layout_object_table_linked": ("Linked", "Collegata"),
+    "qt.layout_object_reason_broken": ("Link unavailable: {error}", "Collegamento non disponibile: {error}"),
+    "qt.layout_object_reason_table": (
+        "Linked tables stay above panels and are managed with Move table or Linked tables.",
+        "Le tabelle collegate restano sopra i pannelli e si gestiscono con Sposta tabella o Tabelle collegate.",
+    ),
+    "qt.layout_object_reason_legacy_readonly": (
+        "This imported layout is a fixed preview; its objects cannot be reordered or edited.",
+        "Questo layout importato è un’anteprima fissa: i suoi oggetti non si possono riordinare o modificare.",
+    ),
+    "qt.layout_object_reason_empty_selection": (
+        "Select an object in the list or on the page to arrange it.",
+        "Seleziona un oggetto nell’elenco o sulla pagina per modificarne la disposizione.",
+    ),
+    "qt.layout_object_reason_step_multi": (
+        "To move one level, select a single object or one group.",
+        "Per spostare di un livello seleziona un singolo oggetto o un solo gruppo.",
+    ),
+    "qt.layout_object_reason_step_split": (
+        "Cannot move one level without splitting a group in the drawing order.",
+        "Impossibile spostare di un livello senza spezzare un gruppo nell’ordine di disegno.",
+    ),
+    "qt.layout_object_reason_at_front": (
+        "Already at the front of the drawing order.",
+        "Già in primo piano nell’ordine di disegno.",
+    ),
+    "qt.layout_object_reason_at_back": (
+        "Already at the back of the drawing order.",
+        "Già sullo sfondo nell’ordine di disegno.",
+    ),
+    "qt.layout_object_reason_need_two_group": (
+        "Select at least two unlocked objects to group them.",
+        "Seleziona almeno due oggetti sbloccati per raggrupparli.",
+    ),
+    "qt.layout_object_reason_locked_group": (
+        "Unlock the selected objects before grouping or ungrouping.",
+        "Sblocca gli oggetti selezionati prima di raggrupparli o separarli.",
+    ),
+    "qt.layout_object_reason_not_grouped": (
+        "Select a group to ungroup it.",
+        "Seleziona un gruppo per separarlo.",
+    ),
+    "qt.layout_object_reason_already_locked": (
+        "The selected objects are already locked.",
+        "Gli oggetti selezionati sono già bloccati.",
+    ),
+    "qt.layout_object_reason_not_locked": (
+        "No locked object is selected.",
+        "Nessun oggetto bloccato è selezionato.",
+    ),
+    "qt.layout_object_reason_no_origin": (
+        "Select a single panel with a valid graph link to open its source.",
+        "Seleziona un solo pannello con un collegamento valido per aprire l’origine.",
+    ),
+    "qt.layout_object_reason_imported_origin": (
+        "Source navigation is not available for imported positioned layouts.",
+        "La navigazione all’origine non è disponibile per i layout importati posizionati.",
+    ),
+    "qt.layout_object_edit_table": ("Edit table…", "Modifica tabella…"),
+    "qt.layout_object_manage_tables": ("Linked tables…", "Tabelle collegate…"),
 }
 
 

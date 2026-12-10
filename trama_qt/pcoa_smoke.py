@@ -80,6 +80,13 @@ def fill(dialog, options):
     for name, box in editor.checks.items():
         if name in options:
             box.setChecked(bool(options[name]))
+    for name, box in editor.combos.items():
+        if name in options:
+            _choose(box, options[name])
+    if engine.PAIRS in options:
+        _choose(editor.pairs, options[engine.PAIRS])
+    if options.get(engine.REFERENCE):
+        _choose(editor.reference, options[engine.REFERENCE])
     for name, (_caption, edit) in editor.typed.items():
         if name in options:
             edit.setText(str(options[name]))
@@ -279,6 +286,33 @@ class PcoaSmoke(Smoke):
         options.setdefault(engine.BIAS, False)
         return options
 
+    def blocked_comparisons(self):
+        case = DATA / "blocchi"
+        expected = json.loads((case / "atteso.json").read_text(encoding="utf-8"))
+        window = self.window
+        window.project.add_tables({"blocchi": pd.read_csv(case / "dati" / "blocchi.csv")})
+        run = self.analyse("blocchi", {engine.VARIABLES: ["X", "Y"], engine.GROUP: "Gruppo",
+                                       engine.BLOCK: "Blocco", engine.DISTANCE: engine.EUCLIDEAN,
+                                       engine.TEST: True, engine.BIAS: False, engine.SCHEME: engine.CONDITIONAL,
+                                       engine.P_METHOD: engine.EXACT, engine.PAIRS: engine.PAIRS_ALL})
+        assert run.options[engine.BLOCK] == "Blocco" and run.options[engine.P_METHOD] == engine.EXACT
+        tables = run.result.tables
+        summary = tables[engine.SUMMARY].iloc[0]
+        omnibus = expected["omnibus"]
+        np.testing.assert_allclose([summary["F"], summary["p"]], [omnibus["f"], omnibus["p"]],
+                                   rtol=1e-10, atol=1e-12)
+        assert summary["Extreme permutations"] == omnibus["extreme"]
+        assert summary["Permutations"] == omnibus["assignments"]
+        pairs = tables[engine.PAIRS_SHEET]
+        assert list(zip(pairs["Group A"], pairs["Group B"], strict=True)) == [
+            (row["a"], row["b"]) for row in expected["pairs"]]
+        np.testing.assert_allclose(pairs[["p", "Holm p"]].to_numpy(dtype=float),
+                                   [[row["p"], row["p_holm"]] for row in expected["pairs"]], rtol=1e-10, atol=1e-12)
+        window.open_sheet(("result", self.index_of(run)))
+        window.result_tabs.setCurrentIndex(list(tables).index(engine.PAIRS_SHEET))
+        self.shot(window, "blocked-pairwise")
+        self.note(f"conditional PERMDISP: {omnibus['extreme']}/{omnibus['assignments']} and three Holm comparisons")
+
     # -- results ---------------------------------------------------------------------------------------------------
     def exported(self, run, sheet, stem):
         window = self.window
@@ -307,15 +341,16 @@ class PcoaSmoke(Smoke):
             self.note(f"verifier on the window sheets: {printed.getvalue().strip()}")
         if first:
             run = runs["euclidea"]
-            stems = {name: f"euclidea-{position + 1}" for position, name in enumerate(engine.SHEETS)}
-            exported = {name: self.exported(run, name, stems[name]) for name in engine.SHEETS}
+            names = [name for name in engine.SHEETS if name in run.result.tables]
+            stems = {name: f"euclidea-{position + 1}" for position, name in enumerate(names)}
+            exported = {name: self.exported(run, name, stems[name]) for name in names}
             again = self.adapter.candidate("euclidea", exported)
             shown = self.adapter.candidate("euclidea", run.result.tables)
             differing = [key for key, value in shown.items()
                          if (value is None) != (again.get(key) is None)
                          or (value is not None and not np.isclose(value, again[key], rtol=1e-15, atol=0))]
             self.expect(not differing, f"exported CSV differs from the window: {differing[:5]}")
-            self.note(f"{len(engine.SHEETS)} sheets of euclidea exported as CSV: {len(shown)} values identical")
+            self.note(f"{len(names)} sheets of euclidea exported as CSV: {len(shown)} values identical")
 
     def digits(self, run):
         """F, p and the sums of squares are shown with every stored digit."""
@@ -626,6 +661,49 @@ class PcoaSmoke(Smoke):
                   f"{total:.2f} s (F = {float(summary['F'])!r}, p = {float(summary['p'])!r}), ordination graph {times[0]:.2f} s, "
                   f"dispersion graph {times[1]:.2f} s")
 
+    def cancel_blocked(self):
+        from PySide6.QtTest import QTest
+
+        window = self.window
+        frame = big_frame(rows=20000, variables=4)
+        frame["Blocco"] = [f"B{row // 20}" for row in range(len(frame))]
+        sheet = "annullamento_blocchi"
+        window.project.add_tables({sheet: frame})
+        window.open_sheet(("data", sheet))
+        options = {engine.VARIABLES: ["V1", "V2", "V3", "V4"], engine.GROUP: "Gruppo", engine.BLOCK: "Blocco",
+                   engine.DISTANCE: engine.EUCLIDEAN, engine.TEST: True, engine.BIAS: False,
+                   engine.SCHEME: engine.CONDITIONAL, engine.P_METHOD: engine.MONTE_CARLO,
+                   engine.PERMUTATIONS: 9999, engine.SEED: SEED, engine.PAIRS: engine.PAIRS_NONE}
+        confirmed = [(run.uid, run.result) for run in window.project.runs]
+
+        def script(dialog):
+            fill(dialog, options)
+            dialog.accept()
+            return dialog.result is not None
+
+        self.ask(window.actions["pcoa"].trigger, script)
+        job = window.job
+        assert job is not None and job.control is not None, "conditional test did not start"
+        deadline = time.monotonic() + 20
+        while not job.future.done() and job.control.progress()[0] <= 1000:
+            assert time.monotonic() < deadline, "conditional permutations did not report progress"
+            self.app.processEvents()
+            time.sleep(.015)
+        stage, total = job.control.progress()
+        assert 1000 < stage < total and not job.future.done(), (stage, total)
+        assert window.cancel_button.isVisible() and window.cancel_button.isEnabled(), "Cancel is unavailable"
+        self.shot(window, "blocked-running")
+        clicked = time.perf_counter()
+        QTest.mouseClick(window.cancel_button, Qt.MouseButton.LeftButton)
+        assert job.control.cancel.is_set(), "Cancel did not reach the running job"
+        self.wait(timeout=15)
+        assert window.job is None and not window.cancel_button.isVisible()
+        assert [(run.uid, id(run.result)) for run in window.project.runs] == [
+            (uid, id(result)) for uid, result in confirmed], "cancellation changed confirmed project results"
+        assert not window.project.tables[sheet].analyses, "cancellation saved a recipe"
+        self.note(f"conditional PERMDISP cancelled during permutations: {time.perf_counter() - clicked:.3f} s, "
+                  "no result published")
+
     # -- languages -------------------------------------------------------------------------------------------------
     def run_language(self, language):
         from analisi.i18n import set_language
@@ -661,7 +739,8 @@ class PcoaSmoke(Smoke):
             shown = sum(self.digits(run) for run in runs.values())
             self.note(f"{shown} values of the PERMDISP tables shown with every stored digit")
             tables = euclid.result.tables
-            self.expect(list(tables) == list(engine.SHEETS), f"sheets {list(tables)}")
+            without_pairs = [name for name in engine.SHEETS if name != engine.PAIRS_SHEET]
+            self.expect(list(tables) == without_pairs, f"sheets {list(tables)}")
             window.open_sheet(("result", self.index_of(euclid)))
             for position, _name in enumerate(tables):
                 window.result_tabs.setCurrentIndex(position)
@@ -670,6 +749,7 @@ class PcoaSmoke(Smoke):
             self.shot(window, "bray-summary")
             self.graphs(euclid, first)
             self.single_axis(runs["rango_uno"])
+            self.blocked_comparisons()
             if first:
                 ordination = self.graphs_of(euclid)[0]
                 self.change_graph(ordination, {plot.X_AXIS: 1, plot.Y_AXIS: 3, plot.SEGMENTS: True})
@@ -687,6 +767,7 @@ class PcoaSmoke(Smoke):
             self.edges()
             self.reproduce(euclid)  # last: two more analyses of euclidea
             self.big()
+            self.cancel_blocked()
         except Exception:  # noqa: BLE001 - the report must say what broke, then the next language runs.
             self.problem("stopped:\n" + traceback.format_exc())
         finally:
@@ -732,7 +813,7 @@ class PcoaSmoke(Smoke):
                         pd.testing.assert_frame_equal(reopened.result.tables[name], frame, obj=name, check_exact=True)
                     except AssertionError as error:
                         self.problem(f"reopened run {position + 1} {name} differs: {error}")
-            self.expect(found == 5, f"{found} analyses reopened with the same recipe")
+            self.expect(found == len(self.reference), f"{found} analyses reopened with the same recipe")
             self.expect(graphs == self.graph_options, f"graph options {graphs} after reopening, saved {self.graph_options}")
             self.note(f"reopened and recalculated in {time.perf_counter() - started:.2f} s: identical sheets (also p "
                       f"with seed {SEED} and 999 permutations), recipes and graph options (axes 1–3, segments)")

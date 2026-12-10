@@ -13,7 +13,11 @@ from .i18n import active_language, tr
 from .pcoa_text import HEADER_PREFIX, LIMITS, SETTINGS, SHEET_PREFIX
 
 _WORDS = {engine.OK: "pcoa.word.ok", engine.RANK_ZERO: "pcoa.word.rank_zero", engine.ONE_AXIS: "pcoa.word.one_axis",
-          engine.RESIDUAL_ZERO: "pcoa.word.residual_zero", engine.NOT_REQUESTED: "pcoa.word.not_requested",
+          engine.RESIDUAL_ZERO: "pcoa.word.residual_zero", engine.STATUS_SINGLE: "pcoa.word.single_blocks",
+          engine.STATUS_COUNT: "pcoa.word.enumeration_count", engine.STATUS_WORK: "pcoa.word.enumeration_work",
+          engine.REASON_SINGLE: "pcoa.word.reason_single", engine.REASON_COUNT: "pcoa.word.reason_count",
+          engine.REASON_WORK: "pcoa.word.reason_work", engine.REASON_RESIDUAL: "pcoa.word.reason_residual",
+          engine.NOT_REQUESTED: "pcoa.word.not_requested",
           engine.YES: "pcoa.word.yes", engine.NO: "pcoa.word.no", engine.NONE: "pcoa.word.none",
           engine.SOURCE_GROUPS: "pcoa.word.groups", engine.SOURCE_RESIDUAL: "pcoa.word.residual",
           engine.SOURCE_TOTAL: "pcoa.word.total", **engine.CHOICE_KEYS}
@@ -23,10 +27,11 @@ _FIXED = {engine.SUMMARY: engine.SUMMARY_COLUMNS, engine.EIGEN: engine.EIGEN_COL
           engine.COORDINATES: (*engine.ROW_COLUMNS, "Group"),
           engine.DISTANCES_SHEET: (*engine.ROW_COLUMNS, "Group", engine.DISTANCE_COLUMN),
           engine.GROUPS_SHEET: engine.GROUPS_COLUMNS, engine.TABLE: engine.TABLE_COLUMNS,
+          engine.PAIRS_SHEET: engine.PAIRS_COLUMNS,
           engine.OMITTED_SHEET: engine.OMITTED_COLUMNS, engine.SETTINGS_SHEET: ("Value",)}
 # Settings whose value is worksheet text or a number, never a fixed word.
 _LITERAL = {"Variables", "Group", "Row identifier column", "N", "Omitted rows", "Positive axes", "Permutations", "Seed",
-            "Minimum eigenvalue (original)", "Lingoes constant"}
+            "Minimum eigenvalue (original)", "Lingoes constant", "Blocks", "Single-row blocks"}
 _AXIS = re.compile(r"Axis (\d+)")
 
 
@@ -72,8 +77,10 @@ def word(value):
 def _setting(name, value):
     if not isinstance(value, str):
         return value
-    if name == "Group" and value != engine.NONE:
-        return value  # a worksheet column
+    if name in ("Group", "Block", "Reference group") and value not in (engine.NONE, "None (the whole sample is one block)"):
+        return value  # a worksheet column or a group level
+    if name == "Pairwise comparisons" and isinstance(value, str) and value.startswith(engine.PAIRS_REFERENCE + ": "):
+        return SETTINGS[engine.PAIRS_REFERENCE] + value[len(engine.PAIRS_REFERENCE):]
     if name in _LITERAL:
         return value
     if name == "Limits" and value == LIMITS[0].format(**engine.LIMIT_VALUES):
@@ -102,4 +109,6 @@ def cells(title, frame):
         return frame.assign(Source=frame["Source"].map(word))
     if title == engine.OMITTED_SHEET:
         return frame.assign(Reason=frame["Reason"].map(reason))
+    if title == engine.PAIRS_SHEET:
+        return frame.assign(Reason=frame["Reason"].map(lambda value: word(value) if value else value))
     return frame
