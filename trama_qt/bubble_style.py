@@ -1,4 +1,5 @@
 """Qt dialogs and reusable widgets for multivariate Bubble plot symbol, color and encoding editors."""
+from collections import Counter
 from copy import deepcopy
 
 from matplotlib import colormaps
@@ -20,10 +21,11 @@ from analisi.bubble_style import (
     LIMITS_MODES, MAX_AREA, MISSING_COLOR, MISSING_SHAPE, PALETTE, PRIMARY_SHAPES, REVERSE_PALETTE,
     SHAPE_BY_CATEGORY, SHAPE_CHOICES, SHAPE_FIXED, SHAPE_LEGEND, SHAPE_MAP, SHAPE_MODE, SHAPE_MODES,
     SHOW_LABELS, SIZE_BY_COLUMN, SIZE_FIXED, SIZE_LEGEND, SIZE_MODE, SIZE_MODES, STYLE_TO_FIELD,
-    BubbleStyleError, _ExactReverse, baseline_bubble_style,
+    BubbleStyleError, _ExactReverse, baseline_bubble_style, bubble_level_order,
     describe_bubble_artists, shape_label, valid_color, validate_bubble_style,
 )
 from analisi.category_graphs import COLORS
+from analisi.category_levels import LevelEntry, LevelOrderDraft
 from analisi.i18n import tr
 
 from . import theme
@@ -455,6 +457,7 @@ class BubbleStyleDialog(QDialog):
         self._on_preview = on_preview
         self.result = None
         current = {**self.baseline, **(validate_bubble_style(section or {}, figure=figure))}
+        self.level_orders = deepcopy(current.get("level_orders", {}))
 
         outer = QVBoxLayout(self)
         self.tabs = QTabWidget()
@@ -556,6 +559,26 @@ class BubbleStyleDialog(QDialog):
         self.show_labels.setChecked(bool(current["show_labels"]))
         leg_form.addRow(QLabel(field_label(SHOW_LABELS)), self.show_labels)
 
+        self.level_order_rows = {}
+        for role in ("group", "shape"):
+            if not self.state[f"{role}_levels"]:
+                continue
+            row = QWidget()
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            status = QLabel()
+            status.setWordWrap(True)
+            layout.addWidget(status, 1)
+            button = QPushButton(tr("bubble.style.level_order.edit"))
+            button.setAutoDefault(False)
+            label = tr(f"bubble.style.level_order.{role}")
+            button.setAccessibleName(label)
+            button.clicked.connect(lambda _checked=False, role=role: self.edit_level_order(role))
+            layout.addWidget(button)
+            leg_form.addRow(QLabel(label), row)
+            self.level_order_rows[role] = (leg_form, row, status)
+        self._sync_level_orders()
+
         self.problem = QLabel()
         self.problem.setObjectName("errorBanner")
         self.problem.setWordWrap(True)
@@ -655,6 +678,38 @@ class BubbleStyleDialog(QDialog):
             form.setRowVisible(w, vis)
         self.symbol_group.setVisible(by_cat)
 
+        for role, (form, row, _status) in self.level_order_rows.items():
+            form.setRowVisible(row, by_cat if role == "shape" else fm == FILL_BY_CATEGORY)
+
+    def _sync_level_orders(self):
+        for role, (_form, _row, status) in self.level_order_rows.items():
+            order = bubble_level_order(self.state, {"level_orders": self.level_orders}, role)
+            status.setText(tr("bubble.style.level_order.local" if order else "bubble.style.level_order.following"))
+
+    def edit_level_order(self, role):
+        from .category_order import CategoryOrderDialog
+
+        column = self.state[f"{role}_column"]
+        counts = Counter(entry[0] for entry in self.state[f"{role}_rows"] if entry is not None)
+        display = self.state[f"{role}_display_map"]
+        entries = {
+            token: LevelEntry(token, None, raw_label, display[token], counts[token], raw_label != display[token])
+            for token, raw_label, *_ in self.state[f"{role}_levels"]
+        }
+        order = bubble_level_order(self.state, {"level_orders": self.level_orders}, role)
+        draft = LevelOrderDraft(entries.values(), order, row_order=(entries[token] for token in counts))
+        dialog = CategoryOrderDialog(self, column, draft, graph_order=True)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                value = draft.result()
+                if value:
+                    self.level_orders[role] = {"column": column, "levels": value}
+                elif value == []:
+                    self.level_orders.pop(role, None)
+                self._sync_level_orders()
+        finally:
+            dialog.deleteLater()
+
     def _edit_category_colors(self):
         levels = [(item[0], item[1], item[2]) for item in self.state.get("group_levels", ())]
         if not levels:
@@ -693,6 +748,8 @@ class BubbleStyleDialog(QDialog):
         shape_levels = [(item[0], item[1], item[2]) for item in self.state.get("shape_levels", ())]
         self.level_symbols.populate(shape_levels, b["shape_map"])
         self.show_labels.setChecked(bool(b["show_labels"]))
+        self.level_orders.clear()
+        self._sync_level_orders()
         self._sync_visibility()
         self.preview()
 
@@ -720,6 +777,8 @@ class BubbleStyleDialog(QDialog):
             "show_shape_legend": self.show_shape_legend.isChecked(),
             "show_labels": self.show_labels.isChecked(),
         }
+        if self.level_orders:
+            payload["level_orders"] = self.level_orders
         if self.state.get("has_shape") and self.shape_mode.currentData() == SHAPE_BY_CATEGORY:
             payload["shape_map"] = self.level_symbols.values()
         else:

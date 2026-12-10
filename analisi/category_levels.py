@@ -9,7 +9,7 @@ import pandas as pd
 
 from . import ttest_options, worksheet_join
 from .analysis_chain import ResultSource, result_frame
-from .category_order import MAX_LEVELS, WORKSHEET_ORDERS, ranks, validated_orders
+from .category_order import MAX_LEVELS, WORKSHEET_ORDERS, validated_orders
 from .graph_legend import MAX_LEGEND_KEY_LENGTH, typed_group_token
 from .i18n import tr, ui
 from .select_transform import CALCULATED, FILTERS, SELECT_TRANSFORM
@@ -137,9 +137,10 @@ def scan_column_levels(frame, column):
     series = frame[column]
     dtype = series.dtype
 
-    if isinstance(dtype, pd.StringDtype) or (
-        isinstance(dtype, pd.CategoricalDtype) and all(isinstance(cat, str) for cat in dtype.categories)
-    ):
+    if isinstance(dtype, pd.CategoricalDtype) and all(isinstance(cat, str) for cat in dtype.categories):
+        # Categorical value_counts follows category metadata, even when sort=False.
+        series = series.astype(pd.StringDtype())
+    if isinstance(series.dtype, pd.StringDtype):
         counts = series.value_counts(dropna=True, sort=False)
         items = []
         for raw_value, count in counts.items():
@@ -187,19 +188,74 @@ def _deduplicate(tokens):
     return list(dict.fromkeys(tokens))
 
 
-class LevelEditDraft:
-    """Editable draft holding both level renames/merges and display order before applying."""
+class LevelOrderDraft:
+    """Edit a fixed order of typed levels while keeping the inherited order available."""
 
-    def __init__(self, dataset, column):
-        self.column = column
-        self.can_rename = can_rename_levels(dataset, column)
-        self.automatic = scan_column_levels(dataset.raw, column)
-        self.saved = list(dataset.raw.attrs.get(WORKSHEET_ORDERS, {}).get(column, ()))
-        priority = ranks(dataset.raw, column)
+    can_rename = False
+
+    def __init__(self, automatic, saved=(), *, row_order=None):
+        self.automatic = list(automatic)
+        self.row_order = self.automatic if row_order is None else list(row_order)
+        self.saved = list(saved)
+        priority = {token: index for index, token in enumerate(saved)}
         self.initial = sorted(self.automatic, key=lambda entry: priority.get(entry.token, len(priority)))
         self.levels = list(self.initial)
         self.reset = False
+        self._fixed_order = False
         self._by_token = {entry.token: entry for entry in self.automatic}
+
+    def target_text(self, token):
+        return self._by_token[token].raw_label
+
+    def move(self, row, step):
+        target = row + step
+        if not (0 <= row < len(self.levels) and 0 <= target < len(self.levels)):
+            return row
+        self.levels.insert(target, self.levels.pop(row))
+        self.reset = False
+        return target
+
+    def sort(self, key, *, descending=False):
+        if key == "row":
+            self.levels = list(reversed(self.row_order) if descending else self.row_order)
+        elif key == "name":
+            self.levels = sorted(self.row_order, key=lambda entry: self.target_text(entry.token).casefold(),
+                                 reverse=descending)
+        elif key == "frequency":
+            self.levels = sorted(self.row_order, key=lambda entry: entry.count, reverse=descending)
+        else:
+            raise ValueError(f"Unknown category sort: {key}")
+        self.reset = False
+        self._fixed_order = True
+
+    def restore_automatic(self):
+        self.levels = list(self.automatic)
+        self.reset = True
+        self._fixed_order = False
+
+    def result(self):
+        if self.reset:
+            return [] if self.saved else None
+        if not (self._fixed_order or self.levels != self.initial):
+            return None
+        requested = [entry.token for entry in self.levels]
+        return requested if requested and requested != self.saved else None
+
+
+class LevelEditDraft(LevelOrderDraft):
+    """Edit worksheet level names and order together before updating the source."""
+
+    def __init__(self, dataset, column):
+        super().__init__(scan_column_levels(dataset.raw, column),
+                         dataset.raw.attrs.get(WORKSHEET_ORDERS, {}).get(column, ()))
+        self.column = column
+        self.can_rename = can_rename_levels(dataset, column)
+        column_index = dataset.raw.columns.get_loc(column)
+        excluded = (row for row, col in dataset.excluded if col == column_index and 0 <= row < len(dataset.raw))
+        self.excluded_counts = Counter(
+            typed_group_token(value) for value in dataset.raw[column].iloc[list(excluded)].to_numpy(dtype=object)
+            if not _is_missing(value)
+        )
         self._edits = {}
 
     def target_text(self, token):
@@ -232,18 +288,6 @@ class LevelEditDraft:
                 self.set_target(by_raw[key][0], target)
             else:
                 raise KeyError(key)
-
-    def move(self, row, step):
-        target = row + step
-        if not (0 <= row < len(self.levels) and 0 <= target < len(self.levels)):
-            return row
-        self.levels[row], self.levels[target] = self.levels[target], self.levels[row]
-        self.reset = False
-        return target
-
-    def restore_automatic(self):
-        self.levels = list(self.automatic)
-        self.reset = True
 
     def has_pending_renames(self):
         return bool(self._edits)
@@ -314,8 +358,9 @@ class LevelEditDraft:
         current_tokens = [entry.token for entry in self.levels]
         if self.reset:
             new_order = [] if self.saved else None
-        elif current_tokens != initial_tokens:
-            new_order = _deduplicate(token_map[token] for token in current_tokens)
+        elif self._fixed_order or current_tokens != initial_tokens:
+            requested = _deduplicate(token_map[token] for token in current_tokens)
+            new_order = requested if requested and requested != self.saved else None
         elif self.saved and value_map:
             mapped_saved = _deduplicate(token_map.get(token, token) for token in self.saved)
             new_order = mapped_saved if mapped_saved != self.saved else None

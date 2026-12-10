@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QTableWidget,
@@ -21,6 +22,9 @@ from PySide6.QtWidgets import (
 from analisi.category_levels import LevelEditError, format_recipe_blockers
 from analisi.i18n import tr
 from .theme import fit_dialog, table_font
+
+
+NEW_NAME_COLUMN = 3
 
 
 class _LevelsTableProxy:
@@ -44,7 +48,7 @@ class _LevelsTableProxy:
 
 
 class CategoryOrderDialog(QDialog):
-    def __init__(self, parent, column, draft, *, check_recipes=None, confirm_merge=None):
+    def __init__(self, parent, column, draft, *, check_recipes=None, confirm_merge=None, graph_order=False):
         super().__init__(parent)
         self.draft = draft
         self.check_recipes = check_recipes
@@ -53,7 +57,8 @@ class CategoryOrderDialog(QDialog):
         self._rendering = False
         self._visible_tokens = []
 
-        self.setWindowTitle(tr("command.category_order").removesuffix("…"))
+        title = tr("bubble.style.level_order.title") if graph_order else tr("command.category_order").removesuffix("…")
+        self.setWindowTitle(title)
         layout = QVBoxLayout(self)
 
         heading = QLabel(column)
@@ -62,8 +67,13 @@ class CategoryOrderDialog(QDialog):
         layout.addWidget(heading)
 
         can_rename = getattr(draft, "can_rename", False)
-        note_key = "category_levels.note" if can_rename else "category_levels.note_order_only"
-        note = QLabel(tr(note_key) if hasattr(draft, "target_text") else tr("worksheet_order.note"))
+        if graph_order:
+            note_key = "bubble.style.level_order.note"
+        elif not hasattr(draft, "target_text"):
+            note_key = "worksheet_order.note"
+        else:
+            note_key = "category_levels.note" if can_rename else "category_levels.note_order_only"
+        note = QLabel(tr(note_key))
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -71,20 +81,36 @@ class CategoryOrderDialog(QDialog):
         self.search.setPlaceholderText(tr("category_levels.search_placeholder"))
         self.search.setClearButtonEnabled(True)
         self.search.setAccessibleName(tr("category_levels.search_placeholder"))
-        layout.addWidget(self.search)
+        filter_bar = QHBoxLayout()
+        filter_bar.addWidget(self.search, 1)
+        self.sort_button = QPushButton(tr("category_levels.sort"))
+        self.sort_button.setAutoDefault(False)
+        sort_menu = QMenu(self.sort_button)
+        for index, key in enumerate(("name", "frequency", "row")):
+            if index:
+                sort_menu.addSeparator()
+            for descending, direction in ((False, "up"), (True, "down")):
+                action = sort_menu.addAction(tr(f"category_levels.sort.{key}.{direction}"))
+                action.setData((key, descending))
+        sort_menu.triggered.connect(lambda action: self.sort_levels(*action.data()))
+        self.sort_button.setMenu(sort_menu)
+        filter_bar.addWidget(self.sort_button)
+        layout.addLayout(filter_bar)
 
         entries = QHBoxLayout()
-        self.table = QTableWidget(0, 3)
+        self.table = QTableWidget(0, 4)
         self.table.setFont(table_font())
         self.table.setHorizontalHeaderLabels([
             tr("category_levels.col.level"),
             tr("category_levels.col.count"),
+            tr("category_levels.col.excluded"),
             tr("category_levels.col.new_name"),
         ])
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(NEW_NAME_COLUMN, QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -95,18 +121,26 @@ class CategoryOrderDialog(QDialog):
             | QAbstractItemView.EditTrigger.AnyKeyPressed
         )
         self.table.setMinimumHeight(8 * self.table.fontMetrics().lineSpacing())
-        self.table.setAccessibleName(tr("command.category_order").removesuffix("…"))
+        self.table.setAccessibleName(title)
+        if graph_order:
+            self.table.hideColumn(2)
+            self.table.hideColumn(NEW_NAME_COLUMN)
         self.levels = _LevelsTableProxy(self.table)
         entries.addWidget(self.table, 1)
 
         controls = QVBoxLayout()
+        self.first = QPushButton(tr("category_levels.move.first"))
+        self.last = QPushButton(tr("category_levels.move.last"))
         self.up = QPushButton(tr("pdf.up"))
         self.down = QPushButton(tr("pdf.down"))
-        self.reset = QPushButton(tr("worksheet_order.reset"))
+        self.reset = QPushButton(tr("bubble.style.level_order.reset" if graph_order else "worksheet_order.reset"))
+        self.first.clicked.connect(lambda: self.move_to(0))
+        self.last.clicked.connect(lambda: self.move_to(self.table.rowCount() - 1))
         self.up.clicked.connect(lambda: self.move(-1))
         self.down.clicked.connect(lambda: self.move(1))
         self.reset.clicked.connect(self.restore)
-        for button in (self.up, self.down, self.reset):
+        for button in (self.first, self.up, self.down, self.last, self.reset):
+            button.setAutoDefault(False)
             controls.addWidget(button)
         controls.addStretch()
         entries.addLayout(controls)
@@ -126,7 +160,9 @@ class CategoryOrderDialog(QDialog):
         layout.addWidget(self.problem)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("graph.inspector.apply"))
+        apply_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        apply_button.setText(tr("graph.inspector.apply"))
+        apply_button.setDefault(True)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("setup.cancel"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -141,7 +177,12 @@ class CategoryOrderDialog(QDialog):
             shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
             shortcut.activated.connect(lambda step=step: self.move(step))
 
-        fit_dialog(self, 620, 420)
+        for key, to_end in (("Home", False), ("End", True)):
+            shortcut = QShortcut(QKeySequence(f"Alt+{key}"), self.table)
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(lambda to_end=to_end: self.move_to(self.table.rowCount() - 1 if to_end else 0))
+
+        fit_dialog(self, 660, 420)
         self.render()
         self.table.setFocus()
 
@@ -218,6 +259,12 @@ class CategoryOrderDialog(QDialog):
                 count_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(idx, 1, count_item)
 
+                excluded_count = getattr(self.draft, "excluded_counts", {}).get(token, 0)
+                excluded_item = QTableWidgetItem(str(excluded_count))
+                excluded_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                excluded_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.table.setItem(idx, 2, excluded_item)
+
                 target_item = QTableWidgetItem(target_text)
                 if can_rename:
                     target_item.setFlags(
@@ -226,12 +273,13 @@ class CategoryOrderDialog(QDialog):
                 else:
                     target_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
                 target_item.setData(Qt.ItemDataRole.UserRole, token)
-                self.table.setItem(idx, 2, target_item)
+                self.table.setItem(idx, NEW_NAME_COLUMN, target_item)
 
             if self.table.rowCount() > 0:
                 target_row = max(0, min(row, self.table.rowCount() - 1))
-                target_col = max(0, min(column, 2))
+                target_col = max(0, min(column, NEW_NAME_COLUMN))
                 self.table.setCurrentCell(target_row, target_col)
+                self.table.scrollToItem(self.table.item(target_row, target_col))
         finally:
             self._rendering = False
         self.sync_buttons()
@@ -244,7 +292,7 @@ class CategoryOrderDialog(QDialog):
             self.table.setCurrentCell(self._visible_tokens.index(current_token), max(0, self.table.currentColumn()))
 
     def _on_item_changed(self, item):
-        if self._rendering or item.column() != 2 or not hasattr(self.draft, "set_target"):
+        if self._rendering or item.column() != NEW_NAME_COLUMN or not hasattr(self.draft, "set_target"):
             return
         token = item.data(Qt.ItemDataRole.UserRole)
         if token is None:
@@ -265,11 +313,26 @@ class CategoryOrderDialog(QDialog):
         filtered = bool(self._filter_query())
         row = self.table.currentRow()
         count = self.table.rowCount()
-        self.up.setEnabled(not filtered and row > 0)
-        self.down.setEnabled(not filtered and 0 <= row < count - 1)
+        self.first.setEnabled(not filtered and row > 0)
+        self.up.setEnabled(self.first.isEnabled())
+        self.last.setEnabled(not filtered and 0 <= row < count - 1)
+        self.down.setEnabled(self.last.isEnabled())
+        self.sort_button.setEnabled(not filtered and count > 0 and hasattr(self.draft, "sort"))
+
+    def move_to(self, target):
+        self.move(target - self.table.currentRow())
+
+    def sort_levels(self, key, descending):
+        if not self.sort_button.isEnabled():
+            return
+        self._commit_active_editor()
+        token = self._current_token()
+        self.draft.sort(key, descending=descending)
+        row = next((idx for idx, entry in enumerate(self.draft.levels) if entry.token == token), 0)
+        self.render(row, max(0, self.table.currentColumn()))
 
     def move(self, step):
-        if self._filter_query():
+        if not step or self._filter_query():
             return
         self._commit_active_editor()
         col = max(0, self.table.currentColumn())
@@ -289,7 +352,7 @@ class CategoryOrderDialog(QDialog):
                     break
         self.render(row, max(0, self.table.currentColumn()))
 
-    def _focus_token(self, token, *, column=2):
+    def _focus_token(self, token, *, column=NEW_NAME_COLUMN):
         if token is None:
             return
         if token not in self._visible_tokens and self.search.text():
@@ -303,7 +366,7 @@ class CategoryOrderDialog(QDialog):
             self.table.setCurrentCell(row, target_col)
             self.table.scrollToItem(item)
             self.table.setFocus()
-            if target_col == 2 and self.isVisible():
+            if target_col == NEW_NAME_COLUMN and self.isVisible():
                 self.table.editItem(item)
 
     def _default_confirm_merge(self, merges):
@@ -354,7 +417,7 @@ class CategoryOrderDialog(QDialog):
             plan = self.draft.validate()
         except LevelEditError as error:
             self._show_problem(error)
-            self._focus_token(error.token, column=2)
+            self._focus_token(error.token)
             return
 
         if not plan.has_changes:
@@ -371,7 +434,7 @@ class CategoryOrderDialog(QDialog):
             if blockers:
                 self._show_problem(format_recipe_blockers(blockers))
                 token = blockers[0].source_tokens[0] if blockers[0].source_tokens else None
-                self._focus_token(token, column=2)
+                self._focus_token(token)
                 return
 
         if plan.merges:

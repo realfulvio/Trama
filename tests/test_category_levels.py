@@ -30,7 +30,7 @@ from analisi.data import Dataset, load_workspace, save_project
 from analisi.i18n import set_language, tr
 from analisi.variable_types import VARIABLE_TYPES
 from analisi import worksheet_join
-from trama_qt.category_order import CategoryOrderDialog
+from trama_qt.category_order import CategoryOrderDialog, NEW_NAME_COLUMN
 from trama_qt.project import Project
 from trama_qt.window import MainWindow
 
@@ -444,6 +444,46 @@ class CategoryOrderDialogQtTests(unittest.TestCase):
     def tearDown(self):
         set_language("en")
 
+    def test_sort_and_move_levels_with_exclusion_counts(self):
+        ds = Dataset(pd.DataFrame({"Group": pd.Categorical(
+            ["Zulu", "Café", "Alpha", "Café", "Zulu", "Zulu", None],
+            categories=["Alpha", "Café", "Zulu"]
+        )}))
+        ds.excluded.update({(3, 0), (5, 0), (6, 0)})
+        draft = LevelEditDraft(ds, "Group")
+        dialog = CategoryOrderDialog(None, "Group", draft)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+
+        def names():
+            return [dialog.table.item(row, 0).text() for row in range(dialog.table.rowCount())]
+
+        sort_actions = {tuple(action.data()): action for action in dialog.sort_button.menu().actions()
+                        if not action.isSeparator()}
+        self.assertEqual(len(sort_actions), 6)
+        self.assertEqual(names(), ["Zulu", "Café", "Alpha"])
+        self.assertEqual([dialog.table.item(row, 2).text() for row in range(3)], ["1", "1", "0"])
+        dialog.levels.setCurrentRow(1)
+        sort_actions["frequency", True].trigger()
+        self.assertEqual(names(), ["Zulu", "Café", "Alpha"])
+        # Explicitly sorting freezes even an order that already matches the view.
+        self.assertEqual(draft.validate().new_order, ["str:Zulu", "str:Café", "str:Alpha"])
+        sort_actions["name", False].trigger()
+        self.assertEqual(names(), ["Alpha", "Café", "Zulu"])
+        self.assertEqual(dialog.levels.currentRow(), 1)
+        dialog.first.click()
+        self.assertEqual(names(), ["Café", "Alpha", "Zulu"])
+        dialog.last.click()
+        self.assertEqual(names(), ["Alpha", "Zulu", "Café"])
+        sort_actions["row", True].trigger()
+        self.assertEqual(names(), ["Alpha", "Café", "Zulu"])
+        dialog.search.setText("Café")
+        self.assertFalse(dialog.sort_button.isEnabled())
+        self.assertFalse(dialog.first.isEnabled())
+        self.assertFalse(dialog.last.isEnabled())
+        dialog.reject()
+        self.assertNotIn(WORKSHEET_ORDERS, ds.raw.attrs)
+
     def test_filter_preserves_proposals_and_validation_focuses_invalid_field(self):
         ds = _casi_dataset(self.casi)
         draft = LevelEditDraft(ds, "Gruppo")
@@ -458,21 +498,21 @@ class CategoryOrderDialogQtTests(unittest.TestCase):
 
         # Edit "A" -> "" (invalid), then filter on "Procès" so "A" is hidden, edit "Procès" -> "Procès 2"
         row_a = displayed.index("A")
-        dialog.table.item(row_a, 2).setText("")
+        dialog.table.item(row_a, NEW_NAME_COLUMN).setText("")
         dialog.search.setText("Procès")
         self.app.processEvents()
         self.assertEqual(dialog.table.rowCount(), 1)
         self.assertEqual(dialog.table.item(0, 0).text(), "Procès")
         self.assertFalse(dialog.up.isEnabled())
         self.assertFalse(dialog.down.isEnabled())
-        dialog.table.item(0, 2).setText("Procès 2")
+        dialog.table.item(0, NEW_NAME_COLUMN).setText("Procès 2")
 
         # Clear filter and verify both proposals are preserved
         dialog.search.clear()
         self.app.processEvents()
         self.assertEqual(dialog.table.rowCount(), 4)
-        self.assertEqual(dialog.table.item(row_a, 2).text(), "")
-        self.assertEqual(dialog.table.item(displayed.index("Procès"), 2).text(), "Procès 2")
+        self.assertEqual(dialog.table.item(row_a, NEW_NAME_COLUMN).text(), "")
+        self.assertEqual(dialog.table.item(displayed.index("Procès"), NEW_NAME_COLUMN).text(), "Procès 2")
 
         # Filter back to hide "A" and press Apply -> validation must clear filter, show error, and select (row_a, 2)
         dialog.search.setText("Procès")
@@ -483,7 +523,7 @@ class CategoryOrderDialogQtTests(unittest.TestCase):
         self.assertTrue(dialog.problem.isVisible())
         self.assertEqual(dialog.search.text(), "")
         self.assertEqual(dialog.table.currentRow(), row_a)
-        self.assertEqual(dialog.table.currentColumn(), 2)
+        self.assertEqual(dialog.table.currentColumn(), NEW_NAME_COLUMN)
         # Close active inline editor if opened
         editor = dialog.table.focusWidget()
         if isinstance(editor, QLineEdit):
@@ -514,8 +554,8 @@ class CategoryOrderDialogQtTests(unittest.TestCase):
         self.addCleanup(dlg_blocked.deleteLater)
         dlg_blocked.show()
         self.app.processEvents()
-        dlg_blocked.table.item(1, 2).setText("Risposta")  # B -> Risposta
-        dlg_blocked.table.item(2, 2).setText("Risposta")  # A -> Risposta (removes A!)
+        dlg_blocked.table.item(1, NEW_NAME_COLUMN).setText("Risposta")  # B -> Risposta
+        dlg_blocked.table.item(2, NEW_NAME_COLUMN).setText("Risposta")  # A -> Risposta (removes A!)
         dlg_blocked.accept()
         self.app.processEvents()
         self.assertEqual(confirm_calls, [])
@@ -531,8 +571,8 @@ class CategoryOrderDialogQtTests(unittest.TestCase):
             confirm_merge=lambda merges: False,
         )
         self.addCleanup(dlg_merge.deleteLater)
-        dlg_merge.table.item(1, 2).setText("Risposta")
-        dlg_merge.table.item(2, 2).setText("Risposta")
+        dlg_merge.table.item(1, NEW_NAME_COLUMN).setText("Risposta")
+        dlg_merge.table.item(2, NEW_NAME_COLUMN).setText("Risposta")
         dlg_merge.accept()
         self.assertIsNone(dlg_merge.plan)
         self.assertEqual(_series_as_json_values(project.tables[title].raw["Gruppo"]), self.casi["input"])
@@ -607,7 +647,7 @@ class CategoryOrderDialogQtTests(unittest.TestCase):
         window.project.dirty = False
 
         def cancel_edit(dialog):
-            dialog.table.item(1, 2).setText("Modificato")
+            dialog.table.item(1, NEW_NAME_COLUMN).setText("Modificato")
             dialog.reject()
             return QDialog.DialogCode.Rejected
 

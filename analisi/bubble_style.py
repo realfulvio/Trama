@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from .category_graphs import COLORS
-from .graph_legend import typed_group_token
+from .graph_legend import MAX_LEGEND_KEY_LENGTH, typed_group_token
 from .i18n import tr
 from .point_style import attach_points
 
@@ -99,7 +99,7 @@ ROOT_KEYS = (
     "limits_mode", "color_min", "color_mid", "color_max", "missing_color",
     "show_color_legend", "color_title",
     "shape_mode", "fixed_shape", "shape_map", "missing_shape", "show_shape_legend",
-    "show_labels",
+    "show_labels", "level_orders",
 )
 
 STYLE_TO_FIELD = {
@@ -370,6 +370,24 @@ def validate_bubble_style(options, *, figure=None):
 
     if "shape_map" in options:
         out["shape_map"] = _validate_mapping(options["shape_map"], "shape_map", _check_shape)
+
+    if "level_orders" in options:
+        orders = options["level_orders"]
+        if not isinstance(orders, dict) or orders.keys() - {"group", "shape"}:
+            _fail("level_orders", tr("bubble.style.level_order.invalid"))
+        checked = {}
+        for role, record in orders.items():
+            if not isinstance(record, dict) or record.keys() != {"column", "levels"}:
+                _fail("level_orders", tr("bubble.style.level_order.invalid"))
+            column, levels = record["column"], record["levels"]
+            if (not isinstance(column, str) or not 1 <= len(column) <= MAX_LEGEND_KEY_LENGTH
+                    or not isinstance(levels, list) or not 1 <= len(levels) <= MAX_CATEGORIES
+                    or any(not isinstance(token, str) or not 1 <= len(token) <= MAX_LEGEND_KEY_LENGTH
+                           for token in levels) or len(levels) != len(set(levels))):
+                _fail("level_orders", tr("bubble.style.level_order.invalid"))
+            checked[role] = {"column": column, "levels": list(levels)}
+        if checked:
+            out["level_orders"] = checked
 
     effective_mode = out.get("limits_mode", state["default_encoding"]["limits_mode"] if state else LIMITS_AUTO)
     cmin = out.get("color_min", state["default_encoding"]["color_min"] if state else None)
@@ -772,6 +790,31 @@ def _is_pure_legacy_render(state, merged):
     )
 
 
+def bubble_level_order(state, section, role):
+    """Use a local level order only with its original categorical source column."""
+    order = section.get("level_orders", {}).get(role, {})
+    return order.get("levels", []) if order.get("column") == state[f"{role}_column"] else []
+
+
+def _level_permutation(tokens, order):
+    priority = {token: index for index, token in enumerate(order)}
+    return sorted(range(len(tokens)), key=lambda index: priority.get(tokens[index], len(priority)))
+
+
+def _ordered_bubble_guide(legend_factory, handles, labels, tokens, order, scope, role, keys=None):
+    indices = _level_permutation(tokens, order) if order else range(len(tokens))
+    legend = legend_factory([handles[index] for index in indices], [labels[index] for index in indices])
+    if order:
+        # Legacy caption keys use the positions from before the local reorder.
+        if keys is None:
+            keys = [f"entry:{scope}#{index}" for index in range(len(handles))]
+        legend._tramastat_legend_keys = [keys[index] for index in indices]
+    legend._tramastat_legend_caption_keys = [
+        f"gid:bubble-level:{role}:{tokens[index] or '__missing__'}" for index in indices
+    ]
+    return legend
+
+
 def render_bubble_plot(figure, state, merged):
     """Render the collections and guides for the selected encoding."""
     axes = figure.axes[0]
@@ -792,6 +835,9 @@ def render_bubble_plot(figure, state, merged):
     rows = state["source_rows"]
     sheet_rows = state.get("sheet_rows", len(rows))
 
+    group_order = bubble_level_order(state, merged, "group")
+    shape_order = bubble_level_order(state, merged, "shape")
+    legacy_tokens = {}
     if legacy_mode:
         # Preserve exact v0.116.0 per-group collections and gid naming (`bubble:<group>`).
         if not state["has_group"]:
@@ -814,6 +860,7 @@ def render_bubble_plot(figure, state, merged):
                     edgecolors="white", linewidths=0.7, label=disp_name, zorder=2.5,
                 )
                 col.set_gid(f"bubble:{disp_name}")
+                legacy_tokens[col] = token
                 attach_points(col, rows[mask], x[mask], y[mask], recipe_keys, sheet_rows, data=state.get("row_spans_data"))
     else:
         # Vectorized batch per unique shape marker: 50k points fit into 1-14 collections (~20-50 ms).
@@ -893,8 +940,14 @@ def render_bubble_plot(figure, state, merged):
 
     if legacy_mode:
         if has_group_leg:
-            leg_group = axes.legend(loc="upper left", bbox_to_anchor=(1.02, 1), borderaxespad=0,
-                                    title=state["group_column"])
+            legend_options = {"loc": "upper left", "bbox_to_anchor": (1.02, 1), "borderaxespad": 0,
+                              "title": state["group_column"]}
+            handles, labels = axes.get_legend_handles_labels()
+            keys = [f"gid:{handle.get_gid()}" for handle in handles]
+            leg_group = _ordered_bubble_guide(
+                lambda handles, labels: axes.legend(handles, labels, **legend_options),
+                handles, labels, [legacy_tokens.get(handle) for handle in handles], group_order, "axes:0:main", "group", keys,
+            )
             leg_group._tramastat_bubble_owned = True
             leg_group.set_in_layout(True)
             for handle in leg_group.legend_handles:
@@ -942,9 +995,13 @@ def render_bubble_plot(figure, state, merged):
                 for _, _, col in color_res["group_entries"]
             ]
             g_labels = [lbl for _, lbl, _ in color_res["group_entries"]]
-            _make_fig_legend(g_handles, g_labels, state["group_column"],
-                             "outside right upper", "bubble-group-legend",
-                             ncol=(2 if len(g_labels) > 6 else 1))
+            _ordered_bubble_guide(
+                lambda handles, labels: _make_fig_legend(
+                    handles, labels, state["group_column"], "outside right upper", "bubble-group-legend",
+                    ncol=(2 if len(g_labels) > 6 else 1)),
+                g_handles, g_labels, [token for token, _, _ in color_res["group_entries"]],
+                group_order, "figure:gid:bubble-group-legend", "group",
+            )
 
         if has_shape_leg:
             s_handles = [
@@ -953,14 +1010,20 @@ def render_bubble_plot(figure, state, merged):
                 for row in shape_res["levels"]
             ]
             s_labels = [row["display"] for row in shape_res["levels"]]
+            shape_tokens = [row["token"] for row in shape_res["levels"]]
             if shape_res["has_missing"]:
+                shape_tokens.append(None)
                 m_shape = shape_res["missing_shape"]
                 s_handles.append(Line2D([], [], marker=m_shape, linestyle="none", markersize=7.5,
                                         markerfacecolor="#7d8894", markeredgecolor="#7d8894", color="#7d8894"))
                 s_labels.append(tr("bubble.legend.missing"))
             shape_loc = "outside right center" if has_group_leg else "outside right upper"
-            _make_fig_legend(s_handles, s_labels, state["shape_column"], shape_loc,
-                             "bubble-shape-legend", ncol=(2 if len(s_labels) > 6 else 1))
+            _ordered_bubble_guide(
+                lambda handles, labels: _make_fig_legend(
+                    handles, labels, state["shape_column"], shape_loc, "bubble-shape-legend",
+                    ncol=(2 if len(s_labels) > 6 else 1)),
+                s_handles, s_labels, shape_tokens, shape_order, "figure:gid:bubble-shape-legend", "shape",
+            )
 
         if has_missing_leg:
             m_label = tr("bubble.legend.all_missing") if color_res["all_missing"] else tr("bubble.legend.missing")

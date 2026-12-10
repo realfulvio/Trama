@@ -314,6 +314,7 @@ _TEXT = {
                              "Invio applica la formula. Maiusc+Invio va a capo."),
     "qt.formula_replace_keys": ("Enter selects Replace values. Press again to confirm.",
                                 "Invio seleziona Sostituisci valori. Premi di nuovo per confermare."),
+    "qt.formula_excel_syntax": ("Excel (English) · {formula}", "Excel (inglese) · {formula}"),
     "qt.formula_example_dose": ("Dose contains 2, 4 and 6", "Dose contiene 2, 4 e 6"),
     "qt.formula_example_note": ("Note contains A, blank and B", "Note contiene A, una cella vuota e B"),
     "qt.formula_example_first": ("First row of the example · {inputs}", "Prima riga dell’esempio · {inputs}"),

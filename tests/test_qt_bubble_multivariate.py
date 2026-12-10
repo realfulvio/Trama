@@ -63,6 +63,91 @@ class QtBubbleMultivariateTests(unittest.TestCase):
             os.environ["XDG_CONFIG_HOME"] = self._old_prefs
         shutil.rmtree(self._tmp, ignore_errors=True)
 
+    def test_graph_level_order_reorders_both_legends_and_resets_to_worksheet(self):
+        from analisi.category_order import WORKSHEET_ORDERS
+        from analisi.workbench import analyse
+
+        data = pd.DataFrame({
+            "X": [1., 2., 3., 4.], "Y": [2., 3., 5., 8.], "Area": [1., 4., 9., 16.],
+            "Treatment": ["Control", "Dose", "Dose", "Control"],
+            "Visit": ["Early", "Late", "Early", None],
+        })
+        data.attrs[WORKSHEET_ORDERS] = {
+            "Treatment": ["str:Control", "str:Dose"], "Visit": ["str:Early", "str:Late"],
+        }
+        options = {"X": "X", "Y": "Y", "Size": "Area", "Group": "Treatment",
+                   SHAPE_COLUMN: "Visit", SHAPE_MODE: SHAPE_BY_CATEGORY}
+        result = analyse(BUBBLE, data, options)
+        figure = result.figure
+        control = analyse(BUBBLE, data, options).figure
+
+        def labels(fig, role):
+            legend = next(leg for leg in fig.legends if leg.get_gid() == f"bubble-{role}-legend")
+            return [text.get_text() for text in legend.get_texts()]
+
+        def reverse_levels(dialog):
+            dialog.last.click()
+            dialog.accept()
+            return dialog.DialogCode.Accepted
+
+        encoding = BubbleStyleDialog(None, figure)
+        self.addCleanup(encoding.deleteLater)
+        with mock.patch("trama_qt.category_order.CategoryOrderDialog.exec", new=reverse_levels):
+            encoding.edit_level_order("group")
+            encoding.edit_level_order("shape")
+        before = getattr(figure, ATTR)["rendered_points"]
+        encoding.preview()
+        self.assertEqual(labels(figure, "group"), ["Dose", "Control"])
+        self.assertEqual(labels(figure, "shape"), ["Late", "Early", tr("bubble.legend.missing")])
+        self.assertEqual(labels(control, "group"), ["Control", "Dose"])
+        after = getattr(figure, ATTR)["rendered_points"]
+        self.assertEqual(before["color_hex"], after["color_hex"])
+        np.testing.assert_array_equal(before["markers"], after["markers"])
+        encoding.reject()
+        self.assertEqual(labels(figure, "group"), ["Control", "Dose"])
+
+        encoding.accept()
+        section = encoding.result
+        reordered = BubbleStyleDialog(None, figure, section, full_style={"bubble": section})
+        self.addCleanup(reordered.deleteLater)
+
+        def reset_levels(dialog):
+            dialog.reset.click()
+            dialog.accept()
+            return dialog.DialogCode.Accepted
+
+        with mock.patch("trama_qt.category_order.CategoryOrderDialog.exec", new=reset_levels):
+            reordered.edit_level_order("shape")
+        reordered.accept()
+        self.assertEqual(set(reordered.result["level_orders"]), {"group"})
+        self.assertEqual(labels(figure, "shape"), ["Early", "Late", tr("bubble.legend.missing")])
+
+        from analisi.data import BUBBLE_LEVEL_ORDER_VERSION, load_workspace
+        from analisi.graph_legend import collect_legend_entries
+        from analisi.presentation import apply_style
+        import json
+
+        dose_key = next(entry.caption_key for entry in collect_legend_entries(figure) if entry.label == "Dose")
+        style = {"bubble": reordered.result, "legend_options": {"labels": {dose_key: "Active"}}}
+        project = Project()
+        title, = project.add_tables({"Study": data})
+        run = project.candidate(title, BUBBLE, options)
+        project.add_result(run, result)
+        project.change_graph_style_option(run, "bubble", reordered.result, "Level order")
+        path = Path(self._tmp) / "levels.alab"
+        project.save(path)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["version"], BUBBLE_LEVEL_ORDER_VERSION)
+        saved, _ = load_workspace(path)
+        self.assertEqual(saved[title].graph_styles[run.slot]["bubble"], reordered.result)
+
+        edited = data.copy()
+        edited.attrs[WORKSHEET_ORDERS]["Treatment"] = ["str:Control", "str:New", "str:Dose"]
+        edited.loc[1, "Treatment"] = "New"
+        updated = analyse(BUBBLE, edited, options)
+        apply_style(updated.figure, style)
+        self.assertEqual(labels(updated.figure, "group"), ["Active", "Control", "New"])
+        self.assertEqual(labels(analyse(BUBBLE, edited, options).figure, "group"), ["Control", "New", "Dose"])
+
     def test_analysis_dialog_modes_fixed_area_and_mixed_level_symbols(self):
         df = pd.DataFrame({
             "X": [1.0, 2.0, 3.0],

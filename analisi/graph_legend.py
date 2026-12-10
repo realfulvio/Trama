@@ -462,6 +462,11 @@ def _snapshot_legend(figure, scope, axes, legend):
             candidate = "grouped:1:" + name
             if is_valid_entry_key(candidate):
                 caption_keys[index] = candidate
+    explicit_captions = getattr(legend, "_tramastat_legend_caption_keys", ())
+    if len(explicit_captions) == len(caption_keys):
+        for index, key in enumerate(explicit_captions):
+            if is_valid_entry_key(key):
+                caption_keys[index] = key
     frame = legend.get_frame()
     title_artist = legend.get_title()
     snapshot = {

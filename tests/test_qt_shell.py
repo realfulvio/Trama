@@ -7171,6 +7171,31 @@ class QtShellTests(unittest.TestCase):
         dataset.set_formula(*dialog.validated_formula())
         self.assertAlmostEqual(dataset.frame()["Density"].iloc[0], 0.3989422804014327)
 
+    def test_formula_help_shows_spreadsheet_and_r_syntax_for_the_selected_function(self):
+        from analisi.data import Dataset
+        from analisi.i18n import active_language, set_language
+        from trama_qt.formula import FormulaEditor
+
+        self.addCleanup(set_language, active_language())
+        panel = FormulaEditor(Dataset(pd.DataFrame({"Reading": [0.5]})), "Angle")
+        self.addCleanup(panel.deleteLater)
+        picker = panel.function_list
+        for language, label in (("en", "Excel (English)"), ("it", "Excel (inglese)")):
+            set_language(language)
+            for name, excel, r in (("COS", "COS(x)", "cos(x)"),
+                                   ("ARCCOS", "ACOS(x)", "acos(x)"),
+                                   ("ARCTAN2", "ATAN2(x, y)", "atan2(y, x)"),
+                                   ("RAD", "RADIANS(degrees)", "degrees * pi / 180")):
+                with self.subTest(language=language, name=name):
+                    picker.search.setText(name)
+                    detail = picker.detail.text().splitlines()
+                    self.assertIn(f"{label} · {excel}", detail)
+                    self.assertIn(f"R · {r}", detail)
+            picker.search.setText("WITH_SEED")
+            self.assertNotIn("Excel", picker.detail.text())
+            self.assertNotIn("R ·", picker.detail.text())
+        self.assertEqual(panel.expression.toPlainText(), "")
+
     def test_formula_function_help_prioritizes_an_exact_name_and_matches_engine_examples(self):
         from analisi.data import Dataset
         from analisi.formula_reference import function_references

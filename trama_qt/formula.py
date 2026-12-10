@@ -12,7 +12,7 @@ from analisi.grid_headings import column_label, new_variable_name
 from analisi.i18n import active_language, tr, translate_message, ui
 
 from . import theme
-from .formula_help import FUNCTION_EXAMPLES
+from .formula_help import FUNCTION_EXAMPLES, TRIG_SYNTAX
 from .strings import qt
 
 _ITALIAN = {"Edit formula": "Modifica formula", "Choose a new column name.": "Scegli un nuovo nome di colonna.",
@@ -129,6 +129,9 @@ class FormulaReferenceList(QWidget):
             elif reference.name == "INFO":
                 detail += "\n" + qt("qt.formula_example_info")
             detail += f"\n{t('Example')} · {expression} → {result}"
+        if self.functions and reference.name in TRIG_SYNTAX:
+            excel, r = TRIG_SYNTAX[reference.name]
+            detail += "\n" + qt("qt.formula_excel_syntax", formula=excel) + f"\nR · {r}"
         self.detail.setText(detail)
 
 

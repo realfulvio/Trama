@@ -61,6 +61,8 @@ Use `LN` for the natural logarithm, `LOG` or `LOG10` for base 10, and `LOG2` for
 
 The hyperbolic functions are `SINH`, `COSH` and `TANH`, with inverses `ARCSINH`, `ARCCOSH` and `ARCTANH`. `LOGIT(p)` returns the log odds for values strictly between zero and one. Values outside a function's domain leave the result blank.
 
+Select an angle or hyperbolic function in the editor to see its spreadsheet and R syntax. When moving a two-argument arctangent formula from Excel, swap the arguments from `ATAN2(x, y)` to `ARCTAN2(y, x)`.
+
 ## Arithmetic functions
 
 `CEIL` rounds up and `FLOOR` rounds down. `INT` discards the fractional part toward zero. `SGN` gives −1, 0 or 1 according to sign, and `SQR` squares each value. The same functions are available to editable imported formulas.

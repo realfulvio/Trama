@@ -1,5 +1,25 @@
 """Bilingual help for the functions offered by the worksheet formula editor."""
 
+# Display the English spreadsheet syntax in both languages so the argument names
+# match the worksheet signature. The two-argument arctangent reverses them in Excel.
+TRIG_SYNTAX = {
+    "COS": ("COS(x)", "cos(x)"),
+    "SIN": ("SIN(x)", "sin(x)"),
+    "TAN": ("TAN(x)", "tan(x)"),
+    "ARCCOS": ("ACOS(x)", "acos(x)"),
+    "ARCSIN": ("ASIN(x)", "asin(x)"),
+    "ARCTAN": ("ATAN(x)", "atan(x)"),
+    "ARCTAN2": ("ATAN2(x, y)", "atan2(y, x)"),
+    "COSH": ("COSH(x)", "cosh(x)"),
+    "SINH": ("SINH(x)", "sinh(x)"),
+    "TANH": ("TANH(x)", "tanh(x)"),
+    "ARCCOSH": ("ACOSH(x)", "acosh(x)"),
+    "ARCSINH": ("ASINH(x)", "asinh(x)"),
+    "ARCTANH": ("ATANH(x)", "atanh(x)"),
+    "DEG": ("DEGREES(radians)", "radians * 180 / pi"),
+    "RAD": ("RADIANS(degrees)", "degrees * pi / 180"),
+}
+
 # Examples with a column use Dose = [2, 4, 6] and Note = ['A', blank, 'B'].
 # Numeric results here are rounded for display. The worksheet keeps its full precision.
 FUNCTION_EXAMPLES = {

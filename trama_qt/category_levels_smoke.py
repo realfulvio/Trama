@@ -92,7 +92,7 @@ class CategoryLevelsSmoke:
 
     def run_pass(self, lang, width, height, *, dark):
         from . import theme
-        from .category_order import CategoryOrderDialog
+        from .category_order import CategoryOrderDialog, NEW_NAME_COLUMN
         from .window import MainWindow
 
         self.language = lang
@@ -140,19 +140,19 @@ class CategoryLevelsSmoke:
             self.expect(dialog.table.item(2, 1).text() == "2", f"{tag}: expected count 2 for A")
 
             # Filter and validate empty name -> must restore filter, show error banner, and select invalid field
-            dialog.table.item(2, 2).setText("")
+            dialog.table.item(2, NEW_NAME_COLUMN).setText("")
             dialog.search.setText("Procès")
             self._pump(0.05)
             dialog.accept()
             self._pump(0.05)
             self.expect(dialog.problem.isVisible(), f"{tag}: error banner not shown on empty name")
-            self.expect(dialog.table.currentRow() == 2 and dialog.table.currentColumn() == 2,
+            self.expect(dialog.table.currentRow() == 2 and dialog.table.currentColumn() == NEW_NAME_COLUMN,
                         f"{tag}: invalid field not selected ({dialog.table.currentRow()}, {dialog.table.currentColumn()})")
             self._shot(dialog, f"{tag}-validation-error", max_width=width, max_height=height)
 
             # Fix into merge (A, B -> Risposta) and apply
-            dialog.table.item(1, 2).setText("Risposta")
-            dialog.table.item(2, 2).setText("Risposta")
+            dialog.table.item(1, NEW_NAME_COLUMN).setText("Risposta")
+            dialog.table.item(2, NEW_NAME_COLUMN).setText("Risposta")
             dialog.accept()
             self.expect(dialog.plan is not None, f"{tag}: merge plan missing after confirm")
             if dialog.plan is not None:
