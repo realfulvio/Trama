@@ -77,7 +77,8 @@ def _encode(value, contexts):
                                                for key, item in value.items()]}
     if is_dataclass(value) and type(value) in contexts.values():
         return {_TYPE: "context", "name": type(value).__name__,
-                "values": {field.name: _encode(getattr(value, field.name), contexts) for field in fields(value)}}
+                "values": {field.name: _encode(getattr(value, field.name), contexts)
+                           for field in fields(value) if field.metadata.get("freeze", True)}}
     raise ValueError(f"Cannot freeze a result containing {type(value).__name__}.")
 
 

@@ -42,12 +42,15 @@ from analisi import firth_logit, firth_logit_labels
 from analisi import quantile_regression, quantile_regression_labels
 from analisi import hurdle_count, hurdle_count_labels
 from analisi import canonical_correlation, canonical_correlation_labels
+from analisi import pls_regression, pls_regression_labels
 from analisi import distance_correlation, distance_correlation_labels
 from analisi import permanova, permanova_labels
 from analisi import sign_test, sign_test_labels
 from analisi import control_chart, control_chart_labels
 from analisi import gage_rr, gage_rr_labels
 from analisi import pcoa, pcoa_labels
+from analisi import pivot_table, pivot_table_labels
+from analisi import permanova_factorial, permanova_factorial_labels
 from analisi import manova, manova_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
@@ -194,6 +197,8 @@ def result_labels(method, title, frame=None):
         return hurdle_count_labels.labels(title, frame)
     if method == canonical_correlation.METHOD:
         return canonical_correlation_labels.labels(title, frame)
+    if method == pls_regression.METHOD:
+        return pls_regression_labels.labels(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.labels(title, frame)
     if method == permanova.METHOD:
@@ -206,6 +211,10 @@ def result_labels(method, title, frame=None):
         return gage_rr_labels.labels(title, frame)
     if method == pcoa.METHOD:
         return pcoa_labels.labels(title, frame)
+    if method == pivot_table.METHOD:
+        return pivot_table_labels.labels(title, frame)
+    if method == permanova_factorial.METHOD:
+        return permanova_factorial_labels.labels(title, frame)
     if method == manova.METHOD:
         return manova_labels.labels(title, frame)
     if method == meta_regression.METHOD:
@@ -307,6 +316,8 @@ def result_labels(method, title, frame=None):
         return ui(title), {}
     if method == kmeans_reports.PARTITION_GRAPH and title == "Plot values":
         return ui(title), {}
+    if title == "Confidence overlays":
+        return ui(title), {name: ui(name) for name in frame.columns} if frame is not None else {}
     if method == "Hierarchical clustering" and active_language() == "it":
         axis, _, body = title.partition(" ")
         axis_key = _HIERARCHY_AXES.get(axis)
@@ -327,6 +338,8 @@ def result_labels(method, title, frame=None):
 def result_cells(method, title, frame):
     """Localize visible result values without changing the report keys."""
     sheet = title.partition(": ")[0]
+    if title == "Confidence overlays":
+        return frame.assign(**{name: frame[name].map(ui) for name in ("Overlay", "Status", "Hierarchy axis") if name in frame})
     if method in {"Nonlinear regression", "Global nonlinear regression"} and sheet == BREAKPOINT_SET:
         if "Contains estimate" not in frame:
             return frame.assign(Value=frame["Value"].map(ui)).rename(index=ui)
@@ -371,6 +384,8 @@ def result_cells(method, title, frame):
         return hurdle_count_labels.cells(title, frame)
     if method == canonical_correlation.METHOD:
         return canonical_correlation_labels.cells(title, frame)
+    if method == pls_regression.METHOD:
+        return pls_regression_labels.cells(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.cells(title, frame)
     if method == permanova.METHOD:
@@ -383,6 +398,10 @@ def result_cells(method, title, frame):
         return gage_rr_labels.cells(title, frame)
     if method == pcoa.METHOD:
         return pcoa_labels.cells(title, frame)
+    if method == pivot_table.METHOD:
+        return pivot_table_labels.cells(title, frame)
+    if method == permanova_factorial.METHOD:
+        return permanova_factorial_labels.cells(title, frame)
     if method == manova.METHOD:
         return manova_labels.cells(title, frame)
     if method == meta_regression.METHOD:

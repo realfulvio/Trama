@@ -22,6 +22,7 @@ from analisi import multinomial_validation, multinomial_validation_plot
 from analisi import factor_analysis
 from analisi import control_chart, control_chart_plot
 from analisi import gage_rr, gage_rr_plot
+from analisi import pls_regression, pls_regression_plot
 from analisi import pcoa, pcoa_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
@@ -111,6 +112,8 @@ from analisi.workbench import GROUPS, analyse
 from analisi.worksheet_join_app import WorksheetJoinSources, side_titles, stored_legacy_view
 from analisi.worksheet_history import WorksheetChange, WorksheetHistory, WorksheetState
 from analisi.conditional_formatting import sync_rule_names, validate_rules as validate_conditional_rules
+from analisi.result_conditional_formatting import bind_analysis_id as bind_result_rule_analysis
+from analisi.result_conditional_formatting import validate_rules as validate_result_conditional_rules
 from analisi.worksheet_column_identity import (COLUMN_IDS, after_deletion as column_ids_after_deletion,
                                                after_insertion as column_ids_after_insertion,
                                                after_rename as column_ids_after_rename,
@@ -158,7 +161,7 @@ def run_view(method):
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
             ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
             *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
-            *gage_rr_plot.METHODS, *pcoa_plot.METHODS}:
+            *gage_rr_plot.METHODS, *pcoa_plot.METHODS, *pls_regression_plot.METHODS}:
         return "graph"
     return "result"
 
@@ -225,6 +228,8 @@ class Run:
             return f"{control_chart_plot.sheet_name(self.method, meta)} · {self.title}"
         if self.method in gage_rr_plot.METHODS:
             return f"{gage_rr_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in pls_regression_plot.METHODS:
+            return f"{pls_regression_plot.sheet_name(self.method)} · {self.title}"
         if self.method in pcoa_plot.METHODS:
             return f"{pcoa_plot.sheet_name(self.method)} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
@@ -632,6 +637,8 @@ class ProjectHistory(WorksheetHistory):
                 for sheets in (state.result_text_styles or {}).values():
                     for styles in sheets.values():
                         backgrounds[id(styles)] = styles.run_count() * 200
+                for rules in (state.result_conditional_formats or {}).values():
+                    backgrounds[id(rules)] = len(rules) * 256
             style_bytes = sum(len(repr(change.before)) + len(repr(change.after))
                               for change in self.changes if isinstance(change, StyleBatchChange))
             for change in self.changes:
@@ -1078,6 +1085,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             twin.analysis_labels = dict(dataset.analysis_labels)
             twin.row_heights = dict(dataset.row_heights)
             twin.conditional_formats = dataset.conditional_formats
+            twin.result_conditional_formats = dict(dataset.result_conditional_formats)
             if twin.source_link is not None and self.recovery_source:
                 twin.source_link = twin.source_link.with_relative(Path(self.recovery_source).absolute().parent)
             tables[title] = twin
@@ -1661,6 +1669,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         children = (self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
                     + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run)
                     + self._control_chart_linked_plots(run) + self._gage_rr_linked_plots(run)
+                    + self._pls_linked_plots(run)
                     + self._pcoa_linked_plots(run) + self._kmeans_linked_assignment_plot(run, result))
         hierarchy_source = None
         if run.method == "Hierarchical clustering":
@@ -1701,6 +1710,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != control_chart.LINKED}
         if run.method == gage_rr.METHOD and gage_rr.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != gage_rr.LINKED}
+        if run.method == pls_regression.METHOD and pls_regression.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != pls_regression.LINKED}
         if run.method == pcoa.METHOD and pcoa.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pcoa.LINKED}
         run.result, run.calculation_error = result, None
@@ -1805,12 +1816,29 @@ class Project(WorksheetJoinSources, SheetCommands):
         return [Run(method, run.title, {}, source=source)]
 
     def _gage_rr_linked_plots(self, run):
-        """The components and interaction graphs that read the study's sheets, added once each when a new study asks."""
+        """The two graphs of the study's design that read its sheets (components and interaction, or components and
+        nested measurements), added once each when the study asks."""
         if run.method != gage_rr.METHOD or not gage_rr.linked_requests(run.options):
             return []
         out = []
-        for method in gage_rr_plot.METHODS:
+        nested = run.options.get(gage_rr.DESIGN_TYPE) == gage_rr.NESTED
+        for method in gage_rr_plot.NESTED_METHODS if nested else gage_rr_plot.CROSSED_METHODS:
             source = ResultSource(run.uid, gage_rr_plot.SOURCE_TABLES[method])
+            if not any(child.method == method and child.source == source for child in self.runs):
+                out.append(Run(method, run.title, {}, source=source))
+        return out
+
+    def _pls_linked_plots(self, run):
+        """The observed/predicted graph and, with cross-validation, the RMSECV graph, each added once when asked."""
+        if run.method != pls_regression.METHOD or not pls_regression.linked_requests(run.options):
+            return []
+        methods = [pls_regression_plot.OBSERVED_METHOD]
+        if run.options.get(pls_regression.CHOICE, pls_regression.DEFAULTS[pls_regression.CHOICE]) \
+                == pls_regression.CROSS_VALIDATION:
+            methods.append(pls_regression_plot.RMSECV_METHOD)
+        out = []
+        for method in methods:
+            source = ResultSource(run.uid, pls_regression_plot.SOURCE_TABLES[method])
             if not any(child.method == method and child.source == source for child in self.runs):
                 out.append(Run(method, run.title, {}, source=source))
         return out
@@ -2750,6 +2778,29 @@ class Project(WorksheetJoinSources, SheetCommands):
             return False
         dataset.conditional_formats = validated
         return self._record_background(title, dataset, before, qt("qt.conditional_formatting_history"))
+
+    def set_result_conditional_formats(self, title, slot, rules, *, analysis_id="", history_label=None):
+        dataset = self.tables[title]
+        run = next((item for item in self.runs if item.title == title and item.slot == slot), None)
+        if run is not None and self.frozen(run):
+            raise ValueError(qt("qt.sheet_frozen_notice"))
+        resolved_id = analysis_id or (run.uid if run is not None else dataset.analysis_ids.get(slot, ""))
+        validated = bind_result_rule_analysis(
+            validate_result_conditional_rules(rules, default_analysis_id=resolved_id),
+            resolved_id,
+        )
+        before = WorksheetState.capture(dataset)
+        if validated == dataset.result_conditional_formats.get(slot, ()):
+            return False
+        if resolved_id:
+            dataset.analysis_ids[slot] = resolved_id
+        dataset.set_result_conditional_formats(slot, validated, analysis_id=resolved_id)
+        return self._record_background(
+            title,
+            dataset,
+            before,
+            history_label or qt("qt.conditional_formatting_history"),
+        )
 
     def worksheet_replicate_limits(self, title):
         dataset = self.tables[title]
@@ -3737,7 +3788,7 @@ def _persist_links(runs, tables, *, pinned=()):
         if run.slot < 0:
             continue
         dataset = tables[run.title]
-        if linked or run.uid in pinned or run.slot in dataset.analysis_ids:
+        if linked or run.uid in pinned or run.slot in dataset.analysis_ids or run.slot in dataset.result_conditional_formats:
             dataset.analysis_ids[run.slot] = run.uid
         if run.source is not None:
             dataset.analysis_sources[run.slot] = run.source

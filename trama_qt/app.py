@@ -204,6 +204,10 @@ def main(argv=None):
             from .canonical_smoke import run as canonical_smoke  # Canonical correlation only: EN/IT, --theme, --size.
             status = canonical_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                      size=_option(argv, "--size"))
+        elif only == "qt-pls-regression":
+            from .pls_smoke import run as pls_smoke  # PLS regression only: EN/IT, --theme, --size WxH.
+            status = pls_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                               size=_option(argv, "--size"))
         elif only == "qt-permanova":
             from .permanova_smoke import run as permanova_smoke  # PERMANOVA only: EN/IT, --theme, --size WxH.
             status = permanova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
@@ -212,10 +216,18 @@ def main(argv=None):
             from .distance_correlation_smoke import run as dcor_smoke  # Distance correlation only: EN/IT, --theme, --size.
             status = dcor_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                 size=_option(argv, "--size"))
+        elif only == "qt-pivot-table":
+            from .pivot_table_smoke import run as pivot_smoke  # Pivot table only: EN/IT, --theme, --size WxH.
+            status = pivot_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                 size=_option(argv, "--size"))
         elif only == "qt-gage-rr":
             from .gage_rr_smoke import run as grr_smoke  # Gage R&R only: EN/IT, --theme, --size WxH.
             status = grr_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                size=_option(argv, "--size"))
+        elif only == "qt-gage-rr-nested":
+            from .gage_rr_nested_smoke import run as nested_smoke  # Nested Gage R&R only: EN/IT, --theme, --size WxH.
+            status = nested_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                  size=_option(argv, "--size"))
         elif only == "qt-control-chart":
             from .control_chart_smoke import run as spc_smoke  # Control charts only: EN/IT, --theme, --size WxH.
             status = spc_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
@@ -224,6 +236,10 @@ def main(argv=None):
             from .pcoa_smoke import run as pcoa_smoke  # PCoA and PERMDISP only: EN/IT, --theme, --size WxH.
             status = pcoa_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                 size=_option(argv, "--size"))
+        elif only == "qt-permanova-factorial":
+            from .permanova_factorial_smoke import run as pfact_smoke  # Factorial PERMANOVA only: EN/IT, --theme, --size.
+            status = pfact_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                 size=_option(argv, "--size"))
         elif only == "qt-manova":
             from .manova_smoke import run as manova_smoke  # MANOVA only: EN/IT, --theme, --size WxH.
             status = manova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

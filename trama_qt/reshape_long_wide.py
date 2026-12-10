@@ -123,6 +123,11 @@ class OrderedColumns(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self.list.doItemsLayout()  # items moved before the first show keep the size measured without the style
+        # Up to seven whole rows at the real row height (taller than 24 px at 150 % or with a larger font).
+        row = self.list.sizeHintForRow(0)
+        if row > 0 and self.list.count():
+            frame = 2 * self.list.frameWidth() + 4
+            self.list.setFixedHeight(max(78, row * min(7, self.list.count()) + frame))
 
     def _buttons(self):
         row = self.list.currentRow()

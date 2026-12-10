@@ -15,6 +15,14 @@ Interaction. The parts on the horizontal axis (worksheet order, or ascending or 
 line per operator through the means of its combinations, each operator with its own marker. A point selects its
 combination; its worksheet rows are found by identity. Reordering the parts moves points and identities together and
 does not change a single estimate.
+
+Nested measurements (nested study only). The parts grouped by operator along the horizontal axis, each part at its own
+place under the operator that measured it (operators separated by a thin line, named below the parts). For each part:
+its mean (the operator's marker and colour) and a vertical bar from the smallest to the largest of its measurements;
+a dashed line per operator at the operator mean, weighted as the study is balanced. The parts keep worksheet order
+within each operator, or follow their mean. A point selects its part and its worksheet rows as in the interaction
+graph. The interaction graph refuses a nested study and this graph a crossed one: the means sheet of a nested study
+starts with the operator.
 """
 import numpy as np
 from matplotlib.lines import Line2D
@@ -29,12 +37,17 @@ from .reporting import Result, _plot
 
 COMPONENTS_METHOD = "Gage R&R components graph"
 INTERACTION_METHOD = "Gage R&R interaction graph"
-METHODS = (COMPONENTS_METHOD, INTERACTION_METHOD)
-SOURCE_TABLES = {COMPONENTS_METHOD: COMPONENTS, INTERACTION_METHOD: MEANS}
+NESTED_METHOD = "Gage R&R nested measurements graph"
+METHODS = (COMPONENTS_METHOD, INTERACTION_METHOD, NESTED_METHOD)
+CROSSED_METHODS = (COMPONENTS_METHOD, INTERACTION_METHOD)  # the linked graphs of each design
+NESTED_METHODS = (COMPONENTS_METHOD, NESTED_METHOD)
+SELECTABLE = (INTERACTION_METHOD, NESTED_METHOD)  # a point selects its worksheet rows
+SOURCE_TABLES = {COMPONENTS_METHOD: COMPONENTS, INTERACTION_METHOD: MEANS, NESTED_METHOD: MEANS}
 METRIC, PART_ORDER = "Metric", "Part order"
 METRICS = (SHARE, STUDY_PERCENT, TOLERANCE_PERCENT)
 SHEET_ORDER, ASCENDING, DESCENDING = ORDERS = ("Worksheet order", "Ascending part mean", "Descending part mean")
-GRAPH_OPTIONS = {COMPONENTS_METHOD: {METRIC: METRICS}, INTERACTION_METHOD: {PART_ORDER: ORDERS}}
+GRAPH_OPTIONS = {COMPONENTS_METHOD: {METRIC: METRICS}, INTERACTION_METHOD: {PART_ORDER: ORDERS},
+                 NESTED_METHOD: {PART_ORDER: ORDERS}}
 DEFAULTS = {METRIC: SHARE, PART_ORDER: SHEET_ORDER}
 METRIC_KEYS = {SHARE: "grr.graph.metric.share", STUDY_PERCENT: "grr.graph.metric.study",
                TOLERANCE_PERCENT: "grr.graph.metric.tolerance"}
@@ -42,6 +55,8 @@ ORDER_KEYS = {SHEET_ORDER: "grr.graph.order.sheet", ASCENDING: "grr.graph.order.
               DESCENDING: "grr.graph.order.descending"}
 ATTR_DATA = "_trama_gage_rr"
 GID_BAR, GID_VALUE, GID_LINE, GID_SELECTED = "grr-bar", "grr-value", "grr-operator", "grr-selected"
+GID_RANGE, GID_OPERATOR_MEAN, GID_SEPARATOR, GID_GROUP = ("grr-range", "grr-operator-mean", "grr-separator",
+                                                         "grr-group")
 COLOR, RING_COLOR = "#216a94", "#e0a100"
 PALETTE = ("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#000000", "#8C6D1F")
 MARKERS = ("o", "s", "^", "D", "v", "P", "X", "*", "h", "<", ">", "p")
@@ -66,7 +81,13 @@ def shown_number(value):
 
 
 def sheet_name(method, meta=None):
-    return tr("grr.graph.components_sheet" if method == COMPONENTS_METHOD else "grr.graph.interaction_sheet")
+    return tr({COMPONENTS_METHOD: "grr.graph.components_sheet", NESTED_METHOD: "grr.graph.nested_sheet"}.get(
+        method, "grr.graph.interaction_sheet"))
+
+
+def nested_means(frame):
+    """True for the means sheet of a nested study (its first column is the operator)."""
+    return frame is not None and len(frame.columns) > 0 and frame.columns[0] == "Operator"
 
 
 def option(options, name):
@@ -140,6 +161,8 @@ def part_order(frame, order):
 def interaction_graph(frame, options=None):
     if frame is None or not frame.columns.is_unique or not set(_MEANS_COLUMNS).issubset(frame.columns):
         raise FieldError(INTERACTION_METHOD, tr("grr.graph.missing"))
+    if nested_means(frame):
+        raise FieldError(INTERACTION_METHOD, tr("grr.graph.needs_crossed"))
     order = option(options, PART_ORDER)
     if order is None:
         raise FieldError(PART_ORDER, tr("grr.graph.missing"))
@@ -189,11 +212,103 @@ def interaction_graph(frame, options=None):
     return Result({}, figure)
 
 
+def nested_order(frame, order):
+    """Row positions of the means sheet in drawing order: operators as in the sheet, the parts of each operator in
+    worksheet order or by their mean (worksheet order kept on ties)."""
+    operators = frame["Operator"].astype(str).tolist()
+    means = frame["Mean"].to_numpy(dtype=float)
+    out = []
+    for operator in dict.fromkeys(operators):
+        rows = np.array([row for row, name in enumerate(operators) if name == operator], dtype=np.int64)
+        if order != SHEET_ORDER:
+            keys = means[rows] if order == ASCENDING else -means[rows]
+            rows = rows[np.argsort(keys, kind="stable")]
+        out.extend(rows.tolist())
+    return out
+
+
+def nested_graph(frame, options=None):
+    columns = ("Operator", "Part", "Measurements", "Mean", "Minimum", "Maximum", "Source rows")
+    if frame is None or not frame.columns.is_unique or not set(columns).issubset(frame.columns):
+        raise FieldError(NESTED_METHOD, tr("grr.graph.missing"))
+    if not nested_means(frame):
+        raise FieldError(NESTED_METHOD, tr("grr.graph.needs_nested"))
+    order = option(options, PART_ORDER)
+    if order is None:
+        raise FieldError(PART_ORDER, tr("grr.graph.missing"))
+    sequence = nested_order(frame, order)
+    operator_of = frame["Operator"].astype(str).tolist()
+    part_of = frame["Part"].astype(str).tolist()
+    means = frame["Mean"].to_numpy(dtype=float)
+    lows = frame["Minimum"].to_numpy(dtype=float)
+    highs = frame["Maximum"].to_numpy(dtype=float)
+    counts = frame["Measurements"].to_numpy(dtype=float)
+    x = np.zeros(len(frame), dtype=float)
+    x[sequence] = np.arange(1, len(sequence) + 1, dtype=float)
+    figure, axes = _plot(tr("grr.graph.nested_title"), tr("grr.graph.x_nested"), tr("grr.graph.y_measure"))
+    operators = list(dict.fromkeys(operator_of))
+    dense = len(frame) > DENSE
+    handles = []
+    for index, operator in enumerate(operators):
+        rows = np.array([row for row in sequence if operator_of[row] == operator], dtype=np.int64)
+        color = PALETTE[index % len(PALETTE)]
+        axes.vlines(x[rows], lows[rows], highs[rows], colors=color, linewidth=0.8 if dense else 1.3,
+                    gid=f"{GID_RANGE}-{index}")
+        line, = axes.plot(x[rows], means[rows], linestyle="none", color=color, marker=MARKERS[index % len(MARKERS)],
+                          markersize=3.0 if dense else 6.5, label=tr("grr.graph.operator", operator=operator))
+        line.set_gid(f"{GID_LINE}-{index}")
+        weights = counts[rows]
+        level = float(np.sum(means[rows] * weights) / np.sum(weights)) if np.sum(weights) > 0 else np.nan
+        if np.isfinite(level) and len(rows):
+            axes.hlines(level, x[rows].min() - 0.4, x[rows].max() + 0.4, colors=color, linestyles="--",
+                        linewidth=1.0, gid=f"{GID_OPERATOR_MEAN}-{index}")
+        if index:
+            axes.axvline(x[rows].min() - 0.5, color="0.6", linewidth=0.8, gid=f"{GID_SEPARATOR}-{index}")
+        if len(rows):
+            axes.text((x[rows].min() + x[rows].max()) / 2, 0.98, operator, transform=axes.get_xaxis_transform(),
+                      ha="center", va="top", fontsize="small", color=color, gid=f"{GID_GROUP}-{index}",
+                      clip_on=True).set_parse_math(False)
+        handles.append(line)
+    count = len(sequence)
+    if count:
+        axes.set_xlim(0.5, count + 0.5)
+    labels = {position + 1: part_of[row] for position, row in enumerate(sequence)}
+    if count <= ALL_TICKS * 2:
+        axes.xaxis.set_major_locator(FixedLocator(np.arange(1, count + 1)))
+    else:
+        axes.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=12))
+
+    def name(value, _position=None):
+        index = int(round(value))
+        return labels.get(index, "") if abs(value - index) < 1e-9 else ""
+    axes.xaxis.set_major_formatter(FuncFormatter(name))
+    if count > 8 and max((len(part) for part in part_of), default=0) > 3:
+        axes.tick_params(axis="x", labelrotation=45)
+        for label in axes.get_xticklabels():
+            label.set_horizontalalignment("right")
+    axes.margins(y=0.18)  # room for the operator names at the top
+    handles += [Line2D([], [], color="0.3", marker="o", linestyle="-", linewidth=1.3, markersize=5,
+                       label=tr("grr.graph.part_mean")),
+                Line2D([], [], color="0.3", linestyle="--", linewidth=1.0, label=tr("grr.graph.operator_mean"))]
+    figure.legend(handles=handles, loc="outside lower center", ncols=min(max(len(handles), 1), 4), frameon=False,
+                  fontsize="small")
+    axes._tramastat_numeric_axes = ("y",)
+    for text in (axes.title, axes.xaxis.label, axes.yaxis.label):
+        text.set_parse_math(False)
+    setattr(figure, ATTR_DATA, {
+        "method": NESTED_METHOD, "order": order, "parts": [part_of[row] for row in sequence], "x": x, "y": means,
+        "part": part_of, "operator": operator_of, "count": frame["Measurements"].astype(str).tolist(),
+        "rows": frame["Source rows"].astype(str).tolist(), "tokens": frame.attrs.get(ROWS_ATTR)})
+    return Result({}, figure)
+
+
 def graph(method, frame, options=None):
     if method == COMPONENTS_METHOD:
         return components_graph(frame, options)
     if method == INTERACTION_METHOD:
         return interaction_graph(frame, options)
+    if method == NESTED_METHOD:
+        return nested_graph(frame, options)
     raise FieldError(method, tr("grr.graph.missing"))
 
 
@@ -241,5 +356,5 @@ def highlight(figure, index):
     meta["selected"] = index
 
 
-__all__ = ["COMPONENTS_METHOD", "INTERACTION_METHOD", "METHODS", "METRIC", "PART_ORDER", "SOURCE_TABLES", "graph",
+__all__ = ["COMPONENTS_METHOD", "INTERACTION_METHOD", "NESTED_METHOD", "METHODS", "METRIC", "PART_ORDER", "SOURCE_TABLES", "graph",
            "highlight", "nearest", "part_order"]

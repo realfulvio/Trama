@@ -58,10 +58,10 @@ def main():
                  "waterfall-plot.md", "waterfall-plot.en.md", "ridgeline-plot.md", "ridgeline-plot.en.md",
                  "set-intersections.md", "set-intersections.en.md", "calendar-heatmap.md", "calendar-heatmap.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "ordinal-brant.md", "ordinal-brant.en.md", "multinomial-logit.md", "multinomial-validation.md", "multinomial-validation.it.md", "firth-logit.md",
-                 "quantile-regression.md", "quantile-regression.en.md",
+                 "quantile-regression.md", "quantile-regression.en.md", "pls-regression.md", "pls-regression.en.md",
                  "canonical-correlation.md", "canonical-correlation.en.md",
                  "ols-model-comparison.md",
-                 "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "sign-test.md", "sign-test.it.md", "control-charts.md", "control-charts.it.md", "gage-rr.md", "gage-rr.it.md", "manova.md", "manova.it.md", "factor-analysis.md", "factor-analysis.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
+                 "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "sign-test.md", "sign-test.it.md", "control-charts.md", "control-charts.it.md", "gage-rr.md", "gage-rr.it.md", "pivot-table.md", "pivot-table.it.md", "manova.md", "manova.it.md", "factor-analysis.md", "factor-analysis.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
                  "survival-simultaneous-bands.md", "linked-axes.md",
                  "point-style.md", "xy-point-explorer.md", "observation-labels.md", "anova-marginal-means.md", "release-106.md", "release-105.md", "release-104.md", "release-103.md", "release-102.md", "release-101.md", "release-100.md", "release-099.md", "release-098.md", "release-097.md", "release-094.md",
                  "release-093.md", "validation-093.md",
@@ -77,7 +77,7 @@ def main():
                  "curve-pipeline.md", "area-under-curve-uncertainty.md", "deming-multiseries-093.md",
                  "exact-binomial.md", "repeated-measures-correlation.md",
                  "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-subgroups.md", "meta-subgroups.en.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
-                 "cox-ph-test.md", "cox-strata.md", "nb2-regression.md", "hurdle-count.md", "hurdle-count.en.md", "distance-correlation.md", "distance-correlation.it.md", "permanova.md", "permanova.it.md", "pcoa-permdisp.md", "pcoa-permdisp.it.md",
+                 "cox-ph-test.md", "cox-strata.md", "nb2-regression.md", "hurdle-count.md", "hurdle-count.en.md", "distance-correlation.md", "distance-correlation.it.md", "permanova.md", "permanova.it.md", "pcoa-permdisp.md", "pcoa-permdisp.it.md", "permanova-factorial.md", "permanova-factorial.it.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
                  "conditional-equations-081.md", "graph-legends.md", "release-082.md", "validation-082.md",
@@ -151,10 +151,11 @@ def main():
                  "Confronti-nominali-appaiati.alab", "Grafico-a-mosaico.alab", "Grafico-alluviale.alab",
                  "Densita-sovrapposte.alab", "Intersezioni-tra-insiemi.alab", "Mappa-calendario.alab",
                  "Dipendenze-formule.alab", "Riquadri-ingrandimento.alab",
+                 "Pivot-table.alab", "Foglio-sorgente-grafico-XY.alab", "Regole-condizionali-risultati.alab",
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
-                 "Regressione-quantile.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
-                 "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Gage-RR.alab", "Punti-XY.alab", "MANOVA.alab",
-                 "PERMANOVA.alab", "PCoA-PERMDISP.alab", "Analisi-fattoriale-Promax.alab"):
+                 "Regressione-quantile.alab", "Regressione-PLS.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
+                 "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Gage-RR.alab", "Gage-RR-annidato.alab", "Punti-XY.alab", "MANOVA.alab",
+                 "PERMANOVA.alab", "PCoA-PERMDISP.alab", "PERMANOVA-fattoriale.alab", "Analisi-fattoriale-Promax.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

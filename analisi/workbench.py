@@ -104,6 +104,7 @@ from . import cox_intervals, cox_validation, cox_validation_plot
 from . import multinomial_validation, multinomial_validation_plot
 from . import control_chart, control_chart_plot
 from . import gage_rr, gage_rr_plot
+from . import pls_regression, pls_regression_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -133,6 +134,7 @@ from .robust_curve import OPTIONS as ROBUST_CURVE_OPTIONS, ROBUST_CURVE, robust_
 from .nb2_regression import NB2, OPTIONS as NB2_OPTIONS, analysis as nb2_analysis
 from .transpose_xy import OPTIONS as TRANSPOSE_OPTIONS, TRANSPOSE_XY, transpose_xy
 from .reshape_long_wide import METHOD as RESHAPE_LONG_WIDE, OPTIONS as RESHAPE_OPTIONS, reshape_long_wide
+from .pivot_table import METHOD as PIVOT_TABLE, OPTIONS as PIVOT_OPTIONS, pivot_table
 from .worksheet_join import METHOD as WORKSHEET_JOIN, OPTIONS as WORKSHEET_JOIN_OPTIONS, join_worksheets
 from .paired_graphs import (BEFORE_AFTER, BEFORE_AFTER_OPTIONS, TRAJECTORIES, TRAJECTORY_OPTIONS, before_after,
                             subject_trajectories, TTEST_DIFFERENCES, TTEST_ESTIMATION, PAIRED_DIFFERENCES,
@@ -157,6 +159,7 @@ from .distance_correlation import (METHOD as DISTANCE_CORRELATION, OPTIONS as DI
                                    distance_correlation)
 from .permanova import METHOD as PERMANOVA, OPTIONS as PERMANOVA_OPTIONS, permanova
 from . import pcoa, pcoa_plot
+from . import permanova_factorial
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
 from .parts_of_whole import GOODNESS_OF_FIT, GOODNESS_OPTIONS, PARTS_GRAPH, PARTS_OPTIONS, goodness_of_fit, parts_graph
@@ -378,6 +381,7 @@ METHODS = {
     FIRTH_LOGIT: FIRTH_LOGIT_OPTIONS,
     QUANTILE_REGRESSION: QUANTILE_REGRESSION_OPTIONS,
     CANONICAL_CORRELATION: CANONICAL_CORRELATION_OPTIONS,
+    pls_regression.METHOD: pls_regression.OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -400,6 +404,7 @@ METHODS = {
     DISTANCE_CORRELATION: DISTANCE_CORRELATION_OPTIONS,
     PERMANOVA: PERMANOVA_OPTIONS,
     pcoa.METHOD: pcoa.OPTIONS,
+    permanova_factorial.METHOD: permanova_factorial.OPTIONS,
     pcoa_plot.ORDINATION_METHOD: pcoa_plot.GRAPH_OPTIONS[pcoa_plot.ORDINATION_METHOD],
     ROW_TESTS: ROW_TEST_OPTIONS,
     **NESTED_METHODS,
@@ -560,6 +565,7 @@ METHODS = {
     SELECT_TRANSFORM: SELECT_OPTIONS,
     TRANSPOSE_XY: TRANSPOSE_OPTIONS,
     RESHAPE_LONG_WIDE: RESHAPE_OPTIONS,
+    PIVOT_TABLE: PIVOT_OPTIONS,
     EXTRACT_REARRANGE: {OUTPUT: EXTRACT_FORMATS, PREFIX: False, COMPLETE: True, **{
         field: OPTIONAL if field in EXTRACT_OPTIONAL_FIELDS else None
         for field in dict.fromkeys(field for fields in EXTRACT_FIELDS.values() for field in fields)
@@ -572,17 +578,17 @@ METHODS = {
 GROUPS = {
     "Data Processing": ("Transform", "Transform XY values", "Transform concentrations (X)", "Normalize", REFERENCE_NORMALIZATION, "Prune rows",
                         "Remove baseline and column math", "Fraction of total", EXTRACT_REARRANGE, SELECT_TRANSFORM,
-                        "Reshape replicates", RESHAPE_LONG_WIDE, TRANSPOSE_XY, WORKSHEET_JOIN,
+                        "Reshape replicates", RESHAPE_LONG_WIDE, PIVOT_TABLE, TRANSPOSE_XY, WORKSHEET_JOIN,
                         "Outlier test (Grubbs)", OUTLIERS, ROSNER),
     "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, control_chart.METHOD, gage_rr.METHOD, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
                                     RMCORR, PARTIAL_CORRELATION, CANONICAL_CORRELATION, DISTANCE_CORRELATION,
-                                    PERMANOVA, pcoa.METHOD, pcoa_plot.ORDINATION_METHOD,
+                                    PERMANOVA, pcoa.METHOD, pcoa_plot.ORDINATION_METHOD, permanova_factorial.METHOD,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
-                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
+                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
@@ -615,6 +621,7 @@ GRAPH_METHODS = frozenset({
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
     time_roc_compare.METHOD, time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
     *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS, *gage_rr_plot.METHODS, *pcoa_plot.METHODS,
+    *pls_regression_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -892,7 +899,8 @@ def _kmeans(frame, o, new_observations=None, cancel=None):
         tables.update(kmeans_new_observations.apply(request, new_observations, fit, variables, scale,
                                                     kmeans_options.distance(o), o.get(kmeans_options.ALGORITHM),
                                                     cancel))
-    return Result(tables, figure)
+    assignments = kmeans_reports.fixed_assignment_plot(frame, fit, tables["Assignments"])
+    return Result(tables, figure, table_contexts={"Assignments": assignments})
 
 
 def _record_kmeans_algorithm(report, options, *, explicit_start=False):
@@ -1759,6 +1767,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return quantile_regression(frame, o, join_data=join_data, cancel=cancel)
     if method == CANONICAL_CORRELATION:
         return canonical_correlation(frame, o, join_data=join_data, cancel=cancel)
+    if method == pls_regression.METHOD:
+        return pls_regression.pls_regression(frame, o, join_data=join_data, cancel=cancel)
+    if method in pls_regression_plot.METHODS:
+        return pls_regression_plot.graph(method, frame, o)
     if method == HURDLE_COUNT:
         return hurdle_count(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:
@@ -1818,6 +1830,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return pcoa.pcoa(frame, o, cancel=cancel)
     if method in pcoa_plot.METHODS:
         return pcoa_plot.graph(method, frame, o)
+    if method == permanova_factorial.METHOD:
+        return permanova_factorial.permanova_factorial(frame, o, cancel=cancel)
     if method == ROW_TESTS:
         return row_tests(frame, o)
     if method in NESTED_METHODS:
@@ -1961,6 +1975,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return transpose_xy(frame, o)
     if method == RESHAPE_LONG_WIDE:
         return reshape_long_wide(frame, o, cancel=cancel)
+    if method == PIVOT_TABLE:
+        return pivot_table(frame, o, cancel=cancel)
     if method == "Scatter / confidence ellipse":
         return _scatter(frame, o)
     if method == "XY error bars":

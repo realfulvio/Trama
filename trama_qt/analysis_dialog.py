@@ -29,6 +29,7 @@ from analisi import ancova_conditional
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
 from analisi import auc_series, auc_uncertainty, curve_pipeline, curve_pipeline_dialog
+from analisi import ellipse_workbench, pca_overlays
 from analisi import lognormal_tests, regression_range, result_display, ttest_options
 from analisi import linear_diagnostics as linear_fit
 from analisi.custom_fit import CUSTOM_EQUATION, DEFAULT_EQUATION, EQUATION_TEXT, EXAMPLE_PARAMETERS
@@ -63,10 +64,12 @@ from analisi.parameter_intervals import REPORT_LOG_IC50, has_ic50
 from analisi.replicate_fit import MERGE_REPLICATES, replicate_groups
 from analisi.hierarchical_gap import GAP_DATA, GAP_OPTIONS, GAP_PLOT
 from analisi.hierarchical_linkage import HEIGHT_CUT_RULE
-from analisi.hierarchical_workbench import (CLUSTERED_DATA_PLOT, DIRECTIONS as HIERARCHY_DIRECTIONS, DISTANCE_MAPS, HIERARCHICAL_TABS,
+from analisi.hierarchical_workbench import (ALL_TREES, CLUSTERED_DATA_PLOT, DIRECTIONS as HIERARCHY_DIRECTIONS, DISTANCE_MAPS, HIERARCHICAL_TABS,
                                            GROUP_NUMBERING, HIERARCHY_GRAPH, LINKED_GRAPHS as HIERARCHY_LINKED,
-                                           LINKED_GRAPH_TYPES, MERGE_ORDER, NUMBERED_ROWS, SCALE_AVAILABLE, TREE_AXIS,
-                                           check_hierarchical_options, check_hierarchy_view, saved_hierarchical_options)
+                                           LINKED_GRAPH_TYPES, MERGE_ORDER, NUMBERED_ROWS, PROJECTION_FIELDS,
+                                           SCALE_AVAILABLE, TREE_AXIS, check_hierarchical_options, check_hierarchy_view,
+                                           hierarchy_projection_choices, hierarchy_scatter_has_xy,
+                                           saved_hierarchical_options)
 from analisi import brunner_munzel, jonckheere_terpstra as jonckheere, kmeans_options, kmeans_reports, mean_permutation, mood_median, yuen
 from analisi import page_ordered as page_engine
 from analisi import mean_permutation_options as permutation_text
@@ -167,6 +170,7 @@ from . import pareto_plot as pareto_binding
 from . import mosaic_plot as mosaic_binding
 from . import waterfall_plot as waterfall_binding
 from . import reshape_long_wide as reshape_editor
+from . import pivot_table as pivot_editor
 from . import select_transform as select_editor
 from . import standard_curve as calibration_options
 from . import distance_correlation_dialog
@@ -176,6 +180,8 @@ from . import control_chart_dialog
 from . import gage_rr_dialog
 from . import manova_dialog
 from . import pcoa_dialog
+from . import permanova_factorial_dialog
+from . import pls_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -322,6 +328,7 @@ class AnalysisDialog(QDialog):
         self.quantile = None
         self.hurdle = None
         self.canonical = None
+        self.pls = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
@@ -329,6 +336,7 @@ class AnalysisDialog(QDialog):
         self.gage_rr = None
         self.manova = None
         self.pcoa = None
+        self.permanova_factorial = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -365,6 +373,7 @@ class AnalysisDialog(QDialog):
         self.waterfall = None  # Individual response waterfall (trama_qt.waterfall_plot)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
         self.reshape = None  # Reshape long and wide editor (trama_qt.reshape_long_wide)
+        self.pivot = None  # Pivot table editor (trama_qt.pivot_table)
         method = current[0] if current and (current[0] in METHODS or current[0] == anova_grouped.METHOD) else None
         self.method = method
         if self.method is None:
@@ -593,12 +602,14 @@ class AnalysisDialog(QDialog):
         self.waterfall = None
         self.calibration = None
         self.reshape = None
+        self.pivot = None
         self.join = None
         self.multinomial = None
         self.firth = None
         self.quantile = None
         self.hurdle = None
         self.canonical = None
+        self.pls = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
@@ -606,6 +617,7 @@ class AnalysisDialog(QDialog):
         self.gage_rr = None
         self.manova = None
         self.pcoa = None
+        self.permanova_factorial = None
         self.fine_gray = None
         self.cox_intervals_note = None
         self.time_roc = None
@@ -754,8 +766,25 @@ class AnalysisDialog(QDialog):
             page_specs = tuple((key, tr(metareg.TAB_KEYS[name])) for key, name in (
                 ("variables", "Data"), ("options", "Model"), ("profile", "Profile")))
         page_specs = (*page_specs, *meta_subgroups_dialog.page_specs(self.method))
+        partition_graph = self.method == kmeans_reports.PARTITION_GRAPH
+        partition_axes = kmeans_reports.partition_plot_choices(self.data) if partition_graph else {}
+        self.follow_partition_count = partition_graph and kmeans_reports.partition_plot_follows_count(self.data)
+        partition_overlays = partition_graph and len(partition_axes["X"]) > 1
+        hierarchy_overlays = self.method == HIERARCHY_GRAPH and hierarchy_scatter_has_xy(self.data)
+        projections = hierarchy_projection_choices(self.data) if self.method == HIERARCHY_GRAPH else {}
+        self.hierarchy_projection_fields = tuple(projections)
+        if projections:
+            page_specs += (("projection", ui("Coordinates")),)
+        overlay_tabs = {}
         if self.method == pca_supplementary_dialog.engine.METHOD:
-            page_specs = (*page_specs, ("supplementary", tr("pca.supp.tab")))
+            overlay_tabs = pca_overlays.TABS
+            page_specs += (("PCA overlays", tr("pca.overlays.tab")), ("supplementary", tr("pca.supp.tab")))
+        elif self.method == ellipse_groups.METHOD:
+            overlay_tabs = ellipse_workbench.ELLIPSE_TABS
+            page_specs += tuple((tab, ui(tab)) for tab in overlay_tabs)
+        elif partition_overlays or hierarchy_overlays:
+            overlay_tabs = {"Ellipse": ellipse_workbench.CLUSTER_OVERLAY_OPTIONS}
+            page_specs += (("Ellipse", ui("Ellipse")),)
         if self.method == multinomial_dialog.engine.METHOD:
             page_specs = (("variables", tr("mnl.tab.data")), ("options", tr("mnl.tab.model")),
                           ("prediction", tr("mnl.tab.prediction")), ("graph", tr("mnl.tab.graph")),
@@ -771,6 +800,8 @@ class AnalysisDialog(QDialog):
             page_specs = hurdle_dialog.page_specs()
         if self.method == canonical_dialog.engine.METHOD:
             page_specs = canonical_dialog.page_specs()
+        if self.method == pls_dialog.engine.METHOD:
+            page_specs = pls_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
         if self.method == permanova_dialog.engine.METHOD:
@@ -781,10 +812,14 @@ class AnalysisDialog(QDialog):
             page_specs = control_chart_dialog.page_specs()
         if self.method == gage_rr_dialog.engine.METHOD:
             page_specs = gage_rr_dialog.page_specs()
+        if self.method == pivot_editor.METHOD:
+            page_specs = pivot_editor.page_specs()
         if self.method == manova_dialog.engine.METHOD:
             page_specs = manova_dialog.page_specs()
         if self.method in pcoa_dialog.METHODS:
             page_specs = pcoa_dialog.page_specs(self.method)
+        if self.method == permanova_factorial_dialog.engine.METHOD:
+            page_specs = permanova_factorial_dialog.page_specs()
         if self.method == fine_gray_dialog.engine.METHOD:
             page_specs = (("variables", tr("fg.tab.data")), ("options", tr("fg.tab.model")),
                           ("prediction", tr("fg.tab.prediction")))
@@ -806,7 +841,6 @@ class AnalysisDialog(QDialog):
             self.tabs.addTab(scroll, name)
         variables, options = pages["variables"], pages["options"]
         saved = self._saved()
-        partition_graph = self.method == kmeans_reports.PARTITION_GRAPH
         if partition_graph:
             saved = {**kmeans_reports.partition_plot_defaults(self.data), **saved}
             self.tabs.removeTab(self.tabs.indexOf(scrolls["options"]))
@@ -1010,6 +1044,9 @@ class AnalysisDialog(QDialog):
                 power_forms.update(dict.fromkeys(mcnemar_power.TABS[name], form))
         hierarchy_forms = {field: options if tab == "Clusters" else pages[tab] for tab, names in HIERARCHICAL_TABS.items()
                            for field in names} if hierarchy_method else {}
+        overlay_forms = {field: pages[tab] for tab, names in overlay_tabs.items() for field in names}
+        if projections:
+            overlay_forms.update(dict.fromkeys(projections, pages["projection"]))
         columns = [str(name) for name in self.data.columns]
         numeric = [str(name) for name in self.data.select_dtypes(include="number").columns]
         categorical = [name for name in columns if name not in numeric] or columns
@@ -1025,10 +1062,10 @@ class AnalysisDialog(QDialog):
             fields = {"X": None, "Y": None, **replicate_fields, linear_departure.OPTION: False,
                       **linear_fit.CONSTRAINT_OPTIONS, **METHODS[self.method]}
         else:
-            fields = {} if self.method in {reshape_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
+            fields = {} if self.method in {reshape_editor.METHOD, pivot_editor.METHOD, SELECT_TRANSFORM, join_editor.wj.METHOD,
                                            multinomial_dialog.engine.METHOD, firth_dialog.engine.METHOD,
                                            quantile_dialog.engine.METHOD, hurdle_dialog.engine.METHOD,
-                                           canonical_dialog.engine.METHOD,
+                                           canonical_dialog.engine.METHOD, pls_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
@@ -1036,6 +1073,7 @@ class AnalysisDialog(QDialog):
                                            gage_rr_dialog.engine.METHOD,
                                            manova_dialog.engine.METHOD,
                                            *pcoa_dialog.METHODS,
+                                           permanova_factorial_dialog.engine.METHOD,
                                            fine_gray_dialog.engine.METHOD,
                                            time_roc_dialog.engine.METHOD,
                                            time_roc_compare_dialog.engine.METHOD} else METHODS[self.method]
@@ -1081,7 +1119,10 @@ class AnalysisDialog(QDialog):
         if self.method == kmeans_options.SELECTION:
             self._configure_kmeans_plots(pages["Graph"], saved)
         if partition_graph:
-            fields = kmeans_reports.partition_plot_choices(self.data)
+            fields = {**partition_axes, **ellipse_workbench.CLUSTER_OVERLAY_OPTIONS} if partition_overlays else partition_axes
+        if self.method == HIERARCHY_GRAPH and not hierarchy_overlays:
+            fields = {key: kind for key, kind in fields.items() if key not in ellipse_workbench.CLUSTER_OVERLAY_OPTIONS}
+        fields = {**fields, **dict.fromkeys(projections, ())}
         for label, kind in fields.items():
             if hierarchy_method and label in ("Row cut", "Column cut"):
                 axis = label.split()[0]
@@ -1192,7 +1233,7 @@ class AnalysisDialog(QDialog):
                 bubble_engine.SIZE_MODE, bubble_engine.FILL_MODE, bubble_engine.SHAPE_MODE,
             ):
                 variable = True
-            form = (power_forms.get(label) or pages.get(global_fit.page_of(self.method, label))
+            form = (overlay_forms.get(label) or power_forms.get(label) or pages.get(global_fit.page_of(self.method, label))
                     or (variables if variable else options))
             if ad_method:
                 if label in anderson_darling.DATA_FIELDS:
@@ -1256,9 +1297,21 @@ class AnalysisDialog(QDialog):
                 self.recommend_kmeans = QCheckBox(qt("qt.kmeans_recommend_count"))
                 self.recommend_kmeans.setChecked(saved.get(label) != kmeans_options.MANUAL_COMPARISON)
                 form.addRow(self.recommend_kmeans)
-            if partition_graph:
+            if label in projections:
                 widget = QComboBox()
+                widget.addItem(ui("Automatic coordinate"), None)
                 value = saved.get(label)
+                for identity, caption_text in projections[label]:
+                    widget.addItem(caption_text, identity)
+                if value is not None and widget.findData(value) < 0:
+                    widget.addItem(ui("Unavailable coordinate"), value)
+                widget.setCurrentIndex(widget.findData(value))
+                caption.setBuddy(widget)
+            elif label in partition_axes:
+                widget = QComboBox()
+                fixed_count = label == kmeans_reports.PARTITION_COUNT and self.follow_partition_count
+                value = kind[0] if fixed_count else saved.get(label)
+                widget.setEnabled(not fixed_count)
                 for choice in kind:
                     widget.addItem(tr("kmeans.assignment.group") if choice is None else str(choice), choice)
                 if label in saved and value not in kind:
@@ -1709,11 +1762,16 @@ class AnalysisDialog(QDialog):
             self.ellipse_groups = ellipse_groups.GroupEditor(self, saved)
             key = ellipse_groups.GROUP_STYLES
             caption = QLabel(ui(key))
-            options.addRow(caption, self.ellipse_groups)
-            self.rows[key] = (caption, self.ellipse_groups, options)
+            form = pages["Fill and border"]
+            form.addRow(caption, self.ellipse_groups)
+            self.rows[key] = (caption, self.ellipse_groups, form)
             for name in ellipse_groups.CHOICES:
                 self.controls[name][1].currentIndexChanged.connect(self.ellipse_groups.sync)
             self.ellipse_groups.sync()
+        if partition_overlays:
+            overlay = self.controls["Ellipse"][1]
+            overlay.currentIndexChanged.connect(lambda: self._sync_cluster_overlay_rows())
+            self._sync_cluster_overlay_rows()
         self.anova = anova_model.attach(self, saved)
         global_fit.attach(self)
         global_catalog.attach(self, pages, saved)
@@ -1735,12 +1793,28 @@ class AnalysisDialog(QDialog):
             show_ttest_fields()
         if self.method == HIERARCHY_GRAPH:
             graph = self.controls["Graph output"][1]
+            axis = self.controls[TREE_AXIS][1]
 
-            def show_hierarchy_axis():
-                self._set_field_visibility({TREE_AXIS: graph.currentData() not in ("Heat map", *DISTANCE_MAPS)})
+            def sync_hierarchy_plot():
+                display = graph.currentData()
+                self._set_field_visibility({TREE_AXIS: display not in ("Heat map", *DISTANCE_MAPS)})
+                if projections:
+                    visible_projections = {
+                        field: display == CLUSTERED_DATA_PLOT and axis.currentData() in (ALL_TREES, key + "s")
+                        for key, fields in PROJECTION_FIELDS.items() for field in fields if field in projections
+                    }
+                    self._set_field_visibility(visible_projections)
+                    self.tabs.setTabVisible(self.tabs.indexOf(scrolls["projection"]), any(visible_projections.values()))
+                if hierarchy_overlays:
+                    visible = display == CLUSTERED_DATA_PLOT and hierarchy_scatter_has_xy(self.data, axis.currentData())
+                    self.tabs.setTabVisible(self.tabs.indexOf(scrolls["Ellipse"]), visible)
+                    self._sync_cluster_overlay_rows(visible)
 
-            graph.currentIndexChanged.connect(show_hierarchy_axis)
-            show_hierarchy_axis()
+            graph.currentIndexChanged.connect(sync_hierarchy_plot)
+            axis.currentIndexChanged.connect(sync_hierarchy_plot)
+            if hierarchy_overlays:
+                self.controls["Ellipse"][1].currentIndexChanged.connect(sync_hierarchy_plot)
+            sync_hierarchy_plot()
         if result_display.P_STYLE in display_fields:
             p_style = self.controls[result_display.P_STYLE][1]
 
@@ -2002,6 +2076,7 @@ class AnalysisDialog(QDialog):
         self.calendar = calendar_binding.attach(self, pages, saved)
         self.calibration = calibration_options.attach(self)
         self.reshape = reshape_editor.attach(self, pages, saved)
+        self.pivot = pivot_editor.attach(self, pages, saved)
         select_editor.attach(self, pages, saved)
         if self.method == xy_transform.METHOD:
             variables.setFormAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
@@ -2089,6 +2164,7 @@ class AnalysisDialog(QDialog):
         self.quantile = quantile_dialog.attach(self, pages, saved)
         self.hurdle = hurdle_dialog.attach(self, pages, saved)
         self.canonical = canonical_dialog.attach(self, pages, saved)
+        self.pls = pls_dialog.attach(self, pages, saved)
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
@@ -2096,6 +2172,7 @@ class AnalysisDialog(QDialog):
         self.gage_rr = gage_rr_dialog.attach(self, pages, saved)
         self.manova = manova_dialog.attach(self, pages, saved)
         self.pcoa = pcoa_dialog.attach(self, pages, saved)
+        self.permanova_factorial = permanova_factorial_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
         self.time_roc = (time_roc_dialog.attach(self, pages, saved)
                          or time_roc_compare_dialog.attach(self, pages, saved))
@@ -2775,6 +2852,12 @@ class AnalysisDialog(QDialog):
         interval.currentIndexChanged.connect(sync)
         sync()
 
+    def _sync_cluster_overlay_rows(self, visible=True):
+        settings = {"Ellipse": self.controls["Ellipse"][1].currentData()}
+        toggles = ellipse_workbench.ellipse_visibility(settings)
+        fields = {"Ellipse": visible, **{key: visible and toggles[key] for key in ("Ellipse grouping", "Level (%)")}}
+        self._set_field_visibility(fields)
+
     def _set_field_visibility(self, fields):
         for name, visible in fields.items():
             caption, control, form = self.rows[name]
@@ -2804,6 +2887,8 @@ class AnalysisDialog(QDialog):
     def focus_field(self, name, error=None):
         if self.reshape is not None:
             return self.reshape.focus(name, error)
+        if self.pivot is not None:
+            return self.pivot.focus(name, error)
         if self.join is not None:
             return self.join.focus(name, error)
         if self.multinomial is not None:
@@ -2816,6 +2901,8 @@ class AnalysisDialog(QDialog):
             return self.hurdle.focus(name, error)
         if self.canonical is not None:
             return self.canonical.focus(name, error)
+        if self.pls is not None:
+            return self.pls.focus(name, error)
         if self.distance_correlation is not None:
             return self.distance_correlation.focus(name, error)
         if self.permanova is not None:
@@ -2830,6 +2917,8 @@ class AnalysisDialog(QDialog):
             return self.manova.focus(name, error)
         if self.pcoa is not None:
             return self.pcoa.focus(name, error)
+        if self.permanova_factorial is not None:
+            return self.permanova_factorial.focus(name, error)
         if self.fine_gray is not None:
             return self.fine_gray.focus(name, error)
         if self.time_roc is not None:
@@ -2869,10 +2958,10 @@ class AnalysisDialog(QDialog):
 
     # -- values ----------------------------------------------------------------------------------
     def options(self):
-        if self.method == kmeans_reports.PARTITION_GRAPH:
-            return {name: control.currentData() for name, (_, control) in self.controls.items()}
         if self.reshape is not None:
             return self.reshape.options()
+        if self.pivot is not None:
+            return self.pivot.options()
         if self.join is not None:
             return self.join.options()
         if self.multinomial is not None:
@@ -2885,6 +2974,8 @@ class AnalysisDialog(QDialog):
             return self.hurdle.options()
         if self.canonical is not None:
             return self.canonical.options()
+        if self.pls is not None:
+            return self.pls.options()
         if self.distance_correlation is not None:
             return self.distance_correlation.options()
         if self.permanova is not None:
@@ -2899,12 +2990,23 @@ class AnalysisDialog(QDialog):
             return self.manova.options()
         if self.pcoa is not None:
             return self.pcoa.options()
+        if self.permanova_factorial is not None:
+            return self.permanova_factorial.options()
         if self.fine_gray is not None:
             return self.fine_gray.options()
         if self.time_roc is not None:
             return self.time_roc.options()
         options = {}
+        partition_graph = self.method == kmeans_reports.PARTITION_GRAPH
         for name, (kind, control) in self.controls.items():
+            if partition_graph and name in kmeans_reports.PARTITION_AXES:
+                if name != kmeans_reports.PARTITION_COUNT or not self.follow_partition_count:
+                    options[name] = control.currentData()
+                continue
+            if name in self.hierarchy_projection_fields:
+                if name not in self.hidden and control.currentData() is not None:
+                    options[name] = control.currentData()
+                continue
             if self.method == kappa.METHOD and name in kappa_form.TYPED_FIELDS:
                 options[name] = kappa_text.read_typed(control.text())
                 continue
@@ -3043,6 +3145,8 @@ class AnalysisDialog(QDialog):
                     options[name] = deepcopy(saved[name])
             if self.ellipse_groups.styles:
                 options[ellipse_groups.GROUP_STYLES] = deepcopy(self.ellipse_groups.styles)
+        if (partition_graph or self.method == HIERARCHY_GRAPH) and options.get("Ellipse") == ellipse_workbench.NONE:
+            options.pop("Ellipse")
         if self.icc is not None:
             options = self.icc.ordered(options)  # raters in the order they were ticked
         if self.ecdf is not None:
@@ -3252,6 +3356,8 @@ class AnalysisDialog(QDialog):
             logistic_validation.check(self, options)  # Validate binary logistic model: no fit before the worker
             if self.reshape is not None:
                 self.reshape.check(options)  # keys and levels only; the matrix is built on the worker
+            if self.pivot is not None:
+                self.pivot.check(options)  # keys, levels and sizes only; the statistics run on the worker
             if self.join is not None:
                 self.join.check(options)
             if self.multinomial is not None:
@@ -3264,6 +3370,8 @@ class AnalysisDialog(QDialog):
                 self.hurdle.check(options)
             if self.canonical is not None:
                 self.canonical.check(options)
+            if self.pls is not None:
+                self.pls.check(options)
             if self.distance_correlation is not None:
                 self.distance_correlation.check(options)
             if self.permanova is not None:
@@ -3278,6 +3386,8 @@ class AnalysisDialog(QDialog):
                 self.manova.check(options)
             if self.pcoa is not None:
                 self.pcoa.check(options)
+            if self.permanova_factorial is not None:
+                self.permanova_factorial.check(options)
             if self.fine_gray is not None:
                 self.fine_gray.check(options)
             if self.time_roc is not None:
@@ -3505,6 +3615,8 @@ class AnalysisDialog(QDialog):
             return calibration_options.translate_error(error)
         if self.method == reshape_editor.METHOD:
             return reshape_editor.message(error)
+        if self.method == pivot_editor.METHOD:
+            return pivot_editor.message(error)
         if self.method == SELECT_TRANSFORM:
             return select_editor.message(error)
         if self.method == xy_transform.METHOD:
@@ -3535,6 +3647,8 @@ class AnalysisDialog(QDialog):
             return hurdle_dialog.message(error, field)
         if self.method == canonical_dialog.engine.METHOD:
             return canonical_dialog.message(error, field)
+        if self.method == pls_dialog.engine.METHOD:
+            return pls_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:
             return distance_correlation_dialog.message(error, field)
         if self.method == permanova_dialog.engine.METHOD:
@@ -3549,6 +3663,8 @@ class AnalysisDialog(QDialog):
             return manova_dialog.message(error, field)
         if self.method in pcoa_dialog.METHODS:
             return pcoa_dialog.message(error, field)
+        if self.method == permanova_factorial_dialog.engine.METHOD:
+            return permanova_factorial_dialog.message(error, field)
         if self.method == fine_gray_dialog.engine.METHOD:
             return fine_gray_dialog.message(error, field)
         if self.method == time_roc_dialog.engine.METHOD:

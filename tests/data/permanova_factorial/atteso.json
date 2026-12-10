@@ -1,0 +1,67 @@
+{
+  "additivo": {
+    "n": 9,
+    "omnibus": {
+      "df_term": 2,
+      "df_residual": 6,
+      "ss_term": 115.59595959595961,
+      "ss_residual": 40.18181818181818,
+      "pseudo_f": 8.630467571644044,
+      "r2": 0.74205680197121,
+      "permutations": 216,
+      "extreme": 5,
+      "p": 0.023148148148148147
+    },
+    "A": {
+      "df_term": 1,
+      "df_residual": 6,
+      "ss_term": 112.81818181818181,
+      "ss_residual": 40.18181818181818,
+      "pseudo_f": 16.846153846153847,
+      "r2": 0.7242251329269874,
+      "permutations": 216,
+      "extreme": 7,
+      "p": 0.032407407407407406
+    },
+    "B": {
+      "df_term": 1,
+      "df_residual": 6,
+      "ss_term": 4.018181818181823,
+      "ss_residual": 40.18181818181818,
+      "pseudo_f": 0.6000000000000008,
+      "r2": 0.025794319802879037,
+      "permutations": 216,
+      "extreme": 119,
+      "p": 0.5509259259259259
+    }
+  },
+  "interazione": {
+    "n": 9,
+    "omnibus": {
+      "df_term": 3,
+      "df_residual": 5,
+      "ss_term": 134.2777777777778,
+      "ss_residual": 21.5,
+      "pseudo_f": 10.409130060292853,
+      "r2": 0.8619828815977177,
+      "permutations": 216,
+      "extreme": 1,
+      "p": 0.004629629629629629
+    },
+    "A:B": {
+      "df_term": 1,
+      "df_residual": 5,
+      "ss_term": 18.68181818181818,
+      "ss_residual": 21.5,
+      "pseudo_f": 4.3446088794926006,
+      "r2": 0.11992607962650757,
+      "permutations": 216,
+      "extreme": 22,
+      "p": 0.10185185185185185
+    }
+  },
+  "rango-ridotto": {
+    "stimabile": false,
+    "motivo": "rank_deficient"
+  }
+}

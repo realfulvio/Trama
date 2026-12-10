@@ -1,0 +1,1115 @@
+{
+  "mancanti-omessi": {
+    "omesse": [
+      "R10",
+      "R11"
+    ],
+    "celle": [
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 3,
+        "n": 2,
+        "somma": 6.0,
+        "media": 3.0,
+        "ds": 1.4142135623730951,
+        "id_righe": [
+          "R01",
+          "R02",
+          "R03"
+        ],
+        "id_misura": [
+          "R01",
+          "R02"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 20.0,
+        "media": 20.0,
+        "ds": null,
+        "id_righe": [
+          "R04"
+        ],
+        "id_misura": [
+          "R04"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 4,
+        "n": 3,
+        "somma": 26.0,
+        "media": 8.666666666666666,
+        "ds": 9.865765724632494,
+        "id_righe": [
+          "R01",
+          "R02",
+          "R03",
+          "R04"
+        ],
+        "id_misura": [
+          "R01",
+          "R02",
+          "R04"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 11.0,
+        "media": 11.0,
+        "ds": null,
+        "id_righe": [
+          "R05"
+        ],
+        "id_misura": [
+          "R05"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 2,
+        "n": 2,
+        "somma": 8.0,
+        "media": 4.0,
+        "ds": 5.656854249492381,
+        "id_righe": [
+          "R06",
+          "R07"
+        ],
+        "id_misura": [
+          "R06",
+          "R07"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 3,
+        "n": 3,
+        "somma": 19.0,
+        "media": 6.333333333333333,
+        "ds": 5.686240703077327,
+        "id_righe": [
+          "R05",
+          "R06",
+          "R07"
+        ],
+        "id_misura": [
+          "R05",
+          "R06",
+          "R07"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 9.0,
+        "media": 9.0,
+        "ds": null,
+        "id_righe": [
+          "R08"
+        ],
+        "id_misura": [
+          "R08"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 1,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [
+          "R09"
+        ],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 12.0,
+        "media": 12.0,
+        "ds": null,
+        "id_righe": [
+          "R12"
+        ],
+        "id_misura": [
+          "R12"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 3,
+        "n": 2,
+        "somma": 21.0,
+        "media": 10.5,
+        "ds": 2.1213203435596424,
+        "id_righe": [
+          "R08",
+          "R09",
+          "R12"
+        ],
+        "id_misura": [
+          "R08",
+          "R12"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 5,
+        "n": 4,
+        "somma": 26.0,
+        "media": 6.5,
+        "ds": 4.203173404306164,
+        "id_righe": [
+          "R01",
+          "R02",
+          "R03",
+          "R05",
+          "R08"
+        ],
+        "id_misura": [
+          "R01",
+          "R02",
+          "R05",
+          "R08"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 4,
+        "n": 3,
+        "somma": 28.0,
+        "media": 9.333333333333334,
+        "ds": 10.066445913694333,
+        "id_righe": [
+          "R04",
+          "R06",
+          "R07",
+          "R09"
+        ],
+        "id_misura": [
+          "R04",
+          "R06",
+          "R07"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 12.0,
+        "media": 12.0,
+        "ds": null,
+        "id_righe": [
+          "R12"
+        ],
+        "id_misura": [
+          "R12"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 10,
+        "n": 8,
+        "somma": 66.0,
+        "media": 8.25,
+        "ds": 6.386369413502032,
+        "id_righe": [
+          "R01",
+          "R02",
+          "R03",
+          "R04",
+          "R05",
+          "R06",
+          "R07",
+          "R08",
+          "R09",
+          "R12"
+        ],
+        "id_misura": [
+          "R01",
+          "R02",
+          "R04",
+          "R05",
+          "R06",
+          "R07",
+          "R08",
+          "R12"
+        ]
+      }
+    ]
+  },
+  "mancanti-inclusi": {
+    "omesse": [],
+    "celle": [
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 3,
+        "n": 2,
+        "somma": 6.0,
+        "media": 3.0,
+        "ds": 1.4142135623730951,
+        "id_righe": [
+          "R01",
+          "R02",
+          "R03"
+        ],
+        "id_misura": [
+          "R01",
+          "R02"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 20.0,
+        "media": 20.0,
+        "ds": null,
+        "id_righe": [
+          "R04"
+        ],
+        "id_misura": [
+          "R04"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 10.0,
+        "media": 10.0,
+        "ds": null,
+        "id_righe": [
+          "R10"
+        ],
+        "id_misura": [
+          "R10"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Nord"
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 5,
+        "n": 4,
+        "somma": 36.0,
+        "media": 9.0,
+        "ds": 8.082903768654761,
+        "id_righe": [
+          "R01",
+          "R02",
+          "R03",
+          "R04",
+          "R10"
+        ],
+        "id_misura": [
+          "R01",
+          "R02",
+          "R04",
+          "R10"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 11.0,
+        "media": 11.0,
+        "ds": null,
+        "id_righe": [
+          "R05"
+        ],
+        "id_misura": [
+          "R05"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 2,
+        "n": 2,
+        "somma": 8.0,
+        "media": 4.0,
+        "ds": 5.656854249492381,
+        "id_righe": [
+          "R06",
+          "R07"
+        ],
+        "id_misura": [
+          "R06",
+          "R07"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 3,
+        "n": 3,
+        "somma": 19.0,
+        "media": 6.333333333333333,
+        "ds": 5.686240703077327,
+        "id_righe": [
+          "R05",
+          "R06",
+          "R07"
+        ],
+        "id_misura": [
+          "R05",
+          "R06",
+          "R07"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 9.0,
+        "media": 9.0,
+        "ds": null,
+        "id_righe": [
+          "R08"
+        ],
+        "id_misura": [
+          "R08"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 1,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [
+          "R09"
+        ],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 12.0,
+        "media": 12.0,
+        "ds": null,
+        "id_righe": [
+          "R12"
+        ],
+        "id_misura": [
+          "R12"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "Totale"
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 3,
+        "n": 2,
+        "somma": 21.0,
+        "media": 10.5,
+        "ds": 2.1213203435596424,
+        "id_righe": [
+          "R08",
+          "R09",
+          "R12"
+        ],
+        "id_misura": [
+          "R08",
+          "R12"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 16.0,
+        "media": 16.0,
+        "ds": null,
+        "id_righe": [
+          "R11"
+        ],
+        "id_misura": [
+          "R11"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 0,
+        "n": 0,
+        "somma": null,
+        "media": null,
+        "ds": null,
+        "id_righe": [],
+        "id_misura": []
+      },
+      {
+        "riga": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 16.0,
+        "media": 16.0,
+        "ds": null,
+        "id_righe": [
+          "R11"
+        ],
+        "id_misura": [
+          "R11"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 6,
+        "n": 5,
+        "somma": 42.0,
+        "media": 8.4,
+        "ds": 5.594640292279746,
+        "id_righe": [
+          "R01",
+          "R02",
+          "R03",
+          "R05",
+          "R08",
+          "R11"
+        ],
+        "id_misura": [
+          "R01",
+          "R02",
+          "R05",
+          "R08",
+          "R11"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "B"
+        },
+        "righe": 4,
+        "n": 3,
+        "somma": 28.0,
+        "media": 9.333333333333334,
+        "ds": 10.066445913694333,
+        "id_righe": [
+          "R04",
+          "R06",
+          "R07",
+          "R09"
+        ],
+        "id_misura": [
+          "R04",
+          "R06",
+          "R07"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "mancante",
+          "valore": null
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 10.0,
+        "media": 10.0,
+        "ds": null,
+        "id_righe": [
+          "R10"
+        ],
+        "id_misura": [
+          "R10"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "Livello mancante"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 12.0,
+        "media": 12.0,
+        "ds": null,
+        "id_righe": [
+          "R12"
+        ],
+        "id_misura": [
+          "R12"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 12,
+        "n": 10,
+        "somma": 92.0,
+        "media": 9.2,
+        "ds": 6.142746399887703,
+        "id_righe": [
+          "R01",
+          "R02",
+          "R03",
+          "R04",
+          "R05",
+          "R06",
+          "R07",
+          "R08",
+          "R09",
+          "R10",
+          "R11",
+          "R12"
+        ],
+        "id_misura": [
+          "R01",
+          "R02",
+          "R04",
+          "R05",
+          "R06",
+          "R07",
+          "R08",
+          "R10",
+          "R11",
+          "R12"
+        ]
+      }
+    ]
+  },
+  "chiavi-tipizzate": {
+    "omesse": [],
+    "celle": [
+      {
+        "riga": {
+          "tipo": "numero",
+          "valore": 1
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 5.0,
+        "media": 5,
+        "ds": null,
+        "id_righe": [
+          "T1"
+        ],
+        "id_misura": [
+          "T1"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "numero",
+          "valore": 1
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 5.0,
+        "media": 5,
+        "ds": null,
+        "id_righe": [
+          "T1"
+        ],
+        "id_misura": [
+          "T1"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "1"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 7.0,
+        "media": 7,
+        "ds": null,
+        "id_righe": [
+          "T2"
+        ],
+        "id_misura": [
+          "T2"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "1"
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 7.0,
+        "media": 7,
+        "ds": null,
+        "id_righe": [
+          "T2"
+        ],
+        "id_misura": [
+          "T2"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 9.0,
+        "media": 9,
+        "ds": null,
+        "id_righe": [
+          "T3"
+        ],
+        "id_misura": [
+          "T3"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "testo",
+          "valore": "001"
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 1,
+        "n": 1,
+        "somma": 9.0,
+        "media": 9,
+        "ds": null,
+        "id_righe": [
+          "T3"
+        ],
+        "id_misura": [
+          "T3"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "testo",
+          "valore": "A"
+        },
+        "righe": 3,
+        "n": 3,
+        "somma": 21.0,
+        "media": 7,
+        "ds": 2.0,
+        "id_righe": [
+          "T1",
+          "T2",
+          "T3"
+        ],
+        "id_misura": [
+          "T1",
+          "T2",
+          "T3"
+        ]
+      },
+      {
+        "riga": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "colonna": {
+          "tipo": "totale",
+          "valore": null
+        },
+        "righe": 3,
+        "n": 3,
+        "somma": 21.0,
+        "media": 7,
+        "ds": 2.0,
+        "id_righe": [
+          "T1",
+          "T2",
+          "T3"
+        ],
+        "id_misura": [
+          "T1",
+          "T2",
+          "T3"
+        ]
+      }
+    ]
+  }
+}

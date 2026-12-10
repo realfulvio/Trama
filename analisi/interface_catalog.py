@@ -79,6 +79,7 @@ Multiple comparisons|Confronti multipli
 Status coding|Codifica degli eventi
 Effect sizes|Dimensioni dell’effetto
 Ellipse|Ellisse
+Choose two variables to draw confidence overlays.|Scegli due variabili per disegnare i contorni di confidenza.
 Fill and border|Riempimento e bordo
 Select columns|Seleziona colonne
 Select rows|Seleziona righe
@@ -662,6 +663,15 @@ Column cut height|Altezza di taglio delle colonne
 Graph output|Grafico da produrre
 Dendrogram orientation|Orientamento del dendrogramma
 Hierarchy axis|Asse del raggruppamento gerarchico
+Coordinates|Coordinate
+Horizontal variable|Variabile sull’asse orizzontale
+Vertical variable|Variabile sull’asse verticale
+Horizontal observation|Osservazione sull’asse orizzontale
+Vertical observation|Osservazione sull’asse verticale
+Automatic coordinate|Coordinata automatica
+Unavailable coordinate|Coordinata non disponibile
+Choose a coordinate available in the linked cluster plot.|Scegli una coordinata disponibile nel grafico dei gruppi collegato.
+Choose different coordinates on the two axes.|Scegli coordinate diverse sui due assi.
 All fitted axes|Tutti gli assi calcolati
 Branch appearance|Aspetto dei rami
 Branch width|Spessore dei rami
@@ -681,6 +691,7 @@ Silhouette data|Dati della silhouette
 Silhouette plot|Grafico della silhouette
 Number of clusters|Numero di gruppi
 Mean silhouette|Silhouette media
+Clustered data|Dati per gruppo
 Clustered data plot|Grafico dei dati per gruppo
 Define clusters by count or height to plot clustered data.|Definisci i gruppi per numero o altezza per mostrare il grafico dei dati.
 Choose an axis with clusters defined by count or height.|Scegli una direzione con gruppi definiti per numero o altezza.
@@ -1318,6 +1329,19 @@ Use Result as Data|Usa risultato come dati
 Edit panel…|Modifica pannello…
 Graph settings…|Impostazioni del grafico…
 Confidence overlays…|Regioni di confidenza…
+Confidence overlays|Contorni di confidenza
+Center X|Centro X
+Center Y|Centro Y
+Overlay|Contorno
+Status|Stato
+Drawn|Tracciato
+Hidden by style|Nascosto dallo stile
+Unavailable: An ellipse needs at least three finite XY pairs and a level between 0 and 1.|Non disponibile. L’ellisse richiede almeno tre coppie XY finite e un livello tra 0 e 1.
+Unavailable: A convex hull needs at least three non-collinear XY pairs.|Non disponibile. L’inviluppo convesso richiede almeno tre coppie XY non allineate.
+Unavailable: The selected XY data are collinear.|Non disponibile. I dati XY sono allineati.
+Unavailable: The selected XY data exceed the numeric range for an ellipse.|Non disponibile. I dati XY superano l’intervallo numerico per un’ellisse.
+Unavailable: The selected XY data exceed the numeric range for a center marker.|Non disponibile. I dati XY superano l’intervallo numerico per il simbolo del centro.
+Unavailable: the XY covariance could not be calculated.|Non disponibile. Impossibile calcolare la covarianza XY.
 Pairwise comparisons…|Confronti a coppie…
 View original|Mostra originale
 Open editable graph|Apri grafico modificabile

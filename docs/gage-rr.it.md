@@ -1,6 +1,6 @@
 # Studio del sistema di misura (Gage R&R)
 
-Scegli **Analisi → Studio del sistema di misura (Gage R&R)…** (nella finestra delle analisi è sotto **Esplorazione e sintesi dei dati**, subito dopo le carte di controllo) per capire quanta parte della variabilità osservata viene dallo strumento e da chi misura, e quanta dai pezzi. Lo studio è incrociato: ogni operatore misura ogni pezzo lo stesso numero di volte.
+Scegli **Analisi → Studio del sistema di misura (Gage R&R)…** (nella finestra delle analisi è sotto **Esplorazione e sintesi dei dati**, subito dopo le carte di controllo) per capire quanta parte della variabilità osservata viene dallo strumento e da chi misura, e quanta dai pezzi. Lo studio predefinito è incrociato: ogni operatore misura ogni pezzo lo stesso numero di volte. Quando ogni operatore misura pezzi propri (prove distruttive, pezzi che non possono passare da una sede all’altra), scegli il disegno annidato: vedi [Disegno annidato](#disegno-annidato).
 
 Pezzi e operatori sono fattori casuali. Le componenti della varianza vengono dall’ANOVA a due vie con le medie quadratiche attese; non c’è metodo delle medie e dei range.
 
@@ -91,9 +91,64 @@ Modificare una misura ricalcola lo studio e i due grafici; Annulla e Ripeti fann
 
 Su 50.000 misure (500 pezzi × 10 operatori × 10 ripetizioni, generate da `genera_benchmark.py`) il calcolo richiede circa 0,16 s e circa 13 MiB di memoria Python; nella finestra lo studio con i due grafici richiede circa 1 s, una modifica con il ricalcolo circa 0,4 s.
 
+## Disegno annidato
+
+Nella pagina **Dati**, **Disegno** sceglie **Incrociato** (predefinito) o **Annidato**. Nel disegno annidato ogni operatore misura pezzi che nessun altro operatore misura: un pezzo è la coppia (operatore, codice del pezzo). Lo stesso codice sotto due operatori, P-01 di Nora e P-01 di Hugo, sono due pezzi diversi. I codici mantengono il tipo: 1 e "1" sono codici diversi.
+
+I campi sono gli stessi dello studio incrociato (misura, pezzo, operatore, replica e identificativo di riga facoltativi). Il disegno deve essere bilanciato: ogni operatore con lo stesso numero di pezzi b ≥ 2, ogni pezzo con lo stesso numero di misure r ≥ 2, almeno a = 2 operatori. Con la colonna della replica, ogni pezzo ha gli stessi identificativi di replica, tutti distinti. Il primo problema trovato viene indicato con la sua posizione: l’operatore con un numero diverso di pezzi, la coppia (operatore / pezzo) con un numero diverso di misure e le sue righe del foglio, la replica ripetuta dentro un pezzo. In `tests/data/gage_rr_nested/dati/sbilanciato.csv` il messaggio è «Misure valide del pezzo P-03 dell’operatore Hugo: 1; degli altri pezzi: 2 … Righe del foglio di Hugo / P-03: 11» e non viene stimato nulla.
+
+Se un codice di pezzo compare sotto più operatori, la finestra chiede una conferma: spunta **Codici di pezzo locali a ogni operatore** solo se sono davvero pezzi diversi. Se tutti gli operatori hanno misurato gli stessi pezzi, il disegno giusto è quello incrociato. Senza la spunta lo studio non parte e il messaggio elenca i codici condivisi con i loro operatori. La spunta resta nella ricetta; non serve (e non compare) quando ogni codice appartiene a un solo operatore. La griglia sotto i campi elenca ogni coppia con il suo numero di misure e gli altri operatori sotto cui compare lo stesso codice.
+
+La pagina **Modello** ha un solo modello: la casella **Modello** è nascosta e la nota sopra spiega perché. k e i limiti di specifica funzionano come nello studio incrociato.
+
+Con a operatori, b pezzi per operatore e r misure per pezzo, l’ANOVA ha tre righe più il totale:
+
+| Sorgente | GL | Provata contro |
+|---|---|---|
+| Operatore | a − 1 | Pezzo (operatore) |
+| Pezzo (operatore) | a(b − 1) | Ripetibilità |
+| Ripetibilità | ab(r − 1) | |
+| Totale | abr − 1 | |
+
+F dell’operatore = MS_O / MS_P(O), F del pezzo = MS_P(O) / MSₑ. Quando la media quadratica del denominatore è zero, F e p restano vuoti e la colonna Nota dice «Il quadrato medio del denominatore è nullo». Le somme dei quadrati si calcolano dai totali delle coppie e degli operatori, in modo esatto, come nello studio incrociato.
+
+Le componenti (stime grezze prima del troncamento):
+
+- ripetibilità σ²ₑ = MSₑ;
+- pezzo (pezzo-pezzo) σ²ₚ₍ₒ₎ = (MS_P(O) − MSₑ)/r;
+- riproducibilità σ²ₒ = (MS_O − MS_P(O))/(b·r);
+- Gage R&R = ripetibilità + riproducibilità; variazione totale = Gage R&R + pezzo.
+
+Non c’è interazione: nessun pezzo è misurato da due operatori. Troncamento a zero, percentuali, % tolleranza e ndc seguono esattamente lo studio incrociato.
+
+`docs/examples/Gage-RR-annidato.alab` contiene i tre fogli consegnati: `annidato` (Nora e Hugo, 3 pezzi ciascuno, 2 misure, codici P-01…P-03 sotto entrambi gli operatori, confermati come locali), `operatore-zero` (le medie degli operatori coincidono) e `sbilanciato` (rifiutato). I due studi usano k = 6 e limiti 70 e 150. Per `annidato`:
+
+| Sorgente | GL | SS | MS | F | p |
+|---|---|---|---|---|---|
+| Operatore | 1 | 1200 | 1200 | 37.5 | 0.0036022326091040033 |
+| Pezzo (operatore) | 4 | 128 | 32 | 16 | 0.002357017909204498 |
+| Ripetibilità | 6 | 12 | 2 | | |
+| Totale | 11 | 1340 | | | |
+
+Ripetibilità 2, pezzo (32 − 2)/2 = 15, riproducibilità (1200 − 32)/6 = 194.66666666666666. Gage R&R = 196.66666666666666 (DS 14.023789311975086) su 211.66666666666666: il 92.91338582677166 % della varianza, il 96.39158979224881 % della variazione di studio, il 105.17841983981315 % della tolleranza; ndc = 1. In `operatore-zero` MS_O = 0, la riproducibilità grezza vale (0 − 32)/6 = −5.333333333333333 ed è riportata come zero, con l’avviso sopra i risultati. Quando tutte le misure sono uguali, tutti i test F restano vuoti, le percentuali di varianza e di variazione di studio restano vuote e l’ndc non è stimabile.
+
+`tests/data/gage_rr_nested/` contiene i casi consegnati, `oracolo.R` (R, `aov` con `Error`), `atteso.json` e `verifica.py`; `tests/gage_rr_nested_adapter.py` scrive il JSON che `verifica.py` controlla.
+
+I risultati hanno gli stessi sette fogli dello studio incrociato, con queste differenze:
+
+- **Disegno**: una riga per operatore: pezzi, misure per pezzo, misure, codici presenti anche sotto altri operatori.
+- **Medie**: una riga per pezzo (operatore, pezzo) con misure, media, range, minimo, massimo e righe del foglio.
+- **Riepilogo**: disegno, operatori, pezzi per operatore, pezzi, misure per pezzo, la conferma dei codici di pezzo, la colonna della misura (i valori sono nelle unità originali del foglio) e la risoluzione della misura, cioè il passo più piccolo tra due valori memorizzati distinti, calcolato in modo esatto. Poi k, limiti, valori del Gage R&R e ndc, come nello studio incrociato.
+
+Il secondo grafico collegato è **Misure per pezzo entro operatore** al posto del grafico di interazione: un blocco per operatore, separato da una linea verticale e con il nome in alto; dentro ogni blocco i pezzi di quell’operatore, ciascuno con la linea minimo–massimo e la media, e una linea tratteggiata per la media dell’operatore. Colori e simboli cambiano per operatore. **Ordine dei pezzi** ordina i pezzi dentro ogni operatore. Fai clic su un pezzo per selezionarlo; con un doppio clic, o con **Mostra righe sorgenti**, selezioni le sue righe del foglio. Nei risultati, un doppio clic su una riga di Medie seleziona le righe di quel pezzo, su una riga di Disegno le righe di tutti i pezzi di quell’operatore.
+
+I progetti salvati prima di questa versione si aprono con il disegno incrociato e con gli stessi risultati e grafici; uno studio incrociato salva ancora la stessa ricetta di prima.
+
+Su 50.000 misure (10 operatori × 500 pezzi ciascuno × 10 misure, `tests/bench_gage_rr_nested.py`) il controllo della finestra richiede circa 0,03 s e lo studio circa 0,19 s, con circa 15 MiB di memoria Python; nella finestra lo studio con i due grafici richiede circa 0,65 s, una modifica con il ricalcolo circa 0,45 s.
+
 ## Non incluso
 
-Disegni annidati o sbilanciati (REML), il metodo delle medie e dei range, intervalli di confidenza delle componenti, studi di tipo 1, bias e linearità, studi per attributi.
+Disegni sbilanciati (REML), annidati o incrociati, il metodo delle medie e dei range, intervalli di confidenza delle componenti, studi di tipo 1, bias e linearità, studi per attributi.
 
 ## Riferimenti
 

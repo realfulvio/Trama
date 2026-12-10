@@ -228,7 +228,7 @@ class GageWindowTests(unittest.TestCase):
     def graphs(self, run):
         found = {child.method: child for child in self.window.project.runs
                  if getattr(child, "source", None) is not None and child.source.analysis_id == run.uid}
-        return [found[method] for method in plot.METHODS]
+        return [found[method] for method in plot.CROSSED_METHODS]
 
     def current(self, run):
         return next(item for item in self.window.project.runs if item.uid == run.uid)

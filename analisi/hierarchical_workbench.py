@@ -1,6 +1,6 @@
 """Options, diagnostics and plots for a fitted hierarchical clustering tree."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from numbers import Integral
 
 import numpy as np
@@ -11,7 +11,10 @@ from matplotlib.ticker import MaxNLocator
 from scipy.cluster.hierarchy import cophenet
 from scipy.spatial.distance import pdist, squareform
 
+from . import ellipse_workbench as ellipses
 from .analysis_chain import RESULT_CONTEXT
+from .cluster_points import (ClusterCells, ClusterPoints, DistanceCells, PLOT_CELLS, PLOT_POINTS, SourceColumns,
+                             SourceRows)
 from .data import _headers
 from .field_error import FieldError
 from .hierarchical_gap import (COMPONENT_REFERENCE, GAP_DATA, GAP_OPTIONS, GAP_PLOT, GAP_REFERENCE,
@@ -20,12 +23,14 @@ from .hierarchical_gap import (COMPONENT_REFERENCE, GAP_DATA, GAP_OPTIONS, GAP_P
 from .hierarchical_linkage import (HEIGHT_CUT_RULE, HEIGHT_CUT_RULES, LINEAR_LINKAGES, SUBTREE_CUT,
                                    number_groups_by_merge, source_order_children)
 from .hierarchical_style import bind_matrix_labels, register_heatmap, register_tree, set_leaf_ticks
-from .i18n import ui
+from .i18n import tr, ui
 from .leaf_order import (CHOICES as LEAF_ORDER_CHOICES, FIELD as LEAF_ORDERING, OPTIMAL, check_cancel, check_mode,
                          check_size, order_leaves)
 from .monte_carlo import MonteCarloCancelled
 from .reporting import Result
 from .stats import hierarchical, prepare_hierarchy_input
+from .worksheet_column_identity import COLUMN_IDS
+from .worksheet_row_identity import ROW_SPANS, current_spans, row_tokens
 
 
 DIRECTIONS = {"Rows": ("Row",), "Columns": ("Column",), "Rows and columns": ("Row", "Column")}
@@ -43,6 +48,11 @@ NUMBERED_ROWS = "Use numbered hierarchy row labels"
 SILHOUETTE_DATA = "Silhouette data"
 SILHOUETTE_PLOT = "Silhouette plot"
 CLUSTERED_DATA_PLOT = "Clustered data plot"
+CLUSTERED_DATA_XY = "_trama_hierarchy_scatter_xy"
+PROJECTION_FIELDS = {
+    "Row": ("Horizontal variable", "Vertical variable"),
+    "Column": ("Horizontal observation", "Vertical observation"),
+}
 DISTANCE_MAPS = {"Row distance heat map": "Row", "Column distance heat map": "Column"}
 HIERARCHICAL_OPTIONS = {
     "Direction": tuple(DIRECTIONS),
@@ -86,6 +96,7 @@ MERGE_TABLES = ("Merges", "Row Merges", "Column Merges")
 HIERARCHY_GRAPH_OPTIONS = {
     "Graph output": HIERARCHICAL_OPTIONS["Graph output"],
     TREE_AXIS: (ALL_TREES, "Rows", "Columns"),
+    **ellipses.CLUSTER_OVERLAY_OPTIONS,
     **{key: HIERARCHICAL_OPTIONS[key] for key in HIERARCHICAL_TABS["Graph"] if key != "Graph output"},
 }
 PALETTE = ("#156978", "#b65a39", "#5b5aa7", "#36815b", "#a77b25", "#b34c73", "#456e9a", "#626b35")
@@ -119,6 +130,8 @@ class _HierarchyView:
     gap_options: dict[str, str | int]
     gaps: dict[str, pd.DataFrame]
     gap_points: dict[str, np.ndarray]
+    sources: dict[str, SourceRows | SourceColumns] = field(default_factory=dict, metadata={"freeze": False})
+    matrix_sources: ClusterCells | None = field(default=None, metadata={"freeze": False})
 
 
 @dataclass(frozen=True)
@@ -146,6 +159,53 @@ def hierarchy_view_available(frame):
     return isinstance(frame.attrs.get(RESULT_CONTEXT), _HierarchyView)
 
 
+def hierarchy_scatter_has_xy(frame, axis=ALL_TREES):
+    view = frame.attrs.get(RESULT_CONTEXT)
+    return isinstance(view, _HierarchyView) and any(
+        fit.labels is not None and len(view.raw[key][1]) > 1
+        for key, fit in view.trees.items() if axis in (ALL_TREES, key + "s")
+    )
+
+
+def _projection_labels(features):
+    return features if len(set(features)) == len(features) else [
+        f"{name} · #{index}" for index, name in enumerate(features, 1)
+    ]
+
+
+def hierarchy_projection_choices(frame):
+    view = frame.attrs.get(RESULT_CONTEXT)
+    if not isinstance(view, _HierarchyView):
+        return {}
+    choices = {}
+    for key, fit in view.trees.items():
+        data, labels = view.raw[key]
+        identifiers = tuple(map(str, data.columns))
+        if fit.labels is not None and len(identifiers) > 1 and len(identifiers) == len(set(identifiers)):
+            coordinates = tuple(zip(identifiers, _projection_labels(labels), strict=True))
+            choices.update(dict.fromkeys(PROJECTION_FIELDS[key], coordinates))
+    return choices
+
+
+def _projection_positions(axis, points, options):
+    fields = PROJECTION_FIELDS[axis]
+    if all(options.get(field) is None for field in fields):
+        return 0, 1
+    names = tuple(map(str, points.columns))
+    positions = []
+    for field in fields:
+        value = options.get(field)
+        if value is None and len(positions) < len(names):
+            positions.append(len(positions))
+        elif not isinstance(value, str) or names.count(value) != 1:
+            raise FieldError(field, "Choose a coordinate available in the linked cluster plot.")
+        else:
+            positions.append(names.index(value))
+    if positions[0] == positions[1]:
+        raise FieldError(PROJECTION_FIELDS[axis][1], "Choose different coordinates on the two axes.")
+    return positions
+
+
 def requested_graphs(options):
     selected = options.get(LINKED_GRAPHS, ())
     if (not isinstance(selected, (list, tuple))
@@ -170,9 +230,15 @@ def check_hierarchy_view(frame, options):
         if axis != ALL_TREES and not any(axis == key + "s" for key in view.trees):
             raise FieldError(TREE_AXIS, "Choose an axis fitted by the source hierarchy.")
         if output == CLUSTERED_DATA_PLOT:
-            selected = view.trees.values() if axis == ALL_TREES else (view.trees[axis[:-1]],)
-            if not any(tree.labels is not None for tree in selected):
+            selected = [key for key, tree in view.trees.items()
+                        if axis in (ALL_TREES, key + "s") and tree.labels is not None]
+            if not selected:
                 raise FieldError(TREE_AXIS, "Choose an axis with clusters defined by count or height.")
+            for key in selected:
+                points, labels = view.raw[key]
+                if len(labels) > 1 or any(field in options for field in PROJECTION_FIELDS[key]):
+                    _projection_positions(key, points, options)
+            ellipses.check_cluster_overlays(options, hierarchy_scatter_has_xy(frame, axis))
     if output == GAP_PLOT:
         settings = check_gap_settings(view.gap_options)
         axis = options.get(TREE_AXIS, ALL_TREES)
@@ -370,20 +436,33 @@ def _draw_tree(ax, fit, names, options, cut_height, *, horizontal=False, margin=
     return order
 
 
-def _dendrograms(fits, names, heights, options):
+def _ordered_source(source, order):
+    if isinstance(source, SourceRows):
+        return SourceRows(source.dataset_uid, source.positions[order], source.spans)
+    return SourceColumns(source.dataset_uid, tuple(source.names_and_ids[index] for index in order))
+
+
+def _dendrograms(fits, names, heights, options, sources):
     horizontal = options.get("Dendrogram orientation", "Vertical") == "Horizontal"
     count = len(fits)
     n_axes = (count, 1) if horizontal else (1, count)
     fig = Figure(figsize=(8.6 if count == 2 else 7.4, 6.8 if horizontal and count == 2 else 4.8), layout="constrained")
     axes = fig.subplots(*n_axes, squeeze=False).ravel()
     for ax, (key, fit) in zip(axes, fits.items(), strict=True):
-        _draw_tree(ax, fit, names[key], options, heights[key], horizontal=horizontal, component=key.lower())
+        order = _draw_tree(ax, fit, names[key], options, heights[key], horizontal=horizontal, component=key.lower())
         ax.set_title(ui(f"Dendrogram of {key.lower()}s"))
+        if source := sources.get(key):
+            source = _ordered_source(source, order)
+            coordinates = np.column_stack((np.arange(len(order)) + .5, np.zeros(len(order))))
+            groups = fit.labels.to_numpy()[order] if fit.labels is not None else None
+            dimension = "y" if horizontal else "x"
+            setattr(ax, PLOT_POINTS, ClusterPoints(coordinates[:, ::-1] if horizontal else coordinates,
+                                                  groups, source, dimension))
     return fig
 
 
 def _heat_map(fits, heights, options, values, row_names, column_names, *,
-              title="Hierarchical clustering · Heat map", color_label="Value"):
+              title="Hierarchical clustering · Heat map", color_label="Value", sources=None):
     fig = Figure(figsize=(8.4, 6.4), layout="constrained")
     if 0 in values.shape:
         caption = ("The combined heat map requires a complete row." if not values.shape[0]
@@ -405,6 +484,12 @@ def _heat_map(fits, heights, options, values, row_names, column_names, *,
                           component="column")
     raster = ax.imshow(values[np.ix_(rows, cols)], extent=(0, len(cols), len(rows), 0),
                        cmap="viridis", aspect="auto", interpolation="nearest")
+    if isinstance(sources, ClusterCells):
+        setattr(ax, PLOT_CELLS, ClusterCells(_ordered_source(sources.rows, rows),
+                                            _ordered_source(sources.columns, cols)))
+    elif sources is not None:
+        # A distance map draws the same fitted tree and order along both axes.
+        setattr(ax, PLOT_CELLS, DistanceCells(_ordered_source(sources, rows)))
     x, x_names, angle = _labels_in_order(column_names, cols, options)
     y, y_names, _ = _labels_in_order(row_names, rows, options)
     auto_labels = options.get("Label interval (0 = automatic)", 0) == 0
@@ -435,11 +520,11 @@ def _check_distance_map_size(count):
         raise FieldError("Graph output", "Distance heat maps are limited to 512 observations per direction.")
 
 
-def _distance_heat_map(output, fit, height, options, distances, names):
+def _distance_heat_map(output, fit, height, options, distances, names, source):
     # Both sides of the symmetric matrix follow the same fitted tree and leaf order.
     return _heat_map(dict.fromkeys(DIRECTIONS["Rows and columns"], fit),
                      dict.fromkeys(DIRECTIONS["Rows and columns"], height), options,
-                     squareform(distances), names, names, title=output, color_label="Distance")
+                     squareform(distances), names, names, title=output, color_label="Distance", sources=source)
 
 
 def _matrix(distances, names, lower):
@@ -548,38 +633,65 @@ def _cluster_count_plot(reports, output):
     return figure
 
 
-def _clustered_data_plot(trees, raw):
+def _clustered_data_plot(trees, raw, sources, options=None):
+    options = options or {}
+    overlay = options.get("Ellipse", ellipses.NONE)
+    reports = []
     cuts = [(axis, tree.labels.to_numpy()) for axis, tree in trees.items() if tree.labels is not None]
     figure = Figure(figsize=(8.6 if len(cuts) == 2 else 7.4, 4.8), layout="constrained")
     axes = figure.subplots(1, len(cuts), squeeze=False).ravel()
+    cluster = tr("kmeans.assignment.group")
     for ax, (axis, groups) in zip(axes, cuts, strict=True):
         points, features = raw[axis]
-        x, y = ((points.iloc[:, 0], points.iloc[:, 1]) if len(features) > 1
-                else (groups, points.iloc[:, 0]))
+        if len(features) > 1:
+            first, second = _projection_positions(axis, points, options)
+            x, y = points.iloc[:, first], points.iloc[:, second]
+            chosen = any(field in options for field in PROJECTION_FIELDS[axis])
+            visible_labels = _projection_labels(features) if chosen else features
+            x_label, y_label = visible_labels[first], visible_labels[second]
+        else:
+            x, y = groups, points.iloc[:, 0]
+            x_label, y_label = cluster, features[0]
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
         cluster_ids = np.unique(groups)
+        add_overlay = overlay != ellipses.NONE and len(features) > 1
+        colors = {}
         if len(cluster_ids) <= 2 * len(PALETTE):
             for index, group in enumerate(cluster_ids):
                 selected = groups == group
-                ax.scatter(x[selected], y[selected], s=25, color=PALETTE[index % len(PALETTE)],
-                           marker="o" if index < len(PALETTE) else "D", label=f"Cluster {group}")
+                artist = ax.scatter(x[selected], y[selected], s=25, color=PALETTE[index % len(PALETTE)],
+                                    marker="o" if index < len(PALETTE) else "D", label=f"{cluster} {group}")
+                if add_overlay:
+                    colors[group] = artist.get_facecolor()[0]
             if len(features) > 1:
-                ax.legend(title="Cluster", fontsize="small", ncols=2 if len(cluster_ids) > 8 else 1)
+                ax.legend(title=cluster, fontsize="small", ncols=2 if len(cluster_ids) > 8 else 1)
         elif len(features) > 1:
             points_artist = ax.scatter(x, y, c=groups, s=22, cmap="viridis")
-            scale = figure.colorbar(points_artist, ax=ax, label="Cluster", ticks=MaxNLocator(integer=True))
+            scale = figure.colorbar(points_artist, ax=ax, label=cluster, ticks=MaxNLocator(integer=True))
             scale.solids.set_rasterized(False)
+            if add_overlay:
+                colors = dict(zip(cluster_ids, points_artist.to_rgba(cluster_ids), strict=True))
         else:
             ax.scatter(x, y, c=groups, s=22, cmap="viridis")
 
-        x_label, y_label = features[:2] if len(features) > 1 else ("Cluster", features[0])
-        ax.set(title=f"Clustered data ({axis.lower()}s)", xlabel=x_label, ylabel=y_label)
+        if len(features) > 1:
+            setattr(figure, CLUSTERED_DATA_XY, True)
+        if add_overlay:
+            report = ellipses.draw_cluster_overlays(ax, x, y, groups, colors, options)
+            if len(cuts) > 1:
+                report.insert(0, TREE_AXIS, f"{axis}s")
+            reports.append(report)
+        direction = ui(f"{axis}s").lower()
+        ax.set(title=f"{ui('Clustered data')} ({direction})", xlabel=x_label, ylabel=y_label)
         for label in (ax.xaxis.label, ax.yaxis.label):
             label.set_parse_math(False)
+        if axis in sources:
+            setattr(ax, PLOT_POINTS, ClusterPoints(np.column_stack((x, y)), groups, sources[axis]))
         if len(features) == 1:
             ax.xaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1))
         ax.spines[["top", "right"]].set_visible(False)
-    return figure
+    tables = {"Confidence overlays": pd.concat(reports, ignore_index=True)} if reports else {}
+    return Result(tables, figure)
 
 
 def hierarchy_graph(frame, options, *, cancel=None):
@@ -587,18 +699,18 @@ def hierarchy_graph(frame, options, *, cancel=None):
     output = options.get("Graph output", "Dendrogram")
     if output == "Heat map":
         return Result({}, _heat_map(view.trees, view.heights, options, view.scaled.to_numpy(),
-                                    view.row_names, view.column_names))
+                                    view.row_names, view.column_names, sources=view.matrix_sources))
     if output in DISTANCE_MAPS:
         axis = DISTANCE_MAPS[output]  # Availability and size were checked by check_hierarchy_view.
         check_cancel(cancel)
         distances = pdist(view.points[axis], metric=view.metric)
         check_cancel(cancel)
         return Result({}, _distance_heat_map(output, view.trees[axis], view.heights[axis],
-                                            options, distances, view.names[axis]))
+                                            options, distances, view.names[axis], view.sources.get(axis)))
     axis = options.get(TREE_AXIS, ALL_TREES)
     trees = view.trees if axis == ALL_TREES else {axis[:-1]: view.trees[axis[:-1]]}
     if output == CLUSTERED_DATA_PLOT:
-        return Result({}, _clustered_data_plot(trees, view.raw))
+        return _clustered_data_plot(trees, view.raw, view.sources, options)
     if output == "Elbow plot":
         reports = {key: _elbow_data(fit.tree, view.points[key])
                    for key, fit in trees.items()}
@@ -623,7 +735,7 @@ def hierarchy_graph(frame, options, *, cancel=None):
                 reports[key] = gap_data(fit.tree, view.points[key], view.metric, view.linkage, settings, cancel,
                                         reference_points=view.gap_points.get(key))
         return Result({}, _cluster_count_plot(reports, output))
-    return Result({}, _dendrograms(trees, view.names, view.heights, options))
+    return Result({}, _dendrograms(trees, view.names, view.heights, options, view.sources))
 
 
 def _diagnostics(fit, names, options):
@@ -809,7 +921,14 @@ def hierarchical_result(frame, options, *, cancel=None):
         row_names = _row_names(frame, scale, list(scale.scaled.columns), options)
     column_names = list(map(str, scaled.columns))
     names = {axis: row_names if axis == "Row" else column_names for axis in fits}
-    points, raw, gap_points = {}, {}, {}
+    points, raw, gap_points, sources = {}, {}, {}, {}
+    dataset_uid = frame.attrs.get("dataset_uid")
+    row_spans = frame.attrs.get(ROW_SPANS)
+    column_ids = frame.attrs.get(COLUMN_IDS, {})
+    matrix_sources = None
+    if dataset_uid and row_spans is not None and not scaled.empty and all(name in column_ids for name in column_names):
+        matrix_sources = ClusterCells(SourceRows(dataset_uid, scale.row_positions + 1, row_spans),
+                                      SourceColumns(dataset_uid, tuple((name, column_ids[name]) for name in column_names)))
     for key, fit in fits.items():
         values = fit.scaled.to_numpy()
         points[key] = values if key == "Row" else values.T
@@ -819,7 +938,20 @@ def hierarchical_result(frame, options, *, cancel=None):
             features = worksheet_names
         else:
             features = _row_names(frame, fit, list(fit.scaled.columns), options)
-        raw[key] = (fit.data, features)
+        if key == "Row":
+            identifiers = [f"column:{column_ids[name]}" if name in column_ids else f"name:{name}"
+                           for name in features]
+        elif row_spans and current_spans(frame) is not None:
+            identifiers = row_tokens(frame, fit.row_positions)
+        else:
+            identifiers = features
+        raw[key] = (fit.data.set_axis(identifiers, axis=1), features)
+        if dataset_uid:
+            if key == "Row" and row_spans is not None:
+                sources[key] = SourceRows(dataset_uid, fit.row_positions + 1, row_spans)
+            elif key == "Column" and all(name in column_ids for name in fit.data.index):
+                sources[key] = SourceColumns(dataset_uid, tuple((str(name), column_ids[name])
+                                                                for name in fit.data.index))
         if gap_options[GAP_REFERENCE] != COMPONENT_REFERENCE:
             continue
         unscaled = fit.data if key == "Row" else fit.data.T
@@ -862,12 +994,12 @@ def hierarchical_result(frame, options, *, cancel=None):
     tables.update(leaf_tables)
     trees = {axis: _Tree(fit.tree, fit.labels, layouts.get(axis)) for axis, fit in fits.items()}
     if graph_output == "Heat map":
-        figure = _heat_map(trees, heights, options, scaled.to_numpy(), row_names, column_names)
+        figure = _heat_map(trees, heights, options, scaled.to_numpy(), row_names, column_names, sources=matrix_sources)
     elif distance_axis is not None:
         figure = _distance_heat_map(graph_output, trees[distance_axis], heights[distance_axis], options,
-                                    fits[distance_axis].distances, names[distance_axis])
+                                    fits[distance_axis].distances, names[distance_axis], sources.get(distance_axis))
     elif graph_output == CLUSTERED_DATA_PLOT:
-        figure = _clustered_data_plot(trees, raw)
+        figure = _clustered_data_plot(trees, raw, sources).figure
     elif graph_output == "Elbow plot":
         figure = _cluster_count_plot(elbow_reports, graph_output)
     elif graph_output == SILHOUETTE_PLOT:
@@ -875,9 +1007,9 @@ def hierarchical_result(frame, options, *, cancel=None):
     elif graph_output == GAP_PLOT:
         figure = _cluster_count_plot(gaps, graph_output)
     else:
-        figure = _dendrograms(trees, names, heights, options)
+        figure = _dendrograms(trees, names, heights, options, sources)
     check_cancel(cancel)
     view = _HierarchyView(trees, names, heights, scaled, points, raw, row_names, column_names, metric, silhouettes,
-                          method, gap_options, gaps, gap_points)
+                          method, gap_options, gaps, gap_points, sources=sources, matrix_sources=matrix_sources)
     contexts.update({name: view for name in MERGE_TABLES if name in tables})
     return Result(tables, figure, table_contexts=contexts, notices=tuple(notices))

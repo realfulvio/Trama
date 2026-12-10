@@ -28,6 +28,7 @@ from analisi import mosaic_plot
 from analisi import ridgeline_plot
 from analisi import waterfall_plot
 from analisi import lin_ccc
+from analisi import gage_rr_labels
 from analisi import factor_analysis
 from analisi import cohen_kappa as kappa, fine_gray, fleiss_kappa, cox_exact, cox_intervals, cox_outputs, mcnemar_power, mean_permutation, parallel, power_plan, rmst
 from analisi import ancova_profile_plot, anova_comparison_plot, anova_diagnostics, anova_grouped_plot, ols_compare, parallel_coordinates, result_display
@@ -35,7 +36,10 @@ from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_comp
 from analisi import cox_validation_plot, multinomial_validation_plot
 from analisi import control_chart, control_chart_plot
 from analisi import gage_rr, gage_rr_plot
+from analisi import pivot_table
+from analisi import pls_regression, pls_regression_plot
 from analisi import pcoa, pcoa_plot
+from analisi import pca_graphs, pca_overlays
 from analisi.layout_arrangement import change_objects, layered, positioned, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
@@ -55,8 +59,10 @@ from analisi.i18n import (LANGUAGE_NAMES, config_path, load_preferences, save_la
                           translate_message, ui)
 from analisi.kmeans_options import METHODS as KMEANS_METHODS
 from analisi.kmeans_options import SELECTION as KMEANS_SELECTION
-from analisi.kmeans_reports import (ASSIGNMENTS_TABLE as KMEANS_ASSIGNMENTS, FIT_DIAGNOSTICS_TABLE,
-                                    FIT_REASON, FIT_SOURCE, PARTITION_GRAPH as KMEANS_ASSIGNMENT_PLOT)
+from analisi.kmeans_reports import (FIT_DIAGNOSTICS_TABLE, FIT_REASON, FIT_SOURCE,
+                                    PARTITION_GRAPH as KMEANS_ASSIGNMENT_PLOT, partition_source_table)
+from analisi.cluster_points import DistanceCells, PLOT_CELLS, PLOT_POINTS
+from analisi.hierarchical_workbench import CLUSTERED_DATA_XY, HIERARCHY_GRAPH
 from analisi.pca_supplementary import METHOD as PCA
 from analisi.category_graphs import (
     GROUPED_GRAPH, GROUPED_SERIES_ORDER, category_graph, grouped_graph_metadata,
@@ -100,6 +106,7 @@ from analisi.hurdle_count import GRAPH as HURDLE_GRAPH, METHOD as HURDLE_COUNT
 from analisi.canonical_correlation import GRAPH as CANONICAL_GRAPH, METHOD as CANONICAL_CORRELATION
 from analisi import distance_correlation
 from analisi import permanova
+from analisi import permanova_factorial
 from analisi import sign_test
 from analisi import manova
 from analisi.tolerance_intervals import SHOW_GRAPH as TOLERANCE_GRAPH, TOLERANCE
@@ -191,8 +198,21 @@ def _saved_recipe(run):
                               ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD,
                               time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
                               *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
-                              *gage_rr_plot.METHODS, pcoa_plot.DISPERSION_METHOD}
+                              *gage_rr_plot.METHODS, pcoa_plot.DISPERSION_METHOD,
+                              *pls_regression_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
+
+
+def _confidence_overlay_field(run):
+    if run.method == "Scatter / confidence ellipse":
+        return "Ellipse"
+    if run.method == PCA and (run.options.get(pca_graphs.GRAPH) or pca_graphs.SCORES) in pca_graphs.POINT_VIEWS:
+        return pca_overlays.KIND
+    if run.method == KMEANS_ASSIGNMENT_PLOT and run.options.get("Y") is not None:
+        return "Ellipse"
+    if run.method == HIERARCHY_GRAPH and run.result is not None and getattr(run.result.figure, CLUSTERED_DATA_XY, False):
+        return "Ellipse"
+    return None
 
 
 def preferred_view(run, result):
@@ -228,7 +248,17 @@ def safe_csv(path, frame, index=False):
             return "'" + value
         return value
 
-    data = frame.map(plain).rename(columns=plain)
+    def cells(column):
+        # Object cells stay objects: mapped as a whole, a column of integers with a gap would turn into floats and
+        # write 9007199254740992.0 for 9007199254740993, and -7.0 for -7.
+        if column.dtype == object:
+            return pd.Series([plain(value) for value in column], index=column.index, dtype=object)
+        return column.map(plain)
+
+    data = frame.copy()
+    for position in range(frame.shape[1]):
+        data.isetitem(position, cells(frame.iloc[:, position]))
+    data = data.rename(columns=plain)
     if index:
         labels = data.index
         if isinstance(labels, pd.MultiIndex):
@@ -705,6 +735,8 @@ class Page(QWidget):
             self.worksheet_preview.release()
         if hasattr(self, "xy_explorer"):
             self.xy_explorer.disconnect()
+        if hasattr(self, "xy_source_dock") and self.xy_source_dock is not None:
+            self.xy_source_dock.release()
         for toolbar in self.findChildren(PlotNavigation):
             toolbar.release()
         for canvas in self.canvases:
@@ -934,6 +966,7 @@ class MainWindow(QMainWindow):
           lambda: self.analyze(method=SELECT_TRANSFORM, only=SELECT_TRANSFORM), icon="table-2")
         a("xy_transform", ui(XY_TRANSFORM) + "…",
           lambda: self.analyze(method=XY_TRANSFORM, only=XY_TRANSFORM), icon="table-2")
+        a("pivot_table", tr("pivot.menu"), lambda: self.analyze(method=pivot_table.METHOD), icon="table-2")
         a("power", tr("command.power"), lambda: self.analyze(method=power_plan.METHOD, only=power_plan.METHOD),
           icon="chart-line")
         a("paired_power", tr("command.paired_power"),
@@ -951,6 +984,8 @@ class MainWindow(QMainWindow):
           shortcut="Ctrl+Shift+P")
         a("change_graph_type", qt("qt.change_graph_type"), self.change_graph_type, icon="chart-column")
         a("format_graph", tr("graph.format.title"), self.format_graph, icon="palette", shortcut="Ctrl+Shift+F")
+        a("format_confidence_overlays", qt("qt.format_confidence_overlays"), self.format_confidence_overlays,
+          icon="shapes", shortcut="Ctrl+Alt+E")
         for axis in ("x", "y", "right"):
             a(f"format_axis_{axis}", qt(f"qt.format_axis_{axis}"), lambda axis=axis: self.format_graph(axis=axis))
         a("format_legend", tr("legend_editor.button"), self.format_legend, icon="rows-3", shortcut="Ctrl+Alt+Shift+L")
@@ -968,6 +1003,9 @@ class MainWindow(QMainWindow):
         a("inspector", tr("graph.inspector.title"), self.toggle_inspector, icon="paintbrush", shortcut="Ctrl+Shift+I")
         a("inspect_xy_points", qt("qt.xy_points_action"), self.toggle_xy_points, icon="search", shortcut="Ctrl+Alt+I")
         self.actions["inspect_xy_points"].setCheckable(True)
+        a("xy_source_sheet", qt("qt.xy_source_action"), self.toggle_xy_source_sheet,
+          icon="columns-3", shortcut="Ctrl+Alt+S")
+        self.actions["xy_source_sheet"].setCheckable(True)
         a("plot_insets", tr("plot_insets.action"), self.edit_plot_insets, icon="zoom-in",
           shortcut="Ctrl+Alt+Shift+I")
         a("annotations", tr("command.graph_annotations"), self.edit_annotations, icon="type")
@@ -1116,11 +1154,13 @@ class MainWindow(QMainWindow):
         a("quantile_regression", method_label(QUANTILE_REGRESSION) + "…",
           lambda: self.analyze(method=QUANTILE_REGRESSION))
         a("hurdle_count", method_label(HURDLE_COUNT) + "…", lambda: self.analyze(method=HURDLE_COUNT))
+        a("pls_regression", tr("pls.menu"), lambda: self.analyze(method=pls_regression.METHOD))
         a("canonical_correlation", method_label(CANONICAL_CORRELATION) + "…",
           lambda: self.analyze(method=CANONICAL_CORRELATION))
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
         a("permanova", tr("permanova.menu"), lambda: self.analyze(method=permanova.METHOD))
         a("pcoa", tr("pcoa.menu"), lambda: self.analyze(method=pcoa.METHOD))
+        a("permanova_factorial", tr("pfact.menu"), lambda: self.analyze(method=permanova_factorial.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
         a("gage_rr", tr("grr.menu"), lambda: self.analyze(method=gage_rr.METHOD), icon="chart-column")
@@ -1152,6 +1192,8 @@ class MainWindow(QMainWindow):
         from .row_filter import RowFilterController
         self.row_filter = RowFilterController(self)
         self.row_filter.create_actions()
+        from .result_conditional_formatting import ResultConditionalFormattingController
+        self.result_cf = ResultConditionalFormattingController(self)
         from .scatter_matrix_selection import ScatterSelectionController
         self.scatter_selection = ScatterSelectionController(self)
         from .alluvial_plot import AlluvialSelectionController
@@ -1571,7 +1613,9 @@ class MainWindow(QMainWindow):
         self.row_filter.update()
         for key in ("cell_background", "clear_cell_background", "number_format"):
             self.actions[key].setEnabled(has_table and idle and not locked)
-        self.actions["conditional_formatting"].setEnabled(editable and self.sheet is not None and idle)
+        self.actions["conditional_formatting"].setEnabled(
+            (editable and self.sheet is not None and idle) or self.result_cf.can_open()
+        )
         self.actions["formula_dependencies"].setEnabled(data and idle and self.sheet is not None)
         self.text_format.update()
         graph_clipboard = kind == "graph" and self.drawing.problem() is None
@@ -1597,6 +1641,8 @@ class MainWindow(QMainWindow):
         graph = kind == "graph" and self.project.graph_format_problem(self.project.runs[self.selected[1]]) is None
         self.actions["format_graph"].setEnabled(graph and idle)
         axis_graph = self.project.runs[self.selected[1]] if graph and idle else None
+        self.actions["format_confidence_overlays"].setEnabled(
+            changeable and axis_graph is not None and _confidence_overlay_field(axis_graph) is not None)
         has_axes = axis_graph is not None and axis_graph.result.figure.axes[0].axison
         self.actions["format_axis_x"].setEnabled(has_axes)
         self.actions["format_axis_y"].setEnabled(has_axes)
@@ -1631,6 +1677,15 @@ class MainWindow(QMainWindow):
         explorer = getattr(self.page, "xy_explorer", None)
         self.actions["inspect_xy_points"].setEnabled(graph and idle and explorer is not None)
         self.actions["inspect_xy_points"].setChecked(explorer is not None and not explorer.isHidden())
+        source_dock = getattr(self.page, "xy_source_dock", None)
+        source_action = self.actions["xy_source_sheet"]
+        source_ready = kind == "graph" and idle and source_dock is not None and source_dock.can_open
+        source_action.setEnabled(source_ready)
+        source_action.setChecked(source_ready and source_dock.is_open)
+        source_action.setToolTip(
+            source_dock.unavailable_reason if source_dock is not None and source_dock.unavailable_reason
+            else qt("qt.xy_source_action")
+        )
         inset_figure = axis_graph.result.figure if axis_graph is not None else None
         self.actions["plot_insets"].setEnabled(
             graph and idle and axis_graph is not None and axis_graph.method not in LEGACY_GRAPH_METHODS
@@ -1691,14 +1746,14 @@ class MainWindow(QMainWindow):
         self.actions["analyze_result"].setEnabled(kind == "result" and idle)
         self.actions["kmeans_assignment_plot"].setEnabled(
             idle and kind == "result" and result is not None and not run.calculation_error
-            and KMEANS_ASSIGNMENTS in result.table_contexts)
+            and partition_source_table(result) is not None)
         self.actions["source_analysis"].setEnabled(chained)
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "select_transform", "xy_transform", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
-                    "multinomial", "firth_logit", "quantile_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "sign_test", "control_chart", "gage_rr", "manova",
+        for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "permanova_factorial", "sign_test", "control_chart", "gage_rr", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -1954,6 +2009,8 @@ class MainWindow(QMainWindow):
                 preview.set_enabled(enabled)
             else:
                 preview.refresh()
+        if self.page is not None and getattr(self.page, "xy_source_dock", None) is not None:
+            self.page.xy_source_dock.refresh_from_project()
         self.update_actions()
         if self.gallery is not None:
             self.gallery.sync()
@@ -2560,6 +2617,8 @@ class MainWindow(QMainWindow):
         if self.result_tabs is not None:
             for index in range(self.result_tabs.count()):
                 set_table_appearance(self.result_tabs.widget(index), self.table_font, self.table_zoom)
+        if self.page is not None and getattr(self.page, "xy_source_dock", None) is not None:
+            self.page.xy_source_dock.apply_table_appearance()
 
     def format_data_table(self, *, tab=0, column=None):
         if self.sheet is None or self.sheet.model().read_only or self.busy():
@@ -2676,6 +2735,7 @@ class MainWindow(QMainWindow):
             view.set_backgrounds(sheets.get(name, {}))
             view.set_number_formats(formats.get(name, {}))
             view.set_text_styles(texts.get(name) or TextStyles())
+        self.result_cf.refresh_run_views(run)
 
     def change_number_format(self):
         """Change → Number format…: what the selected numeric columns show; the stored values do not change."""
@@ -2755,6 +2815,9 @@ class MainWindow(QMainWindow):
 
     def edit_conditional_formatting(self):
         if self.busy() or self.gallery is not None:
+            return
+        if self.selected and self.selected[0] == "result":
+            self.result_cf.edit_current()
             return
         if not self.selected or self.selected[0] != "data" or self.sheet is None:
             return
@@ -2973,6 +3036,10 @@ class MainWindow(QMainWindow):
             page.layout_view = LayoutView(preview)
             self.update_layout_view(page=page)
             line.addWidget(page.layout_view, 1)
+        elif run is not None and run.method == XY_METHOD and paper is None:
+            page.xy_source_split = QSplitter(Qt.Orientation.Horizontal)
+            page.xy_source_split.addWidget(preview)
+            line.addWidget(page.xy_source_split, 1)
         else:
             line.addWidget(preview, 1)
         page.add(row, 1)
@@ -3046,7 +3113,8 @@ class MainWindow(QMainWindow):
         action = self.actions[f"format_axis_{axis}"]
 
         def open_format():
-            if active() and action.isEnabled() and self.settle_graph_draft():
+            if (not getattr(event, "_trama_source_selected", False) and active() and action.isEnabled()
+                    and self.settle_graph_draft()):
                 action.trigger()
 
         QTimer.singleShot(0, page, open_format)
@@ -3300,6 +3368,8 @@ class MainWindow(QMainWindow):
             page.command(self.actions["linked_table"])
             page.command(self.actions["linked_table_move"])
         if kind == "graph":
+            if result is not None and result.figure is not None and _confidence_overlay_field(run) is not None:
+                page.command(self.actions["format_confidence_overlays"])
             if result is not None and result.figure is not None and describe_bubble_artists(result.figure):
                 page.command(self.actions["bubble_style"])
             if result is not None and result.figure is not None and getattr(result.figure, "_trama_scatter_data", None):
@@ -3324,7 +3394,7 @@ class MainWindow(QMainWindow):
                 page.command(page.control_chart_rows_action)
             if (result is not None and result.figure is not None
                     and (getattr(result.figure, gage_rr_plot.ATTR_DATA, None) or {}).get("method")
-                    == gage_rr_plot.INTERACTION_METHOD):
+                    in gage_rr_plot.SELECTABLE):
                 page.gage_rr_rows_action = QAction(tr("grr.select.show_rows"), page)
                 page.command(page.gage_rr_rows_action)
             if result is not None and result.figure is not None and getattr(result.figure, pcoa_plot.ATTR_DATA, None):
@@ -3333,10 +3403,16 @@ class MainWindow(QMainWindow):
                 if run.method == pcoa_plot.ORDINATION_METHOD:
                     page.pcoa_axes_action = QAction(tr("pcoa.select.axes"), page)
                     page.command(page.pcoa_axes_action)
+            if (result is not None and result.figure is not None
+                    and any(hasattr(axis, PLOT_POINTS) or hasattr(axis, PLOT_CELLS) for axis in result.figure.axes)):
+                page.assignment_row_action = QAction(qt("qt.cluster_show_source"), page)
+                if any(isinstance(getattr(axis, PLOT_CELLS, None), DistanceCells) for axis in result.figure.axes):
+                    page.assignment_row_action.setMenu(QMenu(page))
+                page.command(page.assignment_row_action)
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
-            if result is not None and KMEANS_ASSIGNMENTS in result.table_contexts:
+            if partition_source_table(result) is not None:
                 page.command(self.actions["kmeans_assignment_plot"])
             if run.source is None:
                 page.command(self.actions["change_input"])
@@ -3368,6 +3444,9 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and result is not None:
                 page.pcoa_rows_action = QAction(tr("pcoa.select.show_rows"), page)
                 page.command(page.pcoa_rows_action)
+            if run.method == pivot_table.METHOD and result is not None:
+                page.pivot_rows_action = QAction(tr("pivot.rows.action"), page)
+                page.command(page.pivot_rows_action)
         if pca_page and run.source is not None:
             page.command(self.actions["source_analysis"])
         elif imported_pca_input:
@@ -3398,7 +3477,8 @@ class MainWindow(QMainWindow):
         if result.style_warning:
             page.notice(result.style_warning)
         for notice in result.notices:
-            page.notice(ui(notice))
+            page.notice(gage_rr_labels.notice(notice) if run.method == "Measurement system study (Gage R&R)"
+                        else ui(notice))
         if kind == "result":
             if run.method == "Repeated measures ANOVA":
                 hint = rm_sphericity_dialog.result_hint(result.tables)
@@ -3425,13 +3505,15 @@ class MainWindow(QMainWindow):
                     backgrounds = {**rosner_backgrounds(frame), **backgrounds}
                 number_formats = self.project.tables[run.title].result_number_formats.get(run.slot, {}).get(title, {})
                 text_styles = self.project.tables[run.title].result_text_styles.get(run.slot, {}).get(title)
+                conditional_rules = self.project.tables[run.title].result_conditional_formats.get(run.slot, ())
                 caption, headers = result_labels(run.method, title, frame)
                 view = FrameView(result_cells(run.method, title, frame), formatters,
                                  backgrounds=backgrounds, number_formats=number_formats,
                                  text_styles=text_styles, host=self, header_labels=headers,
                                  cell_labels=(linear_result_labels.cell_labels(title)
                                               if run.method == "Linear regression" else None),
-                                 result_display=result_display.renderer(run.method, run.options, table=title))
+                                 result_display=result_display.renderer(run.method, run.options, table=title),
+                                 conditional_rules=conditional_rules, analysis_id=run.uid, table_key=title)
                 if self.table_font != ("", None) or self.table_zoom != 100:
                     set_table_appearance(view, self.table_font, self.table_zoom)
                 self.text_format.watch(view)
@@ -3465,6 +3547,9 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and hasattr(page, "pcoa_rows_action"):
                 from .pcoa import attach_result_interactions as attach_pcoa_results
                 attach_pcoa_results(self, page, results, run)
+            if run.method == pivot_table.METHOD and hasattr(page, "pivot_rows_action"):
+                from .pivot_table import attach_result_interactions as attach_pivot_results
+                attach_pivot_results(self, page, results, run)
             if run.method == ROSNER_ESD and hasattr(page, "rosner_source_action"):
                 from .rosner_esd_dialog import open_source
                 page.rosner_source_action.triggered.connect(lambda _checked=False, run=run: open_source(self, run))
@@ -3494,10 +3579,22 @@ class MainWindow(QMainWindow):
                          placeholders=empty)
             if kind == "graph" and run.method == XY_METHOD:
                 from .xy_point_explorer import PointExplorer, can_explore
+                from .xy_source_dock import XYSourceDockController
 
                 if can_explore(result.figure):
                     self.plot_tools.insertAction(self.actions["plot_margins"], self.actions["inspect_xy_points"])
                     page.xy_explorer = page.add(PointExplorer(self, page, canvas, run), 0)
+                if hasattr(page, "xy_source_split"):
+                    self.plot_tools.insertAction(self.actions["plot_margins"], self.actions["xy_source_sheet"])
+                    banner = page.add(QLabel(), 0)
+                    banner.setObjectName("infoBanner")
+                    banner.setTextFormat(Qt.TextFormat.PlainText)
+                    banner.setWordWrap(True)
+                    banner.hide()
+                    page.xy_source_banner = banner
+                    page.xy_source_dock = XYSourceDockController(
+                        self, page, page.xy_source_split, page.figure_view, canvas, run
+                    )
             if kind == "graph" and getattr(result.figure, "_trama_scatter_data", None):
                 self._attach_scatter_matrix_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, "_trama_missing_data", None):
@@ -3524,6 +3621,9 @@ class MainWindow(QMainWindow):
             if kind == "graph" and getattr(result.figure, pcoa_plot.ATTR_DATA, None):
                 from .pcoa import attach_graph_interactions as attach_pcoa_graph
                 attach_pcoa_graph(self, page, canvas, run)
+            if kind == "graph" and hasattr(page, "assignment_row_action"):
+                from .cluster_point_navigation import attach_graph_interactions
+                attach_graph_interactions(self, page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
         else:
@@ -3537,6 +3637,18 @@ class MainWindow(QMainWindow):
             opening = explorer.isHidden()
             explorer.open_panel(opening, focus=True)
             self.actions["inspect_xy_points"].setChecked(opening)
+
+    def toggle_xy_source_sheet(self):
+        dock = getattr(self.page, "xy_source_dock", None)
+        if dock is None:
+            return
+        if not dock.can_open:
+            if dock.unavailable_reason:
+                self.status(dock.unavailable_reason)
+            self.actions["xy_source_sheet"].setChecked(False)
+            return
+        if self.actions["xy_source_sheet"].isEnabled():
+            dock.open_panel(not dock.is_open, focus=True)
 
     def _attach_scatter_matrix_interactions(self, page, canvas, run):
         from analisi.scatter_matrix import scatter_text
@@ -4824,7 +4936,12 @@ class MainWindow(QMainWindow):
                   only=run.method if linked_observations else GRAPH_TYPE_METHODS, index=index,
                   initial_field=anova_grouped_plot.STYLE if linked_observations else None, graph_type=True)
 
-    def change_parameters(self):
+    def format_confidence_overlays(self):
+        if self.actions["format_confidence_overlays"].isEnabled():
+            run = self.project.runs[self.selected[1]]
+            self.change_parameters(initial_field=_confidence_overlay_field(run))
+
+    def change_parameters(self, *, initial_field=None):
         if self.busy() or not self.selected or self.selected[0] not in {"result", "graph"}:
             return
         if not self.settle_graph_draft():
@@ -4838,15 +4955,16 @@ class MainWindow(QMainWindow):
         except ValueError as error:
             self.error(error)
             return
-        initial_field = None
-        if self.selected[0] == "graph":
+        only = run.method if initial_field is not None else None
+        if initial_field is None and self.selected[0] == "graph":
             initial_field = {PLOT_FUNCTION: FUNCTION_CURVES,
                              global_catalog.METHOD: global_catalog.PARAMETERS}.get(
                                  run.method, ANALYSIS_GRAPH_OPTIONS.get(run.method, (None,))[0])
             if initial_field is None and run.method in (MANN_WHITNEY, WILCOXON):
                 active_plots = rank_plot_options(run.method, run.options)
                 initial_field = active_plots[0] if active_plots else RANK_PLOT
-        self._ask(run.title, frame, current=(run.method, run.options), index=index, initial_field=initial_field)
+        self._ask(run.title, frame, current=(run.method, run.options), only=only, index=index,
+                  initial_field=initial_field)
 
     # -- analysis chains ----------------------------------------------------------------------------------
     def kmeans_assignment_plot(self):
@@ -4854,12 +4972,13 @@ class MainWindow(QMainWindow):
             return
         run = self.project.runs[self.selected[1]]
         from analisi.analysis_chain import ResultSource, result_frame
+        table = partition_source_table(run.result)
         try:
-            frame = result_frame(run.result, KMEANS_ASSIGNMENTS)
+            frame = result_frame(run.result, table)
         except ValueError as error:
             self.error(error)
             return
-        self._ask(run.title, frame, only=(KMEANS_ASSIGNMENT_PLOT,), source=ResultSource(run.uid, KMEANS_ASSIGNMENTS))
+        self._ask(run.title, frame, only=(KMEANS_ASSIGNMENT_PLOT,), source=ResultSource(run.uid, table))
 
     def analyze_result_table(self):
         """Analyze this result…: a new analysis reading the open result table, recalculated with its source."""
@@ -7417,8 +7536,11 @@ class MainWindow(QMainWindow):
                 return widget
             return next((child for child in scope.findChildren(QWidget) if focusable(child)), None)
 
+        source_dock = getattr(self.page, "xy_source_dock", None) if self.gallery is None else None
+        source_scope = source_dock.pane if (source_dock is not None and source_dock.is_open) else None
+        source_target = source_dock.table if source_scope is not None else None
         panes = [(scope, destination) for scope, widget in (
-            (self.nav_card, self.navigator), (body, preferred), (notes, notes_target),
+            (self.nav_card, self.navigator), (body, preferred), (source_scope, source_target), (notes, notes_target),
             (inspector, inspector.selector if inspector is not None else None))
                  if (destination := target(scope, widget)) is not None]
         if not panes:

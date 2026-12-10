@@ -601,6 +601,7 @@ def _detached(dataset):
     twin.result_backgrounds = deepcopy(dataset.result_backgrounds)
     twin.text_styles = dataset.text_styles
     twin.result_text_styles = {slot: dict(sheets) for slot, sheets in dataset.result_text_styles.items()}
+    twin.result_conditional_formats = dict(dataset.result_conditional_formats)
     return twin
 
 

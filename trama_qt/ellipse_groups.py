@@ -55,6 +55,7 @@ class GroupDialog(QDialog):
             if field in ("Fill color", "Border color"):
                 row = QHBoxLayout()
                 pick = QPushButton(ui("Choose color…"))
+                pick.setAutoDefault(False)
                 pick.clicked.connect(lambda _=False, edit=widget: self.pick_color(edit))
                 row.addWidget(widget)
                 row.addWidget(pick)
@@ -66,6 +67,7 @@ class GroupDialog(QDialog):
         self.error.setWordWrap(True)
         outer.addWidget(self.error)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setDefault(True)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(ui("Cancel"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -122,6 +124,7 @@ class GroupDialog(QDialog):
 class GroupEditor(QPushButton):
     def __init__(self, dialog, saved):
         super().__init__(ui("Edit group styles…"), dialog)
+        self.setAutoDefault(False)
         self.dialog = dialog
         self.styles = deepcopy(saved.get(GROUP_STYLES, {}))
         self.clicked.connect(self.edit)

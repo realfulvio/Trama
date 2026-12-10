@@ -1,0 +1,13 @@
+ID,Filiale,Visita,Importo
+R01,Nord,A,2
+R02,Nord,A,4
+R03,Nord,A,
+R04,Nord,B,20
+R05,001,A,11
+R06,001,B,0
+R07,001,B,8
+R08,Totale,A,9
+R09,Totale,B,
+R10,Nord,,10
+R11,,A,16
+R12,Totale,Livello mancante,12

@@ -1,0 +1,20 @@
+[
+  {
+    "ID": "T1",
+    "Filiale": 1,
+    "Visita": "A",
+    "Importo": 5
+  },
+  {
+    "ID": "T2",
+    "Filiale": "1",
+    "Visita": "A",
+    "Importo": 7
+  },
+  {
+    "ID": "T3",
+    "Filiale": "001",
+    "Visita": "A",
+    "Importo": 9
+  }
+]

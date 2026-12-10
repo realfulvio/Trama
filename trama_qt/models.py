@@ -5,6 +5,11 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont
 
 from analisi.conditional_formatting import compile_column_rules, match_compiled
+from analisi.result_conditional_formatting import (
+    INDEX_COLUMN,
+    compile_table_rules,
+    match_compiled as match_result_compiled,
+)
 from analisi.data import (EDITABLE_LEGACY_FIXED_VALUES, EDITABLE_LEGACY_XY, MAX_CELLS, MAX_COLUMNS, formula, formula_calculation_order,
                           formula_column_references)
 from analisi.grid_headings import column_label, heading_bands
@@ -470,7 +475,8 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
     """A read-only result table; the row labels become the first column, as in the classic grid."""
 
     def __init__(self, frame, formatters=None, parent=None, *, backgrounds=None, number_formats=None,
-                 text_styles=None, header_labels=None, result_display=None, cell_labels=None):
+                 text_styles=None, header_labels=None, result_display=None, cell_labels=None,
+                 conditional_rules=(), analysis_id="", table_key=""):
         super().__init__(parent)
         self.text_styles = text_styles or TextStyles()
         self.frame = frame
@@ -487,9 +493,65 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
                               if result_display is not None and "Value" in frame else None)
         self.formats = Renderer(number_formats)
         self.numeric = [_mostly_numeric(frame.iloc[:, index]) for index in range(len(frame.columns))]
+        self.column_keys = (INDEX_COLUMN, *(str(col) for col in frame.columns))
+        self._column_accessors = tuple(_column_accessor(frame.iloc[:, index], index) for index in range(len(frame.columns)))
+        self._analysis_id = analysis_id
+        self._table_key = table_key
+        self._compiled_rules = compile_table_rules(conditional_rules, analysis_id, table_key, self.column_keys)
+        self._rule_cache_key = None
+        self._rule_cache_value = None
+
+    def _raw_cell_value(self, row, column):
+        if column == 0:
+            return self.frame.index[row]
+        kind, source = self._column_accessors[column - 1]
+        if kind == "ndarray":
+            return source[row]
+        return source.iloc[row]
+
+    def _rule_style(self, row, column):
+        compiled = self._compiled_rules
+        if not compiled:
+            return None
+        bucket = compiled[column]
+        if not bucket:
+            return None
+        key = (row, column)
+        if self._rule_cache_key == key:
+            return self._rule_cache_value
+        matched = match_result_compiled(bucket, self._raw_cell_value(row, column))
+        self._rule_cache_key = key
+        self._rule_cache_value = matched
+        return matched
+
+    def set_conditional_rules(self, rules, *, analysis_id="", table_key=""):
+        aid = analysis_id or self._analysis_id
+        tkey = table_key or self._table_key
+        compiled = compile_table_rules(rules, aid, tkey, self.column_keys)
+        if compiled == self._compiled_rules and aid == self._analysis_id and tkey == self._table_key:
+            return
+        self._analysis_id = aid
+        self._table_key = tkey
+        self._compiled_rules = compiled
+        self._rule_cache_key = None
+        self._rule_cache_value = None
+        if self.rowCount() and self.columnCount():
+            roles = [Qt.ItemDataRole.BackgroundRole, Qt.ItemDataRole.ForegroundRole, Qt.ItemDataRole.FontRole]
+            self.dataChanged.emit(self.index(0, 0), self.index(self.rowCount() - 1, self.columnCount() - 1), roles)
 
     def cell_style(self, column, row):
-        return self._style(column, row)
+        style = self._style(column, row)
+        if not self._compiled_rules or not (0 <= column < len(self._compiled_rules) and 0 <= row < len(self.frame)):
+            return style
+        rule_style = self._rule_style(row, column)
+        if rule_style is None:
+            return style
+        merged = dict(style)
+        if rule_style.bold and BOLD not in merged:
+            merged[BOLD] = True
+        if rule_style.text_color and COLOR not in merged:
+            merged[COLOR] = rule_style.text_color
+        return merged
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.frame)
@@ -507,13 +569,22 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
         if role == Qt.ItemDataRole.TextAlignmentRole:
             numeric = column > 0 and self.numeric[column - 1]
             return self.styled_alignment(style, numeric)
+        rule_style = self._rule_style(row, column) if role in (
+            Qt.ItemDataRole.FontRole,
+            Qt.ItemDataRole.BackgroundRole,
+            Qt.ItemDataRole.ForegroundRole,
+        ) else None
         if role == Qt.ItemDataRole.FontRole:
-            return self.styled_font(style)
-        background = self.backgrounds.get((row, column))
+            effective = style if (rule_style is None or not rule_style.bold or BOLD in style) else {**style, BOLD: True}
+            return self.styled_font(effective)
+        manual_bg = self.backgrounds.get((row, column))
+        background = manual_bg or (rule_style.background if rule_style is not None else None)
         if background and role == Qt.ItemDataRole.BackgroundRole:
             return QBrush(QColor(background))
         if role == Qt.ItemDataRole.ForegroundRole and (brush := self.styled_color(style)):
             return brush
+        if role == Qt.ItemDataRole.ForegroundRole and rule_style is not None and rule_style.text_color:
+            return QBrush(QColor(rule_style.text_color))
         if background and role == Qt.ItemDataRole.ForegroundRole:
             return QBrush(QColor(text_on_background(background)))
         if role == Qt.ItemDataRole.BackgroundRole and row % 2:

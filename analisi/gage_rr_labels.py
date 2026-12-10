@@ -12,7 +12,8 @@ from .gage_rr_text import HEADER_PREFIX, SETTINGS, SHEET_PREFIX, WORDS
 from .i18n import active_language, tr
 
 # Settings and statistics whose value is worksheet text or a number: never translated.
-_LITERAL = {"Measurement", "Part column", "Operator column", "Replicate column", "Row identifier column"}
+_LITERAL = {"Measurement", "Part column", "Operator column", "Replicate column", "Row identifier column",
+            "Measurement column (original units)"}
 _WORD_COLUMNS = ("Source", "Kind", "Within", "F denominator", "Note", "Model")
 _SOURCES = {engine.SOURCE_PART, engine.SOURCE_OPERATOR, engine.SOURCE_INTERACTION, engine.REPEATABILITY,
             engine.REPRODUCIBILITY, engine.GRR, engine.PART_TO_PART, engine.TOTAL_VARIATION}
@@ -27,7 +28,8 @@ def labels(title, frame=None):
     if title not in engine.SHEETS:
         return str(title), {}
     caption = tr(SHEET_PREFIX + title)
-    if active_language() == "en" or title == engine.DESIGN:  # the design columns are operators: worksheet text
+    crossed_design = title == engine.DESIGN and not _nested_design(frame)
+    if active_language() == "en" or crossed_design:  # the crossed design columns are operators: worksheet text
         return caption, {}
     names = {}
     for name in (frame.columns if frame is not None else ()):
@@ -35,6 +37,24 @@ def labels(title, frame=None):
         if isinstance(name, str) and tr(key) != key:
             names[name] = tr(key)
     return caption, names
+
+
+def _nested_design(frame):
+    return frame is not None and list(frame.columns) == engine.NESTED_DESIGN_COLUMNS
+
+
+def notice(text):
+    """A notice of a Gage R&R result in the active language; component names inside it are translated too."""
+    from .gage_rr_text import TEXT
+    if not isinstance(text, str) or active_language() == "en":
+        return text
+    if text == TEXT["notice.zero_total"]:
+        return tr("grr.notice.zero_total")
+    head, _, tail = TEXT["notice.truncated"].partition("{sources}")
+    if text.startswith(head) and text.endswith(tail) and len(text) > len(head) + len(tail):
+        sources = text[len(head):len(text) - len(tail)]
+        return tr("grr.notice.truncated", sources=", ".join(word(part) for part in sources.split(", ")))
+    return text
 
 
 def word(value):
@@ -60,8 +80,10 @@ def reason(text):
 def _value(name, value):
     if name in _LITERAL or not isinstance(value, str):
         return value
-    if name == "Model":
+    if name in ("Model", engine.DESIGN_TYPE):
         return tr(engine.CHOICE_KEYS[value]) if value in engine.CHOICE_KEYS else value
+    if name == "Part codes local to each operator":
+        return WORDS.get(value, value)
     if name == "Negative estimates reported as zero":
         return ", ".join(WORDS.get(part, part) for part in value.split(", ")) if value != "None" else SETTINGS["None"]
     return SETTINGS.get(value) or WORDS.get(value, value)
@@ -73,7 +95,7 @@ def cells(title, frame):
         return frame
     if title == engine.DESIGN:
         shown = frame.copy(deep=False)
-        shown.index = shown.index.rename(tr(HEADER_PREFIX + "Part"))
+        shown.index = shown.index.rename(tr(HEADER_PREFIX + ("Operator" if _nested_design(frame) else "Part")))
         return shown
     if title in (engine.SETTINGS_SHEET, engine.SUMMARY):
         values = [_value(name, value) for name, value in zip(frame.index, frame["Value"])]

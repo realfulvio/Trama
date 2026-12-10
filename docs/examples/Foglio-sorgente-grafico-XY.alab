@@ -1,0 +1,1 @@
+{"version":2,"tables":[{"title":"serie","columns":["ID","X","Y1","Y2"],"kinds":["text","numeric","numeric","numeric"],"rows":[["P01",1,4,8],["P02",1,4,12],["P03",2,6,9],["P04",3,7,null],["P05",4,null,null],["P06",5,10,14]],"formulas":[],"analyses":[["XY series",{"X":"X","Y columns":["Y1","Y2"]}]],"excluded":[],"table_format":"multivariable","graph_styles":{}}],"layouts":[]}

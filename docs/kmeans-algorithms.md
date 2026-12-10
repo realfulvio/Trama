@@ -56,6 +56,12 @@ In Classica Qt puoi anche spuntare **Aggiungi il grafico collegato delle assegna
 
 Il collegamento si salva nel progetto ALAB. Cambiare gli assi o il numero di gruppi nel grafico riusa le partizioni esistenti. Quando cambia il calcolo di origine, anche il grafico si aggiorna. Se il nuovo risultato esclude il numero di gruppi scelto, il grafico chiede di sceglierne un altro.
 
+Con due variabili, **Ellissi e contorni…** apre la scheda **Ellisse** nel grafico delle assegnazioni. Puoi scegliere un’ellisse dei dati, una regione di confidenza della media o un inviluppo convesso. Il contorno si può calcolare per ciascun gruppo o per tutti i punti insieme, nelle unità originali degli assi. Il foglio **Contorni di confidenza** indica anche i gruppi con pochi punti o con punti allineati. Cambiare contorno riusa la partizione già calcolata.
+
+Il comando **Grafico delle assegnazioni k-means…** è disponibile anche nei risultati del K-means con numero di gruppi impostato. Il grafico usa il numero già stimato e lo segue quando modifichi l’analisi di origine. Quando salvi il progetto e lo riapri, ritrovi le variabili scelte, i contorni e il collegamento al foglio. Le righe omesse dalla stima vengono saltate anche nel grafico.
+
+Se la selezione del modello parte da un foglio dati, fai clic su un punto per vedere la riga e il gruppo. Un doppio clic su un punto isolato apre e seleziona la riga. Se più punti sono vicini, scegli l’osservazione dall’elenco e premi **Mostra riga sorgente**. Il collegamento segue la riga quando il foglio viene riordinato. Il filtro del foglio resta attivo e Trama segnala se nasconde l’osservazione selezionata.
+
 **Mostra il resoconto delle iterazioni k-means** aggiunge una riga per ciascun modello con i passaggi della partenza scelta e il motivo dell’arresto. Lloyd con distanza euclidea esegue un numero fisso di passaggi. Con le altre distanze, Lloyd può fermarsi prima quando le assegnazioni restano stabili. Forgy–Lloyd conta gli aggiornamenti dei centroidi e indica se ha confermato la stabilità delle assegnazioni prima di fermarsi. Hartigan–Wong e MacQueen riportano i giri della soluzione convergente. Se un progetto importato contiene modelli verificabili con il conteggio salvato, Trama apre il report con quei conteggi. Per i modelli salvati con motivo dell’arresto sconosciuto, il report mostra **Non registrato**.
 
 ## Selezione del modello importata

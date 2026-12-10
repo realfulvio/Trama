@@ -4179,6 +4179,650 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(opened.source, view.source)
         self.assertEqual(len(opened.result.tables["Plot values"]), len(frame))
 
+    def test_kmeans_assignment_plot_selects_source_rows_without_guessing_overlaps(self):
+        from io import BytesIO
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLabel
+        from analisi import kmeans_options as km, kmeans_reports as reports
+        from analisi.row_filter import FilterCondition, MODE_ALL, NUM_GE, RowFilter
+        from analisi.worksheet_column_identity import current_ids
+        from trama_qt.strings import qt
+
+        window = self.window
+        path = self.folder / "observations.csv"
+        path.write_text("ID,X,Y,Time\nmissing,,0,0\nfirst,1,2,1\nsecond,1,2,16\n"
+                        "third,4,8,2\nfourth,5,9,10\nfifth,6,9,16\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        title = window.selected[1]
+        frame = window.project.tables[title].frame(mask_excluded=True)
+        options = {"Variables": ["X", "Y", "Time"], "Maximum k": 2, "Seed": 7,
+                   "Criterion": "Silhouette", reports.ADD_PARTITION_GRAPH: True, reports.ASSIGNMENTS: True}
+        window.calculate_candidate(window.project.candidate(title, km.SELECTION, options), frame, None)
+        self.wait()
+
+        def click_graph(x, y, *, double=False):
+            canvas = window.project.runs[1].result.figure.canvas
+            canvas.draw()
+            px, py = canvas.figure.axes[0].transData.transform((x, y))
+            ratio = canvas.device_pixel_ratio
+            coords = QPoint(round(px / ratio), canvas.height() - round(py / ratio))
+            click = QTest.mouseDClick if double else QTest.mouseClick
+            click(canvas, Qt.MouseButton.LeftButton, pos=coords)
+            self.app.processEvents()
+
+        window.open_sheet(("graph", 1))
+        self.wait()
+        action = window.page.assignment_row_action
+        self.assertFalse(action.isEnabled())
+        click_graph(1, 2, double=True)
+        self.assertEqual(window.selected, ("graph", 1))
+        choices = window.page.assignment_row_choices
+        self.assertFalse(choices.isHidden())
+        self.assertEqual(choices.count(), 2)
+        self.assertFalse(any(label.isVisible() and label.text() == choices.placeholderText()
+                             for label in window.page.findChildren(QLabel)))
+        self.assertFalse(action.isEnabled())
+        choices.setCurrentIndex(1)
+        self.assertTrue(action.isEnabled())
+        self.assertTrue(any(line.get_gid() == "cluster-source-selection" and line.get_visible()
+                            for line in window.project.runs[1].result.figure.axes[0].lines))
+        svg = BytesIO()
+        window.project.runs[1].result.figure.savefig(svg, format="svg")
+        self.assertNotIn(b"cluster-source-selection", svg.getvalue())
+        action.trigger()
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.sheet.currentIndex().row(), 2)
+
+        window.move_rows(2, 3, 0)
+        self.wait()
+        window.open_sheet(("graph", 1))
+        self.wait()
+        click_graph(1, 2)
+        choices = window.page.assignment_row_choices
+        choices.setCurrentIndex(0)
+        window.page.assignment_row_action.trigger()
+        self.assertEqual(window.selected, ("data", title))
+        row = window.sheet.currentIndex().row()
+        self.assertEqual(window.project.tables[title].raw.iloc[row]["ID"], "second")
+        self.assertEqual(window.message.text(), qt("qt.kmeans_source_row_opened", row=1, sheet=title))
+
+        source = window.project.tables[title]
+        column_id = current_ids(source.raw, source.formulas)["X"]
+        window.row_filter.apply_filter(RowFilter(MODE_ALL, (FilterCondition(column_id, "X", NUM_GE, (2.,)),)))
+        window.open_sheet(("graph", 1))
+        self.wait()
+        click_graph(1, 2)
+        window.page.assignment_row_choices.setCurrentIndex(0)
+        window.page.assignment_row_action.trigger()
+        self.assertEqual(window.selected, ("graph", 1))
+        self.assertEqual(window.message.text(), qt("qt.kmeans_source_row_filtered"))
+
+        project_path = self.folder / "observations.alab"
+        window.project.path = project_path
+        self.assertTrue(window.save())
+        self.reopen(project_path)
+        window.open_sheet(("graph", 1))
+        self.wait()
+        click_graph(4, 8, double=True)
+        self.assertEqual(window.selected, ("data", title))
+        row = window.sheet.currentIndex().row()
+        self.assertEqual(window.project.tables[title].raw.iloc[row]["ID"], "third")
+
+    def test_hierarchy_scatter_contours_open_and_keep_the_existing_cut(self):
+        from unittest.mock import patch
+        from PySide6.QtCore import QTimer
+        from PySide6.QtTest import QTest
+        from analisi.hierarchical_workbench import CLUSTERED_DATA_PLOT, HIERARCHY_GRAPH, LINKED_GRAPHS
+        from analisi.i18n import ui
+        from trama_qt.analysis_dialog import AnalysisDialog
+
+        window = self.window
+        path = self.folder / "clouds.csv"
+        path.write_text("X,Y\n1,2\n1,4\n3,2\n3,4\n20,21\n20,23\n22,21\n22,23\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        title = window.selected[1]
+        options = {"Variables": ["X", "Y"], "Clusters": 2, LINKED_GRAPHS: [CLUSTERED_DATA_PLOT]}
+        parent = window.project.candidate(title, "Hierarchical clustering", options)
+        window.calculate_candidate(parent, window.project.input_frame(parent), None)
+        self.wait()
+        parent = window.project.runs[0]
+        graph_index, = (i for i, run in enumerate(window.project.runs) if run.method == HIERARCHY_GRAPH)
+        window.open_sheet(("graph", graph_index))
+        self.wait()
+        before = window.project.runs[graph_index]
+        self.assertNotIn("Ellipse", before.options)
+        ask = type(window)._ask.__get__(window)
+        window._ask = lambda *args, error=None, **kw: self.fail(str(error)) if error else ask(*args, **kw)
+        command = window.actions["format_confidence_overlays"]
+        self.assertTrue(command.isEnabled())
+        errors = []
+
+        def edit():
+            dialog = self.app.activeModalWidget()
+            try:
+                self.assertIsInstance(dialog, AnalysisDialog)
+                self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()), ui("Ellipse"))
+                selector = dialog.controls["Ellipse"][1]
+                selector.setCurrentIndex(selector.findData("Data ellipse"))
+                level = dialog.controls["Level (%)"][1]
+                dialog.activateWindow()
+                self.app.processEvents()
+                dialog.focus_field("Level (%)")
+                QTest.keyClick(level, Qt.Key.Key_Tab)
+                self.assertIsNot(dialog.focusWidget(), level)
+                level.setText("100")
+                dialog.accept()
+                self.assertIsNone(dialog.result)
+                self.assertEqual(dialog.error_field, "Level (%)")
+                level.setText("90,5")
+                QTest.keyClick(level, Qt.Key.Key_Return)
+                self.assertEqual(dialog.result[1]["Level (%)"], 90.5)
+            except Exception as error:
+                errors.append(error)
+                if isinstance(dialog, AnalysisDialog):
+                    dialog.reject()
+
+        with patch("analisi.hierarchical_workbench.hierarchical", side_effect=AssertionError("unexpected fit")):
+            QTimer.singleShot(0, edit)
+            command.trigger()
+            if errors:
+                raise errors[0]
+            self.wait()
+        updated = window.project.runs[graph_index]
+        self.assertIs(window.project.runs[0], parent)
+        self.assertEqual(updated.source, before.source)
+        self.assertEqual(updated.result.tables["Confidence overlays"]["N"].tolist(), [4, 4])
+        saved = self.folder / "hierarchy-contours.alab"
+        window.project.path = saved
+        self.assertTrue(window.save())
+        self.reopen(saved)
+        window.open_sheet(("graph", graph_index))
+        self.wait()
+        self.assertTrue(command.isEnabled())
+        reopened = window.project.runs[graph_index]
+        self.assertEqual(reopened.options["Level (%)"], 90.5)
+        pd.testing.assert_frame_equal(reopened.result.tables["Confidence overlays"],
+                                      updated.result.tables["Confidence overlays"])
+
+    def test_hierarchy_clustered_plot_selects_source_rows_and_columns(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from analisi.hierarchical_workbench import (
+            CLUSTERED_DATA_PLOT, HIERARCHY_GRAPH, LINKED_GRAPHS, SCALE_AVAILABLE,
+        )
+
+        window = self.window
+        path = self.folder / "hierarchy.csv"
+        path.write_text("ID,A,B,C,D\nmissing,,0,0,0\nfirst,1,2,1,2\nsecond,1,2,4,5\n"
+                        "third,4,8,2,6\nfourth,6,9,44,26\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        title = window.selected[1]
+        options = {"Variables": ["A", "B", "C", "D"], "Direction": "Rows and columns",
+                   "Clusters": 2, "Column clusters": 2, SCALE_AVAILABLE: True,
+                   "Scale columns": "None", LINKED_GRAPHS: [CLUSTERED_DATA_PLOT]}
+        frame = window.project.tables[title].frame(mask_excluded=True)
+        window.calculate_candidate(window.project.candidate(title, "Hierarchical clustering", options), frame, None)
+        self.wait()
+        parent = window.project.runs[0]
+        graph_index, = (i for i, run in enumerate(window.project.runs) if run.method == HIERARCHY_GRAPH)
+
+        def click_graph(index, axis, x, y, *, double=False):
+            window.open_sheet(("graph", index))
+            self.wait()
+            canvas = window.project.runs[index].result.figure.canvas
+            canvas.draw()
+            px, py = canvas.figure.axes[axis].transData.transform((x, y))
+            ratio = canvas.device_pixel_ratio
+            coordinates = QPoint(round(px / ratio), canvas.height() - round(py / ratio))
+            click = QTest.mouseDClick if double else QTest.mouseClick
+            click(canvas, Qt.MouseButton.LeftButton, pos=coordinates)
+            self.app.processEvents()
+
+        click_graph(graph_index, 0, 1, 2, double=True)
+        self.assertEqual(window.selected, ("graph", graph_index))
+        choices = window.page.assignment_row_choices
+        self.assertEqual(choices.count(), 2)
+        self.assertFalse(window.page.assignment_row_action.isEnabled())
+        choices.setCurrentIndex(1)
+        window.page.assignment_row_action.trigger()
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.sheet.currentIndex().row(), 2)  # the incomplete first row was not fitted
+
+        click_graph(graph_index, 1, 0, 1, double=True)
+        self.assertEqual(window.selected, ("data", title))
+        column = window.sheet.currentIndex().column()
+        self.assertEqual(window.project.tables[title].raw.columns[column], "C")
+        self.assertEqual({index.row() for index in window.sheet.selectionModel().selectedIndexes()}, set(range(5)))
+
+        window.move_rows(2, 3, 0)
+        self.wait()
+        click_graph(graph_index, 0, 1, 2)
+        window.page.assignment_row_choices.setCurrentIndex(0)
+        window.page.assignment_row_action.trigger()
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.sheet.currentIndex().row(), 0)
+        self.assertEqual(window.project.tables[title].raw.iloc[0]["ID"], "second")
+
+        parent_index = next(i for i, run in enumerate(window.project.runs) if run.uid == parent.uid)
+        primary_options = {**options, "Graph output": CLUSTERED_DATA_PLOT, LINKED_GRAPHS: []}
+        frame = window.project.tables[title].frame(mask_excluded=True)
+        window.calculate_candidate(window.project.candidate(title, "Hierarchical clustering", primary_options,
+                                                             index=parent_index), frame, parent_index)
+        self.wait()
+        click_graph(parent_index, 0, 4, 8, double=True)
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.project.tables[title].raw.iloc[window.sheet.currentIndex().row()]["ID"], "third")
+
+        window._apply_edit(title, lambda: window.project.insert_column(title, column, "Inserted"))
+        self.wait()
+        project_path = self.folder / "hierarchy.alab"
+        window.project.path = project_path
+        self.assertTrue(window.save())
+        self.reopen(project_path)
+        click_graph(parent_index, 1, 4, 0, double=True)
+        self.assertEqual(window.selected, ("data", title))
+        column = window.sheet.currentIndex().column()
+        self.assertEqual(window.project.tables[title].raw.columns[column], "C")
+        self.assertEqual(window.project.tables[title].raw.columns[column - 1], "Inserted")
+
+    def test_dendrogram_navigates_leaves_in_the_displayed_order(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from analisi.analysis_chain import ResultSource
+        from analisi.hierarchical_workbench import HIERARCHY_GRAPH, SCALE_AVAILABLE
+        from analisi.leaf_order import FIELD, OPTIMAL
+
+        window = self.window
+        axis_formats = []
+        window.format_graph = lambda **kwargs: axis_formats.append(kwargs)
+        path = self.folder / "leaves.csv"
+        path.write_text("ID,A,B,C,D\nmissing,,0,0,0\npair,1,2,1,2\npair,8,2,4,5\n"
+                        "third,4,8,2,6\nfourth,6,9,44,26\nfifth,2,4,0,8\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        title = window.selected[1]
+        options = {"Variables": ["A", "B", "C", "D"], "Direction": "Rows and columns", FIELD: OPTIMAL,
+                   "Row cut": "No cut", "Column cut": "No cut", SCALE_AVAILABLE: True,
+                   "Scale columns": "None", "Graph output": "Dendrogram", "Observation labels": "ID"}
+        frame = window.project.tables[title].frame(mask_excluded=True)
+        window.calculate_candidate(window.project.candidate(title, "Hierarchical clustering", options), frame, None)
+        self.wait()
+        run = window.project.runs[0]
+        row_order = run.result.tables["Row leaf order"]
+        row_leaf = next(i for i, index in enumerate(row_order["Input index"]) if int(index) != i + 1)
+
+        def open_graph(index):
+            window.open_sheet(("graph", index))
+            self.wait()
+            canvas = window.project.runs[index].result.figure.canvas
+            canvas.draw()
+            return canvas
+
+        def double_click(canvas, pixels):
+            x, y = pixels
+            ratio = canvas.device_pixel_ratio
+            QTest.mouseDClick(canvas, Qt.MouseButton.LeftButton,
+                              pos=QPoint(round(x / ratio), canvas.height() - round(y / ratio)))
+            self.app.processEvents()
+
+        canvas = open_graph(0)
+        row_axis = canvas.figure.axes[0]
+        distance_caption = row_axis.yaxis.label.get_window_extent(canvas.get_renderer())
+        double_click(canvas, distance_caption.get_points().mean(axis=0))
+        self.assertEqual(window.selected, ("graph", 0))
+        self.assertEqual(axis_formats, [{"axis": "y"}])
+        axis_formats.clear()
+        x, y = row_axis.transData.transform((row_leaf + .5, 0))
+        double_click(canvas, (x, y + 2))
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.sheet.currentIndex().row(), int(row_order.iloc[row_leaf]["Input index"]))
+        self.assertEqual(window.project.tables[title].raw.iloc[window.sheet.currentIndex().row()]["ID"],
+                         row_order.iloc[row_leaf]["Label"])
+
+        graph_options = {"Graph output": "Dendrogram", "Dendrogram orientation": "Horizontal",
+                         "Label type": "Numbers", "Label angle": 20.0}
+        child = window.project.candidate(title, HIERARCHY_GRAPH, graph_options,
+                                         source=ResultSource(run.uid, "Row Merges"))
+        window.calculate_candidate(child, window.project.input_frame(child), None)
+        self.wait()
+        canvas = open_graph(1)
+        columns = canvas.figure.axes[1]
+        label = columns.get_yticklabels()[0]
+        bounds = label.get_window_extent(canvas.get_renderer())
+        self.assertFalse(columns.bbox.contains(*bounds.get_points().mean(axis=0)))
+        column_name = run.result.tables["Column leaf order"].iloc[0]["Label"]
+        double_click(canvas, bounds.get_points().mean(axis=0))
+        self.assertEqual(window.selected, ("data", title))
+        column = window.sheet.currentIndex().column()
+        self.assertEqual(window.project.tables[title].raw.columns[column], column_name)
+
+        project_path = self.folder / "leaves.alab"
+        window.project.path = project_path
+        self.assertTrue(window.save())
+        self.reopen(project_path)
+        canvas = open_graph(1)
+        labels = canvas.figure.axes[1].get_yticklabels()
+        double_click(canvas, labels[0].get_window_extent(canvas.get_renderer()).get_points().mean(axis=0))
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.project.tables[title].raw.columns[window.sheet.currentIndex().column()], column_name)
+        self.assertEqual(axis_formats, [])
+
+    def test_clustered_heat_map_opens_the_original_cell_after_reopening(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from analisi.hierarchical_workbench import LINKED_GRAPHS, SCALE_AVAILABLE
+        from analisi.leaf_order import FIELD, OPTIMAL
+        from analisi.row_filter import FilterCondition, MODE_ALL, NUM_GE, RowFilter
+        from analisi.worksheet_column_identity import current_ids
+        from trama_qt.strings import qt
+
+        window = self.window
+        path = self.folder / "heat.csv"
+        path.write_text("ID,A,B,C,D\nmissing,,0,0,0\npair,1,2,1,2\npair,8,2,4,5\n"
+                        "third,4,8,2,6\nfourth,6,9,44,26\nfifth,2,4,0,8\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        title = window.selected[1]
+        options = {"Variables": ["A", "B", "C", "D"], "Direction": "Rows and columns", FIELD: OPTIMAL,
+                   "Row cut": "No cut", "Column cut": "No cut", SCALE_AVAILABLE: True,
+                   "Scale columns": "Center", "Observation labels": "ID", LINKED_GRAPHS: ["Heat map"]}
+        frame = window.project.tables[title].frame(mask_excluded=True)
+        window.calculate_candidate(window.project.candidate(title, "Hierarchical clustering", options), frame, None)
+        self.wait()
+        result = window.project.runs[0].result
+        rows = result.tables["Row leaf order"]
+        row_leaf = next(i for i, index in enumerate(rows["Input index"]) if int(index) != i + 1)
+        # Input index is relative to the complete block and the first worksheet row was excluded.
+        worksheet_row = int(rows.iloc[row_leaf]["Input index"])
+        columns = result.tables["Column leaf order"]
+        column_leaf = next(i for i, name in enumerate(columns["Label"]) if name != ("B", "C", "D")[i])
+        column_name = columns.iloc[column_leaf]["Label"]
+        worksheet_column = window.project.tables[title].raw.columns.get_loc(column_name)
+
+        def click_heat_map(click):
+            window.open_sheet(("graph", 1))
+            self.wait()
+            canvas = window.project.runs[1].result.figure.canvas
+            canvas.draw()
+            heat = canvas.figure.axes[0]
+            self.assertEqual(heat.images[0].get_array().shape, (5, 3))
+            xpos, ypos = heat.transData.transform((column_leaf + .5, row_leaf + .5))
+            ratio = canvas.device_pixel_ratio
+            click(canvas, Qt.MouseButton.LeftButton,
+                  pos=QPoint(round(xpos / ratio), canvas.height() - round(ypos / ratio)))
+            self.app.processEvents()
+
+        click_heat_map(QTest.mouseClick)
+        action = window.page.assignment_row_action
+        self.assertTrue(action.isEnabled())
+        self.assertEqual(action.text(), qt("qt.cluster_show_source_cell"))
+        action.trigger()
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.sheet.box(), (worksheet_row, worksheet_column, worksheet_row, worksheet_column))
+
+        project_path = self.folder / "heat.alab"
+        window.project.path = project_path
+        self.assertTrue(window.save())
+        self.reopen(project_path)
+        click_heat_map(QTest.mouseDClick)
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.sheet.box(), (worksheet_row, worksheet_column, worksheet_row, worksheet_column))
+
+        dataset = window.project.tables[title]
+        column_id = current_ids(dataset.raw, dataset.formulas)[column_name]
+        window.row_filter.apply_filter(RowFilter(MODE_ALL, (FilterCondition(column_id, column_name, NUM_GE, (100.,)),)))
+        click_heat_map(QTest.mouseDClick)
+        self.assertEqual(window.selected, ("graph", 1))
+        self.assertEqual(window.message.text(), qt("qt.kmeans_source_row_filtered"))
+
+    def test_graph_command_edits_confidence_overlays_and_keeps_the_recipe(self):
+        from PySide6.QtCore import QPoint, QTimer
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QToolButton
+        from analisi import pca_graphs, pca_overlays
+        from analisi.i18n import tr, ui
+        from trama_qt.analysis_dialog import AnalysisDialog
+        from trama_qt.classic_bar import MENUS
+        from trama_qt.window import MainWindow
+
+        window = self.window
+
+        def ask(*args, error=None, **kwargs):
+            self.assertIsNone(error)
+            return MainWindow._ask(window, *args, **kwargs)
+
+        window._ask = ask
+        path = self.folder / "clouds.csv"
+        path.write_text("X,Y,Group\n1,2,A\n1,4,A\n3,2,A\n3,4,A\n"
+                        "4,1,B\n5,3,B\n7,1,B\n7,3,B\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        title = window.selected[1]
+        command = window.actions["format_confidence_overlays"]
+        self.assertIn("format_confidence_overlays", dict(MENUS)["Change"])
+        self.assertFalse(command.isEnabled())
+        frame = window.project.tables[title].frame(mask_excluded=True)
+
+        def result(method, options):
+            window.calculate_candidate(window.project.candidate(title, method, options), frame, None)
+            self.wait()
+            index = len(window.project.runs) - 1
+            window.open_sheet(("graph", index))
+            self.wait()
+            return index
+
+        def edit_overlay(field, level_field, before, replacement, *, add=False, cancel=False):
+            failures = []
+
+            def edit():
+                dialog = self.app.activeModalWidget()
+                try:
+                    self.assertIsInstance(dialog, AnalysisDialog)
+                    field_widget = dialog.controls[field][1]
+                    page = dialog.tabs.currentWidget()
+                    self.assertTrue(page.isAncestorOf(field_widget))
+                    self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()),
+                                     ui("Ellipse") if field == "Ellipse" else tr("pca.overlays.tab"))
+                    self.assertTrue(page.viewport().rect().contains(field_widget.mapTo(page.viewport(), QPoint())))
+                    if add:
+                        field_widget.setCurrentIndex(field_widget.findData("Data ellipse"))
+                    level = dialog.controls[level_field][1]
+                    self.assertEqual(float(level.text().replace(",", ".")), before)
+                    dialog.activateWindow()
+                    self.app.processEvents()
+                    dialog.focus_field(level_field)
+                    QTest.keyClick(level, Qt.Key.Key_Tab)
+                    self.assertTrue(dialog.isAncestorOf(dialog.focusWidget()))
+                    self.assertIsNot(dialog.focusWidget(), level)
+                    self.assertTrue(dialog.run_button.isDefault())
+                    dialog.focus_field(level_field)
+                    level.setText(str(replacement))
+                    if cancel:
+                        dialog.reject()
+                    else:
+                        QTest.keyClick(level, Qt.Key.Key_Return)
+                        self.assertEqual(dialog.result[1][level_field], replacement)
+                except Exception as error:
+                    failures.append(error)
+                    if isinstance(dialog, AnalysisDialog):
+                        dialog.reject()
+
+            self.assertTrue(command.isEnabled())
+            self.assertTrue(any(button.defaultAction() is command for button in window.page.findChildren(QToolButton)))
+            QTimer.singleShot(0, edit)
+            command.trigger()
+            if failures:
+                raise failures[0]
+            self.wait()
+
+        scatter = result("Scatter / confidence ellipse", {"X": "X", "Y": "Y", "Group": "Group",
+                                                           "Ellipse": "None", "Level (%)": 95.0})
+        edit_overlay("Ellipse", "Level (%)", 95, 90, add=True)
+        run = window.project.runs[scatter]
+        self.assertEqual(run.result.tables["Confidence overlays"]["Level (%)"].tolist(), [90, 90])
+        edit_overlay("Ellipse", "Level (%)", 90, 80, cancel=True)
+        self.assertIs(window.project.runs[scatter], run)
+
+        pca_settings = {"Variables": ["X", "Y"], "Standardize": True}
+        pca = result("Principal component analysis", {**pca_settings, pca_graphs.GRAPH: pca_graphs.SCORES,
+                                                       pca_overlays.KIND: "Data ellipse", pca_overlays.LEVEL: 95.0})
+        edit_overlay(pca_overlays.KIND, pca_overlays.LEVEL, 95, 92)
+        self.assertEqual(window.project.runs[pca].result.tables["Confidence overlays"]["Level (%)"].tolist(), [92])
+        biplot = result("Principal component analysis", {**pca_settings, pca_graphs.GRAPH: pca_graphs.BIPLOT,
+                                                          pca_overlays.KIND: "Data ellipse", pca_overlays.LEVEL: 95.0})
+        edit_overlay(pca_overlays.KIND, pca_overlays.LEVEL, 95, 88)
+        result("Principal component analysis", {**pca_settings, pca_graphs.GRAPH: pca_graphs.SCREE})
+        self.assertFalse(command.isEnabled())
+
+        saved = self.folder / "overlays.alab"
+        window.project.path = saved
+        self.assertTrue(window.save())
+        self.reopen(saved)
+        self.assertEqual(window.project.runs[scatter].options["Level (%)"], 90)
+        self.assertEqual(window.project.runs[pca].options[pca_overlays.LEVEL], 92)
+        self.assertEqual(window.project.runs[biplot].options[pca_overlays.LEVEL], 88)
+
+    def test_distance_heat_maps_open_each_observation_in_the_pair(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from analisi.hierarchical_workbench import LINKED_GRAPHS, SCALE_AVAILABLE
+        from analisi.leaf_order import FIELD, OPTIMAL
+        from analisi.row_filter import FilterCondition, MODE_ALL, NUM_GE, RowFilter
+        from analisi.worksheet_column_identity import current_ids
+        from trama_qt.strings import qt
+
+        window = self.window
+        path = self.folder / "pair.csv"
+        path.write_text("ID,A,B&C,C,D,E\nabsent,,0,0,,8\nrepeat,1,2,1,2,2\nrepeat,8,2,4,5,20\n"
+                        "third,4,8,2,6,20\nfourth,6,9,44,26,10\nfifth,2,4,0,8,0\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        title = window.selected[1]
+        options = {"Variables": ["A", "B&C", "C", "D", "E"], "Direction": "Rows and columns", FIELD: OPTIMAL,
+                   "Row cut": "No cut", "Column cut": "No cut", SCALE_AVAILABLE: True,
+                   "Scale columns": "None", "Observation labels": "ID",
+                   "Graph output": "Row distance heat map", LINKED_GRAPHS: ["Column distance heat map"]}
+        frame = window.project.tables[title].frame(mask_excluded=True)
+        window.calculate_candidate(window.project.candidate(title, "Hierarchical clustering", options), frame, None)
+        self.wait()
+        result = window.project.runs[0].result
+        order = result.tables["Row leaf order"]["Input index"].tolist()
+        row_leaf = next(i for i, index in enumerate(order) if int(index) != i + 1)
+        other_leaf = next(i for i, index in enumerate(order) if abs(int(index) - int(order[row_leaf])) > 1)
+        row_indices = [int(order[i]) for i in (row_leaf, other_leaf)]
+        column_order = result.tables["Column leaf order"]["Label"].tolist()
+        first_column, second_column = (column_order.index(name) for name in ("B&C", "E"))
+
+        def click_tile(index, y, x, click):
+            window.open_sheet(("graph", index))
+            self.wait()
+            canvas = window.project.runs[index].result.figure.canvas
+            canvas.draw()
+            xpos, ypos = canvas.figure.axes[0].transData.transform((x + .5, y + .5))
+            ratio = canvas.device_pixel_ratio
+            click(canvas, Qt.MouseButton.LeftButton,
+                  pos=QPoint(round(xpos / ratio), canvas.height() - round(ypos / ratio)))
+            self.app.processEvents()
+            if window.selected[0] == "graph":
+                return window.page.assignment_row_action.menu()
+
+        menu = click_tile(0, row_leaf, other_leaf, QTest.mouseDClick)
+        self.assertTrue(menu.isVisible())
+        canvas = window.project.runs[0].result.figure.canvas
+        distance = canvas.figure.axes[0].images[0].get_array()[row_leaf, other_leaf]
+        self.assertIn(str(distance), canvas.accessibleDescription())
+        self.assertEqual([action.text() for action in menu.actions()],
+                         [qt("qt.cluster_source_row_name", row=row + 1) for row in row_indices])
+        menu.setActiveAction(menu.actions()[1])
+        QTest.keyClick(menu, Qt.Key.Key_Return)
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.sheet.box()[:3:2], (row_indices[1], row_indices[1]))
+        menu = click_tile(0, row_leaf, other_leaf, QTest.mouseClick)
+        menu.actions()[0].trigger()
+        self.assertEqual(window.sheet.box()[:3:2], (row_indices[0], row_indices[0]))
+
+        click_tile(0, row_leaf, row_leaf, QTest.mouseDClick)
+        self.assertEqual(window.selected, ("data", title))
+        self.assertEqual(window.sheet.currentIndex().row(), row_indices[0])
+
+        project_path = self.folder / "pair.alab"
+        window.project.path = project_path
+        self.assertTrue(window.save())
+        self.reopen(project_path)
+        for choice, name in enumerate(("B&C", "E")):
+            menu = click_tile(1, first_column, second_column, QTest.mouseClick)
+            self.assertEqual([action.text() for action in menu.actions()],
+                             [qt("qt.cluster_source_column_name", column=item) for item in ("B&&C", "E")])
+            menu.actions()[choice].trigger()
+            self.assertEqual(window.selected, ("data", title))
+            column = window.project.tables[title].raw.columns.get_loc(name)
+            self.assertEqual(window.sheet.box()[1::2], (column, column))
+
+        dataset = window.project.tables[title]
+        column_id = current_ids(dataset.raw, dataset.formulas)["E"]
+        window.row_filter.apply_filter(RowFilter(MODE_ALL, (FilterCondition(column_id, "E", NUM_GE, (100.,)),)))
+        menu = click_tile(0, row_leaf, other_leaf, QTest.mouseClick)
+        menu.actions()[0].trigger()
+        self.assertEqual(window.selected, ("graph", 0))
+        self.assertEqual(window.message.text(), qt("qt.kmeans_source_row_filtered"))
+
+    def test_fixed_kmeans_link_tracks_the_fitted_count_after_parent_recalculation(self):
+        from unittest.mock import patch
+        from analisi import kmeans_options as k, kmeans_reports as reports
+        from analisi.analysis_chain import ResultSource
+        from analisi.cluster_points import PLOT_POINTS
+        from trama_qt.analysis_dialog import AnalysisDialog
+
+        window = self.window
+        path = self.folder / "clouds.csv"
+        path.write_text("ID,X,Y\nmissing,,100\nfirst,1,3\nsecond,2,4\nthird,9,10\nfourth,10,9\n"
+                        "fifth,20,23\nsixth,21,24\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        parent = self.run_method(k.CLUSTERING, {"Variables": ["X", "Y"], "Clusters": 2})
+        window.open_sheet(("result", 0))
+        self.wait()
+        command = window.actions["kmeans_assignment_plot"]
+        self.assertTrue(command.isEnabled())
+        ask = type(window)._ask.__get__(window)
+        window._ask = lambda *args, error=None, **kw: self.fail(str(error)) if error else ask(*args, **kw)
+
+        def confirm(dialog):
+            count = dialog.controls[reports.PARTITION_COUNT][1]
+            self.assertEqual(count.currentData(), 2)
+            self.assertFalse(count.isEnabled())
+            dialog.accept()
+            self.assertIsNotNone(dialog.result)
+            return AnalysisDialog.DialogCode.Accepted
+
+        with patch.object(AnalysisDialog, "exec", confirm), \
+                patch("analisi.stats.kmeans", side_effect=AssertionError("unexpected fit")):
+            command.trigger()
+            self.wait()
+        linked = window.project.runs[1]
+        self.assertEqual(linked.source, ResultSource(parent.uid, "Assignments"))
+        self.assertNotIn(reports.PARTITION_COUNT, linked.options)
+        self.assertEqual(linked.result.tables["Plot values"]["Cluster"].nunique(), 2)
+
+        updated = window.project.candidate(parent.title, k.CLUSTERING, {**parent.options, "Clusters": 3}, index=0)
+        window.calculate_candidate(updated, window.project.input_frame(updated), 0)
+        self.wait()
+        linked = window.project.runs[1]
+        self.assertEqual(linked.result.tables["Plot values"]["Cluster"].nunique(), 3)
+        saved = self.folder / "fixed-kmeans.alab"
+        window.project.path = saved
+        self.assertTrue(window.save())
+        self.reopen(saved)
+        window.open_sheet(("graph", 1))
+        self.wait()
+        graph = window.project.runs[1].result
+        self.assertEqual(graph.tables["Plot values"]["Cluster"].nunique(), 3)
+        self.assertEqual(getattr(graph.figure.axes[0], PLOT_POINTS).source.positions.tolist(), [2, 3, 4, 5, 6, 7])
+
     def test_kmeans_assignment_plot_is_linked_and_reopens_with_its_count(self):
         from unittest.mock import patch
         from analisi.analysis_chain import ResultSource
@@ -4232,6 +4876,98 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(restored.source, view.source)
         self.assertEqual(restored.options[reports.PARTITION_COUNT], 3)
         pd.testing.assert_frame_equal(restored.result.tables["Plot values"], expected)
+
+    def test_kmeans_assignment_contours_edit_the_link_without_refitting(self):
+        from unittest.mock import patch
+        from PySide6.QtCore import QTimer
+        from PySide6.QtTest import QTest
+        from analisi import kmeans_options as k, kmeans_reports as reports
+        from analisi.analysis_chain import ResultSource, result_frame
+        from analisi.i18n import ui
+        from trama_qt.analysis_dialog import AnalysisDialog
+
+        window = self.window
+        path = self.folder / "clouds.csv"
+        path.write_text("X,Y\n1,2\n1,4\n3,2\n3,4\n20,21\n20,23\n22,21\n22,23\n", encoding="utf-8")
+        window.open_path(path)
+        self.wait()
+        parent = self.run_method(k.SELECTION, {"Variables": ["X", "Y"], "Minimum k": 2, "Maximum k": 2,
+                                               "Criterion": k.MANUAL_COMPARISON, reports.ASSIGNMENTS: True})
+        frame = result_frame(parent.result, reports.ASSIGNMENTS_TABLE)
+        candidate = window.project.candidate(parent.title, reports.PARTITION_GRAPH, reports.partition_plot_defaults(frame),
+                                             source=ResultSource(parent.uid, reports.ASSIGNMENTS_TABLE))
+        window.calculate_candidate(candidate, window.project.input_frame(candidate), None)
+        self.wait()
+        window.open_sheet(("graph", 1))
+        self.wait()
+        before = window.project.runs[1]
+        self.assertNotIn("Ellipse", before.options)
+        actual = before.result.tables["Plot values"].copy()
+
+        ask = type(window)._ask.__get__(window)
+        window._ask = lambda *args, error=None, **kw: self.fail(str(error)) if error else ask(*args, **kw)
+        command = window.actions["format_confidence_overlays"]
+        self.assertTrue(command.isEnabled())
+        errors = []
+
+        def edit():
+            dialog = self.app.activeModalWidget()
+            try:
+                self.assertIsInstance(dialog, AnalysisDialog)
+                self.assertEqual(dialog.tabs.tabText(dialog.tabs.currentIndex()), ui("Ellipse"))
+                selector = dialog.controls["Ellipse"][1]
+                selector.setCurrentIndex(selector.findData("Data ellipse"))
+                level = dialog.controls["Level (%)"][1]
+                dialog.activateWindow()
+                self.app.processEvents()
+                dialog.focus_field("Level (%)")
+                QTest.keyClick(level, Qt.Key.Key_Tab)
+                self.assertIsNot(dialog.focusWidget(), level)
+                self.assertTrue(dialog.run_button.isDefault())
+                level.setText("100")
+                dialog.accept()
+                self.assertIsNone(dialog.result)
+                self.assertEqual(dialog.error_field, "Level (%)")
+                level.setText("90,5")
+                QTest.keyClick(level, Qt.Key.Key_Return)
+                self.assertEqual(dialog.result[1]["Level (%)"], 90.5)
+            except Exception as error:
+                errors.append(error)
+                if isinstance(dialog, AnalysisDialog):
+                    dialog.reject()
+
+        with patch("analisi.workbench.kmeans_scan", side_effect=AssertionError("Unexpected second fit")):
+            QTimer.singleShot(0, edit)
+            command.trigger()
+            if errors:
+                raise errors[0]
+            self.wait()
+        after = window.project.runs[1]
+        self.assertIs(window.project.runs[0], parent)
+        self.assertEqual(after.source, before.source)
+        pd.testing.assert_frame_equal(after.result.tables["Plot values"], actual)
+        self.assertEqual(after.result.tables["Confidence overlays"]["N"].tolist(), [4, 4])
+        self.assertEqual(sum(line.get_visible() for line in after.result.figure.axes[0].lines), 2)
+
+        saved = self.folder / "cluster-ellipses.alab"
+        window.project.path = saved
+        self.assertTrue(window.save())
+        self.reopen(saved)
+        window.open_sheet(("graph", 1))
+        self.wait()
+        restored = window.project.runs[1]
+        self.assertEqual(restored.source, before.source)
+        self.assertEqual(restored.options["Level (%)"], 90.5)
+        pd.testing.assert_frame_equal(restored.result.tables["Confidence overlays"],
+                                      after.result.tables["Confidence overlays"])
+        window.open_sheet(("data", parent.title))
+        self.assertTrue(window.edit_cell(parent.title, 0, 0, "0.5"))
+        self.wait()
+        window.open_sheet(("graph", 1))
+        self.wait()
+        revised = window.project.runs[1].result.tables["Confidence overlays"]
+        self.assertAlmostEqual(revised["Center X"].min(), 1.875)
+        self.assertEqual(revised["Level (%)"].tolist(), [90.5, 90.5])
 
     def test_analysis_chains(self):
         from unittest import mock

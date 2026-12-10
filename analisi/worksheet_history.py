@@ -25,6 +25,7 @@ class WorksheetState:
     source_link: object = None
     worksheet_titles: object = None
     conditional_formats: tuple | None = None
+    result_conditional_formats: dict | None = None
 
     @classmethod
     def capture(cls, dataset, view=None):
@@ -34,7 +35,8 @@ class WorksheetState:
                    dataset.cell_backgrounds, dataset.result_backgrounds,
                    dataset.number_formats, dataset.result_number_formats, dataset.row_heights,
                    dataset.text_styles, dataset.result_text_styles, getattr(dataset, "source_link", None),
-                   dataset.worksheet_titles, getattr(dataset, "conditional_formats", ()))
+                   dataset.worksheet_titles, getattr(dataset, "conditional_formats", ()),
+                   getattr(dataset, "result_conditional_formats", {}))
 
     def data_changed(self, other):
         return (self.raw is not other.raw or self.formulas is not other.formulas
@@ -49,7 +51,8 @@ class WorksheetState:
                 or self.text_styles is not other.text_styles
                 or self.result_text_styles is not other.result_text_styles
                 or self.source_link is not other.source_link or self.worksheet_titles != other.worksheet_titles
-                or self.conditional_formats != other.conditional_formats)
+                or self.conditional_formats != other.conditional_formats
+                or self.result_conditional_formats != other.result_conditional_formats)
 
     def restore(self, dataset):
         candidate = copy(dataset)
@@ -71,6 +74,9 @@ class WorksheetState:
         if self.worksheet_titles is not None:
             dataset.worksheet_titles = self.worksheet_titles
         dataset.conditional_formats = self.conditional_formats if self.conditional_formats is not None else ()
+        dataset.result_conditional_formats = (
+            self.result_conditional_formats if self.result_conditional_formats is not None else {}
+        )
 
 
 @dataclass(frozen=True, eq=False)
@@ -138,6 +144,8 @@ class WorksheetHistory:
                 for sheets in (state.result_text_styles or {}).values():
                     for styles in sheets.values():
                         backgrounds[id(styles)] = styles.run_count() * 200
+                for rules in (state.result_conditional_formats or {}).values():
+                    backgrounds[id(rules)] = len(rules) * 256
             self.frame_sizes = sizes
             if len(self.changes) == 1 or (len(self.changes) <= 24 and
                                          sum(sizes.values()) + sum(exclusions.values()) + sum(backgrounds.values()) <= self.memory_budget):

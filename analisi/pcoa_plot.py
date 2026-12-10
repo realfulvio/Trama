@@ -20,7 +20,7 @@ import numpy as np
 from . import pcoa as engine
 from .field_error import FieldError
 from .i18n import active_language, tr
-from .reporting import Result, _plot
+from .reporting import Result, ScreenOnlyLine, _plot
 
 ORDINATION_METHOD = "PCoA ordination graph"
 DISPERSION_METHOD = "PERMDISP distances graph"
@@ -259,17 +259,6 @@ def nearest(meta, axes, pixel, limit=12.0):
     return index if distance[index] <= limit else None
 
 
-class _Ring(Line2D):
-    """The ring around the selected point: drawn on screen only (an export or a layout never sees it)."""
-
-    def draw(self, renderer):
-        figure = self.get_figure(root=True)
-        canvas = figure.canvas if figure is not None else None
-        if canvas is not None and canvas.is_saving():
-            return
-        super().draw(renderer)
-
-
 class _Follow(Line2D):
     """A centroid drawn in the colour its group's points have when drawn, so a series colour set later applies."""
 
@@ -334,7 +323,7 @@ def highlight(figure, index):
     if index is None or not 0 <= index < len(meta["x"]):
         meta["selected"] = None
         return
-    ring = _Ring([meta["x"][index]], [meta["y"][index]], linestyle="none", marker="o", markersize=16,
+    ring = ScreenOnlyLine([meta["x"][index]], [meta["y"][index]], linestyle="none", marker="o", markersize=16,
                  markerfacecolor="none", markeredgecolor=RING_COLOR, markeredgewidth=2.2, zorder=10,
                  gid=GID_SELECTED, label="_nolegend_")
     axes.add_line(ring)

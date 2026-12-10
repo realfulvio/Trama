@@ -38,6 +38,12 @@ from .worksheet_appearance import (assign_row_heights, background_records, paint
                                    read_row_heights, row_height_records)
 from .conditional_formatting import (CONDITIONAL_FORMATTING, read_rules as read_conditional_rules,
                                      retarget_rule_column, rules_records as conditional_rule_records)
+from .result_conditional_formatting import (
+    RESULT_CONDITIONAL_FORMATTING,
+    read_rules as read_result_conditional_rules,
+    rules_records as result_conditional_rule_records,
+    validate_rules as validate_result_conditional_rules,
+)
 from .worksheet_text import TextStyles, read_text_styles
 from .worksheet_titles import WorksheetTitles
 from .worksheet_row_identity import ROW_SPANS, current_spans, saved_spans
@@ -794,6 +800,7 @@ class Dataset:
     source_link: object = None
     worksheet_titles: WorksheetTitles = field(default_factory=WorksheetTitles)
     conditional_formats: tuple = ()
+    result_conditional_formats: dict[int, tuple] = field(default_factory=dict)
     uid: str | None = field(default=None, repr=False, compare=False)
 
     @property
@@ -874,6 +881,16 @@ class Dataset:
         sheets = {**sheets, name: changed} if changed else {key: value for key, value in sheets.items() if key != name}
         self.result_backgrounds = ({**self.result_backgrounds, slot: sheets} if sheets else
                                    {key: value for key, value in self.result_backgrounds.items() if key != slot})
+
+    def set_result_conditional_formats(self, slot, rules, *, analysis_id=""):
+        validated = validate_result_conditional_rules(rules, default_analysis_id=analysis_id)
+        if validated == self.result_conditional_formats.get(slot, ()):
+            return
+        self.result_conditional_formats = (
+            {**self.result_conditional_formats, slot: validated}
+            if validated
+            else {key: value for key, value in self.result_conditional_formats.items() if key != slot}
+        )
 
     @property
     def columns(self):
@@ -1082,6 +1099,40 @@ def _encode_cell(value):
     return value
 
 
+def _encoded_column(series):
+    """``_encode_cell`` of every cell of ``series``, in order. Columns of numbers or truth values (NumPy or
+    nullable) and of strings are converted whole, any other column cell by cell: the values are the same."""
+    dtype, array = series.dtype, series.array
+    if isinstance(dtype, np.dtype) and dtype.kind in "iufb":
+        values = series.to_numpy()
+    elif isinstance(array, (pd.arrays.IntegerArray, pd.arrays.FloatingArray, pd.arrays.BooleanArray)):
+        # The placeholder under a missing cell is never written.
+        values = array.to_numpy(dtype=dtype.numpy_dtype, na_value=np.nan if dtype.kind == "f" else 0)
+    elif isinstance(dtype, pd.StringDtype):
+        values = array.to_numpy(dtype=object)
+    else:
+        return [_encode_cell(value) for value in series]
+    cells = values.tolist()
+    missing = series.isna().to_numpy(dtype=bool)
+    if values.dtype.kind == "f":
+        missing = missing | np.isnan(values)
+        for index in np.flatnonzero(np.isinf(values)):
+            cells[index] = {"$number": "Infinity" if values[index] > 0 else "-Infinity"}
+    for index in np.flatnonzero(missing):
+        cells[index] = None
+    return cells
+
+
+def _encoded_rows(raw):
+    """The ``rows`` of a saved table: ``_encode_cell`` of every cell, row by row. The rows are filled one column at
+    a time, so only one column of cells is held beside them."""
+    rows = [[None] * raw.shape[1] for _ in range(len(raw))]
+    for index in range(raw.shape[1]):
+        for row, cell in zip(rows, _encoded_column(raw.iloc[:, index])):
+            row[index] = cell
+    return rows
+
+
 def _decode_number_marker(value):
     if value == {"$number": "Infinity"}:
         return float("inf")
@@ -1090,10 +1141,19 @@ def _decode_number_marker(value):
     raise ValueError("Invalid numeric marker in project table.")
 
 
-def _project_column_kind(column):
+# What an object column may hold besides text to be saved as "mixed": numbers and truth values only.
+_STORED_VALUES = frozenset({"integer", "floating", "mixed-integer-float", "boolean"})
+
+
+def _project_column_kind(column, *, stored=False):
+    """``numeric``, ``mixed`` or ``text``. With ``stored`` it is the kind a .alab project records: an object column
+    of numbers or truth values is then ``mixed`` as well. Since 0.97 Trama reads ``mixed`` cells back as the JSON
+    values they are, so 2**53 + 1 stays an exact integer and -0.0 keeps its sign; as ``text`` they came back as
+    strings. Files written as ``text`` by earlier versions still open as text."""
     if pd.api.types.is_numeric_dtype(column):
         return "numeric"
-    if pd.api.types.infer_dtype(column.to_numpy(dtype=object), skipna=True) in {"mixed", "mixed-integer"}:
+    inferred = pd.api.types.infer_dtype(column.to_numpy(dtype=object), skipna=True)
+    if inferred in {"mixed", "mixed-integer"} or (stored and column.dtype == object and inferred in _STORED_VALUES):
         return "mixed"
     return "text"
 
@@ -1469,8 +1529,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         record = {
             "title": title,
             "columns": list(raw.columns),
-            "kinds": [_project_column_kind(raw[name]) for name in raw],
-            "rows": [[_encode_cell(value) for value in row] for row in raw.itertuples(index=False, name=None)],
+            "kinds": [_project_column_kind(raw[name], stored=True) for name in raw],
+            "rows": _encoded_rows(raw),
             "formulas": [(name, dataset.formulas[name]) for name in order],
             "analyses": dataset.analyses,
             "excluded": sorted(dataset.excluded),
@@ -1505,6 +1565,12 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             record["result_text_styles"] = {
                 slot: {name: styles.records() for name, styles in sorted(sheets.items())}
                 for slot, sheets in sorted(dataset.result_text_styles.items())
+            }
+        if dataset.result_conditional_formats:
+            record[RESULT_CONDITIONAL_FORMATTING] = {
+                slot: result_conditional_rule_records(rules)
+                for slot, rules in sorted(dataset.result_conditional_formats.items())
+                if rules
             }
         if order != tuple(dataset.formulas):
             record["formula_order"] = list(dataset.formulas)
@@ -1549,6 +1615,27 @@ def project_bytes(tables, *, layouts=(), info_sheets=None, sheet_metadata=None):
     return data
 
 
+def _document_pieces(document, batch=512):
+    """The bytes of ``project_bytes`` for ``document``, in UTF-8 pieces that join to exactly those bytes. Each
+    piece comes from ``json.dumps`` (the C encoder; ``json.dump`` to a stream runs the Python one, several times
+    slower), and the rows of a table are encoded ``batch`` rows at a time, so a save never holds the whole text
+    of a large table beside the table. ``document`` is consumed: its rows are taken out."""
+    marker = uuid4().hex
+    tables = []
+    for index, record in enumerate(document["tables"]):
+        tables.append(record["rows"])
+        record["rows"] = f"\x00{marker}:{index}\x00"
+    options = {"ensure_ascii": False, "allow_nan": False, "separators": (",", ":")}
+    rest = json.dumps(document, **options)
+    for index, rows in enumerate(tables):
+        head, rest = rest.split(json.dumps(f"\x00{marker}:{index}\x00", **options), 1)
+        yield (head + "[").encode("utf-8")
+        for start in range(0, len(rows), batch):
+            yield (("," if start else "") + json.dumps(rows[start:start + batch], **options)[1:-1]).encode("utf-8")
+        yield b"]"
+    yield rest.encode("utf-8")
+
+
 def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=None, before_replace=None,
                  record_source=False):
     """Write a project atomically, optionally returning the signature of the file committed."""
@@ -1560,12 +1647,15 @@ def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=N
                                           sheet_metadata=sheet_metadata)
     tmp = None
     try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+        with NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as handle:
             tmp = Path(handle.name)
-            json.dump(data, handle, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            size = 0
+            for piece in _document_pieces(data):
+                size += len(piece)
+                if size > MAX_ENTRY:
+                    raise ValueError("The project exceeds the 32 MiB limit.")
+                handle.write(piece)
             handle.flush()
-            if os.fstat(handle.fileno()).st_size > MAX_ENTRY:
-                raise ValueError("The project exceeds the 32 MiB limit.")
             os.fsync(handle.fileno())
         status = tmp.stat()
         stamp = None
@@ -1788,6 +1878,10 @@ def _decode_workspace(obj, *, include_info):
             if read := {name: styles for name, styles in read.items() if styles}:
                 data.result_text_styles[slot] = read
         data.analysis_ids = _analysis_slots(table.get("analysis_ids", {}), len(entries))
+        for slot, payload in _analysis_slots(table.get(RESULT_CONDITIONAL_FORMATTING, {}), len(entries)).items():
+            rules = read_result_conditional_rules(payload, default_analysis_id=data.analysis_ids.get(slot, ""))
+            if rules:
+                data.result_conditional_formats[slot] = rules
         sources = _analysis_slots(table.get("analysis_sources", {}), len(entries))
         if sources and version < 3:
             raise ValueError("Linked analyses require project format version 3 or later.")

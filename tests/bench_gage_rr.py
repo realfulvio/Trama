@@ -68,7 +68,7 @@ def engine(frame, repeat):
     seconds, result = best(lambda: grr.gage_rr(frame, dict(RECIPE)), repeat)
     tables = result.tables
     graphs = [best(lambda method=method: drawn(plot.graph(method, tables[plot.SOURCE_TABLES[method]]).figure),
-                   repeat)[0] for method in plot.METHODS]
+                   repeat)[0] for method in plot.CROSSED_METHODS]
     edited = frame.copy()
     edited.loc[len(edited) - 1, "Valore"] = 130.0
     edit, after = best(lambda: grr.gage_rr(edited, dict(RECIPE)), repeat)

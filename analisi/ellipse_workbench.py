@@ -8,7 +8,7 @@ from matplotlib.patches import Polygon
 from scipy.spatial import ConvexHull, QhullError
 
 from . import stats as engine
-from .category_order import preferred_levels, ranks
+from .category_order import WORKSHEET_ORDERS, preferred_levels, ranks
 from .graph_legend import typed_group_token
 from .presentation import ConfidenceEllipseArtists, LINE_STYLES, MARKERS
 from .processing import FieldError
@@ -43,6 +43,11 @@ ELLIPSE_OPTIONS = {
     "Border opacity (%)": 100.0,
     "Border width": 1.5,
     "Border style": tuple(LINE_PATTERNS),
+}
+CLUSTER_OVERLAY_OPTIONS = {
+    "Ellipse": ELLIPSE_OPTIONS["Ellipse"],
+    "Ellipse grouping": (MATCH_POINTS, ALL_POINTS),
+    "Level (%)": ELLIPSE_OPTIONS["Level (%)"],
 }
 ELLIPSE_TABS = {
     "Ellipse": ("Ellipse", "Ellipse grouping", "Ellipse group", "Level (%)", "Center marker", "Center size"),
@@ -93,6 +98,40 @@ def _number(options, name):
     if not np.isfinite(value) or isinstance(raw, (bool, np.bool_)):
         raise ValueError(f"{name} must be a finite number.")
     return value
+
+
+def confidence_level(options):
+    level = _number(options, "Level (%)")
+    if not 0 < level < 100:
+        raise ValueError("Level (%) must be strictly between 0 and 100.")
+    return level
+
+
+def check_cluster_overlays(options, has_xy):
+    try:
+        overlay = _choice(options, "Ellipse")
+    except ValueError as error:
+        raise FieldError("Ellipse", str(error)) from None
+    if overlay == NONE:
+        return
+    if not has_xy:
+        raise FieldError("Ellipse", "Choose two variables to draw confidence overlays.")
+    if options.get("Ellipse grouping", MATCH_POINTS) not in CLUSTER_OVERLAY_OPTIONS["Ellipse grouping"]:
+        raise FieldError("Ellipse grouping", "Select a valid option for Ellipse grouping.")
+    if overlay != HULL:
+        try:
+            confidence_level(options)
+        except ValueError as error:
+            raise FieldError("Level (%)", str(error)) from None
+
+
+def draw_cluster_overlays(axes, x, y, groups, colors, options):
+    """Apply the shared XY overlays to an existing partition in the displayed units."""
+    frame = pd.DataFrame({"X": x, "Y": y, "Cluster": groups})
+    frame.attrs[WORKSHEET_ORDERS] = {"Cluster": [typed_group_token(label) for label in sorted(colors)]}
+    settings = {key: options[key] for key in CLUSTER_OVERLAY_OPTIONS if key in options}
+    settings.update(X="X", Y="Y", Group="Cluster")
+    return draw_confidence_overlays(axes, frame, settings, colors, allow_unavailable=True)
 
 
 def _opacity_percent(options, name):
@@ -212,9 +251,7 @@ def draw_confidence_overlays(axes, frame, options, point_colors, *, allow_unavai
     if data.empty:
         raise ValueError("No complete XY pairs with an ellipse group." if group else "No complete XY pairs.")
 
-    level = _number(options, "Level (%)") if overlay != HULL else None
-    if level is not None and not 0 < level < 100:
-        raise ValueError("Level (%) must be strictly between 0 and 100.")
+    level = confidence_level(options) if overlay != HULL else None
     fill, border = (_choice(options, key) for key in ("Fill", "Border"))
     styles = normalize_ellipse_group_styles(options.get(GROUP_STYLES)).get(group, {}) if group else {}
     fill_alpha = _opacity(options, "Fill opacity (%)") if fill != NONE else 0

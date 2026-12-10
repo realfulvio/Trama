@@ -64,7 +64,7 @@ class PermanovaDialogTests(unittest.TestCase):
 
     def test_catalog_pages_captions_and_defaults(self):
         dialog = self.dialog()
-        self.assertEqual(self.listed(dialog, "permanova"), [pm.METHOD])
+        self.assertEqual(self.listed(dialog, "permanova"), [pm.METHOD, "Factorial PERMANOVA"])
         everything = self.listed(dialog, "")
         self.assertEqual(everything.index(pm.METHOD), everything.index("Distance correlation") + 1)
         self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], ["Data", "Options"])
@@ -80,7 +80,7 @@ class PermanovaDialogTests(unittest.TestCase):
         self.assertEqual(editor.dispersion.objectName(), "infoBanner")
         set_language("it")
         dialog = self.dialog()
-        self.assertEqual(self.listed(dialog, "permanova"), [pm.METHOD])
+        self.assertEqual(self.listed(dialog, "permanova"), [pm.METHOD, "Factorial PERMANOVA"])
         self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], ["Dati", "Opzioni"])
         self.assertEqual(dialog.permanova.combos[pm.P_VALUE].currentText(), "Automatico")
         self.assertIn("20 assegnazioni distinte", dialog.permanova.plan.text())

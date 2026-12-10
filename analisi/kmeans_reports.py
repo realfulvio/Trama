@@ -1,5 +1,5 @@
 """Reports and plots from the fitted K-means partitions."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -7,12 +7,14 @@ from matplotlib.colors import BoundaryNorm
 from matplotlib.ticker import MaxNLocator
 from scipy.stats import f
 
-from . import kmeans_geometry
+from . import ellipse_workbench as ellipses, kmeans_geometry
 from .analysis_chain import RESULT_CONTEXT
+from .cluster_points import ClusterPoints, PLOT_POINTS, SourceRows
 from .field_error import FieldError
 from .i18n import tr, ui
 from .kmeans_options import GAP_PLOT, scale
 from .reporting import Result, _plot
+from .worksheet_row_identity import ROW_SPANS
 
 DETAILS = "Report cluster details"
 SCALED = "Report standardized observations"
@@ -37,7 +39,8 @@ MODEL_GRAPH_OPTIONS = {METRIC: tuple(PLOT_TITLES)}
 PARTITION_GRAPH = "K-means assignment plot"
 ADD_PARTITION_GRAPH = "Add linked K-means assignment plot"
 PARTITION_COUNT = "Number of clusters"
-PARTITION_GRAPH_OPTIONS = {PARTITION_COUNT: (), "X": (), "Y": ()}
+PARTITION_AXES = {PARTITION_COUNT: (), "X": (), "Y": ()}
+PARTITION_GRAPH_OPTIONS = {**PARTITION_AXES, **ellipses.CLUSTER_OVERLAY_OPTIONS}
 
 
 @dataclass(frozen=True, eq=False)
@@ -50,21 +53,36 @@ class AssignmentPlotData:
     variables: tuple[str, ...]
     columns: dict[int, str]
     recommended: int | None
+    worksheet_rows: SourceRows | None = field(default=None, metadata={"freeze": False})
+    follow_count: bool = field(default=False, metadata={"freeze": False})
+
+    def preferred_count(self):
+        return self.recommended if self.recommended in self.columns else next(iter(self.columns))
 
     def default_options(self):
-        count = self.recommended if self.recommended in self.columns else next(iter(self.columns))
-        return {PARTITION_COUNT: count, "X": self.variables[0],
-                "Y": self.variables[1] if len(self.variables) > 1 else None}
+        axes = {"X": self.variables[0], "Y": self.variables[1] if len(self.variables) > 1 else None}
+        return axes if self.follow_count else {PARTITION_COUNT: self.preferred_count(), **axes}
+
+
+def partition_source_table(result):
+    if result is None:
+        return None
+    return next((name for name, context in result.table_contexts.items() if isinstance(context, AssignmentPlotData)), None)
 
 
 def partition_plot_available(frame):
     return isinstance(frame.attrs.get(RESULT_CONTEXT), AssignmentPlotData)
 
 
+def partition_plot_follows_count(frame):
+    data = frame.attrs.get(RESULT_CONTEXT)
+    return isinstance(data, AssignmentPlotData) and data.follow_count
+
+
 def partition_plot_choices(frame):
     data = frame.attrs.get(RESULT_CONTEXT)
     if not isinstance(data, AssignmentPlotData):
-        return PARTITION_GRAPH_OPTIONS
+        return PARTITION_AXES
     return {PARTITION_COUNT: tuple(data.columns), "X": data.variables,
             "Y": data.variables if len(data.variables) > 1 else (None,)}
 
@@ -81,6 +99,8 @@ def check_partition_plot(frame, options):
     if not isinstance(data, AssignmentPlotData):
         raise FieldError(PARTITION_COUNT, "Choose the linked K-means assignments for every k.")
     count = options.get(PARTITION_COUNT)
+    if count is None and len(data.columns) == 1:
+        count = data.preferred_count()
     if type(count) is not int or count not in data.columns:
         raise FieldError(PARTITION_COUNT, "Choose a cluster count fitted by the source analysis.")
     x, y = options.get("X"), options.get("Y")
@@ -90,12 +110,14 @@ def check_partition_plot(frame, options):
         raise FieldError("Y", "Choose a variable fitted by the source K-means analysis.")
     if x == y:
         raise FieldError("Y", "Choose different X and Y variables.")
+    ellipses.check_cluster_overlays(options, has_xy=y is not None)
     return count, x, y, data.columns[count]
 
 
 def partition_plot(frame, options):
     count, x, y, group = check_partition_plot(frame, options)
-    points = frame.loc[frame[group].notna(), [x, y, group] if y is not None else [x, group]].copy()
+    assigned = frame[group].notna()
+    points = frame.loc[assigned, [x, y, group] if y is not None else [x, group]].copy()
     horizontal = pd.to_numeric(points[x]).to_numpy(dtype=float)
     groups = points[group].to_numpy(dtype=int)
     vertical = pd.to_numeric(points[y]).to_numpy(dtype=float) if y is not None else groups
@@ -103,20 +125,39 @@ def partition_plot(frame, options):
     figure, axes = _plot(f"{ui(PARTITION_GRAPH)} · k = {count}", x, y if y is not None else group_name)
     for label in (axes.xaxis.label, axes.yaxis.label):
         label.set_parse_math(False)
+    overlay = options.get("Ellipse", ellipses.NONE)
+    colors = {}
     if count <= 12:
         for label in range(1, count + 1):
             rows = groups == label
-            axes.scatter(horizontal[rows], vertical[rows], marker="o" if label <= 10 else "s",
-                         label=f"{group_name} {label}")
+            artist = axes.scatter(horizontal[rows], vertical[rows], marker="o" if label <= 10 else "s",
+                                  label=f"{group_name} {label}")
+            if overlay != ellipses.NONE:
+                colors[label] = artist.get_facecolor()[0]
         axes.legend(ncols=2 if count > 6 else 1)
     else:
         points_artist = axes.scatter(horizontal, vertical, c=groups, cmap="viridis",
                                      norm=BoundaryNorm(np.arange(.5, count + 1.5), 256))
         ticks = np.rint(np.linspace(1, count, 7)).astype(int)
         figure.colorbar(points_artist, ax=axes, label=group_name, ticks=ticks)
+        if overlay != ellipses.NONE:
+            labels = np.arange(1, count + 1)
+            colors = dict(zip(labels, points_artist.to_rgba(labels), strict=True))
     if y is None:
         axes.yaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1))
-    return Result({"Plot values": points}, figure)
+    rows = frame.attrs[RESULT_CONTEXT].worksheet_rows
+    source = frame.attrs.get("dataset_uid")
+    spans = frame.attrs.get(ROW_SPANS)
+    if rows is None and source and spans is not None:
+        rows = SourceRows(source, np.arange(1, len(frame) + 1), spans)
+    if rows is not None:
+        selected = SourceRows(rows.dataset_uid, rows.positions[assigned.to_numpy()], rows.spans)
+        setattr(axes, PLOT_POINTS, ClusterPoints(np.column_stack((horizontal, vertical)), groups, selected))
+    tables = {"Plot values": points}
+    if overlay != ellipses.NONE and not points.empty:
+        tables["Confidence overlays"] = ellipses.draw_cluster_overlays(
+            axes, horizontal, vertical, groups, colors, options)
+    return Result(tables, figure)
 
 
 def model_plot_available(frame):
@@ -183,6 +224,23 @@ def assignment_column(frame, count):
 def fitted_assignments(fit):
     label = _unique_column(fit.data, "Cluster")
     return fit.data.assign(**{label: fit.labels})
+
+
+def fixed_assignment_plot(frame, fit, assignments):
+    count = len(fit.centers)
+    rows = None
+    dataset = frame.attrs.get("dataset_uid")
+    spans = frame.attrs.get(ROW_SPANS)
+    if dataset and spans is not None and frame.index.is_unique:
+        positions = frame.index.get_indexer(fit.data.index)
+        if (positions >= 0).all():
+            rows = SourceRows(dataset, positions + 1, spans)
+    # This table omits incomplete cases, so physical row positions no longer
+    # coincide with the positions in the worksheet spans.
+    assignments.attrs.pop("dataset_uid", None)
+    assignments.attrs.pop(ROW_SPANS, None)
+    return AssignmentPlotData(tuple(fit.data.columns), {count: assignments.columns[-1]}, count,
+                              worksheet_rows=rows, follow_count=True)
 
 
 def _gap_table(metrics, dispersion):

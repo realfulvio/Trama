@@ -1,5 +1,8 @@
 """Gage R&R study in the Classic Qt window: graph options, and from a combination to its worksheet rows.
 
+The nested measurements graph of a nested study behaves as the interaction graph (Part order box, a point selects a
+part of an operator, its rows by identity); a row of its Design sheet is an operator and opens the rows of its parts.
+
 Components graph: a Metric box above the graph (variance share, % study variation, % tolerance; the last is off when
 the study has no specification limits). Interaction graph: a Part order box (worksheet order, ascending or descending
 part mean). Changing either recalculates that graph only, from the sheet it reads; the study is not repeated. As for
@@ -238,6 +241,15 @@ def _table_rows(window, run, view, title):
         return False
     if title == engine.MEANS:
         return show_combination_rows(window, run, index.row())
+    if title == engine.DESIGN and list(frame.columns) == engine.NESTED_DESIGN_COLUMNS:
+        means = _means(run)  # nested: a row is an operator, its rows are those of all its parts
+        operator = frame.index[index.row()]
+        rows = []
+        if means is not None:
+            for position in range(len(means)):
+                if means["Operator"].iloc[position] == operator:
+                    rows.extend(parse_rows(means["Source rows"].iloc[position]))
+        return select_rows(window, run.title, rows) if rows else window.status(tr("grr.select.no_source"))
     if title == engine.DESIGN:
         operators = frame.shape[1]
         column = index.column() - 1  # column 0 is the part

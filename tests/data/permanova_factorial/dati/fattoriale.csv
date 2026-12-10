@@ -1,0 +1,10 @@
+ID,A,B,Blocco,Y1,Y2
+U01,L,C,Blk I,10,2
+U02,L,D,Blk I,12,4
+U03,H,C,Blk I,16,5
+U04,L,C,Blk II,8,3
+U05,H,C,Blk II,18,7
+U06,H,D,Blk II,19,4
+U07,L,D,Blk III,10,5
+U08,H,C,Blk III,17,6
+U09,H,D,Blk III,15,1

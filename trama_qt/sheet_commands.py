@@ -20,8 +20,8 @@ from analisi.xy_series import SERIES_SOURCES, XY_METHOD
 from .strings import qt
 
 
-SLOT_RECORDS = ("graph_styles", "result_backgrounds", "result_number_formats", "result_text_styles", "analysis_ids",
-                "analysis_sources", "analysis_labels")
+SLOT_RECORDS = ("graph_styles", "result_backgrounds", "result_number_formats", "result_text_styles",
+                "result_conditional_formats", "analysis_ids", "analysis_sources", "analysis_labels")
 
 
 @dataclass(frozen=True)

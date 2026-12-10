@@ -7,9 +7,15 @@ balance and the line above it says why, so a design that cannot be estimated lea
 is filled in or corrected. The recipe keeps the canonical English field names of ``analisi.gage_rr``; only the
 captions are translated. k and the limits accept a decimal comma. The checks of the engine run before the dialog
 closes; the tables are built on the worker.
+
+Design (Data page, first row): crossed (default) or nested. Nested changes the help text, the grid (one row per part:
+operator, part code, valid measurements and the other operators that use the same code, the faulty parts marked),
+shows the box that confirms that a code recurring under several operators names different parts (needed only then),
+and on the Model page turns the model choice off with its own note. A crossed recipe is saved exactly as before (no
+design key); a nested one saves the design and the confirmation.
 """
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QLabel, QLineEdit, QTableView
+from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QHeaderView, QLabel, QLineEdit, QTableView
 
 from analisi import gage_rr as engine
 from analisi.gage_rr_plot import number_text
@@ -65,6 +71,57 @@ class DesignModel(QAbstractTableModel):
         return names[section] if 0 <= section < len(names) else None
 
 
+class NestedDesignModel(QAbstractTableModel):
+    """Valid measurements per part of a nested design: one row per (operator, part code), the faulty parts and the
+    operators with a wrong number of parts marked, and the other operators that use the same part code."""
+
+    HEADERS = ("grr.design.header.operator", "grr.design.header.part", "grr.design.header.count",
+               "grr.design.header.shared")
+
+    def __init__(self):
+        super().__init__()
+        self.design = None
+
+    def show(self, design):
+        self.beginResetModel()
+        self.design = design
+        self.endResetModel()
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() or self.design is None else len(self.design.pairs)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() or self.design is None else len(self.HEADERS)
+
+    def _others(self, row):
+        operator, part = self.design.name(row)
+        return ", ".join(name for name in self.design.shared.get(part, ()) if name != operator)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if self.design is None or not index.isValid():
+            return None
+        row, column = index.row(), index.column()
+        operator_index = self.design.pairs[row][0]
+        faulty = row in self.design.defects or operator_index in self.design.operator_defects
+        if role == Qt.ItemDataRole.DisplayRole:
+            operator, part = self.design.name(row)
+            return (operator, part, str(int(self.design.counts[row])), self._others(row))[column]
+        if role == Qt.ItemDataRole.TextAlignmentRole and column == 2:
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        if role == Qt.ItemDataRole.BackgroundRole and faulty:
+            return _color("error_bg")
+        if role == Qt.ItemDataRole.ForegroundRole and faulty:
+            return _color("error")
+        return None
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if self.design is None or role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Horizontal:
+            return tr(self.HEADERS[section]) if 0 <= section < len(self.HEADERS) else None
+        return str(section + 1)
+
+
 def _count(value):
     return localized_count(f"{value:,}")
 
@@ -95,6 +152,7 @@ class GageEditor:
         self.saved = saved
         columns = [str(name) for name in self.data.columns]
         data_form, model_form = pages["variables"], pages["options"]
+        self.model_form = model_form
         self.forms = {}
         missing_column = lambda column: tr("grr.caption.missing_column", column=column)  # noqa: E731
 
@@ -106,7 +164,13 @@ class GageEditor:
             self.forms[name] = (form, widget)
 
         # ---- Data
-        data_form.addRow(_note(tr("grr.note.data")))
+        self.design_box = _combo("grrDesign")
+        for choice in engine.DESIGNS:
+            self.design_box.addItem(tr(engine.CHOICE_KEYS[choice]), choice)
+        _select(self.design_box, saved.get(engine.DESIGN_TYPE, engine.CROSSED))
+        row(data_form, engine.DESIGN_TYPE, self.design_box)
+        self.data_note = _note(tr("grr.note.data"))
+        data_form.addRow(self.data_note)
         self.boxes = {}
         for name, object_name, choices, optional in (
                 (engine.VALUES, "grrValues", engine.numeric_columns(self.data), False),
@@ -121,11 +185,21 @@ class GageEditor:
             row(data_form, name, box)
             self.boxes[name] = box
         data_form.addRow(_note(tr("grr.note.replicate")))
+        self.local_codes = QCheckBox(tr(engine.LABEL_KEYS[engine.LOCAL_CODES]))
+        self.local_codes.setObjectName("grrLocalCodes")
+        self.local_codes.setAccessibleName(tr(engine.LABEL_KEYS[engine.LOCAL_CODES]))
+        self.local_codes.setChecked(saved.get(engine.LOCAL_CODES) is True)
+        self.local_note = _note(tr("grr.note.local_codes"))
+        data_form.addRow(self.local_note)
+        data_form.addRow(self.local_codes)
+        self.forms[engine.LOCAL_CODES] = (data_form, self.local_codes)
+        self.data_form = data_form
         self.grid_title = QLabel(tr("grr.design.title"))
         self.grid = QTableView()
         self.grid.setObjectName("grrDesign")
         self.grid.setAccessibleName(tr("grr.design.title"))
-        self.grid_model = DesignModel()
+        self.crossed_model, self.nested_model = DesignModel(), NestedDesignModel()
+        self.grid_model = self.crossed_model
         self.grid.setModel(self.grid_model)
         self.grid.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.grid.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -147,7 +221,8 @@ class GageEditor:
         data_form.addRow(self.grid)
 
         # ---- Model
-        model_form.addRow(_note(tr("grr.note.model")))
+        self.model_note = _note(tr("grr.note.model"))
+        model_form.addRow(self.model_note)
         self.model = _combo("grrModel", contents=22)
         for choice in engine.MODELS:
             self.model.addItem(tr(engine.CHOICE_KEYS[choice]), choice)
@@ -168,16 +243,39 @@ class GageEditor:
         for name, box in self.boxes.items():
             box.currentIndexChanged.connect(lambda _index, field=name: self._changed(field))
         self.model.currentIndexChanged.connect(lambda _index: self.dialog.clear_field_error(engine.MODEL))
+        self.design_box.currentIndexChanged.connect(lambda _index: self._design_changed())
+        self.local_codes.toggled.connect(lambda _checked: self._changed(engine.LOCAL_CODES))
         for name, edit in self.fields.items():
             edit.textEdited.connect(lambda _text, field=name: self._edited(field))
-        self.refresh()
+        self._design_changed(initial=True)
+
+    @property
+    def nested(self):
+        return self.design_box.currentData() == engine.NESTED
 
     # -- reactions -----------------------------------------------------------------------------------------------
     def _changed(self, field):
-        for name in (field, engine.VALUES, engine.PART, engine.OPERATOR, engine.REPLICATE, engine.ID):
+        for name in (field, engine.VALUES, engine.PART, engine.OPERATOR, engine.REPLICATE, engine.ID,
+                     engine.LOCAL_CODES):
             self.dialog.clear_field_error(name)
-        if field in DESIGN_FIELDS or field == engine.ID:
+        if field in DESIGN_FIELDS or field in (engine.ID, engine.LOCAL_CODES):
             self.refresh()
+
+    def _design_changed(self, initial=False):
+        """Help text, grid, confirmation box and model choice of the design shown now."""
+        nested = self.nested
+        if not initial:
+            for name in (engine.DESIGN_TYPE, engine.LOCAL_CODES, *DESIGN_FIELDS):
+                self.dialog.clear_field_error(name)
+        self.data_note.setText(tr("grr.note.data_nested" if nested else "grr.note.data"))
+        self.grid_title.setText(tr("grr.design.nested_title" if nested else "grr.design.title"))
+        self.grid.setAccessibleName(self.grid_title.text())
+        self.grid_model = self.nested_model if nested else self.crossed_model
+        self.grid.setModel(self.grid_model)
+        self.model.setEnabled(not nested)
+        self.model_form.setRowVisible(self.model, not nested)  # one model: an inert "with interaction" would mislead
+        self.model_note.setText(tr("grr.note.model_nested" if nested else "grr.note.model"))
+        self.refresh()
 
     def _edited(self, field):
         for name in (field, engine.LSL, engine.USL) if field != engine.K else (field,):
@@ -188,6 +286,12 @@ class GageEditor:
         design, problem = engine.preview(self.data, self.options())
         self.design = design
         self.grid_model.show(design)
+        shared = bool(self.nested and design is not None and getattr(design, "shared", None))
+        self.data_form.setRowVisible(self.local_codes, shared or (self.nested and self.local_codes.isChecked()))
+        self.data_form.setRowVisible(self.local_note, shared)
+        if self.nested:
+            self._nested_state(design, problem)
+            return
         if design is not None:
             metrics = self.grid.fontMetrics()
             widest = max([metrics.horizontalAdvance(name) for name in design.operators]
@@ -210,6 +314,38 @@ class GageEditor:
             if part >= 0:
                 self.grid.scrollTo(self.grid_model.index(part, max(operator, 0)))
 
+    def _nested_state(self, design, problem):
+        header = self.grid.horizontalHeader()
+        if design is not None and design.pairs:
+            metrics = self.grid.fontMetrics()
+            sample = design.pairs[:2000]  # enough to size the columns without reading every part of a large study
+            widths = (max([metrics.horizontalAdvance(design.operators[operator]) for operator, _part in sample]
+                          + [metrics.horizontalAdvance(tr("grr.design.header.operator"))]),
+                      max([metrics.horizontalAdvance(part) for _operator, part in sample]
+                          + [metrics.horizontalAdvance(tr("grr.design.header.part"))]),
+                      metrics.horizontalAdvance(tr("grr.design.header.count")),
+                      metrics.horizontalAdvance(tr("grr.design.header.shared")))
+            for column, width in enumerate(widths):
+                header.resizeSection(column, min(width + 24, 260))
+        if design is None:
+            self.grid_state.setText(tr("grr.design.pending") if problem is None or problem.field in DESIGN_FIELDS
+                                    else message(problem, problem.field))
+            return
+        if problem is not None:
+            text = message(problem, problem.field)
+        else:
+            text = tr("grr.design.nested_ok", operators=_count(len(design.operators)),
+                      parts=_count(design.per_operator), trials=_count(design.trials))
+            if design.shared:
+                text += " " + tr("grr.design.shared", count=_count(len(design.shared)))
+        if design.omitted:
+            text += " " + tr("grr.design.omitted", count=_count(len(design.omitted)))
+        self.grid_state.setText(text)
+        faulty = sorted(design.defects) or sorted(index for operator in design.operator_defects
+                                                  for index in design.parts_of(operator))
+        if faulty:
+            self.grid.scrollTo(self.grid_model.index(faulty[0], 0))
+
     # -- values --------------------------------------------------------------------------------------------------
     def options(self):
         options = {}
@@ -224,6 +360,9 @@ class GageEditor:
             value = engine.number(self.fields[name].text())
             if value is not None:
                 options[name] = value
+        if self.nested:  # a crossed recipe keeps the keys it always had
+            options[engine.DESIGN_TYPE] = engine.NESTED
+            options[engine.LOCAL_CODES] = self.local_codes.isChecked()
         options[engine.LINKED] = True  # the two graphs are added once (only those missing); the project drops it
         return options
 
@@ -244,8 +383,11 @@ class GageEditor:
                 tabs.setCurrentIndex(index)
                 scroll.ensureWidgetVisible(widget)
                 break
-        if field in DESIGN_FIELDS:
+        if field in DESIGN_FIELDS or field == engine.LOCAL_CODES:
             self.refresh()
+        if field == engine.LOCAL_CODES:
+            self.data_form.setRowVisible(self.local_codes, True)
+            scroll.ensureWidgetVisible(widget)
         widget.setFocus()
         return True
 

@@ -523,6 +523,12 @@ def stylesheet():
 
     QTableView {{ background: {t['panel']}; border: none; gridline-color: {t['grid']};
         selection-background-color: {t['tint']}; selection-color: {t['text']}; outline: 0; }}
+    QFrame#xySourcePane {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 0px; }}
+    QFrame#xySourceHeader {{ background: {t['panel2']}; border-bottom: 1px solid {t['border']}; border-radius: 0px; }}
+    QTableView#xySourceSheetTable {{ border: 1px solid transparent; }}
+    QTableView#xySourceSheetTable:focus {{ border: 1px solid {t['accent']}; }}
+    QSplitter#xySourceSplitter::handle {{ background: {t['border']}; }}
+    QSplitter#xySourceSplitter::handle:hover {{ background: {t['accent']}; }}
     QLineEdit#worksheetEditor {{ padding: 0 3px; border: 1px solid {t['accent']}; }}
     QHeaderView {{ background: {t['header']}; border: none; }}
     QHeaderView::section, QLabel#infoNotesHeading {{ background: {t['header']}; color: {t['text2']}; border: none;

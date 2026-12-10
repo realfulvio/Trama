@@ -78,12 +78,23 @@ class SheetPicker(QComboBox):
         if context is not None and title != context.title:
             self.renameRequested.emit(context, title)
 
+    def _cancel_edit(self):
+        # Hidden before the focus moves: the focus change that follows commits nothing.
+        self.editor.hide()
+        self.setFocus()
+
     def eventFilter(self, obj, event):
         if obj is self.editor and not self.editor.isHidden():
+            if event.type() == QEvent.Type.ShortcutOverride and event.key() == Qt.Key.Key_Escape:
+                event.accept()  # Esc belongs to the field while it is open, not to a shortcut of the window.
+                return True
             if event.type() == QEvent.Type.KeyPress:
                 key = event.key()
                 if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                     self._finish_edit(return_focus=True)
+                    return True
+                if key == Qt.Key.Key_Escape:
+                    self._cancel_edit()
                     return True
             elif event.type() == QEvent.Type.FocusOut and event.reason() != Qt.FocusReason.PopupFocusReason:
                 self._finish_edit()

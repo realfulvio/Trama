@@ -4,7 +4,6 @@ Offscreen like ``test_qt_shell``; the pure session bookkeeping runs without Qt. 
 sheet name and the same internal identifiers with different data, so a mix-up between tabs shows at once.
 """
 from concurrent.futures import Future
-import json
 import os
 from pathlib import Path
 from shutil import copy2
@@ -20,6 +19,7 @@ try:
 except ImportError:  # PySide6 missing, or libEGL/libGL missing on a headless machine.
     QApplication = None
 
+from analisi import data as data_module
 from analisi.data import load_project
 from analisi.i18n import active_language, set_language, tr
 
@@ -553,13 +553,13 @@ class ProjectTabsTests(unittest.TestCase):
         self.type_cell(0, 1, "123")
         self.wait()
         revised = self.b.read_bytes()
-        dump = json.dump
+        pieces = data_module._document_pieces
 
-        def revise_after_writing_candidate(data, stream, **options):
-            dump(data, stream, **options)
+        def revise_after_writing_candidate(document, *args, **options):
+            yield from pieces(document, *args, **options)
             self.a.write_bytes(revised)
 
-        with mock.patch("analisi.data.json.dump", side_effect=revise_after_writing_candidate):
+        with mock.patch("analisi.data._document_pieces", side_effect=revise_after_writing_candidate):
             self.assertFalse(window.save())
         self.assertEqual(self.a.read_bytes(), revised)
         self.assertTrue(window.project.dirty)

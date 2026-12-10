@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from io import StringIO
 
 import numpy as np
-from PySide6.QtCore import QAbstractTableModel, QPointF, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPointF, Qt, Signal
 from PySide6.QtGui import QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLabel, QPushButton,
                                QTableView, QVBoxLayout, QWidget)
@@ -19,6 +19,7 @@ from analisi.worksheet_row_identity import current_spans, row_of, token_at
 from analisi.xy_series import XY_NAME_ATTR, XY_SOURCE_ATTR
 
 from . import theme
+from .legend import legend_at
 from .models import display
 from .strings import qt
 
@@ -73,6 +74,29 @@ class Series:
         # including integers outside the range where a double can represent every integer.
         return (row, x[row - 1] if x is not None else self.points.x[position],
                 y[row - 1] if y is not None else self.points.y[position])
+
+    def hits_at(self, x, y, tolerance):
+        """Return ``[(dist_sq, vertex_pos), ...]`` within ``tolerance`` pixels in worksheet order."""
+        axes = self.artist.axes
+        if not axes.bbox.contains(x, y):
+            return []
+        transform = axes.transData
+        low, high = sorted(transform.inverted().transform([(x - tolerance, y), (x + tolerance, y)])[:, 0])
+        lo = self.x.searchsorted(low)
+        hi = self.x.searchsorted(high, side="right")
+        if hi <= lo:
+            return []
+        positions = self.order[lo:hi]
+        pixel = transform.transform(np.column_stack((self.x[lo:hi], self.points.y[positions])))
+        left, bottom, right, top = axes.bbox.extents
+        clipped = ((pixel[:, 0] < left) | (pixel[:, 0] > right)
+                   | (pixel[:, 1] < bottom) | (pixel[:, 1] > top))
+        distance = (pixel[:, 0] - x)**2 + (pixel[:, 1] - y)**2
+        distance[clipped] = np.inf
+        inside = np.flatnonzero(distance <= tolerance**2)
+        hits = [(float(distance[idx]), int(positions[idx])) for idx in inside]
+        hits.sort(key=lambda item: int(self.points.rows[item[1]]))
+        return hits
 
     def nearest(self, x, y, tolerance):
         axes = self.artist.axes
@@ -187,6 +211,10 @@ class CursorLine(QWidget):
 
 
 class PointExplorer(QWidget):
+    observationChosen = Signal(object, int)
+    overlapPrompted = Signal(object)
+    selectionCleared = Signal()
+
     def __init__(self, window, page, canvas, run):
         super().__init__(page)
         self.setObjectName("xyPointExplorer")
@@ -199,6 +227,9 @@ class PointExplorer(QWidget):
         self.locked = False
         self.callbacks = {}
         self.series_signature = ()
+        self.overlap_candidates = []
+        self._overlap_active = False
+        self._suppress_signals = False
         self.source_sheet = None
         if run.source is not None:
             upstream = next((other for other in window.project.runs if other.uid == run.source.analysis_id), None)
@@ -322,12 +353,79 @@ class PointExplorer(QWidget):
         if self._available() and not self.locked and event.button is None:
             self._show_x(self._event_x(event))
 
+    def _hits_at(self, event):
+        if event.x is None or event.y is None or event.inaxes is None:
+            return []
+        tolerance = 8 * self.canvas.device_pixel_ratio
+        hits = []
+        for series_idx, item in enumerate(self._visible_series()):
+            for dist_sq, pos in item.hits_at(event.x, event.y, tolerance):
+                hits.append((dist_sq, series_idx, item, pos))
+        return hits
+
+    @staticmethod
+    def _unique_row_hits(hits):
+        seen = set()
+        unique = []
+        ordered = sorted(hits, key=lambda h: (h[1], int(h[2].points.rows[h[3]])))
+        for dist_sq, series_idx, item, pos in ordered:
+            row = int(item.points.rows[pos])
+            token = token_at(item.points.row_spans, row) if item.points.row_spans is not None else None
+            key = (item.sheet_id or item.sheet, token if token is not None else row)
+            if key not in seen:
+                seen.add(key)
+                unique.append((dist_sq, series_idx, item, pos))
+        return unique
+
+    def _row_in_model(self, series, pos):
+        offset = 0
+        for chunk_idx, (item, start) in enumerate(self.model.ranges):
+            chunk_len = self.model.ends[chunk_idx] - offset
+            if item.artist is series.artist:
+                for i in range(chunk_len):
+                    if int(item.order[start + i]) == pos:
+                        return offset + i
+            offset += chunk_len
+        return 0 if self.model.rowCount() else -1
+
+    def show_overlap(self, x, candidates, *, focus_table=False):
+        self._refresh_series()
+        self.locked = True
+        self.overlap_candidates = list(candidates)
+        self._overlap_active = True
+        self._suppress_signals = True
+        try:
+            self._show_x(float(x), force=True, select=False)
+            self.table.clearSelection()
+            self.table.setCurrentIndex(QModelIndex())
+            self.hint.setText(qt("qt.xy_points_overlap", count=len(self.overlap_candidates), x=display(float(x))))
+        finally:
+            self._suppress_signals = False
+        self.overlapPrompted.emit(list(self.overlap_candidates))
+        if focus_table:
+            self.table.setFocus()
+
+    def _apply_hits(self, hits, *, focus_overlap=False):
+        closest = min(hits, key=lambda h: h[0])
+        target_x = float(closest[2].points.x[closest[3]])
+        unique = self._unique_row_hits(hits)
+        if len(unique) > 1:
+            candidates = [(item, pos) for _, _, item, pos in unique]
+            self.show_overlap(target_x, candidates, focus_table=focus_overlap)
+        else:
+            _, _, item, pos = unique[0]
+            self.overlap_candidates = []
+            self._overlap_active = False
+            self.locked = True
+            self._show_x(target_x, force=True, select=(item, pos))
+
     def _press(self, event):
-        if event.button == 1 and not event.dblclick and self._available():
-            x = self._event_x(event)
-            if x is not None:
-                self.locked = True
-                self._show_x(x, force=True, select=True)
+        if (event.button == 1 and not event.dblclick and self._available()
+                and legend_at(event) is None and not getattr(event, "_trama_xy_handled", False)):
+            hits = self._hits_at(event)
+            if hits:
+                event._trama_xy_handled = True
+                self._apply_hits(hits)
 
     def _leave(self, _event):
         if not self.locked:
@@ -338,6 +436,8 @@ class PointExplorer(QWidget):
             return
         if self._refresh_series():
             self.locked = False
+            self.overlap_candidates = []
+            self._overlap_active = False
             self._show_x(None)
         else:
             self.line.place(self.x)
@@ -360,7 +460,11 @@ class PointExplorer(QWidget):
         self.go.setEnabled(False)
         self.go.setToolTip("")
         if select and self.model.rowCount():
-            self.table.setCurrentIndex(self.model.index(0, 0))
+            row = self._row_in_model(*select) if isinstance(select, tuple) else 0
+            self.table.setCurrentIndex(self.model.index(row, 0))
+        elif not select:
+            self.table.clearSelection()
+            self.table.setCurrentIndex(QModelIndex())
 
     def step(self, direction):
         candidates = []
@@ -378,13 +482,18 @@ class PointExplorer(QWidget):
                 candidates.append(values[index])
         if candidates:
             self.locked = True
+            self.overlap_candidates = []
+            self._overlap_active = False
             target = min(candidates) if direction > 0 else max(candidates)
-            self._show_x(float(target), select=True)
+            self._show_x(float(target), force=True, select=True)
 
     def release_x(self):
         if self.locked:
             self.locked = False
+            self.overlap_candidates = []
+            self._overlap_active = False
             self._show_x(None)
+            self.selectionCleared.emit()
         else:
             self.window.toggle_xy_points()
 
@@ -420,14 +529,20 @@ class PointExplorer(QWidget):
         return (title, row - 1, name), ""
 
     def _selection(self, *_):
+        current = self.table.currentIndex()
+        if current.isValid():
+            self._overlap_active = False
         target, reason = self._source()
         self.go.setEnabled(target is not None)
         self.go.setToolTip(reason)
         self.go.setAccessibleDescription(reason)
         if reason:
             self.hint.setText(reason)
-        elif self.locked:
+        elif self.locked and not self._overlap_active:
             self.hint.setText(qt("qt.xy_points_locked", x=display(self.x)))
+        if not self._suppress_signals and current.isValid() and current.row() < self.model.rowCount():
+            item, pos = self.model.observation(current.row())
+            self.observationChosen.emit(item, int(pos))
 
     def _go(self, *_):
         if not self._available():

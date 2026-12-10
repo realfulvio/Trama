@@ -47,6 +47,22 @@ Compatible saved Gap plots link to their matching Merges results and recalculate
 
 Choose **Graph output → Clustered data plot** to show observations in their original units, colored according to the count or height cut. Trama uses the first two measurements along each fitted direction. With one measurement, it plots that measurement against the cluster number. An uncut direction is omitted when the other direction has a cut. With many clusters the plot uses a numeric color scale. To choose another pair of measurements, run **Scatter / confidence ellipse** from an **Assignments** result and select the coordinates and grouping column.
 
+On the clustered data plot, double-click an isolated point to select its row or column in the worksheet. When points overlap, choose the observation from the list and use **Show source row** or **Show source column**. This works in the analysis graph and in a linked hierarchy graph whose analysis uses a data worksheet. References follow their observations when rows are reordered or other columns are inserted.
+
+In a standalone or linked dendrogram, double-click a leaf or its visible label to select the corresponding observation. It uses the displayed leaf order, including optimal ordering, and works with either orientation and with or without a cut.
+
+In the clustered data heat map, click a tile to find its original row and column. Double-click it or choose **Show source cell** to select the cell in the worksheet. This also works when the colors show centered or standardized values.
+
+In a row or column distance heat map, selecting a tile shows its distance and the pair of worksheet observations. Double-click to choose either observation, or use **Show source observations**. Double-clicking a diagonal tile opens its single observation directly.
+
+Nel **Grafico dei dati per gruppo**, fai doppio clic su un punto isolato per selezionare la riga o la colonna nel foglio. Se più punti si sovrappongono, scegli l’osservazione dall’elenco e premi **Mostra riga sorgente** o **Mostra colonna sorgente**. Il comando è disponibile nel grafico dell’analisi e nel grafico gerarchico collegato quando l’analisi parte da un foglio dati. I riferimenti seguono le osservazioni dopo il riordino delle righe o l’inserimento di altre colonne.
+
+Nel dendrogramma principale o collegato, fai doppio clic su una foglia o sulla sua etichetta visibile per selezionare l’osservazione corrispondente. Il comando segue l’ordine che vedi, compreso quello ottimale, e funziona in entrambi gli orientamenti, con o senza taglio.
+
+Nella mappa di calore dei dati raggruppati, fai clic su un riquadro per conoscere la riga e la colonna di origine. Fai doppio clic sul riquadro o scegli **Mostra cella sorgente** per selezionarla nel foglio. Il comando funziona anche quando i colori rappresentano valori centrati o standardizzati.
+
+Nelle mappe delle distanze fra righe o fra colonne, seleziona un riquadro per vedere la distanza e le due osservazioni. Fai doppio clic oppure usa **Mostra osservazioni sorgenti** per scegliere quale raggiungere nel foglio. Sulla diagonale il doppio clic apre direttamente l’unica osservazione.
+
 A compatible imported scatter plot keeps its coordinates, marker colors and saved axes when you change the cut. When more than 40 groups are visible, the group numbers appear on a color scale. The coordinates and group labels remain available in the results table.
 
 ## Working with an imported analysis
@@ -59,6 +75,14 @@ A compatible imported scatter plot keeps its coordinates, marker colors and save
 Saved result snapshots remain independent of the native calculation and keep their original values. They can be useful for reviewing the imported project after source edits.
 
 To add another view, select **Merges** (or **Row Merges** or **Column Merges** when clustering both directions) and choose **Analyze this result… → Hierarchy graph**. Choose the figure and, for a dendrogram, clustered data, elbow, silhouette or Gap plot, the axis. The graph uses the fitted tree, then updates when the worksheet or clustering parameters change. If a change removes its input result sheet, use **Change input result…** to choose the current Merges sheet.
+
+In Classic Qt, open a linked **Clustered data plot** and choose **Confidence overlays…** (**Ctrl+Alt+E**). Add a data ellipse, a confidence region of the mean or a convex hull. Choose one contour per cluster or a pooled contour for each visible panel. The settings use its two plotted coordinates in the original units. The **Confidence overlays** table reports centers, sample sizes and groups with insufficient geometry. Editing the settings reuses the fitted tree and cut.
+
+In Classica Qt, apri un **Grafico dei dati per gruppo** collegato e scegli **Ellissi e contorni…** (**Ctrl+Alt+E**). Puoi aggiungere un’ellisse dei dati, una regione di confidenza della media o un inviluppo convesso. Puoi scegliere un contorno per gruppo oppure uno comune per ogni pannello visibile. Si usano le due coordinate del pannello nelle unità originali. La tabella **Contorni di confidenza** riporta centri, numerosità e i gruppi per cui il contorno non si può calcolare. Modificare le impostazioni riusa l’albero e il taglio già calcolati.
+
+To choose coordinates, open **Change parameters** on the linked clustered data plot and go to **Coordinates**. Select two variables for the row panel, or two observations for the column panel. The automatic choices use the first two available dimensions. A manually selected component follows its worksheet variable or observation through a reorder. If a selected component is no longer available, choose another in the same control.
+
+Per cambiare le coordinate del grafico collegato, apri **Modifica parametri** e vai su **Coordinate**. Scegli due variabili per il pannello delle righe o due osservazioni per il pannello delle colonne. In automatico si usano le prime due coordinate disponibili. Una scelta esplicita segue la sua variabile o osservazione quando riordini il foglio. Se la coordinata viene meno, il campo te lo segnala e puoi sceglierne un’altra.
 
 ## Limits
 

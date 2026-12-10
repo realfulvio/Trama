@@ -1010,6 +1010,7 @@ class Clusters:
     iterations: int | None = None
     converged: bool | None = None
     scaled_report: pd.DataFrame | None = None
+    row_positions: np.ndarray | None = None
 
 
 def _cluster_data(frame, columns, count, scale="none"):
@@ -1464,10 +1465,11 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
         raise ValueError("The linkage method produced non-finite merge distances.")
 
     labels = None
+    row_positions = np.flatnonzero(keep)
     if size == 1 and (count is not None or cut_height is not None):
         labels = pd.Series([1], index=observations.index, name="Cluster")
         return Clusters(observations, labels, tree=tree, scaled=scaled, distances=distances,
-                        scaled_report=scaled_report)
+                        scaled_report=scaled_report, row_positions=row_positions)
     sequence_cut = cut_height is not None and height_cut_rule != SUBTREE_CUT
     if sequence_cut:
         # Include every merge through the last one at or below the threshold,
@@ -1492,7 +1494,7 @@ def hierarchical(frame, columns, count, standardize=False, linkage="average", me
         groups = cluster.hierarchy.cut_tree(count_tree, n_clusters=[count]).ravel() + 1
         labels = pd.Series(groups, index=observations.index, name="Cluster")
     return Clusters(observations, labels, tree=tree, scaled=scaled, distances=distances,
-                    scaled_report=scaled_report)
+                    scaled_report=scaled_report, row_positions=row_positions)
 
 
 def ellipse(points, level=.95, kind="mean"):

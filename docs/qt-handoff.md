@@ -15,6 +15,14 @@ Regole fisse: niente merge e niente cambio di versione da parte di Claude; la gr
 
 ## Avanzamenti
 
+### Regressione PLS, pacchetto Trama-Claude-03-Regressione-PLS (ramo `claude/regressione-pls`, base `codex/trama-148-assegnazioni` e0d7a72, 2026-12-09)
+
+PR draft verso `codex/trama-148-assegnazioni`. Guida: `docs/pls-regression.md` (EN `docs/pls-regression.en.md`); esempio `docs/examples/Regressione-PLS.alab`.
+
+- Nuovo metodo **Analizza → Regressione ai minimi quadrati parziali (PLS)…** (*Partial least squares regression*), in *Regression and Curves* e nel menu Analizza subito dopo la regressione quantile. Motore `analisi/pls_regression.py`: PLS1 NIPALS con deflazione di X e y, centraggio sempre, standardizzazione facoltativa (DS n − 1), segno con il peso massimo positivo, rango numerico da QR con pivot, componenti degeneri rifiutate; numero fisso o validazione incrociata 1..K su fold casuali con seme o da una colonna (un NIPALS di K componenti per fold, prefissi 1..K), PRESS, RMSECV, Q² con media di addestramento del fold, scelta del minimo con tolleranza 1e-10 relativa; cache LRU (16 modelli, massimo 256 MiB) e `STATS` per i test. Testi EN/IT in `analisi/pls_regression_text.py`, traduzione delle tabelle in `analisi/pls_regression_labels.py`, grafici collegati in `analisi/pls_regression_plot.py` (osservati/previsti, RMSECV), dialogo `trama_qt/pls_dialog.py`.
+- Condiviso toccato (solo aggancio): `workbench.py` (METHODS, GROUPS, GRAPH_METHODS, dispatch), `parallel_analyses.LOCAL_METHODS`, `worksheet_join_app.py` (side_title/side_field/join_data), `family_workflow.py`, `i18n.py`, `window.py`, `classic_bar.py`, `analysis_dialog.py`, `result_tabs.py`, `project.py` (grafici collegati), `app.py` (`--only qt-pls-regression`), un caso in `tests/test_catalog.py`, le due liste di `package_windows.py`.
+- Test: `tests/test_pls_regression.py`, `tests/test_qt_pls.py`; smoke `python -m trama_qt.pls_smoke CARTELLA [--dark] [--size 1024x768]`; benchmark `python tests/bench_pls.py`; adattatore JSON `python tests/pls_adapter.py risultato.json` poi `python tests/data/pls_regression/verifica.py risultato.json`. Riferimento R (`pls` 2.8) in `tests/data/pls_regression/oracolo.R` → `riferimento_R.json`; scikit-learn solo nei test, se installato.
+
 ### Regressione quantile, pacchetto Trama-Claude-Regressione-quantile (ramo `claude/regressione-quantile`, base `codex/trama-125-integrazione` ffc0e57, 2026-12-03)
 
 PR draft verso `codex/trama-125-integrazione`. Guida: `docs/quantile-regression.md` (EN `docs/quantile-regression.en.md`); esempio `docs/examples/Regressione-quantile.alab`.

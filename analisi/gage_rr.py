@@ -33,6 +33,20 @@ equal) the components are zero and the percentages whose denominator is zero are
 categories ndc = max(1, ⌊1.41·SD_part/SD_GRR⌋) is computed exactly with 1.41 as the decimal 141/100; it is not
 estimable, with the reason, when SD_GRR is zero.
 
+Nested design (``Gage R&R design`` = Nested). Each operator measures parts of its own: a part is the pair (operator,
+part code), with the code kept as written, so the same code under two operators names two physical parts. When a code
+does recur under several operators the study runs only after the recipe confirms it (``Part codes are local to each
+operator``). Balanced: a ≥ 2 operators, b ≥ 2 parts per operator, r ≥ 2 measurements per part, after the omitted rows;
+the operator with a wrong number of parts, the parts with a wrong number of measurements and a repeated replicate are
+named. With operator totals O_i and part totals P_ij:
+
+    SS_operator = Σ O_i²/(b r) − T²/N     SS_part(operator) = Σ P_ij²/r − Σ O_i²/(b r)     SS_error = Σ x² − Σ P_ij²/r
+
+DF a−1, a(b−1), a b (r−1); the operator is tested against part(operator), part(operator) against the error.
+Components: repeatability MS_E, reproducibility (MS_O − MS_P(O))/(b r), part (MS_P(O) − MS_E)/r; the reported
+components, percentages and ndc follow the crossed study. The crossed study is the default and a recipe without the
+design key is crossed.
+
 References: AIAG, Measurement Systems Analysis Reference Manual, 4th ed., 2010, ch. III; Montgomery D. C.,
 Introduction to Statistical Quality Control, 8th ed., Wiley 2019, ch. 8; Burdick R. K., Borror C. M., Montgomery
 D. C., Design and Analysis of Gauge R&R Studies, ASA-SIAM 2005.
@@ -56,14 +70,17 @@ METHOD = "Measurement system study (Gage R&R)"
 VALUES, PART, OPERATOR, REPLICATE, ID = "Measurement", "Part", "Operator", "Replicate", "Row identifier"
 MODEL, K, LSL, USL = ("Gage R&R model", "Study variation multiplier k", "Lower specification limit",
                       "Upper specification limit")
+DESIGN_TYPE = "Gage R&R design"  # absent from a recipe: crossed (recipes saved before the nested design)
+CROSSED, NESTED = DESIGNS = ("Crossed", "Nested")
+LOCAL_CODES = "Part codes are local to each operator"  # nested: the user confirmed that recurring codes differ
 LINKED = "Linked graphs"  # asked once by a new analysis: the two graphs are added to the project, then it is dropped
 INTERACTION, ADDITIVE = MODELS = ("With part × operator interaction", "Additive (no interaction)")
 DEFAULTS = {MODEL: INTERACTION, K: 6.0}
 OPTIONAL = "Optional"
 OPTIONS = {VALUES: OPTIONAL, PART: OPTIONAL, OPERATOR: OPTIONAL, REPLICATE: OPTIONAL, ID: OPTIONAL, MODEL: MODELS,
-           K: DEFAULTS[K], LSL: OPTIONAL, USL: OPTIONAL}
+           K: DEFAULTS[K], LSL: OPTIONAL, USL: OPTIONAL, DESIGN_TYPE: DESIGNS, LOCAL_CODES: False}
 COLUMN_FIELDS = (VALUES, PART, OPERATOR, REPLICATE, ID)
-OPTION_NAMES = (*COLUMN_FIELDS, MODEL, K, LSL, USL)
+OPTION_NAMES = (*COLUMN_FIELDS, MODEL, K, LSL, USL, DESIGN_TYPE, LOCAL_CODES)
 
 MAX_ROWS = 2_000_000
 NDC_FACTOR = Fraction(141, 100)
@@ -73,10 +90,12 @@ DESIGN, OMITTED, ANOVA, COMPONENTS, MEANS, SUMMARY, SETTINGS_SHEET = SHEETS = (
     "Gage R&R summary", "Gage R&R settings")
 SOURCE_PART, SOURCE_OPERATOR, SOURCE_INTERACTION = "Part", "Operator", "Part × operator"
 REPEATABILITY, POOLED, TOTAL = "Repeatability", "Repeatability (pooled)", "Total"
+NESTED_PART = "Part (operator)"
 GRR, REPRODUCIBILITY, PART_TO_PART, TOTAL_VARIATION = ("Total Gage R&R", "Reproducibility", "Part-to-part",
                                                         "Total variation")
 COMPONENT, SUBTOTAL = "Component", "Subtotal"
 MODEL_WORDS = {INTERACTION: "Interaction", ADDITIVE: "Additive"}
+NESTED_WORD = "Nested"
 ZERO_DENOMINATOR = "Denominator mean square is zero"
 TRUNCATED = "Negative estimate reported as zero"
 ZERO_TOTAL = "Zero total variance"
@@ -88,17 +107,22 @@ ANOVA_COLUMNS = ["Source", "DF", "SS", "MS", "F", "F denominator", "Denominator 
 COMPONENT_COLUMNS = ["Source", "Kind", "Within", "Raw estimate", "Variance", "SD", "Study variation", SHARE,
                      STUDY_PERCENT, TOLERANCE_PERCENT, "Note", "Model"]
 MEANS_COLUMNS = ["Part", "Operator", "Measurements", "Mean", "Range", "Minimum", "Maximum", "Source rows"]
+NESTED_MEANS_COLUMNS = ["Operator", *MEANS_COLUMNS[:1], *MEANS_COLUMNS[2:]]  # operator first: tells the designs apart
+NESTED_DESIGN_COLUMNS = ["Parts", "Measurements per part", "Measurements", "Codes also under other operators"]
 OMITTED_COLUMNS = ["Row", "Row identifier", "Part", "Operator", "Reason"]
 ROWS_ATTR = "gage_rr_rows"  # means frame attrs: row identities of every combination, for 'Show source rows'
 REASON_STATES = (MISSING, EXCLUDED, TEXT, INFINITE)
 
 LABEL_KEYS = {VALUES: "grr.field.values", PART: "grr.field.part", OPERATOR: "grr.field.operator",
               REPLICATE: "grr.field.replicate", ID: "grr.field.id", MODEL: "grr.field.model", K: "grr.field.k",
-              LSL: "grr.field.lsl", USL: "grr.field.usl"}
+              LSL: "grr.field.lsl", USL: "grr.field.usl", DESIGN_TYPE: "grr.field.design",
+              LOCAL_CODES: "grr.field.local_codes"}
 NAME_KEYS = {VALUES: "grr.field.values", PART: "grr.field.part", OPERATOR: "grr.field.operator",
              REPLICATE: "grr.name.replicate", ID: "grr.name.id", MODEL: "grr.name.model", K: "grr.name.k",
-             LSL: "grr.name.lsl", USL: "grr.name.usl"}
-CHOICE_KEYS = {INTERACTION: "grr.choice.interaction", ADDITIVE: "grr.choice.additive"}
+             LSL: "grr.name.lsl", USL: "grr.name.usl", DESIGN_TYPE: "grr.name.design",
+             LOCAL_CODES: "grr.name.local_codes"}
+CHOICE_KEYS = {INTERACTION: "grr.choice.interaction", ADDITIVE: "grr.choice.additive", CROSSED: "grr.choice.crossed",
+               NESTED: "grr.choice.nested"}
 
 
 class GageCancelled(MonteCarloCancelled):
@@ -121,7 +145,9 @@ def check_cancel(cancel):
 
 
 def _error(field_name, key, **values):
-    return FieldError(field_name, MESSAGES[key].format(**values))
+    error = FieldError(field_name, MESSAGES[key].format(**values))
+    error.reason = key  # the message key: tests and the acceptance adapter tell the refusals apart by it
+    return error
 
 
 # ----- recipe ----------------------------------------------------------------------------------------------------------
@@ -204,10 +230,16 @@ class Settings:
     k: float
     lsl: float | None
     usl: float | None
+    design: str = CROSSED
+    local_codes: bool = False
 
     @property
     def interaction(self):
-        return self.model == INTERACTION
+        return self.model == INTERACTION and not self.nested
+
+    @property
+    def nested(self):
+        return self.design == NESTED
 
     @property
     def tolerance(self):
@@ -265,7 +297,14 @@ def read_settings(frame, options):
         raise _error(USL, "limits_order")
     if len(frame) > MAX_ROWS:
         raise _error(VALUES, "rows", limit=f"{MAX_ROWS:,}", count=f"{len(frame):,}")
-    return Settings(values, part, operator, replicate, identifier, model, k, limits[LSL], limits[USL])
+    design = options.get(DESIGN_TYPE, CROSSED)
+    if not isinstance(design, str) or design not in DESIGNS:
+        raise _error(DESIGN_TYPE, "choice", field=DESIGN_TYPE)
+    local = options.get(LOCAL_CODES, False)
+    if not isinstance(local, (bool, np.bool_)):
+        raise _error(LOCAL_CODES, "choice", field=LOCAL_CODES)
+    return Settings(values, part, operator, replicate, identifier, model, k, limits[LSL], limits[USL], design,
+                    bool(local))
 
 
 def rows_text(rows):
@@ -316,6 +355,8 @@ def _reason(parts):
 def read_design(frame, settings, cancel=None):
     """The design of ``frame`` for the column roles of ``settings`` (only the columns are read). Never raises a
     design problem: it is returned in ``problem`` with the combinations that break the design."""
+    if settings.nested:
+        return read_nested_design(frame, settings, cancel)
     count = len(frame)
     raw, state = read_values(frame[settings.values], _excluded(frame, settings.values))
     part_codes, parts = _codes(frame[settings.part])
@@ -458,18 +499,232 @@ def check_options(frame, options, cancel=None):
     design = read_design(frame, settings, cancel)
     if design.problem is not None:
         raise design.problem
+    if settings.nested and design.shared and not settings.local_codes:
+        raise shared_codes_error(design)
     return settings, design
 
 
 def preview(frame, options):
-    """(design or None, problem or None) for the dialog grid: a recipe that is not complete yet gives (None, error)."""
+    """(design or None, problem or None) for the dialog grid: a recipe that is not complete yet gives (None, error).
+    A nested design whose codes recur under several operators, not confirmed yet, gives that as its problem."""
     try:
         columns = read_columns(frame, options)
     except FieldError as error:
         return None, error
-    settings = Settings(*columns, INTERACTION, 6.0, None, None)
+    options = options if isinstance(options, dict) else {}
+    nested = options.get(DESIGN_TYPE) == NESTED
+    settings = Settings(*columns, INTERACTION, 6.0, None, None, NESTED if nested else CROSSED,
+                        options.get(LOCAL_CODES) is True)
     design = read_design(frame, settings)
-    return design, design.problem
+    problem = design.problem
+    if problem is None and nested and design.shared and not settings.local_codes:
+        problem = shared_codes_error(design)
+    return design, problem
+
+
+# ----- nested design ---------------------------------------------------------------------------------------------------
+
+@dataclass
+class NestedDesign:
+    """The nested design read from the worksheet: operators, the parts of each operator (pairs, operator-major),
+    valid rows per part, omitted rows, the part codes that recur under several operators and, when the design cannot
+    be estimated, the problem with the operators and parts that break it."""
+    operators: list
+    pairs: list  # (operator index, part text) per part, operator-major, parts in order of appearance
+    counts: np.ndarray  # per part: valid measurements
+    cells: list  # per part: 0-based worksheet rows of the valid measurements
+    omitted: list
+    values: np.ndarray
+    shared: dict = field(default_factory=dict)  # part code -> operators it appears under (more than one)
+    trials: int = 0  # r
+    per_operator: int = 0  # b
+    expected: int = 0
+    problem: FieldError | None = None
+    defects: set = field(default_factory=set)  # indices of the parts that break the design
+    operator_defects: set = field(default_factory=set)  # operators with a wrong number of parts
+    replicates: list = field(default_factory=list)
+    row_cell: np.ndarray = field(default=None, repr=False)
+
+    nested = True
+
+    @property
+    def balanced(self):
+        return self.problem is None
+
+    @property
+    def parts(self):
+        return [part for _operator, part in self.pairs]
+
+    def parts_of(self, operator):
+        return [index for index, (owner, _part) in enumerate(self.pairs) if owner == operator]
+
+    def name(self, index):
+        operator, part = self.pairs[index]
+        return self.operators[operator], part
+
+
+def _typed_texts(uniques):
+    """Texts of part codes kept by their type: 1 (number) and '1' (text) are two codes; their texts then say so."""
+    texts = [level_text(value) for value in uniques]
+    seen = Counter(text for text in texts if text is not None)
+    out = []
+    for value, text in zip(uniques, texts):
+        if text is not None and seen[text] > 1:
+            kind = "text" if isinstance(value, str) else "number"
+            text = f"{text} ({kind})"
+        out.append(text)
+    return out
+
+
+def read_nested_design(frame, settings, cancel=None):
+    raw, state = read_values(frame[settings.values], _excluded(frame, settings.values))
+    operator_codes, operators = _codes(frame[settings.operator])
+    part_raw, part_uniques = pd.factorize(frame[settings.part], use_na_sentinel=True)
+    part_texts = _typed_texts(list(part_uniques))
+    blank_codes = np.array([text is None for text in part_texts] + [True], dtype=bool)
+    part_excluded = _excluded(frame, settings.part)
+    operator_excluded = _excluded(frame, settings.operator)
+    part_raw = np.where(part_excluded | blank_codes[part_raw], -1, part_raw)
+    operator_codes = np.where(operator_excluded, -1, operator_codes)
+    check_cancel(cancel)
+    replicate_codes = replicate_texts = replicate_excluded = None
+    if settings.replicate is not None:
+        replicate_codes, replicate_texts = _codes(frame[settings.replicate])
+        replicate_excluded = _excluded(frame, settings.replicate)
+        replicate_codes = np.where(replicate_excluded, -1, replicate_codes)
+    located = (part_raw >= 0) & (operator_codes >= 0)
+    valid = located & (state == "")
+    if replicate_excluded is not None:
+        valid &= ~replicate_excluded
+    omitted = []
+    for row in np.flatnonzero(~valid).tolist():
+        why = []
+        if state[row]:
+            why.append(f"{settings.values}: {state[row]}")
+        if part_raw[row] < 0:
+            why.append(f"{settings.part}: {EXCLUDED if part_excluded[row] else MISSING}")
+        if operator_codes[row] < 0:
+            why.append(f"{settings.operator}: {EXCLUDED if operator_excluded[row] else MISSING}")
+        if replicate_excluded is not None and replicate_excluded[row]:
+            why.append(f"{settings.replicate}: {EXCLUDED}")
+        omitted.append((row, _reason(why)))
+    # Operators in order of appearance; parts (operator, code) operator-major, codes in order of appearance.
+    used_operators = pd.unique(operator_codes[located])
+    operator_map = np.full(len(operators) + 1, -1, dtype=np.int64)
+    operator_map[used_operators] = np.arange(len(used_operators))
+    operators = [operators[code] for code in used_operators.tolist()]
+    operator_index = operator_map[operator_codes]
+    width = max(len(part_texts), 1)
+    key = np.where(located, operator_index * width + part_raw, -1)
+    first = pd.unique(key[located])
+    order = np.argsort(first // width, kind="stable")
+    keys = first[order]
+    pairs = [(int(value) // width, part_texts[int(value) % width]) for value in keys.tolist()]
+    row_cell = np.full(len(frame), -1, dtype=np.int64)
+    if len(keys):
+        lookup = pd.Series(np.arange(len(keys)), index=keys)
+        row_cell[located] = lookup.reindex(key[located]).to_numpy()
+    check_cancel(cancel)
+    cell = np.where(valid, row_cell, -1)
+    rows = np.flatnonzero(valid)
+    ordered = rows[np.argsort(cell[rows], kind="stable")]
+    counts = np.bincount(cell[rows], minlength=len(pairs)) if pairs else np.zeros(0, dtype=np.int64)
+    bounds = np.concatenate([[0], np.cumsum(counts)])
+    cells = [ordered[bounds[index]:bounds[index + 1]] for index in range(len(pairs))]
+    owners = {}
+    for operator, part in pairs:
+        owners.setdefault(part, []).append(operators[operator])
+    shared = {part: names for part, names in owners.items() if len(names) > 1}
+    design = NestedDesign(operators, pairs, counts.astype(np.int64), cells, omitted, np.where(valid, raw, np.nan),
+                          shared)
+    design.row_cell = row_cell
+    if replicate_codes is not None:
+        design.replicates = [[replicate_texts[code] if code >= 0 else None for code in replicate_codes[members]]
+                             for members in cells]
+    design.problem = _nested_problem(settings, design, replicate_codes, valid)
+    return design
+
+
+def _cases(design, indices, limit=6):
+    text = "; ".join(f"{design.name(index)[0]} / {design.name(index)[1]}: {int(design.counts[index])}"
+                     for index in indices[:limit])
+    return text + ("; …" if len(indices) > limit else "")
+
+
+def _nested_problem(settings, design, replicate_codes, valid):
+    """The first reason the nested design cannot be estimated (marking what breaks it), else None."""
+    if not valid.any():
+        return _error(VALUES, "no_data")
+    if len(design.operators) < 2:
+        return _error(OPERATOR, "levels", field=OPERATOR, name=settings.operator, count=len(design.operators))
+    if replicate_codes is not None:
+        blank = np.flatnonzero(valid & (replicate_codes < 0))
+        if len(blank):
+            design.defects.update(int(design.row_cell[row]) for row in blank.tolist())
+            return _error(REPLICATE, "replicate_blank", rows=_first_rows(blank))
+        for index, members in enumerate(design.cells):
+            texts = design.replicates[index]
+            seen = Counter(texts)
+            repeated = next((text for text in texts if seen[text] > 1), None)
+            if repeated is not None:
+                design.defects.add(index)
+                operator, part = design.name(index)
+                rows = [row for row, text in zip(members.tolist(), texts) if text == repeated]
+                return _error(REPLICATE, "nested_replicate_duplicate", replicate=repeated, part=part,
+                              operator=operator, rows=rows_text(rows))
+    per_operator = [len(design.parts_of(operator)) for operator in range(len(design.operators))]
+    tally = Counter(per_operator)
+    expected = max(tally, key=lambda value: (tally[value], value))
+    wrong = [operator for operator, count in enumerate(per_operator) if count != expected]
+    if wrong:
+        design.operator_defects.update(wrong)
+        for operator in wrong:
+            design.defects.update(design.parts_of(operator))
+        others = ", ".join(f"{design.operators[operator]}: {per_operator[operator]}" for operator in wrong[1:6])
+        return _error(PART, "nested_parts", operator=design.operators[wrong[0]], count=per_operator[wrong[0]],
+                      expected=expected, others=others or "–")
+    if expected < 2:
+        design.operator_defects.update(range(len(design.operators)))
+        return _error(PART, "nested_parts_few", count=expected)
+    design.per_operator = int(expected)
+    counts = design.counts
+    tally = Counter(counts.tolist())
+    trials = max(tally, key=lambda value: (tally[value], value))
+    design.expected = int(trials)
+    differ = np.flatnonzero(counts != trials).tolist()
+    if differ:
+        design.defects.update(differ)
+        empty = [index for index in differ if counts[index] == 0]
+        first = empty[0] if empty else differ[0]
+        operator, part = design.name(first)
+        if empty:
+            return _error(VALUES, "nested_empty", part=part, operator=operator, cases=_cases(design, differ))
+        return _error(VALUES, "nested_unbalanced", part=part, operator=operator, part2=part, operator2=operator,
+                      count=int(counts[first]),
+                      expected=int(trials), cases=_cases(design, differ), rows=rows_text(design.cells[first]) or "–")
+    if replicate_codes is not None:
+        keys = [tuple(sorted(texts, key=_natural)) for texts in design.replicates]
+        tally = Counter(keys)
+        wanted = max(tally, key=lambda key: (tally[key], -keys.index(key)))
+        differ = [index for index, key in enumerate(keys) if key != wanted]
+        if differ:
+            design.defects.update(differ)
+            operator, part = design.name(differ[0])
+            return _error(REPLICATE, "nested_replicate_sets", part=part, operator=operator,
+                          found=", ".join(keys[differ[0]]), wanted=", ".join(wanted))
+    if trials < 2:
+        design.defects.update(range(len(design.pairs)))
+        return _error(VALUES, "nested_trials", count=int(trials))
+    design.trials = int(trials)
+    return None
+
+
+def shared_codes_error(design, limit=6):
+    """The refusal of a nested design whose part codes recur under several operators, not confirmed in the recipe."""
+    names = list(design.shared)
+    cases = "; ".join(f"{part}: {', '.join(design.shared[part])}" for part in names[:limit])
+    return _error(LOCAL_CODES, "shared_codes", field=LOCAL_CODES, count=len(names),
+                  cases=cases + ("; …" if len(names) > limit else ""))
 
 
 # ----- exact arithmetic ------------------------------------------------------------------------------------------------
@@ -527,6 +782,8 @@ class Estimate:
 
 def calculate(settings, design, cancel=None):
     """ANOVA and variance components of a balanced crossed design, exactly."""
+    if settings.nested:
+        return calculate_nested(settings, design, cancel)
     a, b, r = len(design.parts), len(design.operators), design.trials
     n = a * b * r
     members = np.concatenate(design.cells)
@@ -590,6 +847,65 @@ def calculate(settings, design, cancel=None):
                     ss_total == 0)
 
 
+def _cell_totals(design, cancel):
+    """(integer totals per cell, cell statistics, Σ x² as an integer, the common denominator) of the valid values."""
+    members = np.concatenate(design.cells)
+    numbers, denominator = _scaled(design.values[members].tolist())
+    check_cancel(cancel)
+    totals, stats, start = [], [], 0
+    for rows in design.cells:
+        total = sum(numbers[start:start + len(rows)])
+        totals.append(total)
+        values = design.values[rows]
+        stats.append((len(rows), _rounded(Fraction(total, denominator * len(rows))), float(values.min()),
+                      float(values.max())))
+        start += len(rows)
+    check_cancel(cancel)
+    return totals, stats, sum(value * value for value in numbers), denominator
+
+
+def resolution(design):
+    """The smallest positive step between two distinct valid measurements (exact, then rounded once), else None."""
+    values = np.unique(design.values[np.isfinite(design.values)])
+    if len(values) < 2:
+        return None
+    steps = [Fraction(high) - Fraction(low) for low, high in zip(values[:-1].tolist(), values[1:].tolist())]
+    return _rounded(min(steps))
+
+
+def calculate_nested(settings, design, cancel=None):
+    """ANOVA and variance components of a balanced nested design (parts within operators), exactly."""
+    a, b, r = len(design.operators), design.per_operator, design.trials
+    n = a * b * r
+    part_totals, cell_stats, squares, denominator = _cell_totals(design, cancel)
+    grand = sum(part_totals)
+    operator_totals = [sum(part_totals[operator * b:(operator + 1) * b]) for operator in range(a)]
+    scale = denominator * denominator
+    correction = Fraction(grand * grand, n)
+    operators = Fraction(sum(t * t for t in operator_totals), b * r)
+    parts = Fraction(sum(t * t for t in part_totals), r)
+    ss_operator = (operators - correction) / scale
+    ss_part = (parts - operators) / scale
+    ss_error = (squares - parts) / scale
+    ss_total = (squares - correction) / scale
+    df_operator, df_part, df_error = a - 1, a * (b - 1), a * b * (r - 1)
+    check_cancel(cancel)
+    ms = {SOURCE_OPERATOR: ss_operator / df_operator, NESTED_PART: ss_part / df_part, REPEATABILITY: ss_error / df_error}
+    sources = [(SOURCE_OPERATOR, df_operator, ss_operator), (NESTED_PART, df_part, ss_part),
+               (REPEATABILITY, df_error, ss_error)]
+    tests = [(SOURCE_OPERATOR, NESTED_PART, df_operator, df_part), (NESTED_PART, REPEATABILITY, df_part, df_error)]
+    raw = {REPEATABILITY: ms[REPEATABILITY], REPRODUCIBILITY: (ms[SOURCE_OPERATOR] - ms[NESTED_PART]) / (b * r),
+           SOURCE_PART: (ms[NESTED_PART] - ms[REPEATABILITY]) / r}
+    reported = {name: max(value, Fraction(0)) for name, value in raw.items()}
+    grr = reported[REPEATABILITY] + reported[REPRODUCIBILITY]
+    reported.update({GRR: grr, TOTAL_VARIATION: grr + reported[SOURCE_PART]})
+    ndc = None
+    if grr > 0:
+        ndc = max(1, math.isqrt(math.floor(NDC_FACTOR * NDC_FACTOR * reported[SOURCE_PART] / grr)))
+    return Estimate(settings, design, sources, ss_total, n - 1, ms, raw, reported, tests, ndc, cell_stats,
+                    ss_total == 0)
+
+
 # ----- tables ----------------------------------------------------------------------------------------------------------
 
 def _objects(values):
@@ -608,9 +924,13 @@ def _f_test(numerator, denominator, df1, df2):
     return statistic, float(fisher.sf(statistic, df1, df2))
 
 
+def model_word(settings):
+    return NESTED_WORD if settings.nested else MODEL_WORDS[settings.model]
+
+
 def anova_table(estimate):
     s = estimate.settings
-    word = MODEL_WORDS[s.model]
+    word = model_word(s)
     tested = {name: (den, df1, df2) for name, den, df1, df2 in estimate.tests}
     records = []
     for name, df, ss in estimate.sources:
@@ -641,6 +961,9 @@ _LAYOUT = ((GRR, SUBTOTAL, "", GRR), (REPEATABILITY, COMPONENT, GRR, REPEATABILI
                                                               SOURCE_OPERATOR),
            (SOURCE_INTERACTION, COMPONENT, REPRODUCIBILITY, SOURCE_INTERACTION),
            (PART_TO_PART, COMPONENT, "", SOURCE_PART), (TOTAL_VARIATION, SUBTOTAL, "", TOTAL_VARIATION))
+_NESTED_LAYOUT = ((GRR, SUBTOTAL, "", GRR), (REPEATABILITY, COMPONENT, GRR, REPEATABILITY),
+                  (REPRODUCIBILITY, COMPONENT, GRR, REPRODUCIBILITY), (PART_TO_PART, COMPONENT, "", SOURCE_PART),
+                  (TOTAL_VARIATION, SUBTOTAL, "", TOTAL_VARIATION))
 
 
 def component_rows(estimate):
@@ -650,7 +973,7 @@ def component_rows(estimate):
     k = Fraction(s.k)
     tolerance = s.tolerance
     out = []
-    for name, kind, within, key in _LAYOUT:
+    for name, kind, within, key in (_NESTED_LAYOUT if s.nested else _LAYOUT):
         variance = estimate.reported.get(key)
         if variance is None:
             continue  # the interaction of the additive model
@@ -669,7 +992,7 @@ def component_rows(estimate):
 
 
 def components_table(estimate):
-    word = MODEL_WORDS[estimate.settings.model]
+    word = model_word(estimate.settings)
     frame = pd.DataFrame([(*row, word) for row in component_rows(estimate)], columns=COMPONENT_COLUMNS)
     for name in ("Raw estimate", "Variance", "SD", "Study variation", SHARE, STUDY_PERCENT, TOLERANCE_PERCENT):
         frame[name] = frame[name].astype(float)
@@ -773,7 +1096,95 @@ def settings_table(estimate):
     return _vertical(rows, "Setting")
 
 
+def nested_design_table(design):
+    records = []
+    for operator, name in enumerate(design.operators):
+        parts = design.parts_of(operator)
+        shared = sum(1 for index in parts if design.pairs[index][1] in design.shared)
+        records.append((name, len(parts), design.trials, int(design.counts[parts].sum()), shared))
+    table = pd.DataFrame([record[1:] for record in records], columns=NESTED_DESIGN_COLUMNS,
+                         index=pd.Index([record[0] for record in records], name="Operator", dtype=object))
+    return table.astype(np.int64)
+
+
+def nested_means_table(frame, estimate):
+    design = estimate.design
+    records = []
+    for index, (count, mean, low, high) in enumerate(estimate.cell_stats):
+        operator, part = design.name(index)
+        records.append((operator, part, count, mean, high - low, low, high, rows_text(design.cells[index])))
+    table = pd.DataFrame(records, columns=NESTED_MEANS_COLUMNS)
+    table["Measurements"] = table["Measurements"].astype(np.int64)
+    for name in ("Operator", "Part", "Source rows"):
+        table[name] = table[name].astype(object)
+    table.attrs[ROWS_ATTR] = RowIdentities(tuple(row_tokens(frame, rows.tolist())) for rows in design.cells)
+    return table
+
+
+def _local_codes_text(design):
+    if not design.shared:
+        return "Not needed: each code under one operator"
+    return "Confirmed: codes local to each operator"
+
+
+def nested_summary_table(estimate):
+    s, design = estimate.settings, estimate.design
+    rows_by_name = {row[0]: row for row in component_rows(estimate)}
+    grr = rows_by_name[GRR]
+    step = resolution(design)
+    truncated = [name for name in (REPRODUCIBILITY, SOURCE_PART, REPEATABILITY) if name in estimate.truncated]
+    rows = [(DESIGN_TYPE, NESTED), ("Operators", len(design.operators)), ("Parts per operator", design.per_operator),
+            ("Parts", len(design.pairs)), ("Measurements per part", design.trials),
+            ("Measurements", estimate.df_total + 1), ("Omitted rows", len(design.omitted)),
+            ("Part codes", _local_codes_text(design)),
+            ("Measurement column (original units)", s.values),
+            ("Measurement resolution (smallest step between distinct values)",
+             step if step is not None else "Not estimable: fewer than 2 distinct values"),
+            ("Study variation multiplier k", s.k),
+            ("Lower specification limit", s.lsl if s.lsl is not None else "Not set"),
+            ("Upper specification limit", s.usl if s.usl is not None else "Not set"),
+            ("Tolerance (USL − LSL)", _rounded(s.tolerance) if s.tolerance is not None else "Not set"),
+            ("Gage R&R variance", grr[4]), ("Gage R&R SD", grr[5]), ("Gage R&R study variation", grr[6]),
+            ("Gage R&R variance share (%)", grr[7]), ("Gage R&R % study variation", grr[8]),
+            ("Gage R&R % tolerance", grr[9]),
+            ("Part-to-part SD", rows_by_name[PART_TO_PART][5]),
+            ("Total variation SD", rows_by_name[TOTAL_VARIATION][5]),
+            ("Number of distinct categories", estimate.ndc if estimate.ndc is not None else NDC_ZERO),
+            ("Negative estimates reported as zero", ", ".join(truncated) if truncated else "None"),
+            ("Interpretation", "No acceptance threshold is applied")]
+    return _vertical(rows, "Statistic")
+
+
+def nested_settings_table(estimate):
+    s = estimate.settings
+    rows = [("Measurement", s.values), ("Part column", s.part), ("Operator column", s.operator),
+            ("Replicate column", s.replicate or "None"), ("Row identifier column", s.identifier or "None"),
+            (DESIGN_TYPE, NESTED), ("Part codes local to each operator", "Yes" if s.local_codes else "No"),
+            ("Study variation multiplier k", s.k),
+            ("Lower specification limit", s.lsl if s.lsl is not None else "Not set"),
+            ("Upper specification limit", s.usl if s.usl is not None else "Not set"),
+            ("Design", "Balanced nested design: each operator measures its own parts, every part the same number of "
+                       "times"),
+            ("Estimation", "Nested ANOVA with random operator and part within operator; expected mean squares; "
+                           "negative estimates reported as zero"),
+            ("Tests", "Operator against part (operator); part (operator) against repeatability"),
+            ("Components", "Repeatability = MS error; reproducibility = (MS operator − MS part (operator)) / (b × r); "
+                           "part = (MS part (operator) − MS error) / r"),
+            ("Percentages", "Share = 100 × variance / total variance; % study variation = 100 × SD / total SD; "
+                            "% tolerance = 100 × k × SD / (USL − LSL)"),
+            ("Distinct categories", "ndc = max(1, floor(1.41 × part SD / Gage R&R SD))"),
+            ("Reference", "AIAG, Measurement Systems Analysis Reference Manual, 4th ed., 2010; Montgomery D. C., "
+                          "Introduction to Statistical Quality Control, 8th ed., Wiley 2019, ch. 8; Burdick R. K., "
+                          "Borror C. M., Montgomery D. C., Design and Analysis of Gauge R&R Studies, ASA-SIAM 2005")]
+    return _vertical(rows, "Setting")
+
+
 def tables(frame, estimate):
+    if estimate.settings.nested:
+        return {DESIGN: nested_design_table(estimate.design),
+                OMITTED: omitted_table(frame, estimate.settings, estimate.design), ANOVA: anova_table(estimate),
+                COMPONENTS: components_table(estimate), MEANS: nested_means_table(frame, estimate),
+                SUMMARY: nested_summary_table(estimate), SETTINGS_SHEET: nested_settings_table(estimate)}
     return {DESIGN: design_table(estimate.design), OMITTED: omitted_table(frame, estimate.settings, estimate.design),
             ANOVA: anova_table(estimate), COMPONENTS: components_table(estimate), MEANS: means_table(frame, estimate),
             SUMMARY: summary_table(estimate), SETTINGS_SHEET: settings_table(estimate)}

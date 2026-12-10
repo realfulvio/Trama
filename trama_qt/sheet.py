@@ -1202,13 +1202,19 @@ class FrameView(FrozenPaneHooks, QTableView):
     """A result table with copy (tab-separated, decimal point as in the classic grid)."""
 
     def __init__(self, frame, formatters=None, parent=None, *, backgrounds=None, number_formats=None,
-                 text_styles=None, host=None, header_labels=None, result_display=None, cell_labels=None):
+                 text_styles=None, host=None, header_labels=None, result_display=None, cell_labels=None,
+                 conditional_rules=(), analysis_id="", table_key=""):
         super().__init__(parent)
         self.host = host
+        self.context_actions = None  # callable(current index) -> actions placed first in the cell menu
         self.setModel(FrameModel(frame, formatters, self, backgrounds=backgrounds, number_formats=number_formats,
                                  text_styles=text_styles, header_labels=header_labels, result_display=result_display,
-                                 cell_labels=cell_labels))
+                                 cell_labels=cell_labels, conditional_rules=conditional_rules,
+                                 analysis_id=analysis_id, table_key=table_key))
         _setup(self)
+        from .result_conditional_formatting import ResultCellDelegate
+
+        self.setItemDelegate(ResultCellDelegate(self))
         self.setSelectionMode(QAbstractItemView.SelectionMode.ContiguousSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.verticalHeader().setVisible(False)
@@ -1227,9 +1233,14 @@ class FrameView(FrozenPaneHooks, QTableView):
 
     def _context_menu(self, position):
         menu = QMenu(self)
+        extra = list(self.context_actions(self.currentIndex())) if self.context_actions is not None else []
+        for action in extra:  # commands of one analysis on the current cell (e.g. Show source rows…)
+            menu.addAction(action)
+        if extra:
+            menu.addSeparator()
         menu.addAction(tr("command.copy_cells"), self.copy)
         menu.addSeparator()
-        for key in ("cell_background", "clear_cell_background", "number_format"):
+        for key in ("cell_background", "clear_cell_background", "conditional_formatting", "number_format"):
             menu.addAction(self.host.actions[key])
         add_text_menu(menu, self.host)
         menu.exec(self.viewport().mapToGlobal(position))
@@ -1240,6 +1251,9 @@ class FrameView(FrozenPaneHooks, QTableView):
         model.backgrounds = backgrounds
         if model.rowCount():
             model.dataChanged.emit(model.index(0, 0), model.index(model.rowCount() - 1, model.columnCount() - 1))
+
+    def set_conditional_rules(self, rules, *, analysis_id="", table_key=""):
+        self.model().set_conditional_rules(rules, analysis_id=analysis_id, table_key=table_key)
 
     def set_text_styles(self, text_styles):
         """Display only; the row height follows the largest size, the columns are fitted to the new fonts."""

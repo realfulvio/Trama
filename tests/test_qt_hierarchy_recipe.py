@@ -26,6 +26,51 @@ class SavedHierarchyTests(unittest.TestCase):
         self.addCleanup(dialog.close)
         return dialog
 
+    def test_linked_cluster_plot_has_coordinate_selectors_only_for_its_fitted_panels(self):
+        from PySide6.QtWidgets import QComboBox
+        from analisi.analysis_chain import result_frame
+        from analisi.i18n import ui
+        from analisi.hierarchical_workbench import (
+            CLUSTERED_DATA_PLOT, HIERARCHY_GRAPH, PROJECTION_FIELDS, TREE_AXIS, hierarchical_result,
+        )
+        from trama_qt.analysis_dialog import AnalysisDialog
+        from trama_qt.frozen_output import capture, restore
+
+        fit = hierarchical_result(self.frame, {"Variables": ["Width","Length","Depth"], "Observation labels": "Label",
+                                               "Direction": "Rows and columns", "Clusters": 2, "Column clusters": 1})
+        snapshot, _ = capture(fit)
+        frame = result_frame(restore(snapshot), "Row Merges")
+        options = {"Graph output": CLUSTERED_DATA_PLOT, TREE_AXIS: "Rows"}
+        dialog = AnalysisDialog(None, frame, current=(HIERARCHY_GRAPH, options), only=HIERARCHY_GRAPH)
+        self.addCleanup(dialog.close)
+        x_field, y_field = PROJECTION_FIELDS["Row"]
+        col_x, col_y = PROJECTION_FIELDS["Column"]
+        x = dialog.controls[x_field][1]
+        self.assertIsInstance(x, QComboBox)
+        self.assertNotIn(x_field, dialog.hidden)
+        self.assertIn(col_x, dialog.hidden)
+        tab = next(i for i in range(dialog.tabs.count()) if dialog.tabs.tabText(i) == ui("Coordinates"))
+        self.assertTrue(dialog.tabs.isTabVisible(tab))
+        x.setCurrentIndex(x.findText("Depth"))
+        dialog.controls[y_field][1].setCurrentIndex(dialog.controls[y_field][1].findText("Width"))
+        graph = dialog.controls["Graph output"][1]
+        graph.setCurrentIndex(graph.findData("Heat map"))
+        self.assertIn(x_field, dialog.hidden)
+        self.assertFalse(dialog.tabs.isTabVisible(tab))
+        graph.setCurrentIndex(graph.findData(CLUSTERED_DATA_PLOT))
+        self.assertTrue(dialog.tabs.isTabVisible(tab))
+        self.assertEqual(x.currentText(), "Depth")
+        self.assertNotIn(x_field, dialog.hidden)
+        dialog.accept()
+        self.assertIsNotNone(dialog.result)
+        _, values = dialog.result
+        self.assertEqual(values[x_field], x.currentData())
+        self.assertNotIn(col_y, values)
+        from analisi.hierarchical_workbench import hierarchy_graph
+        plotted = hierarchy_graph(frame, values)
+        self.assertEqual((plotted.figure.axes[0].get_xlabel(), plotted.figure.axes[0].get_ylabel()),
+                         ("Depth","Width"))
+
     def test_confirming_legacy_unscaled_recipe_preserves_the_fitted_distances(self):
         from analisi.workbench import analyse
         saved = {"Variables": ["Depth", "Length"], "Standardize": False, "Direction": "Rows",
@@ -84,8 +129,11 @@ class SavedHierarchyTests(unittest.TestCase):
         self.assertEqual(model.plain_text(0, 0), "Length")
         self.assertEqual(model.display_text(0, model.columnCount() - 1), "")
         self.assertEqual(model.plain_text(0, model.columnCount() - 1), "")
+        self.assertTrue(result.table_contexts["Row Merges"].sources)
         snapshot, _ = capture(result)
-        self.assertEqual(restore(snapshot).notices, result.notices)
+        frozen = restore(snapshot)
+        self.assertEqual(frozen.notices, result.notices)
+        self.assertEqual(frozen.table_contexts["Row Merges"].sources, {})
         window.project.dirty = False
 
     def test_saved_order_survives_adding_another_variable(self):

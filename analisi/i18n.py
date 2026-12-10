@@ -7155,7 +7155,11 @@ for _label, _key in (("Measurement system study (Gage R&R)", "grr.method"), ("Pa
                      ("With part × operator interaction", "grr.choice.interaction"),
                      ("Additive (no interaction)", "grr.choice.additive"),
                      ("Gage R&R components graph", "grr.graph.components_method"),
-                     ("Gage R&R interaction graph", "grr.graph.interaction_method")):
+                     ("Gage R&R interaction graph", "grr.graph.interaction_method"),
+                     ("Gage R&R design", "grr.name.design"), ("Crossed", "grr.choice.crossed"),
+                     ("Nested", "grr.choice.nested"),
+                     ("Part codes are local to each operator", "grr.name.local_codes"),
+                     ("Gage R&R nested measurements graph", "grr.graph.nested_method")):
     KEY_BY_LABEL.setdefault(_label, _key)
 
 # Subgroup mode of Meta-analysis of effect estimates: captions, choices, notes, graph text and engine messages.
@@ -7197,6 +7201,17 @@ for _key in ("pcoa.method", "pcoa.name.variables", "pcoa.name.group", "pcoa.name
              "pcoa.graph.method_ordination", "pcoa.graph.method_dispersion", "pcoa.graph.field.x", "pcoa.graph.field.y",
              "pcoa.graph.name.centroids", "pcoa.graph.name.segments"):
     KEY_BY_LABEL.setdefault(_PCOA_EN[_key], _key)
+
+# Factorial PERMANOVA: captions, notes, result words and the exact engine messages, from a leaf module.
+from .permanova_factorial_text import EN as _PFACT_EN, IT as _PFACT_IT  # noqa: E402
+
+_PFACT_CLASH = sorted(_key for _key in _PFACT_EN if _key in _EN)
+if _PFACT_CLASH:
+    raise RuntimeError("Factorial PERMANOVA catalog keys already in use: " + ", ".join(_PFACT_CLASH))
+_EN.update(_PFACT_EN)
+_IT.update(_PFACT_IT)
+for _key in ("pfact.method", "pfact.name.factor_a", "pfact.name.factor_b", "pfact.name.model"):
+    KEY_BY_LABEL.setdefault(_PFACT_EN[_key], _key)
 
 # The recipe names also serve as captions in generic configuration views.
 for _key, _en, _it in (
@@ -7258,6 +7273,18 @@ _IT.update(_RESHAPE_IT)
 for _key, _text in _RESHAPE_EN.items():
     if _key == "reshape.method" or _key.startswith("reshape.field."):
         KEY_BY_LABEL.setdefault(_text, _key)
+
+# Analyze → Data Processing → Pivot table (analisi.pivot_table): captions, sheets, words and engine messages.
+from .pivot_table_text import EN as _PIVOT_EN, IT as _PIVOT_IT  # noqa: E402
+
+_PIVOT_CLASH = sorted(_key for _key in _PIVOT_EN if _key in _EN)
+if _PIVOT_CLASH:
+    raise RuntimeError("Pivot table catalog keys already in use: " + ", ".join(_PIVOT_CLASH))
+_EN.update(_PIVOT_EN)
+_IT.update(_PIVOT_IT)
+for _key in ("pivot.method", "pivot.field.rows", "pivot.field.column", "pivot.field.measures", "pivot.field.missing",
+             "pivot.field.total_row", "pivot.field.total_column"):
+    KEY_BY_LABEL.setdefault(_PIVOT_EN[_key], _key)
 
 # Linked secondary axes (analisi.linked_axes): the editor captions, notes and the exact engine messages.
 from .linked_axes_text import EN as _LINKED_EN, IT as _LINKED_IT  # noqa: E402
@@ -7476,3 +7503,23 @@ from .plot_insets_text import EN as _INSETS_EN, IT as _INSETS_IT  # noqa: E402
 
 _EN.update(_INSETS_EN)
 _IT.update(_INSETS_IT)
+
+# PLS regression: captions, hints, result labels, graph text and engine messages, from a leaf module.
+from .pls_regression_text import EN as _PLS_EN, IT as _PLS_IT  # noqa: E402
+
+_PLS_CLASH = sorted(_key for _key in _PLS_EN if _key in _EN)
+if _PLS_CLASH:
+    raise RuntimeError("PLS catalog keys already in use: " + ", ".join(_PLS_CLASH))
+_EN.update(_PLS_EN)
+_IT.update(_PLS_IT)
+# The method, the recipe fields and their choices join the label map so that ui() translates them (English text
+# identical to the label).
+for _key in ("pls.method", "pls.field.response", "pls.field.predictors", "pls.field.labels", "pls.field.scaling",
+             "pls.field.choice", "pls.field.components", "pls.field.assignment", "pls.field.folds", "pls.field.seed",
+             "pls.field.fold_column", "pls.field.loadings", "pls.field.scores", "pls.field.linked",
+             "pls.field.sheet", "pls.field.columns", "pls.field.sheet_labels", "pls.graph.observed_method",
+             "pls.graph.rmsecv_method", "pls.choice.Centre only", "pls.choice.Standardize", "pls.choice.Fixed number",
+             "pls.choice.Random with seed", "pls.choice.X weights (W)", "pls.choice.X loadings (P)",
+             "pls.choice.X rotations (W*)"):
+    KEY_BY_LABEL.setdefault(_PLS_EN[_key], _key)
+KEY_BY_LABEL.setdefault(_PLS_EN["pls.value.Cross-validation"], "pls.value.Cross-validation")

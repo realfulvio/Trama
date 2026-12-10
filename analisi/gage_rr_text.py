@@ -29,6 +29,12 @@ INTERFACE = {
     "name.usl": ("Upper specification limit", "Limite di specifica superiore"),
     "choice.interaction": ("With part × operator interaction", "Con interazione pezzo × operatore"),
     "choice.additive": ("Additive (no interaction)", "Additivo (senza interazione)"),
+    "field.design": ("Design", "Disegno"),
+    "field.local_codes": ("Part codes are local to each operator", "Codici di pezzo locali a ogni operatore"),
+    "name.design": ("Gage R&R design", "Disegno Gage R&R"),
+    "name.local_codes": ("Part codes are local to each operator", "Codici di pezzo locali a ogni operatore"),
+    "choice.crossed": ("Crossed", "Incrociato"),
+    "choice.nested": ("Nested", "Annidato"),
     "caption.none": ("None", "Nessuna"),
     "caption.missing_column": ("{column} (missing)", "{column} (mancante)"),
     "placeholder.limit": ("blank: no tolerance", "vuoto: nessuna tolleranza"),
@@ -46,11 +52,42 @@ INTERFACE = {
         "the valid measurements of each combination are counted.",
         "Con la colonna della replica ogni combinazione deve avere gli stessi identificativi di replica, tutti "
         "distinti; senza, si contano le misure valide di ogni combinazione."),
+    "note.data_nested": (
+        "One row per measurement, in long format. Nested design: each operator measures parts of its own, so a part "
+        "is the pair (operator, part code) and a code may repeat under another operator for a different physical "
+        "part. Every operator measures the same number of parts and every part the same number of times. Blank, "
+        "excluded, non-numeric or non-finite values are left out with their reason; the study runs only if the "
+        "remaining design is still balanced. Nothing in the worksheet is filled in or corrected.",
+        "Una riga per misura, in formato lungo. Disegno annidato: ogni operatore misura pezzi propri, quindi un pezzo "
+        "è la coppia (operatore, codice del pezzo) e un codice può ripetersi sotto un altro operatore per un pezzo "
+        "fisico diverso. Ogni operatore misura lo stesso numero di pezzi e ogni pezzo lo stesso numero di volte. "
+        "Valori vuoti, esclusi, non numerici o non finiti restano fuori con il loro motivo; lo studio parte solo se "
+        "il disegno che resta è ancora bilanciato. Il foglio non viene completato né corretto."),
+    "note.local_codes": (
+        "Some part codes appear under more than one operator. Tick the box only if they are different physical "
+        "parts (for example local labels P-01, P-02… of each operator); if the same parts were measured by every "
+        "operator, choose the crossed design. The choice is saved in the recipe.",
+        "Alcuni codici di pezzo compaiono sotto più operatori. Spunta la casella solo se sono pezzi fisici diversi "
+        "(per esempio etichette locali P-01, P-02… di ogni operatore); se tutti gli operatori hanno misurato gli "
+        "stessi pezzi, scegli il disegno incrociato. La scelta resta nella ricetta."),
     "design.title": ("Valid measurements per combination (parts × operators)",
                      "Misure valide per combinazione (pezzi × operatori)"),
     "design.ok": ("Balanced crossed design: {parts} parts × {operators} operators × {trials} measurements.",
                   "Disegno incrociato bilanciato: {parts} pezzi × {operators} operatori × {trials} misure."),
     "design.omitted": ("Rows left out: {count}.", "Righe lasciate fuori: {count}."),
+    "design.nested_title": ("Valid measurements per part (operator / part)",
+                            "Misure valide per pezzo (operatore / pezzo)"),
+    "design.nested_ok": ("Balanced nested design: {operators} operators × {parts} parts each × {trials} measurements.",
+                         "Disegno annidato bilanciato: {operators} operatori × {parts} pezzi ciascuno × {trials} "
+                         "misure."),
+    "design.shared": ("Codes under more than one operator: {count} (confirmed as different parts).",
+                      "Codici sotto più operatori: {count} (confermati come pezzi diversi)."),
+    "design.more_parts": ("The grid shows the first {shown} of {parts} parts.",
+                          "La griglia mostra i primi {shown} pezzi su {parts}."),
+    "design.header.operator": ("Operator", "Operatore"),
+    "design.header.part": ("Part", "Pezzo"),
+    "design.header.count": ("Measurements", "Misure"),
+    "design.header.shared": ("Same code also under", "Stesso codice anche sotto"),
     "design.pending": ("Choose the measurement, the part and the operator to see the design.",
                        "Scegli la misura, il pezzo e l’operatore per vedere il disegno."),
     "design.more": ("The grid shows the first {shown} of {parts} parts.",
@@ -64,6 +101,14 @@ INTERFACE = {
         "con interazione; pezzo e operatore sono provati contro l’interazione. Il modello additivo somma "
         "l’interazione all’errore (somme dei quadrati e gradi di libertà) e prova i due fattori contro questo "
         "errore. Il modello che confermi resta quello scelto, qualunque sia il valore p dell’interazione."),
+    "note.model_nested": (
+        "The nested design has one model: the ANOVA of operator and part within operator, both random. The operator "
+        "is tested against part (operator), part (operator) against repeatability. Reproducibility is the operator "
+        "component; there is no part × operator interaction, because no part is measured by two operators.",
+        "Il disegno annidato ha un solo modello: l’ANOVA di operatore e pezzo entro operatore, entrambi casuali. "
+        "L’operatore è provato contro pezzo (operatore), pezzo (operatore) contro la ripetibilità. La riproducibilità "
+        "è la componente dell’operatore; non c’è interazione pezzo × operatore, perché nessun pezzo è misurato da "
+        "due operatori."),
     "note.components": (
         "A negative variance estimate is reported as zero and the raw value stays in the table. Study variation is "
         "k × SD (k = 6 by default, 5.15 in older practice). The % tolerance column needs both specification limits; "
@@ -78,6 +123,20 @@ INTERFACE = {
     "graph.interaction_sheet": ("Gage R&R interaction", "Gage R&R interazione"),
     "graph.components_method": ("Gage R&R components graph", "Grafico Gage R&R delle componenti"),
     "graph.interaction_method": ("Gage R&R interaction graph", "Grafico Gage R&R dell’interazione"),
+    "graph.nested_title": ("Measurements by part within operator", "Misure per pezzo entro operatore"),
+    "graph.nested_sheet": ("Gage R&R by operator", "Gage R&R per operatore"),
+    "graph.nested_method": ("Gage R&R nested measurements graph", "Grafico Gage R&R delle misure annidate"),
+    "graph.x_nested": ("Part (operator)", "Pezzo (operatore)"),
+    "graph.y_measure": ("Measurement", "Misura"),
+    "graph.part_mean": ("Part mean, minimum–maximum", "Media del pezzo, minimo–massimo"),
+    "graph.operator_mean": ("Operator mean", "Media dell’operatore"),
+    "graph.needs_crossed": ("The interaction graph needs a crossed study: in a nested design no part is measured by "
+                            "two operators.",
+                            "Il grafico dell’interazione richiede uno studio incrociato: nel disegno annidato nessun "
+                            "pezzo è misurato da due operatori."),
+    "graph.needs_nested": ("This graph shows a nested study: for a crossed study use the interaction graph.",
+                           "Questo grafico mostra uno studio annidato: per uno studio incrociato usa il grafico "
+                           "dell’interazione."),
     "graph.x_part": ("Part", "Pezzo"),
     "graph.y_mean": ("Mean of the measurements", "Media delle misure"),
     "graph.metric": ("Metric", "Metrica"),
@@ -167,6 +226,38 @@ ERRORS = {
                        "({wanted}).",
                        "Le repliche di {part} / {operator} ({found}) sono diverse da quelle delle altre combinazioni "
                        "({wanted})."),
+    "nested_replicate_duplicate": ("The replicate {replicate} appears more than once for part {part} of operator "
+                                   "{operator} (worksheet rows {rows}).",
+                                   "La replica {replicate} compare più volte per il pezzo {part} dell’operatore "
+                                   "{operator} (righe del foglio {rows})."),
+    "nested_parts": ("Operator {operator} has {count} parts; the other operators have {expected}. In a nested design "
+                     "every operator measures the same number of parts. Other operators with a different number: "
+                     "{others}.",
+                     "L’operatore {operator} ha {count} pezzi; gli altri operatori ne hanno {expected}. Nel disegno "
+                     "annidato ogni operatore misura lo stesso numero di pezzi. Altri operatori con un numero "
+                     "diverso: {others}."),
+    "nested_parts_few": ("Every operator needs at least 2 parts of its own; here each has {count}.",
+                         "Ogni operatore richiede almeno 2 pezzi propri; qui ciascuno ne ha {count}."),
+    "nested_empty": ("Part {part} of operator {operator} has no valid measurement. Parts with a different number of "
+                     "measurements (operator / part: count): {cases}.",
+                     "Il pezzo {part} dell’operatore {operator} non ha nessuna misura valida. Pezzi con un numero "
+                     "diverso di misure (operatore / pezzo: numero): {cases}."),
+    "nested_unbalanced": ("The design is not balanced. Valid measurements of part {part} of operator {operator}: "
+                          "{count}; of the other parts: {expected}. Parts with a different number (operator / part: "
+                          "count): {cases}. Worksheet rows of {operator2} / {part2}: {rows}.",
+                          "Il disegno non è bilanciato. Misure valide del pezzo {part} dell’operatore {operator}: "
+                          "{count}; degli altri pezzi: {expected}. Pezzi con un numero diverso (operatore / pezzo: "
+                          "numero): {cases}. Righe del foglio di {operator2} / {part2}: {rows}."),
+    "nested_replicate_sets": ("The replicates of part {part} of operator {operator} ({found}) differ from those of "
+                              "the other parts ({wanted}).",
+                              "Le repliche del pezzo {part} dell’operatore {operator} ({found}) sono diverse da quelle "
+                              "degli altri pezzi ({wanted})."),
+    "nested_trials": ("Every part needs at least 2 valid measurements; here each has {count}.",
+                      "Ogni pezzo richiede almeno 2 misure valide; qui ciascuno ne ha {count}."),
+    "shared_codes": ("{count} part codes appear under more than one operator ({cases}). In a nested design they name "
+                     "different physical parts: confirm it with “{field}” before running the study.",
+                     "{count} codici di pezzo compaiono sotto più operatori ({cases}). Nel disegno annidato indicano "
+                     "pezzi fisici diversi: confermalo con «{field}» prima di avviare lo studio."),
     "rows": ("The Gage R&R study reads up to {limit} rows; this worksheet has {count}.",
              "Lo studio Gage R&R legge fino a {limit} righe; questo foglio ne ha {count}."),
 }
@@ -196,6 +287,8 @@ HEADERS = {
     "Minimum": ("Minimum", "Minimo"), "Maximum": ("Maximum", "Massimo"),
     "Source rows": ("Source rows", "Righe sorgenti"), "Row": ("Row", "Riga"),
     "Row identifier": ("Row identifier", "Identificativo"), "Reason": ("Reason", "Motivo"),
+    "Parts": ("Parts", "Pezzi"), "Measurements per part": ("Measurements per part", "Misure per pezzo"),
+    "Codes also under other operators": ("Codes also under other operators", "Codici anche sotto altri operatori"),
     "Statistic": ("Statistic", "Statistica"), "Value": ("Value", "Valore"), "Setting": ("Setting", "Impostazione"),
 }
 
@@ -207,6 +300,7 @@ WORDS = {
     "Total variation": "Variazione totale", "Total": "Totale",
     "Component": "Componente", "Subtotal": "Subtotale",
     "Interaction": "Con interazione", "Additive": "Additivo",
+    "Part (operator)": "Pezzo (operatore)", "Nested": "Annidato", "Crossed": "Incrociato",
     "Denominator mean square is zero": "Il quadrato medio del denominatore è nullo",
     "Negative estimate reported as zero": "Stima negativa riportata come zero",
     "Zero total variance": "Varianza totale nulla",
@@ -254,6 +348,30 @@ SETTINGS = {
         "ndc = max(1, floor(1,41 × DS del pezzo / DS Gage R&R))",
     "Not estimable: the Gage R&R SD is zero": "Non stimabile: la DS Gage R&R è nulla",
     "Not estimable: the total variance is zero": "Non stimabile: la varianza totale è nulla",
+    "Gage R&R design": "Disegno Gage R&R", "Parts per operator": "Pezzi per operatore",
+    "Measurements per part": "Misure per pezzo", "Part codes": "Codici dei pezzi",
+    "Not needed: each code under one operator":
+        "Non necessaria: ogni codice sotto un solo operatore",
+    "Confirmed: codes local to each operator":
+        "Confermata: codici locali a ogni operatore",
+    "Measurement column (original units)": "Colonna della misura (unità originali)",
+    "Measurement resolution (smallest step between distinct values)":
+        "Risoluzione della misura (passo minimo tra valori distinti)",
+    "Not estimable: fewer than 2 distinct values": "Non stimabile: meno di 2 valori distinti",
+    "Part codes local to each operator": "Codici di pezzo locali a ogni operatore",
+    "Balanced nested design: each operator measures its own parts, every part the same number of times":
+        "Disegno annidato bilanciato: ogni operatore misura pezzi propri, ogni pezzo lo stesso numero di volte",
+    "Nested ANOVA with random operator and part within operator; expected mean squares; negative estimates reported "
+    "as zero":
+        "ANOVA annidata con operatore e pezzo entro operatore casuali; quadrati medi attesi; stime negative riportate "
+        "come zero",
+    "Operator against part (operator); part (operator) against repeatability":
+        "Operatore contro pezzo (operatore); pezzo (operatore) contro la ripetibilità",
+    "Components": "Componenti",
+    "Repeatability = MS error; reproducibility = (MS operator − MS part (operator)) / (b × r); part = "
+    "(MS part (operator) − MS error) / r":
+        "Ripetibilità = MQ errore; riproducibilità = (MQ operatore − MQ pezzo (operatore)) / (b × r); pezzo = "
+        "(MQ pezzo (operatore) − MQ errore) / r",
 }
 
 PREFIX = "grr."

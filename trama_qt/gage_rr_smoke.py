@@ -181,7 +181,7 @@ class GageSmoke(Smoke):
         """The two linked graphs of a study, components first."""
         found = {child.method: child for child in self.window.project.runs
                  if getattr(child, "source", None) is not None and child.source.analysis_id == run.uid}
-        return [found.get(method) for method in plot.METHODS]
+        return [found.get(method) for method in plot.CROSSED_METHODS]
 
     # -- the dialog ----------------------------------------------------------------------------------------------
     def first_dialog(self, dialog):

@@ -33,7 +33,8 @@ from .presentation import Layout
 from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
 from . import (canonical_correlation, cox_validation, firth_logit, hurdle_count, kmeans_new_observations,
-               multinomial_logit, multinomial_validation, pca_supplementary, quantile_regression, worksheet_join)
+               multinomial_logit, multinomial_validation, pca_supplementary, pls_regression, quantile_regression,
+               worksheet_join)
 from .worksheet_join_app import side_titles
 from .xy_series import SERIES_SOURCES, XY_METHOD, xy_source_references
 
@@ -559,6 +560,9 @@ def _remap_options(options, slot_map, old_count, new_count, link_map, table_name
     projected = canonical_correlation.sheet_title(options)
     if projected is not None and table_names and projected in table_names:
         options[canonical_correlation.SHEET] = table_names[projected]  # And the projection of a canonical correlation.
+    predicted = pls_regression.sheet_title(options)
+    if predicted is not None and table_names and predicted in table_names:
+        options[pls_regression.SHEET] = table_names[predicted]  # And the prediction sheet of a PLS regression.
     if SERIES_SOURCES in options and isinstance(options[SERIES_SOURCES], list):
         uid_map = sheet_uid_map or {}
         t_names = table_names or {}
@@ -695,6 +699,7 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
                                                                      quantile_regression.METHOD,
                                                                      hurdle_count.METHOD,
                                                                      canonical_correlation.METHOD,
+                                                                     pls_regression.METHOD,
                                                                      XY_METHOD) else None,
                          sheet_uid_map=sheet_uid_map,
                      ))
@@ -726,6 +731,8 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
         if blanks.graph_titles:
             for slot in mapping.values():
                 styles.setdefault(slot, {})["title"] = ""
+        from .result_conditional_formatting import bind_analysis_id
+
         built[title] = Dataset(
             raw, formulas=dict(dataset.formulas), analyses=analyses,
             excluded={(row, col) for row, col in dataset.excluded if col not in cleared},
@@ -735,6 +742,10 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
             analysis_sources={}, analysis_labels=labels, column_order=dataset.column_order,
             cell_backgrounds=dataset.cell_backgrounds.copy(),
             conditional_formats=dataset.conditional_formats,
+            result_conditional_formats={
+                mapping[slot]: bind_analysis_id(rules, identities.get((title, slot), ""))
+                for slot, rules in dataset.result_conditional_formats.items() if slot in mapping and rules
+            },
             row_heights=dataset.row_heights.copy(), worksheet_titles=dataset.worksheet_titles,
             result_backgrounds={mapping[slot]: deepcopy(sheets) for slot, sheets in dataset.result_backgrounds.items()
                                 if slot in mapping},

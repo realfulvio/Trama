@@ -64,6 +64,7 @@ class Session:
     sheet_position: int = -1
     section_sheets: dict = field(default_factory=dict)
     empty_section: str | None = None
+    xy_source_states: dict = field(default_factory=dict)
 
     def reset(self, project):
         """A fresh project in this tab (the last tab closed)."""
@@ -76,6 +77,7 @@ class Session:
         self.section_sheets.clear()
         self.sheet_history.clear()
         self.sheet_position = -1
+        self.xy_source_states.clear()
 
     def remap_sheet(self, ref, replacement=None):
         def remap(item):

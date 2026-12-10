@@ -26,6 +26,32 @@ class KmeansReportTests(unittest.TestCase):
         self.fit = {"Variables": ["x"], "Clusters": 2, "Standardize": False, "Seed": 42,
                     k.ALGORITHM: k.HARTIGAN, k.INITIAL_ROWS: "1, 4"}
 
+    def test_linked_fixed_fit_preserves_complete_row_positions_and_count(self):
+        from analisi.cluster_points import PLOT_POINTS
+        from analisi.worksheet_row_identity import ROW_SPANS
+        from trama_qt.frozen_output import capture, restore
+
+        frame = self.frame.assign(signal=[12., 20., 80., 100., 110.], Cluster=9.)
+        frame.attrs.update(dataset_uid="observations", **{ROW_SPANS: ()})
+        fit = analyse(k.CLUSTERING, frame, {**self.fit, "Variables": ["x", "signal", "Cluster"],
+                                           k.ALGORITHM: k.LLOYD})
+        self.assertEqual(reports.partition_source_table(fit), "Assignments")
+        source = result_frame(fit, "Assignments")
+        options = reports.partition_plot_defaults(source)
+        self.assertNotIn(reports.PARTITION_COUNT, options)
+        with patch("analisi.stats.kmeans", side_effect=AssertionError("unexpected fit")):
+            graph = reports.partition_plot(source, options)
+        pd.testing.assert_frame_equal(graph.tables["Plot values"],
+                                      source[["x", "signal", "Cluster (2)"]])
+        points = getattr(graph.figure.axes[0], PLOT_POINTS)
+        self.assertEqual(points.source.positions.tolist(), [1, 2, 4, 5])
+        self.assertEqual(points.source.dataset_uid, "observations")
+        snapshot, _ = capture(fit)
+        restored = result_frame(restore(snapshot), "Assignments")
+        frozen = reports.partition_plot(restored, options)
+        self.assertFalse(hasattr(frozen.figure.axes[0], PLOT_POINTS))
+        pd.testing.assert_frame_equal(frozen.tables["Plot values"], graph.tables["Plot values"])
+
     def test_primary_assignments_never_replace_a_fitted_variable_named_cluster(self):
         frame = pd.DataFrame({"Cluster": [10., 11., None, 90., 91.],
                               "Cluster (2)": [101., 100., 123., 1., 0.]}, index=[7, 9, 13, 18, 24])
@@ -67,6 +93,7 @@ class KmeansReportTests(unittest.TestCase):
 
     def test_linked_cluster_plot_keeps_all_groups_with_a_compact_color_scale(self):
         from analisi.analysis_chain import RESULT_CONTEXT
+        from matplotlib.colors import to_rgba
 
         frame = pd.DataFrame({"x": range(30), "y": range(30), "Group": range(1, 31)})
         frame.attrs[RESULT_CONTEXT] = reports.AssignmentPlotData(("x", "y"), {30: "Group"}, 30)
@@ -77,6 +104,52 @@ class KmeansReportTests(unittest.TestCase):
         self.assertEqual((ticks[0], ticks[-1]), (1, 30))
         self.assertLessEqual(len(ticks), 7)
         self.assertTrue(np.all(np.diff(ticks) > 0))
+        groups = np.repeat(np.arange(1, 31), 4)
+        frame = pd.DataFrame({"x": groups + np.tile([0., 1., 1., 0.], 30),
+                              "y": groups + np.tile([0., 0., 1., 1.], 30), "Group": groups})
+        frame.attrs[RESULT_CONTEXT] = reports.AssignmentPlotData(("x", "y"), {30: "Group"}, 30)
+        plot = reports.partition_plot(frame, {"Number of clusters": 30, "X": "x", "Y": "y", "Ellipse": "Convex hull"})
+        axes, scale = plot.figure.axes
+        self.assertEqual(len(axes.lines), 30)
+        self.assertEqual(plot.tables["Confidence overlays"]["N"].tolist(), [4] * 30)
+        expected = axes.collections[0].to_rgba(np.arange(1, 31))
+        np.testing.assert_array_equal([to_rgba(line.get_color()) for line in axes.lines], expected)
+
+    def test_linked_cluster_overlays_follow_fitted_groups_and_original_units(self):
+        from math import log, sqrt
+        from matplotlib.colors import to_rgba
+        from analisi.analysis_chain import RESULT_CONTEXT
+        from analisi.presentation import apply_style
+
+        frame = pd.DataFrame({"x": [1., 3., 3., 1., 10., 12., 12., 10., 20., 1000.],
+                              "y": [2., 2., 4., 4., 21., 21., 23., 23., 25., 1000.],
+                              "Group": [1, 1, 1, 1, 2, 2, 2, 2, 3, np.nan]}).iloc[::-1]
+        frame.attrs[RESULT_CONTEXT] = reports.AssignmentPlotData(("x", "y"), {3: "Group"}, 3)
+        options = {"Number of clusters": 3, "X": "x", "Y": "y", "Ellipse": "Data ellipse", "Level (%)": 90.}
+        plot = reports.partition_plot(frame, options)
+        summary = plot.tables["Confidence overlays"]
+        self.assertEqual(summary["Group"].tolist(), ["1", "2", "3"])
+        self.assertEqual(summary["N"].tolist(), [4, 4, 1])
+        self.assertIn("Unavailable", summary.loc[2, "Status"])
+        axes, = plot.figure.axes
+        self.assertEqual(len(axes.lines), 2)
+        for line, dots, center in zip(axes.lines, axes.collections[:2], ((2., 3.), (11., 22.)), strict=True):
+            np.testing.assert_allclose(np.linalg.norm(line.get_xydata() - center, axis=1), sqrt(-8 / 3 * log(.1)))
+            self.assertEqual(to_rgba(line.get_color()), tuple(dots.get_facecolor()[0]))
+        apply_style(plot.figure, {"xscale": "log"})
+        self.assertTrue(all(not line.get_visible() for line in axes.lines))
+        self.assertTrue(all(dots.get_visible() for dots in axes.collections))
+
+        pooled = reports.partition_plot(frame, {**options, "Ellipse grouping": "All XY data"})
+        self.assertEqual(pooled.tables["Confidence overlays"]["N"].tolist(), [9])
+        with self.assertRaises(FieldError) as caught:
+            reports.partition_plot(frame, {**options, "Level (%)": 100.})
+        self.assertEqual(caught.exception.field, "Level (%)")
+
+        frame.attrs[RESULT_CONTEXT] = reports.AssignmentPlotData(("x",), {3: "Group"}, 3)
+        with self.assertRaises(FieldError) as caught:
+            reports.partition_plot(frame, {**options, "Y": None})
+        self.assertEqual(caught.exception.field, "Ellipse")
 
     def test_single_fit_reports_hand_calculated_values_and_actual_initial_centers(self):
         options = {**self.fit, **dict.fromkeys(reports.COMMON, True)}

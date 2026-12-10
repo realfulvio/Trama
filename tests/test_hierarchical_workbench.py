@@ -19,6 +19,126 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
         self.options = {"Variables": ["A", "B", "C"], "Observation labels": "Label",
                         "Clusters": 2, "Standardize": False, "Linkage": "average"}
 
+    def test_linked_scatter_can_choose_coordinates_for_each_fitted_axis(self):
+        from unittest.mock import patch
+        from analisi.analysis_chain import result_frame
+        from analisi.field_error import FieldError
+        from analisi.hierarchical_workbench import (
+            CLUSTERED_DATA_PLOT, PROJECTION_FIELDS, hierarchy_graph, hierarchy_projection_choices,
+        )
+        from analisi.worksheet_column_identity import COLUMN_IDS
+        from analisi.worksheet_row_identity import ROW_SPANS, after_permutation
+
+        frame = self.frame.copy()
+        frame.attrs.update({COLUMN_IDS: {"A": "col-a", "B": "col-b", "C": "col-c"},
+                            ROW_SPANS: (("source", 0, len(frame)),)})
+        options = {**self.options, "Direction": "Rows and columns", "Column clusters": 1}
+        parent = hierarchical_result(frame, options)
+        source = result_frame(parent, "Row Merges")
+        choices = hierarchy_projection_choices(source)
+        row_x, row_y = PROJECTION_FIELDS["Row"]
+        col_x, col_y = PROJECTION_FIELDS["Column"]
+        row = dict((label, token) for token,label in choices[row_x])
+        col = dict((label, token) for token,label in choices[col_x])
+        graph_options = {"Graph output": CLUSTERED_DATA_PLOT, "Ellipse": "Data ellipse",
+                         row_x: row["C"], row_y: row["A"],
+                         col_x: col["three"], col_y: col["one"]}
+        with patch("analisi.hierarchical_workbench.hierarchical", side_effect=AssertionError("unexpected fit")):
+            result = hierarchy_graph(source, graph_options)
+        row_plot, col_plot = result.figure.axes
+        self.assertEqual((row_plot.get_xlabel(), row_plot.get_ylabel()), ("C","A"))
+        self.assertEqual((col_plot.get_xlabel(), col_plot.get_ylabel()), ("three","one"))
+        pools = result.tables["Confidence overlays"]
+        self.assertEqual(pools["Hierarchy axis"].tolist(), ["Rows","Rows","Columns"])
+        self.assertAlmostEqual(pools["Center X"].iloc[-1], frame.loc[2, self.options["Variables"]].mean())
+        order = np.array([3, 0, 2, 1])
+        moved = frame.iloc[order].reset_index(drop=True)
+        moved.attrs[ROW_SPANS] = after_permutation(frame, order)
+        new_parent = hierarchical_result(moved, options)
+        moved_graph = hierarchy_graph(result_frame(new_parent, "Row Merges"), graph_options)
+        moved_plot = moved_graph.figure.axes[1]
+        self.assertEqual((moved_plot.get_xlabel(), moved_plot.get_ylabel()), ("three","one"))
+        np.testing.assert_array_equal(moved_plot.collections[0].get_offsets(),
+                                      col_plot.collections[0].get_offsets())
+        with self.assertRaises(FieldError) as error:
+            hierarchy_graph(source, {**graph_options, col_x:col["one"]})
+        self.assertEqual(error.exception.field, col_y)
+        with self.assertRaises(FieldError) as error:
+            hierarchy_graph(source, {**graph_options, row_x:"unavailable"})
+        self.assertEqual(error.exception.field, row_x)
+
+    def test_projection_choices_distinguish_repeated_observation_labels(self):
+        from analisi.analysis_chain import result_frame
+        from analisi.hierarchical_workbench import (
+            CLUSTERED_DATA_PLOT, PROJECTION_FIELDS, hierarchy_graph, hierarchy_projection_choices,
+        )
+        from analisi.worksheet_row_identity import ROW_SPANS
+
+        frame = self.frame.assign(Label=["repeated", "repeated", "same · #1", "last"])
+        frame.attrs[ROW_SPANS] = (("source", 0, len(frame)),)
+        fit = hierarchical_result(frame, {**self.options, "Direction": "Columns", "Column clusters": 1})
+        source = result_frame(fit, "Merges")
+        x, y = PROJECTION_FIELDS["Column"]
+        choices = hierarchy_projection_choices(source)[x]
+        self.assertEqual(len(set(label for _, label in choices)), len(choices))
+        self.assertEqual([label for _, label in choices[:2]], ["repeated · #1", "repeated · #2"])
+        graph = hierarchy_graph(source, {"Graph output": CLUSTERED_DATA_PLOT,
+                                         x: choices[1][0], y: choices[0][0]})
+        ax = graph.figure.axes[0]
+        self.assertEqual((ax.get_xlabel(), ax.get_ylabel()), ("repeated · #2", "repeated · #1"))
+
+    def test_linked_scatter_contours_reuse_the_two_fitted_cuts(self):
+        from unittest.mock import patch
+        from analisi.analysis_chain import result_frame
+        from analisi.cluster_points import PLOT_POINTS
+        from analisi.ellipse_workbench import ALL_POINTS, DATA_ELLIPSE
+        from analisi.hierarchical_workbench import CLUSTERED_DATA_PLOT, hierarchy_graph
+        from analisi.worksheet_row_identity import ROW_SPANS
+
+        frame = pd.DataFrame({"A": [1., 1., 3., 3., 21., 21., 23., 23.],
+                              "B": [2., 4., 2., 4., 25., 27., 25., 27.],
+                              "C": [10., 11., 13., 15., 4., 5., 8., 9.]})
+        frame.attrs.update(dataset_uid="source", **{ROW_SPANS: ()})
+        fit = hierarchical_result(frame, {**self.options, "Observation labels": None,
+                                          "Direction": "Rows and columns", "Column clusters": 1})
+        source = result_frame(fit, "Row Merges")
+        options = {"Graph output": CLUSTERED_DATA_PLOT}
+        before = hierarchy_graph(source, options)
+        with patch("analisi.hierarchical_workbench.hierarchical", side_effect=AssertionError("unexpected fit")):
+            after = hierarchy_graph(source, {**options, "Ellipse": DATA_ELLIPSE, "Level (%)": 90})
+            pooled = hierarchy_graph(source, {**options, "Hierarchy axis": "Rows", "Ellipse": DATA_ELLIPSE,
+                                              "Ellipse grouping": ALL_POINTS})
+        report = after.tables["Confidence overlays"]
+        self.assertEqual(report["Hierarchy axis"].tolist(), ["Rows", "Rows", "Columns"])
+        self.assertEqual(report["N"].tolist(), [4, 4, 3])
+        self.assertEqual(report["Level (%)"].tolist(), [90, 90, 90])
+        self.assertEqual(report["Center X"].iloc[:2].tolist(), [2., 22.])
+        self.assertEqual(report["Center Y"].iloc[:2].tolist(), [3., 26.])
+        self.assertEqual(pooled.tables["Confidence overlays"]["N"].tolist(), [8])
+        for old, new in zip(before.figure.axes, after.figure.axes, strict=True):
+            for orig, edited in zip(old.collections, new.collections, strict=True):
+                np.testing.assert_array_equal(orig.get_offsets(), edited.get_offsets())
+            if old.get_title().endswith("(rows)"):
+                self.assertEqual(len(new.lines), 2)
+                for artist, contour in zip(new.collections, new.lines, strict=True):
+                    np.testing.assert_allclose(artist.get_facecolor()[0], contour.get_color())
+                orig, edited = getattr(old, PLOT_POINTS), getattr(new, PLOT_POINTS)
+                np.testing.assert_array_equal(orig.coordinates, edited.coordinates)
+                self.assertIs(orig.source, edited.source)
+
+    def test_linked_scatter_requires_two_coordinates_for_contours(self):
+        from analisi.analysis_chain import result_frame
+        from analisi.field_error import FieldError
+        from analisi.hierarchical_workbench import CLUSTERED_DATA_PLOT, hierarchy_graph
+
+        fit = hierarchical_result(self.frame, {**self.options, "Variables": ["A"]})
+        source = result_frame(fit, "Merges")
+        options = {"Graph output": CLUSTERED_DATA_PLOT}
+        self.assertEqual(hierarchy_graph(source, options).tables, {})
+        with self.assertRaises(FieldError) as error:
+            hierarchy_graph(source, {**options, "Ellipse": "Convex hull"})
+        self.assertEqual(error.exception.field, "Ellipse")
+
     def test_cut_colors_and_horizontal_labels_follow_tree_leaves(self):
         options = {**self.options, "Row cut": "Cut height", "Row cut height": 2.,
                    "Dendrogram orientation": "Horizontal", "Label interval (0 = automatic)": 2,
@@ -540,6 +660,35 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
         self.assertEqual([tick.get_text() for tick in heat.get_xticklabels()],
                          [variables[i] for i in cols])
 
+    def test_heat_map_references_match_every_drawn_cell_with_missing_data(self):
+        from analisi.cluster_points import PLOT_CELLS
+        from analisi.hierarchical_workbench import SCALE_AVAILABLE
+        from analisi.worksheet_column_identity import COLUMN_IDS
+        from analisi.worksheet_row_identity import ROW_SPANS, current_spans
+
+        self.frame.loc[1, "A"] = np.nan
+        self.frame.attrs.update({"dataset_uid": "sheet", ROW_SPANS: current_spans(self.frame),
+                                 COLUMN_IDS: {name: f"col-{name}" for name in self.frame}})
+        options = {**self.options, "Graph output": "Heat map", "Scale columns": "None", "Leaf ordering": "Optimal"}
+        cases = {
+            "Rows": ({1, 3, 4}, {"A", "B", "C"}),
+            "Columns": ({1, 2, 3, 4}, {"B", "C"}),
+            "Rows and columns": ({1, 3, 4}, {"B", "C"}),
+        }
+        for enabled in (False, True):
+            for direction, (rows, columns) in cases.items():
+                with self.subTest(available_scaling=enabled, direction=direction):
+                    result = hierarchical_result(self.frame, {**options, SCALE_AVAILABLE: enabled,
+                                                              "Direction": direction})
+                    axis = result.figure.axes[0]
+                    source = getattr(axis, PLOT_CELLS)
+                    names = [name for name, _ in source.columns.names_and_ids]
+                    self.assertEqual(set(source.rows.positions), rows if enabled else {1, 3, 4})
+                    self.assertEqual(set(names), columns if enabled else {"A", "B", "C"})
+                    np.testing.assert_array_equal(axis.images[0].get_array(),
+                                                  self.frame.iloc[source.rows.positions - 1][names].to_numpy())
+                    self.assertEqual(source.columns.names_and_ids, tuple((name, f"col-{name}") for name in names))
+
     def test_distance_and_cophenetic_diagnostics_match_fixed_coordinates(self):
         frame = pd.DataFrame({"ID": ["dup", "dup", "far"], "X": [0., 2., 10.]})
         result = hierarchical_result(frame, {"Variables": ["X"], "Observation labels": "ID",
@@ -556,9 +705,14 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
     def test_distance_heat_maps_follow_the_same_order_on_both_axes(self):
         from unittest.mock import patch
         from analisi.analysis_chain import result_frame
+        from analisi.cluster_points import PLOT_CELLS, SourceRows
         from analisi.workbench import analyse
+        from analisi.worksheet_column_identity import COLUMN_IDS
+        from analisi.worksheet_row_identity import ROW_SPANS, current_spans
 
         frame = pd.DataFrame({"ID": ["a", "b", "c"], "X": [0., 10., 2.], "Y": [0., 6., 1.]})
+        frame.attrs.update({"dataset_uid": "sheet", ROW_SPANS: current_spans(frame),
+                            COLUMN_IDS: {"X": "col-X", "Y": "col-Y"}})
         options = {"Variables": ["X", "Y"], "Direction": "Rows and columns", "Observation labels": "ID",
                    "Distance": "cityblock", "Column clusters": 2, "Leaf ordering": "Optimal",
                    "Distance matrix": True, "Matrix format": "Lower triangle"}
@@ -584,6 +738,12 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
                     order = [labels.index(label) for label in displayed]
                     expected = np.asarray(distances)[np.ix_(order, order)]
                     np.testing.assert_array_equal(heat.images[0].get_array(), expected)
+                    source = getattr(heat, PLOT_CELLS).observations
+                    if axis == "Row":
+                        self.assertIsInstance(source, SourceRows)
+                        np.testing.assert_array_equal(source.positions, np.asarray(order) + 1)
+                    else:
+                        self.assertEqual(source.names_and_ids, tuple((name, f"col-{name}") for name in displayed))
 
     def test_no_cut_uses_one_branch_color(self):
         result = hierarchical_result(self.frame, {**self.options, "Row cut": "No cut"})

@@ -1,0 +1,168 @@
+{
+  "annidato": {
+    "operatori": 2,
+    "pezzi_per_operatore": 3,
+    "repliche": 2,
+    "n": 12,
+    "anova": {
+      "operatore": {
+        "df": 1,
+        "ss": 1200.0,
+        "ms": 1200.0,
+        "f": 37.5,
+        "p": 0.0036022326091040033
+      },
+      "pezzo_operatore": {
+        "df": 4,
+        "ss": 128.0,
+        "ms": 32.0,
+        "f": 16.0,
+        "p": 0.002357017909204498
+      },
+      "ripetibilita": {
+        "df": 6,
+        "ss": 12.0,
+        "ms": 2.0
+      },
+      "totale": {
+        "df": 11,
+        "ss": 1340.0
+      }
+    },
+    "varianze_grezze": {
+      "ripetibilita": 2.0,
+      "riproducibilita": 194.66666666666666,
+      "pezzo": 15.0
+    },
+    "troncate": [],
+    "componenti": {
+      "ripetibilita": {
+        "varianza": 2.0,
+        "sd": 1.4142135623730951,
+        "variazione": 8.485281374238571,
+        "pct_contributo": 0.9448818897637795,
+        "pct_studio": 9.720503535125017,
+        "pct_tolleranza": 10.606601717798213
+      },
+      "riproducibilita": {
+        "varianza": 194.66666666666666,
+        "sd": 13.9522996909709,
+        "variazione": 83.7137981458254,
+        "pct_contributo": 91.96850393700787,
+        "pct_studio": 95.90021060300539,
+        "pct_tolleranza": 104.64224768228175
+      },
+      "pezzo": {
+        "varianza": 15.0,
+        "sd": 3.872983346207417,
+        "variazione": 23.237900077244504,
+        "pct_contributo": 7.086614173228346,
+        "pct_studio": 26.620695282483414,
+        "pct_tolleranza": 29.04737509655563
+      },
+      "gage_rr": {
+        "varianza": 196.66666666666666,
+        "sd": 14.023789311975086,
+        "variazione": 84.14273587185052,
+        "pct_contributo": 92.91338582677166,
+        "pct_studio": 96.39158979224881,
+        "pct_tolleranza": 105.17841983981316
+      },
+      "totale": {
+        "varianza": 211.66666666666666,
+        "sd": 14.548768561863463,
+        "variazione": 87.29261137118078,
+        "pct_contributo": 100.0,
+        "pct_studio": 100.0,
+        "pct_tolleranza": 109.11576421397596
+      }
+    },
+    "ndc": 1
+  },
+  "operatore-zero": {
+    "operatori": 2,
+    "pezzi_per_operatore": 3,
+    "repliche": 2,
+    "n": 12,
+    "anova": {
+      "operatore": {
+        "df": 1,
+        "ss": 0.0,
+        "ms": 0.0,
+        "f": 0.0,
+        "p": 1.0
+      },
+      "pezzo_operatore": {
+        "df": 4,
+        "ss": 128.0,
+        "ms": 32.0,
+        "f": 16.0,
+        "p": 0.002357017909204498
+      },
+      "ripetibilita": {
+        "df": 6,
+        "ss": 12.0,
+        "ms": 2.0
+      },
+      "totale": {
+        "df": 11,
+        "ss": 140.0
+      }
+    },
+    "varianze_grezze": {
+      "ripetibilita": 2.0,
+      "riproducibilita": -5.333333333333333,
+      "pezzo": 15.0
+    },
+    "troncate": [
+      "riproducibilita"
+    ],
+    "componenti": {
+      "ripetibilita": {
+        "varianza": 2.0,
+        "sd": 1.4142135623730951,
+        "variazione": 8.485281374238571,
+        "pct_contributo": 11.764705882352942,
+        "pct_studio": 34.29971702850177,
+        "pct_tolleranza": 10.606601717798213
+      },
+      "riproducibilita": {
+        "varianza": 0.0,
+        "sd": 0.0,
+        "variazione": 0.0,
+        "pct_contributo": 0.0,
+        "pct_studio": 0.0,
+        "pct_tolleranza": 0.0
+      },
+      "pezzo": {
+        "varianza": 15.0,
+        "sd": 3.872983346207417,
+        "variazione": 23.237900077244504,
+        "pct_contributo": 88.23529411764706,
+        "pct_studio": 93.93364366277243,
+        "pct_tolleranza": 29.04737509655563
+      },
+      "gage_rr": {
+        "varianza": 2.0,
+        "sd": 1.4142135623730951,
+        "variazione": 8.485281374238571,
+        "pct_contributo": 11.764705882352942,
+        "pct_studio": 34.29971702850177,
+        "pct_tolleranza": 10.606601717798213
+      },
+      "totale": {
+        "varianza": 17.0,
+        "sd": 4.123105625617661,
+        "variazione": 24.73863375370596,
+        "pct_contributo": 100.0,
+        "pct_studio": 100.0,
+        "pct_tolleranza": 30.923292192132454
+      }
+    },
+    "ndc": 3
+  },
+  "sbilanciato": {
+    "stimabile": false,
+    "motivo": "unbalanced"
+  }
+}
