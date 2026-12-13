@@ -236,10 +236,18 @@ def main(argv=None):
             from .pcoa_smoke import run as pcoa_smoke  # PCoA and PERMDISP only: EN/IT, --theme, --size WxH.
             status = pcoa_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                 size=_option(argv, "--size"))
+        elif only == "qt-kmedoids":
+            from .kmedoids_smoke import run as kmedoids_smoke  # K-medoids (PAM) only: EN/IT, --theme, --size WxH.
+            status = kmedoids_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                    size=_option(argv, "--size"))
         elif only == "qt-permanova-factorial":
             from .permanova_factorial_smoke import run as pfact_smoke  # Factorial PERMANOVA only: EN/IT, --theme, --size.
             status = pfact_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                  size=_option(argv, "--size"))
+        elif only == "qt-anova-hc3":
+            from .anova_hc3_smoke import run as hc3_smoke  # ANOVA HC3 robust inference only: EN/IT, --theme, --size WxH.
+            status = hc3_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                               size=_option(argv, "--size"))
         elif only == "qt-manova":
             from .manova_smoke import run as manova_smoke  # MANOVA only: EN/IT, --theme, --size WxH.
             status = manova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

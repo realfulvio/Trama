@@ -1,4 +1,5 @@
 """Exercise the same style transaction from both Qt graph editors."""
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,11 +9,13 @@ import unittest
 import numpy as np
 
 from analisi.hierarchical_style import describe_hierarchical_artists, snapshot_hierarchical_style
+from analisi.data import CLUSTER_BRANCH_STYLES_VERSION, load_workspace
 from analisi.i18n import active_language, set_language, tr
 from test_hierarchical_style import _frame, _options, _result
 
 try:
     from PySide6.QtCore import QTimer
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QPushButton
 except ImportError:
     QApplication = None
@@ -222,7 +225,8 @@ class QtHierarchicalStyleTests(unittest.TestCase):
         self.track(FigureCanvasQTAgg(figure))
         dialog = self.track(HierarchicalStyleDialog(None, figure, {}))
         dialog.show()
-        self.app.processEvents()
+        dialog.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(dialog))
         self.assertEqual(dialog._section(), {})
         self.field(dialog, "row.width").setText("2,5")
         self.field(dialog, "heatmap.minimum").setText("1")
@@ -312,4 +316,65 @@ class QtHierarchicalStyleTests(unittest.TestCase):
         self.assertTrue(panel.apply())
         self.assertEqual(confirmations, [{"hierarchical": {"column": {"visible": False}}}])
         self.assertFalse(panel.has_draft)
+
+    def test_selected_cluster_fields_preview_independently_and_roundtrip(self):
+        project = Project()
+        frame = _frame()
+        project.add_tables({"Misure": frame})
+        run = project.candidate("Misure", "Hierarchical clustering", _options())
+        original = compute(run, frame)
+        project.add_result(run, original)
+        figure = original.figure
+        self.track(FigureCanvasQTAgg(figure))
+        section = {"row": {"cluster_styles": {"1": {"width": 3.25, "line_style": "dashed"},
+                                             "2": {"color": "#aabbcc"}}}}
+        outer = self.track(GraphFormatDialog(None, figure.axes[0], {}))
+
+        def choose(dialog):
+            dialog.show()
+            dialog.activateWindow()
+            self.app.processEvents()
+            self.assertTrue(QTest.qWaitForWindowActive(dialog))
+            chooser = dialog.cluster_choices["row"]
+            self.field(dialog, "row.cluster_styles.1.width").setText("3,25")
+            self.field(dialog, "row.cluster_styles.1.line_style").set("dashed")
+            chooser.setCurrentIndex(chooser.findData("2"))
+            width = self.field(dialog, "row.cluster_styles.2.width")
+            width.setText("0")
+            chooser.setCurrentIndex(chooser.findData("1"))
+            dialog.preview()
+            self.assertTrue(dialog.banner.isVisible())
+            self.assertEqual(chooser.currentData(), "2")
+            self.assertEqual(self.app.focusWidget(), width)
+            self.assertEqual(snapshot_hierarchical_style(figure), {})
+            width.clear()
+            self.field(dialog, "row.cluster_styles.2.color").setText("#aabbcc")
+            dialog.preview()
+            self.assertEqual(snapshot_hierarchical_style(figure), section)
+            dialog.accept()
+
+        self.through_editor(outer, choose)
+        outer.accept()
+        project.apply_format(run, outer.result)
+        self.assertIs(run.result, original)
+        project.undo()
+        self.assertEqual(snapshot_hierarchical_style(figure), {})
+        project.undo(redo=True)
+        self.assertEqual(snapshot_hierarchical_style(figure), section)
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "cluster-styles.alab"
+            project.save(path)
+            document = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(document["version"], CLUSTER_BRANCH_STYLES_VERSION)
+            reopened = Project()
+            reopened.load(path)
+            job = reopened.plan_refresh(reopened.runs)
+            self.assertFalse(reopened.apply_refresh(job, reopened.run_refresh(job)))
+            restored = reopened.runs[0].result
+            self.assertEqual(snapshot_hierarchical_style(restored.figure), section)
+            for name, table in original.tables.items():
+                self.assertTrue(table.equals(restored.tables[name]), name)
+            document["version"] = CLUSTER_BRANCH_STYLES_VERSION - 1
+            with self.assertRaises(ValueError):
+                load_workspace(path, payload=json.dumps(document).encode())
 

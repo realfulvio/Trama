@@ -553,6 +553,13 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
             merged[COLOR] = rule_style.text_color
         return merged
 
+    def effective_background(self, row, column):
+        """Return the document fill, without the view's alternating row colors."""
+        return self._result_fill(row, column, self._rule_style(row, column))
+
+    def _result_fill(self, row, column, rule):
+        return self.backgrounds.get((row, column)) or (rule.background if rule is not None else None)
+
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.frame)
 
@@ -569,16 +576,17 @@ class FrameModel(TextStyleRoles, QAbstractTableModel):
         if role == Qt.ItemDataRole.TextAlignmentRole:
             numeric = column > 0 and self.numeric[column - 1]
             return self.styled_alignment(style, numeric)
-        rule_style = self._rule_style(row, column) if role in (
+        if role not in (
             Qt.ItemDataRole.FontRole,
             Qt.ItemDataRole.BackgroundRole,
             Qt.ItemDataRole.ForegroundRole,
-        ) else None
+        ):
+            return None
+        rule_style = self._rule_style(row, column)
         if role == Qt.ItemDataRole.FontRole:
             effective = style if (rule_style is None or not rule_style.bold or BOLD in style) else {**style, BOLD: True}
             return self.styled_font(effective)
-        manual_bg = self.backgrounds.get((row, column))
-        background = manual_bg or (rule_style.background if rule_style is not None else None)
+        background = self._result_fill(row, column, rule_style)
         if background and role == Qt.ItemDataRole.BackgroundRole:
             return QBrush(QColor(background))
         if role == Qt.ItemDataRole.ForegroundRole and (brush := self.styled_color(style)):

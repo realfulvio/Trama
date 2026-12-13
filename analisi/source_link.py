@@ -46,7 +46,8 @@ from uuid import uuid4
 import numpy as np
 import pandas as pd
 
-from .text_import import (DECIMAL_MARKS, DELIMITERS, ImportCancelled, ImportOptions, TextImport, decode_text)
+from .text_import import (DECIMAL_MARKS, DELIMITERS, ImportCancelled, ImportOptions, Placement, RowCondition,
+                          TextImport, decode_text)
 from . import xlsx_source
 from .xlsx_source import WORKBOOK, WorkbookOptions
 from .worksheet_column_identity import COLUMN_IDS, after_insertion as column_ids_after_insertion, current_ids
@@ -54,6 +55,10 @@ from .worksheet_column_identity import valid_token as valid_column_token
 from .worksheet_row_identity import ROW_SPANS, RowSpans, current_spans, row_tokens, saved_spans
 
 SOURCE_LINK = "source_link"
+SOURCE_LINK_FILTERED = "source_link_filtered"
+SOURCE_LINK_INDEXED = "source_link_indexed"
+SOURCE_LINK_PLACED = "source_link_placed"
+SOURCE_LINK_STARS = "source_link_stars"  # Earlier readers retain the cells without misreading future updates.
 SOURCE_LINK_WORKBOOK = "source_link_workbook"  # A new key: older versions ignore it instead of refusing the project.
 FORMAT = 1
 TEXT = "text"
@@ -172,8 +177,23 @@ def link_record(link):
         if link.relative:
             record["relative"] = link.relative
         return record
+    options = asdict(link.options)
+    if link.options.placement is None:
+        del options["placement"]
+    else:
+        options["placement"]["inputs"] = list(link.options.placement.inputs)
+    if link.options.unstack is None:
+        del options["unstack"]
+    else:
+        options["unstack"] = list(options["unstack"])
+    if not link.options.row_conditions:
+        del options["row_conditions"]
+    else:
+        options["row_conditions"] = list(options["row_conditions"])
+    if not link.options.leading_star:
+        del options["leading_star"]
     record = {"format": FORMAT, "path": link.path, "encoding": link.encoding, "delimiter": link.delimiter,
-              "options": asdict(link.options), "columns": [[source, token] for source, token in link.columns],
+              "options": options, "columns": [[source, token] for source, token in link.columns],
               "key": link.key, "file": {"size": link.size, "sha256": link.sha256},
               "rows": {"spans": [list(span) for span in link.spans],
                        "digests": base64.b64encode(link.digests).decode("ascii")}}
@@ -183,7 +203,15 @@ def link_record(link):
 
 
 def record_key(link):
-    return SOURCE_LINK_WORKBOOK if link.kind == WORKBOOK else SOURCE_LINK
+    if link.kind == WORKBOOK:
+        return SOURCE_LINK_WORKBOOK
+    if link.options.placement is not None:
+        return SOURCE_LINK_PLACED
+    if link.options.unstack is not None:
+        return SOURCE_LINK_INDEXED
+    if link.options.row_conditions:
+        return SOURCE_LINK_FILTERED
+    return SOURCE_LINK_STARS if link.options.leading_star else SOURCE_LINK
 
 
 def read_link_record(record, *, kind=TEXT):
@@ -242,7 +270,35 @@ def read_link_record(record, *, kind=TEXT):
 
 def read_options(record):
     problem = "Invalid link to a source file."
-    if not isinstance(record, dict) or set(record) != set(OPTION_FIELDS):
+    optional = {"leading_star", "row_conditions", "unstack", "placement"}
+    if not isinstance(record, dict) or set(record) | optional != set(OPTION_FIELDS):
+        raise ValueError(problem)
+    if "placement" in record:
+        placement = record["placement"]
+        if not isinstance(placement, dict) or not isinstance(placement.get("inputs"), list):
+            raise ValueError(problem)
+        try:
+            placement = Placement(**dict(placement, inputs=tuple(placement["inputs"])))
+        except (TypeError, ValueError):
+            raise ValueError(problem) from None
+        record = dict(record, placement=placement)
+    if "unstack" in record:
+        if not isinstance(record["unstack"], list) or len(record["unstack"]) != 2:
+            raise ValueError(problem)
+        record = dict(record, unstack=tuple(record["unstack"]))
+    if "row_conditions" in record:
+        entries = record["row_conditions"]
+        if not isinstance(entries, list) or not 1 <= len(entries) <= 3:
+            raise ValueError(problem)
+        try:
+            rules = tuple(RowCondition(**entry) for entry in entries)
+        except (TypeError, ValueError):
+            raise ValueError(problem) from None
+        if len({r.kind for r in rules}) != len(rules) or (
+                not record["header"] and any(isinstance(r.column, str) for r in rules)):
+            raise ValueError(problem)
+        record = dict(record, row_conditions=rules)
+    if "leading_star" in record and (record["leading_star"] is not True or record["mark_excluded"] is not True):
         raise ValueError(problem)
     for name in ("first_row", "skip_rows", "first_column", "skip_columns"):
         if type(record[name]) is not int or record[name] < (0 if name.startswith("skip") else 1):
@@ -254,7 +310,10 @@ def read_options(record):
             or record["decimal"] not in DECIMAL_MARKS or not isinstance(record["missing_code"], str)
             or len(record["missing_code"]) > 200):
         raise ValueError(problem)
-    return ImportOptions(**record)
+    try:
+        return ImportOptions(**record)
+    except ValueError:
+        raise ValueError(problem) from None
 
 
 def _valid_path(path):
@@ -466,9 +525,24 @@ class LinkSpec:
     kind: str = TEXT  # WORKBOOK: ``delimiter`` is empty and ``options`` a WorkbookOptions.
 
 
-def column_sources(text_import, options, positions):
+def bind_placement(text_import, options, selection):
+    """Keep the original input order on refresh even when the file's named columns move."""
+    layout = options.placement
+    if layout is None:
+        return options
+    original = selection if layout.mode == "keep" else selection.source
+    header = [name.strip() for name in original.headers(text_import.records, options)]
+    return replace(options, placement=replace(layout, inputs=header_sources(header, original.columns)))
+
+
+def column_sources(text_import, options, positions, *, selection=None):
     """How each chosen file column is found again: its header text when it has one that is unique in the header,
     otherwise its position."""
+    if options.placement is not None and options.placement.mode != "keep":
+        return tuple(f"Column {col + 1}" for col in positions)
+    if options.unstack is not None:
+        selection = selection or text_import.plan(options)
+        return tuple(str(selection.first_group + position) for position in positions)
     header = [name.strip() for name in text_import.records[0]] if options.header and text_import.records else []
     return header_sources(header, positions)
 
@@ -766,11 +840,11 @@ def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=
         try:
             text = TextImport.parse(source.content, Path(path).suffix.lower(), _DELIMITER_NAMES[delimiter],
                                     cancel=stop)
-            text.plan(options)  # Refuses a row or column range the file no longer has.
+            selection = text.plan(options, cancel=stop)
         except ImportCancelled as error:
             raise UpdateCancelled from error
-        header = [name.strip() for name in text.records[0]] if options.header and text.records else []
-        width = text.width
+        header = [name.strip() for name in selection.headers(text.records, options)]
+        width = len(selection.columns) if selection.virtual else text.width
     report(45)
     problems, notices = [], []
     sheet_ids = current_ids(raw)
@@ -808,6 +882,9 @@ def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=
         tokens = tuple(tokens)
     positions, column_problems = _source_columns(header, width, sources)
     problems.extend(column_problems)
+    if (kind == TEXT and options.placement and options.placement.mode != "keep"
+            and width != len(sources) and relink is None):
+        problems.append(message("The arranged data have a different number of columns. Choose Change source… to review the layout."))
     if header:
         linked = {source_name for source_name in sources if isinstance(source_name, str)}
         extra = [name for position, name in enumerate(header)
@@ -829,7 +906,7 @@ def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=
         frame = table.table(positions)
     else:
         try:
-            frame = text.table(options, columns=positions, cancel=stop)
+            frame = text.table(options, columns=positions, cancel=stop, selection=selection)
         except ImportCancelled as error:
             raise UpdateCancelled from error
     frame.columns = names

@@ -208,7 +208,8 @@ class PcoaSmoke(Smoke):
         proposal = dialog.options()
         self.expect(proposal.get(engine.VARIABLES) == ["X", "Y", "Z"] and proposal.get(engine.GROUP) == "Gruppo"
                     and proposal.get(engine.ID) == "ID" and proposal[engine.DISTANCE] == engine.EUCLIDEAN
-                    and proposal[engine.TEST] is False and proposal[engine.PERMUTATIONS] == 999,
+                    and proposal[engine.TEST] is False and proposal[engine.PERMUTATIONS] == 999
+                    and proposal[engine.CENTER] == engine.CENTROID,
                     f"the dialog proposed {proposal}")
         self.expect(not editor.typed[engine.SEED][1].isEnabled(), "the seed is editable with the test off")
         self.shot(dialog, "dialog-data")
@@ -227,9 +228,13 @@ class PcoaSmoke(Smoke):
                     f"the Bray–Curtis note does not state the row limit: {editor.distance_note.text()!r}")
         self.shot(dialog, "dialog-bray")
         fill(dialog, {engine.DISTANCE: engine.EUCLIDEAN, engine.SEED: SEED})
-        self.expect(editor.typed[engine.SEED][1].isEnabled() and editor.checks[engine.BIAS].isEnabled(),
+        self.expect(editor.typed[engine.SEED][1].isEnabled() and editor.checks[engine.BIAS].isEnabled()
+                    and editor.combos[engine.CENTER].isEnabled(),
                     "the test fields stay disabled with the test on")
         self.shot(dialog, "dialog-options")
+        fill(dialog, {engine.CENTER: engine.MEDIAN})
+        self.shot(dialog, "dialog-median")
+        fill(dialog, {engine.CENTER: engine.CENTROID})
         dialog.tabs.setCurrentIndex(0)
         editor.columns[engine.ID].setFocus()
         focus = dialog.focusWidget()
@@ -285,6 +290,43 @@ class PcoaSmoke(Smoke):
         options = {**self.adapter.recipe(case, seed=SEED, permutations=999), **changes}
         options.setdefault(engine.BIAS, False)
         return options
+
+    def spatial_medians(self):
+        case = DATA / "mediana"
+        window = self.window
+        window.project.add_tables({name: pd.read_csv(case / f"{name}.csv") for name in ("mediana", "lingoes")})
+        options = {engine.VARIABLES: ["X", "Y"], engine.GROUP: "Gruppo", engine.ID: "ID",
+                   engine.DISTANCE: engine.EUCLIDEAN, engine.CENTER: engine.MEDIAN, engine.TEST: True,
+                   engine.BIAS: False, engine.PERMUTATIONS: 99, engine.SEED: 1}
+        plain = self.analyse("mediana", options)
+        corrected = self.analyse("mediana", {**options, engine.BIAS: True})
+        exact = self.analyse("mediana", {**options, engine.BLOCK: "Blocco", engine.SCHEME: engine.CONDITIONAL,
+                                         engine.P_METHOD: engine.EXACT})
+        bray = self.analyse("lingoes", {**options, engine.VARIABLES: ["X", "Y", "Z"], engine.DISTANCE: engine.BRAY})
+        runs = (plain, corrected, exact, bray)
+        for run in runs:
+            self.expect(run.options.get(engine.CENTER) == engine.MEDIAN, "The selected centre was lost")
+        payload = self.adapter.median_contract(*(run.result.tables for run in runs))
+        target = self.folder / f"median-{self.language}.json"
+        target.write_text(json.dumps(payload, allow_nan=False, indent=2), encoding="utf-8")
+        verifier = _module("median_verifier", case / "verifica.py")
+        verifier.compare(json.loads((case / "atteso.json").read_text(encoding="utf-8")), payload, "window",
+                         **json.loads((case / "tolleranze.json").read_text(encoding="utf-8")))
+        self.note(f"Spatial median verified: {payload['euclidean']['blocked_exact']}, "
+                  f"Lingoes F={payload['lingoes']['f']}")
+        window.open_sheet(("result", self.index_of(bray)))
+        window.result_tabs.setCurrentIndex(list(bray.result.tables).index(engine.CENTERS_SHEET))
+        self.shot(window, "median-coordinates")
+        graph = self.graphs_of(bray)[0]
+        window.open_sheet(("graph", self.index_of(graph)))
+        self.wait()
+        self.shot(window, "median-projection")
+        figure = self.current(graph).result.figure
+        figure.canvas.draw()
+        label = figure.axes[0].yaxis.label
+        bounds = label.get_window_extent(figure.canvas.get_renderer())
+        self.expect(figure.bbox.contains(*bounds.p0) and figure.bbox.contains(*bounds.p1),
+                    f"Inertia label outside the graph: {bounds.extents} in {figure.bbox.extents}")
 
     def blocked_comparisons(self):
         case = DATA / "blocchi"
@@ -739,7 +781,8 @@ class PcoaSmoke(Smoke):
             shown = sum(self.digits(run) for run in runs.values())
             self.note(f"{shown} values of the PERMDISP tables shown with every stored digit")
             tables = euclid.result.tables
-            without_pairs = [name for name in engine.SHEETS if name != engine.PAIRS_SHEET]
+            without_pairs = [name for name in engine.SHEETS
+                             if name not in (engine.PAIRS_SHEET, engine.CENTERS_SHEET)]
             self.expect(list(tables) == without_pairs, f"sheets {list(tables)}")
             window.open_sheet(("result", self.index_of(euclid)))
             for position, _name in enumerate(tables):
@@ -750,6 +793,7 @@ class PcoaSmoke(Smoke):
             self.graphs(euclid, first)
             self.single_axis(runs["rango_uno"])
             self.blocked_comparisons()
+            self.spatial_medians()
             if first:
                 ordination = self.graphs_of(euclid)[0]
                 self.change_graph(ordination, {plot.X_AXIS: 1, plot.Y_AXIS: 3, plot.SEGMENTS: True})

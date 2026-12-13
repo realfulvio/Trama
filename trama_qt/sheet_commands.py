@@ -130,11 +130,20 @@ class SheetCommands:
             return self.layouts[key].name
         return self.sheet_state(ref).get("name", self.runs[key].name)
 
+    def sheet_position(self, ref):
+        return self.sheet_state(ref).get("position", 200_000)
+
     def ordered_sheets(self, entries):
-        positions = self.sheet_metadata.get("sheets", {})
-        if not positions:
+        if not self.sheet_metadata.get("sheets"):
             return entries
-        return sorted(entries, key=lambda entry: positions.get(self.sheet_key(entry[1]), {}).get("position", 200_000))
+        return sorted(entries, key=lambda entry: self.sheet_position(entry[1]))
+
+    def reorder_sheets(self, group, ordered):
+        if len(ordered) != len(group) or set(ordered) != set(group):
+            raise ValueError("Invalid sheet order.")
+        if ordered != group:
+            for position, key in enumerate(ordered):
+                self.set_sheet_state(key, position=position)
 
     def move_sheet(self, ref, group, step):
         keys = list(group)
@@ -142,8 +151,7 @@ class SheetCommands:
         target = row + step
         if 0 <= target < len(keys):
             keys[row], keys[target] = keys[target], keys[row]
-            for position, key in enumerate(keys):
-                self.set_sheet_state(key, position=position)
+            self.reorder_sheets(group, keys)
 
     def highlight_sheet(self, ref, color):
         if color is not None and color not in HIGHLIGHTS:
@@ -208,7 +216,7 @@ class SheetCommands:
         return name
 
     def _remap_worksheet_references(self, title, name):
-        from .project import LayoutChange, StyleBatchChange, WorksheetBatchChange
+        from .project import InfoPasteChange, LayoutChange, StyleBatchChange, WorksheetBatchChange
 
         def remap_layout(layout):
             panels = [(name, ref[1]) if name is not None and ref is not None and ref[0] == title else ref
@@ -228,7 +236,11 @@ class SheetCommands:
             remap_style(run.style)
 
         for index, change in enumerate(self.history.changes):
-            if name is not None and isinstance(change, WorksheetChange) and change.title == title:
+            if name is not None and isinstance(change, InfoPasteChange) and change.title == title:
+                original = replace(change.original, table=name) if change.original else None
+                self.history.changes[index] = replace(change, title=name, original=original,
+                                                      imported=replace(change.imported, table=name))
+            elif name is not None and isinstance(change, WorksheetChange) and change.title == title:
                 self.history.changes[index] = replace(change, title=name)
             elif name is not None and isinstance(change, WorksheetBatchChange):
                 if any(item.title == title for item in change.changes):

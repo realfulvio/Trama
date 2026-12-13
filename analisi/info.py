@@ -20,7 +20,9 @@ MAX_INFO_NOTES = 256 * 1024
 MAX_NOTE_STYLES = 4096
 NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE = 1, 2, 4
 NOTE_STYLE_MASK = NOTE_BOLD | NOTE_ITALIC | NOTE_UNDERLINE
-NOTE_COLORS = frozenset({"yellow", "orange", "blue", "steel"})
+BASE_NOTE_COLORS = frozenset({"yellow", "orange", "blue", "steel"})
+NOTE_PAPER_ACCENTS = frozenset({"red", "purple"})
+NOTE_COLORS = BASE_NOTE_COLORS | {"green"} | NOTE_PAPER_ACCENTS
 DEFAULT_INFO_FIELDS = ("Experiment Date", "Experiment ID", "Notebook ID", "Project", "Experimenter", "Protocol")
 _INVALID_TEXT = re.compile(r"[\x00\ud800-\udfff]")
 

@@ -5,8 +5,10 @@ reopening them, changing their axes, centroids, segments, colours or legend and 
 analysis. A change of the worksheet recalculates the analysis once and both graphs redraw from the new sheets.
 
 *Ordination* reads the coordinates sheet: one series per group (Trama colours and symbols, the group names in the
-legend), the projected centroid of every group (the mean of its rows on the two axes shown: the projection of the
-centroid in the space of every axis) with one legend entry, and optionally a segment from every point to its centroid.
+legend), the projected centre of every group with one legend entry, and optionally a segment from every point to that
+centre. For a centroid the centre drawn is the mean of the group's rows on the two axes shown, which is the projection
+of the centroid in the space of every axis. For a spatial median the sheet carries the median computed in every
+positive axis, and the graph draws that point's two coordinates: it does not recompute a median in the plane.
 The options choose the two axes; with a single positive axis the points lie on a horizontal coordinate with a reference
 line and the vertical axis is off. *Dispersion* reads the distances sheet: the distance of every row from its group
 centroid, one column per group (spread by a fixed pattern, no randomness), and the mean of every group.
@@ -126,6 +128,10 @@ def ordination_graph(frame, options=None):
                          _axis_label(vertical, shares) if vertical != OFF else "")
     for text in (axes.title, axes.xaxis.label, axes.yaxis.label):
         text.set_parse_math(False)
+    # The full inertia percentage can exceed a short canvas at high DPI.
+    # Wrap at draw time so resizing and export retain the original caption.
+    if vertical != OFF:
+        axes.yaxis.label.set_wrap(True)
     dense = len(x) > DENSE
     size = 3.0 if dense else 6.5
     groups, levels = _groups(frame)
@@ -135,9 +141,18 @@ def ordination_graph(frame, options=None):
     shown_levels = levels if groups is not None else [None]
     points = []
     centres = np.zeros((len(shown_levels), 2))
+    stored = frame.attrs.get(engine.CENTERS_ATTR)
+    median = isinstance(stored, dict) and stored.get("kind") == engine.MEDIAN and stored.get("axes")
+    by_group = ({name: coords for name, coords in zip(stored.get("groups", ()), stored.get("axes", ()))}
+                if median else {})
     for index, level in enumerate(shown_levels):
         member = codes == index
-        centres[index] = (x[member].mean(), y[member].mean()) if member.any() else (np.nan, np.nan)
+        coords = by_group.get("" if level is None else str(level)) if median else None
+        if coords is not None and horizontal - 1 < len(coords):
+            vertical_value = coords[vertical - 1] if vertical != OFF and vertical - 1 < len(coords) else 0.0
+            centres[index] = (coords[horizontal - 1], vertical_value)
+        else:
+            centres[index] = (x[member].mean(), y[member].mean()) if member.any() else (np.nan, np.nan)
     for index, level in enumerate(shown_levels):
         member = codes == index
         label = level if level is not None else tr("pcoa.graph.rows")
@@ -168,7 +183,8 @@ def ordination_graph(frame, options=None):
             marks.set_gid(f"{GID_CENTROIDS}-{index + 1}")
             axes.add_line(marks)
         proxy, = axes.plot([], [], linestyle="none", marker="*", markersize=13, markerfacecolor="0.65",
-                           markeredgecolor=CENTROID_EDGE, markeredgewidth=1.0, label=tr("pcoa.graph.centroids"))
+                           markeredgecolor=CENTROID_EDGE, markeredgewidth=1.0,
+                           label=tr("pcoa.graph.medians" if median else "pcoa.graph.centroids"))
         proxy.set_gid(f"{GID_CENTROIDS}-legend")
     if vertical == OFF:
         line = axes.axhline(0.0, color="0.45", linewidth=0.9, linestyle="-", zorder=0)
@@ -203,14 +219,24 @@ def _spread(codes, count):
     return offsets
 
 
+def _distance_column(frame):
+    if frame is not None and engine.MEDIAN_DISTANCE_COLUMN in frame.columns:
+        return engine.MEDIAN_DISTANCE_COLUMN
+    return engine.DISTANCE_COLUMN
+
+
 def dispersion_graph(frame, options=None):
-    if frame is None or not {"Source row", "Row identifier", "Group", engine.DISTANCE_COLUMN}.issubset(frame.columns):
+    column = _distance_column(frame)
+    if frame is None or not {"Source row", "Row identifier", "Group", column}.issubset(frame.columns):
         raise FieldError(DISPERSION_METHOD, tr("pcoa.graph.no_distances"))
     groups, levels = _groups(frame)
     codes = np.array([levels.index(name) for name in groups], dtype=np.intp)
-    distances = frame[engine.DISTANCE_COLUMN].to_numpy(dtype=float)
+    distances = frame[column].to_numpy(dtype=float)
     x = codes + _spread(codes, len(levels))
-    figure, axes = _plot(tr("pcoa.graph.dispersion"), tr("pcoa.graph.group"), tr("pcoa.graph.distance"))
+    median = column == engine.MEDIAN_DISTANCE_COLUMN
+    figure, axes = _plot(tr("pcoa.graph.dispersion_median" if median else "pcoa.graph.dispersion"),
+                         tr("pcoa.graph.group"),
+                         tr("pcoa.graph.distance_median" if median else "pcoa.graph.distance"))
     for text in (axes.title, axes.xaxis.label, axes.yaxis.label):
         text.set_parse_math(False)
     colors = palette()
@@ -235,7 +261,7 @@ def dispersion_graph(frame, options=None):
     axes._tramastat_numeric_axes = ("y",)
     _legend(figure, axes, len(levels) + 1)
     setattr(figure, ATTR_DATA, _meta(frame, x, distances, DISPERSION_METHOD, means=means, levels=levels))
-    shown = ["Source row", "Row identifier", "Group", engine.DISTANCE_COLUMN]
+    shown = ["Source row", "Row identifier", "Group", column]
     return Result({engine.DISTANCES_SHEET: frame[shown].copy()}, figure)
 
 

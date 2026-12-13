@@ -51,10 +51,11 @@ def run(frame, **options):
 
 
 class ContractTests(unittest.TestCase):
-    def test_catalogue_lists_the_method_after_mann_whitney(self):
+    def test_catalogue_keeps_the_two_sample_rank_tests_together(self):
         group = GROUPS["Group Comparison"]
         self.assertIn(bm.METHOD, group)
-        self.assertEqual(group[group.index("Mann–Whitney") + 1], bm.METHOD)
+        start = group.index("Mann–Whitney")
+        self.assertEqual(group[start:start + 4], ("Mann–Whitney", "van Elteren test", bm.METHOD, "Lepage test"))
 
     def test_fixture_matches_the_pair_oracle_and_scipy(self):
         frame, x, y = fixture()

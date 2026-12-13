@@ -262,7 +262,7 @@ class HistoricalRecipe(unittest.TestCase):
             pd.testing.assert_frame_equal(first[name], second[name], obj=name)
         settings = first[pcoa.SETTINGS_SHEET]
         self.assertNotIn("Permutation scheme", settings.index)
-        self.assertEqual(settings.loc["Not included", "Value"], "The spatial median and supplementary rows")
+        self.assertEqual(settings.loc["Not included", "Value"], "Supplementary rows")
 
     def test_the_test_off_exports_no_dispersion_sheets(self):
         frame = adapter.frame("euclidea")

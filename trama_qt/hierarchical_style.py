@@ -1,13 +1,16 @@
 """Qt editor for the existing dendrogram and clustered heat-map style section."""
 from copy import deepcopy
 
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
-                               QHBoxLayout, QLabel, QLineEdit, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
+                               QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSizePolicy, QStackedWidget, QTabWidget,
+                               QVBoxLayout, QWidget)
 
 from analisi.data import decimal_comma
 from analisi.hierarchical_style import (ASPECTS, CMAPS, COLORBAR_TITLE_POSITIONS, COLOR_MODES, LINE_STYLES, ORIENTATIONS,
                                        HierarchicalStyleError, apply_hierarchical_style, baseline_hierarchical_style,
-                                       snapshot_hierarchical_style, validate_hierarchical_style)
+                                       describe_hierarchical_artists, snapshot_hierarchical_style,
+                                       validate_hierarchical_style)
 from analisi.i18n import tr, translate_message
 
 from .graph_format import Choice, _color_button
@@ -17,6 +20,8 @@ BRANCH_FIELDS = (
     ("visible", bool), ("color_mode", COLOR_MODES), ("color", "color"), ("mixed_color", "color"),
     ("palette", list), ("width", float), ("line_style", LINE_STYLES), ("alpha", float),
 )
+CLUSTER_LINE_STYLES = ("inherit", *LINE_STYLES)
+CLUSTER_FIELDS = (("color", "color"), ("width", float), ("line_style", CLUSTER_LINE_STYLES), ("alpha", float))
 LABEL_FIELDS = (
     ("visible", bool), ("rotation", float), ("size", float), ("family", str), ("bold", bool), ("color", "color"), ("first", int), ("interval", int),
 )
@@ -70,6 +75,8 @@ class HierarchicalStyleDialog(QDialog):
         self._previewed = False
         self.result = None
         self.fields = {}
+        self.cluster_choices = {}
+        components = describe_hierarchical_artists(figure)
         layout = QVBoxLayout(self)
         layout.addWidget(self._note("blank"))
         self.tabs = QTabWidget()
@@ -77,6 +84,12 @@ class HierarchicalStyleDialog(QDialog):
         for dimension in ("row", "column"):
             if "distance" in self.baseline.get(dimension, {}):
                 self._tree_page(dimension)
+        cuts = {dimension: sorted(set(record["cluster_ids"]))
+                for dimension, record in components.items() if record.get("cluster_ids")}
+        if cuts:
+            form, scroll = self._page("clusters", "cluster_branches")
+            for dimension, groups in cuts.items():
+                form.addRow(self._cluster_editor(dimension, scroll, groups))
         if "heatmap" in self.baseline:
             form, scroll = self._page("heatmap", "colorbar")
             self._fields(form, scroll, ("heatmap",), HEAT_FIELDS)
@@ -95,12 +108,18 @@ class HierarchicalStyleDialog(QDialog):
         layout.addWidget(self.banner)
         buttons = QDialogButtonBox()
         self.preview_button = buttons.addButton(tr("hierarchy.style.preview"), QDialogButtonBox.ButtonRole.ActionRole)
+        self.preview_button.setAutoDefault(False)
         self.preview_button.clicked.connect(self.preview)
         buttons.addButton(tr("hierarchy.style.apply"), QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)
         buttons.addButton(tr("hierarchy.style.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        host = parent
+        while host is not None and not hasattr(host, "show_shortcuts"):
+            host = host.parentWidget()
+        if host is not None:
+            QShortcut(QKeySequence("F1"), self, host.show_shortcuts)
         fit_dialog(self, 650, 620)
 
     @staticmethod
@@ -141,11 +160,45 @@ class HierarchicalStyleDialog(QDialog):
             grid.addRow(self._note(hint))
             form.addRow(box)
 
-    def _fields(self, form, scroll, section, fields):
+    def _cluster_editor(self, dimension, scroll, groups):
+        box = QGroupBox(tr(f"hierarchy.style.tab.{dimension}"))
+        box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        form = self._form(box)
+        chooser = QComboBox()
+        chooser.setObjectName(f"{dimension}.cluster_choice")
+        label = tr("hierarchy.style.field.cluster_number")
+        chooser.setAccessibleName(label)
+        for group in groups:
+            chooser.addItem(tr("hierarchy.style.cluster_number", number=group), str(group))
+        form.addRow(label, chooser)
+        stack = QStackedWidget()
+        stack.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        form.addRow(stack)
+        pages = {}
+
+        def show_cluster():
+            group = chooser.currentData()
+            if group not in pages:
+                page = QWidget()
+                self._fields(self._form(page), scroll, (dimension, "cluster_styles", group), CLUSTER_FIELDS,
+                             inherit=True)
+                pages[group] = page
+                stack.addWidget(page)
+            stack.setCurrentWidget(pages[group])
+
+        self.cluster_choices[dimension] = chooser
+        chooser.currentIndexChanged.connect(show_cluster)
+        show_cluster()
+        return box
+
+    def _fields(self, form, scroll, section, fields, *, inherit=False):
         for key, kind in fields:
             path = (*section, key)
             name = ".".join(path)
-            caption = ".".join(path[1:])
+            if inherit:
+                caption = "cluster_color" if key == "color" else key
+            else:
+                caption = ".".join(path[1:])
             label = tr(f"hierarchy.style.field.{caption}")
             default = _get(self.baseline, path)
             value = _get(self.original, path)
@@ -159,11 +212,13 @@ class HierarchicalStyleDialog(QDialog):
                 form.addRow(label, control)
             else:
                 control = QLineEdit(self._text(value))
-                control.setPlaceholderText(self._text(default))
+                control.setPlaceholderText(tr("hierarchy.style.choice.inherit") if inherit else self._text(default))
                 if kind == "color":
                     row = QHBoxLayout()
                     row.addWidget(control, 1)
-                    row.addWidget(_color_button(control))
+                    picker = _color_button(control)
+                    picker.setAutoDefault(False)
+                    row.addWidget(picker)
                     form.addRow(label, row)
                 else:
                     form.addRow(label, control)
@@ -196,7 +251,9 @@ class HierarchicalStyleDialog(QDialog):
                         raise HierarchicalStyleError(name, message) from None
                 elif value and kind is list:
                     value = [part.strip() for part in value.split(",")]
-            if kind is bool or isinstance(kind, tuple):
+            if kind is CLUSTER_LINE_STYLES and value == "inherit":
+                _drop(section, path)
+            elif kind is bool or isinstance(kind, tuple):
                 if value == _get(self.baseline, path) and _get(self.original, path) != value:
                     _drop(section, path)
                 else:
@@ -212,8 +269,11 @@ class HierarchicalStyleDialog(QDialog):
         self.banner.show()
         field = self.fields.get(error.field)
         if field is not None:
-            _, _, control, scroll = field
+            path, _, control, scroll = field
             self.tabs.setCurrentWidget(scroll)
+            if path[1] == "cluster_styles":
+                chooser = self.cluster_choices[path[0]]
+                chooser.setCurrentIndex(chooser.findData(path[2]))
             scroll.ensureWidgetVisible(control)
             control.setFocus()
             if isinstance(control, QLineEdit):

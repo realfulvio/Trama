@@ -46,6 +46,47 @@ class ProjectSheetOperations(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
+    def test_extra_highlights_roundtrip_without_new_values_in_legacy_state(self):
+        import json
+
+        p = self.project
+        path = self.folder / "marked.alab"
+        ref = ("data", "Measurements")
+        key = p.sheet_key(ref)
+        p.highlight_sheet(("data", "Other"), "amber")
+        p.set_sheet_frozen(ref, True)
+        for color in ("yellow", "red", "orange", "gray"):
+            p.highlight_sheet(ref, color)
+            p.save(path)
+            doc = json.loads(path.read_bytes())
+            self.assertNotIn("highlight", doc["sheet_metadata"]["sheets"][key])
+            self.assertEqual(doc["sheet_highlight_overrides"], {key: color})
+            self.assertEqual(p.sheet_state(ref)["highlight"], color)
+            restored = Project()
+            restored.load(path)
+            self.assertEqual(restored.sheet_state(ref)["highlight"], color)
+            self.assertTrue(restored.sheet_locked(ref))
+            self.assertEqual(restored.sheet_state(("data", "Other"))["highlight"], "amber")
+        p.highlight_sheet(ref, None)
+        p.save(path)
+        self.assertNotIn("sheet_highlight_overrides", json.loads(path.read_bytes()))
+
+    def test_invalid_highlight_overrides_are_rejected(self):
+        import json
+
+        p = self.project
+        path = self.folder / "broken.alab"
+        ref = ("data", "Other")
+        p.highlight_sheet(ref, "green")
+        p.save(path)
+        doc = json.loads(path.read_bytes())
+        key = p.sheet_key(ref)
+        for extra in ([], {"data:missing": "red"}, {key: "red"}, {key: "unknown"}):
+            doc["sheet_highlight_overrides"] = extra
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                Project().load(path)
+
     def test_rename_keeps_join_recipe_layout_and_undo(self):
         p = self.project
         note = InfoSheet("Calibration", table="Measurements", fields=(("Factor", "2"),))
@@ -232,6 +273,253 @@ class NavigatorSheetActions(unittest.TestCase):
         self.window.project.dirty = False
         self.window.close()
         self.app.processEvents()
+
+    def test_gallery_matches_manual_graph_order_in_the_navigator(self):
+        from trama_qt.gallery_catalog import catalog
+
+        w = self.window
+        p = w.project
+        for _ in range(2):
+            p.add_result(p.candidate("Measurements", "Linear regression", {}), result_graph())
+        w.show_sheet("graph", 1)
+        w.actions["sheet_move_up"].trigger()
+        self.assertEqual(w._worksheet_group(w.selected), [("graph", 1), ("graph", 0)])
+        self.assertEqual([entry.ref for entry in catalog(p)], w._worksheet_group(w.selected))
+
+    def test_reorder_sheets_draft_moves_selected_sheet_only_on_acceptance(self):
+        from PySide6.QtTest import QTest
+        from trama_qt.sheet_order import SheetOrderDialog
+
+        w = self.window
+        p = w.project
+        p.add_tables({"Aardvark": pd.DataFrame({"X": [42]})})
+        w.show_sheet("data", "Other")
+        selected = w.selected
+        original = w._worksheet_group(selected)
+        p.dirty = False
+        action = w.actions["sheet_reorder"]
+        self.assertIn(action, w.command_menus["Edit"].actions())
+        self.assertTrue(action.isEnabled())
+
+        def cancel(dialog):
+            dialog.show()
+            self.app.processEvents()
+            self.assertEqual(dialog.order(), original)
+            self.assertEqual(dialog.current_ref(), selected)
+            dialog.to_top.click()
+            self.assertEqual(dialog.order()[0], selected)
+            self.assertFalse(dialog.up.isEnabled())
+            dialog.to_bottom.click()
+            self.assertEqual(dialog.order()[-1], selected)
+            dialog.alphabetical.click()
+            self.assertEqual(dialog.order(), sorted(original))
+            dialog.reset.click()
+            self.assertEqual(dialog.order(), original)
+            self.assertEqual(w._worksheet_group(selected), original)
+            dialog.reject()
+            return dialog.result()
+
+        with patch.object(SheetOrderDialog, "exec", cancel):
+            action.trigger()
+        self.assertFalse(p.dirty)
+        self.assertEqual(w._worksheet_group(selected), original)
+
+        def apply(dialog):
+            from PySide6.QtWidgets import QDialogButtonBox
+
+            dialog.show()
+            dialog.activateWindow()
+            self.assertTrue(QTest.qWaitForWindowActive(dialog))
+            buttons = dialog.findChild(QDialogButtonBox)
+            buttons.button(QDialogButtonBox.StandardButton.Help).setFocus()
+            dialog.sheets.setFocus()
+            QTest.keyClick(dialog.sheets, Qt.Key.Key_Up, Qt.KeyboardModifier.AltModifier)
+            self.assertEqual(dialog.order()[0], selected)
+            self.assertTrue(buttons.button(QDialogButtonBox.StandardButton.Ok).isDefault())
+            QTest.keyClick(dialog.sheets, Qt.Key.Key_Return)
+            return dialog.result()
+
+        with patch.object(SheetOrderDialog, "exec", apply):
+            action.trigger()
+        self.assertTrue(p.dirty)
+        self.assertEqual(w.selected, selected)
+        expected = [original[1], original[0], original[2]]
+        self.assertEqual(w._worksheet_group(selected), expected)
+        self.assertEqual(list(p.tables), [ref[1] for ref in original])
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "order.alab"
+            p.save(path)
+            restored = Project()
+            restored.load(path)
+            items = restored.ordered_sheets([(ref[1], ref, "data") for ref in original])
+            self.assertEqual([ref for _, ref, _ in items], expected)
+
+    def test_reorder_same_name_graphs_by_drag_keeps_preview_and_identity(self):
+        from PySide6.QtCore import QModelIndex
+        from PySide6.QtTest import QSignalSpy
+        from trama_qt.sheet_order import SheetOrderDialog
+
+        w = self.window
+        p = w.project
+        for _ in range(2):
+            p.add_result(p.candidate("Measurements", "Linear regression", {}), result_graph())
+        refs = [("graph", 0), ("graph", 1)]
+        for ref in refs:
+            p.rename_sheet(ref, "Series")
+        before = [run.result for run in p.runs]
+        p.dirty = False
+        dialog = SheetOrderDialog(w, refs, refs[0])
+        self.addCleanup(dialog.reject)
+        spy = QSignalSpy(dialog.thumbs.ready)
+        dialog.show()
+        self.assertTrue(spy.wait(3000))
+        self.assertFalse(dialog.image.pixmap().isNull())
+        model = dialog.sheets.model()
+        self.assertTrue(model.moveRow(QModelIndex(), 0, QModelIndex(), 2))
+        self.assertEqual(dialog.order(), refs[::-1])
+        self.assertEqual(dialog.current_ref(), refs[0])
+        self.assertFalse(dialog.down.isEnabled())
+        dialog.alphabetical.click()
+        self.assertEqual(dialog.order(), refs[::-1])
+        self.assertFalse(p.dirty)
+        for index, result in enumerate(before):
+            self.assertIs(p.runs[index].result, result)
+
+    def test_edit_menu_last_command_remains_reachable_on_small_screens(self):
+        from PySide6.QtCore import QPoint
+
+        w = self.window
+        menu = w.command_menus["Edit"]
+        menu.popup(w.mapToGlobal(QPoint(10, 10)))
+        try:
+            action = w.actions["freeze_formula"]
+            menu.setActiveAction(action)
+            self.app.processEvents()
+            self.assertTrue(menu.rect().contains(menu.actionGeometry(action)))
+        finally:
+            menu.close()
+
+    def test_edit_highlights_follow_the_sheet_and_cancelled_edits(self):
+        w = self.window
+        menu = w.sheet_highlight_menu
+        self.assertIn(menu.menuAction(), w.command_menus["Edit"].actions())
+        keys = ("yellow", "red", "blue", "green", "purple", "orange", "gray", "amber", "none")
+        actions = [w.actions["sheet_highlight_" + name] for name in keys]
+        self.assertEqual([a for a in menu.actions() if not a.isSeparator()], actions)
+        self.assertTrue(menu.actions()[-2].isSeparator())
+        ref = w.selected
+        for name, action in zip(keys[:-1], actions):
+            action.trigger()
+            self.assertEqual(w.project.sheet_state(ref)["highlight"], name)
+            self.assertEqual([a for a in actions if a.isChecked()], [action])
+        w.show_sheet("data", "Other")
+        self.assertTrue(actions[-1].isChecked())
+        with patch.object(w, "prepare_project_change", return_value=False):
+            actions[0].trigger()
+        self.assertEqual([a for a in actions if a.isChecked()], actions[-1:])
+        w.show_sheet(*ref)
+        self.assertTrue(actions[-2].isChecked())
+        actions[-1].trigger()
+        self.assertNotIn("highlight", w.project.sheet_state(ref))
+        self.assertTrue(actions[-1].isChecked())
+        w.open_gallery()
+        self.assertFalse(menu.isEnabled())
+        self.assertFalse(any(action.isEnabled() for action in actions))
+        w.close_gallery()
+        self.assertTrue(menu.isEnabled())
+
+    def test_family_palette_uses_the_linked_sheets_even_when_search_hides_them(self):
+        w = self.window
+        p = w.project
+        note = InfoSheet("Calibration", table="Measurements")
+        p.update_info_sheets({note.uid: note})
+        for title in ("Measurements", "Other"):
+            p.add_result(p.candidate(title, "Linear regression", {}), result_graph())
+        p.put_layout(Layout("Shared", 2, [run.reference for run in p.runs]))
+        w.show_sheet("data", "Measurements")
+        refs = [("data", "Measurements"), ("info", note.uid), ("result", 0), ("graph", 0), ("layout", 0)]
+        p.highlight_sheet(("graph", 1), "green")
+        w.sheet_search.setText("Measurements")
+        w.refresh()
+        menu = w.family_highlight_menu
+        self.assertIn(menu.menuAction(), w.command_menus["Family"].actions())
+        for choice, single in zip(menu.actions(), w.sheet_highlight_menu.actions(), strict=True):
+            self.assertEqual(choice.isSeparator(), single.isSeparator())
+            if not choice.isSeparator():
+                self.assertNotEqual(choice.text(), single.text())
+        self.assertTrue(w.actions["family_highlight_none"].isChecked())
+        w.actions["sheet_highlight_red"].trigger()
+        self.assertFalse(any(a.isChecked() for a in menu.actions()))
+        before = p.runs[0].result
+        w.actions["family_highlight_orange"].trigger()
+        self.assertEqual(w.selected, refs[0])
+        self.assertIs(p.runs[0].result, before)
+        self.assertTrue(w.actions["family_highlight_orange"].isChecked())
+        self.assertTrue(w.actions["sheet_highlight_orange"].isChecked())
+        for ref in refs:
+            self.assertEqual(p.sheet_state(ref).get("highlight"), "orange", ref)
+        self.assertNotIn("highlight", p.sheet_state(("data", "Other")))
+        self.assertNotIn("highlight", p.sheet_state(("result", 1)))
+        self.assertEqual(p.sheet_state(("graph", 1))["highlight"], "green")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "family.alab"
+            p.save(path)
+            saved = Project()
+            saved.load(path)
+            for ref in refs:
+                self.assertEqual(saved.sheet_state(ref).get("highlight"), "orange", ref)
+        w.actions["family_highlight_none"].trigger()
+        for ref in refs:
+            self.assertNotIn("highlight", p.sheet_state(ref))
+        self.assertEqual(p.sheet_state(("graph", 1))["highlight"], "green")
+
+    def test_family_colors_cancel_and_disable_without_a_family(self):
+        w = self.window
+        action = w.actions["family_highlight_blue"]
+        with patch.object(w, "prepare_project_change", return_value=False):
+            action.trigger()
+        self.assertFalse(action.isChecked())
+        self.assertTrue(w.actions["family_highlight_none"].isChecked())
+        self.assertNotIn("highlight", w.project.sheet_state(w.selected))
+        w.open_gallery()
+        self.assertFalse(action.isEnabled())
+        self.assertFalse(w.family_highlight_menu.isEnabled())
+        w.close_gallery()
+        self.assertTrue(action.isEnabled())
+        note = InfoSheet("Shared")
+        w.project.update_info_sheets({note.uid: note})
+        w.show_sheet("info", note.uid)
+        self.assertFalse(action.isEnabled())
+        self.assertTrue(w.actions["sheet_highlight_blue"].isEnabled())
+
+    def test_context_palette_marks_only_the_clicked_sheet(self):
+        w = self.window
+        other = next(item for item in w.navigator.findItems("Other", Qt.MatchFlag.MatchRecursive)
+                     if item.data(0, Qt.ItemDataRole.UserRole))
+        w._navigator_menu(w.navigator.visualItemRect(other).center())
+        popup = self.app.activePopupWidget()
+        self.addCleanup(popup.close)
+        palette = next(a.menu() for a in popup.actions() if a.text() == w.sheet_highlight_menu.title())
+        self.assertEqual([a.text() for a in palette.actions()],
+                         [a.text() for a in w.sheet_highlight_menu.actions()])
+        palette.actions()[0].trigger()
+        self.assertEqual(w.project.sheet_state(("data", "Other"))["highlight"], "yellow")
+        self.assertEqual(w.selected, ("data", "Measurements"))
+        self.assertTrue(w.actions["sheet_highlight_none"].isChecked())
+
+    def test_highlight_visible_in_navigator_even_on_selected_sheet(self):
+        from trama_qt import theme
+
+        w = self.window
+        w.actions["sheet_highlight_red"].trigger()
+        self.app.processEvents()
+        nav = w.navigator
+        rect = nav.visualItemRect(nav.currentItem())
+        self.assertTrue(rect.isValid())
+        pixmap = nav.viewport().grab()
+        image = pixmap.toImage()
+        y = int(rect.center().y() * pixmap.devicePixelRatio())
+        self.assertTrue(any(image.pixelColor(x, y) == theme.color("swatch_red") for x in range(image.width())))
 
     def test_picker_lists_peers_and_section_buttons_restore_selection(self):
         w = self.window
@@ -475,9 +763,12 @@ class NavigatorSheetActions(unittest.TestCase):
         ref = ("graph", 0)
         generated = p.sheet_title(ref)
         picker = w.sheet_picker
+        w.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(w))
         QTest.mouseClick(picker, Qt.MouseButton.LeftButton, pos=picker.rect().center())
         picker.editor.selectAll()
         QTest.keyClicks(picker.editor, "Edited graph")
+        self.assertTrue(picker.editor.hasFocus())
         w.navigator.setFocus()
         self.app.processEvents()
         self.assertEqual(p.sheet_title(ref), "Edited graph")

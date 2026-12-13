@@ -3,7 +3,7 @@ import ast
 from collections.abc import Mapping
 from copy import copy, deepcopy
 import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Context, Decimal, ROUND_HALF_UP, localcontext
 from functools import lru_cache, reduce
 from graphlib import CycleError, TopologicalSorter
@@ -22,10 +22,11 @@ from zipfile import ZipFile
 import numpy as np
 import pandas as pd
 
-from .info import InfoSelection, InfoSheet, InfoWidths, MAX_INFO_SHEETS, NoteAppearance, info_contexts, validate_info_sheets
+from .info import (BASE_NOTE_COLORS, NOTE_PAPER_ACCENTS, InfoSelection, InfoSheet, InfoWidths,
+                   MAX_INFO_SHEETS, NoteAppearance, info_contexts, validate_info_sheets)
 from .analysis_chain import AnalysisGraph, MAX_ANALYSIS_NODES, ResultSource, valid_analysis_id
 from .analysis_labels import validate_labels
-from .sheet_metadata import validate_sheet_metadata
+from .sheet_metadata import read_sheet_metadata, store_sheet_metadata
 from .category_order import CATEGORY_ORDER_VERSION, WORKSHEET_ORDERS, keep_source_columns, validated_orders
 from .i18n import tr
 from .variable_types import VARIABLE_TYPES, validated_types
@@ -1279,6 +1280,8 @@ GROUPED_SERIES_DIVIDER_VERSION = 45
 BUBBLE_LEVEL_ORDER_VERSION = 46
 OBSERVATION_LABEL_POSITION_VERSION = 47
 PERMDISP_COMPARISONS_VERSION = 48
+CLUSTER_BRANCH_STYLES_VERSION = 49
+MEDIAN_AND_HC3_VERSION = 50
 XY_SERIES_ORDER = "xy_series_order"
 
 
@@ -1305,6 +1308,7 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     from .presentation import GROUPED_PREFIX, INTERVAL_STYLE_FIELDS
     from .grouped_bar_style import BAR_APPEARANCE, BAR_STYLES, EXTENDED_PATTERNS
     from .bubble import BUBBLE, MULTIVARIATE_OPTIONS
+    from .hierarchical_style import has_cluster_branch_styles
     from .observation_labels import has_label_offsets
 
     if len(tables) > 256:
@@ -1472,15 +1476,23 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                                      or options.get(pcoa.PAIRS) in (pcoa.PAIRS_ALL, pcoa.PAIRS_REFERENCE))
            for table in tables.values() for method, options in table.analyses):
         version = max(version, PERMDISP_COMPARISONS_VERSION)
+    # Earlier readers silently substitute the centroid or omit all robust results.
+    if any((method == pcoa.METHOD and options.get(pcoa.CENTER) == pcoa.MEDIAN)
+           or (method == "Multifactor ANOVA" and options.get("Robust inference") == "HC3")
+           for table in tables.values() for method, options in table.analyses):
+        version = max(version, MEDIAN_AND_HC3_VERSION)
+    if any(has_cluster_branch_styles(style) for table in tables.values() for style in table.graph_styles.values()):
+        version = max(version, CLUSTER_BRANCH_STYLES_VERSION)
     data = {"version": version, "tables": [], "layouts": layout_records}
     if sheet_metadata is None:
         sheet_metadata = getattr(tables, "sheet_metadata", None)
     if sheet_metadata:
-        data["sheet_metadata"] = validate_sheet_metadata(sheet_metadata)
+        store_sheet_metadata(data, sheet_metadata)
     if info_sheets:
         validate_info_sheets(info_sheets, tables)
         records, appearances, widths, selections, typography, note_colors = [], {}, {}, {}, {}, {}
-        date_rows, note_links, note_alignments = [], {}, {}
+        date_rows, note_links, note_alignments, extra_note_colors = [], {}, {}, {}
+        paper_accents = {}
         for sheet in info_sheets:
             record = asdict(sheet)
             if record.pop("has_date_row"):
@@ -1493,6 +1505,12 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                 widths[sheet.uid] = saved_widths
             appearance = record.pop("note_appearance")
             if appearance is not None:
+                if appearance["color"] is not None and appearance["color"] not in BASE_NOTE_COLORS:
+                    # Older readers also validate the green override. Keep later colors
+                    # separate so they can open a neutral note with its geometry intact.
+                    palette = paper_accents if appearance["color"] in NOTE_PAPER_ACCENTS else extra_note_colors
+                    palette[sheet.uid] = appearance["color"]
+                    appearance["color"] = None
                 appearances[sheet.uid] = appearance
             font_spans = record.pop("note_typography")
             if font_spans:
@@ -1530,6 +1548,10 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             data["info_note_links"] = note_links
         if note_alignments:
             data["info_note_alignments"] = note_alignments
+        if extra_note_colors:
+            data["note_color_overrides"] = extra_note_colors
+        if paper_accents:
+            data["note_paper_accents"] = paper_accents
         if appearances:
             data["note_appearances"] = appearances
     contexts = info_contexts(info_sheets)
@@ -1715,6 +1737,7 @@ def load_workspace(path, *, include_info=False, payload=None):
 
 def _decode_workspace(obj, *, include_info):
     from .layout_geometry import AUTO_PAPER, WHITE
+    from .hierarchical_style import has_cluster_branch_styles
     from .observation_labels import has_label_offsets
     from .presentation import Layout, validated_style
 
@@ -1734,7 +1757,8 @@ def _decode_workspace(obj, *, include_info):
                 REPEATED_MATCHING_VERSION, REPEATED_SUMMARY_VERSION, BAR_PATTERN_VERSION, INTERVAL_VISIBILITY_VERSION,
                 LEGEND_ENTRY_VISIBILITY_VERSION, GROUPED_LEGEND_ORDER_VERSION, KMEANS_NEW_OBSERVATIONS_VERSION,
                 DASHED_INTERVAL_VERSION, GROUPED_ROW_TITLE_LABELS_VERSION, GROUPED_SERIES_DIVIDER_VERSION,
-                BUBBLE_LEVEL_ORDER_VERSION, OBSERVATION_LABEL_POSITION_VERSION, PERMDISP_COMPARISONS_VERSION)
+                BUBBLE_LEVEL_ORDER_VERSION, OBSERVATION_LABEL_POSITION_VERSION, PERMDISP_COMPARISONS_VERSION,
+                CLUSTER_BRANCH_STYLES_VERSION, MEDIAN_AND_HC3_VERSION)
     if version not in versions:
         raise ValueError(tr("project.unsupported_version"))
     if len(obj["tables"]) > 256:
@@ -1758,6 +1782,14 @@ def _decode_workspace(obj, *, include_info):
     appearances = obj.get("note_appearances", {})
     if not isinstance(appearances, dict) or set(appearances) - info_ids:
         raise ValueError("Invalid floating note appearance list.")
+    extra_note_colors = obj.get("note_color_overrides", {})
+    if not isinstance(extra_note_colors, dict) or set(extra_note_colors) - appearances.keys():
+        raise ValueError("Invalid floating note color list.")
+    paper_accents = obj.get("note_paper_accents", {})
+    if (not isinstance(paper_accents, dict) or paper_accents.keys() - appearances.keys()
+            or paper_accents.keys() & extra_note_colors.keys()
+            or any(not isinstance(ink, str) or ink not in NOTE_PAPER_ACCENTS for ink in paper_accents.values())):
+        raise ValueError("Invalid floating note paper colors.")
     typography = obj.get("info_note_typography", {})
     if not isinstance(typography, dict) or set(typography) - info_ids:
         raise ValueError("Invalid Info note typography.")
@@ -1775,6 +1807,12 @@ def _decode_workspace(obj, *, include_info):
         for record in stored_info:
             uid = record["uid"]
             appearance = NoteAppearance(**appearances[uid]) if uid in appearances else None
+            if uid in extra_note_colors:
+                appearance = replace(appearance, color=extra_note_colors[uid])
+            if uid in paper_accents:
+                if appearance.color is not None:
+                    raise ValueError("Conflicting floating note paper colors.")
+                appearance = replace(appearance, color=paper_accents[uid])
             selection = InfoSelection(**selections[uid]) if uid in selections else None
             sheets.append(InfoSheet(**record, note_appearance=appearance, selection=selection, has_date_row=uid in date_rows,
                                     widths=InfoWidths(**widths.get(uid, {})), note_typography=typography.get(uid, ()),
@@ -1784,7 +1822,7 @@ def _decode_workspace(obj, *, include_info):
         raise ValueError("Invalid saved Info sheet.") from error
     contexts = info_contexts(sheets)
     result = ProjectTables(sheets)
-    result.sheet_metadata = validate_sheet_metadata(obj.get("sheet_metadata", {}))
+    result.sheet_metadata = read_sheet_metadata(obj)
     seen_table_uids = set()
     for table in obj["tables"]:
         rows = table["rows"]
@@ -1849,16 +1887,17 @@ def _decode_workspace(obj, *, include_info):
             data.number_formats = read_column_formats(table["number_formats"], set(data.columns))
         if "text_styles" in table:
             data.text_styles = read_text_styles(table["text_styles"], len(data.raw), set(data.columns))
-        if "source_link" in table or "source_link_workbook" in table:
-            # Older versions of Trama ignore these keys: the worksheet keeps its cells. Versions that know only
-            # "source_link" (CSV/TSV) ignore the workbook key the same way.
-            from .source_link import SOURCE_LINK, SOURCE_LINK_WORKBOOK, TEXT, WORKBOOK, read_link_record
-            if SOURCE_LINK in table and SOURCE_LINK_WORKBOOK in table:
+        keys = table.keys() & {"source_link", "source_link_workbook", "source_link_stars", "source_link_filtered",
+                               "source_link_indexed", "source_link_placed"}
+        if keys:
+            from .source_link import SOURCE_LINK_WORKBOOK, TEXT, WORKBOOK, read_link_record, record_key
+            if len(keys) != 1:
                 raise ValueError("Invalid link to a source file.")
-            if SOURCE_LINK in table:
-                data.source_link = read_link_record(table[SOURCE_LINK], kind=TEXT)
-            else:
-                data.source_link = read_link_record(table[SOURCE_LINK_WORKBOOK], kind=WORKBOOK)
+            link_key = keys.pop()
+            kind = WORKBOOK if link_key == SOURCE_LINK_WORKBOOK else TEXT
+            data.source_link = read_link_record(table[link_key], kind=kind)
+            if record_key(data.source_link) != link_key:
+                raise ValueError("Invalid link to a source file.")
         entries = table.get("analyses", [])
         limit = MAX_ANALYSIS_NODES if version >= 3 else 256
         if len(entries) > limit or any(not isinstance(method, str) or not isinstance(options, dict)
@@ -1922,6 +1961,8 @@ def _decode_workspace(obj, *, include_info):
             if version < BUBBLE_LEVEL_ORDER_VERSION and checked_style.get("bubble", {}).get("level_orders"):
                 raise ValueError(tr("project.unsupported_version"))
             if version < OBSERVATION_LABEL_POSITION_VERSION and has_label_offsets(checked_style):
+                raise ValueError(tr("project.unsupported_version"))
+            if version < CLUSTER_BRANCH_STYLES_VERSION and has_cluster_branch_styles(checked_style):
                 raise ValueError(tr("project.unsupported_version"))
             data.graph_styles[int(index)] = checked_style
         if table["title"] in result:

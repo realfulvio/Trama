@@ -486,7 +486,7 @@ def import_workbook(window, path=None):
             window.status(t("Import cancelled: no sheet was added."))
             return
         try:
-            titles = project.add_tables(tables)
+            titles = project.add_tables(tables, info_defaults=window.info_defaults)
         except ValueError as error:
             message = t("{name} could not be imported. {error}").format(name=path.name, error=translate(error))
             window.status(message)

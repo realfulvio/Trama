@@ -1646,8 +1646,19 @@ CAPTIONS.update({
     "Choose color…": "Scegli colore…",
     "Number": "Numero",
     "Border width must be between 0.1 and 72 points.": "Lo spessore del bordo deve essere tra 0,1 e 72 punti.",
+    "Border width must be a finite number.": "Lo spessore del bordo deve essere un numero finito.",
     "Fill opacity (%) must be between 0 and 100.": "L’opacità del riempimento deve essere tra 0 e 100.",
+    "Fill opacity (%) must be a finite number.": "L’opacità del riempimento deve essere un numero finito.",
     "Border opacity (%) must be between 0 and 100.": "L’opacità del bordo deve essere tra 0 e 100.",
+    "Border opacity (%) must be a finite number.": "L’opacità del bordo deve essere un numero finito.",
+    "Center size must be between 0.1 and 72 points.": "La dimensione del simbolo deve essere tra 0,1 e 72 punti.",
+    "Fill color must be a visible color such as #1f77b4.": "Scegli un colore visibile per il riempimento, per esempio #1f77b4.",
+    "Border color must be a visible color such as #1f77b4.": "Scegli un colore visibile per il bordo, per esempio #1f77b4.",
+    "Select a visible fill or border for the confidence overlay.": "Scegli un riempimento o un bordo visibile per il contorno.",
+    "Expected an object with up to 512 ellipse group styles.": "Sono consentiti al massimo 512 stili delle ellissi per gruppo.",
+    "Invalid ellipse group style column.": "Ambito non valido per gli stili delle ellissi per gruppo.",
+    "Invalid ellipse group style entry.": "Voce non valida negli stili delle ellissi per gruppo.",
+    "Unknown ellipse group style field.": "Campo sconosciuto negli stili delle ellissi per gruppo.",
 })
 
 # Compare independent ROC curves: the method, its fields and its fixed choices. Recipes keep the English values.

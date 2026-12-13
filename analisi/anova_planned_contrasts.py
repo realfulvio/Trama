@@ -417,13 +417,13 @@ def weights_table(contrasts, factors):
     return table
 
 
-def tables(request, model_factors, data, design, beta, error, df):
-    """The two sheets of the planned contrasts from the ANOVA fit (no new fit).
+def contrast_rows(request, model_factors, data, design):
+    """The contrast vectors of a request on the fitted design: ``(names, rows, scales)``.
 
-    ``request`` is the result of ``check_request``; ``model_factors`` the factor names of the fit in
-    the order of ``data``'s internal columns.
+    ``rows`` is a 2-D array (one row L per contrast, in recipe order) and ``scales`` the ``sum|coefficients|`` of
+    each contrast. The robust (HC3) sheet reuses exactly these vectors.
     """
-    factors, contrasts, method, level_alpha = request
+    factors, contrasts, _method, _alpha = request
     levels = model_levels(data, model_factors)
     check_levels(contrasts, factors, levels, model_factors)
     key_of = dict(zip(model_factors, data.columns[1:]))
@@ -439,7 +439,18 @@ def tables(request, model_factors, data, design, beta, error, df):
         members = marginal[[position[cell] for cell, _ in rows]]
         combined.append(coefficients @ members)
         scales.append(float(math.fsum(abs(value) for value in coefficients)))
-    results = inference(np.vstack(combined), design.to_numpy(), beta, error, df, level_alpha, scales)
+    return [name for name, _ in contrasts], np.vstack(combined), scales
+
+
+def tables(request, model_factors, data, design, beta, error, df):
+    """The two sheets of the planned contrasts from the ANOVA fit (no new fit).
+
+    ``request`` is the result of ``check_request``; ``model_factors`` the factor names of the fit in
+    the order of ``data``'s internal columns.
+    """
+    factors, contrasts, method, level_alpha = request
+    _names, rows, scales = contrast_rows(request, model_factors, data, design)
+    results = inference(rows, design.to_numpy(), beta, error, df, level_alpha, scales)
     adjusted = adjust([row["p"] for row in results], method)
     sheet = pd.DataFrame([{"Contrast": name, **row} for (name, _), row in zip(contrasts, results)])
     sheet.insert(sheet.columns.get_loc("p") + 1, "Adjusted p", adjusted)
@@ -448,4 +459,4 @@ def tables(request, model_factors, data, design, beta, error, df):
 
 
 __all__ = ["format_error", "frame_levels", "ALPHA", "CONTRASTS", "CORRECTION", "CORRECTIONS", "ContrastError", "FACTORS", "KEYS", "SHEET",
-           "WEIGHTS_SHEET", "active", "adjust", "check_categories", "check_request", "inference", "tables"]
+           "WEIGHTS_SHEET", "active", "adjust", "check_categories", "check_request", "contrast_rows", "inference", "tables"]

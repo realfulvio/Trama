@@ -95,6 +95,9 @@ class CatalogTests(unittest.TestCase):
             "Principal coordinates and PERMDISP": {"Variables": ["x", "y"], "Group": "Group",
                                                    "Dispersion test": True, "Permutations": 99, "Seed": 1},
             "PCoA ordination graph": {"Horizontal axis": 1, "Vertical axis": 2},
+            "K-medoids (PAM)": {"Variables": ["x", "y"], "Clusters": 3, "Distance": "Manhattan"},
+            "K-medoids assignment plot": {"Horizontal variable": "y", "Vertical variable": "x",
+                                          "Medoid markers": True},
             "Factorial PERMANOVA": {"Responses": ["x", "y"], "Factor A": "Group", "Factor B": "Factor",
                                     "P value": "Monte Carlo", "Permutations": 99, "Seed": 1},
             "Contingency table": {"Rows": "Group", "Columns": "Factor"},
@@ -382,6 +385,9 @@ class CatalogTests(unittest.TestCase):
                     ordination = analyse("Principal coordinates and PERMDISP", data,
                                          cases["Principal coordinates and PERMDISP"])
                     selected = result_frame(ordination, "Coordinates")
+                if name == "K-medoids assignment plot":
+                    fit = analyse("K-medoids (PAM)", data, cases["K-medoids (PAM)"])
+                    selected = result_frame(fit, "Assignments")
                 if name == KMEANS_ASSIGNMENT_PLOT:
                     scan = analyse(KMEANS_SELECTION, data, {**cases[KMEANS_SELECTION], ASSIGNMENTS: True})
                     selected = result_frame(scan, ASSIGNMENTS_TABLE)

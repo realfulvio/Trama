@@ -1,18 +1,24 @@
 """Modeless notes attached to the worksheet that owns them."""
+from collections import Counter
 from dataclasses import replace
 
 from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox,
-                               QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QTextCursor
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
+                               QPushButton, QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
-from analisi.info import InfoSheet
+from analisi.info import InfoSheet, NoteAppearance
 from analisi.i18n import ui
+from analisi.worksheet_appearance import contrast_ratio, text_on_background
 from . import theme
+from .classic_bar import NOTE_PAPERS, note_swatch
 from .info_editor import InfoEditor
 from .strings import qt
 
 
 _NOTE_PALETTE = {"yellow": ("hint_bg", "hint_edge"), "orange": ("warning_bg", "toolbar_coral"),
+                 "red": ("toolbar_softcoral", "swatch_red"), "purple": ("toolbar_softpurple", "swatch_purple"),
+                 "green": ("toolbar_softmint", "toolbar_mint"),
                  "blue": ("toolbar_softblue", "toolbar_blue"), "steel": ("panel2", "icon_ink")}
 
 
@@ -38,6 +44,14 @@ class WorksheetNotes(QDialog):
         add.setAutoDefault(False)
         add.clicked.connect(self.add_note)
         controls.addWidget(add)
+        self.color_button = QToolButton()
+        self.color_button.setObjectName("worksheetNoteColor")
+        self.color_button.setAccessibleName(qt("qt.note_paper"))
+        self.color_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        colors = QMenu(self.color_button)
+        colors.aboutToShow.connect(lambda: self._populate_colors(colors))
+        self.color_button.setMenu(colors)
+        controls.addWidget(self.color_button)
         self.collapse = QPushButton()
         self.collapse.setObjectName("collapseWorksheetNote")
         self.collapse.setAutoDefault(False)
@@ -90,27 +104,104 @@ class WorksheetNotes(QDialog):
         self.remove.setEnabled(uid is not None)
         if uid is not None:
             self.editor = InfoEditor(self.project.info_sheets[uid], self.change, self.window.error, notes_only=True)
+            self.editor.noteMenuRequested.connect(self._extend_menu)
             self.stack.addWidget(self.editor)
         self._presentation()
+
+    def _populate_colors(self, menu):
+        menu.clear()
+        appearance = self._appearance()
+        current = appearance.color if appearance else None
+        for color in (*NOTE_PAPERS, None):
+            if color is None:
+                menu.addSeparator()
+            label = self._paper_label(color)
+            action = menu.addAction(label)
+            action.setObjectName("paper_" + (color or "default"))
+            action.setCheckable(True)
+            action.setChecked(color == current)
+            if color and color != current:
+                action.setIcon(note_swatch(color))
+                action.setIconVisibleInMenu(True)
+            action.triggered.connect(lambda _checked=False, value=color: self.set_paper(value))
+
+    @staticmethod
+    def _paper_label(color):
+        if color is None:
+            return qt("qt.note_paper_default")
+        return qt("qt.sheet_highlight_" + ("gray" if color == "steel" else color))
+
+    def _extend_menu(self, menu):
+        menu.addSeparator()
+        menu.addAction(qt("qt.sheet_note_collapse"), self.toggle_collapsed).setObjectName("collapseNote")
+        menu.addAction(qt("qt.sheet_note_delete"), self.remove_note).setObjectName("deleteNote")
+        colors = menu.addMenu(qt("qt.note_paper"))
+        colors.menuAction().setObjectName("notePaperColors")
+        self._populate_colors(colors)
+
+    def set_paper(self, color):
+        if self.editor is None:
+            return
+        self.flush()
+        appearance = self._appearance() or NoteAppearance()
+        if appearance.color != color and self.editor.commit(note_appearance=replace(appearance, color=color)):
+            self._note_color()
 
     def _appearance(self):
         return self.editor.sheet.note_appearance if self.editor is not None else None
 
     def _note_color(self):
         appearance = self._appearance()
-        if appearance is not None and appearance.color is not None:
-            background, edge = _NOTE_PALETTE[appearance.color]
-            self.select.setStyleSheet(f"QComboBox {{ border-left: 4px solid {theme.T[edge]}; }}")
-            self.editor.notes.setStyleSheet(f"QTextEdit {{ background-color: {theme.T[background]}; }}")
-        else:
+        color = appearance.color if appearance else None
+        self.color_button.setEnabled(self.editor is not None)
+        self.color_button.setIcon(note_swatch(color) if color else theme.classic_icon("swatch"))
+        self.color_button.setToolTip(f'{qt("qt.note_paper")} · {self._paper_label(color)}')
+        if appearance is None or appearance.color is None:
             self.select.setStyleSheet("")
+            if self.editor is not None:
+                self.editor.notes.setStyleSheet("")
+                self.editor.notes.setExtraSelections([])
+            return
+        background, edge = _NOTE_PALETTE[appearance.color]
+        self.select.setStyleSheet(f"QComboBox {{ border-left: 4px solid {theme.T[edge]}; }}")
+        notes = self.editor.notes
+        runs = notes.colored_ranges()
+        lengths = Counter()
+        for start, stop, ink in runs:
+            lengths[ink] += stop - start
+
+        # Prefer the themed paper when the same number of characters is readable.
+        opposite = theme.LIGHT if theme.STATE["dark"] else theme.DARK
+        papers = [(palette[token], palette["text"]) for token in (background, "panel")
+                  for palette in (theme.T, opposite)]
+
+        def unreadable(candidate):
+            return sum(length for ink, length in lengths.items() if contrast_ratio(ink, candidate[0]) < 4.5)
+
+        paper, automatic_ink = min(papers, key=unreadable)
+        css = f"QTextEdit {{ background-color: {paper}; color: {automatic_ink}; }}"
+        if notes.styleSheet() != css:
+            notes.setStyleSheet(css)
+
+        # Mixed light and dark inks can require different papers. These ranges
+        # affect only painting, leaving the document, clipboard and undo stack intact.
+        selections = []
+        for start, stop, ink in runs:
+            if contrast_ratio(ink, paper) < 4.5:
+                selection = QTextEdit.ExtraSelection()
+                selection.cursor = QTextCursor(notes.document())
+                selection.cursor.setPosition(start)
+                selection.cursor.setPosition(stop, QTextCursor.MoveMode.KeepAnchor)
+                selection.format.setBackground(QColor(text_on_background(ink)))
+                selections.append(selection)
+        notes.setExtraSelections(selections)
 
     def _presentation(self):
         appearance = self._appearance()
         was_collapsed = self.details.isHidden()
         collapsed = appearance is not None and appearance.collapsed
         self.details.setVisible(not collapsed)
-        self.collapse.setVisible(appearance is not None)
+        self.collapse.setVisible(self.editor is not None)
         self.collapse.setText(qt("qt.sheet_note_expand" if collapsed else "qt.sheet_note_collapse"))
         self._note_color()
         if appearance is None and not was_collapsed:
@@ -134,8 +225,11 @@ class WorksheetNotes(QDialog):
                   bounds.y() + max(0, min(round(y * bounds.height()), bounds.height() - height)))
 
     def toggle_collapsed(self):
-        appearance = self._appearance()
-        if appearance is not None and self.editor.commit(note_appearance=replace(appearance, collapsed=not appearance.collapsed)):
+        if self.editor is None:
+            return
+        self.flush()
+        appearance = self._appearance() or NoteAppearance()
+        if self.editor.commit(note_appearance=replace(appearance, collapsed=not appearance.collapsed)):
             self._presentation()
 
     def flush(self):
@@ -148,13 +242,19 @@ class WorksheetNotes(QDialog):
     def change(self, sheet):
         if self.project is not self.window.project or sheet.uid not in self.project.info_sheets:
             return False
-        return self.window.change_info(sheet)
+        if not self.window.change_info(sheet):
+            return False
+        if self.editor is not None and (sheet.note_colors != self.editor.sheet.note_colors
+                or sheet.notes != self.editor.sheet.notes and self.editor.notes.extraSelections()):
+            self._note_color()
+        return True
 
-    def add_note(self):
+    def add_note(self, *, color=None):
         self.flush()
         title = qt("qt.sheet_note_default", number=self.select.count() + 1)
         try:
             note = InfoSheet(title, table=self.table, floating=True, use_constants=False,
+                             note_appearance=NoteAppearance(color=color) if color else None,
                              worksheet=self.sheet_key if self.table is None else None)
             self.project.update_info_sheets({**self.project.info_sheets, note.uid: note})
         except ValueError as error:

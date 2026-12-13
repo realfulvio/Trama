@@ -4,12 +4,14 @@ These tests drive the public style API and the existing renderer. They do not
 reimplement branch geometry, linkage or the package verifier.
 """
 import copy
+from io import BytesIO
 import json
 import time
 import tracemalloc
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 import numpy as np
 import pandas as pd
@@ -106,6 +108,9 @@ class HierarchicalStyleValidationTests(unittest.TestCase):
             ({"row": {"width": 12.01}}, "row.width"),
             ({"row": {"alpha": float("nan")}}, "row.alpha"),
             ({"row": {"alpha": float("inf")}}, "row.alpha"),
+            ({"row": {"cluster_styles": {"01": {"width": 1.5}}}}, "row.cluster_styles"),
+            ({"row": {"cluster_styles": {"1": {"alpha": -.01}}}}, "row.cluster_styles.1.alpha"),
+            ({"row": {"cluster_styles": {"2": {"palette": []}}}}, "row.cluster_styles.2.palette"),
             ({"column": {"palette": []}}, "column.palette"),
             ({"column": {"palette": ["#112233"] * 25}}, "column.palette"),
             ({"row": {"labels": {"rotation": 91}}}, "row.labels.rotation"),
@@ -345,6 +350,45 @@ class HierarchicalStyleGeometryTests(unittest.TestCase):
             "row": {"color_mode": "cluster", "palette": palette, "mixed_color": "#111111"},
         })
         self.assertEqual(_hexes(described["row"]["branches"]), {"#000001", "#000002", "#111111"})
+
+    def test_cluster_branch_styles_inherit_and_restore_without_moving_segments(self):
+        figure = _result(Direction="Rows", **{"Graph output": "Dendrogram"}).figure
+        branches = describe_hierarchical_artists(figure)["row"]["branches"]
+        segments = np.array(branches.get_segments())
+        original_colors = branches.get_colors().copy()
+        original_widths = branches.get_linewidths().copy()
+        section = {"row": {
+            "color_mode": "cluster", "palette": ["#112233", "#334455"], "mixed_color": "#667788",
+            "width": 1.25, "alpha": .8, "legend_visible": True,
+            "cluster_styles": {"1": {"color": "#aabbcc", "width": 3.25, "line_style": "dashed", "alpha": .4},
+                               "2": {"width": 2.5}, "9": {"color": "#ffffff"}},
+        }}
+        apply_hierarchical_style(figure, section)
+        self.assertEqual([to_hex(color) for color in branches.get_colors()],
+                         ["#aabbcc", "#334455", "#667788"])
+        np.testing.assert_array_equal(branches.get_linewidths(), [3.25, 2.5, 1.25])
+        np.testing.assert_array_equal(branches.get_colors()[:, 3], [.4, .8, .8])
+        self.assertIsNotNone(branches.get_linestyles()[0][1])
+        self.assertIsNone(branches.get_linestyles()[1][1])
+        self.assertIsNone(branches.get_linestyles()[2][1])
+        np.testing.assert_array_equal(branches.get_segments(), segments)
+        handles = figure.legends[0].legend_handles
+        self.assertEqual((handles[0].get_color(), handles[0].get_linewidth(), handles[0].get_alpha()),
+                         ("#aabbcc", 3.25, .4))
+        self.assertEqual(handles[0].get_linestyle(), "--")
+        self.assertEqual(snapshot_hierarchical_style(figure), section)
+        svg = BytesIO()
+        figure.savefig(svg, format="svg")
+        root = ElementTree.fromstring(svg.getvalue())
+        line = next(element.get("style") for element in root.iter()
+                    if "stroke: #aabbcc" in element.get("style", "") and "stroke-width: 3.25" in element.get("style", ""))
+        self.assertIn("stroke-opacity: 0.4", line)
+        self.assertIn("stroke-dasharray:", line)
+
+        apply_hierarchical_style(figure, {})
+        np.testing.assert_array_equal(branches.get_colors(), original_colors)
+        np.testing.assert_array_equal(branches.get_linewidths(), original_widths)
+        np.testing.assert_array_equal(branches.get_segments(), segments)
 
     def test_omitted_label_color_keeps_per_leaf_colors_on_a_standalone_tree(self):
         figure = _result(**{"Graph output": "Dendrogram", "Direction": "Rows",

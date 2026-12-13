@@ -105,7 +105,8 @@ def describe(project, ref):
 
 def catalog(project):
     """Every graph, then every layout, in the order of the navigator."""
-    refs = [("graph", index) for index, _ in graph_runs(project)] + layout_refs(project)
+    refs = sorted((("graph", index) for index, _ in graph_runs(project)), key=project.sheet_position)
+    refs.extend(sorted(layout_refs(project), key=project.sheet_position))
     entries = [entry for entry in (describe(project, ref) for ref in refs) if entry is not None]
     totals, seen = {}, {}
     for entry in entries:

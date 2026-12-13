@@ -16,8 +16,8 @@ validates without calculating anything; ``instantiate_template(template, sources
 data under the canonical column names and returns ``(tables, layouts)`` ready to calculate.
 """
 from collections import Counter
-from copy import deepcopy
-from dataclasses import dataclass, field
+from copy import copy, deepcopy
+from dataclasses import dataclass, field, replace
 import json
 from math import isfinite
 import os
@@ -30,7 +30,7 @@ import pandas as pd
 
 from .analysis_chain import ChainCancelled, MAX_ANALYSIS_NODES, ResultSource
 from .analysis_labels import valid_label
-from .family_workflow import same_file  # Also through links or another spelling of the path.
+from .family_workflow import export_plan, remap_family_options, same_file
 from .data import (EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_STACKS, EDITABLE_LEGACY_XY,
                    MAX_CELLS, MAX_COLUMNS, MAX_ENTRY, Dataset, _formula_tree, _project_column_kind,
                    _validated_column_order, _validated_worksheet_roles, _worksheet_roles,
@@ -278,6 +278,37 @@ def _local_ids(tables):
     return ids
 
 
+def family_template_inputs(tables, layouts, infos, selected, *, include_layouts=False):
+    """Read-only inputs for the normal template planner and writer, without copying worksheet rows.
+
+    Compact the selected analysis slots in source order. IDs remain valid until the planner assigns
+    template-local IDs, so a chain keeps its parents even when another recipe precedes it.
+    """
+    infos = tuple(infos)
+    plan = export_plan(tables, layouts, infos, selected, include_layouts=include_layouts)
+    views, refs = {}, {}
+    for title, slots in plan.slots.items():
+        dataset = tables[title]
+        mapping = {old: new for new, old in enumerate(slots)}
+        view = copy(dataset)
+        view.analyses = []
+        for old, new in mapping.items():
+            refs[title, old] = (title, new)
+            method, options = dataset.analyses[old]
+            view.analyses.append((method, remap_family_options(options, mapping, len(dataset.analyses))))
+        for attr in ("analysis_ids", "analysis_sources", "analysis_labels", "graph_styles"):
+            source = getattr(dataset, attr)
+            setattr(view, attr, {mapping[i]: source[i] for i in slots if i in source})
+        views[title] = view
+    pages = []
+    for index in plan.layouts:
+        page = copy(layouts[index])
+        page.panels = [refs.get(tuple(panel), tuple(panel)) if panel is not None else None for panel in page.panels]
+        pages.append(page)
+    included = set(plan.infos) | set(plan.global_infos)
+    return views, tuple(pages), tuple(sheet for sheet in infos if sheet.uid in included)
+
+
 def plan_template(tables, layouts=(), info_sheets=None, *, cancel=None):
     """Prepare the template of a project without writing it.
 
@@ -408,8 +439,17 @@ def plan_template(tables, layouts=(), info_sheets=None, *, cancel=None):
         else:
             if layout.tables:
                 omissions.append(Omission("linked_tables", ("layout", index), len(layout.tables)))
+            arrangement = layout.arrangement
+            if arrangement.pictures:
+                # Embedded PDFs and cached external graphs contain the original observations.
+                # Preserve their slots and dimensions, without copying any snapshot bytes.
+                omissions.append(Omission("pictures", ("layout", index), len(arrangement.pictures)))
+                sizes = tuple((i, w, h) for i, w, h, _ in arrangement.pictures)
+                arrangement = replace(arrangement, pictures=(), empty_sizes=tuple(sorted(arrangement.empty_sizes + sizes)),
+                                      clear_backgrounds=tuple(i for i in arrangement.clear_backgrounds
+                                                              if panels[i] is not None))
             layout_specs.append(LayoutSpec(layout.name, layout.columns, tuple(panels), layout.paper,
-                                           layout.background, layout.panel_size, layout.axis_alignment, layout.arrangement))
+                                           layout.background, layout.panel_size, layout.axis_alignment, arrangement))
     template = None if problems else AnalysisTemplate(tuple(specs), tuple(layout_specs))
     return TemplatePlan(template, tuple(problems), tuple(omissions), rows)
 

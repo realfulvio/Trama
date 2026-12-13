@@ -30,7 +30,9 @@ A formula can refer to another calculated column on either side of it. For examp
 
 On import, a calculated column between source columns keeps its position. The order also carries over when saving the project, exporting the worksheet, or creating an analysis template.
 
-Right-click a calculated column and choose **Keep calculated values** to make its cells editable. The current values, including blanks, stay in the same column. Other formulas can still use the column, and Undo restores its formula.
+Select a cell in a calculated column and choose **Edit → Keep calculated values** to make the column editable. You can also right-click the column heading. Apply or cancel any pending formula edit first. The current values, including blanks, stay in the same column. Other formulas can still use the column, and Undo restores its formula.
+
+Seleziona una cella della colonna calcolata e scegli **Modifica → Mantieni i valori calcolati**. Puoi anche fare clic destro sull’intestazione. Se stai modificando una formula, prima applica o annulla la modifica. La colonna diventa modificabile e conserva i valori e le celle vuote. Le altre formule continuano a usarla. **Annulla** ripristina la formula.
 
 ## Quick transformations
 

@@ -46,7 +46,8 @@ ASPECTS = ("auto", "equal")
 TREE_KEYS = ("row", "column")
 ROOT_KEYS = ("row", "column", "heatmap", "layout")
 TREE_FIELDS = ("visible", "color_mode", "color", "mixed_color", "palette", "width", "line_style", "alpha",
-               "labels", "distance", "legend_visible", "legend_title", "legend_entries")
+               "labels", "distance", "legend_visible", "legend_title", "legend_entries", "cluster_styles")
+STROKE_FIELDS = ("color", "width", "line_style", "alpha")
 LABEL_FIELDS = ("visible", "rotation", "size", "family", "bold", "color", "first", "interval")
 DISTANCE_FIELDS = ("visible", "title_visible", "minimum", "maximum", "step", "reversed")
 MAX_DISTANCE_TICKS = 200
@@ -208,20 +209,10 @@ def _distance(value, prefix):
     return out
 
 
-def _tree(value, prefix):
-    _mapping(value, prefix)
-    _unknown(value, TREE_FIELDS, prefix)
+def _stroke(value, prefix):
     out = {}
-    if "visible" in value:
-        out["visible"] = _bool(value["visible"], _path(prefix, "visible"))
-    if "color_mode" in value:
-        out["color_mode"] = _choice(value["color_mode"], COLOR_MODES, _path(prefix, "color_mode"))
     if "color" in value:
         out["color"] = _color(value["color"], _path(prefix, "color"))
-    if "mixed_color" in value:
-        out["mixed_color"] = _color(value["mixed_color"], _path(prefix, "mixed_color"))
-    if "palette" in value:
-        out["palette"] = _palette(value["palette"], _path(prefix, "palette"))
     if "width" in value:
         width = _number(value["width"], _path(prefix, "width"))
         if not 0 < width <= 12:
@@ -234,6 +225,34 @@ def _tree(value, prefix):
         if not 0 <= alpha <= 1:
             _fail(_path(prefix, "alpha"), "Enter an opacity from 0 to 1.")
         out["alpha"] = alpha
+    return out
+
+
+def _tree(value, prefix):
+    _mapping(value, prefix)
+    _unknown(value, TREE_FIELDS, prefix)
+    out = _stroke(value, prefix)
+    if "visible" in value:
+        out["visible"] = _bool(value["visible"], _path(prefix, "visible"))
+    if "color_mode" in value:
+        out["color_mode"] = _choice(value["color_mode"], COLOR_MODES, _path(prefix, "color_mode"))
+    if "mixed_color" in value:
+        out["mixed_color"] = _color(value["mixed_color"], _path(prefix, "mixed_color"))
+    if "palette" in value:
+        out["palette"] = _palette(value["palette"], _path(prefix, "palette"))
+    if "cluster_styles" in value:
+        field = _path(prefix, "cluster_styles")
+        styles = {}
+        for group, stroke in _mapping(value["cluster_styles"], field).items():
+            if not isinstance(group, str) or not group.isascii() or not group.isdecimal() or group.startswith("0"):
+                _fail(field, "Invalid cluster number.")
+            path = _path(field, group)
+            _mapping(stroke, path)
+            _unknown(stroke, STROKE_FIELDS, path)
+            if checked := _stroke(stroke, path):
+                styles[group] = checked
+        if styles:
+            out["cluster_styles"] = styles
     if "labels" in value:
         out["labels"] = _labels(value["labels"], _path(prefix, "labels"))
     if "distance" in value:
@@ -394,6 +413,34 @@ def describe_hierarchical_artists(figure):
     return described
 
 
+def describe_hierarchical_topology(figure):
+    """Recorded dendrogram topology for each native tree in ``figure``. Empty for any other figure."""
+    meta = _meta(figure)
+    if meta is None:
+        return {}
+    described = {}
+    heat = meta["components"].get("heatmap")
+    heatmap_axes = heat["axes"] if heat is not None else None
+    for key in TREE_KEYS:
+        comp = meta["components"].get(key)
+        if comp is None:
+            continue
+        described[key] = {
+            "axis": key,
+            "axes": comp["axes"],
+            "branches": comp["branches"],
+            "distance_dimension": comp["distance_dimension"],
+            "margin": comp["margin"],
+            "leaf_order": comp["leaf_order"],
+            "children": comp["children"],
+            "merge_heights": comp.get("merge_heights"),
+            "leaf_labels": comp["leaf_labels"],
+            "cluster_ids": comp["cluster_ids"],
+            "heatmap_axes": heatmap_axes,
+        }
+    return described
+
+
 def snapshot_hierarchical_style(figure):
     """Independent copy of the applied override. ``{}`` before the first override."""
     meta = _meta(figure)
@@ -418,6 +465,12 @@ def baseline_hierarchical_style(figure):
     if layout:
         section["layout"] = deepcopy(layout)
     return section
+
+
+def has_cluster_branch_styles(style):
+    """Whether a graph style uses the project format that stores individual branch strokes."""
+    section = (style or {}).get("hierarchical", {})
+    return any(section.get(key, {}).get("cluster_styles") for key in TREE_KEYS)
 
 
 def _ensure(figure):
@@ -459,7 +512,7 @@ def _line_style(options):
 
 
 def register_tree(figure, key, axes, branches, *, horizontal, margin, order, cluster_ids, children,
-                  leaf_labels, label_colors, options, palette, mixed_color):
+                  leaf_labels, label_colors, options, palette, mixed_color, merge_heights=None):
     """Remember one dendrogram. Reading the artists does not change the figure."""
     if key not in TREE_KEYS:
         return
@@ -480,6 +533,7 @@ def register_tree(figure, key, axes, branches, *, horizontal, margin, order, clu
         "leaf_order": tuple(int(index) for index in order),
         "cluster_ids": None if cluster_ids is None else tuple(int(index) for index in cluster_ids),
         "children": tuple((int(left), int(right)) for left, right in np.asarray(children)[:, :2]),
+        "merge_heights": None if merge_heights is None else tuple(float(value) for value in merge_heights),
         "leaf_labels": tuple(str(text) for text in leaf_labels),
         "label_colors": leaf_colors,
         "label_host": None if margin else axes,
@@ -626,19 +680,16 @@ def _branch_groups(children, cluster_ids):
     return assigned
 
 
-def _branch_colors(comp, merged, override):
+def _branch_colors(comp, merged, groups):
     mode = merged.get("color_mode", "analysis")
     if mode == "single":
-        return [merged["color"]] * len(comp["branches"].get_segments())
+        return [merged["color"]] * len(comp["children"])
     if mode == "cluster":
-        cluster_ids = comp["cluster_ids"]
-        segments = len(comp["branches"].get_segments())
-        if not cluster_ids:
-            return [merged["mixed_color"]] * segments
         palette = merged["palette"]
         mixed = merged["mixed_color"]
-        return [palette[(group - 1) % len(palette)] if group else mixed
-                for group in _branch_groups(comp["children"], cluster_ids)]
+        if not groups:
+            return [mixed] * len(comp["children"])
+        return [palette[(group - 1) % len(palette)] if group else mixed for group in groups]
     return list(comp["captured"]["colors"])
 
 
@@ -848,9 +899,13 @@ def _apply_cluster_legend(comp, merged):
         # Layout previews deepcopy the artist, but Matplotlib can retain its original remover.
         existing._remove_method = figure.legends.remove
         existing.remove()
-    if not merged["legend_visible"] or not merged["visible"] or merged["color_mode"] == "single":
+    if not merged["legend_visible"] or not merged["visible"]:
         return
-    if merged["color_mode"] == "analysis" and not comp["analysis_colored"]:
+    groups = sorted(set(comp["cluster_ids"]))
+    styles = merged.get("cluster_styles", {})
+    styled_groups = any(str(group) in styles for group in groups)
+    mode = merged["color_mode"]
+    if not styled_groups and (mode == "single" or (mode == "analysis" and not comp["analysis_colored"])):
         return
     style = getattr(axes, "_tramastat_style", {})
     location = style.get("legend")
@@ -858,13 +913,19 @@ def _apply_cluster_legend(comp, merged):
         return
     if location in (None, "best"):
         location = "outside center right"
-    palette = merged["palette"] if merged["color_mode"] == "cluster" else comp["baseline"]["palette"]
-    groups = sorted(set(comp["cluster_ids"]))
+    palette = merged["palette"] if mode == "cluster" else comp["baseline"]["palette"]
     entries = merged["legend_entries"]
     if {entry["group"] for entry in entries} != set(groups):
         entries = [{"group": group, "label": f"Cluster {group}"} for group in groups]
-    lines = [Line2D([], [], color=palette[(entry["group"] - 1) % len(palette)], linewidth=merged["width"],
-                    linestyle=merged["line_style"], alpha=merged["alpha"]) for entry in entries]
+    lines = []
+    for entry in entries:
+        group = entry["group"]
+        stroke = styles.get(str(group), {})
+        color = (merged["color"] if mode == "single" or (mode == "analysis" and not comp["analysis_colored"])
+                 else palette[(group - 1) % len(palette)])
+        lines.append(Line2D([], [], color=stroke.get("color", color), linewidth=stroke.get("width", merged["width"]),
+                            linestyle=stroke.get("line_style", merged["line_style"]),
+                            alpha=stroke.get("alpha", merged["alpha"])))
     legend = figure.legend(lines, [entry["label"] for entry in entries], title=merged["legend_title"],
                            loc=location, frameon=False)
     legend._tramastat_legend_keys = tuple(f"gid:cluster-{entry['group']}" for entry in entries)
@@ -883,10 +944,22 @@ def _apply_cluster_legend(comp, merged):
 
 def _apply_tree(comp, merged, override):
     branches = comp["branches"]
-    branches.set_colors(_branch_colors(comp, merged, override))
-    branches.set_linewidth(float(merged["width"]))
-    branches.set_linestyle(merged["line_style"])
-    branches.set_alpha(float(merged["alpha"]))
+    styles = merged.get("cluster_styles", {})
+    ids = comp["cluster_ids"]
+    groups = _branch_groups(comp["children"], ids) if ids and (styles or merged["color_mode"] == "cluster") else ()
+    colors = _branch_colors(comp, merged, groups)
+    strokes = [styles.get(str(group), {}) for group in groups] if styles else ()
+    if any(strokes):
+        branches.set_alpha(None)
+        branches.set_colors([to_rgba(stroke.get("color", color), stroke.get("alpha", merged["alpha"]))
+                             for stroke, color in zip(strokes, colors, strict=True)])
+        branches.set_linewidth([stroke.get("width", merged["width"]) for stroke in strokes])
+        branches.set_linestyle([stroke.get("line_style", merged["line_style"]) for stroke in strokes])
+    else:
+        branches.set_colors(colors)
+        branches.set_linewidth(float(merged["width"]))
+        branches.set_linestyle(merged["line_style"])
+        branches.set_alpha(float(merged["alpha"]))
     branches.set_visible(bool(merged["visible"]))
     visible = bool(merged["visible"])
     for line, was_visible in zip(comp["decorations"], comp["decoration_visible"], strict=True):

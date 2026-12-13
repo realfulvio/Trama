@@ -460,7 +460,8 @@ class QtLayoutObjectsTests(unittest.TestCase):
         win.sessions.active.project = project
         win.show_sheet("layout", 0)
         win.actions["layout_objects"].trigger()
-        self.app.processEvents()
+        # Finishing the live external-link refresh can replace the whole page and its buttons.
+        self._wait(win)
         dock = win.page.layout_objects_dock
 
         # Linked table appears first (above panels), selecting it disables arrange buttons & shows explanation
@@ -503,7 +504,7 @@ class QtLayoutObjectsTests(unittest.TestCase):
 
         # Return to layout 0, valid external panel 1 -> origin opens second tab at ext_ok.alab
         win.show_sheet("layout", 0)
-        self.app.processEvents()
+        self._wait(win)
         dock = win.page.layout_objects_dock
         dock.tree.setCurrentItem(dock.row_for_slot(1), 0)
         self.app.processEvents()

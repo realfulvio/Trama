@@ -4,15 +4,30 @@ from PySide6.QtCore import QEvent, QMimeData, QObject, Qt, QTimer
 from PySide6.QtGui import QDrag
 from PySide6.QtWidgets import QTreeWidget
 
+from . import theme
+
 
 GRAPH_MIME = "application/x-trama-graph"
 
 
 class GraphNavigator(QTreeWidget):
+    HighlightRole = Qt.ItemDataRole.UserRole + 2
+
     def __init__(self, graph_id):
         super().__init__()
         self.graph_id = graph_id
         self.pending_drop = None
+
+    def drawRow(self, painter, option, index):
+        # Item styles may override BackgroundRole, especially for the active row.
+        color = index.data(self.HighlightRole)
+        if color:
+            painter.fillRect(option.rect, theme.color(f"sheet_{color}"))
+        super().drawRow(painter, option, index)
+        if color:
+            stripe = option.rect.adjusted(0, 1, 0, -1)
+            stripe.setWidth(4)
+            painter.fillRect(stripe, theme.color(f"swatch_{color}"))
 
     def startDrag(self, _actions):
         item = self.currentItem()

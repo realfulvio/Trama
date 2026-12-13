@@ -1103,7 +1103,19 @@ def _release_143_scenario(smoke, window):
     check_release_143(smoke, window)
 
 
+def _text_info_scenario(smoke, window):
+    from .text_info_smoke import run
+    run(smoke, window)
+
+
+def _info_notes_scenario(smoke, window):
+    from .info_notes_smoke import run
+    run(smoke, window)
+
+
 SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-excel-workbook": _excel_scenario, "qt-worksheet-preview": _worksheet_preview_scenario,
+             "qt-info-notes": _info_notes_scenario,
+             "qt-text-info": _text_info_scenario,
              "qt-number-format": _number_format_scenario, "qt-repeat-analysis": _repeat_scenario,
              "qt-batch-figure-styles": _batch_figure_styles_scenario, "qt-layout-crop": _layout_crop_scenario,
              "qt-layout-background": _layout_background_scenario, "qt-layout-copy-center": _layout_copy_center_scenario,

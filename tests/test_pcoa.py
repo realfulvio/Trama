@@ -237,6 +237,29 @@ class PermutationTest(unittest.TestCase):
 
 
 class Interfaces(unittest.TestCase):
+    def test_inertia_caption_fits_short_and_full_height_plots(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+        self.addCleanup(set_language, active_language())
+        sheets, _ = pcoa.run(adapter.frame("euclidea"), recipe(**{pcoa.TEST: True, pcoa.PERMUTATIONS: 99}))
+        for language in ("it", "en"):
+            set_language(language)
+            figure = plot.graph(plot.ORDINATION_METHOD, sheets[pcoa.COORDINATES], {}).figure
+            canvas = FigureCanvasAgg(figure)
+            label = figure.axes[0].yaxis.label
+            caption = label.get_text()
+            for dpi, height in ((150, 2.2), (100, 6), (100, 2.2)):
+                with self.subTest(language=language, dpi=dpi, height=height):
+                    figure.set_dpi(dpi)
+                    figure.set_size_inches(7.5, height)
+                    canvas.draw()
+                    bounds = label.get_window_extent(canvas.get_renderer())
+                    self.assertGreaterEqual(bounds.y0, 0)
+                    self.assertLessEqual(bounds.y1, figure.bbox.height)
+                    self.assertEqual(label.get_text(), caption)
+                    if height == 6:
+                        self.assertLess(bounds.width, 2 * dpi * label.get_fontsize() / 72)
+
     def test_italian_view(self):
         previous = active_language()
         try:

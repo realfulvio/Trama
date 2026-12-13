@@ -77,6 +77,30 @@ class TemplateTestCase(unittest.TestCase):
 
 
 class WriteTests(TemplateTestCase):
+    def test_layout_snapshots_are_not_carried_by_a_template(self):
+        from matplotlib.figure import Figure
+        from analisi.layout_arrangement import PanelArrangement
+        from analisi.layout_picture import capture_picture
+        from analisi.layout_graph_link import LayoutGraphLink
+        from analisi.presentation import Layout
+
+        figure = Figure()
+        figure.add_subplot().set_title(SENTINEL)
+        picture = capture_picture(figure)
+        link = LayoutGraphLink(str(self.folder / "outside.alab"), "Data", 0, "Linear regression")
+        arrangement = PanelArrangement(pictures=((0, *picture), (1, *picture)), clear_backgrounds=(0,))
+        layout = Layout("Plate", 2, [None, None], arrangement=arrangement, graph_links=((0, link),))
+        target = self.write(layouts=[layout])
+        text = target.read_text(encoding="utf-8")
+        self.assertNotIn(picture[2], text)
+        self.assertNotIn("outside.alab", text)
+        saved = read_template(target).layouts[0]
+        self.assertFalse(saved.arrangement.pictures)
+        self.assertEqual(saved.arrangement.empty_sizes[0][:3], (0, *picture[:2]))
+        self.assertEqual(len(layout.arrangement.pictures), 2)
+        self.assertEqual(sum(o.count for o in plan_template(self.tables, [layout]).omissions
+                             if o.code == "pictures"), 2)
+
     def test_only_metadata_travels_and_the_project_is_untouched(self):
         before = self.folder / "before.alab"
         save_project(before, self.tables, layouts=self.layouts)

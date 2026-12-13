@@ -20,6 +20,7 @@ INTERFACE = {
     "field.distance": ("Distance", "Distanza"),
     "field.test": ("Dispersion test (PERMDISP)", "Test della dispersione (PERMDISP)"),
     "field.bias": ("Small-sample correction √(n/(n − 1))", "Correzione per la numerosità √(n/(n − 1))"),
+    "field.center": ("Dispersion center", "Centro della dispersione"),
     "field.scheme": ("Permutation scheme", "Schema di permutazione"),
     "field.method": ("Conditional permutations", "Permutazioni condizionali"),
     "field.pairs": ("Pairwise comparisons", "Confronti a coppie"),
@@ -31,6 +32,7 @@ INTERFACE = {
     "name.block": ("Block", "Blocco"),
     "name.test": ("Dispersion test", "Test della dispersione"),
     "name.bias": ("Small-sample correction", "Correzione per la numerosità"),
+    "name.center": ("Dispersion center", "Centro della dispersione"),
     "name.scheme": ("Permutation scheme", "Schema di permutazione"),
     "name.method": ("Conditional permutations", "Permutazioni condizionali"),
     "name.pairs": ("Pairwise comparisons", "Confronti a coppie"),
@@ -39,6 +41,8 @@ INTERFACE = {
     "choice.euclidean": ("Euclidean", "Euclidea"),
     "choice.standardized": ("Euclidean (standardized)", "Euclidea (standardizzata)"),
     "choice.bray": ("Bray–Curtis (Lingoes correction)", "Bray–Curtis (correzione di Lingoes)"),
+    "choice.centroid": ("Centroid", "Centroide"),
+    "choice.median": ("Spatial median", "Mediana spaziale"),
     "choice.residuals": ("Permutation of residuals", "Permutazione dei residui"),
     "choice.conditional": ("Conditional permutation of distances", "Permutazione condizionale delle distanze"),
     "choice.enumeration": ("Full enumeration", "Enumerazione completa"),
@@ -93,21 +97,50 @@ INTERFACE = {
     "note.test": (
         "PERMDISP: distance of each row from the centroid of its group, compared by a one-way ANOVA. It needs a group "
         "with at least two levels and at least two complete rows in every level. The scheme below chooses how p is "
-        "obtained. Changing the seed, the permutations, the pairs or the correction reuses the ordination when the "
-        "rows stay the same.",
+        "obtained. Changing the center, the seed, the permutations, the pairs or the correction reuses the ordination "
+        "when the rows stay the same.",
         "PERMDISP: distanza di ogni riga dal centroide del suo gruppo, confrontata con un’ANOVA a una via. Servono un "
         "gruppo con almeno due livelli e almeno due righe complete per livello. Lo schema sotto sceglie come si ottiene "
-        "p. Cambiare seme, permutazioni, coppie o correzione riusa l’ordinamento se le righe restano le stesse."),
+        "p. Cambiare centro, seme, permutazioni, coppie o correzione riusa l’ordinamento se le righe restano le stesse."),
+    "note.test.median": (
+        "PERMDISP: distance of each row from the spatial median of its group, compared by a one-way ANOVA. It needs a "
+        "group with at least two levels and at least two complete rows in every level. The scheme below chooses how p "
+        "is obtained. Changing the center, the seed, the permutations, the pairs or the correction reuses the "
+        "ordination when the rows stay the same.",
+        "PERMDISP: distanza di ogni riga dalla mediana spaziale del suo gruppo, confrontata con un’ANOVA a una via. "
+        "Servono un gruppo con almeno due livelli e almeno due righe complete per livello. Lo schema sotto sceglie come "
+        "si ottiene p. Cambiare centro, seme, permutazioni, coppie o correzione riusa l’ordinamento se le righe restano "
+        "le stesse."),
+    "note.Centroid": (
+        "Each distance is measured from the centroid of the group, the mean of its rows on every positive axis. The "
+        "centroid stays fixed while the distances are permuted.",
+        "Ogni distanza è misurata dal centroide del gruppo, la media delle sue righe su tutti gli assi positivi. Il "
+        "centroide resta fisso mentre le distanze vengono permutate."),
+    "note.Spatial median": (
+        "Each distance is measured from the spatial median of the group in every positive axis. The median stays "
+        "fixed while the distances are permuted. The graph shows that median projected on the two axes drawn.",
+        "Ogni distanza è misurata dalla mediana spaziale del gruppo in tutti gli assi positivi. La mediana resta fissa "
+        "mentre le distanze vengono permutate. Il grafico mostra quella mediana proiettata sui due assi disegnati."),
     "note.Permutation of residuals": (
         "The omnibus shuffles the residuals of distance ~ group across the whole sample (vegan::permutest.betadisper). "
         "Centroids stay fixed. p = (extreme + 1) / (B + 1).",
         "L’omnibus rimescola i residui di distanza ~ gruppo su tutto il campione (vegan::permutest.betadisper). I "
         "centroidi restano fissi. p = (estreme + 1) / (B + 1)."),
+    "note.Permutation of residuals.median": (
+        "The omnibus shuffles the residuals of distance ~ group across the whole sample (vegan::permutest.betadisper). "
+        "The spatial median stays fixed. p = (extreme + 1) / (B + 1).",
+        "L’omnibus rimescola i residui di distanza ~ gruppo su tutto il campione (vegan::permutest.betadisper). La "
+        "mediana spaziale resta fissa. p = (estreme + 1) / (B + 1)."),
     "note.Conditional permutation of distances": (
         "The omnibus shuffles the observed distances inside each block. Centroids and group labels stay fixed, so the "
         "result is conditional on the distances already computed.",
         "L’omnibus rimescola le distanze osservate dentro ogni blocco. Centroidi ed etichette dei gruppi restano fissi: "
         "il risultato è condizionato alle distanze già calcolate."),
+    "note.Conditional permutation of distances.median": (
+        "The omnibus shuffles the observed distances inside each block. The spatial median and the group labels stay "
+        "fixed, so the result is conditional on the distances already computed.",
+        "L’omnibus rimescola le distanze osservate dentro ogni blocco. La mediana spaziale e le etichette dei gruppi "
+        "restano fisse: il risultato è condizionato alle distanze già calcolate."),
     "note.Full enumeration": (
         "Lists every order of the distances inside each block, including the observed one. p = extreme / total. At "
         "most 100,000 index permutations; above that or above the work budget, p is empty and the observed F stays. "
@@ -127,6 +160,13 @@ INTERFACE = {
         "Tutte le coppie, oppure ogni altro gruppo contro il riferimento. Ogni ANOVA riusa le distanze al centroide del "
         "fit globale e le permuta dentro i blocchi della coppia. Holm corregge solo le coppie di cui è stato calcolato "
         "p. Una coppia che non si può scambiare riporta il motivo."),
+    "note.pairs.median": (
+        "All pairs, or each other group against the reference. Each ANOVA reuses the distances to the spatial median "
+        "from the global fit and permutes those distances inside the blocks of the pair. Holm adjusts only the pairs "
+        "whose p was computed. A pair that cannot be exchanged reports the reason.",
+        "Tutte le coppie, oppure ogni altro gruppo contro il riferimento. Ogni ANOVA riusa le distanze dalla mediana "
+        "spaziale del fit globale e le permuta dentro i blocchi della coppia. Holm corregge solo le coppie di cui è "
+        "stato calcolato p. Una coppia che non si può scambiare riporta il motivo."),
     "note.seed": ("The same seed and the same number of permutations give the same p. p = (extreme + 1) / (B + 1).",
                   "Lo stesso seme e lo stesso numero di permutazioni danno lo stesso p. p = (estreme + 1) / (B + 1)."),
     "hint.plan": ("{n} complete rows, {variables} variables, {groups}; {blocks}.",
@@ -151,6 +191,9 @@ INTERFACE = {
                            "(residual variance 0)",
                            "F e p non calcolati: le distanze dal centroide sono uguali dentro ogni gruppo (varianza "
                            "residua 0)"),
+    "word.residual_zero_median": (
+        "F and p not computed: the distances to the spatial median are equal within every group (residual variance 0)",
+        "F e p non calcolati: le distanze dalla mediana spaziale sono uguali dentro ogni gruppo (varianza residua 0)"),
     "word.single_blocks": ("Inference unavailable: every block has a single row",
                            "Inferenza non disponibile: ogni blocco ha una sola riga"),
     "word.enumeration_count": ("p not computed: the full enumeration exceeds the limit of 100,000 index permutations",
@@ -165,6 +208,10 @@ INTERFACE = {
     "word.reason_work": ("The full enumeration exceeds the work budget",
                          "L’enumerazione completa supera il budget di lavoro"),
     "word.reason_residual": ("Residual variance is 0", "Varianza residua 0"),
+    "word.median_group": ("Spatial median did not converge for group {group}",
+                          "La mediana spaziale non è convergita per il gruppo {group}"),
+    "word.median_groups": ("Spatial median did not converge for groups {groups}",
+                           "La mediana spaziale non è convergita per i gruppi {groups}"),
     "word.groups": ("Groups", "Gruppi"),
     "word.residual": ("Residual", "Residuo"),
     "word.total": ("Total", "Totale"),
@@ -179,6 +226,9 @@ INTERFACE = {
     "graph.axis_plain": ("Axis {axis}", "Asse {axis}"),
     "graph.rows": ("Rows", "Righe"),
     "graph.centroids": ("Group centroids", "Centroidi dei gruppi"),
+    "graph.medians": ("Spatial medians", "Mediane spaziali"),
+    "graph.dispersion_median": ("Distances to the spatial median", "Distanze dalla mediana spaziale"),
+    "graph.distance_median": ("Distance to spatial median", "Distanza dalla mediana spaziale"),
     "graph.mean": ("Mean distance", "Distanza media"),
     "graph.distance": ("Distance to centroid", "Distanza dal centroide"),
     "graph.group": ("Group", "Gruppo"),
@@ -207,7 +257,10 @@ INTERFACE = {
     "graph.field.x": ("Horizontal axis", "Asse orizzontale"),
     "graph.field.y": ("Vertical axis", "Asse verticale"),
     "graph.field.centroids": ("Show the group centroids", "Mostra i centroidi dei gruppi"),
+    "graph.field.medians": ("Show the spatial medians", "Mostra le mediane spaziali"),
     "graph.field.segments": ("Segments from each point to its centroid", "Segmenti da ogni punto al suo centroide"),
+    "graph.field.median_segments": ("Segments from each point to its spatial median",
+                                    "Segmenti da ogni punto alla sua mediana spaziale"),
     "graph.name.centroids": ("Centroids", "Centroidi"),
     "graph.name.segments": ("Segments to centroids", "Segmenti ai centroidi"),
     "graph.choice.axis": ("Axis {axis} ({share} %)", "Asse {axis} ({share} %)"),
@@ -292,6 +345,7 @@ SHEETS = {
     "Dispersion by group": ("Dispersion by group", "Dispersione per gruppo"),
     "PERMDISP table": ("PERMDISP table", "Tabella PERMDISP"),
     "Pairwise dispersions": ("Pairwise dispersions", "Dispersioni a coppie"),
+    "Spatial median": ("Spatial median", "Mediana spaziale"),
     "Omitted rows": ("Omitted rows", "Righe omesse"),
     "Settings": ("Settings", "Impostazioni"),
 }
@@ -310,6 +364,7 @@ HEADERS = {
     "Cumulative inertia (%)": ("Cumulative inertia (%)", "Inerzia cumulata (%)"),
     "Source row": ("Source row", "Riga di origine"), "Row identifier": ("Row identifier", "Identificativo"),
     "Distance to centroid": ("Distance to centroid", "Distanza dal centroide"),
+    "Distance to spatial median": ("Distance to spatial median", "Distanza dalla mediana spaziale"),
     "Mean distance": ("Mean distance", "Distanza media"), "SD of distances": ("SD of distances", "DS delle distanze"),
     "Source": ("Source", "Fonte"), "Df": ("Df", "Gdl"), "Sum of squares": ("Sum of squares", "Somma dei quadrati"),
     "Mean square": ("Mean square", "Media dei quadrati"), "Reason": ("Reason", "Motivo"),
@@ -366,12 +421,19 @@ SETTINGS = {
     "Positive axes": "Assi positivi", "Coordinates sheet": "Foglio delle coordinate",
     "the first 100 axes; the eigenvalues sheet and the distances to the centroids use every positive axis":
         "i primi 100 assi; il foglio degli autovalori e le distanze dai centroidi usano tutti gli assi positivi",
+    "the first 100 axes; the eigenvalues sheet and the distances to the spatial median use every positive axis":
+        "i primi 100 assi; il foglio degli autovalori e le distanze dalla mediana spaziale usano tutti gli assi positivi",
     "Dispersion test": "Test della dispersione",
     "PERMDISP: distance of every row from the centroid of its group in the space of every positive axis; one-way "
     "ANOVA of the distances":
         "PERMDISP: distanza di ogni riga dal centroide del suo gruppo nello spazio di tutti gli assi positivi; ANOVA a "
         "una via delle distanze",
-    "Group center": "Centro del gruppo", "Centroid": "Centroide",
+    "PERMDISP: distance of every row from the spatial median of its group in the space of every positive axis; "
+    "one-way ANOVA of the distances":
+        "PERMDISP: distanza di ogni riga dalla mediana spaziale del suo gruppo nello spazio di tutti gli assi "
+        "positivi; ANOVA a una via delle distanze",
+    "Group center": "Centro del gruppo", "Centroid": "Centroide", "Spatial median": "Mediana spaziale",
+    "Dispersion center": "Centro della dispersione", "Convergence": "Convergenza",
     "Small-sample correction": "Correzione per la numerosità",
     "distances × √(n_group / (n_group − 1))": "distanze × √(n_gruppo / (n_gruppo − 1))",
     "No": "No", "Yes": "Sì", "Not requested": "Non richiesto",
@@ -391,6 +453,7 @@ SETTINGS = {
     "Designs with blocks, pairwise comparisons, the spatial median and supplementary rows":
         "Disegni con blocchi, confronti a coppie, mediana spaziale e righe supplementari",
     "The spatial median and supplementary rows": "La mediana spaziale e le righe supplementari",
+    "Supplementary rows": "Le righe supplementari",
     "Permutation scheme": "Schema di permutazione",
     "Conditional permutation of distances": "Permutazione condizionale delle distanze",
     "Block": "Blocco", "Blocks": "Blocchi", "Single-row blocks": "Blocchi di una sola riga",
@@ -402,10 +465,20 @@ SETTINGS = {
         "Le distanze sono scambiabili fra le righe dello stesso blocco. Un risultato condizionale è condizionato alle "
         "distanze osservate: i centroidi restano ai valori già stimati e le etichette dei gruppi restano sulle loro "
         "righe. Il numero 1 e il testo \"1\" sono blocchi diversi, e un blocco di una riga resta un blocco a sé.",
+    "Distances are exchangeable among the rows of the same block. A conditional result is conditional on the observed "
+    "distances: the spatial medians stay at the values already estimated and the group labels stay on their rows. The "
+    "number 1 and the text \"1\" are different blocks, and a block with one row stays its own block.":
+        "Le distanze sono scambiabili fra le righe dello stesso blocco. Un risultato condizionale è condizionato alle "
+        "distanze osservate: le mediane spaziali restano ai valori già stimati e le etichette dei gruppi restano sulle "
+        "loro righe. Il numero 1 e il testo \"1\" sono blocchi diversi, e un blocco di una riga resta un blocco a sé.",
     "the residuals of distance ~ group are shuffled across the whole sample, the same groups are fitted again and F "
     "is computed; the observed centroids stay fixed. The block does not restrict this omnibus.":
         "i residui di distanza ~ gruppo sono rimescolati su tutto il campione, gli stessi gruppi vengono adattati di "
         "nuovo e si calcola F; i centroidi osservati restano fissi. Il blocco non restringe questo omnibus.",
+    "the residuals of distance ~ group are shuffled across the whole sample, the same groups are fitted again and F "
+    "is computed; the observed spatial median stays fixed. The block does not restrict this omnibus.":
+        "i residui di distanza ~ gruppo sono rimescolati su tutto il campione, gli stessi gruppi vengono adattati di "
+        "nuovo e si calcola F; la mediana spaziale osservata resta fissa. Il blocco non restringe questo omnibus.",
     "F* ≥ observed F − √ε (ε of float64)": "F* ≥ F osservata − √ε (ε di float64)",
     "Conditional permutations": "Permutazioni condizionali",
     "Full enumeration": "Enumerazione completa", "Monte Carlo": "Monte Carlo",
@@ -415,6 +488,10 @@ SETTINGS = {
     "observed F. Centroids and group labels stay fixed.":
         "viene elencato ogni ordine delle distanze osservate dentro ogni blocco, identità compresa, che riproduce la "
         "F osservata. Centroidi ed etichette dei gruppi restano fissi.",
+    "every order of the observed distances inside each block is listed, including the identity, which reproduces the "
+    "observed F. The spatial median and the group labels stay fixed.":
+        "viene elencato ogni ordine delle distanze osservate dentro ogni blocco, identità compresa, che riproduce la "
+        "F osservata. La mediana spaziale e le etichette dei gruppi restano fissi.",
     "p = extreme / total, over the listed index permutations":
         "p = estreme / totale, sulle permutazioni di indici elencate",
     "Enumeration": "Enumerazione",
@@ -432,6 +509,10 @@ SETTINGS = {
     "fixed":
         "le distanze osservate sono rimescolate dentro ogni blocco e si ricalcola F; centroidi ed etichette dei gruppi "
         "restano fissi",
+    "the observed distances are shuffled within each block and F is computed again; the spatial median and the group "
+    "labels stay fixed":
+        "le distanze osservate sono rimescolate dentro ogni blocco e si ricalcola F; la mediana spaziale e le "
+        "etichette dei gruppi restano fissi",
     "Pairwise comparisons": "Confronti a coppie",
     "All pairs": "Tutte le coppie", "Versus reference": "Contro il riferimento",
     "Pairwise definition": "Definizione dei confronti",
@@ -442,6 +523,16 @@ SETTINGS = {
     "labels in alphabetical order.":
         "Per ogni coppia, l’ANOVA a due gruppi usa le distanze al centroide del fit globale, limitate alle righe dei "
         "due gruppi. Quelle distanze sono poi permutate dentro i blocchi della coppia, con lo stesso schema "
+        "condizionale, anche se l’omnibus permuta i residui. La correzione di Holm usa solo le coppie di cui è stato "
+        "calcolato p. La differenza (B − A) è la distanza media della seconda etichetta meno la distanza media della "
+        "prima, etichette in ordine alfabetico.",
+    "For each pair, the two-group ANOVA uses the distances to the spatial median from the global fit, restricted to "
+    "the rows of the two groups. Those distances are then permuted within the blocks of the pair, with the same "
+    "conditional scheme, even when the omnibus permutes residuals. Holm adjustment uses only the pairs whose p was "
+    "computed. Difference (B − A) is the mean distance of the second label minus the mean distance of the first, "
+    "labels in alphabetical order.":
+        "Per ogni coppia, l’ANOVA a due gruppi usa le distanze alla mediana spaziale del fit globale, limitate alle "
+        "righe dei due gruppi. Quelle distanze sono poi permutate dentro i blocchi della coppia, con lo stesso schema "
         "condizionale, anche se l’omnibus permuta i residui. La correzione di Holm usa solo le coppie di cui è stato "
         "calcolato p. La differenza (B − A) è la distanza media della seconda etichetta meno la distanza media della "
         "prima, etichette in ordine alfabetico.",

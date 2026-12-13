@@ -1,4 +1,5 @@
 """Presentation settings shared by the Tk and Qt worksheets."""
+from functools import lru_cache
 import re
 
 from .i18n import load_preferences, save_preferences
@@ -30,11 +31,20 @@ def zoom_step(current, step):
     return ZOOM_LEVELS[max(0, min(len(ZOOM_LEVELS) - 1, index + step))]
 
 
-def text_on_background(color):
+@lru_cache(maxsize=512)
+def relative_luminance(color):
     channels = [int(color[start:start + 2], 16) / 255 for start in (1, 3, 5)]
     linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
-    luminance = sum(weight * value for weight, value in zip((.2126, .7152, .0722), linear))
-    return "#ffffff" if luminance < .179 else "#000000"
+    return sum(weight * value for weight, value in zip((.2126, .7152, .0722), linear))
+
+
+def contrast_ratio(a, b):
+    low, high = sorted((relative_luminance(a), relative_luminance(b)))
+    return (high + .05) / (low + .05)
+
+
+def text_on_background(color):
+    return "#ffffff" if relative_luminance(color) < .179 else "#000000"
 
 
 def _color(value):

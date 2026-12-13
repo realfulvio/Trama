@@ -243,6 +243,50 @@ class SourceLinkTests(unittest.TestCase):
         self.assertEqual(column(project, title, "Peso"), [10, 20, 30])
         self.assertEqual(Path(project.tables[title].source_link.path).name, "wider.csv")
 
+    def test_exclusion_positions_survive_refresh_reopen_and_undo(self):
+        path = self.write("stars.csv", "ID,X,Y\nA,*1,3\nB,2,5*\nC,3,7\n")
+        options = ImportOptions(mark_excluded=True, leading_star=True)
+        project, title = link_file(path, options=options)
+        saved = self.folder / "stars.alab"
+        project.save(saved)
+        record = json.loads(saved.read_text(encoding="utf-8"))["tables"][0]
+        self.assertNotIn("source_link", record)
+        self.assertIn("source_link_stars", record)
+        project = _project()
+        project.load(saved)
+        self.assertEqual(project.tables[title].source_link.options, options)
+        self.assertEqual(project.tables[title].excluded, {(0, 1), (1, 2)})
+        self.write("stars.csv", "ID,X,Y\nA,1,3\nB,2,*5\nC,*3,7\n")
+        plan = plan_for(project, title)
+        self.assertEqual(plan.count(MODIFIED), 2)
+        project.update_from_source(title, plan)
+        self.assertEqual(project.tables[title].excluded, {(1, 2), (2, 1)})
+        project.undo()
+        self.assertEqual(project.tables[title].excluded, {(0, 1), (1, 2)})
+        project.undo(redo=True)
+        self.assertEqual(project.tables[title].excluded, {(1, 2), (2, 1)})
+
+        doc = json.loads(saved.read_text(encoding="utf-8"))
+        row = doc["tables"][0]
+        row["source_link"] = row.pop("source_link_stars")
+        saved.write_text(json.dumps(doc), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            _project().load(saved)
+
+    def test_legacy_trailing_only_keeps_leading_text_literal(self):
+        path = self.write("legacy.csv", "ID,X\nA,*1\nB,2*\n")
+        project, title = link_file(path, options=ImportOptions(mark_excluded=True))
+        link = project.tables[title].source_link
+        record = link_record(link)
+        self.assertNotIn("leading_star", record["options"])
+        self.assertEqual(engine.record_key(link), "source_link")
+        self.assertFalse(read_link_record(record).options.leading_star)
+        self.assertEqual(column(project, title, "X")[0], "*1")
+        self.assertEqual(project.tables[title].excluded, {(1, 1)})
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                read_link_record({**record, "options": {**record["options"], "leading_star": bad}})
+
     def test_trailing_asterisk_marks_follow_the_file(self):
         options = ImportOptions(mark_excluded=True)
         path = self.write("dati.csv", "ID,X,Y\nA,1,3\nB,2,5*\nC,3,7\n")

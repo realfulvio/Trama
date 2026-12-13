@@ -5,10 +5,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QRectF, QSignalBlocker, QSizeF, Qt
-from PySide6.QtGui import (QFont, QGuiApplication, QImage, QKeySequence, QPageLayout, QPageRanges, QPainter,
+from PySide6.QtGui import (QFont, QGuiApplication, QImage, QKeySequence, QPageLayout, QPageRanges, QPainter, QShortcut,
                            QTextDocument, QTextOption)
 from PySide6.QtPrintSupport import QPageSetupDialog, QPrintDialog, QPrintPreviewWidget, QPrinter
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QPushButton, QSpinBox, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout
 from PIL.ImageQt import ImageQt
 
 from analisi.figure_export import DEFAULT_DPI, MAX_MM, MM, export_figure
@@ -29,8 +29,9 @@ _IMAGE_MAX_SIDE = 5000
 
 
 class FigureSheet:
-    def __init__(self, title, pdf):
+    def __init__(self, title, pdf, *, cache_image=True):
         self.title, self.pdf = title, pdf
+        self.cache_image = cache_image
         self.size = pdf_dimensions(pdf)
         self._image_side, self._image = None, None
 
@@ -48,13 +49,15 @@ class FigureSheet:
         target = QRectF((width - drawn_width) / 2, (height - drawn_height) / 2, drawn_width, drawn_height)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawImage(target, self._image)
+        if not self.cache_image:
+            self._image_side, self._image = None, None
 
     def office_image(self, path):
         # About 300 dpi across a standard widescreen slide or an Office document page.
         render_pdf(self.pdf, 4000).save(path, dpi=(DEFAULT_DPI, DEFAULT_DPI))
 
 
-def figure_sheet(project, ref):
+def figure_sheet(project, ref, *, cache_image=True):
     kind, key = ref
     with TemporaryDirectory(prefix="trama-output-") as directory:
         path = Path(directory) / "figure.pdf"
@@ -76,7 +79,7 @@ def figure_sheet(project, ref):
                 size = tuple(imported_paper(run) or figure.get_size_inches())
                 scale = min(1, MAX_MM / MM / max(size))
                 export_figure(figure, path, {"format": "pdf"}, size_inches=tuple(side * scale for side in size))
-        return FigureSheet(title, path.read_bytes())
+        return FigureSheet(title, path.read_bytes(), cache_image=cache_image)
 
 
 class TextSheet:
@@ -148,7 +151,7 @@ def table_sheet(title, model, *, worksheet=False):
             text = f"<s>{text}</s>"
         alignment = model.data(index, Qt.ItemDataRole.TextAlignmentRole)
         align = ' align="right"' if alignment & Qt.AlignmentFlag.AlignRight else ""
-        colour = model.effective_background(row, column) if worksheet else model.backgrounds.get((row, column))
+        colour = model.effective_background(row, column)
         look = model.cell_style(column, row)
         css = []
         if colour:
@@ -235,6 +238,48 @@ def info_sheet(sheet):
         yield title + linked + fields + notes
 
     return TextSheet(sheet.title, html_chunks, metrics_scale=10 if sheet.note_typography else 1)
+
+
+class FamilyDocument:
+    """One print job in navigator order, with a continuous page range across sheets."""
+
+    def __init__(self, window, refs):
+        project = window.project
+        self.title = f"{tr('nav.family')} · {project.sheet_title(window.selected)}"
+        self.notice = qt("qt.family_shared_panels") if window._family_shared_panels else ""
+        self.parts = []
+        for ref in refs:
+            try:
+                self.parts.extend(self._sheets(window, ref))
+            except (RuntimeError, ValueError, OSError) as exc:
+                raise ValueError(qt("qt.family_print_error", name=project.sheet_title(ref), reason=str(exc))) from exc
+
+    @staticmethod
+    def _sheets(window, ref):
+        from .models import FrameModel, WorksheetModel
+
+        kind, key = ref
+        project = window.project
+        if kind in FIGURE_KINDS:
+            # Keep the PDF only. A long family can contain dozens of high-resolution pictures.
+            yield figure_sheet(project, ref, cache_image=False)
+        elif kind == "info":
+            yield info_sheet(project.info_sheets[key])
+        elif kind == "data":
+            model = WorksheetModel(project.tables[key], None, read_only=True)
+            yield table_sheet(key, model, worksheet=True)
+        else:
+            run = project.runs[key]
+            if run.calculation_error:
+                raise ValueError(tr("reference.stale_export"))
+            if run.result is None or not run.result.tables:
+                raise ValueError(qt("qt.not_calculated"))
+            for title, frame in run.result.tables.items():
+                caption, cells, options = window.result_table_spec(run, title, frame)
+                yield table_sheet(f"{project.sheet_title(ref)} · {caption}", FrameModel(cells, **options))
+
+    def pages(self, width, height):
+        return [page for part in self.parts for page in part.pages(width, height)]
 
 
 def _page_size(printer):
@@ -328,9 +373,19 @@ class PrintPreview(QDialog):
         buttons.addWidget(close)
 
         layout = QVBoxLayout(self)
+        if getattr(sheet, "notice", ""):
+            notice = QLabel(sheet.notice)
+            notice.setWordWrap(True)
+            notice.setObjectName("infoBanner")
+            layout.addWidget(notice)
         layout.addLayout(tools)
         layout.addWidget(self.preview, 1)
         layout.addLayout(buttons)
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
+        print_button.setDefault(True)
+        if hasattr(parent, "show_shortcuts"):
+            QShortcut(QKeySequence("F1"), self, parent.show_shortcuts)
         fit_dialog(self, 900, 760)
 
     def _paint(self, printer):
@@ -416,9 +471,17 @@ class PrintCommands:
         except (RuntimeError, ValueError, OSError) as error:
             self.window.error(error)
 
+    def print_family(self):
+        refs = self.window.confirmed_family_sheets()
+        if refs:
+            self._preview(lambda: FamilyDocument(self.window, refs))
+
     def preview(self):
+        self._preview(self._selected_sheet)
+
+    def _preview(self, source):
         try:
-            sheet = self._selected_sheet()
+            sheet = source()
             if sheet is None:
                 return
             dialog = PrintPreview(self.window, self.printer, sheet, self._submit, self.page_setup)

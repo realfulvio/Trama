@@ -138,7 +138,8 @@ class QtWaterfallPlotTests(unittest.TestCase):
             dlg = AnalysisDialog(win, frame, only=list(GRAPHING), current=(wp.METHOD, {}))
             self.addCleanup(dlg.deleteLater)
             dlg.show()
-            self.app.processEvents()
+            dlg.activateWindow()
+            self.assertTrue(QTest.qWaitForWindowActive(dlg))
 
             # Dialog fits comfortably inside 1024x768.
             self.assertLessEqual(dlg.width(), size[0])

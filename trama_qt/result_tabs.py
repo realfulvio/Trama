@@ -49,8 +49,10 @@ from analisi import sign_test, sign_test_labels
 from analisi import control_chart, control_chart_labels
 from analisi import gage_rr, gage_rr_labels
 from analisi import pcoa, pcoa_labels
+from analisi import kmedoids, kmedoids_labels
 from analisi import pivot_table, pivot_table_labels
 from analisi import permanova_factorial, permanova_factorial_labels
+from analisi import anova_hc3, anova_hc3_labels
 from analisi import manova, manova_labels
 from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
@@ -212,6 +214,8 @@ def result_labels(method, title, frame=None):
         return gage_rr_labels.labels(title, frame)
     if method == pcoa.METHOD:
         return pcoa_labels.labels(title, frame)
+    if method == kmedoids.METHOD:
+        return kmedoids_labels.labels(title, frame)
     if method == pivot_table.METHOD:
         return pivot_table_labels.labels(title, frame)
     if method == permanova_factorial.METHOD:
@@ -291,6 +295,8 @@ def result_labels(method, title, frame=None):
         return replicate_traces_labels.labels(title, frame)
     if method == ridgeline_plot.METHOD:
         return ridgeline_plot_labels.labels(title, frame)
+    if method == "Multifactor ANOVA" and title in anova_hc3.SHEETS:
+        return anova_hc3_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == MODEL_TERMS_SHEET and frame is not None and OMITTED_LOWER_TERMS in frame:
         return ui(title), {OMITTED_LOWER_TERMS: tr("anova.terms.omitted_lower_terms")}
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":
@@ -403,10 +409,14 @@ def result_cells(method, title, frame):
         return gage_rr_labels.cells(title, frame)
     if method == pcoa.METHOD:
         return pcoa_labels.cells(title, frame)
+    if method == kmedoids.METHOD:
+        return kmedoids_labels.cells(title, frame)
     if method == pivot_table.METHOD:
         return pivot_table_labels.cells(title, frame)
     if method == permanova_factorial.METHOD:
         return permanova_factorial_labels.cells(title, frame)
+    if method == "Multifactor ANOVA" and title in anova_hc3.SHEETS:
+        return anova_hc3_labels.cells(title, frame)
     if method == manova.METHOD:
         return manova_labels.cells(title, frame)
     if method == meta_regression.METHOD:

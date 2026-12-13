@@ -59,6 +59,7 @@ def triggers():
     yield call(base, **{"Categorical predictors": "x"}), "Categorical predictors"
     yield call(base, **{"Categorical predictors": ["z"]}), "Categorical predictors"
     yield call(base, **{"Confidence level (%)": 120}), "Confidence level (%)"
+    yield call(base, **{ol.BRANT: "yes"}), ol.BRANT
     yield call(base, **{"Show graph": "yes"}), "Show graph"
     yield call(base, **{"Show graph": True}), "Profiles"
     yield call(base, Profiles="p"), "Profiles"

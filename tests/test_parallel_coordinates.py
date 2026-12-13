@@ -506,7 +506,10 @@ class QtParallelCoordinatesTests(unittest.TestCase):
         self.assertIn(pc.METHOD, GRAPHING)
         self.assertIn(pc.METHOD, GRAPH_METHODS)
         insert_keys = dict(MENUS)["Insert"]
-        self.assertEqual(insert_keys.index("parallel_coordinates"), insert_keys.index("new_graph") + 1)
+        # Sheet creation commands stay together. This graph starts the dedicated plot group.
+        index = insert_keys.index("parallel_coordinates")
+        self.assertEqual(insert_keys[index - 1:index + 2], ("|", "parallel_coordinates", "waterfall_plot"))
+        self.assertLess(insert_keys.index("new_graph"), index)
 
         for lang, expected_action, search_query in (
             ("en", "Parallel coordinates…", "parallel"),
@@ -522,7 +525,7 @@ class QtParallelCoordinatesTests(unittest.TestCase):
                     self.settle()
 
                 insert_texts = [a.text() for a in win.command_menus["Insert"].actions()]
-                self.assertIn(expected_action, insert_texts)
+                self.assertEqual(insert_texts.count(expected_action), 1)
 
                 win.actions["search"].trigger()
                 search_dlg = win.search_dialog

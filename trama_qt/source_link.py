@@ -24,6 +24,7 @@ from analisi.text_import import DECIMAL_MARKS, DELIMITERS
 from analisi.xlsx_source import WORKBOOK, is_workbook
 
 from . import theme
+from .strings import qt
 
 MAX_ROWS_SHOWN = 1000
 FILE_FILTER = "*.csv *.tsv *.txt"
@@ -155,6 +156,7 @@ _ITALIAN = {
     "yes": "sì", "no": "no", "{first}–all": "{first}–tutte", "{first}–{last}": "{first}–{last}",
     ", every {step}": ", ogni {step}", "missing code {code}": "codice mancante {code}",
     "trailing * excludes": "* finale esclude",
+    "leading or trailing * excludes": "* iniziale o finale esclude",
     "The worksheet keeps its last confirmed copy, so the project works offline. Update from file… reads the file "
     "again only when you ask and shows the changes first.":
         "Il foglio conserva l'ultima copia confermata, quindi il progetto funziona anche senza il file. Aggiorna "
@@ -182,6 +184,8 @@ _ITALIAN = {
     "The file has only {count} columns: column {position} is missing.":
         "Il file ha solo {count} colonne: manca la colonna {position}.",
     "The file no longer has the column {name}.": "Il file non ha più la colonna {name}.",
+    "The arranged data have a different number of columns. Choose Change source… to review the layout.":
+        "Il numero di colonne è cambiato. Scegli Cambia origine… per verificare la disposizione.",
     "The file has the column {name} more than once.": "Il file ha la colonna {name} più di una volta.",
     "The imported column {name} is no longer in the worksheet.": "La colonna importata {name} non è più nel foglio.",
     "The worksheet column {name} is calculated: it cannot receive the file.":
@@ -922,7 +926,17 @@ def _options_text(link):
     if options.missing_code:
         text += " · " + t("missing code {code}", code=options.missing_code)
     if options.mark_excluded:
-        text += " · " + t("trailing * excludes")
+        text += " · " + t("leading or trailing * excludes" if options.leading_star else "trailing * excludes")
+    if options.row_conditions:
+        text += " · " + qt("qt.row_conditions") + " (" + ", ".join(
+            rule.column if isinstance(rule.column, str) else f"#{rule.column + 1}"
+            for rule in options.row_conditions) + ")"
+    if options.unstack is not None:
+        for label, key in zip(("qt.indexed_values", "qt.indexed_groups"), options.unstack):
+            text += " · " + qt(label) + " " + (key if isinstance(key, str) else f"#{key + 1}")
+    if options.placement:
+        from .text_placement import describe
+        text += " · " + describe(options.placement)
     return text
 
 
@@ -974,6 +988,7 @@ class SourceLinkDialog(QDialog):
                                                      sha=f"{link.sha256[:16]}…"))]
             for label, value in rows:
                 text = QLabel(str(value))
+                text.setTextFormat(Qt.TextFormat.PlainText)
                 text.setObjectName(f"sourceLinkValue_{form.rowCount()}")
                 text.setWordWrap(True)
                 text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)

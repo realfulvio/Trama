@@ -535,6 +535,11 @@ def _xy_source_tables(tables, members):
     return found
 
 
+def remap_family_options(options, slot_map, old_count):
+    """Keep sheet names and links intact when compacting a subset of a table's analyses."""
+    return _remap_options(options, slot_map, old_count, len(slot_map), {})
+
+
 def _remap_options(options, slot_map, old_count, new_count, link_map, table_names=None, sheet_uid_map=None):
     options = deepcopy(options)
     right = worksheet_join.right_title(options)

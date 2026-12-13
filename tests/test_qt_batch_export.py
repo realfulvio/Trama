@@ -331,7 +331,7 @@ class BatchExportWindowTests(unittest.TestCase):
                 project.history.can_apply(redo=True), [run.name for run in project.runs],
                 [layout.name for layout in project.layouts], [title for title in project.tables])
 
-    def drive(self, script):
+    def drive(self, script, command="export_batch"):
         """Replace the modal ``exec`` with ``script(dialog)``; the dialog runs its batch through the event loop."""
         from trama_qt.batch_export_dialog import BatchExportDialog
         seen = {}
@@ -349,7 +349,7 @@ class BatchExportWindowTests(unittest.TestCase):
             return 0
 
         with mock.patch.object(BatchExportDialog, "exec", run):
-            self.window.export_batch()
+            self.window.actions[command].trigger()
         return seen.get("dialog")
 
     def start(self, folder, fmt="PDF", width="120"):
@@ -360,6 +360,42 @@ class BatchExportWindowTests(unittest.TestCase):
             dialog.refresh()
             dialog.start_export()
         return script
+
+    def test_family_exports_stay_in_scope_with_shared_layout_and_search(self):
+        w = self.open_fixture()
+        menu = w.command_menus["Family"].actions()
+        self.assertIn(w.actions["family_export_graphs"], menu)
+        self.assertIn(w.actions["family_export_layouts"], menu)
+        w.sheet_search.setText("unmatched")
+        before = self.state()
+        graphs = self.drive(self.start(self.out, "SVG"), "family_export_graphs")
+        self.assertEqual([row.ref for row in graphs.rows], [("graph", 0)])
+        self.assertEqual(graphs.counts()["done"], 1)
+        self.assertEqual(len(list(self.out.glob("*.svg"))), 1)
+        layouts = self.drive(self.start(self.out), "family_export_layouts")
+        self.assertEqual([row.ref for row in layouts.rows], [("layout", 0)])
+        self.assertEqual(layouts.counts()["done"], 1)
+        self.assertEqual(len(list(self.out.glob("*.pdf"))), 1)
+        self.assertEqual(self.state(), before)
+        self.assertEqual(self.errors, [])
+
+    def test_family_export_respects_manual_order_and_disables_in_gallery(self):
+        w = self.open_fixture()
+        w.open_sheet(("layout", 0))
+        w._worksheet_command(("graph", 1), "move_up")
+        dialog = self.drive(lambda _: None, "family_export_graphs")
+        self.assertEqual([r.ref for r in dialog.chosen()], [("graph", 1), ("graph", 0)])
+        self.assertEqual(list(self.out.iterdir()), [])
+        w.open_gallery()
+        for key in ("family_export_graphs", "family_export_layouts", "family_print"):
+            self.assertFalse(w.actions[key].isEnabled())
+
+    def test_family_export_empty_section_and_cancelled_draft(self):
+        w = self.open_fixture(layout=False)
+        self.assertFalse(w.actions["family_export_layouts"].isEnabled())
+        with mock.patch.object(w, "settle_graph_draft", return_value=False):
+            self.assertIsNone(self.drive(lambda _: self.fail("unexpected dialog"), "family_export_graphs"))
+        self.assertEqual(list(self.out.iterdir()), [])
 
     def test_dialog_is_released_after_closing(self):
         from PySide6.QtCore import QCoreApplication, QEvent

@@ -13,7 +13,8 @@ from .i18n import active_language, tr
 from .pcoa_text import HEADER_PREFIX, LIMITS, SETTINGS, SHEET_PREFIX
 
 _WORDS = {engine.OK: "pcoa.word.ok", engine.RANK_ZERO: "pcoa.word.rank_zero", engine.ONE_AXIS: "pcoa.word.one_axis",
-          engine.RESIDUAL_ZERO: "pcoa.word.residual_zero", engine.STATUS_SINGLE: "pcoa.word.single_blocks",
+          engine.RESIDUAL_ZERO: "pcoa.word.residual_zero", engine.RESIDUAL_ZERO_MEDIAN: "pcoa.word.residual_zero_median",
+          engine.STATUS_SINGLE: "pcoa.word.single_blocks",
           engine.STATUS_COUNT: "pcoa.word.enumeration_count", engine.STATUS_WORK: "pcoa.word.enumeration_work",
           engine.REASON_SINGLE: "pcoa.word.reason_single", engine.REASON_COUNT: "pcoa.word.reason_count",
           engine.REASON_WORK: "pcoa.word.reason_work", engine.REASON_RESIDUAL: "pcoa.word.reason_residual",
@@ -25,9 +26,9 @@ _STATE = {engine.MISSING: "pcoa.word.missing", engine.EXCLUDED: "pcoa.word.exclu
           engine.INFINITE: "pcoa.word.infinite"}
 _FIXED = {engine.SUMMARY: engine.SUMMARY_COLUMNS, engine.EIGEN: engine.EIGEN_COLUMNS,
           engine.COORDINATES: (*engine.ROW_COLUMNS, "Group"),
-          engine.DISTANCES_SHEET: (*engine.ROW_COLUMNS, "Group", engine.DISTANCE_COLUMN),
+          engine.DISTANCES_SHEET: (*engine.ROW_COLUMNS, "Group", engine.DISTANCE_COLUMN, engine.MEDIAN_DISTANCE_COLUMN),
           engine.GROUPS_SHEET: engine.GROUPS_COLUMNS, engine.TABLE: engine.TABLE_COLUMNS,
-          engine.PAIRS_SHEET: engine.PAIRS_COLUMNS,
+          engine.PAIRS_SHEET: engine.PAIRS_COLUMNS, engine.CENTERS_SHEET: ("Group",),
           engine.OMITTED_SHEET: engine.OMITTED_COLUMNS, engine.SETTINGS_SHEET: ("Value",)}
 # Settings whose value is worksheet text or a number, never a fixed word.
 _LITERAL = {"Variables", "Group", "Row identifier column", "N", "Omitted rows", "Positive axes", "Permutations", "Seed",
@@ -43,7 +44,11 @@ def labels(title, frame=None):
     """(caption, header names) of the table ``title``."""
     if title not in engine.SHEETS:
         return str(title), {}
-    caption = tr(SHEET_PREFIX + title)
+    if (title == engine.DISTANCES_SHEET and frame is not None
+            and engine.MEDIAN_DISTANCE_COLUMN in frame.columns):
+        caption = tr("pcoa.graph.dispersion_median")
+    else:
+        caption = tr(SHEET_PREFIX + title)
     if active_language() == "en":
         return caption, {}
     fixed = set(_FIXED.get(title, ()))
@@ -52,7 +57,7 @@ def labels(title, frame=None):
         key = HEADER_PREFIX + str(name)
         if isinstance(name, str) and name in fixed and tr(key) != key:
             names[name] = tr(key)
-        elif title == engine.COORDINATES and isinstance(name, str) and _AXIS.fullmatch(name):
+        elif title in (engine.COORDINATES, engine.CENTERS_SHEET) and isinstance(name, str) and _AXIS.fullmatch(name):
             names[name] = tr("pcoa.graph.axis_plain", axis=_AXIS.fullmatch(name).group(1))
     return caption, names
 
@@ -74,6 +79,15 @@ def word(value):
     return value
 
 
+def status_text(value):
+    """A summary status, including a spatial-median failure that names the groups."""
+    if isinstance(value, str) and value.startswith(engine.MEDIAN_FAILURE_MANY):
+        return tr("pcoa.word.median_groups", groups=value[len(engine.MEDIAN_FAILURE_MANY):])
+    if isinstance(value, str) and value.startswith(engine.MEDIAN_FAILURE_ONE):
+        return tr("pcoa.word.median_group", group=value[len(engine.MEDIAN_FAILURE_ONE):])
+    return word(value)
+
+
 def _setting(name, value):
     if not isinstance(value, str):
         return value
@@ -81,6 +95,8 @@ def _setting(name, value):
         return value  # a worksheet column or a group level
     if name == "Pairwise comparisons" and isinstance(value, str) and value.startswith(engine.PAIRS_REFERENCE + ": "):
         return SETTINGS[engine.PAIRS_REFERENCE] + value[len(engine.PAIRS_REFERENCE):]
+    if isinstance(value, str) and value.startswith("Spatial median did not converge"):
+        return status_text(value)
     if name in _LITERAL:
         return value
     if name == "Limits" and value == LIMITS[0].format(**engine.LIMIT_VALUES):
@@ -103,7 +119,9 @@ def cells(title, frame):
         shown.index.name = tr(HEADER_PREFIX + "Setting")
         return shown
     if title == engine.SUMMARY:
-        shown = frame.assign(**{name: frame[name].map(word) for name in ("Distance", "Dispersion test", "Status")})
+        shown = frame.assign(Distance=frame["Distance"].map(word),
+                             **{"Dispersion test": frame["Dispersion test"].map(word),
+                                "Status": frame["Status"].map(status_text)})
         return shown.assign(Group=[word(value) if value == engine.NONE else value for value in frame["Group"]])
     if title == engine.TABLE:
         return frame.assign(Source=frame["Source"].map(word))

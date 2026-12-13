@@ -20,7 +20,7 @@ from .formula_windows import CONDITIONAL_CALLS, WINDOW_CALLS, WINDOW_CLAUSES, WI
 from .graph_legend import MAX_LEGEND_KEY_LENGTH, typed_group_token
 from .i18n import tr
 from .info import InfoSelection, InfoSheet, InfoWidths, MAX_INFO_FIELDS, MAX_INFO_SHEETS
-from .legacy_notes import WORKSHEET_NOTES, ImportedNote, archive_note, archive_note_appearance, xml_note
+from .legacy_notes import WORKSHEET_NOTES, ImportedNote, archive_note, archive_note_appearance, xml_note, xml_note_appearance
 from .legacy_project_metadata import saved_table_format
 from .variable_types import VARIABLE_TYPES
 
@@ -579,11 +579,12 @@ def _xml_info(root, ns, target, skipped):
                 raise ValueError("Legacy Info sheet contains too many constants.")
             pairs = tuple((_xml_text(row.find(ns + "Name")), _xml_text(row.find(ns + "Value"))) for row in fields)
             try:
-                notes, styles = xml_note(element.find(ns + "Notes"))
+                note = xml_note(element.find(ns + "Notes"))
             except ValueError:
                 skipped.append(tr("import.skipped_info_note", name=title))
-                notes, styles = "", ()
-            target.append(InfoSheet(title, pairs, notes, note_styles=styles))
+                note = ImportedNote("")
+            target.append(InfoSheet(title, pairs, note.text, note_styles=note.styles,
+                                    note_typography=note.typography, note_colors=note.colors, note_links=note.links))
         except ValueError:
             skipped.append(title)
 
@@ -594,11 +595,11 @@ def _xml_worksheet_notes(table, ns):
         if len(notes) == MAX_INFO_SHEETS:
             break
         try:
-            text, styles = xml_note(element)
+            note = xml_note(element)
         except ValueError:
             continue
-        if text.strip():
-            notes.append(ImportedNote(text, styles))
+        if note.text.strip():
+            notes.append(note._replace(appearance=xml_note_appearance(element)))
     return tuple(notes)
 
 

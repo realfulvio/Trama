@@ -94,6 +94,18 @@ def partition_plot_defaults(frame):
     return data.default_options()
 
 
+def partition_style_scope(count):
+    return f"k={int(count)}"
+
+
+def partition_group_levels(frame, count):
+    data = frame.attrs.get(RESULT_CONTEXT)
+    if not isinstance(data, AssignmentPlotData) or count not in data.columns:
+        return ()
+    series = frame[data.columns[count]].dropna()
+    return tuple(sorted({int(value) for value in series.unique()}))
+
+
 def check_partition_plot(frame, options):
     data = frame.attrs.get(RESULT_CONTEXT)
     if not isinstance(data, AssignmentPlotData):
@@ -110,7 +122,7 @@ def check_partition_plot(frame, options):
         raise FieldError("Y", "Choose a variable fitted by the source K-means analysis.")
     if x == y:
         raise FieldError("Y", "Choose different X and Y variables.")
-    ellipses.check_cluster_overlays(options, has_xy=y is not None)
+    ellipses.check_cluster_overlays(options, has_xy=y is not None, style_scopes=(partition_style_scope(count),))
     return count, x, y, data.columns[count]
 
 
@@ -156,7 +168,7 @@ def partition_plot(frame, options):
     tables = {"Plot values": points}
     if overlay != ellipses.NONE and not points.empty:
         tables["Confidence overlays"] = ellipses.draw_cluster_overlays(
-            axes, horizontal, vertical, groups, colors, options)
+            axes, horizontal, vertical, groups, colors, options, style_scope=partition_style_scope(count))
     return Result(tables, figure)
 
 

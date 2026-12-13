@@ -14,7 +14,8 @@ from analisi import ttest_options as tt
 class InterfaceCatalogTests(LanguageMixin, unittest.TestCase):
     def test_analysis_groups_and_methods_are_catalogued(self):
         self.use("it")
-        unchanged = {"Mann–Whitney", "Kruskal–Wallis", "Friedman", "Bland–Altman", "Kolmogorov–Smirnov", "PERMANOVA", "MANOVA"}
+        unchanged = {"Mann–Whitney", "Kruskal–Wallis", "Friedman", "Bland–Altman", "Kolmogorov–Smirnov", "PERMANOVA", "MANOVA",
+                     "K-medoids (PAM)"}
         for label in (*GROUPS, *METHODS):
             self.assertIn(label, i18n.KEY_BY_LABEL, label)
             if label not in unchanged:

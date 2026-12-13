@@ -30,7 +30,7 @@ def main():
     for name in (current_release_notes, "features.md", "getting-started.md", "compatibility.md", "development.md", "legal.md",
                  "competing-risks.md", "fine-gray.md", "fine-gray.it.md", "cox-intervals.md", "cox-intervals.it.md", "time-dependent-roc.md", "time-dependent-roc.it.md", "cox-validation.md", "cox-validation.it.md", "time-dependent-auc-comparison.md",
                  "time-dependent-auc-comparison.it.md", "kmeans-algorithms.md", "kmeans-new-observations.md", "kmeans-new-observations.en.md",
-                 "grouped-row-labels.md", "grouped-row-labels.en.md",
+                 "grouped-row-labels.md", "grouped-row-labels.en.md", "text-info.md",
                  "independent-roc-curves.md", "ancova-090.md",
                  "ancova-estesa.md", "ancova-estesa.en.md",
                  "grouped-distributions.md", "grouped-series-styles.md", "qt-migration.md", "qt-canvas-095.md", "qt-gallery.md",
@@ -74,11 +74,14 @@ def main():
                  "release-085.md", "validation-085.md",
                  "formula-windows.md", "distribution-formulas.md", "formula-dependencies.md", "formula-dependencies.en.md",
                  "plot-insets.md", "plot-insets.en.md", "confidence-ellipses.md",
+                 "cluster-contour-styles.md", "cluster-contour-styles.en.md",
+                 "dendrogram-branch-explorer.md", "dendrogram-branch-explorer.en.md",
                  "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "kmeans-stability.md",
                  "curve-pipeline.md", "area-under-curve-uncertainty.md", "deming-multiseries-093.md",
                  "exact-binomial.md", "repeated-measures-correlation.md",
                  "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-subgroups.md", "meta-subgroups.en.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
-                 "cox-ph-test.md", "cox-strata.md", "nb2-regression.md", "hurdle-count.md", "hurdle-count.en.md", "distance-correlation.md", "distance-correlation.it.md", "permanova.md", "permanova.it.md", "pcoa-permdisp.md", "pcoa-permdisp.it.md", "permanova-factorial.md", "permanova-factorial.it.md",
+                 "cox-ph-test.md", "cox-strata.md", "nb2-regression.md", "hurdle-count.md", "hurdle-count.en.md", "distance-correlation.md", "distance-correlation.it.md", "permanova.md", "permanova.it.md", "pcoa-permdisp.md", "pcoa-permdisp.it.md",
+                 "kmedoids-pam.md", "kmedoids-pam.it.md", "permanova-factorial.md", "permanova-factorial.it.md", "anova-hc3.md", "anova-hc3.it.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
                  "conditional-equations-081.md", "graph-legends.md", "release-082.md", "validation-082.md",
@@ -108,7 +111,8 @@ def main():
     for folder in ("agreement-and-competing-risks", "kmeans-algorithms", "workflows-093", "kmeans-stability-096", "hartigan-wong-092", "pca-import-091", "pca-regression-090", "pca-regression-087", "pca-overlays-089", "categorical-scatter-088", "pca-reports-087", "anova-ellipses-085", "anova-terms-083", "anova-ss-types", "rm-sphericity", "hierarchical-style-084", "conditional-hierarchical", "graph-legends", "experiment-families", "variance-ratio-079", "hierarchical-import", "analysis-chains", "fdr-axis", "startup", "custom-parameter-profiles", "global-custom-parameter-profiles", "nonlinear-parameter-intervals", "homepage", "interface-themes", "summary-unequal-anova", "linear-point-estimates", "pca-selection-070",
                    "anova-diagnostics-070", "variance-assumptions-070", "reference-normalization",
                    "logistic-validation-096", "cox-fit-diagnostics", "cox-intervals", "anova-marginal-means", "text-format", "linked-tables",
-                   "source-link", "homepage-112", "worksheet-titles"):
+                   "source-link", "homepage-112", "worksheet-titles", "cluster-contour-styles", "dendrogram-branch-explorer",
+                   "text-info"):
         source = root / "docs" / "media" / folder
         if source.is_dir():
             shutil.copytree(source, bundle / "docs" / "media" / folder, dirs_exist_ok=True,
@@ -140,6 +144,7 @@ def main():
 
     for name in ("Laboratorio.alab", "Covarianze-REML.alab", "rm-two-way-sphericity.alab", "Curve-pipeline.alab", "Assi-interrotti.alab",
                  "Stabilita-KMeans.alab", "Selezione-KMeans.alab", "Validazione-Logistica.alab", "Bland-Altman-ripetute.alab",
+                 "Contorni-per-cluster.alab", "Esplora-rami-dendrogramma.alab",
                  "rimodella-visite.alab", "ICC-valutatori.alab", "Precisione-Richiamo.alab",
                  "Coefficienti-collegati-singolo.alab", "Coefficienti-collegati-globale.alab",
                  "Formato-numerico.alab", "Ripeti-analisi.alab", "deming-paired-confronto.alab", "passing-bablok.alab",
@@ -156,7 +161,8 @@ def main():
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
                  "Regressione-quantile.alab", "Regressione-PLS.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
                  "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Gage-RR.alab", "Gage-RR-annidato.alab", "Punti-XY.alab", "MANOVA.alab",
-                 "PERMANOVA.alab", "PCoA-PERMDISP.alab", "PERMANOVA-fattoriale.alab", "Analisi-fattoriale-Promax.alab"):
+                 "PERMANOVA.alab", "PCoA-PERMDISP.alab", "PCoA-PERMDISP-mediana.alab", "K-medoids-PAM.alab",
+                 "PERMANOVA-fattoriale.alab", "ANOVA-HC3.alab", "Analisi-fattoriale-Promax.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():
             (bundle / "docs" / "examples").mkdir(exist_ok=True)

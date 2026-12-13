@@ -171,28 +171,108 @@ def archive_note_appearance(record):
                           color if isinstance(color, str) and color in NOTE_COLORS else None, collapsed)
 
 
+def xml_note_appearance(element):
+    """Read manual note geometry in source pixels and convert it to the current desktop."""
+    if element.get("Auto") != "0":
+        return None
+
+    def number(name, minimum, maximum):
+        raw = element.get(name, "")
+        if re.fullmatch(r"[0-9]{1,6}", raw):
+            value = int(raw)
+            if minimum <= value <= maximum:
+                return value
+        return None
+
+    x, y = number("Left", 0, 999999), number("Top", 0, 999999)
+    screen_width, screen_height = number("ScrWidth", 1, 32768), number("ScrHeight", 1, 32768)
+    width, height = number("Width", 1, 32768), number("Height", 1, 32768)
+    dpi = number("ScrDPI", 48, 768)
+    position = size = None
+    if None not in (x, y, screen_width, screen_height):
+        position = (min(1, x / screen_width), min(1, y / screen_height))
+    if None not in (width, height, dpi):
+        size = tuple(max(1, min(32768, round(axis * 96 / dpi))) for axis in (width, height))
+    color = element.get("Color", "").lower()
+    color = color if color in NOTE_COLORS else None
+    if position is None and size is None and color is None:
+        return None
+    return NoteAppearance(position=position, size=size, color=color)
+
+
+class _XmlTextFormat(NamedTuple):
+    mask: int = 0
+    family: str | None = None
+    size: float | None = None
+    color: str | None = None
+    url: str | None = None
+
+    def inside(self, node, tag):
+        if tag in _INLINE:
+            return self._replace(mask=self.mask | _INLINE[tag])
+        if tag == "WebLink":
+            try:
+                return self._replace(url=note_url(node.get("URL")))
+            except ValueError:
+                return self._replace(url=None)
+        if tag == "Font":
+            values = {}
+            for key, prop, validator in (("Face", "family", lambda v: valid_value(FONT, v)),
+                                         ("Size", "size", lambda v: note_font_size(float(v))),
+                                         ("Color", "color", lambda v: valid_value(COLOR, v))):
+                if key in node.attrib:
+                    try:
+                        values[prop] = validator(node.attrib[key])
+                    except ValueError:
+                        pass  # Keep the enclosing font attribute.
+            return self._replace(**values)
+        return self
+
+
+def _xml_run(spans, start, end, *values):
+    if spans and spans[-1][1:] == (start, *values):
+        spans[-1] = (spans[-1][0], end, *values)
+    elif len(spans) <= MAX_NOTE_STYLES:
+        spans.append((start, end, *values))
+
+
 def xml_note(element):
     if element is None:
-        return "", ()
-    pieces, spans, end = [], [], 0
-    stack = [(element, 0)]
+        return ImportedNote("")
+    pieces, styles, typography, colors, links = [], [], [], [], []
+    end = 0
+    stack = [(element, _XmlTextFormat())]
     while stack:
-        node, mask = stack.pop()
+        node, fmt = stack.pop()
         if isinstance(node, str):
             start, end = end, end + len(node)
+            if end > MAX_INFO_NOTES:
+                raise ValueError("Invalid imported note text.")
             pieces.append(node)
-            if mask:
-                if spans and spans[-1][1:] == (start, mask):
-                    spans[-1] = spans[-1][0], end, mask
-                else:
-                    spans.append((start, end, mask))
+            if fmt.mask:
+                _xml_run(styles, start, end, fmt.mask)
+            if fmt.family is not None or fmt.size is not None:
+                _xml_run(typography, start, end, fmt.family, fmt.size)
+            if fmt.color:
+                _xml_run(colors, start, end, fmt.color)
+            if fmt.url:
+                _xml_run(links, start, end, fmt.url)
             continue
-        next_mask = mask | _INLINE.get(node.tag.rsplit("}", 1)[-1], 0)
+        tag = node.tag.rsplit("}", 1)[-1]
+        child_format = fmt.inside(node, tag)
         for child in reversed(node):
             if child.tail:
-                stack.append((child.tail, next_mask))
-            stack.append((child, next_mask))
+                stack.append((child.tail, child_format))
+            stack.append((child, child_format))
         if node.text:
-            stack.append((node.text, next_mask))
-    text = checked_text("".join(pieces))
-    return text, tuple(spans) if len(spans) <= MAX_NOTE_STYLES else ()
+            stack.append((node.text, child_format))
+        if tag == "BR":
+            stack.append(("\n", fmt))
+    source = checked_text("".join(pieces))
+    text, spans = normalize_note_lines(source, styles if len(styles) <= MAX_NOTE_STYLES else ())
+
+    def normalized(runs):
+        return normalize_note_lines(source, runs)[1] if len(runs) <= MAX_NOTE_STYLES else ()
+
+    return ImportedNote(text, spans, typography=normalized(typography),
+                        colors=normalized(colors), links=normalized(links))

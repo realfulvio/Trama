@@ -3,7 +3,8 @@ import re
 
 KINDS = {"data", "info", "result", "graph", "layout", "saved-layout"}
 RUN_KINDS = {"result", "graph", "saved-layout"}
-HIGHLIGHTS = ("amber", "green", "blue", "purple")
+HIGHLIGHTS = ("yellow", "red", "blue", "green", "purple", "orange", "gray", "amber")
+EXTRA_HIGHLIGHTS = ("yellow", "red", "orange", "gray")
 INVALID_TITLE = re.compile(r"[\r\n\x00\ud800-\udfff]")
 
 
@@ -40,3 +41,34 @@ def validate_sheet_metadata(raw):
     if any(not isinstance(record, dict) for record in frozen.values()):
         raise ValueError("Invalid frozen analysis state.")
     return raw
+
+
+def store_sheet_metadata(document, raw):
+    """Keep the original palette in the strict section understood by older readers."""
+    state = validate_sheet_metadata(raw)
+    sheets = state.get("sheets", {})
+    extra = {key: record["highlight"] for key, record in sheets.items()
+             if record.get("highlight") in EXTRA_HIGHLIGHTS}
+    if extra:
+        sheets = sheets.copy()
+        for key in extra:
+            sheets[key] = sheets[key].copy()
+            del sheets[key]["highlight"]
+        state = {**state, "sheets": sheets}
+        document["sheet_highlight_overrides"] = extra
+    document["sheet_metadata"] = state
+
+
+def read_sheet_metadata(document):
+    state = validate_sheet_metadata(document.get("sheet_metadata", {}))
+    extra = document.get("sheet_highlight_overrides", {})
+    if not isinstance(extra, dict):
+        raise ValueError("Invalid worksheet state.")
+    if not extra:
+        return state
+    sheets = state.get("sheets", {}).copy()
+    for key, color in extra.items():
+        if key not in sheets or "highlight" in sheets[key] or color not in EXTRA_HIGHLIGHTS:
+            raise ValueError("Invalid worksheet state.")
+        sheets[key] = {**sheets[key], "highlight": color}
+    return {**state, "sheets": sheets}

@@ -422,6 +422,15 @@ class Messages(LanguageMixin, unittest.TestCase):
         huge = pd.DataFrame({"X": [0., 1, 2], "Y": [1e308, -1e308, 1e308]})
         yield call(base, X="Q"), "X"
         yield call(base, Y="X"), "Y"
+        yield call(base, **{cp.Y_COLUMNS: []}), cp.Y_COLUMNS
+        yield call(base, **{cp.Y_COLUMNS: ["Y", "Y"]}), cp.Y_COLUMNS
+
+        def combined_over_limit():
+            # Allow the first output curve, but reject the combined two-series sheet.
+            with patch("analisi.data.MAX_CELLS", len(base) * (len(cp.COLUMNS) + 1)):
+                return call(base.assign(Z=base.Y), **{cp.Y_COLUMNS: ["Y", "Z"]})()
+
+        yield combined_over_limit, cp.Y_COLUMNS
         yield call(base, Operation="Third"), "Operation"
         yield call(base, Smoothing="Gaussian"), "Smoothing"
         yield call(base, Operation=cp.CUMULATIVE, Baseline="x"), "Baseline"

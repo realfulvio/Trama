@@ -54,6 +54,9 @@ ELLIPSE_TABS = {
     "Fill and border": ("Fill", "Fill color", "Fill opacity (%)", "Border", "Border color",
                         "Border opacity (%)", "Border width", "Border style"),
 }
+CLUSTER_APPEARANCE_OPTIONS = {
+    name: ELLIPSE_OPTIONS[name] for name in ("Center marker", "Center size", *ELLIPSE_TABS["Fill and border"])
+}
 
 
 def ellipse_visibility(options):
@@ -85,7 +88,7 @@ def _choice(options, name):
     choices = ELLIPSE_OPTIONS[name]
     value = options.get(name, choices[0])
     if not isinstance(value, str) or value not in choices:
-        raise ValueError(f"Select a valid option for {name}.")
+        raise FieldError(name, f"Select a valid option for {name}.")
     return value
 
 
@@ -94,9 +97,9 @@ def _number(options, name):
     try:
         value = float(raw)
     except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{name} must be a finite number.") from None
+        raise FieldError(name, f"{name} must be a finite number.") from None
     if not np.isfinite(value) or isinstance(raw, (bool, np.bool_)):
-        raise ValueError(f"{name} must be a finite number.")
+        raise FieldError(name, f"{name} must be a finite number.")
     return value
 
 
@@ -107,7 +110,8 @@ def confidence_level(options):
     return level
 
 
-def check_cluster_overlays(options, has_xy):
+def check_cluster_overlays(options, has_xy, *, style_scopes=()):
+    all_styles = normalize_ellipse_group_styles(options.get(GROUP_STYLES)) if GROUP_STYLES in options else {}
     try:
         overlay = _choice(options, "Ellipse")
     except ValueError as error:
@@ -116,28 +120,39 @@ def check_cluster_overlays(options, has_xy):
         return
     if not has_xy:
         raise FieldError("Ellipse", "Choose two variables to draw confidence overlays.")
-    if options.get("Ellipse grouping", MATCH_POINTS) not in CLUSTER_OVERLAY_OPTIONS["Ellipse grouping"]:
+    grouping = options.get("Ellipse grouping", MATCH_POINTS)
+    if grouping not in CLUSTER_OVERLAY_OPTIONS["Ellipse grouping"]:
         raise FieldError("Ellipse grouping", "Select a valid option for Ellipse grouping.")
     if overlay != HULL:
         try:
             confidence_level(options)
         except ValueError as error:
             raise FieldError("Level (%)", str(error)) from None
+    if grouping == MATCH_POINTS and style_scopes:
+        for scope in style_scopes:
+            overlay_appearance(options, all_styles.get(scope, {}))
+    else:
+        overlay_appearance(options, {})
 
 
-def draw_cluster_overlays(axes, x, y, groups, colors, options):
+def draw_cluster_overlays(axes, x, y, groups, colors, options, *, style_scope=None):
     """Apply the shared XY overlays to an existing partition in the displayed units."""
     frame = pd.DataFrame({"X": x, "Y": y, "Cluster": groups})
     frame.attrs[WORKSHEET_ORDERS] = {"Cluster": [typed_group_token(label) for label in sorted(colors)]}
-    settings = {key: options[key] for key in CLUSTER_OVERLAY_OPTIONS if key in options}
+    settings = {key: options[key] for key in (*CLUSTER_OVERLAY_OPTIONS, *CLUSTER_APPEARANCE_OPTIONS)
+                if key in options}
     settings.update(X="X", Y="Y", Group="Cluster")
+    if style_scope is not None and GROUP_STYLES in options:
+        scoped = normalize_ellipse_group_styles(options.get(GROUP_STYLES)).get(style_scope)
+        if scoped:
+            settings[GROUP_STYLES] = {"Cluster": scoped}
     return draw_confidence_overlays(axes, frame, settings, colors, allow_unavailable=True)
 
 
 def _opacity_percent(options, name):
     value = _number(options, name)
     if not 0 <= value <= 100:
-        raise ValueError(f"{name} must be between 0 and 100.")
+        raise FieldError(name, f"{name} must be between 0 and 100.")
     return value
 
 
@@ -148,7 +163,7 @@ def _opacity(options, name):
 def _points(options, name):
     value = _number(options, name)
     if not 0.1 <= value <= 72:
-        raise ValueError(f"{name} must be between 0.1 and 72 points.")
+        raise FieldError(name, f"{name} must be between 0.1 and 72 points.")
     return value
 
 
@@ -159,8 +174,26 @@ def _single_color(options, name):
     except ValueError:
         color = None
     if color is None or not color[3]:
-        raise ValueError(f"{name} must be a visible color such as {DEFAULT_COLOR}.")
+        raise FieldError(name, f"{name} must be a visible color such as {DEFAULT_COLOR}.")
     return color[:3]
+
+
+def overlay_appearance(options, styles):
+    """Validate the appearance and resolve its shared renderer settings."""
+    fill, border = (_choice(options, key) for key in ("Fill", "Border"))
+    fill_alpha = _opacity(options, "Fill opacity (%)") if fill != NONE else 0
+    border_alpha = _opacity(options, "Border opacity (%)") if border != NONE else 0
+    group_fill = fill == BY_GROUP and any(record.get("Fill opacity (%)", 0) for record in styles.values())
+    group_border = border == BY_GROUP and any(record.get("Border opacity (%)", 0) for record in styles.values())
+    if not (fill_alpha or border_alpha or group_fill or group_border):
+        raise FieldError("Fill", "Select a visible fill or border for the confidence overlay.")
+    fill_color = _single_color(options, "Fill color") if fill == SINGLE_COLOR and fill_alpha else None
+    border_color = _single_color(options, "Border color") if border == SINGLE_COLOR and border_alpha else None
+    width = _points(options, "Border width") if border_alpha or group_border else None
+    pattern = LINE_PATTERNS[_choice(options, "Border style")] if border_alpha or group_border else None
+    marker = CENTER_MARKERS.get(_choice(options, "Center marker"))
+    size = _points(options, "Center size") if marker else None
+    return fill, border, fill_alpha, border_alpha, fill_color, border_color, width, pattern, marker, size
 
 
 def ellipse_grouping_column(options):
@@ -252,20 +285,9 @@ def draw_confidence_overlays(axes, frame, options, point_colors, *, allow_unavai
         raise ValueError("No complete XY pairs with an ellipse group." if group else "No complete XY pairs.")
 
     level = confidence_level(options) if overlay != HULL else None
-    fill, border = (_choice(options, key) for key in ("Fill", "Border"))
     styles = normalize_ellipse_group_styles(options.get(GROUP_STYLES)).get(group, {}) if group else {}
-    fill_alpha = _opacity(options, "Fill opacity (%)") if fill != NONE else 0
-    border_alpha = _opacity(options, "Border opacity (%)") if border != NONE else 0
-    group_fill = fill == BY_GROUP and any(record.get("Fill opacity (%)", 0) for record in styles.values())
-    group_border = border == BY_GROUP and any(record.get("Border opacity (%)", 0) for record in styles.values())
-    if not (fill_alpha or border_alpha or group_fill or group_border):
-        raise ValueError("Select a visible fill or border for the confidence overlay.")
-    fill_color = _single_color(options, "Fill color") if fill == SINGLE_COLOR and fill_alpha else None
-    border_color = _single_color(options, "Border color") if border == SINGLE_COLOR and border_alpha else None
-    width = _points(options, "Border width") if border_alpha or group_border else None
-    pattern = LINE_PATTERNS[_choice(options, "Border style")] if border_alpha or group_border else None
-    marker = CENTER_MARKERS.get(_choice(options, "Center marker"))
-    size = _points(options, "Center size") if marker else None
+    (fill, border, fill_alpha, border_alpha, fill_color, border_color, width, pattern,
+     marker, size) = overlay_appearance(options, styles)
 
     groups = [("All", data)]
     if group:

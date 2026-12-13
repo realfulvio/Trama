@@ -307,7 +307,9 @@ class GraphFormatTests(unittest.TestCase):
         ax, = result.figure.axes
         gs = graph_series(ax)
         self.assertEqual([s.key for s in gs], ["grouped:1:Controllo", "grouped:1:Trattamento"])
-        self.assertEqual(active_series_fields(ax, gs[0]), {"color", "label", "visible", BAR_APPEARANCE} | INTERVAL_STYLE_FIELDS)
+        self.assertEqual(active_series_fields(ax, gs[0]), {
+            "color", "label", "visible", "legend_entry_visible", BAR_APPEARANCE,
+        } | INTERVAL_STYLE_FIELDS)
         self.assertIn("line_style", active_series_fields(ax, gs[1]))
 
         pruned = grouped_style_after_parameter_change(

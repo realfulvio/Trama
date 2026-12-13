@@ -782,6 +782,73 @@ class HierarchicalWorkbenchTests(unittest.TestCase):
         self.assertEqual(paths.shape, (n - 1, 4, 2))
         self.assertFalse(colors.any())
 
+    def test_clustered_data_contour_styles_are_independent_by_direction_and_separate_from_dendrogram(self):
+        from unittest.mock import patch
+        from analisi.analysis_chain import result_frame
+        from analisi.ellipse_workbench import DATA_ELLIPSE, GROUP_STYLES
+        from analisi.hierarchical_workbench import (
+            ALL_TREES, CLUSTERED_DATA_PLOT, PROJECTION_FIELDS, hierarchy_graph, hierarchy_projection_choices,
+        )
+
+        frame = pd.DataFrame({
+            "ID": [f"r{i}" for i in range(1, 9)],
+            "M1": [0., 0., 2., 2., 20., 20., 22., 22.],
+            "M2": [0., 2., 0., 2., 20., 22., 20., 22.],
+            "M3": [2., 0., 1., 1., 22., 20., 21., 21.],
+            "M4": [2., 2., 1., 0., 22., 22., 21., 20.],
+            "M5": [60., 60., 62., 62., 85., 85., 87., 87.],
+            "M6": [60., 62., 60., 62., 85., 87., 85., 87.],
+            "M7": [62., 60., 61., 61., 87., 85., 86., 86.],
+            "M8": [62., 62., 61., 60., 87., 87., 86., 85.],
+        })
+        fit = hierarchical_result(frame, {
+            "Variables": [f"M{i}" for i in range(1, 9)],
+            "Observation labels": "ID",
+            "Direction": "Rows and columns",
+            "Scale columns": "None",
+            "Scale rows": "None",
+            "Distance": "euclidean",
+            "Linkage": "average",
+            "Row cut": "Count",
+            "Clusters": 2,
+            "Column cut": "Count",
+            "Column clusters": 2,
+        })
+        source = result_frame(fit, "Row Merges")
+        choices = hierarchy_projection_choices(source)
+        row_x, row_y = PROJECTION_FIELDS["Row"]
+        col_x, col_y = PROJECTION_FIELDS["Column"]
+        row_coords = {label: token for token, label in choices[row_x]}
+        col_coords = {label: token for token, label in choices[col_x]}
+        styles = {
+            "row": {"int:2": {"Border width": 3.25}},
+            "column": {"int:2": {"Border width": 1.75}},
+        }
+        base = {
+            "Graph output": CLUSTERED_DATA_PLOT,
+            "Ellipse": DATA_ELLIPSE,
+            row_x: row_coords["M1"], row_y: row_coords["M2"],
+            col_x: col_coords["r1"], col_y: col_coords["r2"],
+        }
+        with patch("analisi.hierarchical_workbench.hierarchical", side_effect=AssertionError("unexpected fit")):
+            rows_only = hierarchy_graph(source, {**base, "Hierarchy axis": "Rows", GROUP_STYLES: styles})
+            cols_only = hierarchy_graph(source, {**base, "Hierarchy axis": "Columns", GROUP_STYLES: styles})
+            both = hierarchy_graph(source, {**base, "Hierarchy axis": ALL_TREES, GROUP_STYLES: styles})
+            cleared = hierarchy_graph(source, {**base, "Hierarchy axis": ALL_TREES})
+            dendro = hierarchy_graph(source, {"Graph output": "Dendrogram", GROUP_STYLES: styles})
+
+        self.assertEqual([line.get_linewidth() for line in rows_only.figure.axes[0].lines], [1.5, 3.25])
+        self.assertEqual([line.get_linewidth() for line in cols_only.figure.axes[0].lines], [1.5, 1.75])
+        row_ax, col_ax = both.figure.axes
+        self.assertEqual([line.get_linewidth() for line in row_ax.lines], [1.5, 3.25])
+        self.assertEqual([line.get_linewidth() for line in col_ax.lines], [1.5, 1.75])
+        # Removing the overrides restores global border width cleanly.
+        self.assertEqual([line.get_linewidth() for line in cleared.figure.axes[0].lines], [1.5, 1.5])
+        self.assertEqual([line.get_linewidth() for line in cleared.figure.axes[1].lines], [1.5, 1.5])
+        # Dendrogram branches remain on dendrogram settings, unaffected by contour group styles.
+        for axis in dendro.figure.axes:
+            np.testing.assert_allclose(axis.collections[0].get_linewidths(), [1.4])
+
 
 if __name__ == "__main__":
     unittest.main()

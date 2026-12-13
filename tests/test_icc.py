@@ -98,7 +98,10 @@ class PublishedFixtures(unittest.TestCase):
         self.assertIn(METHOD, METHODS)
         self.assertIn(METHOD, GROUPS["Group Comparison"])
         group = GROUPS["Group Comparison"]
-        self.assertEqual(group.index(METHOD), group.index("Bland–Altman for repeated pairs") + 1)
+        start = group.index("Bland–Altman for repeated pairs")
+        self.assertEqual(group[start:start + 3], (
+            "Bland–Altman for repeated pairs", "Lin's concordance correlation coefficient", METHOD,
+        ))
         self.assertIn(METHOD, GRAPH_METHODS)
         self.assertEqual(METHODS[METHOD]["Raters"], "Multiple")
         self.assertEqual(METHODS["Bland–Altman"]["Method"][0], "Difference")  # legacy recipes untouched

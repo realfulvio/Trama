@@ -185,6 +185,45 @@ class QtAnovaDialogTests(unittest.TestCase):
         kinds.setCurrentIndex(kinds.findData("all"))
         self.assertEqual(dialog.options(), before)
 
+    def test_column_search_filters_response_choices_without_changing_assignments(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QComboBox, QLineEdit
+        from analisi.variable_types import VARIABLE_TYPES
+
+        frame = UNBALANCED.assign(**{"Héight [mm]": 2 * UNBALANCED["Response"], "Notes": "review", "Code": 101})
+        frame.attrs[VARIABLE_TYPES] = {"Code": "categorical"}
+        dialog = self.dialog(frame, RECIPE)
+        search = dialog.findChild(QLineEdit, "analysisColumnSearch")
+        kind = dialog.findChild(QComboBox, "anovaColumnTypeFilter")
+        response = dialog.controls["Response"][1]
+        original = dialog.options()
+
+        def choices():
+            return [response.itemData(index) for index in range(response.count())]
+
+        search.setText("height")
+        self.assertEqual(choices(), ["Response", "Héight [mm]"])
+        self.assertEqual(dialog.options(), original)
+        dialog.activateWindow()
+        self.app.processEvents()
+        viewport = dialog.tabs.currentWidget().viewport()
+        vertical_gap = response.mapTo(viewport, QPoint()).y() - search.mapTo(viewport, QPoint()).y() - search.height()
+        self.assertLess(vertical_gap, 3 * search.height())
+        search.setFocus()
+        for field in (kind, response, dialog.controls["Factors"][1]):
+            QTest.keyClick(self.app.focusWidget(), Qt.Key.Key_Tab)
+            self.assertIs(self.app.focusWidget(), field)
+        response.setCurrentIndex(response.findData("Héight [mm]"))
+        self.assertEqual(choices(), ["Héight [mm]"])
+        kind.setCurrentIndex(kind.findData("other"))
+        self.assertEqual(choices(), ["Héight [mm]"])
+        search.clear()
+        self.assertEqual(choices(), [A, B, "Héight [mm]", "Notes", "Code"])
+        kind.setCurrentIndex(kind.findData("all"))
+        self.assertEqual(choices(), list(frame.columns))
+        self.assertEqual(dialog.options(), {**original, "Response": "Héight [mm]"})
+        self.assertEqual(response.currentData(), "Héight [mm]")
+
     def test_comparison_confidence_follows_the_design_and_validates_the_active_field(self):
         set_language("it")
         dialog = self.dialog(BALANCED, LEGACY)

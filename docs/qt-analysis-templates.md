@@ -6,16 +6,25 @@ Il file ha estensione `.tramatpl` ed è JSON leggibile (schema 1).
 
 ## Salvare un modello
 
-**File → Salva come modello…** (inglese: File → Save as analysis template…), anche dal gruppo File della barra comandi.
+**File → Salva come modello…** apre l'anteprima dell'intero progetto. Il comando è disponibile anche nel gruppo File della barra.
+
+Per riutilizzare solo una procedura, seleziona il foglio e scegli **Famiglia → Salva famiglia come modello…**. Partendo da un grafico o da un risultato, controlla nell'anteprima quali analisi sono collegate. Puoi passare da **Famiglia selezionata** a **Intero progetto** prima di salvare.
+
+Con **Includi i layout** entrano anche i grafici degli altri pannelli di un layout condiviso e le tabelle da cui dipendono. Se parti dal layout stesso, l'opzione è già selezionata e rimane attiva. Controlla l'elenco delle colonne richieste prima di confermare.
+
+![Anteprima di un modello di famiglia con un layout condiviso](media/family-template/it-96.png)
+
+Prima di condividere un modello salvato con una versione precedente, verifica se contiene immagini dei dati originali. Se hai ancora il progetto, salva di nuovo il modello per escluderle.
 
 1. Il dialogo mostra un'anteprima di cosa entra nel modello (fogli, colonne, formule, analisi con il foglio che leggono, layout) e di cosa resta fuori:
    - le righe di dati e le celle escluse (contate, non copiate);
    - i fogli Info e il loro testo;
-   - forme e annotazioni disegnate sui grafici.
-2. Scegli il file. Il nome proposto è quello del progetto con `.tramatpl`, nella stessa cartella. Non si può scrivere sopra il progetto aperto né sopra un progetto aperto in un'altra scheda, anche passando da un collegamento.
+   - forme e annotazioni disegnate sui grafici,
+   - immagini incorporate e copie di grafici esterni, che possono contenere dati originali. I loro riquadri rimangono vuoti e conservano le dimensioni.
+2. Scegli il file. Il nome proposto è quello del progetto con `.tramatpl`, nella stessa cartella. Se esiste già, Trama chiede conferma prima di sostituirlo. Non si può scrivere sopra il progetto aperto né sopra un progetto aperto in un'altra scheda, anche passando da un collegamento.
 3. **Salva** scrive il file in modo atomico: o il file nuovo completo, o nessun cambiamento. Chiudere il dialogo non scrive nulla. Il progetto non risulta modificato.
 
-Il salvataggio è bloccato, con il motivo scritto nel dialogo, quando il progetto contiene qualcosa che il modello non sa ricostruire:
+Il salvataggio è bloccato, con il motivo scritto nel dialogo, quando la selezione contiene qualcosa che il modello non sa ricostruire:
 
 - tabelle, analisi o layout importati da progetti esterni (restano disponibili solo come viste);
 - una formula che legge un foglio Info;

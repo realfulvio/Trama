@@ -1,5 +1,4 @@
 """Edit calculated columns beside the Qt worksheet."""
-from copy import copy
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
@@ -325,7 +324,7 @@ class FormulaEditor(QWidget):
             return len(self.columns)
         return None
 
-    def validated_formula(self):
+    def formula_input(self):
         if self.dataset.columns != self.columns:
             self.show_problem(t("The worksheet columns changed. Close the editor and reopen the formula."))
             return None
@@ -339,16 +338,14 @@ class FormulaEditor(QWidget):
             self.expression.setFocus()
             return None
         try:
-            candidate = copy(self.dataset)
-            if self.column is None:
-                columns = self._worksheet_columns()
-                if columns is not None:
-                    expression = bind_worksheet_letters(expression, columns)
-                candidate.set_formula(name, expression)
-            else:
-                candidate.set_worksheet_formula(self.column, expression, replace_values=self.replace_values)
+            columns = self._worksheet_columns() if self.column is None else None
+            if columns is not None:
+                expression = bind_worksheet_letters(expression, columns)
         except (ValueError, TypeError, OverflowError) as error:
-            self.show_problem(t(translate_message(error, "worksheet.formula.error.")))
-            self.expression.setFocus()
+            self.show_formula_error(error)
             return None
-        return name, candidate.formulas[name]
+        return name, expression
+
+    def show_formula_error(self, error):
+        self.show_problem(t(translate_message(error, "worksheet.formula.error.")))
+        self.expression.setFocus()

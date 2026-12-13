@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QFormLayout, QHeaderView, QLabel, QLineEdit, QMenu, QSpinBox, QStyledItemDelegate,
                                QTableView, QToolButton, QVBoxLayout)
 
-from analisi.grid_data import clipboard_decimal_mark, clipboard_rows, copy_block, filter_clipboard_rows
+from analisi.grid_data import clipboard_decimal_mark, clipboard_rows, copy_block
 from analisi.i18n import tr, ui
 from analisi.worksheet_appearance import MAX_ROW_HEIGHT, MIN_ROW_HEIGHT
 
@@ -356,44 +356,192 @@ class WorksheetHeading(QHeaderView):
 class PasteSpecialDialog(QDialog):
     """Filter tabular clipboard rows before pasting at the selected cell."""
 
-    def __init__(self, parent, rows, address):
+    def __init__(self, parent, text, address):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtGui import QShortcut
+        from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPlainTextEdit, QTabWidget, QWidget
+        from .text_import import UnstackBox, add_conditions, filter_hint, filter_page, t, watch_conditions
+        from .text_info import InfoImport
+        from .text_placement import PlacementPane
+
         super().__init__(parent)
-        self.rows = rows
-        self.result_rows = None
+        self.rows = self.result_rows = self.imported_info = None
+        self.result_excluded = None
+        self.result_target = None
+        self._selection = None
         self.setWindowTitle(ui("Paste Special"))
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(tr("interface.paste_into", address=address)))
-        layout.addWidget(QLabel(tr("interface.clipboard_size", rows=len(rows), columns=len(rows[0]))))
+        body = theme.scroll_body(self)
+        self.address = address
+        self.heading = heading = QLabel(tr("interface.paste_into", address=address))
+        heading.setTextFormat(Qt.TextFormat.PlainText)
+        body.addWidget(heading)
+        panels = QHBoxLayout()
+        body.addLayout(panels)
+        self.info = InfoImport(parent.host, text, table=parent.host.selected[1])
+        self.tabs = QTabWidget()
+        self.tabs.addTab(filter_page(self.info), qt("qt.text_info"))
+        columns = QWidget()
+        settings = QVBoxLayout(columns)
+        self.unstack = UnstackBox()
+        settings.addWidget(self.unstack)
+        settings.addWidget(filter_hint("qt.indexed_hint"))
+        column_range = QWidget()
+        column_form = QFormLayout(column_range)
+        column_form.setContentsMargins(0, 0, 0, 0)
+        self.column_bounds = []
+        for caption, minimum in (("First", 1), ("Last", 1), ("Skip after each", 0)):
+            field = QSpinBox()
+            field.setMinimum(minimum)
+            self.column_bounds.append(field)
+            column_form.addRow(t(caption), field)
+        settings.addWidget(column_range)
+        self.unstack.toggled.connect(column_range.setDisabled)
+        values = QFormLayout()
+        self.missing = QLineEdit()
+        values.addRow(t("Missing code"), self.missing)
+        self.mark_excluded = QCheckBox(t("Exclude with *"))
+        values.addRow(self.mark_excluded)
+        settings.addLayout(values)
+        settings.addWidget(filter_hint("qt.indexed_paste"))
+        settings.addStretch()
+        self.tabs.addTab(filter_page(columns), t("Columns"))
+        self.conditions = add_conditions(self.tabs, clipboard=True)
+        self.placement = PlacementPane(parent)
+        self.tabs.addTab(filter_page(self.placement), qt("qt.placement"))
+        panels.addWidget(self.tabs, 1)
+        right = QVBoxLayout()
+        panels.addLayout(right, 1)
+        self.count = QLabel()
+        right.addWidget(self.count)
         form = QFormLayout()
         self.bounds = []
-        for name, minimum, value in (("First row", 1, 1), ("Last row", 1, len(rows)), ("Rows to skip", 0, 0)):
+        for name, minimum in (("First row", 1), ("Last row", 1), ("Rows to skip", 0)):
             field = QSpinBox()
-            field.setRange(minimum, len(rows))
-            field.setValue(value)
+            field.setMinimum(minimum)
             self.bounds.append(field)
             form.addRow(ui(name), field)
-        layout.addLayout(form)
+        right.addLayout(form)
+        right.addWidget(self.info.preview)
+        self.shape = QLabel()
+        self.shape.setWordWrap(True)
+        right.addWidget(self.shape)
+        right.addWidget(QLabel(qt("qt.paste_rows_preview")))
+        self.preview = QPlainTextEdit()
+        self.preview.setAccessibleName(qt("qt.text_data"))
+        self.preview.setReadOnly(True)
+        self.preview.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        right.addWidget(self.preview, 1)
         self.problem = QLabel()
+        self.problem.setTextFormat(Qt.TextFormat.PlainText)
         self.problem.setObjectName("errorBanner")
-        self.problem.hide()
-        layout.addWidget(self.problem)
+        self.problem.setWordWrap(True)
+        self.layout().addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(ui("Paste"))
+        paste = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        paste.setText(ui("Paste"))
+        paste.setDefault(True)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("setup.cancel"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        self.layout().addWidget(buttons)
+        QShortcut(QKeySequence("F1"), self, parent.host.show_shortcuts)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(160)
+        self.timer.timeout.connect(self.refresh_preview)
+        self.info.changed.connect(self.timer.start)
+        self.unstack.watch(self.timer)
+        watch_conditions(self.conditions, self.timer)
+        self.placement.watch(self.timer)
+        self.mark_excluded.toggled.connect(lambda: self.timer.start())
+        self.missing.textChanged.connect(lambda: self.timer.start())
+        for field in self.bounds + self.column_bounds:
+            field.valueChanged.connect(lambda: self.timer.start())
+        self.refresh_preview()
+        theme.fit_dialog(self, 820, 640)
+
+    def _read(self):
+        selection = self.info.selection()
+        if selection == self._selection:
+            return
+        previous_size = len(self.rows) if self.rows is not None else None
+        previous_width = len(self.rows[0]) if self.rows else None
+        self._selection = self.rows = self.imported_info = None
+        text = self.info.text
+        active = any(selection[:-1])
+        self.info.preview.clear()
+        self.info.preview.setVisible(active)
+        if active:
+            text, _, self.imported_info = self.info.read(self.info.table)
+        self.rows = clipboard_rows(text)
+        self.count.setText(tr("interface.clipboard_size", rows=len(self.rows), columns=len(self.rows[0])))
+        for field in self.bounds:
+            field.setMaximum(len(self.rows))
+        if previous_size != len(self.rows):
+            self.bounds[1].setValue(len(self.rows))
+        for field in self.column_bounds:
+            field.setMaximum(len(self.rows[0]))
+        if previous_width != len(self.rows[0]):
+            self.column_bounds[1].setValue(len(self.rows[0]))
+        self._selection = selection
+
+    def refresh_preview(self, *, full=False):
+        from analisi.text_import import ImportOptions, TextImport
+        from .text_import import translate_error
+
+        try:
+            self._read()
+            target = self.placement.target()
+            address = self.address if target is None else qt("qt.arrange_position", row=target[0] + 1,
+                                                             column=target[1] + 1)
+            self.heading.setText(tr("interface.paste_into", address=address))
+            source = TextImport(self.rows, len(self.rows[0]), "\t")
+            for box in self.conditions.values():
+                box.column.bind(source, ())
+            first, last, skip = (field.value() for field in self.bounds)
+            left, right, step = (field.value() for field in self.column_bounds)
+            mark = self.mark_excluded.isChecked()
+            options = ImportOptions(
+                header=False, first_row=first, last_row=last, skip_rows=skip,
+                first_column=left, last_column=right, skip_columns=step, decimal="Comma",
+                missing_code=self.missing.text(), mark_excluded=mark, leading_star=mark,
+                row_conditions=tuple(box.rule() for box in self.conditions.values() if box.isChecked()),
+                unstack=self.unstack.columns(source, ()), placement=self.placement.options())
+            selection = source.plan(options)
+            rows, excluded = source.fields(options, selection, limit=None if full else (12, 5))
+        except ValueError as error:
+            self.problem.setText(translate_error(str(error)))
+            self.problem.show()
+            self.preview.clear()
+            self.shape.clear()
+            if self.rows is None:
+                self.count.clear()
+            return None
+        finally:
+            self.timer.stop()
+        self.problem.hide()
+        width = len(selection.columns)
+        summary = qt("qt.paste_shape", rows=len(selection.rows), cols=width)
+        if options.unstack and (options.placement is None or options.placement.mode == "keep"):
+            summary += " · " + qt("qt.indexed_span", first=selection.first_group,
+                                  last=selection.first_group + width - 1)
+        self.shape.setText(summary)
+        preview = [row[:5] for row in rows[:12]]
+        for row, col in excluded:
+            if row >= 12:
+                break
+            if col < 5:
+                preview[row][col] = "* " + preview[row][col]
+        self.preview.setPlainText("\n".join("\t".join(row) for row in preview))
+        if full:
+            self.result_target = target
+            self.result_excluded = excluded if mark else None
+        return rows
 
     def accept(self):
-        first, last, skip = (field.value() for field in self.bounds)
-        try:
-            self.result_rows = filter_clipboard_rows(self.rows, first=first, last=last, skip=skip)
-        except ValueError as error:
-            self.problem.setText(ui(str(error)))
-            self.problem.show()
-            self.bounds[1].setFocus()
-            return
-        super().accept()
+        self.result_rows = self.refresh_preview(full=True)
+        if self.result_rows is not None:
+            super().accept()
 
 
 class WorksheetRowHeader(QHeaderView):
@@ -1063,16 +1211,33 @@ class WorksheetView(FrozenPaneHooks, QTableView):
     def paste(self, *, transpose=False, special=False):
         text = QGuiApplication.clipboard().text()
         current = self.currentIndex()
+        destination = None
         if not text or not current.isValid():
             return
         try:
-            rows = clipboard_rows(text, transpose=transpose)
+            if special:
+                from analisi.data import MAX_ENTRY
+                if len(text) > MAX_ENTRY:
+                    raise ValueError("The clipboard block exceeds the size limit.")
+                header = self.model().headerData(current.column(), Qt.Orientation.Horizontal)
+                address = " · ".join(str(header).splitlines())
+                dialog = PasteSpecialDialog(self, text, f"{address} · {current.row() + 1}")
+                try:
+                    if dialog.exec() != QDialog.DialogCode.Accepted:
+                        return
+                    rows, info = dialog.result_rows, dialog.imported_info
+                    excluded = dialog.result_excluded
+                    destination = dialog.result_target
+                finally:
+                    dialog.deleteLater()
+            else:
+                rows = clipboard_rows(text, transpose=transpose)
         except ValueError as error:
             self.host.error(error)
             return
         hidden_active = bool(self.verticalHeader().hiddenSectionCount())
-        start_row, start_col = current.row(), current.column()
-        if hidden_active:
+        start_row, start_col = destination or (current.row(), current.column())
+        if hidden_active and destination is None:
             box = self.box()
             if box is not None and (box[0] != box[2] or box[1] != box[3]):
                 sel_visible = self.visible_rows_in_range(box[0], box[2]) or []
@@ -1083,18 +1248,12 @@ class WorksheetView(FrozenPaneHooks, QTableView):
                 if nearest is None:
                     return
                 start_row = nearest
-        if special:
-            header = self.model().headerData(start_col, Qt.Orientation.Horizontal)
-            dialog = PasteSpecialDialog(self, rows, f"{header} · {start_row + 1}")
-            try:
-                if dialog.exec() != QDialog.DialogCode.Accepted:
-                    return
-                rows = dialog.result_rows
-            finally:
-                dialog.deleteLater()
         label = "Paste special" if special else "Paste transpose" if transpose else "Paste"
         target_rows = self.visible_destination_rows(start_row, len(rows)) if hidden_active else None
-        self.host.paste_cells(start_row, start_col, rows, label=label, target_rows=target_rows)
+        kwargs = {"info": info} if special and info is not None else {}
+        if special and excluded is not None:
+            kwargs["paste_excluded"] = excluded
+        self.host.paste_cells(start_row, start_col, rows, label=label, target_rows=target_rows, **kwargs)
 
     def clear(self):
         box = self.box()
@@ -1108,9 +1267,13 @@ class WorksheetView(FrozenPaneHooks, QTableView):
                 return
         self.host.clear_cells(box, target_rows=target_rows)
 
-    def _add_freeze_action(self, menu, column):
+    def can_freeze_formula(self, column):
         model = self.model()
-        if not model.read_only and model.dataset.can_freeze_worksheet_formula(column):
+        return (model is not None and not model.read_only and column in model.calculated
+                and self.host.formula_editor is None and model.dataset.can_freeze_worksheet_formula(column))
+
+    def _add_freeze_action(self, menu, column):
+        if self.can_freeze_formula(column):
             menu.addAction(tr("worksheet.formula.freeze"),
                            lambda: self.host.freeze_worksheet_formula(column))
 

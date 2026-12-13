@@ -36,6 +36,38 @@ CASES = {
 }
 
 
+def _distances(sheets):
+    frame = sheets[pcoa.DISTANCES_SHEET]
+    return {str(name): float(value) for name, value in zip(frame["Row identifier"], frame[pcoa.MEDIAN_DISTANCE_COLUMN])}
+
+
+def median_contract(plain, bias, blocked, lingoes):
+    """The neutral JSON ``verifica.py`` compares with ``atteso.json``."""
+    table = plain[pcoa.TABLE]
+    summary = blocked[pcoa.SUMMARY].iloc[0]
+    lingoes_table = lingoes[pcoa.TABLE]
+    return {
+        "euclidean": {
+            "distances": _distances(plain),
+            "ss_between": float(table["Sum of squares"].iloc[0]),
+            "ss_within": float(table["Sum of squares"].iloc[1]),
+            "f": float(table["F"].iloc[0]),
+            "omitted_ids": [str(name) for name in plain[pcoa.OMITTED_SHEET]["Row identifier"]],
+            "bias_corrected_distances": _distances(bias),
+            "blocked_exact": {"total": int(summary["Permutations"]),
+                              "extreme": int(summary["Extreme permutations"]), "p": float(summary["p"])},
+        },
+        "lingoes": {
+            "distances": _distances(lingoes),
+            "ss_between": float(lingoes_table["Sum of squares"].iloc[0]),
+            "ss_within": float(lingoes_table["Sum of squares"].iloc[1]),
+            "f": float(lingoes_table["F"].iloc[0]),
+            "lingoes_constant": float(lingoes[pcoa.SUMMARY]["Lingoes constant"].iloc[0]),
+            "positive_axes": int(lingoes[pcoa.SUMMARY]["Positive axes"].iloc[0]),
+        },
+    }
+
+
 def frame(name):
     """A delivered CSV as a worksheet: blanks as missing."""
     return pd.read_csv(DATA / "dati" / f"{name}.csv")

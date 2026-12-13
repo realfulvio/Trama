@@ -24,11 +24,12 @@ tie). With equal eigenvalues the axes of their subspace are not unique, the dist
 compare those. Every row used identical to the others gives no positive axis (rank zero): the summary says so, the
 graph is not drawn and no p value is computed.
 
-Dispersion (PERMDISP, centroid). For each row, the distance z_i from the centroid of its group in the space of every
-positive axis (whatever the graph shows), optionally times √(n_g / (n_g − 1)). The distances are compared by a one-way
+Dispersion (PERMDISP). For each row, the distance z_i from the centre of its group in the space of every positive
+axis (whatever the graph shows), optionally times √(n_g / (n_g − 1)). The centre is the centroid unless the recipe
+asks for the spatial median (the geometric median of the group's coordinates). The distances are compared by a one-way
 ANOVA: SS, df, MS and F. The default permutations follow vegan::permutest.betadisper: the residuals r = z − (group mean
 of z) of the full model are shuffled across the whole sample, the same groups are fitted to the shuffled residuals and
-F* is computed again; the observed centroids stay fixed. An F* ≥ F − √ε (ε of float64) is extreme; p = (extreme + 1) /
+F* is computed again; the observed centres stay fixed. An F* ≥ F − √ε (ε of float64) is extreme; p = (extreme + 1) /
 (B + 1). B shuffles come from ``numpy.random.Generator(PCG64(seed))``: each draws random(N) keys and orders the
 residuals by them, so the same seed and B give the same p. ``index_matrix`` replaces them with explicit 0-based
 permutations (the reference R script does the same). A residual variance of 0 (all distances equal within every group)
@@ -46,7 +47,7 @@ two groups, even when the omnibus permutes residuals.
 
 Budgets. Bray–Curtis up to 2,000 rows (N × N float64 matrices), checked before any allocation; permutations · N up to
 500,000,000. The work is done in blocks that check Cancel and report the progress; a cancelled run publishes nothing.
-The last ordination is kept: a change of the seed, the permutations, the group or the correction reuses it.
+The last ordination is kept: a change of the seed, the permutations, the centre, the pairs or the correction reuses it.
 
 The module never changes the worksheet.
 """
@@ -74,6 +75,8 @@ METHOD = "Principal coordinates and PERMDISP"
 VARIABLES, GROUP, BLOCK, ID = "Variables", "Group", "Block", "Row identifier"
 DISTANCE, TEST, BIAS, PERMUTATIONS, SEED = ("Distance", "Dispersion test", "Small-sample correction", "Permutations",
                                             "Seed")
+CENTER = "Dispersion center"
+CENTROID, MEDIAN = CENTERS = ("Centroid", "Spatial median")
 SCHEME, P_METHOD = "Permutation scheme", "Conditional permutations"
 RESIDUALS, CONDITIONAL = SCHEMES = ("Permutation of residuals", "Conditional permutation of distances")
 EXACT, MONTE_CARLO = P_METHODS = ("Full enumeration", "Monte Carlo")
@@ -84,11 +87,11 @@ EUCLIDEAN, STANDARDIZED, BRAY = DISTANCES = ("Euclidean", "Euclidean (standardiz
                                              "Bray–Curtis (Lingoes correction)")
 COLUMNS = "Ordered condition columns"  # the dialog kind of Cochran's Q: ticked columns in list order
 OPTIONAL = "Optional"
-DEFAULTS = {DISTANCE: EUCLIDEAN, TEST: False, BIAS: False, PERMUTATIONS: 999, SEED: 0, SCHEME: RESIDUALS,
-            P_METHOD: MONTE_CARLO, PAIRS: PAIRS_NONE}
+DEFAULTS = {DISTANCE: EUCLIDEAN, TEST: False, BIAS: False, CENTER: CENTROID, PERMUTATIONS: 999, SEED: 0,
+            SCHEME: RESIDUALS, P_METHOD: MONTE_CARLO, PAIRS: PAIRS_NONE}
 OPTIONS = {VARIABLES: COLUMNS, GROUP: OPTIONAL, BLOCK: OPTIONAL, ID: OPTIONAL, DISTANCE: DISTANCES,
-           TEST: DEFAULTS[TEST], BIAS: DEFAULTS[BIAS], SCHEME: SCHEMES, P_METHOD: P_METHODS, PAIRS: PAIR_CHOICES,
-           REFERENCE: "", PERMUTATIONS: DEFAULTS[PERMUTATIONS], SEED: DEFAULTS[SEED]}
+           TEST: DEFAULTS[TEST], BIAS: DEFAULTS[BIAS], CENTER: CENTERS, SCHEME: SCHEMES, P_METHOD: P_METHODS,
+           PAIRS: PAIR_CHOICES, REFERENCE: "", PERMUTATIONS: DEFAULTS[PERMUTATIONS], SEED: DEFAULTS[SEED]}
 OPTION_NAMES = frozenset(OPTIONS)
 DATA_FIELDS = (VARIABLES, GROUP, BLOCK, ID)
 TYPED_FIELDS = (PERMUTATIONS, SEED)
@@ -108,22 +111,27 @@ AXIS_TOLERANCE = 1e-10  # an eigenvalue is an axis when it exceeds this share of
 NEGATIVE_TOLERANCE = 1e-10  # a negative eigenvalue below −this · max |λ| asks for the Lingoes correction
 RESIDUAL_TOLERANCE = 1e-24  # residual SS ≤ this · Σ z² is a residual variance of 0 (relative RMS 10⁻¹²)
 TAIL_TOLERANCE = sqrt(np.finfo(float).eps)  # F* ≥ F − √ε, as vegan::permutest.betadisper
+MEDIAN_ITERATIONS = 1_000  # Weiszfeld steps after the closed forms; a miss refuses inference
+MEDIAN_RTOL = 1e-12  # step, relative to the group's own radius once the cloud has been scaled
+MEDIAN_COLLINEAR = 1e-8  # second singular value / first, on that scaled cloud
+MEDIAN_POINT_LIMIT = 400  # at this size every distinct point is tested with the subgradient
 SHEET_AXES = 100  # axis columns of the coordinates sheet (the eigenvalues sheet and the dispersion use every axis)
 LIMIT_VALUES = {"bray_rows": f"{BRAY_ROWS:,}", "work": f"{PERMUTATION_WORK:,}",
                 "low": f"{MIN_PERMUTATIONS:,}", "high": f"{MAX_PERMUTATIONS:,}",
                 "exact": f"{EXACT_ASSIGNMENTS:,}"}
 
-SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, PAIRS_SHEET, OMITTED_SHEET, SETTINGS_SHEET = (
+SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, PAIRS_SHEET, CENTERS_SHEET, OMITTED_SHEET, SETTINGS_SHEET = (
     "Summary", "Eigenvalues and inertia", "Coordinates", "Distances to centroids", "Dispersion by group",
-    "PERMDISP table", "Pairwise dispersions", "Omitted rows", "Settings")
-SHEETS = (SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, PAIRS_SHEET, OMITTED_SHEET,
-          SETTINGS_SHEET)
+    "PERMDISP table", "Pairwise dispersions", "Spatial median", "Omitted rows", "Settings")
+SHEETS = (SUMMARY, EIGEN, COORDINATES, DISTANCES_SHEET, GROUPS_SHEET, TABLE, PAIRS_SHEET, CENTERS_SHEET,
+          OMITTED_SHEET, SETTINGS_SHEET)
 SUMMARY_COLUMNS = ["Distance", "N", "Omitted rows", "Variables", "Positive axes", "Total inertia",
                    "Minimum eigenvalue (original)", "Lingoes constant", "Group", "Groups", "Dispersion test", "F", "p",
                    "Permutations", "Extreme permutations", "Seed", "Status"]
 EIGEN_COLUMNS = ["Axis", "Eigenvalue", "Inertia (%)", "Cumulative inertia (%)"]
 ROW_COLUMNS = ["Source row", "Row identifier"]
 DISTANCE_COLUMN = "Distance to centroid"
+MEDIAN_DISTANCE_COLUMN = "Distance to spatial median"
 GROUPS_COLUMNS = ["Group", "N", "Mean distance", "SD of distances"]
 TABLE_COLUMNS = ["Source", "Df", "Sum of squares", "Mean square", "F", "p"]
 PAIRS_COLUMNS = ["Group A", "Group B", "N A", "N B", "Mean A", "Mean B", "Difference (B − A)", "F", "Df numerator",
@@ -132,6 +140,7 @@ OMITTED_COLUMNS = ["Source row", "Row identifier", "Reason"]
 SOURCE_GROUPS, SOURCE_RESIDUAL, SOURCE_TOTAL = "Groups", "Residual", "Total"
 ROWS_ATTR = "pcoa_rows"  # coordinates/distances frame attrs: the worksheet row identity of every row
 INERTIA_ATTR = "pcoa_inertia"  # coordinates frame attrs: the share (fraction) of inertia of every axis
+CENTERS_ATTR = "pcoa_centers"  # coordinates frame attrs: spatial-median coordinates on the sheet's axes
 
 
 def axis_name(index):
@@ -144,9 +153,13 @@ RANK_ZERO = "No positive axis: every row used is identical (rank zero), so there
 ONE_AXIS = "One positive axis: the graph shows a single coordinate"
 RESIDUAL_ZERO = ("F and p not computed: the distances to the centroid are equal within every group (residual "
                  "variance 0)")
+RESIDUAL_ZERO_MEDIAN = ("F and p not computed: the distances to the spatial median are equal within every group "
+                        "(residual variance 0)")
 STATUS_SINGLE = "Inference unavailable: every block has a single row"
 STATUS_COUNT = "p not computed: the full enumeration exceeds the limit of 100,000 index permutations"
 STATUS_WORK = "p not computed: the full enumeration exceeds the work budget"
+MEDIAN_FAILURE_ONE = "Spatial median did not converge for group "
+MEDIAN_FAILURE_MANY = "Spatial median did not converge for groups "
 REASON_SINGLE = "Every block of this comparison has a single row"
 REASON_COUNT = "The full enumeration exceeds the limit of 100,000 index permutations"
 REASON_WORK = "The full enumeration exceeds the work budget"
@@ -154,17 +167,18 @@ REASON_RESIDUAL = "Residual variance is 0"
 NOT_REQUESTED = "Not requested"
 YES, NO = "Yes", "No"
 NONE = "None"
-STATUS_WORDS = (OK, RANK_ZERO, ONE_AXIS, RESIDUAL_ZERO, STATUS_SINGLE, STATUS_COUNT, STATUS_WORK)
+STATUS_WORDS = (OK, RANK_ZERO, ONE_AXIS, RESIDUAL_ZERO, RESIDUAL_ZERO_MEDIAN, STATUS_SINGLE, STATUS_COUNT, STATUS_WORK)
 MISSING, EXCLUDED, TEXT, INFINITE = "missing", "excluded", "not a number", "not finite"
 
 TAB_KEYS = {"Data": "pcoa.tab.data", "Options": "pcoa.tab.options", "Comparisons": "pcoa.tab.comparisons"}
 LABEL_KEYS = {VARIABLES: "pcoa.field.variables", GROUP: "pcoa.field.group", BLOCK: "pcoa.field.block",
               ID: "pcoa.field.id", DISTANCE: "pcoa.field.distance", TEST: "pcoa.field.test",
-              BIAS: "pcoa.field.bias", SCHEME: "pcoa.field.scheme", P_METHOD: "pcoa.field.method",
-              PAIRS: "pcoa.field.pairs", REFERENCE: "pcoa.field.reference",
+              BIAS: "pcoa.field.bias", CENTER: "pcoa.field.center", SCHEME: "pcoa.field.scheme",
+              P_METHOD: "pcoa.field.method", PAIRS: "pcoa.field.pairs", REFERENCE: "pcoa.field.reference",
               PERMUTATIONS: "pcoa.field.permutations", SEED: "pcoa.field.seed"}
 CHOICE_KEYS = {EUCLIDEAN: "pcoa.choice.euclidean", STANDARDIZED: "pcoa.choice.standardized",
-               BRAY: "pcoa.choice.bray", RESIDUALS: "pcoa.choice.residuals", CONDITIONAL: "pcoa.choice.conditional",
+               BRAY: "pcoa.choice.bray", CENTROID: "pcoa.choice.centroid", MEDIAN: "pcoa.choice.median",
+               RESIDUALS: "pcoa.choice.residuals", CONDITIONAL: "pcoa.choice.conditional",
                EXACT: "pcoa.choice.enumeration", MONTE_CARLO: "pcoa.choice.monte_carlo",
                PAIRS_NONE: "pcoa.choice.pairs_none", PAIRS_ALL: "pcoa.choice.pairs_all",
                PAIRS_REFERENCE: "pcoa.choice.pairs_reference"}
@@ -232,6 +246,7 @@ class Settings:
     reference: object = None
     permutations: int = None
     seed: int = None
+    center: str = CENTROID
 
     def uses_random(self):
         """Monte Carlo draws: the residual omnibus, or conditional permutations that are not a full enumeration."""
@@ -310,7 +325,8 @@ def read_settings(frame, options):
         raise _error(DISTANCE, "choice", field=DISTANCE)
     settings = Settings(variables, group, block, identifier, distance, _flag(options, TEST), _flag(options, BIAS),
                         _choice(options, SCHEME, SCHEMES), _choice(options, P_METHOD, P_METHODS),
-                        _choice(options, PAIRS, PAIR_CHOICES), _reference(options))
+                        _choice(options, PAIRS, PAIR_CHOICES), _reference(options),
+                        center=_choice(options, CENTER, CENTERS))
     if settings.test:
         if group is None:
             raise _error(GROUP, "test_group", field=GROUP, test=TEST)
@@ -725,6 +741,183 @@ def centroid_distances(coordinates, groups, a, bias=False):
     return distances
 
 
+def _apply_bias(distances, groups, a):
+    counts = np.bincount(groups, minlength=a).astype(float)
+    return distances * np.sqrt(counts / (counts - 1))[groups]
+
+
+def _is_median_at(points, index):
+    """True when ``points[index]`` satisfies the subgradient condition, counting coincident copies."""
+    candidate = points[index]
+    same = np.all(points == candidate, axis=1)
+    others = points[~same]
+    if len(others) == 0:
+        return True
+    diff = candidate - others
+    norms = np.linalg.norm(diff, axis=1)
+    residual = np.sum(diff / norms[:, None], axis=0)
+    return float(np.linalg.norm(residual)) < int(same.sum())
+
+
+def _collinear_median(points):
+    """The midpoint of the univariate median interval when the rows lie on one line, else None."""
+    n, width = points.shape
+    if n < 2:
+        return points[0].copy()
+    center = points.mean(axis=0)
+    delta = points - center
+    singular = np.linalg.svd(delta, compute_uv=False)
+    leading = float(singular[0]) if len(singular) else 0.0
+    second = float(singular[1]) if len(singular) > 1 else 0.0
+    if leading == 0.0:
+        return center.copy()
+    if width > 1 and second > MEDIAN_COLLINEAR * leading:
+        return None
+    if width == 1:
+        direction = np.ones(1)
+    else:
+        _u, _s, vt = np.linalg.svd(delta, full_matrices=False)
+        direction = vt[0]
+    coordinate = delta @ direction
+    ordered = np.sort(coordinate, kind="stable")
+    if n % 2 == 1:
+        middle = float(ordered[n // 2])
+    else:
+        middle = 0.5 * (float(ordered[n // 2 - 1]) + float(ordered[n // 2]))
+    return center + direction * middle
+
+
+def _weiszfeld(points, cancel, iterations, rtol):
+    """Modified Weiszfeld on a cloud already scaled to radius 1. Returns (point, converged, row index or None)."""
+    current = points.mean(axis=0).copy()
+    if iterations <= 0:
+        return current, False, None
+    for _step in range(iterations):
+        check_cancel(cancel)
+        diff = current - points
+        norms = np.linalg.norm(diff, axis=1)
+        nearest = int(np.argmin(norms))
+        if norms[nearest] <= rtol:
+            if _is_median_at(points, nearest):
+                return points[nearest].copy(), True, nearest
+            same = norms <= rtol
+            keep = ~same
+            kept_norms = norms[keep]
+            residual = np.sum(diff[keep] / kept_norms[:, None], axis=0)
+            magnitude = float(np.linalg.norm(residual))
+            multiplicity = int(same.sum())
+            if magnitude <= multiplicity:
+                return points[nearest].copy(), True, nearest
+            weights = 1.0 / kept_norms
+            tilde = np.sum(points[keep] * weights[:, None], axis=0) / float(weights.sum())
+            gamma = min(1.0, multiplicity / magnitude)
+            updated = (1.0 - gamma) * tilde + gamma * current
+        else:
+            weights = 1.0 / norms
+            updated = np.sum(points * weights[:, None], axis=0) / float(weights.sum())
+            if float(np.linalg.norm(np.sum(diff / norms[:, None], axis=0))) <= rtol:
+                return updated, True, None
+        if float(np.linalg.norm(updated - current)) <= rtol:
+            return updated, True, None
+        current = updated
+    return current, False, None
+
+
+def _median_cloud(points, cancel, iterations, rtol):
+    """Spatial median of a cloud with radius about 1. ``index`` is a source row when the median is that row."""
+    check_cancel(cancel)
+    collinear = _collinear_median(points)
+    if collinear is not None:
+        return collinear, True, None
+    if len(points) <= MEDIAN_POINT_LIMIT:
+        seen = []
+        for index in range(len(points)):
+            row = points[index]
+            if any(np.array_equal(row, earlier) for earlier in seen):
+                continue
+            seen.append(row)
+            if _is_median_at(points, index):
+                return row.copy(), True, index
+    return _weiszfeld(points, cancel, iterations, rtol)
+
+
+def geometric_median(points, cancel=None, *, iterations=None, rtol=None):
+    """Spatial median of the rows of ``points``.
+
+    The cloud is centred on its bounding box and scaled by its largest deviation, then its own radius, so the test is
+    relative to the scale and both tiny and huge coordinates stay inside float64. Coincident points use the
+    subgradient condition (a point is the median when the sum of the unit vectors toward the others is shorter than
+    the number of copies). A collinear cloud uses the univariate median, and an even count uses the midpoint of the
+    median interval. Anything still open is modified Weiszfeld, stopped after ``MEDIAN_ITERATIONS``. The second
+    result is False when that limit is reached: the point is then provisional and must not be used for a p value.
+    """
+    check_cancel(cancel)
+    points = np.ascontiguousarray(points, dtype=np.float64)
+    n, width = points.shape
+    iterations = MEDIAN_ITERATIONS if iterations is None else int(iterations)
+    rtol = MEDIAN_RTOL if rtol is None else float(rtol)
+    if n == 0 or width == 0:
+        return np.zeros(width), True
+    if n == 1:
+        return points[0].copy(), True
+    if not np.all(np.isfinite(points)):
+        return np.full(width, np.nan), False
+    # A tight group can be far from the origin of the full ordination. Subtract
+    # a local origin first, halving before adding to avoid overflow at both ends.
+    origin = 0.5 * points.min(axis=0) + 0.5 * points.max(axis=0)
+    shifted = points - origin
+    peak = float(np.max(np.abs(shifted)))
+    if peak == 0.0:
+        return points[0].copy(), True
+    scaled = shifted / peak
+    center = scaled.mean(axis=0)
+    delta = scaled - center
+    radius = float(np.sqrt(np.dot(delta.ravel(), delta.ravel()) / n))
+    if radius == 0.0:
+        return points[0].copy(), True
+    found, ok, index = _median_cloud(delta / radius, cancel, iterations, rtol)
+    if index is not None:
+        return points[index].copy(), ok
+    return origin + (center + found * radius) * peak, ok
+
+
+def spatial_median_distances(coordinates, groups, levels, bias=False, cancel=None):
+    """Distances to each group's spatial median, and the medians themselves.
+
+    A group whose median does not converge is named in the third result. Distances and centres are then omitted:
+    a p value is not computed from a provisional centre.
+    """
+    a = len(levels)
+    width = coordinates.shape[1]
+    centres = np.zeros((a, width))
+    failed = []
+    distances = np.zeros(len(groups))
+    for index in range(a):
+        check_cancel(cancel)
+        member = groups == index
+        if width == 0:
+            continue
+        centre, ok = geometric_median(coordinates[member], cancel=cancel)
+        if not ok or not np.all(np.isfinite(centre)):
+            failed.append(levels[index])
+            continue
+        centres[index] = centre
+        diff = coordinates[member] - centre
+        distances[member] = np.hypot.reduce(diff, axis=1)
+    if failed:
+        return None, None, failed
+    if bias:
+        distances = _apply_bias(distances, groups, a)
+    return distances, centres, []
+
+
+def median_failure(groups):
+    """The status that names every group whose spatial median did not converge."""
+    names = ", ".join(str(name) for name in groups)
+    prefix = MEDIAN_FAILURE_ONE if len(groups) == 1 else MEDIAN_FAILURE_MANY
+    return prefix + names
+
+
 @dataclass
 class Anova:
     ss_groups: float
@@ -1004,6 +1197,8 @@ class Outcome:
     distances: object = None  # z per row when the test runs
     test: object = None
     pairs: object = None  # PairResult list when pairwise comparisons were requested
+    centers: object = None  # spatial median of each group, every positive axis
+    failed_groups: object = None  # groups whose spatial median did not converge
 
 
 def _pair_count(plan):
@@ -1030,7 +1225,13 @@ def calculate(plan, cancel=None, progress=None, index_matrix=None, keep=False):
     check_cancel(cancel)
     outcome = Outcome(plan, result)
     if s.test:
-        outcome.distances = centroid_distances(result.coordinates, plan.groups, plan.a, s.bias)
+        if s.center == MEDIAN:
+            outcome.distances, outcome.centers, outcome.failed_groups = spatial_median_distances(
+                result.coordinates, plan.groups, plan.group_levels, s.bias, cancel)
+            if outcome.failed_groups:
+                return outcome
+        else:
+            outcome.distances = centroid_distances(result.coordinates, plan.groups, plan.a, s.bias)
         anova = one_way(outcome.distances, plan.groups, plan.a)
         if s.scheme == CONDITIONAL:
             outcome.test = conditional_test(anova, outcome.distances, plan.groups, plan.a, plan.blocks, method=s.p_method,
@@ -1074,9 +1275,11 @@ def _identifier(plan, row):
 def status(outcome):
     if outcome.ordination.rank_zero:
         return RANK_ZERO
+    if outcome.failed_groups:
+        return median_failure(outcome.failed_groups)
     test = outcome.test
     if test is not None and test.anova.f is None:
-        return RESIDUAL_ZERO
+        return RESIDUAL_ZERO_MEDIAN if outcome.plan.settings.center == MEDIAN else RESIDUAL_ZERO
     if test is not None and test.reason:
         return test.reason
     if len(outcome.ordination.eigenvalues) == 1:
@@ -1118,15 +1321,26 @@ def _dispersion_settings(outcome):
     else:
         single = int(np.count_nonzero(plan.block_sizes == 1)) if len(plan.block_sizes) else 0
         rows += [("Block", s.block), ("Blocks", len(plan.block_levels)), ("Single-row blocks", single)]
-    rows.append(("Exchangeability", "Distances are exchangeable among the rows of the same block. A conditional "
-                                    "result is conditional on the observed distances: the centroids stay at the values "
-                                    "already estimated and the group labels stay on their rows. The number 1 and the "
-                                    "text \"1\" are different blocks, and a block with one row stays its own block."))
+    if s.center == MEDIAN:
+        rows.append(("Exchangeability", "Distances are exchangeable among the rows of the same block. A conditional "
+                                        "result is conditional on the observed distances: the spatial medians stay at "
+                                        "the values already estimated and the group labels stay on their rows. The "
+                                        "number 1 and the text \"1\" are different blocks, and a block with one row "
+                                        "stays its own block."))
+    else:
+        rows.append(("Exchangeability", "Distances are exchangeable among the rows of the same block. A conditional "
+                                        "result is conditional on the observed distances: the centroids stay at the values "
+                                        "already estimated and the group labels stay on their rows. The number 1 and the "
+                                        "text \"1\" are different blocks, and a block with one row stays its own block."))
     if s.scheme == RESIDUALS:
         rows += [("Permutations", s.permutations), ("Seed", str(s.seed)),
                  ("Random generator", "numpy Generator(PCG64(seed)); each permutation draws random(N) keys and orders "
                                       "the residuals by their keys"),
                  ("Permutation of residuals", "the residuals of distance ~ group are shuffled across the whole sample, "
+                                              "the same groups are fitted again and F is computed; the observed "
+                                              "spatial median stays fixed. The block does not restrict this omnibus."
+                                              if s.center == MEDIAN else
+                                              "the residuals of distance ~ group are shuffled across the whole sample, "
                                               "the same groups are fitted again and F is computed; the observed "
                                               "centroids stay fixed. The block does not restrict this omnibus."),
                  ("Tail rule", "F* ≥ observed F − √ε (ε of float64)"),
@@ -1136,6 +1350,9 @@ def _dispersion_settings(outcome):
         rows += [("Conditional permutations", EXACT),
                  ("Index permutations", shown),
                  ("Permutation of distances", "every order of the observed distances inside each block is listed, "
+                                              "including the identity, which reproduces the observed F. The spatial "
+                                              "median and the group labels stay fixed." if s.center == MEDIAN else
+                                              "every order of the observed distances inside each block is listed, "
                                               "including the identity, which reproduces the observed F. Centroids and "
                                               "group labels stay fixed."),
                  ("Tail rule", "F* ≥ observed F − √ε (ε of float64), the observed F is counted once"),
@@ -1148,6 +1365,9 @@ def _dispersion_settings(outcome):
                  ("Random generator", "numpy Generator(PCG64(seed)); each permutation draws random(n_b) keys inside "
                                       "every block, in block order, and orders that block's distances by the keys"),
                  ("Permutation of distances", "the observed distances are shuffled within each block and F is computed "
+                                              "again; the spatial median and the group labels stay fixed"
+                                              if s.center == MEDIAN else
+                                              "the observed distances are shuffled within each block and F is computed "
                                               "again; centroids and group labels stay fixed"),
                  ("Tail rule", "F* ≥ observed F − √ε (ε of float64)"),
                  ("p calculation", "p = (extreme + 1) / (B + 1)")]
@@ -1155,7 +1375,14 @@ def _dispersion_settings(outcome):
         rows.append(("Pairwise comparisons", NOT_REQUESTED))
     else:
         rows += [("Pairwise comparisons", PAIRS_ALL if s.pairs == PAIRS_ALL else f"{PAIRS_REFERENCE}: {s.reference}"),
-                 ("Pairwise definition", "For each pair, the two-group ANOVA uses the distances to the centroid from "
+                 ("Pairwise definition", "For each pair, the two-group ANOVA uses the distances to the spatial median "
+                                         "from the global fit, restricted to the rows of the two groups. Those "
+                                         "distances are then permuted within the blocks of the pair, with the same "
+                                         "conditional scheme, even when the omnibus permutes residuals. Holm "
+                                         "adjustment uses only the pairs whose p was computed. Difference (B − A) is "
+                                         "the mean distance of the second label minus the mean distance of the first, "
+                                         "labels in alphabetical order." if s.center == MEDIAN else
+                                         "For each pair, the two-group ANOVA uses the distances to the centroid from "
                                          "the global fit, restricted to the rows of the two groups. Those distances "
                                          "are then permuted within the blocks of the pair, with the same conditional "
                                          "scheme, even when the omnibus permutes residuals. Holm adjustment uses only "
@@ -1193,16 +1420,26 @@ def settings_table(outcome):
                  ("Lingoes constant", ordination_result.lingoes)]
     rows.append(("Positive axes", len(ordination_result.eigenvalues)))
     if len(ordination_result.eigenvalues) > SHEET_AXES:
-        rows.append(("Coordinates sheet", f"the first {SHEET_AXES} axes; the eigenvalues sheet and the distances to "
-                                          "the centroids use every positive axis"))
-    if s.test:
-        rows += [("Dispersion test", "PERMDISP: distance of every row from the centroid of its group in the space of "
-                                     "every positive axis; one-way ANOVA of the distances"),
-                 ("Group center", "Centroid"),
-                 ("Small-sample correction", "distances × √(n_group / (n_group − 1))" if s.bias else NO)]
-        if s.scheme != RESIDUALS or s.block is not None or s.pairs != PAIRS_NONE:
-            rows.extend(_dispersion_settings(outcome))
+        if s.center == MEDIAN:
+            rows.append(("Coordinates sheet", f"the first {SHEET_AXES} axes; the eigenvalues sheet and the distances "
+                                              "to the spatial median use every positive axis"))
         else:
+            rows.append(("Coordinates sheet", f"the first {SHEET_AXES} axes; the eigenvalues sheet and the distances to "
+                                              "the centroids use every positive axis"))
+    if s.test:
+        if s.center == MEDIAN:
+            rows += [("Dispersion test", "PERMDISP: distance of every row from the spatial median of its group in the "
+                                         "space of every positive axis; one-way ANOVA of the distances"),
+                     ("Group center", MEDIAN)]
+        else:
+            rows += [("Dispersion test", "PERMDISP: distance of every row from the centroid of its group in the space of "
+                                         "every positive axis; one-way ANOVA of the distances"),
+                     ("Group center", CENTROID)]
+        rows.append(("Small-sample correction", "distances × √(n_group / (n_group − 1))" if s.bias else NO))
+        historical = (s.center == CENTROID and s.scheme == RESIDUALS and s.block is None and s.pairs == PAIRS_NONE)
+        if outcome.failed_groups:
+            rows.append(("Convergence", median_failure(outcome.failed_groups)))
+        elif historical:
             rows += [("Permutations", s.permutations), ("Seed", str(s.seed)),  # text: all 64 bits
                      ("Random generator", "numpy Generator(PCG64(seed)); each permutation draws random(N) keys and "
                                           "orders the residuals by their keys"),
@@ -1210,9 +1447,11 @@ def settings_table(outcome):
                                                   "fitted again and F is computed; the observed centroids stay fixed"),
                      ("Tail rule", "F* ≥ observed F − √ε (ε of float64), the observed F is counted once"),
                      ("p calculation", "p = (extreme + 1) / (B + 1)")]
+        else:
+            rows.extend(_dispersion_settings(outcome))
     else:
         rows.append(("Dispersion test", NOT_REQUESTED))
-    rows += [("Not included", "The spatial median and supplementary rows"),
+    rows += [("Not included", "Supplementary rows"),
              ("Limits", LIMITS[0].format(**LIMIT_VALUES)),
              ("Reference", "Gower J. C. Some distance properties of latent root and vector methods used in "
                            "multivariate analysis. Biometrika 53 (1966) 325–338; Anderson M. J. Distance-based tests "
@@ -1254,10 +1493,17 @@ def tables(outcome):
     coordinates = pd.DataFrame(columns)
     coordinates.attrs[ROWS_ATTR] = RowIdentities(plan.tokens)
     coordinates.attrs[INERTIA_ATTR] = tuple(float(value) for value in shares[:SHEET_AXES])
+    if outcome.centers is not None and outcome.centers.shape[1]:
+        shown = min(SHEET_AXES, outcome.centers.shape[1])
+        coordinates.attrs[CENTERS_ATTR] = {
+            "kind": MEDIAN,
+            "groups": tuple("" if level is None else str(level) for level in plan.group_levels),
+            "axes": tuple(tuple(float(value) for value in row[:shown]) for row in outcome.centers)}
     out[COORDINATES] = coordinates
     if test is not None:
+        distance_column = MEDIAN_DISTANCE_COLUMN if s.center == MEDIAN else DISTANCE_COLUMN
         distances = pd.DataFrame({**_row_frame(plan), "Group": _objects([plan.group_levels[g] for g in plan.groups]),
-                                  DISTANCE_COLUMN: outcome.distances})
+                                  distance_column: outcome.distances})
         distances.attrs[ROWS_ATTR] = RowIdentities(plan.tokens)
         out[DISTANCES_SHEET] = distances
         means, sds = [], []
@@ -1280,6 +1526,12 @@ def tables(outcome):
             "F": [f, np.nan, np.nan], "p": [p, np.nan, np.nan]}, columns=TABLE_COLUMNS)
         if outcome.pairs:
             out[PAIRS_SHEET] = _pairs_frame(outcome.pairs)
+        if outcome.centers is not None and outcome.centers.shape[1]:
+            shown = min(SHEET_AXES, outcome.centers.shape[1])
+            center_columns = {"Group": _objects(plan.group_levels)}
+            for index in range(shown):
+                center_columns[axis_name(index + 1)] = outcome.centers[:, index]
+            out[CENTERS_SHEET] = pd.DataFrame(center_columns)
     if plan.omitted:
         out[OMITTED_SHEET] = pd.DataFrame({
             "Source row": np.array([row + 1 for row, _ in plan.omitted], dtype=np.int64),
@@ -1300,7 +1552,10 @@ def run(frame, options, cancel=None, progress=None, index_matrix=None, keep=Fals
 
 def notices(outcome):
     word = status(outcome)
-    return (word,) if word in (RANK_ZERO, RESIDUAL_ZERO, STATUS_SINGLE, STATUS_COUNT, STATUS_WORK) else ()
+    if outcome.failed_groups:
+        return (word,)
+    return (word,) if word in (RANK_ZERO, RESIDUAL_ZERO, RESIDUAL_ZERO_MEDIAN, STATUS_SINGLE, STATUS_COUNT,
+                               STATUS_WORK) else ()
 
 
 def pcoa(frame, options, *, cancel=None, progress=None):
@@ -1333,9 +1588,9 @@ def defaults(frame):
     return proposal
 
 
-__all__ = ["BIAS", "BLOCK", "BRAY", "CONDITIONAL", "COORDINATES", "DATA_FIELDS", "DEFAULTS", "DISTANCE",
-           "DISTANCES_SHEET", "EUCLIDEAN", "EXACT", "EXACT_ASSIGNMENTS", "GROUP", "ID", "LINKED", "METHOD",
-           "MONTE_CARLO", "OPTIONS", "PAIRS", "PAIRS_ALL", "PAIRS_NONE", "PAIRS_REFERENCE", "PAIRS_SHEET", "P_METHOD",
-           "PERMUTATIONS", "REFERENCE", "RESIDUALS", "SCHEME", "SEED", "STANDARDIZED", "TEST", "VARIABLES",
-           "axis_name", "calculate", "cancellable", "check_options", "defaults", "label", "level_names",
-           "linked_requests", "pcoa", "run"]
+__all__ = ["BIAS", "BLOCK", "BRAY", "CENTER", "CENTERS_SHEET", "CENTROID", "CONDITIONAL", "COORDINATES",
+           "DATA_FIELDS", "DEFAULTS", "DISTANCE", "DISTANCES_SHEET", "EUCLIDEAN", "EXACT", "EXACT_ASSIGNMENTS",
+           "GROUP", "ID", "LINKED", "MEDIAN", "MEDIAN_DISTANCE_COLUMN", "METHOD", "MONTE_CARLO", "OPTIONS", "PAIRS",
+           "PAIRS_ALL", "PAIRS_NONE", "PAIRS_REFERENCE", "PAIRS_SHEET", "P_METHOD", "PERMUTATIONS", "REFERENCE",
+           "RESIDUALS", "SCHEME", "SEED", "STANDARDIZED", "TEST", "VARIABLES", "axis_name", "calculate", "cancellable",
+           "check_options", "defaults", "geometric_median", "label", "level_names", "linked_requests", "pcoa", "run"]

@@ -301,7 +301,8 @@ class SavedHierarchyTests(unittest.TestCase):
 
         dialog = self.edit({"Variables": ["Depth", "Length"], "Direction": "Columns"})
         dialog.show()
-        self.app.processEvents()
+        dialog.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(dialog))
         direction = dialog.controls["Direction"][1]
         buttons = direction.findChildren(QRadioButton)
         self.assertEqual(len(buttons), 3)
@@ -370,6 +371,8 @@ class SavedHierarchyTests(unittest.TestCase):
         dialog = self.edit({"Variables": ["Depth", "Length"], "Direction": "Rows",
                             "Row cut": "Count", "Clusters": 3, "Row cut height": 0.125})
         dialog.show()
+        dialog.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(dialog))
         dialog.focus_field("Row cut")
         self.app.processEvents()
         row = dialog.controls["Row cut"][1]

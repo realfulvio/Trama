@@ -151,6 +151,25 @@ class ExcelWorkbookTests(unittest.TestCase):
             self.import_fixture(configure)
         self.assertEqual(list(self.window.project.tables)[2:], ["Campioni α (2)", "Controlli (2)"])
 
+    def test_import_can_create_independent_info_sheets_with_the_final_table_names(self):
+        from trama_qt.info_defaults import InfoDefaults
+        self.window.info_defaults = InfoDefaults(True, False, (("Code", "0007"),))
+        self.window.project.new_table("Campioni α")
+
+        def configure(dialog):
+            dialog.set_checked("Appunti", False)
+            dialog.set_header("Controlli", 2)
+            return True
+
+        with mock.patch("trama_qt.excel_workbook.inform"):
+            self.import_fixture(configure)
+        self.assertEqual(self.errors, [])
+        project = self.window.project
+        self.assertEqual([s.table for s in project.info_sheets.values()], ["Campioni α (2)", "Controlli"])
+        self.assertNotIn("code", project.tables["Campioni α"].info)
+        self.assertEqual(project.tables["Campioni α (2)"].info["code"], "0007")
+        self.assertEqual(project.tables["Controlli"].info["code"], "0007")
+
     def test_failures_add_nothing(self):
         self.window.project.add_tables({"Esistente": pd.DataFrame({"A": [1, 2]})})
         before = list(self.window.project.tables)

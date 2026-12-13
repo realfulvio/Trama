@@ -2,7 +2,7 @@
 
 [Presentazione](../README.md) · [Guida rapida](getting-started.md) · [Compatibilità](compatibility.md)
 
-Trama collega dati, analisi, grafici e layout in un progetto locale. Questa panoramica descrive le famiglie disponibili nella 0.93.0 beta; le opzioni e i limiti dei singoli metodi restano espliciti nei dialoghi e nei risultati.
+Trama collega dati, analisi, grafici e layout in un progetto locale. Consulta le [novità della 0.151.0 beta](release-151.md). I dialoghi e i risultati descrivono le opzioni e i limiti dei singoli metodi.
 
 Il [confronto di due varianze](variance-ratio-079.md) offre intervalli esatti e una figura facoltativa.
 
@@ -96,7 +96,9 @@ La [correlazione di distanza](distance-correlation.it.md) misura la dipendenza a
 
 La [PERMANOVA](permanova.it.md) a un fattore confronta i gruppi su più risposte insieme a partire dalle distanze fra le righe (euclidea, euclidea standardizzata o Bray–Curtis), con pseudo-F, R², p esatto o Monte Carlo con seme e permutazioni facoltative solo dentro i blocchi.
 
-Le [coordinate principali e la PERMDISP](pcoa-permdisp.it.md) dispongono le righe su pochi assi che conservano le distanze (euclidea, euclidea standardizzata o Bray–Curtis con correzione di Lingoes) e verificano se i gruppi sono ugualmente dispersi attorno al proprio centroide, con ANOVA delle distanze. Il p omnibus viene dalle permutazioni dei residui con seme, oppure da una permutazione condizionale delle distanze dentro blocchi facoltativi (enumerazione completa o Monte Carlo). I confronti a coppie riusano le distanze del fit globale e applicano Holm alle coppie stimabili; due grafici collegati, assi scelti senza ricalcolo e da ogni punto la sua riga del foglio.
+Le [coordinate principali e la PERMDISP](pcoa-permdisp.it.md) dispongono le righe su pochi assi che conservano le distanze (euclidea, euclidea standardizzata o Bray–Curtis con correzione di Lingoes) e verificano se i gruppi sono ugualmente dispersi attorno al proprio centroide o alla mediana spaziale, con ANOVA delle distanze. Il p omnibus viene dalle permutazioni dei residui con seme, oppure da una permutazione condizionale delle distanze dentro blocchi facoltativi (enumerazione completa o Monte Carlo). I confronti a coppie riusano le distanze del fit globale e applicano Holm alle coppie stimabili; due grafici collegati, assi scelti senza ricalcolo e da ogni punto la sua riga del foglio.
+
+[K-medoids (PAM)](kmedoids-pam.it.md) con distanza euclidea o Manhattan sui valori originali: BUILD e SWAP con pareggi risolti sempre nello stesso modo, medoid che sono righe vere del foglio, silhouette per riga e per gruppo, obiettivo passo per passo, righe omesse con il motivo, fino a 4.000 righe complete con limite di memoria e di lavoro controllati prima del calcolo. Due grafici collegati (assegnazioni e silhouette); da ogni punto, barra o riga dei risultati si apre la riga del foglio.
 
 La [PERMANOVA fattoriale](permanova-factorial.it.md) porta la PERMANOVA a due fattori fissi incrociati, additivi o con interazione, su distanze euclidee originali o standardizzate: test omnibus, effetti aggiustati o interazione, pseudo-F, R² sul totale, gradi di libertà dal rango del disegno, permutazioni dei residui di Freedman–Lane anche dentro i blocchi, p esatto fino a 100.000 permutazioni o Monte Carlo con seme; celle vuote e fattori confusi vengono segnalati prima del calcolo.
 Per ogni k calcolato consulta assegnazioni, centri e metriche e affianca WSS, Silhouette e Gap nel grafico. Una PCA collegata alla tabella delle assegnazioni si aggiorna dopo una modifica della sorgente.
@@ -175,6 +177,8 @@ Spearman dettagliato e contro controllo: test esatti con legami fino a 17 coppie
 Normalità e lognormalità con quattro test, pannelli Q–Q affiancati e confronto dei due modelli mediante verosimiglianze, AIC e pesi relativi. Vedi [guida](lognormality.md).
 
 ### Medie marginali stimate
+
+Sempre nelle opzioni dell’ANOVA multifattoriale di Tipo III, l’[inferenza robusta HC3](anova-hc3.it.md) aggiunge test di Wald per termine e contrasti pianificati con errori standard robusti all’eteroschedasticità, dallo stesso fit e senza toccare la tabella classica.
 
 Nelle opzioni dell’ANOVA multifattoriale, attiva le [medie marginali stimate](anova-marginal-means.md) per ottenere una scheda con stima, errore standard, gradi di libertà residui e intervallo di confidenza. Ogni combinazione della griglia di riferimento ha lo stesso peso.
 

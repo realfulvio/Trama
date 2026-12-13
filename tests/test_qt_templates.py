@@ -161,6 +161,116 @@ class TemplateWindowTests(unittest.TestCase):
                 for run in project.runs if run.method == "Linear regression" and run.result is not None]
 
     # -- save -----------------------------------------------------------------------------------------
+    def test_family_template_chain_and_shared_layout(self):
+        w = self.window
+        self.open(self.original)
+        w.open_sheet(("graph", 2))
+        self.settle()
+        target = self.folder / "chain.tramatpl"
+        menu = w.command_menus["Family"].actions()
+        action = w.actions["family_template"]
+        self.assertEqual(menu[menu.index(w.actions["save_family"]) + 1], action)
+        state = (w.selected, w.project.dirty, self.original.read_bytes())
+
+        def save(dialog):
+            self.assertTrue(dialog.family.isChecked())
+            self.assertFalse(dialog.include.isChecked())
+            self.assertEqual(dialog.plan.template.table_names, ("Analisi α",))
+            self.assertEqual(dialog.plan.template.analysis_count, 3)
+            self.assertEqual(dialog.plan.template.link_count, 2)
+            dialog.include.click()
+            self.assertIn("Controllo", dialog.preview.toPlainText())
+            self.assertEqual(dialog.plan.template.layouts[0].panels, ("A3", "A4"))
+            self.assertTrue(dialog.shared.isVisible())
+            dialog.whole.click()
+            self.assertEqual(dialog.plan.template.analysis_count, 5)
+            dialog.family.click()
+            dialog.include.click()
+            self.assertNotIn("Controllo", dialog.preview.toPlainText())
+            dialog.file.setText(str(target))
+            dialog.accept()
+            return True
+
+        with self.dialogs(save):
+            action.trigger()
+        self.settle()
+        self.assertEqual(state, (w.selected, w.project.dirty, self.original.read_bytes()))
+        self.assertNotIn(SENTINEL, target.read_text(encoding="utf-8"))
+        self.sources_project()
+        built = self.apply(target, {"Analisi α": self.mapping["Analisi α"]})
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.slopes(built), [6.0])
+        self.assertFalse(built.layouts)
+
+    def test_family_template_respects_slot_and_cancel(self):
+        w = self.window
+        self.assertFalse(w.actions["family_template"].isEnabled())
+        self.open(self.original)
+        w.open_sheet(("graph", 3))
+        self.settle()
+        def check(dialog):
+            only, = dialog.plan.template.tables
+            analysis, = only.analyses
+            self.assertEqual(analysis.options["Y"], "Y")
+            self.assertIsNone(analysis.source)
+            self.assertEqual(analysis.id, "A1")
+            return False
+        with self.dialogs(check):
+            w.actions["family_template"].trigger()
+        w.open_sheet(("layout", 0))
+        self.settle()
+        def layout(dialog):
+            self.assertFalse(dialog.include.isEnabled())
+            self.assertEqual(dialog.plan.template.layouts[0].panels, ("A3", "A4"))
+            return False
+        with self.dialogs(layout):
+            w.actions["family_template"].trigger()
+        w.open_gallery()
+        self.assertFalse(w.actions["family_template"].isEnabled())
+        self.assertEqual(list(self.folder.glob("*.tramatpl")), [])
+
+    def test_family_template_ignores_outside_blocker(self):
+        from analisi.info import InfoSheet
+        w = self.window
+        self.open(self.original)
+        sheet = InfoSheet("Costanti", (("k", "2"),), table="Analisi α")
+        w.project.update_info_sheets({**w.project.info_sheets, sheet.uid: sheet})
+        w.project.set_formula("Analisi α", "Scaled2", '=Y*INFO("k")')
+        w.open_sheet(("data", "Controllo"))
+        self.settle()
+        def check(dialog):
+            self.assertTrue(dialog.whole.isChecked())
+            self.assertFalse(dialog.save_button.isEnabled())
+            dialog.family.click()
+            self.assertTrue(dialog.save_button.isEnabled())
+            self.assertEqual(dialog.plan.template.table_names, ("Controllo",))
+            dialog.include.click()
+            self.assertFalse(dialog.save_button.isEnabled())
+            self.assertIn("Scaled2", dialog.preview.toPlainText())
+            return False
+        with self.dialogs(check):
+            w.save_template()
+
+    def test_family_template_never_replaces_a_template_without_confirmation(self):
+        self.open(self.original)
+        self.window.open_sheet(("graph", 2))
+        self.settle()
+        target = self.folder / "existing.tramatpl"
+        target.write_bytes(b"keep")
+
+        def decline(dialog):
+            dialog.file.setText(str(target))
+            with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as ask:
+                dialog.accept()
+            self.assertEqual(ask.call_args.args[-1], QMessageBox.StandardButton.No)
+            self.assertIsNone(dialog.path)
+            return False
+
+        with self.dialogs(decline):
+            self.window.save_family_template()
+        self.settle()
+        self.assertEqual(target.read_bytes(), b"keep")
+
     def test_save_writes_metadata_only_and_leaves_the_project_alone(self):
         self.open(self.original)
         self.window.open_sheet(("layout", 0))
@@ -190,8 +300,18 @@ class TemplateWindowTests(unittest.TestCase):
         self.settle()
         self.assertFalse(target.exists())
         self.assertIn("Curva corretta $", seen[0])
-        self.assertIn("4 observation row(s)", seen[0])
-        self.assertIn("1 excluded cell(s)", seen[0])
+        self.assertIn("4 observation rows", seen[0])
+        self.assertIn("1 excluded cell", seen[0])
+
+    def test_preview_counts_in_italian(self):
+        set_language("it")
+        self.open(self.original)
+        with self.dialogs(lambda dialog: False) as seen:
+            self.window.save_template()
+        preview = seen[0].preview.toPlainText()
+        self.assertIn("Formule 1", preview)
+        self.assertIn("1 cella esclusa", preview)
+        self.assertIn("4 righe di osservazioni", preview)
 
     def test_the_open_project_is_refused_as_target_even_through_a_link(self):
         self.open(self.original)

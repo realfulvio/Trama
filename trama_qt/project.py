@@ -25,6 +25,7 @@ from analisi import replicate_traces
 from analisi import gage_rr, gage_rr_plot
 from analisi import pls_regression, pls_regression_plot
 from analisi import pcoa, pcoa_plot
+from analisi import kmedoids, kmedoids_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -162,7 +163,7 @@ def run_view(method):
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
             ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
             *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
-            *gage_rr_plot.METHODS, *pcoa_plot.METHODS, *pls_regression_plot.METHODS}:
+            *gage_rr_plot.METHODS, *pcoa_plot.METHODS, *pls_regression_plot.METHODS, *kmedoids_plot.METHODS}:
         return "graph"
     return "result"
 
@@ -233,6 +234,8 @@ class Run:
             return f"{pls_regression_plot.sheet_name(self.method)} · {self.title}"
         if self.method in pcoa_plot.METHODS:
             return f"{pcoa_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in kmedoids_plot.METHODS:
+            return f"{kmedoids_plot.sheet_name(self.method)} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
@@ -251,10 +254,20 @@ class CalculationControl:
         self.cancel = threading.Event()
         self._lock = threading.Lock()
         self._done = self._total = 0
+        self._note = ""
 
     def report(self, done, total):
         with self._lock:
             self._done, self._total = max(self._done, done), total
+
+    def describe(self, text):
+        """A line the window shows in the status bar while the calculation runs (e.g. the gain of the last step)."""
+        with self._lock:
+            self._note = str(text)
+
+    def note(self):
+        with self._lock:
+            return self._note
 
     def progress(self):
         with self._lock:
@@ -359,6 +372,10 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
                                                      progress=control.report)
         elif run.method == pcoa.METHOD and control is not None:  # distances, decomposition and permutations
             result = pcoa.pcoa(frame, run.options, cancel=control.cancel, progress=control.report)
+        elif run.method == kmedoids.METHOD and control is not None:  # distances, BUILD, every SWAP and its gain
+            from .kmedoids import progress_note
+            result = kmedoids.kmedoids(frame, run.options, cancel=control.cancel, progress=control.report,
+                                       note=progress_note(control, run.options))
         elif run.method == XY_METHOD:
             result = xy_series(frame, run.options, left_scale=(run.style or {}).get("yscale", "linear"),
                                sources=xy_sources)
@@ -455,6 +472,13 @@ class Snapshot:
         if len(data) > MAX_ENTRY:
             raise ValueError("The project exceeds the 32 MiB limit.")
         return data
+
+
+@dataclass(frozen=True, eq=False)
+class InfoPasteChange(WorksheetChange):
+    """Only the linked Info sheet involved in the paste belongs to this undo step."""
+    original: InfoSheet | None
+    imported: InfoSheet
 
 
 @dataclass(frozen=True, eq=False)
@@ -597,6 +621,12 @@ class ProjectHistory(WorksheetHistory):
         self._trim()
         self.position = len(self.changes)
 
+    def record_info_paste(self, change):
+        del self.changes[self.position:]
+        self.changes.append(change)
+        self._trim()
+        self.position = len(self.changes)
+
     def record_batch(self, label, changes):
         changes = tuple(change for change in changes if change.before.changed(change.after))
         if not changes:
@@ -652,6 +682,10 @@ class ProjectHistory(WorksheetHistory):
             style_bytes = sum(len(repr(change.before)) + len(repr(change.after))
                               for change in self.changes if isinstance(change, StyleBatchChange))
             for change in self.changes:
+                if isinstance(change, InfoPasteChange):
+                    for sheet in (change.original, change.imported):
+                        if sheet:
+                            sizes[id(sheet)] = 4 * (len(sheet.notes) + sum(len(k) + len(v) for k, v in sheet.fields))
                 if isinstance(change, LayoutFamilyChange):
                     for dataset in change.bundle.tables.values():
                         key = id(dataset.raw)
@@ -799,7 +833,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 for index, (method, options) in enumerate(dataset.analyses)]
 
     # -- files ----------------------------------------------------------------------------------
-    def load(self, path, *, initial_sheet=None, import_warnings=None, link_folder=None):
+    def load(self, path, *, initial_sheet=None, import_warnings=None, link_folder=None, info_defaults=None):
         """Open a project or import a data file into this project. Returns the titles added."""
         path = Path(path)
         if path.suffix.lower() == ".alab":
@@ -837,7 +871,9 @@ class Project(WorksheetJoinSources, SheetCommands):
         if path.suffix.lower() in PROJECT_SUFFIXES and not self.tables:
             self.origin = path
             self.source_stamp = source_stamp(path)
-        return self.add_tables(tables, info_sheets)
+        # A saved project already owns its sheets and formula scopes.
+        return self.add_tables(tables, info_sheets,
+                               info_defaults=info_defaults if path.suffix.lower() in DATA_SUFFIXES else None)
 
     @staticmethod
     def _bind_imported_xy_sources(datasets, names):
@@ -872,7 +908,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 if changed:
                     dataset.analyses[slot] = (method, {**options, SERIES_SOURCES: rebound_entries})
 
-    def add_tables(self, tables, info_sheets=()):
+    def add_tables(self, tables, info_sheets=(), *, info_defaults=None):
         if not tables and not info_sheets:
             raise ValueError("No data tables were found.")
         if len(self.tables) + len(tables) > MAX_TABLES:
@@ -884,6 +920,12 @@ class Project(WorksheetJoinSources, SheetCommands):
             occupied.add(title)
         incoming = [replace(sheet, table=names[sheet.table]) if sheet.table in names else sheet
                     for sheet in info_sheets]
+        if info_defaults is not None and info_defaults.automatic:
+            linked = {sheet.table for sheet in incoming if not sheet.floating}
+            new_links = [title for title in names.values() if title not in linked]
+            if len(self.info_sheets) + len(incoming) + len(new_links) > MAX_INFO_SHEETS:
+                raise ValueError(qt("qt.info_defaults_capacity", count=MAX_INFO_SHEETS))
+            incoming.extend(info_defaults.linked_sheet(title) for title in new_links)
         for name, frame in tables.items():
             title = names[name]
             for number, note in enumerate(frame.attrs.get(WORKSHEET_NOTES, ()), 1):
@@ -1040,10 +1082,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             return kind, key
         return "data", next(iter(bundle.tables))
 
-    def new_table(self, name, rows=20, columns=3):
+    def new_table(self, name, rows=20, columns=3, *, info_defaults=None):
         frame = pd.DataFrame({f"Column {index + 1}": pd.Series([pd.NA] * rows, dtype="Float64")
                               for index in range(columns)})
-        return self.add_tables({name: frame})[0]
+        return self.add_tables({name: frame}, info_defaults=info_defaults)[0]
 
     def save(self, path):
         path = Path(path)
@@ -1680,7 +1722,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                     + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run)
                     + self._control_chart_linked_plots(run) + self._gage_rr_linked_plots(run)
                     + self._pls_linked_plots(run)
-                    + self._pcoa_linked_plots(run) + self._kmeans_linked_assignment_plot(run, result))
+                    + self._pcoa_linked_plots(run) + self._kmedoids_linked_plots(run, result)
+                    + self._kmeans_linked_assignment_plot(run, result))
         hierarchy_source = None
         if run.method == "Hierarchical clustering":
             hierarchy_source = next((table for table in hierarchy.MERGE_TABLES if table in result.table_contexts), None)
@@ -1724,6 +1767,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != pls_regression.LINKED}
         if run.method == pcoa.METHOD and pcoa.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pcoa.LINKED}
+        if run.method == kmedoids.METHOD and not set(kmedoids.LINKED).isdisjoint(run.options):  # once
+            run.options = {key: value for key, value in run.options.items() if key not in kmedoids.LINKED}
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1738,6 +1783,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 run.shape_history = previous.shape_history  # Same graph, same drawings: keep its Undo steps.
             if previous.method == GROUPED_GRAPH and (converted or run.options != previous.options):
                 self.history.forget_formats(previous.uid)
+            elif converted or previous.source != run.source:
+                self.history.forget_formats(previous.uid)
             self.runs[index] = run
             recipes[run.slot] = run.method, run.options
             if converted:
@@ -1749,6 +1796,14 @@ class Project(WorksheetJoinSources, SheetCommands):
             dependents = [other for other in self.runs if other is not run and (
                 (other.source is not None and other.source.analysis_id == previous.uid)
                 or (read_pairwise(other.options)[0] or {}).get("slot") == run.slot and other.title == run.title)]
+            if (not converted and previous.uid == run.uid and previous.source == run.source
+                    and not dependents and not children
+                    and run.method in {kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH}):
+                self.history.record_format(
+                    run.uid, "Ellipses and hulls",
+                    previous.options, run.options,
+                    previous.style, run.style,
+                )
         for child in observed_graphs:
             if anova_grouped_plot.SERIES in child.options:
                 child.options = {key: value for key, value in child.options.items() if key != anova_grouped_plot.SERIES}
@@ -1882,6 +1937,28 @@ class Project(WorksheetJoinSources, SheetCommands):
             source = ResultSource(run.uid, pcoa_plot.SOURCES[method])
             if not any(child.method == method and child.source == source for child in self.runs):
                 plots.append(Run(method, run.title, dict(pcoa_plot.GRAPH_OPTIONS[method]), source=source))
+        return plots
+
+    def _kmedoids_linked_plots(self, run, result):
+        """The assignment and the silhouette graphs asked by the dialog, added once each (only those missing)."""
+        if run.method != kmedoids.METHOD:
+            return []
+        plots = []
+        for method, asked in zip(kmedoids_plot.METHODS, kmedoids.linked_requests(run.options)):
+            source = ResultSource(run.uid, kmedoids_plot.SOURCES[method])
+            if not asked or any(child.method == method and child.source == source for child in self.runs):
+                continue
+            options = dict(kmedoids_plot.GRAPH_OPTIONS[method])
+            if method == kmedoids_plot.ASSIGNMENT_METHOD:
+                frame = result.tables.get(source.table) if result is not None else None
+                options.update(kmedoids_plot.graph_defaults(frame))
+                names = kmedoids_plot.variables(frame)
+                for key, name in ((kmedoids_plot.X, kmedoids.GRAPH_X), (kmedoids_plot.Y, kmedoids.GRAPH_Y)):
+                    if run.options.get(name) in names:
+                        options[key] = run.options[name]
+                if options.get(kmedoids_plot.X) == options.get(kmedoids_plot.Y):
+                    options.update(kmedoids_plot.graph_defaults(frame))
+            plots.append(Run(method, run.title, options, source=source))
         return plots
 
     def _hierarchy_linked_plots(self, run, table):
@@ -2655,6 +2732,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 )
         elif bubble_changed:
             self.history.record_style_batch(tr("bubble.style.title"), {run.uid: before_style}, {run.uid: style})
+        elif (before_style or {}).get("hierarchical") != (style or {}).get("hierarchical"):
+            self.history.record_style_batch(tr("hierarchy.style.title"), {run.uid: before_style}, {run.uid: deepcopy(style)})
         elif (before_style or {}).get(PLOT_INSETS) != (style or {}).get(PLOT_INSETS):
             self.history.record_style_batch(tr("plot_insets.title"), {run.uid: before_style}, {run.uid: deepcopy(style)})
         self.dirty = True
@@ -2676,14 +2755,14 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.dirty = True
         return True
 
-    def use_result_as_data(self, run, table):
+    def use_result_as_data(self, run, table, *, info_defaults=None):
         frame = run.result.tables[table]
         if frame.empty or frame.columns.empty:
             raise ValueError("The result does not contain a data table.")
         editable = result_as_table(frame)
         if run.method == SAVED_BINARY_RESULT:
             editable.attrs.clear()
-        return self.add_tables({table: editable})[0]
+        return self.add_tables({table: editable}, info_defaults=info_defaults)[0]
 
     # -- worksheet edits ------------------------------------------------------------------------
     def editable(self, title):
@@ -2698,10 +2777,18 @@ class Project(WorksheetJoinSources, SheetCommands):
         return (title in self.tables and not self.sheet_locked(("data", title))
                 and reorder_rows_allowed(self.tables[title]))
 
-    def edit(self, title, label, change):
-        """Apply ``change`` to a copy of the table, keep it with undo, and return the analyses to recalculate."""
+    def edit(self, title, label, change, *, check_formulas=True, paste_info=None):
+        """Apply an undoable edit and return the analyses to recalculate.
+
+        Formula setters already validate the whole candidate worksheet.
+        """
         dataset = self.editable(title)
         candidate = copy(dataset)
+        if paste_info is not None:
+            original = self.info_sheets.get(paste_info.uid)
+            if original and (original.floating or original.table != title):
+                raise ValueError(qt("qt.paste_info_changed"))
+            sheets, candidate.info = self._paste_context(title, paste_info.uid, paste_info)
         change(candidate)
         if (len(candidate.raw.columns) > len(dataset.raw.columns)
                 and candidate.raw.attrs.get(COLUMN_IDS) == dataset.raw.attrs.get(COLUMN_IDS)):
@@ -2711,7 +2798,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         added_rows = len(candidate.raw) - len(dataset.raw)
         if added_rows > 0 and candidate.raw.attrs.get(ROW_SPANS) == dataset.raw.attrs.get(ROW_SPANS):
             candidate.raw.attrs[ROW_SPANS] = after_insertion(dataset.raw, len(dataset.raw), added_rows)
-        if candidate.formulas:
+        if check_formulas and candidate.formulas:
             candidate.frame()  # A formula that no longer evaluates rejects the edit.
         before = WorksheetState.capture(dataset)
         dataset.raw, dataset.formulas, dataset.excluded = candidate.raw, candidate.formulas, candidate.excluded
@@ -2724,7 +2811,10 @@ class Project(WorksheetJoinSources, SheetCommands):
         dataset.worksheet_titles = candidate.worksheet_titles
         dataset.conditional_formats = candidate.conditional_formats
         after = WorksheetState.capture(dataset)
-        if not self.history.record(title, label, before, after):
+        if paste_info is not None:
+            self.info_sheets, dataset.info = sheets, candidate.info
+            self.history.record_info_paste(InfoPasteChange(title, label, before, after, original, paste_info))
+        elif not self.history.record(title, label, before, after):
             return None
         self.source_link_checks.pop(title, None)
         self.dirty = True
@@ -2997,12 +3087,38 @@ class Project(WorksheetJoinSources, SheetCommands):
         if dataset.formulas or dataset.column_order is not None:
             dataset.column_order = (*columns, *names)
 
-    def paste(self, title, top, left, rows, label="Paste", *, target_rows=None):
+    def _paste_context(self, title, uid, sheet):
+        if self.sheet_locked(("info", uid)):
+            raise ValueError(qt("qt.sheet_frozen_notice"))
+        sheets = self.info_sheets.copy()
+        if sheet is None:
+            sheets.pop(uid)
+        else:
+            if sheet.floating or sheet.table != title:
+                raise ValueError(qt("qt.paste_info_changed"))
+            sheets[uid] = sheet
+        if len(sheets) > MAX_INFO_SHEETS:
+            raise ValueError(qt("qt.info_defaults_capacity", count=MAX_INFO_SHEETS))
+        contexts = info_contexts(sheets.values())
+        return sheets, contexts.get(title, contexts[None])
+
+    def paste(self, title, top, left, rows, label="Paste", *, target_rows=None, info=None, paste_excluded=None):
         def change(dataset):
             if rows and rows[0]:
                 self._append_variables(dataset, top, left, len(rows), len(rows[0]))
             paste_block(dataset, top, left, rows, target_rows=target_rows)
-        return self.edit(title, label, change)
+            if paste_excluded is not None:
+                targets = range(top, top + len(rows)) if target_rows is None else target_rows
+                columns = dataset.source_indices[left:left + len(rows[0])]
+                # The candidate is a shallow copy. Never mutate the set used by undo.
+                marked = {(targets[r], columns[c]) for r, c in paste_excluded}
+                if dataset.excluded:
+                    touched_rows = targets if isinstance(targets, range) else set(targets)
+                    touched_columns = set(columns)
+                    marked.update((r, c) for r, c in dataset.excluded
+                                  if r not in touched_rows or c not in touched_columns)
+                dataset.excluded = marked
+        return self.edit(title, label, change, paste_info=info)
 
     def edit_cell(self, title, row, column, text):
         def change(dataset):
@@ -3405,9 +3521,15 @@ class Project(WorksheetJoinSources, SheetCommands):
         label = tr("category_levels.history_label") if plan.value_map else tr("command.category_order").removesuffix("…")
         return self.edit(title, label, lambda candidate: apply_level_plan(candidate, plan))
 
-    def set_formula(self, title, name, expression):
+    def set_formula(self, title, name, expression, *, column=None, replace_values=False):
         """Add a calculated column, or change the expression of an existing one."""
-        return self.edit(title, "Edit formula", lambda dataset: dataset.set_formula(name.strip(), expression))
+        def change(dataset):
+            if column is None:
+                dataset.set_formula(name.strip(), expression)
+            else:
+                dataset.set_worksheet_formula(column, expression, replace_values=replace_values)
+
+        return self.edit(title, "Edit formula", change, check_formulas=False)
 
     def toggle_exclusion(self, title, cells):
         def change(dataset):
@@ -3630,7 +3752,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         if isinstance(change, FormatChange):
             if change.uid in self.sheet_metadata.get("frozen_runs", {}):
                 return False
-            return any(run.uid == change.uid and (run.method in (GROUPED_GRAPH, XY_METHOD)
+            return any(run.uid == change.uid and (
+                       run.method in (GROUPED_GRAPH, XY_METHOD, kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH)
                        or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options
                        or self._imported_error_style_key(run) is not None) for run in self.runs)
         return isinstance(change, (RunSheetRename, LayoutChange))
@@ -3746,7 +3869,28 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.undo_changed_data = False
             self.undo_style_uids = tuple(target_styles.keys())
             return None, []
-        change = self.history.apply(self.tables, redo=redo)
+        if isinstance(change, InfoPasteChange):
+            expected, target = ((change.original, change.imported) if redo else (change.imported, change.original))
+            uid = change.imported.uid
+            current = self.info_sheets.get(uid)
+            # Opening the Info sheet can change its selection, which is not an edit.
+            if current and expected:
+                expected = replace(expected, selection=current.selection)
+                if target:
+                    target = replace(target, selection=current.selection)
+            if current != expected:
+                raise ValueError(qt("qt.paste_info_changed"))
+            sheets, context = self._paste_context(change.title, uid, target)
+            dataset = self.tables[change.title]
+            old_context, dataset.info = dataset.info, context
+            try:
+                self.history.apply(self.tables, redo=redo)
+            except Exception:
+                dataset.info = old_context
+                raise
+            self.info_sheets = sheets
+        else:
+            change = self.history.apply(self.tables, redo=redo)
         if change is None:
             return None, None
         dataset = self.tables[change.title]

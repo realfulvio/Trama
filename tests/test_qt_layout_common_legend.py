@@ -54,7 +54,11 @@ class QtLayoutCommonLegendTests(unittest.TestCase):
             dlg = LayoutDialog(self.window, p.layout_candidates(layout), layout)
             self.addCleanup(dlg.deleteLater)
             dlg.show()
+            dlg.activateWindow()
+            # Offscreen can report an active QWindow before the shortcut target changes.
             self.app.processEvents()
+            self.assertTrue(QTest.qWaitForWindowActive(dlg))
+            self.assertIs(self.app.activeWindow(), dlg)
             self.assertEqual(dlg.legend_group.title(), expected_title)
             self.assertFalse(dlg.legend_enabled.isChecked())
             self.assertLessEqual(dlg.width(), 1024)
@@ -77,7 +81,8 @@ class QtLayoutCommonLegendTests(unittest.TestCase):
             # Tab navigation & Enter closes dialog when valid
             QTest.keyClick(dlg.name, Qt.Key.Key_Tab)
             self.app.processEvents()
-            dlg.accept()
+            QTest.keyClick(dlg, Qt.Key.Key_Return)
+            self.assertFalse(dlg.isVisible())
             self.assertIsNotNone(dlg.result)
             self.assertIsNone(dlg.result.legend)
 

@@ -447,7 +447,8 @@ class QtKaplanMeierAxisBreaksTests(unittest.TestCase):
                 self.assertFalse(editor.suggest_button.autoDefault())
                 self.assertFalse(editor.preview_button.autoDefault())
                 editor.show()
-                self.app.processEvents()
+                editor.activateWindow()
+                self.assertTrue(QTest.qWaitForWindowActive(editor))
                 # Tab navigation advances cleanly; Enter on the form submits Apply rather than secondary buttons.
                 editor.axis.set("x")
                 editor.cells[(0, "low")].setFocus()
@@ -463,7 +464,7 @@ class QtKaplanMeierAxisBreaksTests(unittest.TestCase):
                 self.assertEqual(editor.result, BREAKS_TWO)
                 fmt.show()
                 fmt.activateWindow()
-                self.app.processEvents()
+                self.assertTrue(QTest.qWaitForWindowActive(fmt))
                 with mock.patch.object(ShortcutsDialog, "exec", lambda dlg: opened.append(True)):
                     QTest.keyClick(fmt, Qt.Key.Key_F1)
                 self.assertEqual(opened, [True, True])

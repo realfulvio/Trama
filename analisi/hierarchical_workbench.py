@@ -159,6 +159,24 @@ def hierarchy_view_available(frame):
     return isinstance(frame.attrs.get(RESULT_CONTEXT), _HierarchyView)
 
 
+def hierarchy_style_scope(axis):
+    return axis.lower()
+
+
+def hierarchy_overlay_scopes(frame, axis=ALL_TREES):
+    """Return active (scope_key, axis_key, present_cluster_ids) for clustered-data overlays."""
+    view = frame.attrs.get(RESULT_CONTEXT)
+    if not isinstance(view, _HierarchyView):
+        return ()
+    scopes = []
+    for key, fit in view.trees.items():
+        if axis in (ALL_TREES, key + "s") and fit.labels is not None and len(view.raw[key][1]) > 1:
+            levels = tuple(sorted({int(value) for value in pd.Series(fit.labels).dropna().unique()}))
+            if levels:
+                scopes.append((hierarchy_style_scope(key), key, levels))
+    return tuple(scopes)
+
+
 def hierarchy_scatter_has_xy(frame, axis=ALL_TREES):
     view = frame.attrs.get(RESULT_CONTEXT)
     return isinstance(view, _HierarchyView) and any(
@@ -238,7 +256,8 @@ def check_hierarchy_view(frame, options):
                 points, labels = view.raw[key]
                 if len(labels) > 1 or any(field in options for field in PROJECTION_FIELDS[key]):
                     _projection_positions(key, points, options)
-            ellipses.check_cluster_overlays(options, hierarchy_scatter_has_xy(frame, axis))
+            scopes = tuple(scope for scope, _, _ in hierarchy_overlay_scopes(frame, axis))
+            ellipses.check_cluster_overlays(options, hierarchy_scatter_has_xy(frame, axis), style_scopes=scopes)
     if output == GAP_PLOT:
         settings = check_gap_settings(view.gap_options)
         axis = options.get(TREE_AXIS, ALL_TREES)
@@ -432,7 +451,7 @@ def _draw_tree(ax, fit, names, options, cut_height, *, horizontal=False, margin=
             ax.figure, component, ax, lines, horizontal=horizontal, margin=margin, order=order,
             cluster_ids=cluster_ids, children=drawn[:, :2],
             leaf_labels=_leaf_label_texts(names, order, options), label_colors=label_colors, options=options,
-            palette=PALETTE, mixed_color=MIXED_BRANCH)
+            palette=PALETTE, mixed_color=MIXED_BRANCH, merge_heights=drawn[:, 2])
     return order
 
 
@@ -677,7 +696,8 @@ def _clustered_data_plot(trees, raw, sources, options=None):
         if len(features) > 1:
             setattr(figure, CLUSTERED_DATA_XY, True)
         if add_overlay:
-            report = ellipses.draw_cluster_overlays(ax, x, y, groups, colors, options)
+            report = ellipses.draw_cluster_overlays(
+                ax, x, y, groups, colors, options, style_scope=hierarchy_style_scope(axis))
             if len(cuts) > 1:
                 report.insert(0, TREE_AXIS, f"{axis}s")
             reports.append(report)

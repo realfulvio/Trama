@@ -45,6 +45,10 @@ LIGHT = dict(bg="#EEF1F4", panel="#FAFBFC", panel2="#F4F6F8", border="#D3DAE0", 
              group_ink="#465661", kind_data="#0A7C76", kind_result="#3F6498", kind_graph="#B0611A",
              table_move_ink="#176676", setup_icon="#A9E3DD", snap_guide="#0A7C76",
              hint_bg="#FAF2DB", hint_ink="#59420D", hint_edge="#AD7C22",
+             sheet_yellow="#FFF7A8", sheet_red="#FFDADA", sheet_green="#DEF1DF", sheet_blue="#DDECFB",
+             sheet_purple="#EBDFF9", sheet_orange="#FFDBB8", sheet_gray="#DDE1E5", sheet_amber="#FFF0CD",
+             swatch_yellow="#E1C300", swatch_red="#C63535", swatch_green="#258349", swatch_blue="#2863A9",
+             swatch_purple="#7948AF", swatch_orange="#DE6917", swatch_gray="#75818A", swatch_amber="#B8841A",
              toolbar_ink="#344A5B", toolbar_blue="#2863A9", toolbar_mint="#08786C", toolbar_amber="#9C5F12",
              toolbar_purple="#7045A8", toolbar_coral="#B34C49", toolbar_paper="#FAFCFF",
              toolbar_softblue="#CFE0F7", toolbar_softmint="#BEE6DA", toolbar_softamber="#F8DE9F",
@@ -58,6 +62,10 @@ DARK = dict(bg="#0D1417", panel="#152025", panel2="#18252B", border="#22323A", t
             group_ink="#B6C4CB", kind_data="#4CC9BD", kind_result="#8DB0E0", kind_graph="#E5A765",
             table_move_ink="#35B8AC", setup_icon="#A9E3DD", snap_guide="#35B8AC",
             hint_bg="#382E1B", hint_ink="#F7DDA0", hint_edge="#DEAF59",
+            sheet_yellow="#494619", sheet_red="#52282C", sheet_green="#263D2D", sheet_blue="#23394D",
+            sheet_purple="#3C294D", sheet_orange="#57331C", sheet_gray="#343D43", sheet_amber="#483717",
+            swatch_yellow="#FFF062", swatch_red="#FB7777", swatch_green="#6CC88B", swatch_blue="#8DBEFF",
+            swatch_purple="#C7A5F8", swatch_orange="#FF9248", swatch_gray="#A8B3BA", swatch_amber="#EABB55",
             toolbar_ink="#D3E2E9", toolbar_blue="#8DBEFF", toolbar_mint="#74DBC1", toolbar_amber="#FFD281",
             toolbar_purple="#C7A5F8", toolbar_coral="#F6A19A", toolbar_paper="#244052",
             toolbar_softblue="#294C72", toolbar_softmint="#27544E", toolbar_softamber="#5C4626",
@@ -520,6 +528,7 @@ def stylesheet():
         border-radius: 0px; color: {t['text2']}; }}
     QTabBar::tab:hover:!selected {{ background: {t['hover']}; color: {t['text']}; }}
     QTabBar::tab:selected {{ background: {t['tint']}; color: {t['accent_dark']}; font-weight: 600; }}
+    QTabBar#textImportTabs::tab {{ padding: 6px 7px; margin-right: 1px; }}
 
     QTableView {{ background: {t['panel']}; border: none; gridline-color: {t['grid']};
         selection-background-color: {t['tint']}; selection-color: {t['text']}; outline: 0; }}

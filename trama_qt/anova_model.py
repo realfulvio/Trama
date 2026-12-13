@@ -29,6 +29,7 @@ from analisi import ancova_conditional as conditional
 from analisi import anova_diagnostics as diagnostic
 from analisi import anova_comparison_plot as intervals
 from analisi import anova_grouped_plot as grouped
+from analisi import anova_hc3 as robust
 from analisi import anova_marginal_means as marginal
 from analisi import anova_planned_contrasts as planned
 from analisi import fdr_control
@@ -625,6 +626,44 @@ class AnovaFields:
             self.sync_covariates()
         self.sync_ancova()
         self.editor.changed.connect(self.clear_resolved_term_error)
+        self.attach_robust()
+
+    def attach_robust(self):
+        """``Robust inference`` (None or HC3) shows for Type III without covariates; a note explains HC3."""
+        self.robust = self.dialog.controls[robust.KEY][1] if robust.KEY in self.dialog.controls else None
+        if self.robust is None:
+            return
+        self.robust.setObjectName("anovaRobustInference")
+        for value, key in ((robust.NONE, "anova.hc3.choice.none"), (robust.HC3, "anova.hc3.choice.hc3")):
+            index = self.robust.findData(value)
+            if index >= 0:  # "None" is feminine here (inferenza robusta: Nessuna)
+                self.robust.setItemText(index, tr(key))
+        self.robust_note = _note()
+        self.robust_note.setObjectName("anovaRobustNote")
+        self.robust_note.setText(tr("anova.hc3.note"))
+        _caption, field, form = self.dialog.rows[robust.KEY]
+        row, _role = form.getWidgetPosition(field)
+        form.insertRow(row + 1, self.robust_note)
+        self.robust_form = form
+        self.kind_box.currentIndexChanged.connect(lambda _index: self.sync_robust())
+        self.robust.currentIndexChanged.connect(lambda _index: self.sync_robust())
+        if self.covariates is not None:
+            self.covariates.changed.connect(self.sync_robust)
+        self.sync_robust()
+
+    def robust_available(self):
+        """HC3 belongs to Type III without covariates: the fixed crossed factors of this first version."""
+        return self.kind() == TYPE_III and not self.covariate_names()
+
+    def sync_robust(self, *_args):
+        if self.robust is None:
+            return
+        available = self.robust_available()
+        self.dialog._set_field_visibility({robust.KEY: available})
+        self.robust_form.setRowVisible(self.robust_note, available and self.robust.currentData() == robust.HC3)
+        if self.dialog.error_field == robust.KEY and robust.KEY in self.dialog.hidden:
+            self.dialog.clear_field_error(robust.KEY)
+        self.relayout()
 
     def clear_resolved_term_error(self):
         if self.dialog.error_field != MODEL_TERMS:
@@ -854,6 +893,9 @@ class AnovaFields:
                 options.pop(TERM_SELECTION, None)
         if options.get(SUMS_OF_SQUARES) == TYPE_III and SUMS_OF_SQUARES not in self.saved:
             options.pop(SUMS_OF_SQUARES, None)
+        # Robust inference: None is written only when the recipe being edited had the key; hidden is absent.
+        if options.get(robust.KEY) == robust.NONE and robust.KEY not in self.saved:
+            options.pop(robust.KEY, None)
         primary = (self.grouped_factor.currentData() if self.grouped_factor.isEnabled()
                    else self.saved.get(grouped.PRIMARY))
         if primary is not None:
@@ -872,8 +914,9 @@ class AnovaFields:
     def check(self, options):
         """The cheap checks of the engine, before the dialog closes. The fit runs on the worker."""
         from analisi.workbench import _anova_row_count, check_anova_options
-        sums_of_squares(options)
+        kind = sums_of_squares(options)
         covariate_names = check_covariates(options) or ()
+        robust.requested(options, sums_of_squares=kind, covariates=covariate_names)
         terms = check_options(options)
         factors = options.get(FACTORS) or []
         if terms is not None:

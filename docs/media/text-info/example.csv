@@ -1,0 +1,13 @@
+<Info>
+Batch,0017
+"Instrument ID",T-40
+</Info>
+<Notes>
+Second measurement after calibration.
+</Notes>
+<Title>
+Signal
+</Title>
+Time,Response
+1,2.5
+2,4.5

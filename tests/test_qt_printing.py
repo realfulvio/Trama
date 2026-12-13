@@ -141,9 +141,12 @@ class PrintTests(unittest.TestCase):
         print_pages(printer, sheet)
         pages = self.read_pages(output)
         self.assertGreater(len(pages), 3)
-        self.assertTrue(all("Row" in page for page in pages))
-        self.assertIn("Results <checked>", pages[0])
-        self.assertIn("Cell8_89", pages[-1])
+        # Windows PDFium can put line breaks between individually positioned glyphs.
+        compact = ["".join(page.split()) for page in pages]
+        self.assertTrue(all("Row" in page for page in compact))
+        self.assertIn("Results<checked>", compact[0])
+        self.assertIn("Cell8_89", compact[-1])
+        self.assertEqual(sum(page.count("Cell") for page in compact), 90 * 9)
 
         subset = self.folder / "range.pdf"
         printer.setOutputFileName(str(subset))
@@ -244,6 +247,70 @@ class PrintTests(unittest.TestCase):
                         self.assertTrue(pdfium.raw.FPDFText_GetFillColor(
                             printed.raw, index, *(byref(channel) for channel in channels)))
                         self.assertEqual([channel.value for channel in channels], expected)
+
+    def test_print_family_previews_all_result_tabs_and_only_related_sheets(self):
+        from trama_qt.printing import PrintPreview, print_pages
+
+        window, _ = self.window()
+        project = window.project
+        project.add_tables({"Unrelated": pd.DataFrame({"Private": [77]})})
+        window.open_sheet(("data", "Assay"))
+        window.sheet_search.setText("unmatched")
+        project.dirty = False
+        action = window.actions["family_print"]
+        self.assertIn(action, window.command_menus["Family"].actions())
+        output = self.folder / "family.pdf"
+        window.printing._printer = self.printer(output)
+        printed = []
+
+        def capture(dialog):
+            print_pages(window.printing.printer, dialog.sheet)
+            # PDFium can insert line breaks between individually positioned glyphs.
+            printed.extend("".join(page.split()) for page in self.read_pages(output))
+            return 0
+
+        with patch.object(PrintPreview, "exec", capture), patch.object(window.printing, "_submit") as submit:
+            action.trigger()
+            submit.assert_not_called()
+        window.error.assert_not_called()
+        self.assertEqual(len(printed), 6)
+        self.assertIn("Assay", printed[0])
+        self.assertIn("Lorem", printed[1])
+        self.assertIn("Signal", printed[2])
+        self.assertIn("Lasttab", printed[3])
+        self.assertNotIn("Private", "".join(printed))
+        self.assertFalse(project.dirty)
+        self.assertEqual(window.selected, ("data", "Assay"))
+
+    def test_print_family_keeps_conditional_fills_with_manual_overrides(self):
+        from analisi.result_conditional_formatting import LESS_THAN, ResultConditionalRule
+        from trama_qt.printing import FamilyDocument
+
+        window, _ = self.window()
+        project = window.project
+        run = project.runs[0]
+        rule = ResultConditionalRule("low", "Summary", ("Signal",), LESS_THAN, (5.,),
+                                     background="#bae6fd", analysis_id=run.uid)
+        project.set_result_conditional_formats("Assay", run.slot, (rule,), analysis_id=run.uid)
+        project.tables["Assay"].result_backgrounds[run.slot] = {"Summary": {(1, 2): "#fff0c2"}}
+        window.open_sheet(("data", "Assay"))
+        document = FamilyDocument(window, [("result", 0)])
+        html = "".join(document.parts[0].html_chunks(600))
+        self.assertEqual(html.count("background-color:#bae6fd"), 1)
+        self.assertEqual(html.count("background-color:#fff0c2"), 1)
+        # Alternate screen rows are a theme hint, not a document fill.
+        self.assertEqual(html.count("background-color:"), 2)
+
+    def test_print_family_refuses_stale_graph_before_opening_preview(self):
+        from trama_qt.printing import PrintPreview
+
+        window, _ = self.window()
+        window.project.runs[0].calculation_error = "Failed"
+        window.open_sheet(("data", "Assay"))
+        with patch.object(PrintPreview, "exec") as preview:
+            window.actions["family_print"].trigger()
+            preview.assert_not_called()
+        window.error.assert_called_once()
 
     def test_prints_used_worksheet_and_the_active_result_table(self):
         window, _ = self.window()

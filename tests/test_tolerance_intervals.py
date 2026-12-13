@@ -495,7 +495,8 @@ class FigureTests(unittest.TestCase):
 class Dispatcher(unittest.TestCase):
     def test_registered_in_the_catalog_next_to_descriptive_statistics(self):
         group = GROUPS["Data Exploration and Summary"]
-        self.assertEqual(group[group.index("Descriptive statistics") + 1], TOLERANCE)
+        start = group.index("Descriptive statistics")
+        self.assertEqual(group[start:start + 3], ("Descriptive statistics", "Missing data patterns", TOLERANCE))
         self.assertIn(TOLERANCE, METHODS)
         self.assertEqual(METHODS[TOLERANCE][VARIABLES], "Multiple")
         self.assertEqual(METHODS[TOLERANCE][GROUP], "Optional")

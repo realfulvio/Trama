@@ -79,6 +79,7 @@ class PcoaDialogTests(unittest.TestCase):
                          ["Data", "Options", "Comparisons"])
         self.assertEqual(dialog.options(), {pcoa.VARIABLES: ["X", "Y", "Z"], pcoa.GROUP: "Gruppo", pcoa.ID: "ID",
                                             pcoa.DISTANCE: pcoa.EUCLIDEAN, pcoa.TEST: False, pcoa.BIAS: False,
+                                            pcoa.CENTER: pcoa.CENTROID,
                                             pcoa.SCHEME: pcoa.RESIDUALS, pcoa.P_METHOD: pcoa.MONTE_CARLO,
                                             pcoa.PAIRS: pcoa.PAIRS_NONE, pcoa.PERMUTATIONS: 999, pcoa.SEED: 0,
                                             pcoa.LINKED: True})
@@ -93,7 +94,16 @@ class PcoaDialogTests(unittest.TestCase):
         self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())],
                          ["Dati", "Opzioni", "Confronti"])
         self.assertEqual(dialog.pcoa.combos[pcoa.SCHEME].itemText(1), "Permutazione condizionale delle distanze")
+        self.assertEqual(dialog.pcoa.combos[pcoa.CENTER].itemText(0), "Centroide")
+        self.assertEqual(dialog.pcoa.combos[pcoa.CENTER].itemText(1), "Mediana spaziale")
+        self.assertFalse(dialog.pcoa.combos[pcoa.CENTER].isEnabled())
         dialog.pcoa.checks[pcoa.TEST].setChecked(True)
+        dialog.pcoa.combos[pcoa.CENTER].setCurrentIndex(1)
+        self.assertIn("mediana spaziale", dialog.pcoa.test_note.text())
+        self.assertIn("mediana spaziale", dialog.pcoa.combo_notes[pcoa.SCHEME][1].text())
+        self.assertIn("mediana spaziale", dialog.pcoa.pairs_note.text())
+        dialog.pcoa.combos[pcoa.CENTER].setCurrentIndex(0)
+        self.assertIn("centroide", dialog.pcoa.test_note.text())
         dialog.pcoa.combos[pcoa.SCHEME].setCurrentIndex(1)
         dialog.pcoa.combos[pcoa.P_METHOD].setCurrentIndex(0)
         self.assertFalse(dialog.pcoa.typed[pcoa.SEED][1].isVisible())
@@ -101,7 +111,8 @@ class PcoaDialogTests(unittest.TestCase):
     def test_recipe_round_trip(self):
         saved = adapter.recipe("bray_lingoes", seed=12, permutations=199)
         dialog = self.dialog(adapter.frame("bray"), current=(pcoa.METHOD, saved))
-        self.assertEqual(dialog.options(), {**saved, pcoa.BIAS: False, pcoa.SCHEME: pcoa.RESIDUALS,
+        self.assertEqual(dialog.options(), {**saved, pcoa.BIAS: False, pcoa.CENTER: pcoa.CENTROID,
+                                            pcoa.SCHEME: pcoa.RESIDUALS,
                                             pcoa.P_METHOD: pcoa.MONTE_CARLO, pcoa.PAIRS: pcoa.PAIRS_NONE,
                                             pcoa.LINKED: True})
 
@@ -372,6 +383,40 @@ class PcoaWindowTests(unittest.TestCase):
         ordination, dispersion = self.graphs(run)
         self.assertIsNotNone(ordination)
         self.assertIsNotNone(dispersion)
+        self.window.open_sheet(("graph", self.index(dispersion)))
+        self.wait()
+        self.assertIsNone(self.current(dispersion).calculation_error)
+        self.assertEqual(self.errors, [])
+
+    def test_spatial_median_through_the_window(self):
+        from pcoa_adapter import median_contract
+        from test_pcoa_median import _euclidean, _frame, verify_contract
+        from trama_qt.pcoa_smoke import fill
+        self.window.project.add_tables({"mediana": _frame("mediana.csv"), "lingoes": _frame("lingoes.csv")})
+        self.window.open_sheet(("data", "mediana"))
+        plain = _euclidean()
+        self.run_dialog(self.window.actions["pcoa"].trigger, lambda dialog: fill(dialog, plain))
+        self.window.open_sheet(("data", "mediana"))
+        self.run_dialog(self.window.actions["pcoa"].trigger, lambda dialog: fill(dialog, {**plain, pcoa.BIAS: True}))
+        self.window.open_sheet(("data", "mediana"))
+        blocked_options = {**plain, pcoa.BLOCK: "Blocco", pcoa.SCHEME: pcoa.CONDITIONAL, pcoa.P_METHOD: pcoa.EXACT}
+        self.run_dialog(self.window.actions["pcoa"].trigger, lambda dialog: fill(dialog, blocked_options))
+        self.window.open_sheet(("data", "lingoes"))
+        lingoes_options = {pcoa.VARIABLES: ["X", "Y", "Z"], pcoa.GROUP: "Gruppo", pcoa.ID: "ID",
+                           pcoa.DISTANCE: pcoa.BRAY, pcoa.TEST: True, pcoa.CENTER: pcoa.MEDIAN,
+                           pcoa.SCHEME: pcoa.RESIDUALS, pcoa.PERMUTATIONS: 99, pcoa.SEED: 1}
+        self.run_dialog(self.window.actions["pcoa"].trigger, lambda dialog: fill(dialog, lingoes_options))
+        runs = [item for item in self.window.project.runs if item.method == pcoa.METHOD]
+        self.assertEqual(len(runs), 4)
+        for run in runs:
+            self.assertIsNone(run.calculation_error)
+        verify_contract(median_contract(*(run.result.tables for run in runs)))
+        self.assertEqual(runs[2].options[pcoa.CENTER], pcoa.MEDIAN)
+        self.assertEqual(runs[2].options[pcoa.BLOCK], "Blocco")
+        ordination, dispersion = self.graphs(runs[0])
+        self.window.open_sheet(("graph", self.index(ordination)))
+        self.wait()
+        self.assertIsNone(self.current(ordination).calculation_error)
         self.window.open_sheet(("graph", self.index(dispersion)))
         self.wait()
         self.assertIsNone(self.current(dispersion).calculation_error)

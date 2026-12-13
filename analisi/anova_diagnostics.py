@@ -191,7 +191,9 @@ def format_anova_error(error):
         from .ancova_conditional import format_error as format_conditional_error
         from .anova_ss import format_error as format_ss_error
         from .anova_terms import format_error
-        return (format_covariate_error(error) or format_ss_error(error) or format_error(error)
+        from .anova_hc3 import format_error as format_robust_error
+        return (format_covariate_error(error) or format_ss_error(error) or format_robust_error(error)
+                or format_error(error)
                 or format_contrast_error(error) or format_marginal_error(error)
                 or format_conditional_error(error))
     message = translate_anova_error(error)

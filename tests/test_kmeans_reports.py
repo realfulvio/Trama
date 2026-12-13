@@ -151,6 +151,164 @@ class KmeansReportTests(unittest.TestCase):
             reports.partition_plot(frame, {**options, "Y": None})
         self.assertEqual(caught.exception.field, "Ellipse")
 
+    def test_assignment_overlay_appearance_keeps_geometry_and_fitted_assignments(self):
+        from matplotlib.colors import to_rgba
+        from analisi.analysis_chain import RESULT_CONTEXT
+
+        frame = pd.DataFrame({"X": [1., 1., 3., 3., 10., 10., 12., 12.],
+                              "Y": [2., 4., 2., 4., 21., 23., 21., 23.],
+                              "Group": [1] * 4 + [2] * 4})
+        frame.attrs[RESULT_CONTEXT] = reports.AssignmentPlotData(("X", "Y"), {2: "Group"}, 2)
+        options = {"Number of clusters": 2, "X": "X", "Y": "Y", "Ellipse": "Data ellipse"}
+        original = reports.partition_plot(frame, options)
+        styled = reports.partition_plot(frame, {
+            **options, "Fill": "Single color", "Fill color": "#b14738", "Fill opacity (%)": 24.5,
+            "Border": "Single color", "Border color": "#174ba0", "Border opacity (%)": 70.0,
+            "Border style": "Dashed", "Border width": 2.5, "Center marker": "Plus", "Center size": 9.0,
+        })
+        pd.testing.assert_frame_equal(original.tables["Confidence overlays"], styled.tables["Confidence overlays"])
+        before, = original.figure.axes
+        axes, = styled.figure.axes
+        self.assertEqual(len(axes.patches), 2)
+        for old, line, patch in zip(before.lines, axes.lines[:2], axes.patches, strict=True):
+            np.testing.assert_array_equal(line.get_xydata(), old.get_xydata())
+            self.assertEqual(line.get_linewidth(), 2.5)
+            self.assertEqual(line.get_alpha(), .7)
+            self.assertEqual(line.get_linestyle(), "--")
+            self.assertEqual(to_rgba(line.get_color()), to_rgba("#174ba0"))
+            self.assertEqual(patch.get_facecolor(), to_rgba("#b14738", .245))
+        for marker in axes.lines[2:]:
+            self.assertEqual(marker.get_marker(), "+")
+            self.assertEqual(marker.get_markersize(), 9.0)
+        for old, points in zip(before.collections, axes.collections, strict=True):
+            np.testing.assert_array_equal(points.get_offsets(), old.get_offsets())
+            np.testing.assert_array_equal(points.get_facecolors(), old.get_facecolors())
+
+    def test_per_group_contour_styles_are_scoped_by_k_and_preserve_geometry_and_svg(self):
+        from io import StringIO
+        from matplotlib.colors import to_hex, to_rgba
+        from analisi.analysis_chain import RESULT_CONTEXT
+        from analisi.ellipse_workbench import ALL_POINTS, BY_GROUP, GROUP_STYLES, NONE, SINGLE_COLOR
+
+        frame = pd.DataFrame({
+            "X": [0., 0., 2., 2., 12., 12., 14., 14., 34., 34., 36., 36.],
+            "Y": [0., 2., 0., 2., 15., 17., 15., 17., 22., 24., 22., 24.],
+            "Z": [0., -2., 2., 0., 20., 18., 22., 20., 32., 30., 34., 32.],
+        })
+        scan = analyse(k.SELECTION, frame, {
+            "Variables": ["X", "Y", "Z"], "Minimum k": 2, "Maximum k": 3, "Standardize": False,
+            "Criterion": k.MANUAL_COMPARISON, "Seed": 42, k.ALGORITHM: k.HARTIGAN, reports.ASSIGNMENTS: True,
+        })
+        linked = result_frame(scan, reports.ASSIGNMENTS_TABLE)
+        base_k3 = {"Number of clusters": 3, "X": "X", "Y": "Y", "Ellipse": "Data ellipse",
+                   "Fill": BY_GROUP, "Border": BY_GROUP}
+        override = {
+            "Fill color": "#b14738", "Fill opacity (%)": 35.0,
+            "Border color": "#174ba0", "Border opacity (%)": 45.0,
+            "Border width": 2.5, "Border style": "Dashed",
+        }
+        styled_k3 = {**base_k3, GROUP_STYLES: {"k=3": {"int:2": override}}}
+
+        with (patch("analisi.workbench.kmeans_scan", side_effect=AssertionError("unexpected scan fit")),
+              patch("analisi.stats.kmeans", side_effect=AssertionError("unexpected kmeans fit"))):
+            original = reports.partition_plot(linked, base_k3)
+            styled = reports.partition_plot(linked, styled_k3)
+            k2 = reports.partition_plot(linked, {**styled_k3, "Number of clusters": 2})
+            pooled = reports.partition_plot(linked, {**styled_k3, "Ellipse grouping": ALL_POINTS})
+            fill_only = reports.partition_plot(linked, {**styled_k3, "Border": SINGLE_COLOR, "Border color": "#222222"})
+            hidden_fill = reports.partition_plot(linked, {
+                **base_k3, GROUP_STYLES: {"k=3": {"int:2": {"Fill opacity (%)": 0.0}}},
+            })
+            hidden_border = reports.partition_plot(linked, {
+                **base_k3, GROUP_STYLES: {"k=3": {"int:2": {"Border opacity (%)": 0.0}}},
+            })
+
+        pd.testing.assert_frame_equal(original.tables["Confidence overlays"], styled.tables["Confidence overlays"])
+        pd.testing.assert_frame_equal(original.tables["Plot values"], styled.tables["Plot values"])
+        self.assertEqual(styled.tables["Confidence overlays"]["N"].tolist(), [4, 4, 4])
+
+        orig_ax, = original.figure.axes
+        ax, = styled.figure.axes
+        self.assertEqual(len(ax.lines), 3)
+        self.assertEqual(len(ax.patches), 3)
+        for index, (old_line, line, fill_patch, dots) in enumerate(
+            zip(orig_ax.lines, ax.lines, ax.patches, ax.collections, strict=True), 1
+        ):
+            np.testing.assert_array_equal(line.get_xydata(), old_line.get_xydata())
+            point_hex = to_hex(dots.get_facecolor()[0])
+            if index == 2:
+                self.assertEqual(to_hex(line.get_color()), "#174ba0")
+                self.assertAlmostEqual(line.get_alpha(), 0.45)
+                self.assertEqual(line.get_linewidth(), 2.5)
+                self.assertEqual(line.get_linestyle(), "--")
+                self.assertEqual(to_hex(fill_patch.get_facecolor()[:3]), "#b14738")
+                self.assertAlmostEqual(fill_patch.get_facecolor()[3], 0.35)
+            else:
+                self.assertEqual(to_hex(line.get_color()), point_hex)
+                self.assertIsNone(line.get_alpha())
+                self.assertEqual(line.get_linewidth(), 1.5)
+                self.assertEqual(line.get_linestyle(), "-")
+                self.assertEqual(to_hex(fill_patch.get_facecolor()[:3]), point_hex)
+                self.assertAlmostEqual(fill_patch.get_facecolor()[3], 0.20)
+
+        # k=2 and pooled contours must inherit the global style, not k=3's override.
+        k2_ax, = k2.figure.axes
+        self.assertEqual([line.get_linewidth() for line in k2_ax.lines], [1.5, 1.5])
+        self.assertEqual([line.get_linestyle() for line in k2_ax.lines], ["-", "-"])
+        pooled_ax, = pooled.figure.axes
+        self.assertEqual(len(pooled_ax.lines), 1)
+        self.assertEqual(pooled_ax.lines[0].get_linewidth(), 1.5)
+        self.assertEqual(pooled_ax.lines[0].get_linestyle(), "-")
+
+        # Single-color border stays global while By-group fill keeps the override.
+        fill_ax, = fill_only.figure.axes
+        self.assertEqual([to_hex(line.get_color()) for line in fill_ax.lines], ["#222222"] * 3)
+        self.assertEqual([line.get_linewidth() for line in fill_ax.lines], [1.5] * 3)
+        self.assertEqual(to_hex(fill_ax.patches[1].get_facecolor()[:3]), "#b14738")
+
+        # Opacity 0 hides only the selected component.
+        self.assertEqual((len(hidden_fill.figure.axes[0].patches), len(hidden_fill.figure.axes[0].lines)), (2, 3))
+        self.assertEqual((len(hidden_border.figure.axes[0].patches), len(hidden_border.figure.axes[0].lines)), (3, 2))
+
+        # Vector SVG keeps the styled fill and border attributes.
+        svg_buffer = StringIO()
+        styled.figure.savefig(svg_buffer, format="svg")
+        svg = svg_buffer.getvalue().lower()
+        self.assertIn("#b14738", svg)
+        self.assertIn("#174ba0", svg)
+        self.assertIn("stroke-dasharray", svg)
+        self.assertIn("stroke-width: 2.5", svg)
+
+        # Visible override rescues zero global opacity only on the matching k.
+        zero_global = {**base_k3, "Fill opacity (%)": 0.0, "Border": NONE,
+                       GROUP_STYLES: {"k=3": {"int:2": {"Fill opacity (%)": 35.0}}}}
+        only_one = reports.partition_plot(linked, zero_global)
+        self.assertEqual(len(only_one.figure.axes[0].patches), 1)
+        with self.assertRaises(FieldError) as caught:
+            reports.partition_plot(linked, {**zero_global, "Number of clusters": 2})
+        self.assertEqual(caught.exception.field, "Fill")
+
+        # Insufficient geometry cluster + repeated column name + 512-entry budget.
+        sparse = pd.DataFrame({
+            "X": [0., 0., 2., 2., 10., 10., 12., 12., 30.],
+            "Y": [0., 2., 0., 2., 10., 12., 10., 12., 30.],
+            "Cluster (k=3)": [9] * 9,
+            "Cluster (k=3) (2)": [1, 1, 1, 1, 2, 2, 2, 2, 3],
+        })
+        sparse.attrs[RESULT_CONTEXT] = reports.AssignmentPlotData(("X", "Y"), {3: "Cluster (k=3) (2)"}, 3)
+        sparse_plot = reports.partition_plot(sparse, {
+            **base_k3, GROUP_STYLES: {"k=3": {"int:2": {"Border width": 3.0}, "int:3": {"Border width": 4.0}}},
+        })
+        self.assertEqual(sparse_plot.tables["Confidence overlays"]["N"].tolist(), [4, 4, 1])
+        self.assertIn("Unavailable", sparse_plot.tables["Confidence overlays"].loc[2, "Status"])
+        self.assertEqual([line.get_linewidth() for line in sparse_plot.figure.axes[0].lines], [1.5, 3.0])
+
+        too_many = {"k=2": {f"int:{i}": {"Border width": 2.0} for i in range(1, 258)},
+                    "k=3": {f"int:{i}": {"Border width": 2.0} for i in range(1, 257)}}
+        with self.assertRaises(FieldError) as caught:
+            reports.check_partition_plot(linked, {**base_k3, GROUP_STYLES: too_many})
+        self.assertEqual(caught.exception.field, GROUP_STYLES)
+
     def test_single_fit_reports_hand_calculated_values_and_actual_initial_centers(self):
         options = {**self.fit, **dict.fromkeys(reports.COMMON, True)}
         result = analyse(k.CLUSTERING, self.frame, options)

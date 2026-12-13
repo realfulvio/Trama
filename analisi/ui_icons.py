@@ -12,6 +12,7 @@ import re
 from PIL import Image, ImageDraw
 
 ICONS = {
+    "swatch": [('P', 'M2 2H14V14H2Z', 'f')],
     "new": [('P', 'M9 14H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 2h5l3 3v2M9 2v3h3', ''),
             ('P', 'M11.5 8.5v6M8.5 11.5h6', 'a')],
     "open": [('P', 'M2 12.5V4a1 1 0 0 1 1-1h3l1.5 2H12a1 1 0 0 1 1 1v1', ''),

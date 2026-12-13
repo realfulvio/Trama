@@ -6764,6 +6764,13 @@ _EN.update({
     "hierarchy.style.tab.heatmap": "Heat map",
     "hierarchy.style.tab.layout": "Layout",
     "hierarchy.style.group.branches": "Branches",
+    "hierarchy.style.tab.clusters": "Per-cluster branches",
+    "hierarchy.style.field.cluster_number": "Cluster",
+    "hierarchy.style.field.cluster_color": "Branch color",
+    "hierarchy.style.cluster_number": "Cluster {number}",
+    "hierarchy.style.hint.cluster_branches": "Settings follow the cluster number.",
+    "hierarchy.style.choice.inherit": "Use tree style",
+    "hierarchy.style.error.cluster_number": "Invalid cluster number.",
     "hierarchy.style.group.labels": "Labels",
     "hierarchy.style.group.row_labels": "Row labels",
     "hierarchy.style.group.column_labels": "Column labels",
@@ -6866,6 +6873,13 @@ _IT.update({
     "hierarchy.style.tab.heatmap": "Mappa di calore",
     "hierarchy.style.tab.layout": "Layout",
     "hierarchy.style.group.branches": "Rami",
+    "hierarchy.style.tab.clusters": "Rami per cluster",
+    "hierarchy.style.field.cluster_number": "Cluster",
+    "hierarchy.style.field.cluster_color": "Colore dei rami",
+    "hierarchy.style.cluster_number": "Cluster {number}",
+    "hierarchy.style.hint.cluster_branches": "Le impostazioni seguono il numero del cluster.",
+    "hierarchy.style.choice.inherit": "Usa lo stile dell’albero",
+    "hierarchy.style.error.cluster_number": "Numero di cluster non valido.",
     "hierarchy.style.group.labels": "Etichette",
     "hierarchy.style.group.row_labels": "Etichette delle righe",
     "hierarchy.style.group.column_labels": "Etichette delle colonne",
@@ -7231,11 +7245,28 @@ _EN.update(_PCOA_EN)
 _IT.update(_PCOA_IT)
 # The method and the canonical field names of the recipe (English text identical to the field).
 for _key in ("pcoa.method", "pcoa.name.variables", "pcoa.name.group", "pcoa.name.block", "pcoa.name.test",
-             "pcoa.name.bias", "pcoa.name.scheme", "pcoa.name.method", "pcoa.name.pairs", "pcoa.name.reference",
+             "pcoa.name.bias", "pcoa.name.center", "pcoa.name.scheme", "pcoa.name.method", "pcoa.name.pairs",
+             "pcoa.name.reference",
              "pcoa.name.linked", "pcoa.field.distance", "pcoa.field.permutations", "pcoa.field.seed",
              "pcoa.graph.method_ordination", "pcoa.graph.method_dispersion", "pcoa.graph.field.x", "pcoa.graph.field.y",
              "pcoa.graph.name.centroids", "pcoa.graph.name.segments"):
     KEY_BY_LABEL.setdefault(_PCOA_EN[_key], _key)
+
+# K-medoids (PAM): captions, notes, words, graph text and the exact engine messages, from a leaf module.
+from .kmedoids_text import EN as _KMEDOIDS_EN, IT as _KMEDOIDS_IT  # noqa: E402
+
+_KMEDOIDS_CLASH = sorted(_key for _key in _KMEDOIDS_EN if _key in _EN)
+if _KMEDOIDS_CLASH:
+    raise RuntimeError("K-medoids catalog keys already in use: " + ", ".join(_KMEDOIDS_CLASH))
+_EN.update(_KMEDOIDS_EN)
+_IT.update(_KMEDOIDS_IT)
+# The method, the graphs and the canonical field names of the recipe (English text identical to the field).
+for _key in ("kmedoids.method", "kmedoids.name.variables", "kmedoids.name.id", "kmedoids.name.k",
+             "kmedoids.name.distance", "kmedoids.name.assignment_graph", "kmedoids.name.silhouette_graph",
+             "kmedoids.name.graph_x", "kmedoids.name.graph_y", "kmedoids.graph.method_assignment",
+             "kmedoids.graph.method_silhouette", "kmedoids.graph.field.x", "kmedoids.graph.field.y",
+             "kmedoids.graph.name.medoids"):
+    KEY_BY_LABEL.setdefault(_KMEDOIDS_EN[_key], _key)
 
 # Factorial PERMANOVA: captions, notes, result words and the exact engine messages, from a leaf module.
 from .permanova_factorial_text import EN as _PFACT_EN, IT as _PFACT_IT  # noqa: E402
@@ -7247,6 +7278,16 @@ _EN.update(_PFACT_EN)
 _IT.update(_PFACT_IT)
 for _key in ("pfact.method", "pfact.name.factor_a", "pfact.name.factor_b", "pfact.name.model"):
     KEY_BY_LABEL.setdefault(_PFACT_EN[_key], _key)
+
+# HC3 robust inference of the Multifactor ANOVA: field, choices, sheets, headers, words and messages.
+from .anova_hc3_text import EN as _HC3_EN, IT as _HC3_IT  # noqa: E402
+
+_HC3_CLASH = sorted(_key for _key in _HC3_EN if _key in _EN)
+if _HC3_CLASH:
+    raise RuntimeError("HC3 robust inference catalog keys already in use: " + ", ".join(_HC3_CLASH))
+_EN.update(_HC3_EN)
+_IT.update(_HC3_IT)
+KEY_BY_LABEL.setdefault(_HC3_EN["anova.hc3.field"], "anova.hc3.field")
 
 # The recipe names also serve as captions in generic configuration views.
 for _key, _en, _it in (

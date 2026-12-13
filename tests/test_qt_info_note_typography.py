@@ -11,12 +11,157 @@ from analisi.worksheet_text import COLOR, FONT, SIZE, UNIFORM
 from tests import test_qt_shell as shell
 
 
+def _printed_word_indices(printed, word):
+    from pypdfium2 import raw
+
+    letters, indices = [], []
+    for index in range(printed.count_chars()):
+        letter = chr(raw.FPDFText_GetUnicode(printed.raw, index))
+        # PDFium can infer an extra space between glyphs drawn by Qt.
+        if letter == " " and raw.FPDFText_IsGenerated(printed.raw, index) == 1:
+            continue
+        letters.append(letter)
+        indices.append(index)
+    start = "".join(letters).index(word)
+    return indices[start:start + len(word)]
+
+
 @unittest.skipIf(shell.QApplication is None, "PySide6 is not available")
 class QtInfoNoteTypographyTests(unittest.TestCase):
     setUpClass = classmethod(shell.QtShellTests.setUpClass.__func__)
     setUp = shell.QtShellTests.setUp
     _close = shell.QtShellTests._close
     reopen = shell.QtShellTests.reopen
+
+    def test_xml_info_and_floating_notes_reopen_with_breaks_and_rich_text(self):
+        from tests.test_legacy_import import xml_document
+        from trama_qt.info_editor import read_note_contents
+
+        note = ('<Font Face="Arial" Size="12.5" Color="#2045BC">🧪<BR/><BR/>'
+                '<B><WebLink URL="https://example.test/guide">µL</WebLink></B>'
+                '<Font Size="invalid" Face="Georgia" Color="bad">!</Font></Font>'
+                '<WebLink URL="file:///ignored"> end</WebLink>')
+        source = self.folder / "field-notes.pzfx"
+        source.write_text(xml_document(
+            '<Info ID="I"><Title>Study</Title><Notes>' + note + '</Notes>'
+            '<Constant><Name>Lot</Name><Value>007</Value></Constant></Info>'
+            '<Table ID="T" TableType="OneWay"><Title>Measures</Title>'
+            '<YColumn><Title>Y</Title><Subcolumn><d>1</d></Subcolumn></YColumn>'
+            '<FloatingNote>' + note + '</FloatingNote></Table>'), encoding="utf-8")
+        window = self.window
+        window.open_path(source)
+        expected = ("🧪\n\nµL! end", ((3, 5, NOTE_BOLD),),
+                    ((0, 5, "Arial", 12.5), (5, 6, "Georgia", 12.5)),
+                    ((0, 6, "#2045bc"),), ((3, 5, "https://example.test/guide"),))
+        target = self.folder / "field-notes.alab"
+        for reopening in (False, True):
+            if reopening:
+                self.reopen(target)
+            info, floating = window.project.info_sheets.values()
+            self.assertEqual(info.fields, (("Lot", "007"),))
+            for sheet in (info, floating):
+                self.assertEqual((sheet.notes, sheet.note_styles, sheet.note_typography,
+                                  sheet.note_colors, sheet.note_links), expected)
+            window.open_sheet(("info", info.uid))
+            self.assertEqual(read_note_contents(window.info_editor.notes), expected)
+            if not reopening:
+                window.project.save(target)
+
+    def test_xml_floating_note_geometry_color_and_collapse_survive_reopening(self):
+        from tests.test_legacy_import import xml_document
+        from analisi.info import NoteAppearance
+        from trama_qt import theme
+
+        source = self.folder / "note-position.pzfx"
+        source.write_text(xml_document(
+            '<Table ID="T" TableType="OneWay"><Title>Readings</Title>'
+            '<YColumn><Title>Y</Title><Subcolumn><d>1</d></Subcolumn></YColumn>'
+            '<FloatingNote Auto="0" Color="Green" Left="240" Top="180" Width="960" Height="640" '
+            'ScrWidth="1920" ScrHeight="1080" ScrDPI="192">Check the units.</FloatingNote>'
+            '<FloatingNote Auto="0" Color="Yellow" ScrDPI="0" ScrWidth="0" ScrHeight="0" '
+            'Width="abc" Height="200">Only the color is known.</FloatingNote></Table>'), encoding="utf-8")
+        window = self.window
+        window.open_path(source)
+        first, second = window.project.info_sheets.values()
+        self.assertIsNotNone(first.note_appearance)
+        expected = NoteAppearance(position=(0.125, 1 / 6), size=(480, 320), color="green")
+        self.assertEqual(first.note_appearance, expected)
+        self.assertEqual(second.note_appearance, NoteAppearance(color="yellow"))
+        window.open_sheet(("data", "Readings"))
+        window.open_worksheet_notes()
+        dialog = window.worksheet_notes
+        self.assertIn(theme.T["toolbar_softmint"], dialog.editor.notes.styleSheet())
+        self.assertTrue(dialog.details.isVisible())
+        dialog.collapse.click()
+        self.assertTrue(dialog.details.isHidden())
+        dialog.close()
+        dest = self.folder / "restored.alab"
+        window.project.save(dest)
+        self.reopen(dest)
+        restored = window.project.info_sheets[first.uid]
+        self.assertTrue(restored.note_appearance.collapsed)
+        self.assertEqual(restored.note_appearance.position, expected.position)
+        self.assertEqual(restored.note_appearance.size, expected.size)
+        self.assertEqual(restored.note_appearance.color, expected.color)
+        self.assertEqual(window.project.info_sheets[second.uid], second)
+
+    def test_floating_note_contrast_tracks_theme_and_edits_without_changing_the_document(self):
+        from PySide6.QtGui import QColor, QPalette, QTextCursor
+        from analisi.info import NoteAppearance
+        from trama_qt import theme
+        from trama_qt.info_editor import read_note_contents
+
+        def luminance(rgb):
+            channels = rgb.getRgbF()[:3]
+            return sum(weight * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)
+                       for weight, v in zip((.2126, .7152, .0722), channels))
+
+        def contrast(ink, paper):
+            a, b = sorted((luminance(QColor(ink)), luminance(paper)))
+            return (b + .05) / (a + .05)
+
+        self.addCleanup(theme.apply, self.app, dark=theme.STATE["dark"])
+        theme.apply(self.app, dark=True)
+        window = self.window
+        shell.QtShellTests.open_example(self)
+        source = InfoSheet("Review", notes="Lot 🧪 guide", note_colors=((0, 5, "#117744"),),
+                           table="groups", floating=True, note_appearance=NoteAppearance(color="green"))
+        window.project.update_info_sheets({source.uid: source})
+        window.open_sheet(("data", "groups"))
+        window.open_worksheet_notes()
+        dialog = window.worksheet_notes
+        editor = dialog.editor
+        notes = editor.notes
+        self.app.processEvents()
+        self.assertGreaterEqual(contrast("#117744", notes.palette().color(QPalette.ColorRole.Base)), 4.5)
+        self.assertFalse(notes.extraSelections())
+        self.assertEqual(read_note_contents(notes)[3], source.note_colors)
+        cursor = notes.textCursor()
+        cursor.setPosition(7)
+        cursor.movePosition(QTextCursor.MoveOperation.End, QTextCursor.MoveMode.KeepAnchor)
+        notes.setTextCursor(cursor)
+        editor.format_typography({COLOR: "#ffffff"})
+        mixed = ((0, 5, "#117744"), (6, 11, "#ffffff"))
+        self.assertEqual(read_note_contents(notes)[3], mixed)
+        for dark in (True, False):
+            theme.apply(self.app, dark=dark)
+            self.app.processEvents()
+            backdrops = {selection.cursor.selectedText(): selection.format.background().color()
+                         for selection in notes.extraSelections()}
+            self.assertEqual(len(backdrops), 1)
+            for label, ink in (("Lot 🧪", "#117744"), ("guide", "#ffffff")):
+                paper = backdrops.get(label, notes.palette().color(QPalette.ColorRole.Base))
+                self.assertGreaterEqual(contrast(ink, paper), 4.5)
+            self.assertEqual(notes.textCursor().selectedText(), "guide")
+            copied = notes.createMimeDataFromSelection()
+            self.assertEqual(copied.text(), "guide")
+            self.assertIn("color:#ffffff", copied.html())
+            self.assertNotIn("background-color:", copied.html())
+            self.assertEqual(window.project.info_sheets[source.uid].note_colors, mixed)
+        notes.undo()
+        dialog.flush()
+        self.assertFalse(notes.extraSelections())
+        self.assertEqual(read_note_contents(notes)[3], source.note_colors)
 
     def test_duplicate_family_preserves_the_global_info_note(self):
         from unittest.mock import patch
@@ -238,11 +383,11 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
         print_pages(printer, info_sheet(reopened))
         with pdfium.PdfDocument(output) as pdf:
             with closing(pdf[0]) as page, closing(page.get_textpage()) as printed:
-                index = printed.get_text_range().index("Signal")
-                channels = [c_uint() for _ in range(4)]
-                self.assertTrue(pdfium.raw.FPDFText_GetFillColor(
-                    printed.raw, index, *(byref(channel) for channel in channels)))
-                self.assertEqual([channel.value for channel in channels], [38, 128, 73, 255])
+                for index in _printed_word_indices(printed, "Signal"):
+                    channels = [c_uint() for _ in range(4)]
+                    self.assertTrue(pdfium.raw.FPDFText_GetFillColor(
+                        printed.raw, index, *(byref(channel) for channel in channels)))
+                    self.assertEqual([channel.value for channel in channels], [38, 128, 73, 255])
 
     def test_select_edit_undo_restore_and_reopen(self):
         import pypdfium2 as pdfium
@@ -304,10 +449,14 @@ class QtInfoNoteTypographyTests(unittest.TestCase):
         print_pages(printer, info_sheet(reopened))
         with pdfium.PdfDocument(output) as pdf:
             with closing(pdf[0]) as page, closing(page.get_textpage()) as printed:
-                content = printed.get_text_range()
                 for word, points in (("A", 31.5), ("Bravó", 23)):
-                    index = content.index(word)
-                    matrix = pdfium.raw.FS_MATRIX()
-                    self.assertTrue(pdfium.raw.FPDFText_GetMatrix(printed.raw, index, byref(matrix)))
-                    size = pdfium.raw.FPDFText_GetFontSize(printed.raw, index) * hypot(matrix.c, matrix.d)
-                    self.assertAlmostEqual(size, points, delta=.15)
+                    for index in _printed_word_indices(printed, word):
+                        matrix = pdfium.raw.FS_MATRIX()
+                        self.assertTrue(pdfium.raw.FPDFText_GetMatrix(printed.raw, index, byref(matrix)))
+                        # Qt can synthesize italics by shearing the glyphs. Measure height perpendicular
+                        # to the baseline, excluding the horizontal displacement of the top of the glyph.
+                        baseline = hypot(matrix.a, matrix.b)
+                        self.assertGreater(baseline, 0)
+                        height = abs(matrix.a * matrix.d - matrix.b * matrix.c) / baseline
+                        size = pdfium.raw.FPDFText_GetFontSize(printed.raw, index) * height
+                        self.assertAlmostEqual(size, points, delta=.15)

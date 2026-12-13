@@ -21,6 +21,10 @@ Names in `Model terms` are the literal column names. They are never Patsy expres
 
 The result sheets quote factor names containing colons or quotation marks, and a factor named `Residual`. That keeps a literal name distinguishable from an interaction or the residual row.
 
+## Find variables in Classic Qt
+
+On the **Variables** page, search by column name or filter by worksheet column type to narrow the response choices and factor list. The chosen response remains available and checked factors keep their roles when they fall outside the filter. Clear the search and select **All types** to see every column again.
+
 ## The Model tab
 
 * **Term selection** switches between the two modes. Interaction order is shown only in Full hierarchy, because Selected terms does not use it.

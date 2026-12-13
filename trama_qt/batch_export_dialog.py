@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QProgressBar, QPushButton,
                                QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -92,24 +93,22 @@ class BatchRow:
 
 def navigator_graphs(project):
     """The run indexes listed under Graphs in the navigator, in the same order (see ``MainWindow.refresh``)."""
-    from analisi.paired_graphs import paired_plot_options
-    from analisi.rank_graphs import rank_plot_options
-    from analisi.workbench import GRAPH_METHODS
-
-    from .project import run_view
-    return [index for index, run in enumerate(project.runs)
-            if not project.sheet_state(("graph", index)).get("hidden")
-            and (run_view(run.method) == "graph" or run.method in GRAPH_METHODS
-                 or (run.result is None and (paired_plot_options(run.method, run.options)
-                                             or rank_plot_options(run.method, run.options)))
-                 or (run.result is not None and run.result.figure is not None and run_view(run.method) == "result"))]
+    from .gallery_catalog import graph_runs
+    return sorted((index for index, _ in graph_runs(project)), key=lambda i: project.sheet_position(("graph", i)))
 
 
-def batch_rows(project, imported_methods):
+def batch_rows(project, imported_methods, *, refs=None):
     """Every graph and layout in navigator order; the ready ones are those ``bundle_sheets`` accepts."""
-    from .project import run_view
-    graphs = navigator_graphs(project)
-    ready = {entry.ref: entry for entry in bundle_sheets(project, graphs, imported_methods)[0]}
+    if refs is None:
+        from .gallery_catalog import layout_refs
+        graphs = navigator_graphs(project)
+        layouts = sorted(layout_refs(project), key=project.sheet_position)
+    else:
+        graphs = [index for kind, index in refs if kind == "graph"]
+        layouts = [ref for ref in refs if ref[0] in {"layout", "saved-layout"}]
+    entries, _ = bundle_sheets(project, graphs, imported_methods,
+                               layout_indices=[index for kind, index in layouts if kind == "layout"])
+    ready = {entry.ref: entry for entry in entries}
     raw = []
     for index in graphs:
         run = project.runs[index]
@@ -123,14 +122,10 @@ def batch_rows(project, imported_methods):
             raw.append(("Graph", name, ("graph", index), None, text("failed", error=run.calculation_error)))
         else:
             raw.append(("Graph", name, ("graph", index), None, text("not_calculated")))
-    for index, layout in enumerate(project.layouts):
-        entry = ready.get(("layout", index))
-        raw.append(("Layout", layout.name, ("layout", index), entry.size if entry else None,
-                    "" if entry else text("panels")))
-    for index, run in enumerate(project.runs):
-        ref = ("saved-layout", index)
-        if run_view(run.method) == "saved-layout" and not project.sheet_state(ref).get("hidden"):
-            raw.append(("Layout", project.sheet_title(ref), ref, None, text("imported")))
+    for ref in layouts:
+        entry = ready.get(ref)
+        reason = text("imported" if ref[0] == "saved-layout" else "panels") if entry is None else ""
+        raw.append(("Layout", project.sheet_title(ref), ref, entry.size if entry else None, reason))
     rows, counts = [], {}
     for kind, name, ref, size, reason in raw:
         label = f"{text('graph') if kind == 'Graph' else text('layout')} · {name}"
@@ -157,9 +152,10 @@ class BatchExportDialog(QDialog):
     ``outcomes`` holds one ``batch_export.Outcome`` per exported figure once the batch has run.
     """
 
-    def __init__(self, parent, project, rows, folder=""):
+    def __init__(self, parent, project, rows, folder="", *, heading=None, notice=None):
         super().__init__(parent)
-        self.setWindowTitle(text("title"))
+        self.setWindowTitle(heading or text("title"))
+        self.heading, self.notice = heading, notice
         self.project, self.rows = project, list(rows)
         self.batch, self.outcomes, self.names, self.running = None, None, {}, False
         body = scroll_body(self)
@@ -178,6 +174,11 @@ class BatchExportDialog(QDialog):
         footer.addWidget(self.export_button)
         footer.addWidget(self.close_button)
         self.layout().addLayout(footer)
+        for button in self.findChildren(QPushButton):
+            if button is not self.export_button:
+                button.setAutoDefault(False)
+        if hasattr(parent, "show_shortcuts"):
+            QShortcut(QKeySequence("F1"), self, parent.show_shortcuts)
         self.refresh()
         fit_dialog(self, 760, 600)
 
@@ -186,8 +187,13 @@ class BatchExportDialog(QDialog):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        figures = QGroupBox(text("figures"))
+        figures = QGroupBox(self.heading or text("figures"))
         box = QVBoxLayout(figures)
+        if self.notice:
+            notice = QLabel(self.notice)
+            notice.setWordWrap(True)
+            notice.setObjectName("infoBanner")
+            box.addWidget(notice)
         self.tree = QTreeWidget()
         self.tree.setObjectName("batchFigures")
         self.tree.setRootIsDecorated(False)

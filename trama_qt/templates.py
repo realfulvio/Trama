@@ -13,17 +13,21 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QCheckBox, QMessageBox, QRadioButton
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QTableWidget,
                                QTableWidgetItem, QTextBrowser, QVBoxLayout)
 
 from analisi.analysis_chain import ChainCancelled
-from analisi.analysis_templates import (SUFFIX, TemplateError, ignored_columns, instantiate_template,
+from analisi.analysis_templates import (SUFFIX, TemplateError, family_template_inputs, ignored_columns, instantiate_template,
                                         mapping_problems, plan_template, read_template, same_file, write_template)
 from analisi.data import load_tables
-from analisi.i18n import active_language
+from analisi.family_workflow import FamilyError
+from analisi.i18n import active_language, tr
 
 from . import theme
+from .family import family_error_text, family_ref
 from .strings import qt
 from .theme import fit_dialog
 
@@ -31,6 +35,11 @@ LISTED = 40  # Rows of a section shown in the confirmation; the rest is counted.
 TEXT_FILTER = "*.csv *.tsv *.txt"
 
 _TEXT = {
+    "family_action": ("Save family as template…", "Salva famiglia come modello…"),
+    "family_tip": ("Reuse the selected family with new data.", "Riutilizza la famiglia selezionata con nuovi dati."),
+    "scope_all": ("Entire project", "Intero progetto"),
+    "scope_family": ("Selected family", "Famiglia selezionata"),
+    "replace": ("Replace the existing template “{name}”?", "Sostituire il modello esistente «{name}»?"),
     "save_action": ("Save as analysis template…", "Salva come modello…"),
     "save_tip": ("Saves the method of this project (columns, formulas, analyses, graphs and layouts) without its "
                  "observations.", "Salva il metodo di questo progetto (colonne, formule, analisi, grafici e layout) "
@@ -52,10 +61,10 @@ _TEXT = {
     "browse": ("Browse…", "Sfoglia…"),
     "save_button": ("Save template", "Salva modello"),
     "cancel": ("Cancel", "Annulla"),
-    "counts": ("{tables} data table(s), {columns} expected column(s), {formulas} formula(s), {analyses} analysis(es), "
-               "{links} dependency link(s), {layouts} layout(s).",
-               "{tables} tabelle dati, {columns} colonne attese, {formulas} formule, {analyses} analisi, "
-               "{links} collegamenti di dipendenza, {layouts} layout."),
+    "counts": ("Data tables {tables} · Expected columns {columns} · Formulas {formulas} · Analyses {analyses} · "
+               "Links {links} · Layouts {layouts}",
+               "Tabelle dati {tables} · Colonne attese {columns} · Formule {formulas} · Analisi {analyses} · "
+               "Collegamenti {links} · Layout {layouts}"),
     "section.tables": ("Tables and expected columns", "Tabelle e colonne attese"),
     "section.formulas": ("Formulas", "Formule"),
     "section.analyses": ("Analyses", "Analisi"),
@@ -67,15 +76,28 @@ _TEXT = {
     "kind.numeric": ("numbers", "numeri"),
     "kind.text": ("text", "testo"),
     "kind.mixed": ("mixed", "misto"),
-    "omit.rows": ("{place}: {count} observation row(s)", "{place}: {count} righe di osservazioni"),
-    "omit.excluded": ("{place}: {count} excluded cell(s)", "{place}: {count} celle escluse"),
-    "omit.info-sheets": ("{count} Info sheet(s) of the project", "{count} fogli Info del progetto"),
-    "omit.shapes": ("{place}: {count} drawn shape(s)", "{place}: {count} forme disegnate"),
-    "omit.annotations": ("{place}: {count} free annotation(s)", "{place}: {count} annotazioni libere"),
-    "omit.points": ("{place}: {count} formatted point(s)", "{place}: {count} punti formattati"),
+    "omit.rows": ("{place}: {count} observation rows", "{place}: {count} righe di osservazioni"),
+    "omit.excluded": ("{place}: {count} excluded cells", "{place}: {count} celle escluse"),
+    "omit.info-sheets": ("{count} Info sheets of the project", "{count} fogli Info del progetto"),
+    "omit.shapes": ("{place}: {count} drawn shapes", "{place}: {count} forme disegnate"),
+    "omit.annotations": ("{place}: {count} free annotations", "{place}: {count} annotazioni libere"),
+    "omit.points": ("{place}: {count} formatted points", "{place}: {count} punti formattati"),
     "omit.bars": ("{place}: {count} individually formatted bars", "{place}: {count} barre formattate singolarmente"),
-    "omit.labels": ("{place}: {count} data label setting(s)", "{place}: {count} impostazioni di etichette dati"),
-    "omit.linked_tables": ("{place}: {count} linked table(s)", "{place}: {count} tabelle collegate"),
+    "omit.labels": ("{place}: {count} data label settings", "{place}: {count} impostazioni di etichette dati"),
+    "omit.linked_tables": ("{place}: {count} linked tables", "{place}: {count} tabelle collegate"),
+    "omit.pictures": ("{place}: {count} embedded or linked images replaced by empty panels",
+                      "{place}: {count} immagini incorporate o collegate sostituite da pannelli vuoti"),
+    "omit_one.rows": ("{place}: {count} observation row", "{place}: {count} riga di osservazioni"),
+    "omit_one.excluded": ("{place}: {count} excluded cell", "{place}: {count} cella esclusa"),
+    "omit_one.info-sheets": ("{count} Info sheet of the project", "{count} foglio Info del progetto"),
+    "omit_one.shapes": ("{place}: {count} drawn shape", "{place}: {count} forma disegnata"),
+    "omit_one.annotations": ("{place}: {count} free annotation", "{place}: {count} annotazione libera"),
+    "omit_one.points": ("{place}: {count} formatted point", "{place}: {count} punto formattato"),
+    "omit_one.bars": ("{place}: {count} individually formatted bar", "{place}: {count} barra formattata singolarmente"),
+    "omit_one.labels": ("{place}: {count} data label setting", "{place}: {count} impostazione di etichette dati"),
+    "omit_one.linked_tables": ("{place}: {count} linked table", "{place}: {count} tabella collegata"),
+    "omit_one.pictures": ("{place}: {count} embedded or linked image replaced by an empty panel",
+                      "{place}: {count} immagine incorporata o collegata sostituita da un pannello vuoto"),
     "omit.always": ("Results, history, file references and import attributes are never saved.",
                     "Risultati, cronologia, riferimenti a file e attributi delle importazioni non vengono mai salvati."),
     "place.project": ("Project", "Progetto"),
@@ -310,7 +332,8 @@ def plan_html(plan, tables, layouts):
     omitted = []
     for omission in plan.omissions:
         place = _place_text(omission.place, tables) if omission.place[0] != "project" else ""
-        omitted.append(t(f"omit.{omission.code}", place=place, count=omission.count))
+        prefix = "omit_one" if omission.count == 1 else "omit"
+        omitted.append(t(f"{prefix}.{omission.code}", place=place, count=omission.count))
     omitted.append(t("omit.always"))
     items(omitted, T["text2"])
     return "".join(parts)
@@ -319,19 +342,34 @@ def plan_html(plan, tables, layouts):
 class SaveTemplateDialog(QDialog):
     """The confirmation of Save as analysis template…: contents, privacy note, file name. ``path`` after OK."""
 
-    def __init__(self, window, plan):
+    def __init__(self, window, selected, *, family=False):
         super().__init__(window)
         self.setWindowTitle(t("save_title"))
-        self.window_, self.plan, self.path = window, plan, None
+        self.window_, self.selected, self.path = window, selected, None
+        QShortcut(QKeySequence("F1"), self, window.show_shortcuts)
         project = window.project
         outer = QVBoxLayout(self)
+        scope = QHBoxLayout()
+        self.whole = QRadioButton(t("scope_all"))
+        self.family = QRadioButton(t("scope_family"))
+        self.family.setEnabled(selected is not None)
+        (self.family if family else self.whole).setChecked(True)
+        self.include = QCheckBox(tr("family.include_layouts"))
+        self.layout_selected = bool(selected and selected[0] in ("layout", "saved-layout"))
+        self.include.setChecked(self.layout_selected)
+        for control in (self.whole, self.family, self.include):
+            scope.addWidget(control)
+        outer.addLayout(scope)
+        self.shared = QLabel(qt("qt.family_shared_panels"))
+        self.shared.setObjectName("infoBanner")
+        self.shared.setWordWrap(True)
+        outer.addWidget(self.shared)
         notice = QLabel(t("privacy"))
         notice.setObjectName("notice")
         notice.setWordWrap(True)
         outer.addWidget(notice)
         self.preview = QTextBrowser()
         self.preview.setObjectName("templatePreview")
-        self.preview.setHtml(plan_html(plan, project.tables, project.layouts))
         outer.addWidget(self.preview, 1)
         row = QHBoxLayout()
         label = QLabel(t("file_label"))
@@ -343,6 +381,7 @@ class SaveTemplateDialog(QDialog):
         label.setBuddy(self.file)
         row.addWidget(self.file, 1)
         browse = QPushButton(t("browse"))
+        browse.setAutoDefault(False)
         browse.clicked.connect(self.browse)
         row.addWidget(browse)
         outer.addLayout(row)
@@ -354,15 +393,39 @@ class SaveTemplateDialog(QDialog):
         buttons = QDialogButtonBox()
         self.save_button = buttons.addButton(t("save_button"), QDialogButtonBox.ButtonRole.AcceptRole)
         self.save_button.setDefault(True)
-        self.save_button.setEnabled(plan.ok)
         buttons.addButton(t("cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
+        self.family.toggled.connect(self.refresh)
+        self.include.toggled.connect(self.refresh)
+        self.refresh()
         fit_dialog(self, 680, 560)
 
+    def refresh(self):
+        project = self.window_.project
+        family = self.family.isChecked()
+        self.include.setEnabled(family and not self.layout_selected and bool(project.layouts))
+        self.shared.setVisible(family and self.include.isChecked() and bool(self.window_._family_shared_panels))
+        inputs = project.tables, tuple(project.layouts), tuple(project.info_sheets.values())
+        self.show_problem("")
+        if family:
+            try:
+                inputs = family_template_inputs(*inputs, self.selected, include_layouts=self.include.isChecked())
+            except FamilyError as error:
+                self.plan = None
+                self.save_button.setEnabled(False)
+                self.preview.clear()
+                self.show_problem(family_error_text(error))
+                return
+        self.inputs = inputs
+        self.plan = plan_template(*inputs)
+        self.preview.setHtml(plan_html(self.plan, *inputs[:2]))
+        self.save_button.setEnabled(self.plan.ok)
+
     def browse(self):
-        path, _ = QFileDialog.getSaveFileName(self, t("save_title"), self.file.text(), t("file_filter"))
+        path, _ = QFileDialog.getSaveFileName(self, t("save_title"), self.file.text(), t("file_filter"),
+                                              options=QFileDialog.Option.DontConfirmOverwrite)
         if path:
             if not path.lower().endswith(SUFFIX):
                 path += SUFFIX
@@ -391,33 +454,45 @@ class SaveTemplateDialog(QDialog):
         return ""
 
     def accept(self):
-        if not self.plan.ok:
+        if self.plan is None or not self.plan.ok:
             return
         problem = self.check()
         if problem:
             self.show_problem(problem)
             return
-        self.path = Path(self.file.text().strip())
+        path = Path(self.file.text().strip())
+        if path.exists():
+            yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+            if QMessageBox.question(self, self.windowTitle(), t("replace", name=path.name), yes | no, no) != yes:
+                return
+        self.path = path
         super().accept()
 
 
-def save_template(window):
+def save_template(window, *, family=False):
     """File → Save as analysis template…: confirm, choose the file, write on the worker. The project never changes."""
     from .project import CalculationControl
-    if window.busy() or not window.prepare_project_change():
+    if window.busy():
+        return
+    if family:
+        if not window.confirmed_family_sheets():
+            return
+    elif not window.prepare_project_change():
         return
     project = window.project
     if not project.tables:
         window.error(t("no_tables"))
         return
     project.sync_links(persist=True)  # The datasets hold what the runs show (as Save does).
-    infos = tuple(project.info_sheets.values())
-    plan = plan_template(project.tables, project.layouts, infos)
-    dialog = SaveTemplateDialog(window, plan)
+    selected = family_ref(project, window.selected) if window.gallery is None and window._family_sheets else None
+    if family and selected is None:
+        return
+    dialog = SaveTemplateDialog(window, selected, family=family)
     if dialog.exec() != QDialog.DialogCode.Accepted or dialog.path is None:
         return
     path = dialog.path
-    dirty, tables, layouts, source = project.dirty, project.tables, tuple(project.layouts), project.path
+    tables, layouts, infos = dialog.inputs
+    dirty, source = project.dirty, project.path
     control = CalculationControl()
 
     def done(future, cancelled):

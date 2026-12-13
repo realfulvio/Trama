@@ -27,7 +27,8 @@ from .multinomial_dialog import _caption, _combo, _note, _select, _stretch
 PAGES = (("variables", "pcoa.tab.data"), ("options", "pcoa.tab.options"), ("comparisons", "pcoa.tab.comparisons"))
 TEST_FIELDS = (engine.BIAS, engine.PERMUTATIONS, engine.SEED)
 NAME_KEYS = {engine.VARIABLES: "pcoa.name.variables", engine.GROUP: "pcoa.name.group", engine.BLOCK: "pcoa.name.block",
-             engine.TEST: "pcoa.name.test", engine.BIAS: "pcoa.name.bias", engine.SCHEME: "pcoa.name.scheme",
+             engine.TEST: "pcoa.name.test", engine.BIAS: "pcoa.name.bias", engine.CENTER: "pcoa.name.center",
+             engine.SCHEME: "pcoa.name.scheme",
              engine.P_METHOD: "pcoa.name.method", engine.PAIRS: "pcoa.name.pairs",
              engine.REFERENCE: "pcoa.name.reference"}
 
@@ -123,7 +124,9 @@ class PcoaEditor(_Pages):
                 self.test_note = _note(tr("pcoa.note.test"))
                 options_form.addRow(self.test_note)
         self.combos, self.combo_notes = {}, {}
-        for name, choices, key in ((engine.SCHEME, engine.SCHEMES, "Scheme"), (engine.P_METHOD, engine.P_METHODS, "Method")):
+        for name, choices, key in ((engine.CENTER, engine.CENTERS, "Center"),
+                                   (engine.SCHEME, engine.SCHEMES, "Scheme"),
+                                   (engine.P_METHOD, engine.P_METHODS, "Method")):
             box = _combo(f"pcoa{key}", contents=28)
             for choice in choices:
                 box.addItem(tr(engine.CHOICE_KEYS[choice]), choice)
@@ -206,12 +209,18 @@ class PcoaEditor(_Pages):
         choice = self.distance.currentData()
         self.distance_note.setText(tr("pcoa.note." + str(choice), limit=localized_count(f"{engine.BRAY_ROWS:,}")))
         testing = self.checks[engine.TEST].isChecked()
+        median = self.combos[engine.CENTER].currentData() == engine.MEDIAN
+        self.test_note.setText(tr("pcoa.note.test.median" if median else "pcoa.note.test"))
+        self.pairs_note.setText(tr("pcoa.note.pairs.median" if median else "pcoa.note.pairs"))
         self.checks[engine.BIAS].setEnabled(testing)
         for name, box in self.combos.items():
             caption, note = self.combo_notes[name]
             caption.setEnabled(testing)
             box.setEnabled(testing)
-            note.setText(tr("pcoa.note." + str(box.currentData())))
+            key = "pcoa.note." + str(box.currentData())
+            if median and name == engine.SCHEME:
+                key += ".median"
+            note.setText(tr(key))
         scheme = self.combos[engine.SCHEME].currentData()
         method = self.combos[engine.P_METHOD].currentData()
         random = testing and (scheme == engine.RESIDUALS or method == engine.MONTE_CARLO)
@@ -307,12 +316,20 @@ class GraphEditor(_Pages):
             self.boxes[name] = box
             self.forms[name] = (axes_form, box)
         self.flags = {}
+        median = (frame is not None and isinstance(frame.attrs.get(engine.CENTERS_ATTR), dict)
+                  and frame.attrs[engine.CENTERS_ATTR].get("kind") == engine.MEDIAN)
         for name, key in ((plot.CENTROIDS, "Centroids"), (plot.SEGMENTS, "Segments")):
-            box = QCheckBox(tr(plot.LABEL_KEYS[name]))
+            if median and name == plot.CENTROIDS:
+                text_key = "pcoa.graph.field.medians"
+            elif median:
+                text_key = "pcoa.graph.field.median_segments"
+            else:
+                text_key = plot.LABEL_KEYS[name]
+            box = QCheckBox(tr(text_key))
             box.setObjectName(f"pcoaGraph{key}")
             value = saved.get(name, plot.GRAPH_DEFAULTS[name])
             box.setChecked(value is True)
-            box.setAccessibleName(tr(plot.LABEL_KEYS[name]))
+            box.setAccessibleName(tr(text_key))
             options_form.addRow(box)
             self.flags[name] = box
             self.forms[name] = (options_form, box)

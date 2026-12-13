@@ -323,6 +323,15 @@ class NoteTextEdit(QTextEdit):
                 fragments += 1
             block = block.next()
 
+    def colored_ranges(self):
+        """Explicit ink ranges in QTextCursor coordinates, including paragraph breaks."""
+        cursor = QTextCursor(self.document())
+        cursor.select(QTextCursor.SelectionType.Document)
+        runs = []
+        for start, stop, _, style in self._selection_formats(cursor):
+            _append_span(runs, start, stop, note_ink(style))
+        return runs
+
     def typography_states(self):
         cursor = self.textCursor()
         styles = ([style for _, _, _, style in self._selection_formats(cursor)] if cursor.hasSelection()
@@ -418,22 +427,52 @@ class NoteTextEdit(QTextEdit):
 class InfoDetails(QDialog):
     """Name and scope of an Info sheet; ``result`` is ``(title, table)``."""
 
-    def __init__(self, parent, title, table, tables, *, creating=False, use_constants=True):
+    def __init__(self, parent, title, table, tables, *, creating=False, use_constants=True,
+                 source=None, defaults=(), existing=()):
         super().__init__(parent)
         self.setWindowTitle(t("New Info sheet" if creating else "Info sheet properties"))
         self.tables, self.result = tuple(tables), None
         form = QFormLayout(self)
+        self.mode = QComboBox()
+        if creating and source is not None:
+            self.mode.addItems([qt("qt.info_create_new"), qt("qt.info_create_copy", name=source.title)])
+            self.mode.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            self.mode.setMinimumContentsLength(26)
+            self.mode.setItemData(1, source.title, Qt.ItemDataRole.ToolTipRole)
+            form.addRow(qt("qt.info_create_mode"), self.mode)
         self.title = QLineEdit(title)
         self.title.selectAll()
         form.addRow(t("Sheet name"), self.title)
         self.scope = QComboBox()
         self.scope.addItems([t("Entire project"), *self.tables])
+        self.scope.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.scope.setMinimumContentsLength(26)
         self.scope.setCurrentIndex(self.tables.index(table) + 1 if table in self.tables else 0)
         form.addRow(t("Scope"), self.scope)
         self.use_constants = QCheckBox(t("Use constants in formulas"))
         self.use_constants.setChecked(use_constants)
-        if not creating:
-            form.addRow(self.use_constants)
+        form.addRow(self.use_constants)
+        if creating:
+            self.conflict = QLabel(qt("qt.info_create_conflict"))
+            self.conflict.setWordWrap(True)
+            self.conflict.setObjectName("infoBanner")
+            form.addRow(self.conflict)
+            names = {}
+            for sheet in existing:
+                if sheet.use_constants:
+                    names.setdefault(sheet.table, set()).update(
+                        name.strip().casefold() for name, _ in sheet.fields if name.strip())
+
+            def choose_constants():
+                fields = source.fields if self.copy_current() else defaults
+                used = names.get(self.selected_table(), set())
+                conflict = any(name.strip().casefold() in used for name, _ in fields)
+                self.conflict.setVisible(conflict)
+                self.use_constants.setChecked(not conflict and not self.copy_current())
+
+            self.scope.currentIndexChanged.connect(choose_constants)
+            self.mode.currentIndexChanged.connect(choose_constants)
+            choose_constants()
         self.problem = QLabel()
         self.problem.setObjectName("errorBanner")
         self.problem.setWordWrap(True)
@@ -445,11 +484,20 @@ class InfoDetails(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setDefault(True)
+        QShortcut(QKeySequence("F1"), self, lambda: parent.show_shortcuts())
+        fit_dialog(self, 510, 270 if creating else 185)
+
+    def copy_current(self):
+        return self.mode.currentIndex() == 1
+
+    def selected_table(self):
+        index = self.scope.currentIndex()
+        return self.tables[index - 1] if index > 0 else None
 
     def accept(self):
         title = self.title.text().strip()
-        index = self.scope.currentIndex()
-        table = self.tables[index - 1] if index > 0 else None
+        table = self.selected_table()
         try:
             InfoSheet(title, table=table)
         except ValueError as error:
@@ -487,6 +535,7 @@ class InfoEditor(QWidget):
 
     emphasisChanged = Signal()
     historyChanged = Signal()
+    noteMenuRequested = Signal(object)
 
     def __init__(self, sheet, change, error, *, notes_only=False):
         super().__init__()
@@ -1070,6 +1119,7 @@ class InfoEditor(QWidget):
             edit.setEnabled(cursor.hasSelection())
             if url:
                 menu.addAction(qt("qt.note_link_remove"), lambda: self.set_note_link(cursor, None))
+            self.noteMenuRequested.emit(menu)
         try:
             menu.exec(self.notes.viewport().mapToGlobal(position))
         finally:

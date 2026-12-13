@@ -30,10 +30,10 @@ def _raster(figure):
     return bool(figure.images) or any(axes.images for axes in figure.axes)
 
 
-def bundle_sheets(project, graph_refs, imported_methods):
+def bundle_sheets(project, graph_refs, imported_methods, *, layout_indices=None):
     """Ready native graphs and layouts in navigator order, plus notes on the sheets left out."""
     entries, stale, imported = [], [], []
-    for index in graph_refs:
+    for index in sorted(graph_refs, key=lambda i: project.sheet_position(("graph", i))):
         run = project.runs[index]
         if project.sheet_state(("graph", index)).get("hidden"):
             continue
@@ -47,7 +47,10 @@ def bundle_sheets(project, graph_refs, imported_methods):
                                        _raster(figure)))
         else:
             stale.append(name)
-    for index, layout in enumerate(project.layouts):
+    if layout_indices is None:
+        layout_indices = range(len(project.layouts))
+    for index in sorted(layout_indices, key=lambda i: project.sheet_position(("layout", i))):
+        layout = project.layouts[index]
         runs = project.layout_runs(layout)
         if runs and all(run.result and run.result.figure and not run.calculation_error for run in runs):
             _, _, reserve = project.layout_legend_info(layout)

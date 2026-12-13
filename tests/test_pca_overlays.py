@@ -71,6 +71,39 @@ class PcaOverlayTests(unittest.TestCase):
         disabled = self.result(**{"PCA overlay": "None"})
         self.assertNotIn("Confidence overlays", disabled.tables)
 
+    def test_explicit_appearance_changes_only_the_drawn_contours(self):
+        from matplotlib.colors import to_rgba
+        from analisi import pca_overlays
+
+        self.frame["Treatment"] = ["A"] * 4 + ["B"] * 6
+        saved = {pca_overlays.SAVED_APPEARANCE: {
+            "column": "Treatment", "fill": False,
+            "styles": {"str:A": {"Border width": 3.5, "Border opacity (%)": 35.0}},
+        }}
+        original = self.result(**saved)
+        expected = original.figure.axes[0]
+        old_contours = [line for line in expected.lines if len(line.get_xdata()) > 2]
+        self.assertEqual(len(expected.patches), 0)
+        self.assertEqual(old_contours[0].get_linewidth(), 3.5)
+        self.assertEqual(old_contours[0].get_alpha(), .35)
+
+        styled = self.result(**saved, **{
+            "Fill": "Single color", "Fill color": "#b14738", "Fill opacity (%)": 22.0,
+            "Border width": 2.5, "Border style": "Dashed", "Center marker": "Plus", "Center size": 9.0,
+        })
+        axes = styled.figure.axes[0]
+        for sheet in ("PC graph coordinates", "Confidence overlays", "Explained variance", "Scores"):
+            pd.testing.assert_frame_equal(styled.tables[sheet], original.tables[sheet])
+        self.assertEqual(len(axes.patches), 2)
+        contours = [line for line in axes.lines if len(line.get_xdata()) > 2]
+        for old, contour, patch_ in zip(old_contours, contours, axes.patches, strict=True):
+            np.testing.assert_array_equal(contour.get_xydata(), old.get_xydata())
+            self.assertEqual(contour.get_linewidth(), 2.5)
+            self.assertEqual(contour.get_linestyle(), "--")
+            self.assertEqual(contour.get_alpha(), old.get_alpha())
+            self.assertEqual(patch_.get_facecolor(), to_rgba("#b14738", .22))
+        self.assertEqual([line.get_markersize() for line in axes.lines if line.get_marker() == "+"], [9.0, 9.0])
+
     def test_hull_views_and_sparse_groups(self):
         options = {"PCA overlay": "Convex hull", "PCA overlay level (%)": None}
         result = self.result(**options)

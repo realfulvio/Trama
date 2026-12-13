@@ -17,6 +17,14 @@ POOLED, BY_POINTS = "All plotted points", "By point group"
 SHEET = "Confidence overlays"
 OPTIONS = {KIND: ellipses.ELLIPSE_OPTIONS["Ellipse"], GROUPING: (POOLED, BY_POINTS), LEVEL: 95.0}
 TABS = {"PCA overlays": tuple(OPTIONS)}
+AUTOMATIC = "Automatic"
+APPEARANCE_OPTIONS = {
+    **ellipses.CLUSTER_APPEARANCE_OPTIONS,
+    "Fill": (AUTOMATIC, *ellipses.ELLIPSE_OPTIONS["Fill"]),
+    "Fill opacity (%)": 15.0,
+    "Border style": (AUTOMATIC, *ellipses.ELLIPSE_OPTIONS["Border style"]),
+}
+OPTIONAL_NUMBERS = {name for name, kind in APPEARANCE_OPTIONS.items() if isinstance(kind, float)}
 LABEL_KEYS = {
     "PCA overlays": "pca.overlays.tab",
     KIND: "pca.overlays.kind",
@@ -59,6 +67,10 @@ def configuration(options, point_view, group_column):
         raise FieldError(GROUPING, "Choose a color grouping column or use all plotted points.")
     settings = {"Ellipse": kind, "Fill": ellipses.BY_GROUP, "Fill opacity (%)": 15.0,
                 "X": "X", "Y": "Y", "Group": "Group" if grouping == BY_POINTS else None}
+    formatting = {key: options[key] for key in APPEARANCE_OPTIONS if key in options}
+    for key in ("Fill", "Border style"):
+        if formatting.get(key) == AUTOMATIC:
+            formatting.pop(key)
     if kind != ellipses.HULL:
         raw = options.get(LEVEL, OPTIONS[LEVEL])
         try:
@@ -68,6 +80,7 @@ def configuration(options, point_view, group_column):
         if isinstance(raw, (bool, np.bool_)) or not 0 < level < 100:
             raise FieldError(LEVEL, "The PCA overlay level must be strictly between 0 and 100.")
         settings["Level (%)"] = level
+    styles = {}
     appearance = options.get(SAVED_APPEARANCE)
     if (kind in (ellipses.MEAN_REGION, ellipses.DATA_ELLIPSE) and grouping == BY_POINTS
             and isinstance(appearance, dict)
@@ -77,9 +90,13 @@ def configuration(options, point_view, group_column):
         except FieldError:
             pass  # Stale appearance data must not prevent recalculating the analysis.
         else:
-            settings[SAVED_APPEARANCE] = styles.get("Group", {})
+            styles = {identity: {field: value for field, value in record.items() if field not in formatting}
+                      for identity, record in styles.get("Group", {}).items()}
+            settings[SAVED_APPEARANCE] = styles
             if not appearance["fill"]:
                 settings["Fill"] = ellipses.NONE
+    settings.update(formatting)
+    ellipses.overlay_appearance(settings, styles)
     return settings
 
 

@@ -1,7 +1,7 @@
 """The Trama main window on Qt: command bar, navigator, sheets and background calculations."""
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import asdict, replace
 from math import ceil
 import os
 from pathlib import Path
@@ -40,6 +40,7 @@ from analisi import gage_rr, gage_rr_plot
 from analisi import pivot_table
 from analisi import pls_regression, pls_regression_plot
 from analisi import pcoa, pcoa_plot
+from analisi import kmedoids, kmedoids_plot
 from analisi import pca_graphs, pca_overlays
 from analisi.layout_arrangement import change_objects, layered, positioned, step_layered, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
@@ -63,6 +64,7 @@ from analisi.kmeans_options import SELECTION as KMEANS_SELECTION
 from analisi.kmeans_reports import (FIT_DIAGNOSTICS_TABLE, FIT_REASON, FIT_SOURCE,
                                     PARTITION_GRAPH as KMEANS_ASSIGNMENT_PLOT, partition_source_table)
 from analisi.cluster_points import DistanceCells, PLOT_CELLS, PLOT_POINTS
+from analisi.dendrogram_branch import has_explorable_dendrogram
 from analisi.hierarchical_workbench import CLUSTERED_DATA_XY, HIERARCHY_GRAPH
 from analisi.pca_supplementary import METHOD as PCA
 from analisi.category_graphs import (
@@ -113,7 +115,7 @@ from analisi import manova
 from analisi.tolerance_intervals import SHOW_GRAPH as TOLERANCE_GRAPH, TOLERANCE
 from analisi.weibull_aft import METHOD as WEIBULL_AFT, SHOW_GRAPH as WEIBULL_GRAPH
 from analisi.workbench import GRAPH_METHODS
-from analisi.sheet_metadata import HIGHLIGHTS, RUN_KINDS, validate_sheet_title
+from analisi.sheet_metadata import RUN_KINDS, validate_sheet_title
 from analisi.numeric_series import validate_series_target
 from analisi.worksheet_appearance import ZOOM_LEVELS, font_preference, save_font_preference, zoom_step
 from analisi.worksheet_row_identity import moved_row_bounds
@@ -131,8 +133,8 @@ from .layout_view import LayoutView
 from . import global_catalog
 from . import gui_gc, office, theme
 from .analysis_dialog import AnalysisDialog
-from .classic_bar import (ClassicToolbar, RESULT_TABLE_COMMANDS, SECTION_COMMANDS, SELECTION_COMMANDS,
-                          build_menus)
+from .classic_bar import (ClassicToolbar, NEW_NOTE_COMMANDS, RESULT_TABLE_COMMANDS, SECTION_COMMANDS, SELECTION_COMMANDS,
+                          FAMILY_HIGHLIGHT_COMMANDS, HIGHLIGHT_COMMANDS, add_highlight_choice, build_menus)
 from .flow import FlowLayout
 from .gallery import GalleryPage, g as gallery_text
 from .graph_axis_click import axis_at, right_y_axes
@@ -199,7 +201,7 @@ def _saved_recipe(run):
                               ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD,
                               time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
                               *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
-                              *gage_rr_plot.METHODS, pcoa_plot.DISPERSION_METHOD,
+                              *gage_rr_plot.METHODS, pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
                               *pls_regression_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
@@ -768,7 +770,9 @@ class MainWindow(QMainWindow):
         self.result_tabs = None
         self.cell_search = None  # Edit → Find/Replace in Cells, created on first use.
         self.table_font = font_preference(config_path())
+        from .info_defaults import InfoDefaults
         prefs = load_preferences(config_path())
+        self.info_defaults = InfoDefaults.load(prefs)
         self._initial_layout_snap = (
             prefs.get("layout_snap_grid") is True,
             prefs.get("layout_snap_objects") is True,
@@ -946,10 +950,18 @@ class MainWindow(QMainWindow):
           shortcut="Ctrl+Alt+J", tip=qt("qt.family_linked_sheets_tip"))
         a("duplicate_family", ui("Duplicate family…"), self.duplicate_family, icon="copy")
         a("save_family", ui("Save family as…"), self.save_family_as, icon="save")
+        a("family_template", template_text("family_action"), self.save_family_template, icon="file-down",
+          tip=template_text("family_tip"))
+        a("family_print", qt("qt.family_print"), self.printing.print_family, icon="printer")
+        a("family_export_graphs", qt("qt.family_export_graphs"), lambda: self.export_batch(family="graph"),
+          icon="file-down")
+        a("family_export_layouts", qt("qt.family_export_layouts"), lambda: self.export_batch(family="layout"),
+          icon="file-down")
         a("insert_row", qt("qt.insert_row"), self.insert_row, icon="rows-3")
         a("insert_column", qt("qt.insert_column"), self.insert_column, icon="columns-3")
         a("create_numeric_series", qt("qt.create_numeric_series"), self.create_numeric_series, icon="hash")
         a("formula", ui("Formula…"), self.edit_formula, icon="sigma")
+        a("freeze_formula", tr("worksheet.formula.freeze"), self.freeze_worksheet_formula)
         a("formula_dependencies", qt("qt.formula_dependencies"),
           lambda _checked=False: self.open_formula_dependencies(),
           icon="git-compare", shortcut="Ctrl+Shift+D", tip=qt("qt.formula_dependencies_tip"))
@@ -1009,6 +1021,8 @@ class MainWindow(QMainWindow):
         a("xy_source_sheet", qt("qt.xy_source_action"), self.toggle_xy_source_sheet,
           icon="columns-3", shortcut="Ctrl+Alt+S")
         self.actions["xy_source_sheet"].setCheckable(True)
+        a("explore_dendrogram_branch", qt("qt.branch_explore_action"), self.explore_dendrogram_branch,
+          icon="search", shortcut="Ctrl+Alt+B", tip=qt("qt.branch_explore_tip"))
         a("plot_insets", tr("plot_insets.action"), self.edit_plot_insets, icon="zoom-in",
           shortcut="Ctrl+Alt+Shift+I")
         a("annotations", tr("command.graph_annotations"), self.edit_annotations, icon="type")
@@ -1089,10 +1103,18 @@ class MainWindow(QMainWindow):
         a("navigator", tr("command.toggle_navigator"), self.toggle_navigator, icon="panel-bottom", shortcut="Ctrl+F1")
         for command, icon in (("duplicate", "copy"), ("rename", "type"), ("delete", "trash-2"),
                               ("move_up", "chevron-up"), ("move_down", "chevron-down"),
-                              ("freeze", "lock")):
+                              ("reorder", "arrow-up-down"), ("freeze", "lock")):
             a(f"sheet_{command}", qt(f"qt.sheet_{command}"),
               lambda command=command: self._worksheet_command(self.selected, command), icon=icon)
+        for key, color in HIGHLIGHT_COMMANDS.items():
+            a(key, qt(f"qt.{key}"), lambda color=color: self._highlight_current_sheet(color))
+        for key, color in FAMILY_HIGHLIGHT_COMMANDS.items():
+            label = (qt("qt.family_highlight_color", color=qt(f"qt.sheet_highlight_{color}").lower())
+                     if color else qt("qt.family_highlight_none"))
+            a(key, label, lambda color=color: self._highlight_family(color), tip=qt("qt.family_highlight_tip"))
         a("sheet_notes", qt("qt.sheet_notes"), self.open_worksheet_notes, icon="book-open")
+        for key, color in NEW_NOTE_COMMANDS.items():
+            a(key, qt(f"qt.{key}"), lambda color=color: self.open_worksheet_notes(new_color=color))
         a("find_sheet", tr("nav.search"), self.focus_sheet_search, icon="search", shortcut="Ctrl+F")
         a("find_cells", qt("qt.find_cells"), lambda: self.open_cell_search(replace=False), icon="search",
           tip=qt("qt.find_cells_tip"))
@@ -1134,6 +1156,7 @@ class MainWindow(QMainWindow):
         a("gallery", gallery_text("action"), self.toggle_gallery, icon="gallery-thumbnails", shortcut="Ctrl+Shift+G",
           tip=gallery_text("tip"))
         a("table_font", tr("command.table_font"), self.choose_table_font)
+        a("info_defaults", qt("qt.info_defaults"), self.choose_info_defaults, icon="info")
         a("cell_background", tr("command.cell_background"), self.change_cell_background)
         a("clear_cell_background", tr("command.clear_cell_background"), lambda: self.change_cell_background(clear=True))
         a("conditional_formatting", tr("command.conditional_formatting"), self.edit_conditional_formatting,
@@ -1167,6 +1190,7 @@ class MainWindow(QMainWindow):
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
         a("permanova", tr("permanova.menu"), lambda: self.analyze(method=permanova.METHOD))
         a("pcoa", tr("pcoa.menu"), lambda: self.analyze(method=pcoa.METHOD))
+        a("kmedoids", tr("kmedoids.menu"), lambda: self.analyze(method=kmedoids.METHOD))
         a("permanova_factorial", tr("pfact.menu"), lambda: self.analyze(method=permanova_factorial.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
@@ -1566,8 +1590,13 @@ class MainWindow(QMainWindow):
         locked = bool(kind and self.project.sheet_locked(self.selected))
         editable = data and not locked and not stored_legacy_view(self.project.tables[self.selected[1]])
         idle = self.job is None
-        self.actions["sheet_notes"].setEnabled(kind is not None and idle)
-        for command in ("duplicate", "rename", "delete", "move_up", "move_down", "freeze"):
+        notes_enabled = kind is not None and idle and self.gallery is None
+        self.actions["sheet_notes"].setEnabled(notes_enabled)
+        self.new_note_menu.setEnabled(notes_enabled)
+        for command in NEW_NOTE_COMMANDS:
+            self.actions[command].setEnabled(notes_enabled)
+        self._sync_sheet_highlights()
+        for command in ("duplicate", "rename", "delete", "move_up", "move_down", "reorder", "freeze"):
             action = self.actions[f"sheet_{command}"]
             action.setEnabled(bool(kind and idle and self._worksheet_command_available(self.selected, command)))
             if command == "freeze":
@@ -1608,6 +1637,7 @@ class MainWindow(QMainWindow):
             self.actions["insert_row"].setEnabled(info.can_insert_above())
             self.actions["delete_rows"].setEnabled(selection is not None and selection.top < len(info.sheet.fields))
         worksheet = self.sheet.model() if editable and idle and self.sheet is not None else None
+        self._update_freeze_formula_action()
         self.actions["format_data_table"].setEnabled(worksheet is not None)
         self.actions["edit_column_titles"].setEnabled(worksheet is not None and bool(worksheet.title_columns))
         self.actions["edit_subcolumn_titles"].setEnabled(worksheet is not None and bool(worksheet.replicate_columns))
@@ -1695,6 +1725,10 @@ class MainWindow(QMainWindow):
             source_dock.unavailable_reason if source_dock is not None and source_dock.unavailable_reason
             else qt("qt.xy_source_action")
         )
+        branch_ctrl = getattr(self.page, "dendrogram_branch", None)
+        self.actions["explore_dendrogram_branch"].setEnabled(graph and idle and branch_ctrl is not None)
+        if branch_ctrl is not None and not branch_ctrl.panel.isHidden():
+            branch_ctrl.panel.refresh_source_status()
         inset_figure = axis_graph.result.figure if axis_graph is not None else None
         self.actions["plot_insets"].setEnabled(
             graph and idle and axis_graph is not None and axis_graph.method not in LEGACY_GRAPH_METHODS
@@ -1766,7 +1800,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "pls_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "permanova_factorial", "sign_test", "control_chart", "gage_rr", "manova",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "sign_test", "control_chart", "gage_rr", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -1872,11 +1906,7 @@ class MainWindow(QMainWindow):
         markers = [text]
         state = self.project.sheet_state(ref)
         if color := state.get("highlight"):
-            from PySide6.QtGui import QBrush
-            light = {"amber": "#fff0cd", "green": "#def1df", "blue": "#ddecfb", "purple": "#ebdff9"}
-            dark = {"amber": "#483717", "green": "#263d2d", "blue": "#23394d", "purple": "#3c294d"}
-            item.setBackground(0, QBrush(QColor((dark if theme.T["bg"] == theme.DARK["bg"]
-                                               else light)[color])))
+            item.setData(0, GraphNavigator.HighlightRole, color)
             markers.append(qt(f"qt.sheet_highlight_{color}"))
         if self.project.sheet_locked(ref):
             font = item.font(0)
@@ -1902,6 +1932,10 @@ class MainWindow(QMainWindow):
         from analisi.family_workflow import FamilyError, plan_family
         from .family import family_ref
 
+        # Use the same membership for the palette and the tree, before applying search.
+        self._family_sheets = []
+        self._family_shared_panels = 0
+        self._family_colors = set()
         project = self.project
         ref = family_ref(project, self._section_origin())
         if ref is None:
@@ -1910,6 +1944,7 @@ class MainWindow(QMainWindow):
             plan = plan_family(project.tables, project.layouts, project.info_sheets.values(), ref)
         except FamilyError:
             return
+        self._family_shared_panels = plan.shared_panels
         owners, results = {}, {}
         for title, ref, icon in entries:
             kind, key = ref
@@ -1922,6 +1957,8 @@ class MainWindow(QMainWindow):
             else:
                 belongs = project.runs[key].reference in plan.members
             if belongs:
+                self._family_sheets.append(ref)
+                self._family_colors.add(project.sheet_state(ref).get("highlight"))
                 if kind in {"graph", "result", "saved-layout"}:
                     run = project.runs[key]
                     owner = owners.get(run.title, parent)
@@ -2209,6 +2246,8 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _worksheet_command_available(self, ref, command):
+        if command == "reorder":
+            return len(self._worksheet_group(ref)) > 1
         if command in {"move_up", "move_down"}:
             group = self._worksheet_group(ref)
             return ref in group and 0 <= group.index(ref) + (-1 if command == "move_up" else 1) < len(group)
@@ -2220,6 +2259,49 @@ class MainWindow(QMainWindow):
                 return run.result is not None and not run.calculation_error
             return False
         return True
+
+    def _sync_sheet_highlights(self):
+        ref = self.selected if self.gallery is None else None
+        enabled = ref is not None and self.job is None
+        current = self.project.sheet_state(ref).get("highlight") if ref else None
+        self.sheet_highlight_menu.setEnabled(enabled)
+        for key, color in HIGHLIGHT_COMMANDS.items():
+            self.actions[key].setEnabled(enabled)
+            self.actions[key].setChecked(ref is not None and color == current)
+        family_enabled = enabled and bool(self._family_sheets)
+        self.actions["family_print"].setEnabled(family_enabled)
+        self.actions["family_template"].setEnabled(family_enabled)
+        self.actions["family_export_graphs"].setEnabled(
+            family_enabled and any(kind == "graph" for kind, _ in self._family_sheets))
+        self.actions["family_export_layouts"].setEnabled(
+            family_enabled and any(kind in {"layout", "saved-layout"} for kind, _ in self._family_sheets))
+        self.family_highlight_menu.setEnabled(family_enabled)
+        for key, color in FAMILY_HIGHLIGHT_COMMANDS.items():
+            self.actions[key].setEnabled(family_enabled)
+            self.actions[key].setChecked(family_enabled and self._family_colors == {color})
+
+    def confirmed_family_sheets(self):
+        """Finish pending edits before using the family displayed in the navigator."""
+        project, origin = self.project, self.selected
+        if (not self.prepare_project_change() or self.project is not project or self.selected != origin
+                or not origin or self.gallery is not None or not self._family_sheets
+                or not all(self._has_sheet(ref) for ref in self._family_sheets)):
+            return ()
+        return tuple(self._family_sheets)
+
+    def _highlight_family(self, color):
+        refs = self.confirmed_family_sheets()
+        if not refs:
+            self._sync_sheet_highlights()
+            return
+        for ref in refs:
+            self.project.highlight_sheet(ref, color)
+        self.refresh()
+
+    def _highlight_current_sheet(self, color):
+        self._worksheet_command(self.selected, "highlight", color)
+        # A cancelled pending edit must leave the previous check mark in place.
+        self._sync_sheet_highlights()
 
     def _worksheet_command(self, ref, command, argument=None):
         if ref is None or self.busy() or not self._has_sheet(ref) or not self.prepare_project_change():
@@ -2256,7 +2338,20 @@ class MainWindow(QMainWindow):
                     if affected:
                         self.refresh_runs(affected)
                 return
-            if command in {"move_up", "move_down"}:
+            if command == "reorder":
+                from .sheet_order import SheetOrderDialog
+
+                group = self._worksheet_group(ref)
+                if ref not in group or len(group) < 2:
+                    return
+                dialog = SheetOrderDialog(self, group, ref)
+                try:
+                    if not dialog.exec() or self.project is not project or self._worksheet_group(ref) != group:
+                        return
+                    project.reorder_sheets(group, dialog.order())
+                finally:
+                    dialog.deleteLater()
+            elif command in {"move_up", "move_down"}:
                 project.move_sheet(ref, self._worksheet_group(ref), -1 if command == "move_up" else 1)
             elif command == "highlight":
                 project.highlight_sheet(ref, argument)
@@ -2323,7 +2418,7 @@ class MainWindow(QMainWindow):
         if ref is not None:
             kind, key = ref
             idle = not self.busy(warn=False)
-            for command in ("duplicate", "rename", "delete", "move_up", "move_down", "freeze"):
+            for command in ("duplicate", "rename", "delete", "move_up", "move_down", "reorder", "freeze"):
                 if not self._worksheet_command_available(ref, command):
                     continue
                 label = "unfreeze" if command == "freeze" and self.project.sheet_locked(ref) else command
@@ -2332,11 +2427,13 @@ class MainWindow(QMainWindow):
                 action.setEnabled(idle)
             palette = menu.addMenu(qt("qt.sheet_highlight"))
             palette.setEnabled(idle)
-            for color in (*HIGHLIGHTS, None):
-                choice = palette.addAction(qt(f"qt.sheet_highlight_{color or 'none'}"),
-                                           lambda _checked=False, color=color: self._worksheet_command(ref, "highlight", color))
-                choice.setCheckable(True)
-                choice.setChecked(self.project.sheet_state(ref).get("highlight") == color)
+            current = self.project.sheet_state(ref).get("highlight")
+            for name, color in HIGHLIGHT_COMMANDS.items():
+                choice = QAction(qt(f"qt.{name}"), palette)
+                choice.triggered.connect(lambda _checked=False, color=color:
+                                         self._worksheet_command(ref, "highlight", color))
+                add_highlight_choice(palette, choice, color)
+                choice.setChecked(current == color)
             commands = []
             if kind in {"result", "graph"}:
                 run = self.project.runs[key]
@@ -2902,10 +2999,12 @@ class MainWindow(QMainWindow):
         self.info_editor.notes.redoAvailable.connect(self.update_actions)
         return page
 
-    def open_worksheet_notes(self):
+    def open_worksheet_notes(self, *, new_color=None):
         if self.selected is None or self.gallery is not None or self.busy():
             return
         dialog = self._worksheet_note_dialog()
+        if new_color is not None:
+            dialog.add_note(color=new_color)
         dialog.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
         dialog.show()
         dialog.raise_()
@@ -2977,8 +3076,20 @@ class MainWindow(QMainWindow):
     def _info_tables(self):
         return [name for name, dataset in self.project.tables.items() if not stored_legacy_view(dataset)]
 
+    def choose_info_defaults(self):
+        from .info_defaults import InfoDefaultsDialog
+        dialog = InfoDefaultsDialog(self, self.info_defaults)
+        try:
+            if dialog.exec() == dialog.DialogCode.Accepted:
+                save_preferences(config_path(), info_defaults=asdict(dialog.defaults))
+                self.info_defaults = dialog.defaults
+        except OSError as error:
+            self.error(error)
+        finally:
+            dialog.deleteLater()
+
     def new_info(self):
-        from analisi.info import MAX_INFO_SHEETS, InfoSheet
+        from analisi.info import MAX_INFO_SHEETS
         from .info_editor import InfoDetails
         if self.busy():
             return
@@ -2987,11 +3098,24 @@ class MainWindow(QMainWindow):
             return
         self.flush_info()
         active = self.selected[1] if self.selected and self.selected[0] == "data" else None
-        dialog = InfoDetails(self, f"Project info {len(self.project.info_sheets) + 1}", active, self._info_tables(),
-                             creating=True)
-        if dialog.exec() != InfoDetails.DialogCode.Accepted or dialog.result is None:
-            return
-        sheet = InfoSheet.new(*dialog.result)
+        source = self.project.info_sheets.get(self.selected[1]) if self.selected and self.selected[0] == "info" else None
+        if source is not None and not source.floating:
+            active = source.table
+        else:
+            source = None
+        title = qt("qt.info_new_title", number=len(self.project.info_sheets) + 1)
+        fresh = self.info_defaults.sheet(title, active)
+        dialog = InfoDetails(self, title, active, self._info_tables(), creating=True, source=source,
+                             defaults=fresh.fields, existing=self.project.info_sheets.values())
+        try:
+            if dialog.exec() != InfoDetails.DialogCode.Accepted or dialog.result is None:
+                return
+            title, table = dialog.result
+            original = source if dialog.copy_current() else fresh
+            sheet = replace(original, uid=fresh.uid, title=title, table=table,
+                            use_constants=dialog.use_constants.isChecked())
+        finally:
+            dialog.deleteLater()
         try:
             stale = self.project.update_info_sheets({**self.project.info_sheets, sheet.uid: sheet})
         except (ValueError, OverflowError) as error:
@@ -3422,6 +3546,35 @@ class MainWindow(QMainWindow):
         page.button(ui("Edit panel data…"), lambda: self.open_sheet(("data", choice.currentData())),
                     primary=True, icon="table")
 
+    def result_table_spec(self, run, title, frame):
+        """Share labels, cell values and display options between Qt grids and family printing."""
+        formatters = ({"Threshold": threshold_text} if threshold_text and run.method == "ROC curve"
+                      and title == "Diagnostic thresholds" else None)
+        if run.method == "Multiple regression" and title == "Lack of fit on replicates":
+            from analisi.ols_diagnostics import show_component, show_note
+            formatters = {"Component": show_component, "Note": show_note}
+        if run.method == "Multiple regression" and title in ols_compare.SHEET_KEYS:
+            formatters = ols_compare.formatters(title) or formatters
+        if run.method == "Kaplan–Meier survival":
+            from analisi.weighted_logrank import cell_formatters
+            formatters = cell_formatters(title) or formatters
+        if run.method in KMEANS_METHODS and title == FIT_DIAGNOSTICS_TABLE:
+            formatters = {FIT_REASON: ui, FIT_SOURCE: ui}
+        backgrounds = self.project.tables[run.title].result_backgrounds.get(run.slot, {}).get(title, {})
+        if run.method == ROSNER_ESD:
+            from .rosner_esd_dialog import backgrounds as rosner_backgrounds
+            backgrounds = {**rosner_backgrounds(frame), **backgrounds}
+        number_formats = self.project.tables[run.title].result_number_formats.get(run.slot, {}).get(title, {})
+        text_styles = self.project.tables[run.title].result_text_styles.get(run.slot, {}).get(title)
+        conditional_rules = self.project.tables[run.title].result_conditional_formats.get(run.slot, ())
+        caption, headers = result_labels(run.method, title, frame)
+        return caption, result_cells(run.method, title, frame), dict(
+            formatters=formatters, backgrounds=backgrounds, number_formats=number_formats,
+            text_styles=text_styles, header_labels=headers,
+            cell_labels=linear_result_labels.cell_labels(title) if run.method == "Linear regression" else None,
+            result_display=result_display.renderer(run.method, run.options, table=title),
+            conditional_rules=conditional_rules, analysis_id=run.uid, table_key=title)
+
     def _run_page(self, kind, index):
         run = self.project.runs[index]
         result = run.result
@@ -3497,6 +3650,8 @@ class MainWindow(QMainWindow):
                 if any(isinstance(getattr(axis, PLOT_CELLS, None), DistanceCells) for axis in result.figure.axes):
                     page.assignment_row_action.setMenu(QMenu(page))
                 page.command(page.assignment_row_action)
+            if result is not None and result.figure is not None and has_explorable_dendrogram(result.figure):
+                page.command(self.actions["explore_dendrogram_branch"])
             page.command(self.actions["inspector"])
         elif kind == "result":
             page.command(self.actions["analyze_result"])
@@ -3532,6 +3687,9 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and result is not None:
                 page.pcoa_rows_action = QAction(tr("pcoa.select.show_rows"), page)
                 page.command(page.pcoa_rows_action)
+            if run.method == kmedoids.METHOD and result is not None:
+                page.kmedoids_rows_action = QAction(tr("kmedoids.select.show_rows"), page)
+                page.command(page.kmedoids_rows_action)
             if run.method == pivot_table.METHOD and result is not None:
                 page.pivot_rows_action = QAction(tr("pivot.rows.action"), page)
                 page.command(page.pivot_rows_action)
@@ -3579,33 +3737,8 @@ class MainWindow(QMainWindow):
             results = ResultTabs()
             self.result_tabs = results.tabs
             for title, frame in result.tables.items():
-                formatters = ({"Threshold": threshold_text} if threshold_text and run.method == "ROC curve"
-                              and title == "Diagnostic thresholds" else None)
-                if run.method == "Multiple regression" and title == "Lack of fit on replicates":
-                    from analisi.ols_diagnostics import show_component, show_note
-                    formatters = {"Component": show_component, "Note": show_note}
-                if run.method == "Multiple regression" and title in ols_compare.SHEET_KEYS:
-                    formatters = ols_compare.formatters(title) or formatters
-                if run.method == "Kaplan–Meier survival":
-                    from analisi.weighted_logrank import cell_formatters
-                    formatters = cell_formatters(title) or formatters
-                if run.method in KMEANS_METHODS and title == FIT_DIAGNOSTICS_TABLE:
-                    formatters = {FIT_REASON: ui, FIT_SOURCE: ui}
-                backgrounds = self.project.tables[run.title].result_backgrounds.get(run.slot, {}).get(title, {})
-                if run.method == ROSNER_ESD:
-                    from .rosner_esd_dialog import backgrounds as rosner_backgrounds
-                    backgrounds = {**rosner_backgrounds(frame), **backgrounds}
-                number_formats = self.project.tables[run.title].result_number_formats.get(run.slot, {}).get(title, {})
-                text_styles = self.project.tables[run.title].result_text_styles.get(run.slot, {}).get(title)
-                conditional_rules = self.project.tables[run.title].result_conditional_formats.get(run.slot, ())
-                caption, headers = result_labels(run.method, title, frame)
-                view = FrameView(result_cells(run.method, title, frame), formatters,
-                                 backgrounds=backgrounds, number_formats=number_formats,
-                                 text_styles=text_styles, host=self, header_labels=headers,
-                                 cell_labels=(linear_result_labels.cell_labels(title)
-                                              if run.method == "Linear regression" else None),
-                                 result_display=result_display.renderer(run.method, run.options, table=title),
-                                 conditional_rules=conditional_rules, analysis_id=run.uid, table_key=title)
+                caption, cells, options = self.result_table_spec(run, title, frame)
+                view = FrameView(cells, host=self, **options)
                 if self.table_font != ("", None) or self.table_zoom != 100:
                     set_table_appearance(view, self.table_font, self.table_zoom)
                 self.text_format.watch(view)
@@ -3639,6 +3772,9 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and hasattr(page, "pcoa_rows_action"):
                 from .pcoa import attach_result_interactions as attach_pcoa_results
                 attach_pcoa_results(self, page, results, run)
+            if run.method == kmedoids.METHOD and hasattr(page, "kmedoids_rows_action"):
+                from .kmedoids import attach_result_interactions as attach_kmedoids_results
+                attach_kmedoids_results(self, page, results, run)
             if run.method == pivot_table.METHOD and hasattr(page, "pivot_rows_action"):
                 from .pivot_table import attach_result_interactions as attach_pivot_results
                 attach_pivot_results(self, page, results, run)
@@ -3717,6 +3853,9 @@ class MainWindow(QMainWindow):
             if kind == "graph" and hasattr(page, "assignment_row_action"):
                 from .cluster_point_navigation import attach_graph_interactions
                 attach_graph_interactions(self, page, canvas, run)
+            if kind == "graph" and has_explorable_dendrogram(result.figure):
+                from .dendrogram_branch import attach_graph_interactions as attach_dendrogram_branch
+                attach_dendrogram_branch(self, page, canvas, run)
             if empty or occupied:
                 self._connect_imported_layout_panels(page, canvas, run, index, occupied, empty)
             if saved_layout and hasattr(page, "layout_objects_split"):
@@ -3748,6 +3887,11 @@ class MainWindow(QMainWindow):
             return
         if self.actions["xy_source_sheet"].isEnabled():
             dock.open_panel(not dock.is_open, focus=True)
+
+    def explore_dendrogram_branch(self):
+        controller = getattr(self.page, "dendrogram_branch", None)
+        if controller is not None and self.actions["explore_dendrogram_branch"].isEnabled():
+            controller.open_for_current()
 
     def toggle_layout_objects(self):
         dock = getattr(self.page, "layout_objects_dock", None)
@@ -4153,6 +4297,7 @@ class MainWindow(QMainWindow):
 
     # == worksheet editing =======================================================================
     def cell_changed(self, current):
+        self._update_freeze_formula_action()
         if not current.isValid():
             self.cell_label.setText("")
             return
@@ -4221,12 +4366,13 @@ class MainWindow(QMainWindow):
         self._apply_edit(title, lambda: self.project.edit_cell(title, row, column, text))
         return True
 
-    def paste_cells(self, row, column, rows, *, label="Paste", target_rows=None):
+    def paste_cells(self, row, column, rows, *, label="Paste", target_rows=None, info=None, paste_excluded=None):
         title = self._active_table()
         if title is None:
             return
         before_revision = self.project.revision
-        self._apply_edit(title, lambda: self.project.paste(title, row, column, rows, label, target_rows=target_rows))
+        self._apply_edit(title, lambda: self.project.paste(title, row, column, rows, label, target_rows=target_rows,
+                                                          info=info, paste_excluded=paste_excluded))
         if (target_rows is not None and len(target_rows) > 1
                 and any(b - a > 1 for a, b in zip(target_rows, target_rows[1:]))
                 and self.project.revision != before_revision and self.job is None):
@@ -4671,6 +4817,7 @@ class MainWindow(QMainWindow):
         panel.dependencies_requested.connect(lambda: self.open_formula_dependencies(column_name=panel.target_name()))
         panel.apply_requested.connect(lambda: self._apply_formula_editor(title, panel))
         panel.cancelled.connect(self._close_formula_editor)
+        self._update_freeze_formula_action()
         self._highlight_formula_references()
         self._refresh_formula_dependencies_draft()
         panel.focus_input()
@@ -4704,6 +4851,7 @@ class MainWindow(QMainWindow):
         panel.setParent(None)
         panel.deleteLater()
         self.sheet.highlight_formula_columns(())
+        self._update_freeze_formula_action()
         self._refresh_formula_dependencies_draft()
         self.sheet.setFocus()
 
@@ -4711,21 +4859,35 @@ class MainWindow(QMainWindow):
         if (self.formula_editor is not panel or self.gallery is not None or self.selected != ("data", title)
                 or self.project.tables.get(title) is not panel.dataset or self.busy()):
             return
-        values = panel.validated_formula()
+        values = panel.formula_input()
         if values is None:
             return
         name, expression = values
-        self._close_formula_editor()
-        if panel.column is None:
-            self._apply_edit(title, lambda: self.project.set_formula(title, name, expression))
-        else:
-            self._apply_edit(title, lambda: self.project.edit(
-                title, "Edit formula", lambda table: table.set_worksheet_formula(
-                    panel.column, expression, replace_values=panel.replace_values)))
 
-    def freeze_worksheet_formula(self, column):
+        def change():
+            try:
+                affected = self.project.set_formula(title, name, expression, column=panel.column,
+                                                    replace_values=panel.replace_values)
+            except (ValueError, TypeError, OverflowError) as error:
+                panel.show_formula_error(error)
+                return None
+            self._close_formula_editor()
+            return affected
+
+        self._apply_edit(title, change)
+
+    def _update_freeze_formula_action(self):
+        self.actions["freeze_formula"].setEnabled(
+            self.actions["formula"].isEnabled() and self.sheet is not None
+            and self.sheet.can_freeze_formula(self.sheet.currentIndex().column()))
+
+    def freeze_worksheet_formula(self, column=None):
+        if self.sheet is None:
+            return
+        if column is None:
+            column = self.sheet.currentIndex().column()
         title = self._active_table()
-        if title is None or not self.project.tables[title].can_freeze_worksheet_formula(column):
+        if title is None or not self.sheet.can_freeze_formula(column):
             return
         self._apply_edit(title, lambda: self.project.edit(
             title, tr("worksheet.formula.freeze"), lambda table: table.freeze_worksheet_formula(column)))
@@ -4884,7 +5046,7 @@ class MainWindow(QMainWindow):
             return
         title = f"{template.name} example" if sample else template.name
         try:
-            title, = self.project.add_tables({title: table_frame(template, sample)})
+            title, = self.project.add_tables({title: table_frame(template, sample)}, info_defaults=self.info_defaults)
         except ValueError as error:
             self.error(error)
             return
@@ -4896,7 +5058,11 @@ class MainWindow(QMainWindow):
         if self.busy():
             return
         name = qt("qt.new_table_name", number=len(self.project.tables) + 1)
-        title = self.project.new_table(self.project.unique_title(name))
+        try:
+            title = self.project.new_table(self.project.unique_title(name), info_defaults=self.info_defaults)
+        except ValueError as error:
+            self.error(error)
+            return
         self.show_sheet("data", title)
 
     def paste_table(self):
@@ -4910,7 +5076,7 @@ class MainWindow(QMainWindow):
             if not rows:
                 raise ValueError(qt("qt.paste_table_header"))
             table = _table(headers, rows, decimal_mark=clipboard_decimal_mark())
-            title, = self.project.add_tables({qt("qt.pasted_data"): table})
+            title, = self.project.add_tables({qt("qt.pasted_data"): table}, info_defaults=self.info_defaults)
         except ValueError as error:
             self.error(error)
             return
@@ -5538,7 +5704,7 @@ class MainWindow(QMainWindow):
         """Refresh the visible sheet, Inspector, gallery or layout after a batch style commit/undo/redo."""
         if self.gallery is not None:
             self.gallery.sync()
-        elif self.selected is not None and self.selected[0] in {"graph", "layout", "saved-layout"}:
+        elif self.selected is not None and self.selected[0] in {"result", "graph", "layout", "saved-layout"}:
             self.show_sheet(*self.selected)
         elif (self.selected is not None and self.selected[0] == "data" and self.page is not None
               and self.page.worksheet_preview is not None and self.page.worksheet_preview.enabled):
@@ -6630,7 +6796,7 @@ class MainWindow(QMainWindow):
                 tables = ({name: result_as_table(table) for name, table in result.tables.items()}
                           if candidate.method == "Simulate data" else {candidate.title: frame})
                 try:
-                    titles = self.project.add_tables(tables)
+                    titles = self.project.add_tables(tables, info_defaults=self.info_defaults)
                 except ValueError as error:
                     self.error(error)
                     return
@@ -6921,6 +7087,10 @@ class MainWindow(QMainWindow):
         from .templates import save_template
         save_template(self)
 
+    def save_family_template(self):
+        from .templates import save_template
+        save_template(self, family=True)
+
     def new_from_template(self, path=None):
         from .templates import new_from_template
         new_from_template(self, path)
@@ -6948,7 +7118,7 @@ class MainWindow(QMainWindow):
             return
         name = tables[max(0, self.result_tabs.currentIndex())]
         try:
-            title = self.project.use_result_as_data(run, name)
+            title = self.project.use_result_as_data(run, name, info_defaults=self.info_defaults)
         except ValueError as error:
             self.error(error)
             return
@@ -6975,7 +7145,12 @@ class MainWindow(QMainWindow):
             if total:
                 self.progress.setRange(0, total)
                 self.progress.setValue(finished)
+            note = job.control.note() if job.control is not None else ""
+            if note and note != getattr(self, "_job_note", ""):  # e.g. the gain of the last K-medoids swap
+                self._job_note = note
+                self.status(note)
             return
+        self._job_note = ""
         self.timer.stop()
         self.job = None
         self.progress.setVisible(False)
@@ -7288,10 +7463,21 @@ class MainWindow(QMainWindow):
                 self.status(tr("status.opened", name=path.name))
             elif import_data and suffix in TEXT_SUFFIXES:  # Import text data: choose rows, columns and format.
                 from .text_import import TextImportDialog
+                self.flush_info()
                 dialog = TextImportDialog(self, path)
-                if dialog.exec() != TextImportDialog.DialogCode.Accepted or dialog.result is None:
-                    return
-                titles = self.project.add_tables({path.stem: dialog.result})
+                try:
+                    if dialog.exec() != TextImportDialog.DialogCode.Accepted or dialog.result is None:
+                        return
+                finally:
+                    dialog.deleteLater()
+                sheet = dialog.imported_info
+                existing = sheet is not None and sheet.uid in self.project.info_sheets
+                incoming = (sheet,) if sheet is not None and not existing else ()
+                titles = self.project.add_tables({dialog.table_title: dialog.result}, incoming,
+                                                 info_defaults=self.info_defaults)
+                if existing:
+                    stale = self.project.change_info(sheet)
+                    self.refresh_runs([run for run in stale if run.result is not None])
                 if dialog.link_spec is not None:  # Link to the source file: File → Update from file… reads it again.
                     self.project.attach_source(titles[0], dialog.link_spec)
                 self.status(qt("qt.imported", count=len(titles)))
@@ -7305,12 +7491,12 @@ class MainWindow(QMainWindow):
                     dialog.deleteLater()
                 if not accepted or frame is None:
                     return
-                titles = self.project.add_tables({sheet: frame})
+                titles = self.project.add_tables({sheet: frame}, info_defaults=self.info_defaults)
                 if link is not None:  # File → Update from file… reads this sheet again.
                     self.project.attach_source(titles[0], link)
                 self.status(qt("qt.imported", count=len(titles)))
             else:
-                titles = self.project.load(path, import_warnings=import_warnings)
+                titles = self.project.load(path, import_warnings=import_warnings, info_defaults=self.info_defaults)
                 self.status(qt("qt.imported", count=len(titles)))
         except Exception as error:  # Nothing changed: no tab was added and the active one is as it was.
             self.error(qt("qt.open_failed", name=path.name, error=error))
@@ -7596,18 +7782,26 @@ class MainWindow(QMainWindow):
         count = tr("pdf.one_page") if pages == 1 else tr("pdf.many_pages", count=pages)
         self.status(tr("pdf.exported", pages=count, name=Path(path).name))
 
-    def export_batch(self):
-        """File → Export multiple figures…: one PNG, SVG or PDF per graph or layout of the active project."""
-        if self.busy() or not self.settle_graph_draft():
+    def export_batch(self, *, family=None):
+        """Write one file per selected figure from the project or the active family."""
+        refs = heading = notice = None
+        if family is not None:
+            refs = [ref for ref in self.confirmed_family_sheets() if sheet_section(ref[0]) == sheet_section(family)]
+            if not refs:
+                return
+            heading = qt(f"qt.family_{family}_list")
+            if family == "layout" and self._family_shared_panels:
+                notice = qt("qt.family_shared_panels")
+        elif self.busy() or not self.settle_graph_draft():
             return
         from .batch_export_dialog import BatchExportDialog, batch_rows
         project = self.project  # The active project: the dialog is modal, so it cannot change while it runs.
-        rows = batch_rows(project, LEGACY_GRAPH_METHODS)
+        rows = batch_rows(project, LEGACY_GRAPH_METHODS, refs=refs)
         if not any(row.ready for row in rows):
             self.error(" ".join([tr("pdf.empty"), *dict.fromkeys(row.reason for row in rows)]))
             return
         folder = project.path.parent if project.path is not None else ""
-        dialog = BatchExportDialog(self, project, rows, folder)
+        dialog = BatchExportDialog(self, project, rows, folder, heading=heading, notice=notice)
         try:
             dialog.exec()
             if dialog.outcomes is not None:

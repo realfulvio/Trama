@@ -29,11 +29,12 @@ from analisi import ancova_conditional
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
 from analisi import auc_series, auc_uncertainty, curve_pipeline, curve_pipeline_dialog
-from analisi import ellipse_workbench, pca_overlays
+from analisi import ellipse_workbench, pca_graphs, pca_overlays
 from analisi import lognormal_tests, regression_range, result_display, ttest_options
 from analisi import linear_diagnostics as linear_fit
 from analisi.custom_fit import CUSTOM_EQUATION, DEFAULT_EQUATION, EQUATION_TEXT, EXAMPLE_PARAMETERS
 from analisi.data import decimal_comma
+from analisi.variable_types import VARIABLE_TYPES, inferred_type
 from analisi import (
     cluster_silhouette,
     cohen_kappa as kappa,
@@ -181,6 +182,7 @@ from . import gage_rr_dialog
 from . import replicate_traces_dialog
 from . import manova_dialog
 from . import pcoa_dialog
+from . import kmedoids_dialog
 from . import permanova_factorial_dialog
 from . import pls_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
@@ -338,6 +340,7 @@ class AnalysisDialog(QDialog):
         self.replicate_traces = None
         self.manova = None
         self.pcoa = None
+        self.kmedoids = None
         self.permanova_factorial = None
         self.fine_gray = None
         self.cox_intervals_note = None
@@ -492,6 +495,8 @@ class AnalysisDialog(QDialog):
             return name == self.method or kmeans_reports.partition_plot_available(self.data)
         if name == pcoa_dialog.plot.ORDINATION_METHOD:
             return name == self.method or pcoa_dialog.graph_available(self.data)
+        if name == kmedoids_dialog.plot.ASSIGNMENT_METHOD:
+            return name == self.method or kmedoids_dialog.graph_available(self.data)
         return name != HIERARCHY_GRAPH or name == self.method or hierarchy_view_available(self.data)
 
     def _first_method(self):
@@ -585,6 +590,7 @@ class AnalysisDialog(QDialog):
         self.controls.clear()
         self.rows.clear()
         self.hidden.clear()
+        self.ellipse_groups = None
         self.anova = None
         self.stability = None
         self.repeated = None
@@ -620,6 +626,7 @@ class AnalysisDialog(QDialog):
         self.replicate_traces = None
         self.manova = None
         self.pcoa = None
+        self.kmedoids = None
         self.permanova_factorial = None
         self.fine_gray = None
         self.cox_intervals_note = None
@@ -779,15 +786,23 @@ class AnalysisDialog(QDialog):
         if projections:
             page_specs += (("projection", ui("Coordinates")),)
         overlay_tabs = {}
-        if self.method == pca_supplementary_dialog.engine.METHOD:
-            overlay_tabs = pca_overlays.TABS
-            page_specs += (("PCA overlays", tr("pca.overlays.tab")), ("supplementary", tr("pca.supp.tab")))
+        pca_method = self.method == pca_supplementary_dialog.engine.METHOD
+        if pca_method:
+            overlay_tabs = {
+                "PCA overlays": (*pca_overlays.OPTIONS, "Center marker", "Center size"),
+                "Fill and border": ellipse_workbench.ELLIPSE_TABS["Fill and border"],
+            }
+            page_specs += (("PCA overlays", tr("pca.overlays.tab")), ("Fill and border", ui("Fill and border")),
+                           ("supplementary", tr("pca.supp.tab")))
         elif self.method == ellipse_groups.METHOD:
             overlay_tabs = ellipse_workbench.ELLIPSE_TABS
             page_specs += tuple((tab, ui(tab)) for tab in overlay_tabs)
         elif partition_overlays or hierarchy_overlays:
-            overlay_tabs = {"Ellipse": ellipse_workbench.CLUSTER_OVERLAY_OPTIONS}
-            page_specs += (("Ellipse", ui("Ellipse")),)
+            overlay_tabs = {
+                "Ellipse": (*ellipse_workbench.CLUSTER_OVERLAY_OPTIONS, "Center marker", "Center size"),
+                "Fill and border": ellipse_workbench.ELLIPSE_TABS["Fill and border"],
+            }
+            page_specs += tuple((tab, ui(tab)) for tab in overlay_tabs)
         if self.method == multinomial_dialog.engine.METHOD:
             page_specs = (("variables", tr("mnl.tab.data")), ("options", tr("mnl.tab.model")),
                           ("prediction", tr("mnl.tab.prediction")), ("graph", tr("mnl.tab.graph")),
@@ -823,6 +838,8 @@ class AnalysisDialog(QDialog):
             page_specs = manova_dialog.page_specs()
         if self.method in pcoa_dialog.METHODS:
             page_specs = pcoa_dialog.page_specs(self.method)
+        if self.method in kmedoids_dialog.METHODS:
+            page_specs = kmedoids_dialog.page_specs(self.method)
         if self.method == permanova_factorial_dialog.engine.METHOD:
             page_specs = permanova_factorial_dialog.page_specs()
         if self.method == fine_gray_dialog.engine.METHOD:
@@ -1078,7 +1095,7 @@ class AnalysisDialog(QDialog):
                                            gage_rr_dialog.engine.METHOD,
                                            replicate_traces_dialog.engine.METHOD,
                                            manova_dialog.engine.METHOD,
-                                           *pcoa_dialog.METHODS,
+                                           *pcoa_dialog.METHODS, *kmedoids_dialog.METHODS,
                                            permanova_factorial_dialog.engine.METHOD,
                                            fine_gray_dialog.engine.METHOD,
                                            time_roc_dialog.engine.METHOD,
@@ -1128,6 +1145,10 @@ class AnalysisDialog(QDialog):
             fields = {**partition_axes, **ellipse_workbench.CLUSTER_OVERLAY_OPTIONS} if partition_overlays else partition_axes
         if self.method == HIERARCHY_GRAPH and not hierarchy_overlays:
             fields = {key: kind for key, kind in fields.items() if key not in ellipse_workbench.CLUSTER_OVERLAY_OPTIONS}
+        if partition_overlays or hierarchy_overlays:
+            fields = {**fields, **ellipse_workbench.CLUSTER_APPEARANCE_OPTIONS}
+        if pca_method:
+            fields = {**fields, **pca_overlays.APPEARANCE_OPTIONS}
         fields = {**fields, **dict.fromkeys(projections, ())}
         for label, kind in fields.items():
             if hierarchy_method and label in ("Row cut", "Column cut"):
@@ -1443,7 +1464,9 @@ class AnalysisDialog(QDialog):
                 widget = QLineEdit(text)
             elif self.method == "Mixed-effects model (REML)" and label == VISIT_ORDER:
                 widget = VisitOrder(saved.get(label))
-            elif self.method == bubble_engine.BUBBLE and label in (bubble_engine.FIXED_COLOR, bubble_engine.MISSING_COLOR):
+            elif ((self.method == bubble_engine.BUBBLE and label in (bubble_engine.FIXED_COLOR, bubble_engine.MISSING_COLOR))
+                  or ((partition_overlays or hierarchy_overlays or pca_method)
+                      and label in ("Fill color", "Border color"))):
                 from .bubble_style import ColorField
                 widget = ColorField(saved.get(label, text_defaults.get(label, "")))
             elif self.method == bubble_engine.BUBBLE and label in (bubble_engine.FIXED_SHAPE, bubble_engine.MISSING_SHAPE):
@@ -1474,6 +1497,9 @@ class AnalysisDialog(QDialog):
                 widget = SeedEditor(saved, editing=editing)
             elif type(kind) in (int, float) or kind == TEXT:
                 default = text_defaults.get(label, "") if kind == TEXT else kind
+                optional = pca_method and label in pca_overlays.OPTIONAL_NUMBERS
+                if optional:
+                    default = ""
                 value = saved.get(label, default)
                 text = "" if value is None else str(value)
                 if rmst_method and label in rmst_form.NUMBER_FIELDS and type(value) in (int, float):
@@ -1484,6 +1510,9 @@ class AnalysisDialog(QDialog):
                         and type(value) in (int, float) and not isinstance(value, bool)):
                     text = brunner_munzel.shown_number(value)
                 widget = QLineEdit(text)
+                if optional:
+                    widget.setPlaceholderText(ui(pca_overlays.AUTOMATIC))
+                    widget.setToolTip(ui("Empty fields inherit the graph style."))
             elif kind == plot_function.CURVE_LIST:
                 model = self.controls[plot_function.MODEL][1]
                 widget = FunctionCurves(model.currentData(), saved.get(label, ()))
@@ -1618,6 +1647,14 @@ class AnalysisDialog(QDialog):
                 form.addRow(caption, widget)
             self.controls[label] = (kind, widget)
             self.rows[label] = (widget if bare else caption, widget, form)
+            if label in overlay_forms:
+                if isinstance(widget, QComboBox):
+                    changed = widget.currentIndexChanged
+                elif isinstance(widget, QLineEdit):
+                    changed = widget.textChanged
+                else:
+                    changed = widget.changed
+                changed.connect(lambda _value=None, field=label: self.clear_field_error(field))
             if hierarchy_method and label == "Scale rows":
                 hint = QLabel(qt("qt.hierarchy.scaling_order"))
                 hint.setObjectName("contextHint")
@@ -1667,7 +1704,13 @@ class AnalysisDialog(QDialog):
                           if kind in (MULTIPLE, OPTIONAL_MULTIPLE) and self.rows[label][2] is variables]
         column_search = None
         if self.method == anova_model.METHOD:
-            column_search = self._add_column_search(variables, variable_lists, numeric_columns=set(numeric))
+            stored_types = self.data.attrs.get(VARIABLE_TYPES, {})
+            filter_numeric = {
+                name for name, series in self.data.items()
+                if (stored_types.get(name) or inferred_type(series)) == "numeric"
+            }
+            column_search = self._add_column_search(variables, variable_lists, numeric_columns=filter_numeric,
+                                                    response=self.controls["Response"][1])
         elif any(widget.count() > 8 for _, widget in variable_lists):
             column_search = self._add_column_search(variables, variable_lists)
         if hierarchy_method:
@@ -1774,10 +1817,50 @@ class AnalysisDialog(QDialog):
             for name in ellipse_groups.CHOICES:
                 self.controls[name][1].currentIndexChanged.connect(self.ellipse_groups.sync)
             self.ellipse_groups.sync()
-        if partition_overlays:
-            overlay = self.controls["Ellipse"][1]
-            overlay.currentIndexChanged.connect(lambda: self._sync_cluster_overlay_rows())
-            self._sync_cluster_overlay_rows()
+        if partition_overlays or hierarchy_overlays:
+            self.ellipse_groups = ellipse_groups.ClusterGroupEditor(self, saved)
+            key = ellipse_groups.GROUP_STYLES
+            caption = QLabel(ui(key))
+            form = pages["Fill and border"]
+            form.addRow(caption, self.ellipse_groups)
+            self.rows[key] = (caption, self.ellipse_groups, form)
+
+            def sync_cluster_overlays():
+                visible = partition_overlays or (
+                    self.controls["Graph output"][1].currentData() == CLUSTERED_DATA_PLOT
+                    and hierarchy_scatter_has_xy(self.data, self.controls[TREE_AXIS][1].currentData()))
+                self._sync_cluster_overlay_rows(visible)
+                self.tabs.setTabVisible(self.tabs.indexOf(scrolls["Ellipse"]), visible)
+                self.tabs.setTabVisible(self.tabs.indexOf(scrolls["Fill and border"]),
+                                        visible and "Fill" not in self.hidden)
+
+            overlay_fields = ("Ellipse", "Ellipse grouping", "Center marker", "Fill", "Border")
+            if partition_overlays and kmeans_reports.PARTITION_COUNT in self.controls:
+                overlay_fields += (kmeans_reports.PARTITION_COUNT,)
+            if hierarchy_overlays:
+                overlay_fields += ("Graph output", TREE_AXIS)
+            for name in overlay_fields:
+                self.controls[name][1].currentIndexChanged.connect(sync_cluster_overlays)
+            sync_cluster_overlays()
+        if pca_method:
+            def sync_pca_overlays():
+                view = self.controls[pca_graphs.GRAPH][1].currentData()
+                kind = self.controls[pca_overlays.KIND][1].currentData()
+                point_view = view in pca_graphs.POINT_VIEWS
+                settings = {name: self.controls[name][1].currentData() for name in ("Center marker", "Fill", "Border")}
+                if settings["Fill"] == pca_overlays.AUTOMATIC:
+                    settings["Fill"] = ellipse_workbench.NONE
+                appearance = ellipse_workbench.ellipse_visibility({**settings, "Ellipse": kind})
+                self._set_field_visibility({
+                    **pca_overlays.active_fields(point_view, kind),
+                    **{name: point_view and appearance[name] for name in pca_overlays.APPEARANCE_OPTIONS},
+                })
+                self.tabs.setTabVisible(self.tabs.indexOf(scrolls["PCA overlays"]), point_view)
+                self.tabs.setTabVisible(self.tabs.indexOf(scrolls["Fill and border"]), "Fill" not in self.hidden)
+
+            for name in (pca_graphs.GRAPH, pca_overlays.KIND, "Center marker", "Fill", "Border"):
+                self.controls[name][1].currentIndexChanged.connect(sync_pca_overlays)
+            sync_pca_overlays()
         self.anova = anova_model.attach(self, saved)
         global_fit.attach(self)
         global_catalog.attach(self, pages, saved)
@@ -1811,15 +1894,8 @@ class AnalysisDialog(QDialog):
                     }
                     self._set_field_visibility(visible_projections)
                     self.tabs.setTabVisible(self.tabs.indexOf(scrolls["projection"]), any(visible_projections.values()))
-                if hierarchy_overlays:
-                    visible = display == CLUSTERED_DATA_PLOT and hierarchy_scatter_has_xy(self.data, axis.currentData())
-                    self.tabs.setTabVisible(self.tabs.indexOf(scrolls["Ellipse"]), visible)
-                    self._sync_cluster_overlay_rows(visible)
-
             graph.currentIndexChanged.connect(sync_hierarchy_plot)
             axis.currentIndexChanged.connect(sync_hierarchy_plot)
-            if hierarchy_overlays:
-                self.controls["Ellipse"][1].currentIndexChanged.connect(sync_hierarchy_plot)
             sync_hierarchy_plot()
         if result_display.P_STYLE in display_fields:
             p_style = self.controls[result_display.P_STYLE][1]
@@ -2179,6 +2255,7 @@ class AnalysisDialog(QDialog):
         self.replicate_traces = replicate_traces_dialog.attach(self, pages, saved)
         self.manova = manova_dialog.attach(self, pages, saved)
         self.pcoa = pcoa_dialog.attach(self, pages, saved)
+        self.kmedoids = kmedoids_dialog.attach(self, pages, saved)
         self.permanova_factorial = permanova_factorial_dialog.attach(self, pages, saved)
         self.fine_gray = fine_gray_dialog.attach(self, pages, saved)
         self.time_roc = (time_roc_dialog.attach(self, pages, saved)
@@ -2343,11 +2420,12 @@ class AnalysisDialog(QDialog):
         if options.rowCount() == 0:
             self.tabs.removeTab(self.tabs.indexOf(scrolls["options"]))
 
-    def _add_column_search(self, form, lists, *, numeric_columns=None):
+    def _add_column_search(self, form, lists, *, numeric_columns=None, response=None):
         search = QLineEdit()
         search.setObjectName("analysisColumnSearch")
-        search.setPlaceholderText(qt("qt.find_columns"))
-        search.setAccessibleName(qt("qt.find_columns"))
+        prompt = qt("qt.anova.find_variables" if response is not None else "qt.find_columns")
+        search.setPlaceholderText(prompt)
+        search.setAccessibleName(prompt)
         search.setClearButtonEnabled(True)
         types = None
         if numeric_columns is None:
@@ -2371,25 +2449,40 @@ class AnalysisDialog(QDialog):
         outside.setWordWrap(True)
         outside.hide()
         form.insertRow(1, outside)
+        if response is not None:
+            bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            outside.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+            form.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
+            QWidget.setTabOrder(search, types)
+            QWidget.setTabOrder(types, response)
+            if lists:
+                QWidget.setTabOrder(response, lists[0][1])
         limits = {widget: widget.maximumHeight() for _, widget in lists}
+        response_choices = ([(response.itemText(index), response.itemData(index)) for index in range(response.count())]
+                            if response is not None else [])
+        displayed_choices = response_choices
 
         def folded(text):
             return "".join(char for char in normalize("NFKD", text.casefold()) if not combining(char))
 
         def filter_columns():
+            nonlocal displayed_choices
             needle = folded(search.text().strip())
             kind = types.currentData() if types is not None else "all"
+
+            def matches(name):
+                matches_kind = kind == "all" or (name in numeric_columns) == (kind == "numeric")
+                return matches_kind and needle in folded(name)
+
             shown = 0
             kept = []
             for caption, widget in lists:
                 visible = checked_outside = 0
                 for index in range(widget.count()):
                     item = widget.item(index)
-                    name = item.text()
-                    matches_kind = kind == "all" or (name in numeric_columns) == (kind == "numeric")
-                    matches = matches_kind and needle in folded(name)
-                    item.setHidden(not matches)
-                    if matches:
+                    matched = matches(item.text())
+                    item.setHidden(not matched)
+                    if matched:
                         visible += 1
                     elif item.checkState() == Qt.CheckState.Checked:
                         checked_outside += 1
@@ -2397,6 +2490,23 @@ class AnalysisDialog(QDialog):
                 shown += visible
                 if checked_outside:
                     kept.append(f"{caption.text()} ({checked_outside})")
+            if response is not None:
+                current = response.currentData()
+                visible_choices = []
+                for caption, name in response_choices:
+                    if matches(name):
+                        visible_choices.append((caption, name))
+                        shown += 1
+                    elif name == current:
+                        visible_choices.append((caption, name))
+                        kept.append(f'{self.rows["Response"][0].text()} (1)')
+                if visible_choices != displayed_choices:
+                    with QSignalBlocker(response):
+                        response.clear()
+                        for caption, name in visible_choices:
+                            response.addItem(caption, name)
+                        response.setCurrentIndex(response.findData(current))
+                    displayed_choices = visible_choices
             notices = [qt("qt.filtered_selection", fields=" · ".join(kept))] if kept else []
             if types is not None and not shown and (needle or kind != "all"):
                 notices.append(qt("qt.anova.column_type_filter.empty"))
@@ -2415,6 +2525,9 @@ class AnalysisDialog(QDialog):
         search.textChanged.connect(filter_columns)
         if types is not None:
             types.currentIndexChanged.connect(filter_columns)
+        if response is not None:
+            response.currentIndexChanged.connect(
+                lambda: filter_columns() if search.text() or types.currentData() != "all" else None)
         if lists and (types is not None or self.method == "Hierarchical clustering"):
             lists[0][1].itemChanged.connect(
                 lambda: filter_columns() if search.text() or (types is not None and types.currentData() != "all") else None)
@@ -2859,11 +2972,25 @@ class AnalysisDialog(QDialog):
         interval.currentIndexChanged.connect(sync)
         sync()
 
-    def _sync_cluster_overlay_rows(self, visible=True):
-        settings = {"Ellipse": self.controls["Ellipse"][1].currentData()}
+    def _sync_cluster_overlay_rows(self, visible):
+        settings = {name: self.controls[name][1].currentData() for name in ("Ellipse", "Center marker", "Fill", "Border")}
         toggles = ellipse_workbench.ellipse_visibility(settings)
-        fields = {"Ellipse": visible, **{key: visible and toggles[key] for key in ("Ellipse grouping", "Level (%)")}}
+        dependent = ("Ellipse grouping", "Level (%)", *ellipse_workbench.CLUSTER_APPEARANCE_OPTIONS)
+        fields = {"Ellipse": visible, **{name: visible and toggles[name] for name in dependent}}
+        if self.ellipse_groups is not None and ellipse_groups.GROUP_STYLES in self.rows:
+            fields[ellipse_groups.GROUP_STYLES] = self.ellipse_groups.is_available(visible)
         self._set_field_visibility(fields)
+
+    def _retain_overlay_options(self, options, fields, *, optional=()):
+        saved = self._saved()
+        for name, kind in fields.items():
+            if name not in options:
+                if name in saved and (name in self.hidden or name not in self.controls):
+                    options[name] = deepcopy(saved[name])
+                continue
+            default = kind[0] if isinstance(kind, tuple) else "" if kind == TEXT else kind
+            if name not in optional and name not in saved and options[name] == default:
+                options.pop(name)
 
     def _set_field_visibility(self, fields):
         for name, visible in fields.items():
@@ -2926,6 +3053,8 @@ class AnalysisDialog(QDialog):
             return self.manova.focus(name, error)
         if self.pcoa is not None:
             return self.pcoa.focus(name, error)
+        if self.kmedoids is not None:
+            return self.kmedoids.focus(name, error)
         if self.permanova_factorial is not None:
             return self.permanova_factorial.focus(name, error)
         if self.fine_gray is not None:
@@ -3001,6 +3130,8 @@ class AnalysisDialog(QDialog):
             return self.manova.options()
         if self.pcoa is not None:
             return self.pcoa.options()
+        if self.kmedoids is not None:
+            return self.kmedoids.options()
         if self.permanova_factorial is not None:
             return self.permanova_factorial.options()
         if self.fine_gray is not None:
@@ -3009,6 +3140,7 @@ class AnalysisDialog(QDialog):
             return self.time_roc.options()
         options = {}
         partition_graph = self.method == kmeans_reports.PARTITION_GRAPH
+        pca_method = self.method == pca_supplementary_dialog.engine.METHOD
         for name, (kind, control) in self.controls.items():
             if partition_graph and name in kmeans_reports.PARTITION_AXES:
                 if name != kmeans_reports.PARTITION_COUNT or not self.follow_partition_count:
@@ -3091,6 +3223,8 @@ class AnalysisDialog(QDialog):
                 options.update(control.values())
             elif type(kind) in (int, float):
                 text = control.text().strip()
+                if pca_method and not text and name in pca_overlays.OPTIONAL_NUMBERS:
+                    continue
                 try:
                     value = type(kind)(decimal_comma(text) if type(kind) is float else text)
                 except ValueError:
@@ -3156,8 +3290,21 @@ class AnalysisDialog(QDialog):
                     options[name] = deepcopy(saved[name])
             if self.ellipse_groups.styles:
                 options[ellipse_groups.GROUP_STYLES] = deepcopy(self.ellipse_groups.styles)
-        if (partition_graph or self.method == HIERARCHY_GRAPH) and options.get("Ellipse") == ellipse_workbench.NONE:
-            options.pop("Ellipse")
+        if partition_graph or self.method == HIERARCHY_GRAPH:
+            if options.get("Ellipse") == ellipse_workbench.NONE:
+                options.pop("Ellipse")
+            self._retain_overlay_options(options, ellipse_workbench.CLUSTER_APPEARANCE_OPTIONS)
+            if self.ellipse_groups is not None:
+                if self.ellipse_groups.styles:
+                    options[ellipse_groups.GROUP_STYLES] = deepcopy(self.ellipse_groups.styles)
+            elif ellipse_groups.GROUP_STYLES in self._saved():
+                options[ellipse_groups.GROUP_STYLES] = deepcopy(self._saved()[ellipse_groups.GROUP_STYLES])
+        if pca_method:
+            saved = self._saved()
+            for name in pca_overlays.OPTIONS.keys() & self.hidden:
+                if name in saved:
+                    options[name] = deepcopy(saved[name])
+            self._retain_overlay_options(options, pca_overlays.APPEARANCE_OPTIONS, optional=pca_overlays.OPTIONAL_NUMBERS)
         if self.icc is not None:
             options = self.icc.ordered(options)  # raters in the order they were ticked
         if self.ecdf is not None:
@@ -3399,6 +3546,8 @@ class AnalysisDialog(QDialog):
                 self.manova.check(options)
             if self.pcoa is not None:
                 self.pcoa.check(options)
+            if self.kmedoids is not None:
+                self.kmedoids.check(options)
             if self.permanova_factorial is not None:
                 self.permanova_factorial.check(options)
             if self.fine_gray is not None:
@@ -3407,6 +3556,10 @@ class AnalysisDialog(QDialog):
                 self.time_roc.check(options)
             if self.pca_supplementary is not None:
                 self.pca_supplementary.check(options)
+                view = options.get(pca_graphs.GRAPH, pca_graphs.SCORES)
+                appearance = self._saved().get(pca_overlays.SAVED_APPEARANCE)
+                pca_overlays.configuration({**options, pca_overlays.SAVED_APPEARANCE: appearance},
+                                           view in pca_graphs.POINT_VIEWS, options.get(pca_graphs.COLOR_GROUPS))
             if self.meta_subgroups is not None:
                 self.meta_subgroups.check(options)
             if self.kmeans_new is not None:
@@ -3678,6 +3831,8 @@ class AnalysisDialog(QDialog):
             return manova_dialog.message(error, field)
         if self.method in pcoa_dialog.METHODS:
             return pcoa_dialog.message(error, field)
+        if self.method in kmedoids_dialog.METHODS:
+            return kmedoids_dialog.message(error, field)
         if self.method == permanova_factorial_dialog.engine.METHOD:
             return permanova_factorial_dialog.message(error, field)
         if self.method == fine_gray_dialog.engine.METHOD:

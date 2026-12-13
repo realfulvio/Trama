@@ -30,8 +30,10 @@ class WorksheetKeyboard(unittest.TestCase):
         self.window.show_sheet("data", title)
         self.window.show()
         self.view = self.window.sheet
-        self.app.processEvents()
         self.addCleanup(self.close_window)
+        # Without a window manager, show() alone leaves the window shortcuts inactive.
+        self.window.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(self.window))
 
     def close_window(self):
         self.window.project.dirty = False

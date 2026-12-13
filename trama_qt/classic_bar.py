@@ -7,6 +7,7 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from analisi.i18n import tr, ui
+from analisi.sheet_metadata import HIGHLIGHTS
 
 from . import theme
 from .strings import qt
@@ -34,6 +35,10 @@ SECTION_COMMANDS = {
     "layout": ("bar.layouts", "layout", "L"),
 }
 SECTION_ACTIONS = tuple(f"section_{kind}" for kind in SECTION_COMMANDS)
+HIGHLIGHT_COMMANDS = {f"sheet_highlight_{color or 'none'}": color for color in (*HIGHLIGHTS, None)}
+NOTE_PAPERS = ("yellow", "red", "blue", "green", "purple", "orange", "steel")
+NEW_NOTE_COMMANDS = {f"new_note_{color}": color for color in NOTE_PAPERS}
+FAMILY_HIGHLIGHT_COMMANDS = {f"family_highlight_{color or 'none'}": color for color in (*HIGHLIGHTS, None)}
 RESULT_TABLE_COMMANDS = tuple(f"result_table_{number}" for number in range(1, 10))
 
 
@@ -43,33 +48,36 @@ MENUS = (
               "save", "save_as", "save_template", "new_from_template", "|", "export", "export_options",
               "export_pdf", "export_batch", "export_report", "export_excel", "send_word", "send_powerpoint", "|",
               "print", "print_preview", "page_setup", "|", "close_project", "exit")),
-    ("Edit", ("undo", "redo", "|", "cut", "copy", "paste", "paste_special", "paste_transpose", "paste_table",
+    ("Edit", ("undo", "redo", "|", "cut", "copy", "paste", "paste_transpose", "paste_special", "paste_table",
               "|", *SELECTION_COMMANDS, "|", "clear_cells", "|", "find_cells", "replace_cells", "|",
               "exclude", "move_rows_up", "move_rows_down", "move_rows_first", "move_rows_last",
               "sort_rows", "sort_by_x", "sort_by_row_title", "reverse_rows", "reset_row_height",
               "delete_rows", "delete_columns", "remove_layout_text", "|",
-              "sheet_duplicate", "sheet_rename", "sheet_delete", "sheet_move_up", "sheet_move_down", "sheet_freeze")),
+              "sheet_duplicate", "sheet_delete", "sheet_move_up", "sheet_move_down", "sheet_reorder", "sheet_freeze",
+              "sheet_rename", *HIGHLIGHT_COMMANDS, "|", "freeze_formula")),
     ("View", ("navigator", "find_sheet", "combined_navigator", "gallery", "previous_sheet", "next_sheet",
               "previous_in_section", "next_in_section", "back_sheet", "forward_sheet", "previous_project", "next_project",
               "focus_next_pane", "focus_previous_pane", *SECTION_ACTIONS, "|",
               "worksheet_preview", "analysis_graph", "analysis_tables", *RESULT_TABLE_COMMANDS, "layout_go_origin",
-              "inspect_xy_points", "xy_source_sheet", "layout_objects", "inspector", "|",
+              "inspect_xy_points", "xy_source_sheet", "explore_dendrogram_branch", "layout_objects", "inspector", "|",
               "fit_graph", "fit_layout_page", "layout_rulers", "layout_page_grid",
               "layout_snap_grid", "layout_snap_objects", "|",
               "sheet_zoom_in", "sheet_zoom_out", "sheet_zoom_reset", "freeze_panes", "unfreeze_panes", "|",
               "filter_rows", "clear_row_filter", "|",
               "theme_system", "theme_light", "theme_dark")),
-    ("Insert", ("new_table", "new_info", "sheet_notes", "note_link", "insert_row", "insert_column",
+    ("Insert", ("new_table", "new_info", "analyze", "new_graph", "new_layout", "|",
+                "sheet_duplicate", "duplicate_family", "|", *NEW_NOTE_COMMANDS, "sheet_notes", "note_link",
+                "insert_row", "insert_column",
                 "create_numeric_series", "formula", "formula_dependencies", "|",
-                "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot",
+                "parallel_coordinates", "waterfall_plot", "ridgeline_plot",
                 "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces",
-                "new_layout", "place_layout_graph",
+                "place_layout_graph",
                 "insert_layout_text", "pairwise", "compact_letters",
                 "annotations", "shapes", "|",
                 "linked_table", "linked_table_selection", "linked_table_move")),
     ("Analyze", ("analyze", "change", "recalculate", "analyze_result", "kmeans_assignment_plot", "source_analysis", "change_input",
                  "repeat_analysis", "use_result", "|", "select_transform", "xy_transform", "pivot_table", "descriptive", "missing_patterns", "control_chart", "gage_rr", "ttest", "sign_test", "anova", "manova", "correlation", "correlation_matrix",
-                 "partial_correlation", "canonical_correlation", "distance_correlation", "factor_analysis", "permanova", "pcoa", "permanova_factorial",
+                 "partial_correlation", "canonical_correlation", "distance_correlation", "factor_analysis", "permanova", "pcoa", "permanova_factorial", "kmedoids",
                  "linear", "quantile_regression", "pls_regression", "nonlinear", "multinomial", "firth_logit", "hurdle_count", "survival", "contingency", "load_example")),
     ("Change", ("format_data_table", "number_format", "|", "change", "change_graph_type", "format_graph",
                 "format_axis_x", "format_axis_y", "format_axis_right", "format_grouped_bar", "bubble_style",
@@ -85,10 +93,11 @@ MENUS = (
     ("Arrange", ("layout_align_edges", "layout_distribute", "layout_align_x", "layout_align_y", "layout_center_page", "layout_equalize", "|",
                  "layout_front", "layout_forward", "layout_backward", "layout_back", "layout_group", "layout_ungroup", "layout_lock", "layout_duplicate", "layout_position", "|",
                  "arrange_shapes", "linked_table_move", "new_layout", "edit_layout")),
-    ("Family", ("family_data", "family_info", "family_results", "family_graphs", "family_gallery", "|",
-                "duplicate_family", "save_family")),
+    ("Family", ("family_gallery", "duplicate_family", *FAMILY_HIGHLIGHT_COMMANDS, "|", "save_family", "family_template",
+                "family_print", "family_export_graphs", "family_export_layouts", "|",
+                "family_data", "family_info", "family_results", "family_graphs")),
     ("Tools", ("power", "paired_power", "simulate", "monte_carlo", "transpose_xy", "plot_function", "|", "search")),
-    ("Settings", ("language", "table_font", "processes", "recovery_settings")),
+    ("Settings", ("language", "table_font", "info_defaults", "processes", "recovery_settings")),
     ("Help", ("help_shortcuts", "search", "|", "check_updates", "about")),
 )
 
@@ -147,6 +156,31 @@ QT_ICONS = {"print": "printer", "send_word": "file-up", "send_powerpoint": "move
 STEPS = {"text_grow": "A+", "text_shrink": "A−"}
 
 
+def note_swatch(color):
+    return theme.classic_icon("swatch", "swatch_gray" if color == "steel" else f"swatch_{color}")
+
+
+def add_highlight_choice(menu, action, color):
+    if color is None:
+        menu.addSeparator()
+    else:
+        action.setIcon(theme.classic_icon("swatch", f"swatch_{color}"))
+        action.setIconVisibleInMenu(True)
+        # An icon would cover the menu's check mark for the active color.
+        action.toggled.connect(lambda checked: action.setIconVisibleInMenu(not checked))
+    action.setCheckable(True)
+    menu.addAction(action)
+
+
+def _fit_menu_columns(menu, window):
+    """Keep the native columns unless Qt would clip the rightmost commands."""
+    scrolling = "QMenu { menu-scrollable: 1; }"
+    if menu.styleSheet() == scrolling:
+        menu.setStyleSheet("")
+    if not menu.styleSheet() and menu.sizeHint().width() > window.screen().availableGeometry().width():
+        menu.setStyleSheet(scrolling)
+
+
 def build_menus(window):
     bar = window.menuBar()
     bar.setNativeMenuBar(False)
@@ -154,11 +188,29 @@ def build_menus(window):
     for name, keys in MENUS:
         title = tr("theme.settings") if name == "Settings" else qt("qt.toolbar_help") if name == "Help" else ui(name)
         menu = menus[name] = bar.addMenu(title)
+        menu.aboutToShow.connect(lambda menu=menu: _fit_menu_columns(menu, window))
         selection_menu = None
         tables_menu = None
         sections_menu = None
+        highlights = None
+        new_notes = None
         for key in keys:
-            if key in SELECTION_COMMANDS:
+            if key in NEW_NOTE_COMMANDS:
+                if new_notes is None:
+                    new_notes = window.new_note_menu = menu.addMenu(qt("qt.new_note_menu"))
+                action = window.actions[key]
+                action.setIcon(note_swatch(NEW_NOTE_COMMANDS[key]))
+                action.setIconVisibleInMenu(True)
+                new_notes.addAction(action)
+            elif key in FAMILY_HIGHLIGHT_COMMANDS:
+                if highlights is None:
+                    highlights = window.family_highlight_menu = menu.addMenu(qt("qt.family_highlight"))
+                add_highlight_choice(highlights, window.actions[key], FAMILY_HIGHLIGHT_COMMANDS[key])
+            elif key in HIGHLIGHT_COMMANDS:
+                if highlights is None:
+                    highlights = window.sheet_highlight_menu = menu.addMenu(qt("qt.sheet_highlight"))
+                add_highlight_choice(highlights, window.actions[key], HIGHLIGHT_COMMANDS[key])
+            elif key in SELECTION_COMMANDS:
                 if selection_menu is None:
                     selection_menu = menu.addMenu(qt("qt.select_cells"))
                     window.cell_selection_menu = selection_menu

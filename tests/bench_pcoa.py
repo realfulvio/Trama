@@ -14,7 +14,9 @@ of traced Python/NumPy memory (``tracemalloc``) for:
 * cancel: time from the cancel request to the end of the worker call during the 50,000-row test, and the proof that
   nothing was returned;
 * Euclidean 50,000 × 6 responses × 8 groups, the largest Monte Carlo that fits permutations · N ≤ 500,000,000
-  (B = 9,999), traced memory, and the cancel latency. No N × N matrix is built.
+  (B = 9,999), traced memory, and the cancel latency. No N × N matrix is built;
+* spatial median: Euclidean 50,000 × 6 in 5 groups with B = 99, and Bray–Curtis at the 2,000-row limit with B = 99.
+  The Euclidean run must not allocate an N × N matrix. ``--only-median`` measures only this pair.
 
 Then the peak resident memory of the process.
 """
@@ -164,12 +166,63 @@ def wide_case():
           f"result returned: {'result' in outcome}, cancelled: {outcome.get('cancelled', False)}")
 
 
+def _square_guard(rows):
+    real = np.zeros
+
+    def guarded(shape, *args, **kwargs):
+        if isinstance(shape, tuple) and len(shape) == 2 and shape[0] >= rows and shape[1] >= rows:
+            raise AssertionError(f"square matrix {shape}")
+        return real(shape, *args, **kwargs)
+
+    return guarded
+
+
+def median_case():
+    """Spatial median on 50,000 Euclidean rows and on Bray–Curtis at its row limit."""
+    rows, responses, groups = 50_000, 6, 5
+    rng = np.random.default_rng(11)
+    frame = pd.DataFrame(rng.normal(size=(rows, responses)), columns=[f"X{index}" for index in range(1, responses + 1)])
+    frame["Gruppo"] = [f"G{index}" for index in range(groups) for _ in range(rows // groups)]
+    options = {pcoa.VARIABLES: list(frame.columns[:responses]), pcoa.GROUP: "Gruppo", pcoa.TEST: True,
+               pcoa.CENTER: pcoa.MEDIAN, pcoa.SCHEME: pcoa.RESIDUALS, pcoa.PERMUTATIONS: 99, pcoa.SEED: 1}
+    pcoa.check_options(frame, options)
+
+    def run():
+        with mock.patch.object(pcoa.np, "zeros", side_effect=_square_guard(rows)):
+            return pcoa.run(frame, options)
+
+    cold, cold_peak, (sheets, _outcome) = measure(run, clear=True)
+    summary = sheets[pcoa.SUMMARY].iloc[0]
+    print(f"Spatial median, Euclidean {rows:,} x {responses}, {groups} groups, 99 permutations: "
+          f"{cold:.2f} s, traced peak {cold_peak:.1f} MiB, RSS {rss_mb():.0f} MB, "
+          f"axes {int(summary['Positive axes'])}, F {float(summary['F'])!r}, no N x N matrix")
+    bray_rows = pcoa.BRAY_ROWS
+    bray = pd.DataFrame(rng.random(size=(bray_rows, responses)) + 0.05,
+                        columns=[f"X{index}" for index in range(1, responses + 1)])
+    bray["Gruppo"] = [f"G{index}" for index in range(groups) for _ in range(bray_rows // groups)]
+    bray_options = {**options, pcoa.VARIABLES: list(bray.columns[:responses]), pcoa.DISTANCE: pcoa.BRAY}
+    pcoa.check_options(bray, bray_options)
+    seconds, peak, (sheets, _outcome) = measure(lambda: pcoa.run(bray, bray_options), clear=True)
+    summary = sheets[pcoa.SUMMARY].iloc[0]
+    print(f"Spatial median, Bray–Curtis {bray_rows:,} x {responses}, {groups} groups, 99 permutations: "
+          f"{seconds:.2f} s, traced peak {peak:.1f} MiB, RSS {rss_mb():.0f} MB, "
+          f"axes {int(summary['Positive axes'])}, Lingoes {float(summary['Lingoes constant'])!r}, "
+          f"F {float(summary['F'])!r}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repeat", type=int, default=2)
     parser.add_argument("--only-wide", action="store_true",
                         help="measure only the 50,000 x 6 x 8 Euclidean case")
+    parser.add_argument("--only-median", action="store_true",
+                        help="measure only the spatial-median cases")
     args = parser.parse_args()
+    if args.only_median:
+        print(f"Python {platform.python_version()} · numpy {np.__version__} · {platform.platform()}")
+        median_case()
+        print(f"Peak resident memory: {rss_mb():.0f} MB")
+        return
     if args.only_wide:
         print(f"Python {platform.python_version()} · numpy {np.__version__} · {platform.platform()}")
         wide_case()
@@ -220,6 +273,7 @@ def main():
     print(f"Cancel after 0.5 s of a 50,000-row 999-permutation run: stopped in {time.perf_counter() - started:.3f} s, "
           f"result returned: {'result' in outcome}, cancelled: {outcome.get('cancelled', False)}")
     wide_case()
+    median_case()
     print(f"Peak resident memory: {rss_mb():.0f} MB")
 
 

@@ -6,6 +6,7 @@ from base64 import b64encode
 from math import ceil
 from pathlib import Path
 from struct import pack
+import os
 import tempfile
 import time
 import unittest
@@ -44,7 +45,11 @@ def _emf_layout(first=(10, 10, 100, 60), second=(120, 80, 100, 60)):
 
 
 def _app():
-    app = QApplication.instance() or QApplication(["trama-qt-tests", "-platform", "offscreen"])
+    platform = os.environ.get("QT_QPA_PLATFORM") or "offscreen"
+    if os.name == "nt" and platform.partition(":")[0] == "offscreen":
+        # The offscreen plugin cannot discover the installed Windows typefaces.
+        os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ["SystemRoot"]) / "Fonts"))
+    app = QApplication.instance() or QApplication(["trama-qt-tests", "-platform", platform])
     from trama_qt import theme
     theme.load_fonts()
     theme.apply(app)
@@ -81,6 +86,7 @@ class QtShellTests(unittest.TestCase):
             self.assertEqual(self.app.styleSheet(), light_sheet)
 
     def setUp(self):
+        from PySide6.QtTest import QTest
         from trama_qt.window import MainWindow
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -92,6 +98,9 @@ class QtShellTests(unittest.TestCase):
         self.window.error = lambda error: self.fail(f"error shown: {error}")
         self.window.show()
         self.addCleanup(self._close)
+        # Native platforms deliver focus asynchronously. Shortcuts must target this project.
+        self.window.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(self.window))
         self.app.processEvents()
 
     def _close(self):
@@ -1472,7 +1481,8 @@ class QtShellTests(unittest.TestCase):
                                 current=("Multifactor ANOVA", {"Response": "Response", "Factors": ["Group", "Dòse [$]"]}))
         self.addCleanup(dialog.deleteLater)
         dialog.show()
-        self.app.processEvents()
+        dialog.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(dialog))
         search = dialog.findChild(QLineEdit, "analysisColumnSearch")
         self.assertIsNotNone(search)
         self.assertTrue(search.isClearButtonEnabled())
@@ -1483,11 +1493,14 @@ class QtShellTests(unittest.TestCase):
         visible = [factors.item(i).text() for i in range(factors.count()) if not factors.item(i).isHidden()]
         self.assertEqual(visible, ["Dòse [$]"])
         self.assertLess(factors.maximumHeight(), height)
-        caption = dialog.rows["Factors"][0].text()
-        hidden = qt("qt.filtered_selection", fields=f"{caption} (1)")
+        factor_caption = dialog.rows["Factors"][0].text()
+        response_caption = dialog.rows["Response"][0].text()
+        hidden = qt("qt.filtered_selection", fields=f"{factor_caption} (1) · {response_caption} (1)")
         self.assertIn(hidden, [label.text() for label in dialog.findChildren(QLabel) if label.isVisible()])
         self.assertEqual(dialog.options(), before)
         search.setFocus()
+        self.app.processEvents()
+        self.assertTrue(search.hasFocus())
         QTest.keyClick(search, Qt.Key.Key_Return)
         self.assertIs(dialog.focusWidget(), factors)
         self.assertTrue(dialog.isVisible())
@@ -5098,9 +5111,9 @@ class QtShellTests(unittest.TestCase):
             dialog.missing.setText("-99")
             dialog.mark_excluded.setChecked(True)
             dialog.refresh_preview()
-            seen["preview"] = [dialog.table.horizontalHeaderItem(column).text()
-                               for column in range(dialog.table.columnCount())]
-            seen["marked"] = dialog.table.item(2, 1).text()
+            model = dialog.table.model()
+            seen["preview"] = [model.headerData(column, Qt.Horizontal) for column in range(model.columnCount())]
+            seen["marked"] = model.index(2, 1).data()
             dialog.accept()
             return TextImportDialog.DialogCode.Accepted
 
@@ -6649,6 +6662,41 @@ class QtShellTests(unittest.TestCase):
             self.assertGreater(target.stat().st_size, 1000)
         self.assertNotIn("<image", (self.folder / "arranged.svg").read_text(encoding="utf-8"))
 
+    def test_edit_menu_keeps_values_only_for_the_active_calculated_column(self):
+        from PySide6.QtCore import QItemSelectionModel
+
+        window = self.window
+        title = window.project.add_tables({"Study": pd.DataFrame({
+            "Dose": [2, 4], "Result": [None, None], "Next": [None, None],
+        })})[0]
+        dataset = window.project.tables[title]
+        dataset.set_worksheet_formula(1, "=Dose * 2")
+        dataset.set_worksheet_formula(2, "=Result + 1")
+        window.open_sheet(("data", title))
+        action = window.actions["freeze_formula"]
+        self.assertIn(action, window.command_menus["Edit"].actions())
+        sheet = window.sheet
+        sheet.setCurrentIndex(sheet.model().index(0, 0))
+        self.assertFalse(action.isEnabled())
+        sheet.selectionModel().setCurrentIndex(sheet.model().index(0, 1), QItemSelectionModel.SelectionFlag.NoUpdate)
+        self.assertTrue(action.isEnabled())
+        window.edit_formula()
+        self.assertFalse(action.isEnabled())
+        window._close_formula_editor()
+        self.assertTrue(action.isEnabled())
+        action.trigger()
+        self.assertEqual(dataset.raw["Result"].tolist(), [4, 8])
+        self.assertEqual(list(dataset.formulas), ["Next"])
+        self.assertEqual(dataset.frame()["Next"].tolist(), [5, 9])
+        self.assertFalse(action.isEnabled())
+        window.undo()
+        self.assertIn("Result", dataset.formulas)
+        window.undo(redo=True)
+        self.assertEqual(dataset.raw["Result"].tolist(), [4, 8])
+        window.actions["sheet_freeze"].trigger()
+        window.sheet.setCurrentIndex(window.sheet.model().index(0, 2))
+        self.assertFalse(action.isEnabled())
+
     def test_keep_calculated_values_targets_the_clicked_heading_and_supports_undo(self):
         from PySide6.QtCore import QPoint, QTimer
         from PySide6.QtWidgets import QMenu
@@ -6806,6 +6854,32 @@ class QtShellTests(unittest.TestCase):
         self.wait()
         self.assertAlmostEqual(window.project.tables["groups"].raw.iloc[0, 0], 9.0)
         self.assertEqual(window.sheet.currentIndex().row(), 1)
+
+    def test_formula_confirmation_evaluates_once_before_refresh_and_keeps_bad_draft(self):
+        from unittest.mock import patch
+        from analisi import data
+
+        window = self.window
+        self.open_example()
+        dataset = window.project.tables["groups"]
+        window.edit_formula("Derived")
+        panel = window.formula_editor
+        panel.expression.setPlainText('=COL("Missing") * 2')
+        panel.apply_button.click()
+        self.assertIs(window.formula_editor, panel)
+        self.assertTrue(panel.problem.text())
+        self.assertNotIn("Derived", dataset.formulas)
+
+        panel.expression.setPlainText("=Control * 2")
+        with patch.object(data, "formula", wraps=data.formula) as evaluate, patch.object(window, "reshow"):
+            panel.apply_button.click()
+        self.assertEqual(evaluate.call_count, 1)
+        self.assertIsNone(window.formula_editor)
+        self.assertAlmostEqual(dataset.frame()["Derived"].iloc[0], 8.2)
+        window.undo()
+        self.assertNotIn("Derived", dataset.formulas)
+        window.undo(redo=True)
+        self.assertEqual(dataset.formulas["Derived"], "=Control * 2")
 
     def test_formula_action_and_equals_commit_letters_in_the_selected_variable(self):
         from PySide6.QtTest import QTest
@@ -7018,23 +7092,25 @@ class QtShellTests(unittest.TestCase):
     def test_formula_help_keeps_all_wrapped_lines_after_validation_and_resize(self):
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QLabel
-        from analisi.data import Dataset
         from analisi.i18n import active_language, set_language
-        from trama_qt.formula import FormulaEditor
 
         self.addCleanup(set_language, active_language())
         set_language("it")
-        dataset = Dataset(pd.DataFrame({"Dose": [2., 4.], "Signal": [8., 20.], "Ratio": [None, None]}),
-                          table_format="multivariable")
-        panel = FormulaEditor(dataset, column=2)
-        self.addCleanup(panel.deleteLater)
+        frame = pd.DataFrame({"Dose": [2., 4.], "Signal": [8., 20.], "Ratio": [None, None]})
+        frame.attrs["table_format"] = "multivariable"
+        window = self.window
+        title, = window.project.add_tables({"Observations": frame})
+        window.open_sheet(("data", title))
+        window.edit_formula_in_column(2)
+        panel = window.formula_editor
         panel.resize(320, 390)
-        panel.show()
         QTest.qWait(20)
         for width in (320, 450, 300):
             panel.resize(width, 510)
             panel.expression.setPlainText("=1 +")
-            self.assertIsNone(panel.validated_formula())
+            panel.apply_button.click()
+            self.assertTrue(panel.problem.text())
+            self.assertIs(window.formula_editor, panel)
             self.app.processEvents()
             panel.expression.setPlainText("=B/A")
             QTest.qWait(20)
@@ -7067,23 +7143,22 @@ class QtShellTests(unittest.TestCase):
         QTest.keyClick(dialog.column_list.search, Qt.Key.Key_Return)
         self.assertTrue(dialog.isVisible())
         self.assertTrue(dialog.expression.toPlainText().startswith("=2 * COL("))
-        validated = dialog.validated_formula()
+        validated = dialog.formula_input()
         self.assertIsNotNone(validated)
         self.assertFalse(dataset.formulas)
         dataset.set_worksheet_formula(2, validated[1])
         self.assertEqual(dataset.frame()["Derived dose"].tolist(), [16., 20.])
 
     def test_formula_errors_stay_next_to_the_expression(self):
-        from analisi.data import Dataset
-        from trama_qt.formula import FormulaEditor
-
-        dataset = Dataset(pd.DataFrame({"Observed": [0., 1.]}))
-        dialog = FormulaEditor(dataset, "Density")
-        self.addCleanup(dialog.deleteLater)
-        dialog.show()
+        window = self.window
+        title, = window.project.add_tables({"Observations": pd.DataFrame({"Observed": [0., 1.]})})
+        window.open_sheet(("data", title))
+        window.edit_formula("Density")
+        dialog = window.formula_editor
         self.app.processEvents()
         dialog.expression.setPlainText("=1 +")
-        self.assertIsNone(dialog.validated_formula())
+        dialog.apply_button.click()
+        self.assertIs(window.formula_editor, dialog)
         self.app.processEvents()
         self.assertTrue(dialog.problem.isVisible())
         self.assertLess(dialog.expression.y(), dialog.problem.y())
@@ -7137,7 +7212,7 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(columns.results.currentRow(), 1)
         columns.insert_button.click()
         self.assertIs(panel.focusWidget(), panel.expression)
-        dataset.set_formula(*panel.validated_formula())
+        dataset.set_formula(*panel.formula_input())
         self.assertEqual(dataset.frame()["Magnitude"].iloc[0], 7.)
         panel.name.setText("Reading one")
         self.assertEqual([entry.name for entry in columns.matches], ["Reading two"])
@@ -7168,7 +7243,7 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(dialog.expression.textCursor().position(), len("=NORMPDF("))
         dialog.column_list.search.setText("A")
         dialog.column_list.insert_button.click()
-        dataset.set_formula(*dialog.validated_formula())
+        dataset.set_formula(*dialog.formula_input())
         self.assertAlmostEqual(dataset.frame()["Density"].iloc[0], 0.3989422804014327)
 
     def test_formula_help_shows_spreadsheet_and_r_syntax_for_the_selected_function(self):
@@ -7228,7 +7303,7 @@ class QtShellTests(unittest.TestCase):
                     self.assertIn(explanation, panel.function_list.detail.text())
                     self.assertIn(f"{example} · {formula} → {result}", panel.function_list.detail.text())
                 panel.expression.setPlainText(formula)
-                self.assertEqual(panel.validated_formula(), ("Example", formula))
+                self.assertEqual(panel.formula_input(), ("Example", formula))
                 dataset.set_formula("Example", formula)
                 value = dataset.frame()["Example"].iloc[0]
                 try:
@@ -8251,7 +8326,8 @@ class QtShellTests(unittest.TestCase):
         dlg.tabs.setCurrentIndex(2)
         dlg.show()
         self.app.processEvents()
-        self.assertLessEqual(dlg.width(), 1024)
+        # The wide preview requests 1040 pixels and reserves 32 for desktop margins.
+        self.assertLessEqual(dlg.width(), min(1040, dlg.screen().availableGeometry().width() - 32))
         self.assertLessEqual(dlg.height(), 768)
         self.assertEqual([dlg.grouped_draw.itemText(i) for i in range(dlg.grouped_draw.count())], [
             "Come il grafico", "Barre", "Centro e intervallo", "Linea e simboli",
@@ -8557,7 +8633,7 @@ class QtShellTests(unittest.TestCase):
         self.app.processEvents()
         self.assertFalse(dlg_kb.preview_button.autoDefault())
         self.assertFalse(dlg_kb.preview_button.isDefault())
-        self.assertLessEqual(dlg_kb.width(), 1024)
+        self.assertLessEqual(dlg_kb.width(), min(1040, dlg_kb.screen().availableGeometry().width() - 32))
         self.assertLessEqual(dlg_kb.height(), 768)
         self.assertTrue(dlg_kb.grouped_draw.focusPolicy() != Qt.FocusPolicy.NoFocus)
 

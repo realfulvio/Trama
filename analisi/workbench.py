@@ -24,6 +24,7 @@ from .anova_diagnostics import validate as validate_anova_diagnostics
 from . import anova_comparison_plot, anova_diagnostics, anova_grouped_plot
 from .anova_ss import CHOICES as SS_CHOICES, KEY as SUMS_OF_SQUARES, SHEETS as ANOVA_SHEETS
 from .anova_ss import sums_of_squares as anova_sums_of_squares
+from . import anova_hc3
 from . import anova_marginal_means as marginal_means
 from . import ancova_conditional, ancova_profile_plot
 from . import anova_planned_contrasts as planned_contrasts
@@ -159,6 +160,7 @@ from .distance_correlation import (METHOD as DISTANCE_CORRELATION, OPTIONS as DI
                                    distance_correlation)
 from .permanova import METHOD as PERMANOVA, OPTIONS as PERMANOVA_OPTIONS, permanova
 from . import pcoa, pcoa_plot
+from . import kmedoids, kmedoids_plot
 from . import permanova_factorial
 from .nested import METHODS as NESTED_METHODS, NESTED_ANOVA, NESTED_T, nested_analysis
 from .select_transform import SELECT_OPTIONS, SELECT_TRANSFORM, select_transform
@@ -407,6 +409,8 @@ METHODS = {
     pcoa.METHOD: pcoa.OPTIONS,
     permanova_factorial.METHOD: permanova_factorial.OPTIONS,
     pcoa_plot.ORDINATION_METHOD: pcoa_plot.GRAPH_OPTIONS[pcoa_plot.ORDINATION_METHOD],
+    kmedoids.METHOD: kmedoids.OPTIONS,
+    kmedoids_plot.ASSIGNMENT_METHOD: kmedoids_plot.GRAPH_OPTIONS[kmedoids_plot.ASSIGNMENT_METHOD],
     ROW_TESTS: ROW_TEST_OPTIONS,
     **NESTED_METHODS,
     CONTINGENCY: CONTINGENCY_OPTIONS,
@@ -449,7 +453,8 @@ METHODS = {
     NB2: NB2_OPTIONS,
     LOGISTIC_VALIDATION: LOGISTIC_VALIDATION_OPTIONS,
     "Multifactor ANOVA": {"Response": None, "Factors": MULTIPLE, TERM_SELECTION: TERM_CHOICES, "Interaction order": 1,
-                         SUMS_OF_SQUARES: SS_CHOICES, MODEL_TERMS: TERM_LIST, COVARIATES: COVARIATE_PANEL,
+                         SUMS_OF_SQUARES: SS_CHOICES, anova_hc3.KEY: anova_hc3.CHOICES,
+                         MODEL_TERMS: TERM_LIST, COVARIATES: COVARIATE_PANEL,
                          "Compare marginal means by": OPTIONAL, "Cell comparison factors": OPTIONAL_MULTIPLE,
                          "Within factors (simple effects)": OPTIONAL_MULTIPLE, "Control level(s), separated by |": TEXT,
                          "Families": ("Separate", "Pooled"), "Reverse comparisons": False,
@@ -604,7 +609,8 @@ GROUPS = {
     "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, RMST,
                           time_roc.METHOD, time_roc_compare.METHOD),
     "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
-                   kmeans_reports.PARTITION_GRAPH, "Hierarchical clustering", HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
+                   kmeans_reports.PARTITION_GRAPH, kmedoids.METHOD, kmedoids_plot.ASSIGNMENT_METHOD,
+                   "Hierarchical clustering", HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
     "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, replicate_traces.METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP, CALENDAR_HEAT_MAP,
                  PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, ALLUVIAL_PLOT, SET_INTERSECTIONS, WATERFALL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, RIDGELINE_PLOT, BUBBLE,
                  PARALLEL_COORDINATES, BEFORE_AFTER, TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
@@ -623,6 +629,7 @@ GRAPH_METHODS = frozenset({
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
     time_roc_compare.METHOD, time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
     *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS, *gage_rr_plot.METHODS, *pcoa_plot.METHODS,
+    *kmedoids_plot.METHODS,
     *pls_regression_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
@@ -703,6 +710,8 @@ def _anova(frame, o, cancel=None):
     require_hierarchy = terms is None or not o.get(ALLOW_NONHIERARCHICAL, False)
     # Sums of squares: Type III (also when the key is absent), Type I or Type II. All three share one fit.
     kind = anova_sums_of_squares(o)
+    # Robust inference: absent or None keeps every sheet; HC3 needs Type III without covariates.
+    robust = anova_hc3.requested(o, sums_of_squares=kind, covariates=covariate_names or ())
     order = o.get("Interaction order", 1) if terms is not None else o["Interaction order"]
     alpha = check_anova_options(o)
     confidence = comparison_confidence(o)
@@ -742,6 +751,14 @@ def _anova(frame, o, cancel=None):
     tables = {ANOVA_SHEETS[kind]: table}
     if terms is not None:
         tables[MODEL_TERMS_SHEET] = anova_terms_table(terms, model_factors, data, require_hierarchy=require_hierarchy)
+    robust_sheets = {}
+    if robust:  # the same fit: rows, design, coefficients and residual df of the table above
+        contrast_rows = None
+        if planned is not None:
+            contrast_rows = (*planned_contrasts.contrast_rows(planned, model_factors, data, design), planned[3])
+        robust_sheets = anova_hc3.tables(data, design, beta, df, list(table.index[:-1]),
+                                         rows=positions_of(frame, data.index), contrasts=contrast_rows)
+        tables.update({name: sheet for name, sheet in robust_sheets.items() if name != anova_hc3.CONTRAST_SHEET})
     if alpha is not None:
         tables[ANOVA_EFFECTS], tables[ANOVA_MODEL_FIT] = engine.anova_effect_sizes(table, fit, alpha)
     compare = o.get("Cell comparison factors") or o.get("Compare marginal means by")
@@ -766,6 +783,8 @@ def _anova(frame, o, cancel=None):
     anova_comparison_plot.check_linked_request(tables.get(anova_comparison_plot.SOURCE_TABLE), o)
     if planned is not None:  # the same fit: design, coefficients, residual SS and df of the table above
         tables.update(planned_contrasts.tables(planned, model_factors, data, design, beta, error, df))
+        if anova_hc3.CONTRAST_SHEET in robust_sheets:  # beside the classical sheets, never inside them
+            tables[anova_hc3.CONTRAST_SHEET] = robust_sheets[anova_hc3.CONTRAST_SHEET]
     if marginal is not None:  # same design, coefficients, MSE and df; the model is not fitted again
         if mean_values:
             tables.update(ancova_conditional.means(
@@ -1832,6 +1851,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return pcoa.pcoa(frame, o, cancel=cancel)
     if method in pcoa_plot.METHODS:
         return pcoa_plot.graph(method, frame, o)
+    if method == kmedoids.METHOD:
+        return kmedoids.kmedoids(frame, o, cancel=cancel)
+    if method in kmedoids_plot.METHODS:
+        return kmedoids_plot.graph(method, frame, o)
     if method == permanova_factorial.METHOD:
         return permanova_factorial.permanova_factorial(frame, o, cancel=cancel)
     if method == ROW_TESTS:
