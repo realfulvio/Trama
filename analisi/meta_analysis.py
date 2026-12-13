@@ -112,8 +112,10 @@ def visibility(model):
 
 
 def cancellable(method, options):
-    """Leave one out runs one fit per omission and can be cancelled between omissions."""
-    return method == META_ANALYSIS and isinstance(options, dict) and options.get(LEAVE_ONE_OUT) is True
+    """Leave one out and the cumulative analysis run one fit per omission or step and can be cancelled between them."""
+    from . import meta_cumulative
+    return method == META_ANALYSIS and isinstance(options, dict) and (
+        options.get(LEAVE_ONE_OUT) is True or meta_cumulative.active(options))
 
 
 def shows_graph(options):
@@ -432,19 +434,28 @@ def check_options(frame, options):
     The dialog calls it so that field errors keep the dialog open; the worker repeats the whole analysis.
     With a subgroup column the checks of the subgroup mode run instead (``meta_subgroups``).
     """
-    from . import meta_subgroups
+    from . import meta_cumulative, meta_subgroups
+    if meta_cumulative.active(options):
+        meta_cumulative.settings(frame, options)  # refuses the subgroup mode by name
     if meta_subgroups.active(options):
         return meta_subgroups.check_options(frame, options)["chosen"]
     chosen, studies, omitted, ratio, values, errors, effects, scaled = _prepare(frame, options)
+    if meta_cumulative.active(options):
+        meta_cumulative.check_options(frame, options, studies)
     _main_fit(chosen, ratio, scaled, len(studies))
     return chosen
 
 
 def meta_analysis(frame, options, *, cancel=None):
-    from . import meta_subgroups
+    from . import meta_cumulative, meta_subgroups
+    cumulative = meta_cumulative.active(options)  # optional; without it nothing below changes
+    if cumulative:
+        meta_cumulative.settings(frame, options)  # refuses the subgroup mode by name
     if meta_subgroups.active(options):  # optional subgroup mode; without it nothing below changes
         return meta_subgroups.meta_subgroups(frame, options, cancel=cancel)
     chosen, studies, omitted, ratio, values, errors, effects, scaled = _prepare(frame, options)
+    if cumulative:
+        meta_cumulative.check_options(frame, options, studies)  # order errors before any pooling
     count = len(studies)
     fit, back = _main_fit(chosen, ratio, scaled, count)
     level = chosen["level"]
@@ -472,6 +483,9 @@ def meta_analysis(frame, options, *, cancel=None):
     check_cancel(cancel)
     if chosen["leave_one_out"]:
         tables[LOO_SHEET] = _leave_one_out(studies, chosen, ratio, scaled, cancel)
+    if cumulative:
+        tables[meta_cumulative.SHEET] = meta_cumulative.table(frame, options, chosen, studies, ratio, scaled, effects,
+                                                              errors, cancel)
     figure = _figure(table, fit, back, chosen, ratio) if chosen["graph"] else None
     check_cancel(cancel)
     return Result(tables, figure)

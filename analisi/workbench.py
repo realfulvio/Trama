@@ -90,6 +90,7 @@ from .ansari_bradley import METHOD as ANSARI, OPTIONS as ANSARI_OPTIONS, ansari_
 from .anderson_darling import METHOD as ANDERSON_KSAMP, OPTIONS as ANDERSON_KSAMP_OPTIONS, anderson_darling
 from .mood_median import METHOD as MOOD_MEDIAN, OPTIONS as MOOD_MEDIAN_OPTIONS, mood_median
 from .sign_test import METHOD as SIGN_TEST, OPTIONS as SIGN_TEST_OPTIONS, sign_test
+from .mann_kendall import METHOD as MANN_KENDALL, OPTIONS as MANN_KENDALL_OPTIONS, mann_kendall
 from .manova import METHOD as MANOVA, OPTIONS as MANOVA_OPTIONS, manova
 from .jonckheere_terpstra import METHOD as JONCKHEERE, OPTIONS as JONCKHEERE_OPTIONS, jonckheere_terpstra
 from .page_ordered import METHOD as PAGE, OPTIONS as PAGE_OPTIONS, page_ordered
@@ -103,9 +104,11 @@ from . import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_compare_pl
 from .cox_exact import METHOD as COX_REGRESSION, cox_exact_result, is_exact as is_cox_exact
 from . import cox_intervals, cox_validation, cox_validation_plot
 from . import multinomial_validation, multinomial_validation_plot
+from . import meta_cumulative_plot
 from . import control_chart, control_chart_plot
 from . import gage_rr, gage_rr_plot
 from . import pls_regression, pls_regression_plot
+from . import ridge_regression, ridge_regression_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -370,6 +373,7 @@ METHODS = {
     ANDERSON_KSAMP: ANDERSON_KSAMP_OPTIONS,
     MOOD_MEDIAN: MOOD_MEDIAN_OPTIONS,
     SIGN_TEST: SIGN_TEST_OPTIONS,
+    MANN_KENDALL: MANN_KENDALL_OPTIONS,
     control_chart.METHOD: control_chart.OPTIONS,
     gage_rr.METHOD: gage_rr.OPTIONS,
     MANOVA: MANOVA_OPTIONS,
@@ -385,6 +389,7 @@ METHODS = {
     QUANTILE_REGRESSION: QUANTILE_REGRESSION_OPTIONS,
     CANONICAL_CORRELATION: CANONICAL_CORRELATION_OPTIONS,
     pls_regression.METHOD: pls_regression.OPTIONS,
+    ridge_regression.METHOD: ridge_regression.OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -595,12 +600,12 @@ GROUPS = {
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
-                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
+                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
                               FIRTH_LOGIT),
-    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, ANSARI, ANDERSON_KSAMP, "Wilcoxon signed-rank", SIGN_TEST,
+    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, ANSARI, ANDERSON_KSAMP, "Wilcoxon signed-rank", SIGN_TEST, MANN_KENDALL,
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, SKILLINGS, QUADE, "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
                          "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, MANOVA, "Contingency table", PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
@@ -629,8 +634,9 @@ GRAPH_METHODS = frozenset({
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
     time_roc_compare.METHOD, time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
     *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS, *gage_rr_plot.METHODS, *pcoa_plot.METHODS,
-    *kmedoids_plot.METHODS,
+    *kmedoids_plot.METHODS, *meta_cumulative_plot.METHODS,
     *pls_regression_plot.METHODS,
+    *ridge_regression_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1737,6 +1743,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return mood_median(frame, o, cancel=cancel)
     if method == SIGN_TEST:
         return sign_test(frame, o, cancel=cancel)
+    if method == MANN_KENDALL:
+        return mann_kendall(frame, o, cancel=cancel)
     if method == MANOVA:
         return manova(frame, o, cancel=cancel)
     if method == COHEN_KAPPA:
@@ -1777,6 +1785,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return gage_rr_plot.graph(method, frame, o)
     if method in multinomial_validation_plot.METHODS:
         return multinomial_validation_plot.graph(frame, o)
+    if method in meta_cumulative_plot.METHODS:
+        return meta_cumulative_plot.graph(frame, o)
     if method == MULTINOMIAL_LOGIT and (multinomial_validation.MODE in o
                                         or isinstance(join_data, multinomial_validation.SideSheets)):
         return multinomial_validation.analysis(frame, o, join_data, cancel=cancel)  # both other sheets in join_data
@@ -1792,6 +1802,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return pls_regression.pls_regression(frame, o, join_data=join_data, cancel=cancel)
     if method in pls_regression_plot.METHODS:
         return pls_regression_plot.graph(method, frame, o)
+    if method == ridge_regression.METHOD:
+        return ridge_regression.ridge_regression(frame, o, cancel=cancel)
+    if method in ridge_regression_plot.METHODS:
+        return ridge_regression_plot.graph(method, frame, o)
     if method == HURDLE_COUNT:
         return hurdle_count(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:

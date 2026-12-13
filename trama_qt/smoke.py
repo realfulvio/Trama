@@ -1113,7 +1113,18 @@ def _info_notes_scenario(smoke, window):
     run(smoke, window)
 
 
-SCENARIOS = {"qt-worksheet-properties": _worksheet_properties_scenario, "qt-excel-workbook": _excel_scenario, "qt-worksheet-preview": _worksheet_preview_scenario,
+def _xy_error_bands_scenario(smoke, window):
+    from .release_153_worksheet_smoke import check_xy_bands
+    check_xy_bands(smoke, window)
+
+
+def _project_search_scenario(smoke, window):
+    from .release_153_worksheet_smoke import check_project_search
+    check_project_search(smoke, window)
+
+
+SCENARIOS = {"qt-xy-error-bands": _xy_error_bands_scenario, "qt-project-search": _project_search_scenario,
+             "qt-worksheet-properties": _worksheet_properties_scenario, "qt-excel-workbook": _excel_scenario, "qt-worksheet-preview": _worksheet_preview_scenario,
              "qt-info-notes": _info_notes_scenario,
              "qt-text-info": _text_info_scenario,
              "qt-number-format": _number_format_scenario, "qt-repeat-analysis": _repeat_scenario,

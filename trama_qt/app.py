@@ -208,6 +208,10 @@ def main(argv=None):
             from .pls_smoke import run as pls_smoke  # PLS regression only: EN/IT, --theme, --size WxH.
             status = pls_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                size=_option(argv, "--size"))
+        elif only == "qt-ridge-regression":
+            from .ridge_smoke import run as ridge_smoke  # Ridge regression only: EN/IT, --theme, --size WxH.
+            status = ridge_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                 size=_option(argv, "--size"))
         elif only == "qt-permanova":
             from .permanova_smoke import run as permanova_smoke  # PERMANOVA only: EN/IT, --theme, --size WxH.
             status = permanova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
@@ -256,6 +260,10 @@ def main(argv=None):
             from .sign_test_smoke import run as sign_smoke  # Exact sign test only: EN/IT, --theme, --size WxH.
             status = sign_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                 size=_option(argv, "--size"))
+        elif only == "qt-mann-kendall":
+            from .mann_kendall_smoke import run as mk_smoke  # Mann–Kendall trend only: EN/IT, --theme, --size WxH.
+            status = mk_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                              size=_option(argv, "--size"))
         elif only == "qt-hurdle-count":
             from .hurdle_smoke import run as hurdle_smoke  # Hurdle count regression only: EN/IT, --theme, --size WxH.
             status = hurdle_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
@@ -292,6 +300,10 @@ def main(argv=None):
             from .meta_subgroups_smoke import run as subgroups_smoke  # Subgroup meta-analysis: EN/IT, --theme, --size.
             status = subgroups_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                      size=_option(argv, "--size"))
+        elif only == "qt-meta-cumulative":
+            from .meta_cumulative_smoke import run as cumulative_smoke  # Cumulative meta-analysis: EN/IT, --theme, --size.
+            status = cumulative_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                      size=_option(argv, "--size"))
         elif only == "qt-mixed-covariance":
             from .mixed_covariance_smoke import run as covariance_smoke  # CSH/ARH1/UN: EN/IT, --theme, --size.
             status = covariance_smoke(folder,

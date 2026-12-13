@@ -25,8 +25,10 @@ from analisi import control_chart, control_chart_plot
 from analisi import replicate_traces
 from analisi import gage_rr, gage_rr_plot
 from analisi import pls_regression, pls_regression_plot
+from analisi import ridge_regression, ridge_regression_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
+from analisi import meta_cumulative, meta_cumulative_plot
 from analisi import hierarchical_workbench as hierarchy
 from analisi.layout_panels import EMPTY_PANEL
 from analisi.analysis_chain import (MAX_ANALYSIS_NODES, AnalysisGraph, ChainCancelled, ResultSource,
@@ -121,6 +123,8 @@ from analisi.worksheet_column_identity import (COLUMN_IDS, after_deletion as col
                                                after_insertion as column_ids_after_insertion,
                                                after_rename as column_ids_after_rename,
                                                current_ids, store as store_column_ids)
+from analisi.xy_error_bands import xy_band_style_changed
+from analisi.xy_errors import XY_ERRORS
 from analisi.xy_series import (SERIES_SOURCES, XY_METHOD, XY_WARNINGS_ATTR, assign_colors, retain_recipe_options,
                                style_after_parameter_change as xy_style, xy_series, xy_source_references)
 from analisi.worksheet_row_identity import (ROW_SPANS, after_deletion, after_insertion, after_move, after_permutation,
@@ -141,6 +145,7 @@ from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENT
                                      prune_series_styles, series_placements, transpose_grouped_bar_style)
 from analisi.grouped_summaries import SERIES_SUMMARY
 from .graph_style_presets import TRANSFERABLE, plan_preset_batch
+from .xy_error_bands import xy_bands_warning
 from .recovery_store import original_state, source_stamp
 from .sessions import canonical
 from .strings import qt
@@ -172,7 +177,8 @@ def run_view(method):
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
             ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
             *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
-            *gage_rr_plot.METHODS, *pcoa_plot.METHODS, *pls_regression_plot.METHODS, *kmedoids_plot.METHODS}:
+            *gage_rr_plot.METHODS, *pcoa_plot.METHODS, *pls_regression_plot.METHODS, *kmedoids_plot.METHODS,
+            *ridge_regression_plot.METHODS, *meta_cumulative_plot.METHODS}:
         return "graph"
     return "result"
 
@@ -241,10 +247,14 @@ class Run:
             return f"{gage_rr_plot.sheet_name(self.method)} · {self.title}"
         if self.method in pls_regression_plot.METHODS:
             return f"{pls_regression_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in ridge_regression_plot.METHODS:
+            return f"{ridge_regression_plot.sheet_name(self.method)} · {self.title}"
         if self.method in pcoa_plot.METHODS:
             return f"{pcoa_plot.sheet_name(self.method)} · {self.title}"
         if self.method in kmedoids_plot.METHODS:
             return f"{kmedoids_plot.sheet_name(self.method)} · {self.title}"
+        if self.method == meta_cumulative_plot.METHOD:
+            return f"{tr('metacum.graph.title')} · {self.title}"
         if self.method == HIERARCHY_GRAPH:
             output = self.options.get("Graph output", "Dendrogram")
             if output in hierarchy.HIERARCHY_GRAPH_OPTIONS["Graph output"]:
@@ -307,6 +317,7 @@ def _xy_source_warnings(figure):
 def graph_warning(figure, style):
     """The notes about saved style sections that the graph cannot draw right now (breaks, linked axes)."""
     notes = [note for note in (_xy_source_warnings(figure), breaks_warning(figure, style), insets_warning(figure, style),
+                               xy_bands_warning(figure, style),
                                linked_axes_status(figure, style),
                                point_styles_status(figure, (style or {}).get(POINTS)),
                                label_status_line(figure, (style or {}).get(LABELS))) if note]
@@ -1758,8 +1769,9 @@ class Project(WorksheetJoinSources, SheetCommands):
         children = (self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
                     + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run)
                     + self._control_chart_linked_plots(run) + self._gage_rr_linked_plots(run)
-                    + self._pls_linked_plots(run)
+                    + self._pls_linked_plots(run) + self._ridge_linked_plot(run)
                     + self._pcoa_linked_plots(run) + self._kmedoids_linked_plots(run, result)
+                    + self._meta_cumulative_linked_plot(run)
                     + self._kmeans_linked_assignment_plot(run, result))
         hierarchy_source = None
         if run.method == "Hierarchical clustering":
@@ -1802,10 +1814,14 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != gage_rr.LINKED}
         if run.method == pls_regression.METHOD and pls_regression.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pls_regression.LINKED}
+        if run.method == ridge_regression.METHOD and ridge_regression.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != ridge_regression.LINKED}
         if run.method == pcoa.METHOD and pcoa.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pcoa.LINKED}
         if run.method == kmedoids.METHOD and not set(kmedoids.LINKED).isdisjoint(run.options):  # once
             run.options = {key: value for key, value in run.options.items() if key not in kmedoids.LINKED}
+        if run.method == meta_cumulative_plot.META_ANALYSIS and meta_cumulative.GRAPH in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != meta_cumulative.GRAPH}
         run.result, run.calculation_error = result, None
         dataset = self.tables[run.title]
         recipes = dataset.analyses
@@ -1945,6 +1961,17 @@ class Project(WorksheetJoinSources, SheetCommands):
                 out.append(Run(method, run.title, {}, source=source))
         return out
 
+    def _ridge_linked_plot(self, run):
+        """The RMSE–λ graph of a cross-validated ridge regression, added once when asked."""
+        if (run.method != ridge_regression.METHOD or not ridge_regression.linked_requests(run.options)
+                or run.options.get(ridge_regression.CHOICE, ridge_regression.DEFAULTS[ridge_regression.CHOICE])
+                != ridge_regression.CROSS_VALIDATION):
+            return []
+        source = ResultSource(run.uid, ridge_regression_plot.SOURCE_TABLES[ridge_regression_plot.METHOD])
+        if any(child.method == ridge_regression_plot.METHOD and child.source == source for child in self.runs):
+            return []
+        return [Run(ridge_regression_plot.METHOD, run.title, {}, source=source)]
+
     def _control_chart_linked_plots(self, run):
         """The values and dispersion charts that read the points sheet, added once each when a new analysis asks."""
         if run.method != control_chart.METHOD or not control_chart.linked_requests(run.options):
@@ -1975,6 +2002,15 @@ class Project(WorksheetJoinSources, SheetCommands):
             if not any(child.method == method and child.source == source for child in self.runs):
                 plots.append(Run(method, run.title, dict(pcoa_plot.GRAPH_OPTIONS[method]), source=source))
         return plots
+
+    def _meta_cumulative_linked_plot(self, run):
+        """The cumulative forest plot that reads the Cumulative sheet, added once when the recipe asks for it."""
+        if run.method != meta_cumulative_plot.META_ANALYSIS or not meta_cumulative.linked_requests(run.options):
+            return []
+        source = ResultSource(run.uid, meta_cumulative_plot.SOURCE_TABLE)
+        if any(child.method == meta_cumulative_plot.METHOD and child.source == source for child in self.runs):
+            return []
+        return [Run(meta_cumulative_plot.METHOD, run.title, {}, source=source)]
 
     def _kmedoids_linked_plots(self, run, result):
         """The assignment and the silhouette graphs asked by the dialog, added once each (only those missing)."""
@@ -2592,7 +2628,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         before_style = deepcopy(run.style)
         bubble_changed = (before_style or {}).get("bubble") != (style or {}).get("bubble")
         insets_changed = (before_style or {}).get(PLOT_INSETS) != (style or {}).get(PLOT_INSETS)
-        if record_shapes and not (record_history or bubble_changed or insets_changed):
+        band_changed = xy_band_style_changed(before_style, style)
+        if record_shapes and not (record_history or bubble_changed or insets_changed or band_changed):
             self.record_shapes(run, style)
         run.style = style
         run.result.style_warning = graph_warning(run.result.figure, style)
@@ -2600,7 +2637,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         sync_letters_table(run.result)
         from analisi.bubble_style import sync_bubble_tables
         sync_bubble_tables(run.result)
-        if record_history:
+        if record_history or band_changed:
             self.history.record_format(run.uid, "Format graph", None, None, before_style, style)
         elif bubble_changed:
             self.history.record_style_batch(tr("bubble.style.title"), {run.uid: before_style}, {run.uid: style})
@@ -2773,6 +2810,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.history.record_style_batch(tr("hierarchy.style.title"), {run.uid: before_style}, {run.uid: deepcopy(style)})
         elif (before_style or {}).get(PLOT_INSETS) != (style or {}).get(PLOT_INSETS):
             self.history.record_style_batch(tr("plot_insets.title"), {run.uid: before_style}, {run.uid: deepcopy(style)})
+        elif xy_band_style_changed(before_style, style) or (run.method == XY_ERRORS and (before_style or {}) != (style or {})):
+            self.history.record_format(run.uid, "Format graph", None, None, before_style, style)
         self.dirty = True
         return self._imported_error_layouts(run) if imported_error_changed else []
 
@@ -3792,7 +3831,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             if change.uid in self.sheet_metadata.get("frozen_runs", {}):
                 return False
             return any(run.uid == change.uid and (
-                       run.method in (GROUPED_GRAPH, XY_METHOD, kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH)
+                       run.method in (GROUPED_GRAPH, XY_METHOD, XY_ERRORS, kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH)
                        or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options
                        or self._imported_error_style_key(run) is not None) for run in self.runs)
         return isinstance(change, (RunSheetRename, LayoutChange))

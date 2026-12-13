@@ -177,6 +177,7 @@ from . import standard_curve as calibration_options
 from . import distance_correlation_dialog
 from . import permanova_dialog
 from . import sign_test_dialog
+from . import mann_kendall_dialog
 from . import control_chart_dialog
 from . import gage_rr_dialog
 from . import replicate_traces_dialog
@@ -185,11 +186,13 @@ from . import pcoa_dialog
 from . import kmedoids_dialog
 from . import permanova_factorial_dialog
 from . import pls_dialog
+from . import ridge_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
 from analisi import meta_regression as metareg
 from . import kmeans_new_observations_dialog, meta_subgroups_dialog, pca_supplementary_dialog
+from . import meta_cumulative_dialog
 from . import cox_validation_dialog
 from . import worksheet_join as join_editor
 from . import kappa_options, ordinal_options, permutation_options, rmst_options, survival_pairs, weibull_options
@@ -332,9 +335,11 @@ class AnalysisDialog(QDialog):
         self.hurdle = None
         self.canonical = None
         self.pls = None
+        self.ridge = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
+        self.mann_kendall = None
         self.control_chart = None
         self.gage_rr = None
         self.replicate_traces = None
@@ -347,6 +352,7 @@ class AnalysisDialog(QDialog):
         self.time_roc = None
         self.pca_supplementary = None
         self.meta_subgroups = None
+        self.meta_cumulative = None
         self.kmeans_new = None
         self.cox_validation = None
         self.graph_type_source = graph_type_source
@@ -618,9 +624,11 @@ class AnalysisDialog(QDialog):
         self.hurdle = None
         self.canonical = None
         self.pls = None
+        self.ridge = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
+        self.mann_kendall = None
         self.control_chart = None
         self.gage_rr = None
         self.replicate_traces = None
@@ -633,6 +641,7 @@ class AnalysisDialog(QDialog):
         self.time_roc = None
         self.pca_supplementary = None
         self.meta_subgroups = None
+        self.meta_cumulative = None
         self.kmeans_new = None
         self.cox_validation = None
         self._rank_legacy_start = False
@@ -775,7 +784,8 @@ class AnalysisDialog(QDialog):
         if metareg_method:
             page_specs = tuple((key, tr(metareg.TAB_KEYS[name])) for key, name in (
                 ("variables", "Data"), ("options", "Model"), ("profile", "Profile")))
-        page_specs = (*page_specs, *meta_subgroups_dialog.page_specs(self.method))
+        page_specs = (*page_specs, *meta_subgroups_dialog.page_specs(self.method),
+                      *meta_cumulative_dialog.page_specs(self.method))
         partition_graph = self.method == kmeans_reports.PARTITION_GRAPH
         partition_axes = kmeans_reports.partition_plot_choices(self.data) if partition_graph else {}
         self.follow_partition_count = partition_graph and kmeans_reports.partition_plot_follows_count(self.data)
@@ -820,12 +830,16 @@ class AnalysisDialog(QDialog):
             page_specs = canonical_dialog.page_specs()
         if self.method == pls_dialog.engine.METHOD:
             page_specs = pls_dialog.page_specs()
+        if self.method == ridge_dialog.engine.METHOD:
+            page_specs = ridge_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
         if self.method == permanova_dialog.engine.METHOD:
             page_specs = permanova_dialog.page_specs()
         if self.method == sign_test_dialog.engine.METHOD:
             page_specs = sign_test_dialog.page_specs()
+        if self.method == mann_kendall_dialog.engine.METHOD:
+            page_specs = mann_kendall_dialog.page_specs()
         if self.method == control_chart_dialog.engine.METHOD:
             page_specs = control_chart_dialog.page_specs()
         if self.method == gage_rr_dialog.engine.METHOD:
@@ -1088,9 +1102,11 @@ class AnalysisDialog(QDialog):
                                            multinomial_dialog.engine.METHOD, firth_dialog.engine.METHOD,
                                            quantile_dialog.engine.METHOD, hurdle_dialog.engine.METHOD,
                                            canonical_dialog.engine.METHOD, pls_dialog.engine.METHOD,
+                                           ridge_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
+                                           mann_kendall_dialog.engine.METHOD,
                                            control_chart_dialog.engine.METHOD,
                                            gage_rr_dialog.engine.METHOD,
                                            replicate_traces_dialog.engine.METHOD,
@@ -2247,9 +2263,11 @@ class AnalysisDialog(QDialog):
         self.hurdle = hurdle_dialog.attach(self, pages, saved)
         self.canonical = canonical_dialog.attach(self, pages, saved)
         self.pls = pls_dialog.attach(self, pages, saved)
+        self.ridge = ridge_dialog.attach(self, pages, saved)
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
+        self.mann_kendall = mann_kendall_dialog.attach(self, pages, saved)
         self.control_chart = control_chart_dialog.attach(self, pages, saved)
         self.gage_rr = gage_rr_dialog.attach(self, pages, saved)
         self.replicate_traces = replicate_traces_dialog.attach(self, pages, saved)
@@ -2262,6 +2280,7 @@ class AnalysisDialog(QDialog):
                          or time_roc_compare_dialog.attach(self, pages, saved))
         self.pca_supplementary = pca_supplementary_dialog.attach(self, pages, saved)
         self.meta_subgroups = meta_subgroups_dialog.attach(self, pages, saved)
+        self.meta_cumulative = meta_cumulative_dialog.attach(self, pages, saved)
         self.kmeans_new = kmeans_new_observations_dialog.attach(self, pages, saved)
         self.cox_validation = cox_validation_dialog.attach(self, pages, saved)
         if power_method:
@@ -3037,12 +3056,16 @@ class AnalysisDialog(QDialog):
             return self.canonical.focus(name, error)
         if self.pls is not None:
             return self.pls.focus(name, error)
+        if self.ridge is not None:
+            return self.ridge.focus(name, error)
         if self.distance_correlation is not None:
             return self.distance_correlation.focus(name, error)
         if self.permanova is not None:
             return self.permanova.focus(name, error)
         if self.sign_test is not None:
             return self.sign_test.focus(name, error)
+        if self.mann_kendall is not None:
+            return self.mann_kendall.focus(name, error)
         if self.control_chart is not None:
             return self.control_chart.focus(name, error)
         if self.gage_rr is not None:
@@ -3064,6 +3087,8 @@ class AnalysisDialog(QDialog):
         if self.pca_supplementary is not None and self.pca_supplementary.focus(name, error):
             return True
         if self.meta_subgroups is not None and self.meta_subgroups.focus(name, error):
+            return True
+        if self.meta_cumulative is not None and self.meta_cumulative.focus(name, error):
             return True
         if self.kmeans_new is not None and self.kmeans_new.focus(name, error):
             return True
@@ -3114,12 +3139,16 @@ class AnalysisDialog(QDialog):
             return self.canonical.options()
         if self.pls is not None:
             return self.pls.options()
+        if self.ridge is not None:
+            return self.ridge.options()
         if self.distance_correlation is not None:
             return self.distance_correlation.options()
         if self.permanova is not None:
             return self.permanova.options()
         if self.sign_test is not None:
             return self.sign_test.options()
+        if self.mann_kendall is not None:
+            return self.mann_kendall.options()
         if self.control_chart is not None:
             return self.control_chart.options()
         if self.gage_rr is not None:
@@ -3358,6 +3387,8 @@ class AnalysisDialog(QDialog):
             options.update(self.pca_supplementary.options())
         if self.meta_subgroups is not None:
             options.update(self.meta_subgroups.options())
+        if self.meta_cumulative is not None:
+            options.update(self.meta_cumulative.options())
         if self.kmeans_new is not None:
             options.update(self.kmeans_new.options())
         if self.cox_validation is not None:
@@ -3530,12 +3561,16 @@ class AnalysisDialog(QDialog):
                 self.canonical.check(options)
             if self.pls is not None:
                 self.pls.check(options)
+            if self.ridge is not None:
+                self.ridge.check(options)
             if self.distance_correlation is not None:
                 self.distance_correlation.check(options)
             if self.permanova is not None:
                 self.permanova.check(options)
             if self.sign_test is not None:
                 self.sign_test.check(options)
+            if self.mann_kendall is not None:
+                self.mann_kendall.check(options)
             if self.control_chart is not None:
                 self.control_chart.check(options)
             if self.gage_rr is not None:
@@ -3562,6 +3597,8 @@ class AnalysisDialog(QDialog):
                                            view in pca_graphs.POINT_VIEWS, options.get(pca_graphs.COLOR_GROUPS))
             if self.meta_subgroups is not None:
                 self.meta_subgroups.check(options)
+            if self.meta_cumulative is not None:
+                self.meta_cumulative.check(options)
             if self.kmeans_new is not None:
                 self.kmeans_new.check(options)
             if self.cox_validation is not None:
@@ -3815,12 +3852,16 @@ class AnalysisDialog(QDialog):
             return canonical_dialog.message(error, field)
         if self.method == pls_dialog.engine.METHOD:
             return pls_dialog.message(error, field)
+        if self.method == ridge_dialog.engine.METHOD:
+            return ridge_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:
             return distance_correlation_dialog.message(error, field)
         if self.method == permanova_dialog.engine.METHOD:
             return permanova_dialog.message(error, field)
         if self.method == sign_test_dialog.engine.METHOD:
             return sign_test_dialog.message(error, field)
+        if self.method == mann_kendall_dialog.engine.METHOD:
+            return mann_kendall_dialog.message(error, field)
         if self.method == control_chart_dialog.engine.METHOD:
             return control_chart_dialog.message(error, field)
         if self.method == gage_rr_dialog.engine.METHOD:
@@ -3843,6 +3884,9 @@ class AnalysisDialog(QDialog):
             return time_roc_compare_dialog.message(error, field)
         if self.method == metareg.METHOD:
             return meta_regression_dialog.message(error)
+        if self.meta_cumulative is not None and (self.meta_cumulative.owns(field or getattr(error, "field", None))
+                                                 or meta_cumulative_dialog.engine.active(self.meta_cumulative.options())):
+            return meta_cumulative_dialog.message(error, field)
         if self.meta_subgroups is not None and (self.meta_subgroups.owns(field or getattr(error, "field", None))
                                                 or meta_subgroups_dialog.engine.active(self.meta_subgroups.options())):
             return meta_subgroups_dialog.message(error, field)

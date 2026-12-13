@@ -29,6 +29,7 @@ from analisi.point_style import INDICATOR_COLOR, INDICATOR_GID, point_map
 from analisi.reporting import ScreenOnlyLine
 from analisi.worksheet_row_identity import current_spans, token_at
 from analisi.replicate_traces import METHOD as REPLICATE_TRACES
+from analisi.xy_errors import XY_ERRORS
 from analisi.xy_series import SERIES_SOURCES, XY_METHOD, XY_NAME_ATTR, XY_SOURCE_ATTR
 
 from . import theme
@@ -209,7 +210,7 @@ class XYSourceResolution:
 
 def resolve_xy_source(project, run, figure) -> XYSourceResolution:
     """Resolve the single source worksheet and identifiable XY point artists for ``run``."""
-    if (project is None or run is None or run.method not in (XY_METHOD, REPLICATE_TRACES) or figure is None
+    if (project is None or run is None or run.method not in (XY_METHOD, XY_ERRORS, REPLICATE_TRACES) or figure is None
             or not figure.axes):
         return XYSourceResolution(False, reason_code="unavailable", reason_text=qt("qt.xy_source_unavailable"))
 

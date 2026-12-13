@@ -58,12 +58,12 @@ def main():
                  "waterfall-plot.md", "waterfall-plot.en.md", "ridgeline-plot.md", "ridgeline-plot.en.md",
                  "set-intersections.md", "set-intersections.en.md", "calendar-heatmap.md", "calendar-heatmap.en.md",
                  "tolerance-intervals-093.md", "weibull-aft.md", "ordinal-logit.md", "ordinal-brant.md", "ordinal-brant.en.md", "multinomial-logit.md", "multinomial-validation.md", "multinomial-validation.it.md", "firth-logit.md",
-                 "quantile-regression.md", "quantile-regression.en.md", "pls-regression.md", "pls-regression.en.md",
+                 "quantile-regression.md", "quantile-regression.en.md", "pls-regression.md", "pls-regression.en.md", "ridge-regression.md", "ridge-regression.en.md",
                  "canonical-correlation.md", "canonical-correlation.en.md",
                  "ols-model-comparison.md",
                  "restricted-mean-survival.md", "cohen-kappa.md", "fleiss-kappa.md", "fleiss-kappa.it.md", "krippendorff-alpha.md", "krippendorff-alpha.it.md", "lin-ccc.md", "lin-ccc.it.md", "sign-test.md", "sign-test.it.md", "control-charts.md", "control-charts.it.md", "gage-rr.md", "gage-rr.it.md", "pivot-table.md", "pivot-table.it.md", "manova.md", "manova.it.md", "factor-analysis.md", "factor-analysis.it.md", "mean-permutation-test.md", "xy-mixed-series.md",
                  "survival-simultaneous-bands.md", "linked-axes.md",
-                 "replicate-traces.md", "replicate-traces.en.md",
+                 "mann-kendall.md", "mann-kendall.it.md", "xy-error-bands.md", "xy-error-bands.en.md", "project-search.md", "project-search.en.md", "replicate-traces.md", "replicate-traces.en.md",
                  "point-style.md", "xy-point-explorer.md", "observation-labels.md", "anova-marginal-means.md", "release-106.md", "release-105.md", "release-104.md", "release-103.md", "release-102.md", "release-101.md", "release-100.md", "release-099.md", "release-098.md", "release-097.md", "release-094.md",
                  "release-093.md", "validation-093.md",
                  "release-092.md", "validation-092.md", "release-091.md", "validation-091.md",
@@ -79,7 +79,7 @@ def main():
                  "anova-terms-083.md", "anova-ss-types.md", "anova-planned-contrasts.md", "rm-anova-sphericity.md", "kmeans-stability.md",
                  "curve-pipeline.md", "area-under-curve-uncertainty.md", "deming-multiseries-093.md",
                  "exact-binomial.md", "repeated-measures-correlation.md",
-                 "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-subgroups.md", "meta-subgroups.en.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
+                 "reml-covarianze.md", "reml-covarianze.en.md", "meta-analysis.md", "meta-subgroups.md", "meta-subgroups.en.md", "meta-cumulative.md", "meta-cumulative.en.md", "meta-regression.md", "cox-exact-ties.md", "cox-fit-diagnostics.md",
                  "cox-ph-test.md", "cox-strata.md", "nb2-regression.md", "hurdle-count.md", "hurdle-count.en.md", "distance-correlation.md", "distance-correlation.it.md", "permanova.md", "permanova.it.md", "pcoa-permdisp.md", "pcoa-permdisp.it.md",
                  "kmedoids-pam.md", "kmedoids-pam.it.md", "permanova-factorial.md", "permanova-factorial.it.md", "anova-hc3.md", "anova-hc3.it.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
@@ -122,6 +122,8 @@ def main():
         (bundle / "docs" / "media").mkdir(exist_ok=True)
         shutil.copy2(robust_image, bundle / "docs" / "media" / robust_image.name)
     analysis_media = (
+        "xy-error-bands/it-light-1024x768-dialog.png", "xy-error-bands/en-light-1600x1000-inspector.png",
+        "project-search/it-light-1024x768.png", "project-search/en-light-1600x1000.png",
         "cluster-silhouette-092/dialog-en.png", "cluster-silhouette-092/linked-dialog-en.png",
         "cluster-silhouette-092/linked-graph-en.png", "cluster-silhouette-092/options-it.png",
         "cluster-silhouette-092/graph-en.png", "cluster-silhouette-092/results-en.png",
@@ -159,8 +161,8 @@ def main():
                  "Dipendenze-formule.alab", "Riquadri-ingrandimento.alab",
                  "Pivot-table.alab", "Foglio-sorgente-grafico-XY.alab", "Regole-condizionali-risultati.alab",
                  "Logistica-Firth.alab", "Quade.alab", "Rosner-ESD.alab", "Fligner-Killeen.alab", "Cochran-Armitage.alab", "Van-Elteren.alab", "Lepage.alab", "Ansari-Bradley.alab", "Anderson-Darling.alab",
-                 "Regressione-quantile.alab", "Regressione-PLS.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab",
-                 "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Gage-RR.alab", "Gage-RR-annidato.alab", "Punti-XY.alab", "MANOVA.alab",
+                 "Regressione-quantile.alab", "Regressione-PLS.alab", "Regressione-ridge.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab", "Meta-analisi-cumulativa.alab",
+                 "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Gage-RR.alab", "Gage-RR-annidato.alab", "Punti-XY.alab", "Mann-Kendall.alab", "Fasce-intervalli-XY.alab", "Ricerca-progetto.alab", "MANOVA.alab",
                  "PERMANOVA.alab", "PCoA-PERMDISP.alab", "PCoA-PERMDISP-mediana.alab", "K-medoids-PAM.alab",
                  "PERMANOVA-fattoriale.alab", "ANOVA-HC3.alab", "Analisi-fattoriale-Promax.alab"):
         example = root / "docs" / "examples" / name

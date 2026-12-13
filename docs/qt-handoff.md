@@ -15,6 +15,14 @@ Regole fisse: niente merge e niente cambio di versione da parte di Claude; la gr
 
 ## Avanzamenti
 
+### Regressione ridge, pacchetto Trama-0.153-Claude-01-Ridge (ramo `claude/153-regressione-ridge`, base `codex/trama-152-manutenzione` 74915f7, 2026-12-13)
+
+PR draft verso `codex/trama-152-manutenzione`. Guida: `docs/ridge-regression.md` (EN `docs/ridge-regression.en.md`); esempio `docs/examples/Regressione-ridge.alab`.
+
+- Nuovo metodo **Analizza → Regressione ridge…** (*Ridge regression*), in *Regression and Curves* e nel menu Analizza subito dopo la regressione PLS. Motore `analisi/ridge_regression.py`: 1 risposta e 1–64 predittori numerici, intercetta non penalizzata, standardizzazione facoltativa con DS della popolazione (n) delle righe di addestramento, SVD sottile dei predittori centrati (una per fold più una finale, riusata per tutti i λ), λ fisso o validazione incrociata su 2–32 λ e 2–10 fold con `random.Random(seme).shuffle` e fold = posizione % K + 1, RMSE sulle previsioni fuori fold di tutte le righe, parità entro 1e-12 relativo → λ più piccolo; predittore costante in un blocco di addestramento = contributo zero solo in quel fold, nominato nel riepilogo; cache LRU e `STATS` (`fits`, `decompositions`) per i test. Testi EN/IT in `analisi/ridge_regression_text.py`, traduzione delle tabelle in `analisi/ridge_regression_labels.py`, grafico RMSE–λ collegato in `analisi/ridge_regression_plot.py`, dialogo `trama_qt/ridge_dialog.py`.
+- Condiviso toccato (solo aggancio): `workbench.py` (METHODS, GROUPS, GRAPH_METHODS, dispatch), `parallel_analyses.LOCAL_METHODS`, `i18n.py`, `window.py`, `classic_bar.py`, `analysis_dialog.py`, `result_tabs.py`, `project.py` (grafico collegato), `app.py` (`--only qt-ridge-regression`), un caso in `tests/test_catalog.py`, le due liste di `package_windows.py`.
+- Test: `tests/test_ridge_regression.py`, `tests/test_qt_ridge.py`; smoke `python -m trama_qt.ridge_smoke CARTELLA [--dark] [--size 1024x768]`; benchmark `python tests/bench_ridge.py`; adattatore JSON `python tests/ridge_adapter.py risultato.json` poi `python tests/data/ridge_regression/verifica.py risultato.json`. Riferimento R (`MASS::lm.ridge` ed equazioni normali) in `tests/data/ridge_regression/oracolo.R` → `riferimento_R.json`; scikit-learn solo nei test, se installato.
+
 ### Regressione PLS, pacchetto Trama-Claude-03-Regressione-PLS (ramo `claude/regressione-pls`, base `codex/trama-148-assegnazioni` e0d7a72, 2026-12-09)
 
 PR draft verso `codex/trama-148-assegnazioni`. Guida: `docs/pls-regression.md` (EN `docs/pls-regression.en.md`); esempio `docs/examples/Regressione-PLS.alab`.

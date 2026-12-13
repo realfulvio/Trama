@@ -24,6 +24,8 @@ from matplotlib.ticker import (AutoMinorLocator, FixedFormatter, FuncFormatter, 
 from matplotlib.transforms import Bbox, IdentityTransform
 
 from .xy_series import X_ERROR_ARTISTS
+from .xy_error_bands import (XY_BAND_FIELDS, apply_xy_error_bands, clear_xy_error_bands,
+                             has_y_intervals, validate_band_fields, xy_axes_allow_masked_log)
 from .series_layers import XY_SERIES_ORDER, apply_xy_layers, validate_xy_order
 from .field_error import FieldError
 from .axis_guides import (AXIS_BANDS, AXIS_GUIDES, apply_axis_guides_and_bands, clear_axis_guides_and_bands,
@@ -121,12 +123,12 @@ LINE_FIELDS = {"color", "line_style", "width", "marker", "marker_size", "marker_
 INTERVAL_STYLE_FIELDS = {"interval_dashed", "interval_visible", "interval_color", "interval_width", "interval_caps"}
 SERIES_FIELDS = {
     "line": LINE_FIELDS,
-    "errorbar": LINE_FIELDS,
+    "errorbar": LINE_FIELDS | XY_BAND_FIELDS,
     "scatter": {"color", "marker", "marker_size", "label"},
     "bar": {"color", "label", BAR_APPEARANCE},
     # Native XY series keep draw style and side on the recipe; the style dict formats line, symbol and
     # bars. Visibility is active for Step and Bars; the other fields stay saved for every draw style.
-    "xy": LINE_FIELDS | {"visible", BAR_APPEARANCE},
+    "xy": LINE_FIELDS | {"visible", BAR_APPEARANCE} | XY_BAND_FIELDS,
     "grouped": LINE_FIELDS | {"visible", "legend_entry_visible", BAR_APPEARANCE} | INTERVAL_STYLE_FIELDS,
 }
 XY_PREFIX = "xy:1:"
@@ -219,6 +221,7 @@ def _check_series(key, options):
     kind = match[1]
     allowed = LINE_FIELDS | {"visible"} if kind == "line" else SERIES_FIELDS[kind]
     _record(options, allowed, "This setting is not available for the selected series.")
+    validate_band_fields(options)
     for name, value in options.items():
         if name == BAR_APPEARANCE and not valid_appearance(value):
             raise ValueError("Invalid bar appearance.")
@@ -420,6 +423,8 @@ def active_series_fields(axes, series, draw_style=None):
         active |= {"line_style", "width"}
     if has_marker:
         active |= {"marker", "marker_size", "marker_color"}
+    if has_y_intervals(series):
+        active |= XY_BAND_FIELDS
     return active
 
 
@@ -799,7 +804,10 @@ def validate_graph_style(axes, style):
                              "scale. Choose linear, or change Placement of groups in Graph settings.")
         if scale == "log" and dimension + "scale" in style:
             low, high = getattr(bounds, "interval" + dimension)
-            omit_zero = getattr(axes, f"_tramastat_log_{dimension}_omit_zero", False) and low == 0 < high
+            omit_zero = (
+                (getattr(axes, f"_tramastat_log_{dimension}_omit_zero", False) and low == 0 < high)
+                or xy_axes_allow_masked_log(axes, dimension)
+            )
             # Empty axes report (inf, -inf). Their explicit limits are checked above.
             if low <= high and (low <= 0 or high <= 0) and not omit_zero:
                 raise ValueError("A logarithmic axis requires strictly positive data.")
@@ -859,7 +867,8 @@ def _apply_axis(axes, dimension, style, previous, defaults):
     prior_options = previous.get("axis", {}).get(dimension, {})
     if options != prior_options or scale != previous.get(scale_key, defaults["scale"]):
         configure_scale = getattr(axes, f"set_{dimension}scale")
-        if scale == "log" and getattr(axes, f"_tramastat_log_{dimension}_omit_zero", False):
+        if scale == "log" and (getattr(axes, f"_tramastat_log_{dimension}_omit_zero", False)
+                               or xy_axes_allow_masked_log(axes, dimension)):
             configure_scale(scale, nonpositive="mask")
         else:
             configure_scale(scale)
@@ -1417,6 +1426,7 @@ def apply_style(figure, style):
     clear_axis_breaks(figure)
     clear_plot_insets(figure)
     clear_linked_axes(axes)
+    clear_xy_error_bands(figure)
     for artist in (*getattr(axes, "_tramastat_grouped_dividers_artists", ()),
                    *getattr(axes, "_tramastat_references", ()), *getattr(axes, "_tramastat_annotations", ()),
                    *getattr(axes, "_tramastat_shapes", ())):
@@ -1491,6 +1501,7 @@ def apply_style(figure, style):
         if not has_color:
             setter(style["accent"])
     series = [item for item, _ in defaults["series"].values()]
+    apply_xy_error_bands(figure, style, scales=_primary_scales(axes, style, defaults))
     if XY_SERIES_ORDER in style or XY_SERIES_ORDER in previous:
         apply_xy_layers(figure, series, style.get(XY_SERIES_ORDER, []))
     breaks_active = bool(style.get(AXIS_BREAKS)) and (

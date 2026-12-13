@@ -7222,6 +7222,18 @@ for _key, _text in _METASUB_EN.items():
     if _key.startswith(("metasub.field.", "metasub.choice.")):
         KEY_BY_LABEL.setdefault(_text, _key)
 
+# Cumulative mode of Meta-analysis of effect estimates: captions, choices, notes, graph text and engine messages.
+from .meta_cumulative_text import EN as _METACUM_EN, IT as _METACUM_IT  # noqa: E402
+
+_METACUM_CLASH = sorted(_key for _key in _METACUM_EN if _key in _EN)
+if _METACUM_CLASH:
+    raise RuntimeError("Cumulative meta-analysis catalog keys already in use: " + ", ".join(_METACUM_CLASH))
+_EN.update(_METACUM_EN)
+_IT.update(_METACUM_IT)
+for _key, _text in _METACUM_EN.items():
+    if _key.startswith(("metacum.field.", "metacum.choice.")) or _key == "metacum.method":
+        KEY_BY_LABEL.setdefault(_text, _key)
+
 # PERMANOVA: captions, notes, result words and the exact engine messages, from a leaf module.
 from .permanova_text import EN as _PERMANOVA_EN, IT as _PERMANOVA_IT  # noqa: E402
 
@@ -7599,3 +7611,35 @@ for _key in ("pls.method", "pls.field.response", "pls.field.predictors", "pls.fi
              "pls.choice.X rotations (W*)"):
     KEY_BY_LABEL.setdefault(_PLS_EN[_key], _key)
 KEY_BY_LABEL.setdefault(_PLS_EN["pls.value.Cross-validation"], "pls.value.Cross-validation")
+
+# Ridge regression: captions, hints, result labels, graph text and engine messages, from a leaf module.
+from .ridge_regression_text import EN as _RIDGE_EN, IT as _RIDGE_IT  # noqa: E402
+
+_RIDGE_CLASH = sorted(_key for _key in _RIDGE_EN if _key in _EN)
+if _RIDGE_CLASH:
+    raise RuntimeError("Ridge catalog keys already in use: " + ", ".join(_RIDGE_CLASH))
+_EN.update(_RIDGE_EN)
+_IT.update(_RIDGE_IT)
+# The method, the graph and the recipe fields join the label map so that ui() translates them (English text identical
+# to the field).
+for _key in ("ridge.method", "ridge.graph.method", "ridge.field.response", "ridge.field.predictors",
+             "ridge.field.labels", "ridge.field.standardize", "ridge.field.choice", "ridge.field.lambda",
+             "ridge.field.lambdas", "ridge.field.folds", "ridge.field.seed", "ridge.field.linked"):
+    KEY_BY_LABEL.setdefault(_RIDGE_EN[_key], _key)
+
+# Mann–Kendall trend: captions, notes, result words and the exact engine messages, from a leaf module.
+from .mann_kendall_text import EN as _MK_EN, IT as _MK_IT  # noqa: E402
+
+_MK_CLASH = sorted(_key for _key in _MK_EN if _key in _EN)
+if _MK_CLASH:
+    raise RuntimeError("Mann–Kendall catalog keys already in use: " + ", ".join(_MK_CLASH))
+_EN.update(_MK_EN)
+_IT.update(_MK_IT)
+KEY_BY_LABEL.setdefault(_MK_EN["mk.method"], "mk.method")
+for _label, _key in (("Response", "mk.field.response"), ("Time", "mk.field.time"),
+                     ("Row identifier", "mk.field.id"), ("p-value method", "mk.field.method"),
+                     ("Alternative", "mk.field.alternative"), ("Sen slope", "mk.field.sen"),
+                     ("Automatic", "mk.choice.automatic"), ("Exact", "mk.choice.exact"),
+                     ("Normal", "mk.choice.normal"), ("Increasing", "mk.choice.increasing"),
+                     ("Decreasing", "mk.choice.decreasing"), ("Two-sided", "mk.choice.two")):
+    KEY_BY_LABEL.setdefault(_label, _key)

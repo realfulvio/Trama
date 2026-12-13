@@ -848,6 +848,7 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         self.formula_target = None
         self._custom_height_rows = set()
         self._hidden_mask = None
+        self._temporarily_revealed_row = None
         self._row_filter_generation = 0
         heading = WorksheetHeading(self)
         self.setHorizontalHeader(heading)
@@ -954,6 +955,8 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         if new_hidden is not None and len(new_hidden) != data_rows:
             new_hidden = new_hidden[:data_rows]
         prev = self._hidden_mask
+        revealed = self._temporarily_revealed_row
+        self._temporarily_revealed_row = None
         vh = self.verticalHeader()
         self.setUpdatesEnabled(False)
         vh.blockSignals(True)
@@ -984,6 +987,9 @@ class WorksheetView(FrozenPaneHooks, QTableView):
                     for row in np.flatnonzero(new_hidden[common:data_rows]):
                         self.setRowHidden(int(row) + common, True)
                 self._hidden_mask = new_hidden.copy()
+            if revealed is not None and 0 <= revealed < total_model_rows:
+                should_hide = bool(new_hidden[revealed]) if (new_hidden is not None and revealed < len(new_hidden)) else False
+                self.setRowHidden(revealed, should_hide)
         finally:
             vh.blockSignals(False)
             self.setUpdatesEnabled(True)
@@ -992,6 +998,40 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         self.updateGeometries()
         if self.frozen_panes is not None:
             self.frozen_panes.sync_hidden_rows()
+
+    def restore_temporary_row(self):
+        """Re-hide any row temporarily revealed for navigation, keeping the active row filter intact."""
+        prev = self._temporarily_revealed_row
+        if prev is None:
+            return
+        self._temporarily_revealed_row = None
+        model = self.model()
+        if model is None or not (0 <= prev < model.rowCount()):
+            return
+        should_hide = bool(self._hidden_mask[prev]) if (self._hidden_mask is not None and prev < len(self._hidden_mask)) else False
+        if self.isRowHidden(prev) != should_hide:
+            self.setRowHidden(prev, should_hide)
+            self.verticalHeader().updateGeometry()
+            self.updateGeometries()
+            if self.frozen_panes is not None:
+                self.frozen_panes.sync_hidden_rows()
+
+    def reveal_row_temporarily(self, row: int) -> bool:
+        """Temporarily show one filter-hidden row for navigation without altering the saved view filter."""
+        model = self.model()
+        if model is None or not (0 <= row < model.rowCount()):
+            return False
+        if self._temporarily_revealed_row is not None and self._temporarily_revealed_row != row:
+            self.restore_temporary_row()
+        if not self.isRowHidden(row):
+            return self._temporarily_revealed_row == row
+        self.setRowHidden(row, False)
+        self._temporarily_revealed_row = row
+        self.verticalHeader().updateGeometry()
+        self.updateGeometries()
+        if self.frozen_panes is not None:
+            self.frozen_panes.sync_hidden_rows()
+        return True
 
     def visible_rows_in_range(self, top, bottom):
         if self._hidden_mask is None and not self.verticalHeader().hiddenSectionCount():

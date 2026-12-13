@@ -26,9 +26,12 @@ from .strings import qt
 
 def _artists(figure):
     primary = figure.axes[0]
-    lines = {line.get_gid(): line for axes in figure.axes for line in axes.lines
-             if hasattr(line, XY_SOURCE_ATTR)}
-    return [lines[key] for key in getattr(primary, "_tramastat_xy_order", ()) if key in lines]
+    order = getattr(primary, "_tramastat_xy_order", None)
+    if order:
+        lines = {line.get_gid(): line for axes in figure.axes for line in axes.lines
+                 if hasattr(line, XY_SOURCE_ATTR)}
+        return [lines[key] for key in order if key in lines]
+    return [line for axes in figure.axes for line in axes.lines if hasattr(line, XY_SOURCE_ATTR)]
 
 
 def can_explore(figure):

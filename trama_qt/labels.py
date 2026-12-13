@@ -47,6 +47,7 @@ _SOURCES = (
     ("brunner_munzel", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("mood_median", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("sign_test", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("mann_kendall", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("manova", ("CAPTION_KEYS",), ("CHOICE_KEYS",)),
     ("jonckheere_terpstra", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("page_ordered", ("LABEL_KEYS",), ("CHOICE_KEYS",)),

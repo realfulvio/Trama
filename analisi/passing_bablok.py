@@ -71,8 +71,9 @@ class Fit:
 
 
 def listed_in_classic(name, current):
-    """The classic window does not offer this analysis as a new command."""
-    return not (name == METHOD and name != current)
+    """Keep PySide6-only recipes out of the Tk list of new analyses."""
+    qt_only = {METHOD, "Ridge regression", "Mann–Kendall trend"}
+    return name == current or name not in qt_only
 
 
 def _stop(cancel):

@@ -1,0 +1,955 @@
+{
+ "studi-comune": {
+  "Studies": [
+   {
+    "Study": "Studio $",
+    "Source row": 1,
+    "Estimate": 4.0,
+    "Standard error": 0.5,
+    "Lower": 3.0200180077299725,
+    "Upper": 4.9799819922700275,
+    "Weight (%)": 25.0
+   },
+   {
+    "Study": "Studio $",
+    "Source row": 2,
+    "Estimate": 0.0,
+    "Standard error": 0.5,
+    "Lower": -0.9799819922700272,
+    "Upper": 0.9799819922700272,
+    "Weight (%)": 25.0
+   },
+   {
+    "Study": "Terzo",
+    "Source row": 3,
+    "Estimate": 1.0,
+    "Standard error": 0.5,
+    "Lower": 0.020018007729972753,
+    "Upper": 1.9799819922700272,
+    "Weight (%)": 25.0
+   },
+   {
+    "Study": "Quarto",
+    "Source row": 4,
+    "Estimate": 3.0,
+    "Standard error": 0.5,
+    "Lower": 2.0200180077299725,
+    "Upper": 3.9799819922700275,
+    "Weight (%)": 25.0
+   }
+  ],
+  "Pooled": [
+   {
+    "Studies": 4,
+    "Omitted studies": 1,
+    "Pooling model": "Common effect",
+    "Interval method": "Normal",
+    "Estimate": 2.0,
+    "SE": 0.25,
+    "Lower": 1.5100090038649863,
+    "Upper": 2.4899909961350137,
+    "Prediction lower": null,
+    "Prediction upper": null,
+    "Prediction status": "Not available: a prediction interval applies to the random-effects model.",
+    "Confidence level (%)": 95.0
+   }
+  ],
+  "Heterogeneity": [
+   {
+    "Q": 40.0,
+    "Q df": 3,
+    "Q p": 1.065509033425585e-08,
+    "I² (%)": 92.5,
+    "Tau²": null
+   }
+  ],
+  "Leave one out": [
+   {
+    "Omitted source row": 1,
+    "Omitted study": "Studio $",
+    "Studies": 3,
+    "Estimate": 1.3333333333333335,
+    "Lower": 0.7675404662952476,
+    "Upper": 1.8991262003714193,
+    "Tau²": null,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 2,
+    "Omitted study": "Studio $",
+    "Studies": 3,
+    "Estimate": 2.666666666666667,
+    "Lower": 2.1008737996285807,
+    "Upper": 3.232459533704753,
+    "Tau²": null,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 3,
+    "Omitted study": "Terzo",
+    "Studies": 3,
+    "Estimate": 2.333333333333333,
+    "Lower": 1.7675404662952472,
+    "Upper": 2.8991262003714193,
+    "Tau²": null,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 4,
+    "Omitted study": "Quarto",
+    "Studies": 3,
+    "Estimate": 1.6666666666666665,
+    "Lower": 1.1008737996285807,
+    "Upper": 2.2324595337047524,
+    "Tau²": null,
+    "Status": "Calculated"
+   }
+  ]
+ },
+ "studi-pm-rapporti": {
+  "Studies": [
+   {
+    "Study": "Studio $",
+    "Source row": 1,
+    "Estimate": 4.0,
+    "Standard error": 0.5,
+    "Lower": 1.5012714296527057,
+    "Upper": 10.657633046211593,
+    "Weight (%)": 25.0
+   },
+   {
+    "Study": "Studio $",
+    "Source row": 2,
+    "Estimate": 1.0,
+    "Standard error": 0.5,
+    "Lower": 0.3753178574131764,
+    "Upper": 2.6644082615528983,
+    "Weight (%)": 25.0
+   },
+   {
+    "Study": "Terzo",
+    "Source row": 3,
+    "Estimate": 2.0,
+    "Standard error": 0.5,
+    "Lower": 0.7506357148263528,
+    "Upper": 5.328816523105796,
+    "Weight (%)": 25.0
+   },
+   {
+    "Study": "Quarto",
+    "Source row": 4,
+    "Estimate": 8.0,
+    "Standard error": 0.5,
+    "Lower": 3.002542859305411,
+    "Upper": 21.31526609242318,
+    "Weight (%)": 25.0
+   }
+  ],
+  "Pooled": [
+   {
+    "Studies": 4,
+    "Omitted studies": 1,
+    "Pooling model": "Random effects (Paule–Mandel)",
+    "Interval method": "Normal",
+    "Estimate": 2.82842712474619,
+    "SE": 0.4474245811298822,
+    "Lower": 1.1767833080604297,
+    "Upper": 6.7981929597434325,
+    "Prediction lower": 0.06796043803684627,
+    "Prediction upper": 117.7155449713644,
+    "Prediction status": "Approximate: m ± t(k − 2)·√(τ² + SE²).",
+    "Confidence level (%)": 95.0
+   }
+  ],
+  "Heterogeneity": [
+   {
+    "Q": 9.609060278364026,
+    "Q df": 3,
+    "Q p": 0.022199003269959237,
+    "I² (%)": 68.77946528491587,
+    "Tau²": 0.5507550231970022
+   }
+  ],
+  "Leave one out": [
+   {
+    "Omitted source row": 1,
+    "Omitted study": "Studio $",
+    "Studies": 3,
+    "Estimate": 2.5198420997897464,
+    "Lower": 0.7603879490056424,
+    "Upper": 8.35047979939209,
+    "Tau²": 0.8710570324758031,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 2,
+    "Omitted study": "Studio $",
+    "Studies": 3,
+    "Estimate": 4.0,
+    "Lower": 1.825655133692293,
+    "Upper": 8.763977218216906,
+    "Tau²": 0.23045301391820133,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 3,
+    "Omitted study": "Terzo",
+    "Studies": 3,
+    "Estimate": 3.174802103936399,
+    "Lower": 0.9580287830385981,
+    "Upper": 10.52094527597601,
+    "Tau²": 0.8710570324758034,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 4,
+    "Omitted study": "Quarto",
+    "Studies": 3,
+    "Estimate": 2.0,
+    "Lower": 0.9128275668461463,
+    "Upper": 4.381988609108455,
+    "Tau²": 0.2304530139182014,
+    "Status": "Calculated"
+   }
+  ]
+ },
+ "eterogeneo": {
+  "Studies": [
+   {
+    "Study": "S01",
+    "Source row": 1,
+    "Estimate": 0.8615407924122807,
+    "Standard error": 0.49126774389089706,
+    "Lower": -0.10132629238012492,
+    "Upper": 1.8244078772046861,
+    "Weight (%)": 3.0996930877670517
+   },
+   {
+    "Study": "S02",
+    "Source row": 2,
+    "Estimate": 0.10845695691470242,
+    "Standard error": 0.08375471035978113,
+    "Lower": -0.0556992589260524,
+    "Upper": 0.27261317275545727,
+    "Weight (%)": 14.200512668103368
+   },
+   {
+    "Study": "S03",
+    "Source row": 3,
+    "Estimate": 0.8948167275487604,
+    "Standard error": 0.2453248157039481,
+    "Lower": 0.41398892425509576,
+    "Upper": 1.375644530842425,
+    "Weight (%)": 7.8343730351752585
+   },
+   {
+    "Study": "S04",
+    "Source row": 4,
+    "Estimate": 0.86605271269515,
+    "Standard error": 0.5251658748018403,
+    "Lower": -0.1632534878259282,
+    "Upper": 1.8953589132162283,
+    "Weight (%)": 2.780137931252918
+   },
+   {
+    "Study": "S05",
+    "Source row": 5,
+    "Estimate": 0.02968361601226921,
+    "Standard error": 0.2979300194539727,
+    "Lower": -0.554248492030835,
+    "Upper": 0.6136157240553735,
+    "Weight (%)": 6.313161889536026
+   },
+   {
+    "Study": "S06",
+    "Source row": 6,
+    "Estimate": 0.06007880478409647,
+    "Standard error": 0.10775791937772357,
+    "Lower": -0.15112283624521256,
+    "Upper": 0.2712804458134055,
+    "Weight (%)": 13.268346025470526
+   },
+   {
+    "Study": "S07",
+    "Source row": 7,
+    "Estimate": 0.5501198570510312,
+    "Standard error": 0.19432829175548508,
+    "Lower": 0.1692434040330884,
+    "Upper": 0.930996310068974,
+    "Weight (%)": 9.660653596535164
+   },
+   {
+    "Study": "S08",
+    "Source row": 8,
+    "Estimate": 0.6937539267472895,
+    "Standard error": 0.23371077142626068,
+    "Lower": 0.23568923195274571,
+    "Upper": 1.1518186215418333,
+    "Weight (%)": 8.219968273161921
+   },
+   {
+    "Study": "S09",
+    "Source row": 9,
+    "Estimate": 1.3448271667636968,
+    "Standard error": 0.5311364604244917,
+    "Lower": 0.3038188334556091,
+    "Upper": 2.3858355000717846,
+    "Weight (%)": 2.7286476817497447
+   },
+   {
+    "Study": "S10",
+    "Source row": 10,
+    "Estimate": 0.4307641939100101,
+    "Standard error": 0.18773528426111405,
+    "Lower": 0.0628097981308372,
+    "Upper": 0.798718589689183,
+    "Weight (%)": 9.92046841214782
+   },
+   {
+    "Study": "S11",
+    "Source row": 11,
+    "Estimate": 0.8036713630641279,
+    "Standard error": 0.30117980701487984,
+    "Lower": 0.21336978844423937,
+    "Upper": 1.3939729376840164,
+    "Weight (%)": 6.230737860562809
+   },
+   {
+    "Study": "S12",
+    "Source row": 12,
+    "Estimate": 0.8947806413117034,
+    "Standard error": 0.5924503775571901,
+    "Lower": -0.26640076132754653,
+    "Upper": 2.055962043950953,
+    "Weight (%)": 2.2695026562221874
+   },
+   {
+    "Study": "S13",
+    "Source row": 13,
+    "Estimate": 0.3125548831750447,
+    "Standard error": 0.44442560357493066,
+    "Lower": -0.5585032936392951,
+    "Upper": 1.1836130599893846,
+    "Weight (%)": 3.630535585094997
+   },
+   {
+    "Study": "S14",
+    "Source row": 14,
+    "Estimate": 0.1865688944511134,
+    "Standard error": 0.1896818028460503,
+    "Lower": -0.18520060764977236,
+    "Upper": 0.5583383965519992,
+    "Weight (%)": 9.843261297220215
+   }
+  ],
+  "Pooled": [
+   {
+    "Studies": 14,
+    "Omitted studies": 0,
+    "Pooling model": "Random effects (Paule–Mandel)",
+    "Interval method": "Modified Knapp–Hartung",
+    "Estimate": 0.43582729700132267,
+    "SE": 0.09639333158266823,
+    "Lower": 0.22758216475810117,
+    "Upper": 0.6440724292445441,
+    "Prediction lower": -0.13111967621308723,
+    "Prediction upper": 1.0027742702157325,
+    "Prediction status": "Approximate: m ± t(k − 2)·√(τ² + SE²).",
+    "Confidence level (%)": 95.0
+   }
+  ],
+  "Heterogeneity": [
+   {
+    "Q": 32.03862866219494,
+    "Q df": 13,
+    "Q p": 0.0023708273258331043,
+    "I² (%)": 59.423981166398086,
+    "Tau²": 0.05841711275167636
+   }
+  ],
+  "Leave one out": [
+   {
+    "Omitted source row": 1,
+    "Omitted study": "S01",
+    "Studies": 13,
+    "Estimate": 0.42540955297019295,
+    "Lower": 0.20806363608194478,
+    "Upper": 0.6427554698584412,
+    "Tau²": 0.06218186511303032,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 2,
+    "Omitted study": "S02",
+    "Studies": 13,
+    "Estimate": 0.4823056079325147,
+    "Lower": 0.26539944464271237,
+    "Upper": 0.6992117712223169,
+    "Tau²": 0.049084983919504804,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 3,
+    "Omitted study": "S03",
+    "Studies": 13,
+    "Estimate": 0.38635947818196625,
+    "Lower": 0.17891533078061161,
+    "Upper": 0.5938036255833209,
+    "Tau²": 0.04849714160271587,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 4,
+    "Omitted study": "S04",
+    "Studies": 13,
+    "Estimate": 0.42717154496830934,
+    "Lower": 0.20962659222995203,
+    "Upper": 0.6447164977066666,
+    "Tau²": 0.06272160403901517,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 5,
+    "Omitted study": "S05",
+    "Studies": 13,
+    "Estimate": 0.46117274824641774,
+    "Lower": 0.24618816710114547,
+    "Upper": 0.67615732939169,
+    "Tau²": 0.056601797726484285,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 6,
+    "Omitted study": "S06",
+    "Studies": 13,
+    "Estimate": 0.48103432965744414,
+    "Lower": 0.27023948667919895,
+    "Upper": 0.6918291726356893,
+    "Tau²": 0.04498924503559134,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 7,
+    "Omitted study": "S07",
+    "Studies": 13,
+    "Estimate": 0.43219209120354124,
+    "Lower": 0.20196895764605746,
+    "Upper": 0.6624152247610251,
+    "Tau²": 0.06725344254968144,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 8,
+    "Omitted study": "S08",
+    "Studies": 13,
+    "Estimate": 0.41639739232651085,
+    "Lower": 0.1930940395614524,
+    "Upper": 0.6397007450915693,
+    "Tau²": 0.062208074000799515,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 9,
+    "Omitted study": "S09",
+    "Studies": 13,
+    "Estimate": 0.3981596368150868,
+    "Lower": 0.20032765043280273,
+    "Upper": 0.595991623197371,
+    "Tau²": 0.04509109513725842,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 10,
+    "Omitted study": "S10",
+    "Studies": 13,
+    "Estimate": 0.44606627696862,
+    "Lower": 0.21423415217279834,
+    "Upper": 0.6778984017644416,
+    "Tau²": 0.06855238349054901,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 11,
+    "Omitted study": "S11",
+    "Studies": 13,
+    "Estimate": 0.4116922896658276,
+    "Lower": 0.194438815698239,
+    "Upper": 0.6289457636334161,
+    "Tau²": 0.05875137648676115,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 12,
+    "Omitted study": "S12",
+    "Studies": 13,
+    "Estimate": 0.4291590715934989,
+    "Lower": 0.21176281694327362,
+    "Upper": 0.6465553262437242,
+    "Tau²": 0.063139750386249,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 13,
+    "Omitted study": "S13",
+    "Studies": 13,
+    "Estimate": 0.4492065728221638,
+    "Lower": 0.22545379464267,
+    "Upper": 0.6729593510016576,
+    "Tau²": 0.06782391987821262,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 14,
+    "Omitted study": "S14",
+    "Studies": 13,
+    "Estimate": 0.4656479827968927,
+    "Lower": 0.24165682945712655,
+    "Upper": 0.6896391361366587,
+    "Tau²": 0.06103045999428422,
+    "Status": "Calculated"
+   }
+  ]
+ },
+ "rapporti": {
+  "Studies": [
+   {
+    "Study": "S01",
+    "Source row": 1,
+    "Estimate": 2.253971841132392,
+    "Standard error": 0.11831923542741304,
+    "Lower": 1.7874543960847848,
+    "Upper": 2.84224821161634,
+    "Weight (%)": 13.736135616713485
+   },
+   {
+    "Study": "S02",
+    "Source row": 2,
+    "Estimate": 0.9965237796910463,
+    "Standard error": 0.43385562453740395,
+    "Lower": 0.4257837566945379,
+    "Upper": 2.3323098353941227,
+    "Weight (%)": 5.7120096778812295
+   },
+   {
+    "Study": "S03",
+    "Source row": 3,
+    "Estimate": 3.075460373671166,
+    "Standard error": 0.3258075657633888,
+    "Lower": 1.62398582017237,
+    "Upper": 5.824223581593629,
+    "Weight (%)": 7.88078536911281
+   },
+   {
+    "Study": "S04",
+    "Source row": 4,
+    "Estimate": 1.491315962600394,
+    "Standard error": 0.0847635808802303,
+    "Lower": 1.2630448593369852,
+    "Upper": 1.7608426841420382,
+    "Weight (%)": 14.534734533939705
+   },
+   {
+    "Study": "S05",
+    "Source row": 5,
+    "Estimate": 2.018808689068776,
+    "Standard error": 0.2758374726338083,
+    "Lower": 1.1757145231713235,
+    "Upper": 3.466477995071684,
+    "Weight (%)": 9.153821018233847
+   },
+   {
+    "Study": "S06",
+    "Source row": 6,
+    "Estimate": 1.381970879032943,
+    "Standard error": 0.4181484244504,
+    "Lower": 0.6089341174794844,
+    "Upper": 3.1363713342263657,
+    "Weight (%)": 5.9803423570355445
+   },
+   {
+    "Study": "S07",
+    "Source row": 7,
+    "Estimate": 2.80208639615929,
+    "Standard error": 0.48055708996234964,
+    "Lower": 1.0925229912023178,
+    "Upper": 7.186748686085042,
+    "Weight (%)": 4.996600543932553
+   },
+   {
+    "Study": "S08",
+    "Source row": 8,
+    "Estimate": 2.061301156049418,
+    "Standard error": 0.31687915950324475,
+    "Lower": 1.1076777121255408,
+    "Upper": 3.835919428023215,
+    "Weight (%)": 8.095674252152817
+   },
+   {
+    "Study": "S09",
+    "Source row": 9,
+    "Estimate": 1.4563940946771026,
+    "Standard error": 0.14529226453980548,
+    "Lower": 1.095483673652422,
+    "Upper": 1.9362075492540112,
+    "Weight (%)": 12.991350330188153
+   },
+   {
+    "Study": "S10",
+    "Source row": 10,
+    "Estimate": 1.456751661418749,
+    "Standard error": 0.46794938829525284,
+    "Lower": 0.5821920632484564,
+    "Upper": 3.6450606887449903,
+    "Weight (%)": 5.178214423975177
+   },
+   {
+    "Study": "S11",
+    "Source row": 11,
+    "Estimate": 0.7065931818583847,
+    "Standard error": 0.187305967507087,
+    "Lower": 0.4894792815093761,
+    "Upper": 1.0200103324275076,
+    "Weight (%)": 11.740331876834684
+   }
+  ],
+  "Pooled": [
+   {
+    "Studies": 11,
+    "Omitted studies": 0,
+    "Pooling model": "Random effects (Paule–Mandel)",
+    "Interval method": "Modified Knapp–Hartung",
+    "Estimate": 1.6149520464616038,
+    "SE": 0.13052416531101577,
+    "Lower": 1.2074120890414681,
+    "Upper": 2.160049693092769,
+    "Prediction lower": 0.721036555512109,
+    "Prediction upper": 3.6171121872152057,
+    "Prediction status": "Approximate: m ± t(k − 2)·√(τ² + SE²).",
+    "Confidence level (%)": 95.0
+   }
+  ],
+  "Heterogeneity": [
+   {
+    "Q": 36.600791005895644,
+    "Q df": 10,
+    "Q p": 6.63338711619789e-05,
+    "I² (%)": 72.67818611245532,
+    "Tau²": 0.11002785561867931
+   }
+  ],
+  "Leave one out": [
+   {
+    "Omitted source row": 1,
+    "Omitted study": "S01",
+    "Studies": 10,
+    "Estimate": 1.5311324906626174,
+    "Lower": 1.1149772525805404,
+    "Upper": 2.1026139309450755,
+    "Tau²": 0.10923169474852107,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 2,
+    "Omitted study": "S02",
+    "Studies": 10,
+    "Estimate": 1.6639863712492273,
+    "Lower": 1.224069585928816,
+    "Upper": 2.262004281073764,
+    "Tau²": 0.11315537412994764,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 3,
+    "Omitted study": "S03",
+    "Studies": 10,
+    "Estimate": 1.527002021905621,
+    "Lower": 1.1450133275984176,
+    "Upper": 2.0364262307710432,
+    "Tau²": 0.0903337033374856,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 4,
+    "Omitted study": "S04",
+    "Studies": 10,
+    "Estimate": 1.6398325304324135,
+    "Lower": 1.1727833548127127,
+    "Upper": 2.29287934282952,
+    "Tau²": 0.12809010213642896,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 5,
+    "Omitted study": "S05",
+    "Studies": 10,
+    "Estimate": 1.5814272412301105,
+    "Lower": 1.1455707696555144,
+    "Upper": 2.183114466212096,
+    "Tau²": 0.12365179104224812,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 6,
+    "Omitted study": "S06",
+    "Studies": 10,
+    "Estimate": 1.6351697250931403,
+    "Lower": 1.1867518478620038,
+    "Upper": 2.2530236920870457,
+    "Tau²": 0.12744328031184507,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 7,
+    "Omitted study": "S07",
+    "Studies": 10,
+    "Estimate": 1.5688772228479997,
+    "Lower": 1.15759680217715,
+    "Upper": 2.126280701313289,
+    "Tau²": 0.11117263637956841,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 8,
+    "Omitted study": "S08",
+    "Studies": 10,
+    "Estimate": 1.5826459421655314,
+    "Lower": 1.1488036764925917,
+    "Upper": 2.180327439323942,
+    "Tau²": 0.12333969087857377,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 9,
+    "Omitted study": "S09",
+    "Studies": 10,
+    "Estimate": 1.6430527089615432,
+    "Lower": 1.1786490973489936,
+    "Upper": 2.2904375954623224,
+    "Tau²": 0.12749272711304704,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 10,
+    "Omitted study": "S10",
+    "Studies": 10,
+    "Estimate": 1.6281601372602774,
+    "Lower": 1.1820531802934502,
+    "Upper": 2.242627892516059,
+    "Tau²": 0.1285953928711353,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 11,
+    "Omitted study": "S11",
+    "Studies": 10,
+    "Estimate": 1.7743203449937182,
+    "Lower": 1.4512259107388124,
+    "Upper": 2.169347076401004,
+    "Tau²": 0.02298925607830701,
+    "Status": "Calculated"
+   }
+  ]
+ },
+ "confine": {
+  "Studies": [
+   {
+    "Study": "S01",
+    "Source row": 1,
+    "Estimate": 0.4711395968688173,
+    "Standard error": 0.45233719068582245,
+    "Lower": -0.4154250057434217,
+    "Upper": 1.3577041994810564,
+    "Weight (%)": 2.058940247484022
+   },
+   {
+    "Study": "S02",
+    "Source row": 2,
+    "Estimate": 0.3787652328048688,
+    "Standard error": 0.09927059110445616,
+    "Lower": 0.1841984495161324,
+    "Upper": 0.5733320160936052,
+    "Weight (%)": 42.74911420781385
+   },
+   {
+    "Study": "S03",
+    "Source row": 3,
+    "Estimate": 0.5107749391464406,
+    "Standard error": 0.416811656247848,
+    "Lower": -0.30616089543583114,
+    "Upper": 1.3277107737287124,
+    "Weight (%)": 2.424870917045208
+   },
+   {
+    "Study": "S04",
+    "Source row": 4,
+    "Estimate": 0.42992499851698085,
+    "Standard error": 0.13833860735433764,
+    "Lower": 0.15878631043105113,
+    "Upper": 0.7010636866029105,
+    "Weight (%)": 22.013116769741114
+   },
+   {
+    "Study": "S05",
+    "Source row": 5,
+    "Estimate": 0.360930271291184,
+    "Standard error": 0.4083319056704539,
+    "Lower": -0.4393855575615125,
+    "Upper": 1.1612461001438805,
+    "Weight (%)": 2.526630328698501
+   },
+   {
+    "Study": "S06",
+    "Source row": 6,
+    "Estimate": 0.2579921236128223,
+    "Standard error": 0.4461971702416063,
+    "Lower": -0.6165382600644135,
+    "Upper": 1.1325225072900582,
+    "Weight (%)": 2.115995367943262
+   },
+   {
+    "Study": "S07",
+    "Source row": 7,
+    "Estimate": 0.6077083539338687,
+    "Standard error": 0.5863798157429031,
+    "Lower": -0.5415749661834547,
+    "Upper": 1.756991674051192,
+    "Weight (%)": 1.2252093733036715
+   },
+   {
+    "Study": "S08",
+    "Source row": 8,
+    "Estimate": 0.48750881134511354,
+    "Standard error": 0.13346198363866904,
+    "Lower": 0.2259281301080482,
+    "Upper": 0.7490894925821789,
+    "Weight (%)": 23.651200245911056
+   },
+   {
+    "Study": "S09",
+    "Source row": 9,
+    "Estimate": 0.2703689508649282,
+    "Standard error": 0.5840692052638734,
+    "Lower": -0.8743856559311961,
+    "Upper": 1.4151235576610524,
+    "Weight (%)": 1.2349225420593273
+   }
+  ],
+  "Pooled": [
+   {
+    "Studies": 9,
+    "Omitted studies": 0,
+    "Pooling model": "Random effects (Paule–Mandel)",
+    "Interval method": "Modified Knapp–Hartung",
+    "Estimate": 0.4193094967383832,
+    "SE": 0.06490589875866881,
+    "Lower": 0.26963622580174995,
+    "Upper": 0.5689827676750164,
+    "Prediction lower": 0.2658314344622089,
+    "Prediction upper": 0.5727875590145575,
+    "Prediction status": "Approximate: m ± t(k − 2)·√(τ² + SE²).",
+    "Confidence level (%)": 95.0
+   }
+  ],
+  "Heterogeneity": [
+   {
+    "Q": 0.8145091003753541,
+    "Q df": 8,
+    "Q p": 0.9991706443434679,
+    "I² (%)": 0.0,
+    "Tau²": 0.0
+   }
+  ],
+  "Leave one out": [
+   {
+    "Omitted source row": 1,
+    "Omitted study": "S01",
+    "Studies": 8,
+    "Estimate": 0.4182199120487818,
+    "Lower": 0.2631370140546755,
+    "Upper": 0.5733028100428881,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 2,
+    "Omitted study": "S02",
+    "Studies": 8,
+    "Estimate": 0.44958381206787834,
+    "Lower": 0.24674306464578988,
+    "Upper": 0.6524245594899667,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 3,
+    "Omitted study": "S03",
+    "Studies": 8,
+    "Estimate": 0.4170364596100243,
+    "Lower": 0.26166303429328636,
+    "Upper": 0.5724098849267621,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 4,
+    "Omitted study": "S04",
+    "Studies": 8,
+    "Estimate": 0.41631309182331927,
+    "Lower": 0.24251879310117228,
+    "Upper": 0.5901073905454662,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 5,
+    "Omitted study": "S05",
+    "Studies": 8,
+    "Estimate": 0.42082275848441936,
+    "Lower": 0.2653682516165318,
+    "Upper": 0.5762772653523068,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 6,
+    "Omitted study": "S06",
+    "Studies": 8,
+    "Estimate": 0.422796755106955,
+    "Lower": 0.26766866594778754,
+    "Upper": 0.5779248442661225,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 7,
+    "Omitted study": "S07",
+    "Studies": 8,
+    "Estimate": 0.416972584209477,
+    "Lower": 0.262545579271942,
+    "Upper": 0.5713995891470122,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 8,
+    "Omitted study": "S08",
+    "Studies": 8,
+    "Estimate": 0.3981828300246569,
+    "Lower": 0.22253402466641997,
+    "Upper": 0.5738316353828938,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   },
+   {
+    "Omitted source row": 9,
+    "Omitted study": "S09",
+    "Studies": 8,
+    "Estimate": 0.4211717950553574,
+    "Lower": 0.2667371966509786,
+    "Upper": 0.5756063934597362,
+    "Tau²": 0.0,
+    "Status": "Calculated"
+   }
+  ]
+ }
+}

@@ -39,14 +39,18 @@ from analisi import control_chart, control_chart_plot
 from analisi import gage_rr, gage_rr_plot
 from analisi import pivot_table
 from analisi import pls_regression, pls_regression_plot
+from analisi import ridge_regression, ridge_regression_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
+from analisi import meta_cumulative_plot
 from analisi import pca_graphs, pca_overlays
 from analisi.layout_arrangement import change_objects, layered, positioned, step_layered, translated, with_appearance
 from analisi.layout_geometry import PANEL_LIMIT
 from analisi.layout_panels import (LayoutPanel, PanelAlignmentError, bounded_translation, center_on_page,
                                    copy_layout_panels, layout_shifts, panel_rectangle, plan_panels,
                                    replacement_geometry, targets_fit)
+from analisi.xy_error_bands import xy_band_style_changed
+from analisi.xy_errors import XY_ERRORS
 from analisi.xy_series import SERIES_SOURCES, XY_METHOD
 from analisi._version import RELEASE_CHANNEL, VERSION_LABEL
 from analisi.analysis_chain import ChainCancelled
@@ -111,6 +115,7 @@ from analisi import distance_correlation
 from analisi import permanova
 from analisi import permanova_factorial
 from analisi import sign_test
+from analisi import mann_kendall
 from analisi import manova
 from analisi.tolerance_intervals import SHOW_GRAPH as TOLERANCE_GRAPH, TOLERANCE
 from analisi.weibull_aft import METHOD as WEIBULL_AFT, SHOW_GRAPH as WEIBULL_GRAPH
@@ -202,7 +207,7 @@ def _saved_recipe(run):
                               time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
                               *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
                               *gage_rr_plot.METHODS, pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
-                              *pls_regression_plot.METHODS}
+                              *pls_regression_plot.METHODS, *ridge_regression_plot.METHODS, *meta_cumulative_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
 
@@ -769,6 +774,7 @@ class MainWindow(QMainWindow):
         self.formula_dependencies = None
         self.result_tabs = None
         self.cell_search = None  # Edit → Find/Replace in Cells, created on first use.
+        self.project_search = None  # Edit → Find in Project, created on first use.
         self.table_font = font_preference(config_path())
         from .info_defaults import InfoDefaults
         prefs = load_preferences(config_path())
@@ -1120,6 +1126,8 @@ class MainWindow(QMainWindow):
           tip=qt("qt.find_cells_tip"))
         a("replace_cells", qt("qt.replace_cells"), lambda: self.open_cell_search(replace=True), icon="type",
           shortcut="Ctrl+H", tip=qt("qt.replace_cells_tip"))
+        a("find_project", qt("qt.find_project"), self.open_project_search, icon="search",
+          shortcut="Ctrl+Alt+F", tip=qt("qt.find_project_tip"))
         a("combined_navigator", tr("command.toggle_data_results"), self.toggle_combined_navigator,
           icon="panel-bottom").setCheckable(True)
         for prefix, step, key, icon in (("previous", -1, "PgUp", "arrow-left"), ("next", 1, "PgDown", "arrow-right")):
@@ -1185,6 +1193,7 @@ class MainWindow(QMainWindow):
           lambda: self.analyze(method=QUANTILE_REGRESSION))
         a("hurdle_count", method_label(HURDLE_COUNT) + "…", lambda: self.analyze(method=HURDLE_COUNT))
         a("pls_regression", tr("pls.menu"), lambda: self.analyze(method=pls_regression.METHOD))
+        a("ridge_regression", tr("ridge.menu"), lambda: self.analyze(method=ridge_regression.METHOD))
         a("canonical_correlation", method_label(CANONICAL_CORRELATION) + "…",
           lambda: self.analyze(method=CANONICAL_CORRELATION))
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
@@ -1193,6 +1202,7 @@ class MainWindow(QMainWindow):
         a("kmedoids", tr("kmedoids.menu"), lambda: self.analyze(method=kmedoids.METHOD))
         a("permanova_factorial", tr("pfact.menu"), lambda: self.analyze(method=permanova_factorial.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
+        a("mann_kendall", tr("mk.menu"), lambda: self.analyze(method=mann_kendall.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
         a("gage_rr", tr("grr.menu"), lambda: self.analyze(method=gage_rr.METHOD), icon="chart-column")
         a("manova", tr("manova.menu"), lambda: self.analyze(method=manova.METHOD))
@@ -1475,6 +1485,14 @@ class MainWindow(QMainWindow):
             self.cell_search = CellSearchPanel(self)
         self.cell_search.present(replace=replace)
 
+    def open_project_search(self):
+        """Edit → Find in Project…: one reusable read-only panel on the active project tab."""
+        from .project_search import ProjectSearchPanel
+
+        if self.project_search is None:
+            self.project_search = ProjectSearchPanel(self)
+        self.project_search.present()
+
     def replace_in_cells(self, target, plan):
         """Apply a Replace All preview: one Undo step and one recalculation. True when the cells changed."""
         from .cell_search import search_target
@@ -1663,6 +1681,7 @@ class MainWindow(QMainWindow):
         searchable = search_target(self) if has_table else None
         self.actions["find_cells"].setEnabled(searchable is not None)
         self.actions["replace_cells"].setEnabled(searchable is not None)  # Results open the panel in search mode.
+        self.actions["find_project"].setEnabled(idle)
         if self.cell_search is not None and self.cell_search.isVisible():
             self.cell_search.refresh_target()
         self.actions["copy"].setEnabled(has_table or graph_clipboard or kind == "info")
@@ -1799,8 +1818,8 @@ class MainWindow(QMainWindow):
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
-                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "sign_test", "control_chart", "gage_rr", "manova",
+                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "sign_test", "mann_kendall", "control_chart", "gage_rr", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -2062,6 +2081,8 @@ class MainWindow(QMainWindow):
         if self.page is not None and getattr(self.page, "xy_source_dock", None) is not None:
             self.page.xy_source_dock.refresh_from_project()
         self.update_actions()
+        if self.project_search is not None:
+            self.project_search.project_mutated()
         if self.gallery is not None:
             self.gallery.sync()
 
@@ -3070,6 +3091,8 @@ class MainWindow(QMainWindow):
             self.refresh()
         else:
             self.update_title()
+            if self.project_search is not None:
+                self.project_search.project_mutated()
         self.refresh_runs([run for run in stale if run.result is not None])
         return True
 
@@ -3182,7 +3205,7 @@ class MainWindow(QMainWindow):
             page.layout_objects_split = QSplitter(Qt.Orientation.Horizontal)
             page.layout_objects_split.addWidget(preview)
             line.addWidget(page.layout_objects_split, 1)
-        elif run is not None and run.method in (XY_METHOD, replicate_traces.METHOD) and paper is None:
+        elif run is not None and run.method in (XY_METHOD, XY_ERRORS, replicate_traces.METHOD) and paper is None:
             page.xy_source_split = QSplitter(Qt.Orientation.Horizontal)
             page.xy_source_split.addWidget(preview)
             line.addWidget(page.xy_source_split, 1)
@@ -3354,7 +3377,8 @@ class MainWindow(QMainWindow):
         def commit(style):
             previous = run.style or {}
             label_edit = previous.get(LABELS) != style.get(LABELS) and (has_label_offsets(previous) or has_label_offsets(style))
-            self.commit_style(run, style, project=project, record_history=run.method == GROUPED_GRAPH or label_edit)
+            band_edit = xy_band_style_changed(previous, style) or (run.method == XY_ERRORS and previous != style)
+            self.commit_style(run, style, project=project, record_history=run.method == GROUPED_GRAPH or label_edit or band_edit)
 
         self.inspector = GraphInspector(run, canvas, confirmed=lambda: run.style,
                                         commit=commit,
@@ -3805,7 +3829,7 @@ class MainWindow(QMainWindow):
                          paper=paper if paper is not None or not saved_layout else result.figure.get_size_inches(),
                          imported_layout=saved_layout and paper is not None, reference=reference,
                          placeholders=empty, saved_layout=saved_layout)
-            if kind == "graph" and run.method in (XY_METHOD, replicate_traces.METHOD):
+            if kind == "graph" and run.method in (XY_METHOD, XY_ERRORS, replicate_traces.METHOD):
                 # The traces per replicate carry the native XY point metadata: the same explorer and source sheet.
                 from .xy_point_explorer import PointExplorer, can_explore
                 from .xy_source_dock import XYSourceDockController
@@ -7311,6 +7335,8 @@ class MainWindow(QMainWindow):
         self._drop_gallery()
         self.gallery_view = {"kind": None, "text": ""}
         self.sessions.active = session
+        if self.project_search is not None:
+            self.project_search.invalidate_for_project_switch()
         self._install()
 
     def switch_project(self, session):
@@ -7380,6 +7406,8 @@ class MainWindow(QMainWindow):
             self.dispose_inspector()
             self.info_editor = None
             closing.reset(Project(closing.project.number))
+            if self.project_search is not None:
+                self.project_search.invalidate_for_project_switch()
             self._install()
         else:
             self._activate(target, capture=False)
@@ -7531,6 +7559,8 @@ class MainWindow(QMainWindow):
                 self.recovery.forget(self.project)
             project.number = self.project.number
             self.sessions.active.reset(project)
+            if self.project_search is not None:
+                self.project_search.invalidate_for_project_switch()
         else:
             self.project_number = max(self.project_number + 1, project.number)
             project.number = self.project_number
@@ -7963,6 +7993,8 @@ class MainWindow(QMainWindow):
         self.timer.stop()
         self.live_layout.timer.stop()
         self.close_worksheet_notes()
+        if self.project_search is not None:
+            self.project_search.close()
         self._drop_gallery()
         self.worker.shutdown(wait=False, cancel_futures=True)
         if self.recovery is not None:  # Every project was saved or discarded: their copies go.

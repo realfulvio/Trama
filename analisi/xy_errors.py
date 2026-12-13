@@ -7,8 +7,12 @@ import pandas as pd
 from .axis_breaks import mark_supported
 from .linked_axes import mark_linked_axes
 from .plot_insets import mark_insets_supported
+from .point_style import attach_points
 from .field_error import FieldError
 from .reporting import Result, _plot
+from .worksheet_column_identity import current_ids
+from .worksheet_row_identity import ROW_SPANS
+from .xy_error_bands import XY_Y_INTERVALS_ATTR, XYVerticalIntervals
 
 XY_ERRORS = "XY error bars"
 X_DISTANCE = "X error distance"
@@ -345,9 +349,13 @@ def xy_errors(frame, options):
     if group and (data[group].dtype == object or isinstance(data[group].dtype, pd.StringDtype)):
         data[group] = data[group].replace(r"^\s*$", np.nan, regex=True)
 
-    data = data.dropna()
+    raw_data = data
+    raw_positions = np.arange(len(raw_data), dtype=np.int64)
+    keep_mask = raw_data.notna().all(axis=1).to_numpy(dtype=bool)
+    data = raw_data.loc[keep_mask]
     if data.empty:
         raise FieldError("Y", "No complete observations with error values.")
+    kept_positions = raw_positions[keep_mask]
 
     if x_legacy:
         vals = data[x_legacy].to_numpy(dtype=float)
@@ -372,18 +380,115 @@ def xy_errors(frame, options):
     )
 
     figure, axes = _plot(XY_ERRORS, x, y)
+    axes._tramastat_numeric_axes = ("x", "y")
     mark_supported(axes)
     mark_linked_axes(axes, "x", "y")
     mark_insets_supported(axes)
-    groups = data.groupby(group, sort=False, observed=True) if group else [("All", data)]
-    for label, part in groups:
+
+    uid = frame.attrs.get("dataset_uid")
+    row_spans = frame.attrs.get(ROW_SPANS)
+    y_col_id = current_ids(frame).get(y)
+
+    if group:
+        group_values = data[group].to_numpy()
+        unique_groups = list(dict.fromkeys(group_values.tolist()))
+        groups = []
+        for label in unique_groups:
+            sel = group_values == label
+            groups.append((label, data.iloc[sel], kept_positions[sel]))
+    else:
+        groups = [("All", data, kept_positions)]
+
+    def _build_intervals(label, part, part_pos, dy_down, dy_up, y_whiskers, y_caps, x_whiskers, x_caps):
+        if not has_y:
+            return None
+        if group:
+            gcol = raw_data[group]
+            in_g = (
+                (gcol == label).to_numpy(dtype=bool, na_value=False)
+                | gcol.isna().to_numpy(dtype=bool, na_value=False)
+            )
+            slot_pos = np.flatnonzero(in_g)
+            local = np.searchsorted(slot_pos, part_pos)
+            length = len(slot_pos)
+        else:
+            slot_pos = raw_positions
+            local = part_pos
+            length = len(raw_data)
+        x_arr = raw_data[x].to_numpy(dtype=float)[slot_pos].copy()
+        y_arr = raw_data[y].to_numpy(dtype=float)[slot_pos].copy()
+        lo_arr = np.full(length, np.nan, dtype=float)
+        hi_arr = np.full(length, np.nan, dtype=float)
+        valid_arr = np.zeros(length, dtype=bool)
+        center_vals = part[y].to_numpy(dtype=float)
+        if y_mode == "Endpoints":
+            lo_vals = center_vals if y_dir == "Positive only" else part[y_lower].to_numpy(dtype=float)
+            hi_vals = center_vals if y_dir == "Negative only" else part[y_upper].to_numpy(dtype=float)
+        else:
+            lo_vals = center_vals - dy_down
+            hi_vals = center_vals + dy_up
+        lo_arr[local] = lo_vals
+        hi_arr[local] = hi_vals
+        valid_arr[local] = True
+        return XYVerticalIntervals(
+            x=x_arr,
+            y=y_arr,
+            lower=lo_arr,
+            upper=hi_arr,
+            valid=valid_arr,
+            y_whiskers=tuple(y_whiskers),
+            y_caps=tuple(y_caps),
+            x_whiskers=tuple(x_whiskers),
+            x_caps=tuple(x_caps),
+            direction=y_dir,
+        )
+
+    def _attach_series_meta(container, label, part, part_pos, dy_down, dy_up, x_caps, y_caps, x_whiskers, y_whiskers):
+        plotline = container.lines[0]
+        if plotline is not None:
+            setattr(plotline, "_tramastat_xy_name", str(label))
+            setattr(plotline, "_tramastat_xy_source", (uid, None, y_col_id))
+            attach_points(
+                plotline,
+                part_pos + 1,
+                part[x].to_numpy(dtype=float),
+                part[y].to_numpy(dtype=float),
+                (x, y),
+                len(frame),
+                row_spans=row_spans,
+                data=frame,
+            )
+        intervals = _build_intervals(label, part, part_pos, dy_down, dy_up, y_whiskers, y_caps, x_whiskers, x_caps)
+        if intervals is not None:
+            setattr(container, XY_Y_INTERVALS_ATTR, intervals)
+
+    for label, part, part_pos in groups:
         if is_legacy:
             xerr = part[x_legacy].to_numpy() if x_legacy else None
             yerr = None
+            dy_down = dy_up = None
             if has_y:
-                down, up = _axis_distances(part, y, y_lower, y_upper, y_mode, Y_LOWER, Y_UPPER, "Y")
-                yerr = np.stack([down, up])
-            axes.errorbar(part[x], part[y], xerr=xerr, yerr=yerr, fmt="o", capsize=4, label=str(label))
+                dy_down, dy_up = _axis_distances(part, y, y_lower, y_upper, y_mode, Y_LOWER, Y_UPPER, "Y")
+                yerr = np.stack([dy_down, dy_up])
+            container = axes.errorbar(part[x], part[y], xerr=xerr, yerr=yerr, fmt="o", capsize=4, label=str(label))
+            _plotline, caplines, barlinecols = container.lines
+            c_idx = 0
+            x_caps = ()
+            if has_x and len(caplines) >= c_idx + 2:
+                x_caps = (caplines[c_idx], caplines[c_idx + 1])
+                c_idx += 2
+            y_caps = ()
+            if has_y and len(caplines) >= c_idx + 2:
+                y_caps = (caplines[c_idx], caplines[c_idx + 1])
+            w_idx = 0
+            x_whiskers = ()
+            if has_x and len(barlinecols) > w_idx:
+                x_whiskers = (barlinecols[w_idx],)
+                w_idx += 1
+            y_whiskers = ()
+            if has_y and len(barlinecols) > w_idx:
+                y_whiskers = (barlinecols[w_idx],)
+            _attach_series_meta(container, label, part, part_pos, dy_down, dy_up, x_caps, y_caps, x_whiskers, y_whiskers)
             continue
 
         xerr = None
@@ -399,6 +504,7 @@ def xy_errors(frame, options):
             xerr = np.stack([dx_down, dx_up])
 
         yerr = None
+        dy_down = dy_up = None
         if has_y:
             down, up = _axis_distances(part, y, y_lower, y_upper, y_mode, Y_LOWER, Y_UPPER, "Y")
             dy_down = np.zeros(len(part), dtype=float) if y_dir == "Positive only" else down
@@ -424,8 +530,9 @@ def xy_errors(frame, options):
             for whisker in barlinecols:
                 whisker.set_linestyle(mpl_ls)
 
-        if caplines and (x_dir != "Both" or y_dir != "Both"):
-            kept_caps = []
+        x_caps = []
+        y_caps = []
+        if caplines:
             idx = 0
             if has_x and len(caplines) >= idx + 2:
                 left_cap, right_cap = caplines[idx], caplines[idx + 1]
@@ -433,28 +540,41 @@ def xy_errors(frame, options):
                 if x_dir == "Positive only":
                     left_cap.remove()
                 else:
-                    kept_caps.append(left_cap)
+                    x_caps.append(left_cap)
                 if x_dir == "Negative only":
                     right_cap.remove()
                 else:
-                    kept_caps.append(right_cap)
+                    x_caps.append(right_cap)
             if has_y and len(caplines) >= idx + 2:
                 bottom_cap, top_cap = caplines[idx], caplines[idx + 1]
                 idx += 2
                 if y_dir == "Positive only":
                     bottom_cap.remove()
                 else:
-                    kept_caps.append(bottom_cap)
+                    y_caps.append(bottom_cap)
                 if y_dir == "Negative only":
                     top_cap.remove()
                 else:
-                    kept_caps.append(top_cap)
-            axes.containers[-1] = ErrorbarContainer(
-                (plotline, tuple(kept_caps), barlinecols),
-                has_xerr=container.has_xerr,
-                has_yerr=container.has_yerr,
-                label=container.get_label(),
-            )
+                    y_caps.append(top_cap)
+            if x_dir != "Both" or y_dir != "Both":
+                kept_caps = [*x_caps, *y_caps]
+                container = ErrorbarContainer(
+                    (plotline, tuple(kept_caps), barlinecols),
+                    has_xerr=container.has_xerr,
+                    has_yerr=container.has_yerr,
+                    label=container.get_label(),
+                )
+                axes.containers[-1] = container
+
+        w_idx = 0
+        x_whiskers = ()
+        if has_x and len(barlinecols) > w_idx:
+            x_whiskers = (barlinecols[w_idx],)
+            w_idx += 1
+        y_whiskers = ()
+        if has_y and len(barlinecols) > w_idx:
+            y_whiskers = (barlinecols[w_idx],)
+        _attach_series_meta(container, label, part, part_pos, dy_down, dy_up, x_caps, y_caps, x_whiskers, y_whiskers)
 
     if group:
         axes.legend()

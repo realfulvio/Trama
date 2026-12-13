@@ -59,6 +59,8 @@ from analisi.qq_panels import PANEL_KEY
 from analisi.series_layers import XY_SERIES_ORDER
 from analisi.worksheet_row_identity import row_tokens
 from analisi.workbench import analyse
+from analisi.xy_error_bands import (INTERVAL_STYLE, clean_band_options, has_y_intervals,
+                                     validate_band_confirmation)
 from analisi.xy_series import (BAR_WIDTH, BARS, DRAW_STYLES, RECIPE_KEYS, SCALES as XY_SCALES, SERIES_SOURCES,
                                SIDES, STEP, _is_compatible_column, assign_colors, new_series_id, parse_bar_width,
                                prune_options, resolve_xy_entries, series_entries_from_options, xy_series)
@@ -66,6 +68,7 @@ from analisi.xy_series import (BAR_WIDTH, BARS, DRAW_STYLES, RECIPE_KEYS, SCALES
 from .graph_axis_click import right_y_axes
 from .strings import qt
 from .theme import fit_dialog, keep_on_screen
+from .xy_error_bands import XYBandControls, series_default_color, translate_band_error
 
 # Captions are catalog keys shared with the classic dialog (analisi/graph_dialog.py, which needs Tk).
 AXIS_FIELDS = {"min": "graph.axis.min", "max": "graph.axis.max", "step": "graph.axis.step",
@@ -457,7 +460,8 @@ class GraphFormatDialog(QDialog):
         elif self.imported_errors is not None:
             fit_dialog(self, 620, 670)
         else:
-            fit_dialog(self, 940 if self.xy is not None else 620, 600 if self.xy is not None else 560)
+            default_height = 640 if getattr(self, "xy_band_controls", None) is not None else 560
+            fit_dialog(self, 940 if self.xy is not None else 620, 600 if self.xy is not None else default_height)
         if hasattr(parent, "show_shortcuts"):
             QShortcut(QKeySequence("F1"), self, parent.show_shortcuts)
         if initial_axis == "right" and self.right is not None:
@@ -1066,6 +1070,8 @@ class GraphFormatDialog(QDialog):
             self.insets_note.setObjectName(banner)
             self.insets_note.style().unpolish(self.insets_note)
             self.insets_note.style().polish(self.insets_note)
+        if hasattr(self, "xy_band_controls"):
+            self._refresh_xy_band_state()
 
     def _preview_plot_insets(self, records, *, prior):
         figure = self.axes.figure
@@ -1726,6 +1732,19 @@ class GraphFormatDialog(QDialog):
             self.series_bar_fields = BarAppearanceFields()
             appearance.addWidget(self.series_bar_fields)
             form.addRow(self.series_bar_group)
+        self.xy_band_controls = None
+        has_xy_bands = (
+            not self._grouped_present
+            and (any(has_y_intervals(s) for s in self.series)
+                 or any(isinstance(opts, dict) and INTERVAL_STYLE in opts for opts in self.series_values.values()))
+        )
+        if has_xy_bands:
+            self.xy_band_controls = XYBandControls(self._on_xy_band_changed)
+            form.addRow(self.xy_band_controls)
+            if "color" in self.series_fields:
+                self.series_fields["color"].textChanged.connect(lambda _=None: self._refresh_xy_band_state())
+            for scale_box in self.scales.values():
+                scale_box.currentIndexChanged.connect(lambda _=0: self._refresh_xy_band_state())
         if self.grouped is not None or self.xy is not None:
             self.preview_group = QGroupBox(tr("graph.format.preview"))
             self.series_columns = columns
@@ -1921,7 +1940,38 @@ class GraphFormatDialog(QDialog):
                 self.xy_side[_xy_series_id(series)] = self.side.value() or "Left"
         self._break_states()
         self._linked_states()
+        self._refresh_xy_band_state()
         self._update_xy_preview()
+
+    def _on_xy_band_changed(self, *_):
+        self._store_series()
+        self._refresh_xy_band_state()
+        if self.xy is not None:
+            self._update_xy_preview()
+
+    def _refresh_xy_band_state(self):
+        if self.xy_band_controls is None:
+            return
+        series = self.series[self.series_index] if 0 <= self.series_index < len(self.series) else None
+        draw = self.draw.value() if (self.draw is not None and series and series.kind == "xy") else None
+        side = self.side.value() if (self.side is not None and series and series.kind == "xy") else None
+        scales = {dim: box.value() for dim, box in self.scales.items()}
+        draft_style = {}
+        if self.axis_breaks:
+            draft_style[AXIS_BREAKS] = self.axis_breaks
+        if self.plot_insets:
+            draft_style[PLOT_INSETS] = self.plot_insets
+        color_text = self.series_fields["color"].text().strip() if "color" in self.series_fields else ""
+        opts = {"color": color_text} if color_text else {}
+        self.xy_band_controls.refresh_state(
+            self.axes,
+            series,
+            draft_style,
+            scales=scales,
+            draw_style=draw,
+            side=side,
+            default_color=series_default_color(series, opts) if series is not None else None,
+        )
 
     def _has_bars(self):
         styles = dict(self.xy_style)
@@ -2031,6 +2081,8 @@ class GraphFormatDialog(QDialog):
                 options[BAR_APPEARANCE] = bar_draft
             else:
                 options.pop(BAR_APPEARANCE, None)
+        if self.xy_band_controls is not None and not series.key.startswith(GROUPED_PREFIX):
+            options = self.xy_band_controls.apply_to(options)
         if self.scope_indexes:
             self._share_series_edits(self.series_values.get(series.key, {}), options, forced)
         if options:
@@ -2171,6 +2223,8 @@ class GraphFormatDialog(QDialog):
                 field.setText(str(value))
         if self.series_bar_fields is not None:
             self.series_bar_fields.set_appearance(options.get(BAR_APPEARANCE, {}))
+        if self.xy_band_controls is not None and series is not None:
+            self.xy_band_controls.load(options, series_default_color(series, options))
         if self.draw is not None:
             active = series is not None and series.kind == "xy"
             self.draw.setEnabled(active)
@@ -2285,6 +2339,7 @@ class GraphFormatDialog(QDialog):
         else:
             hint = tr("graph.series.hint")
         self.series_hint.setText(hint)
+        self._refresh_xy_band_state()
 
     def _references(self):
         page = self._tab(tr("graph.format.references"))
@@ -2414,8 +2469,18 @@ class GraphFormatDialog(QDialog):
 
                         value = validate_appearance(value)
                     values[name] = value
-                parsed[key] = values
-            style["series"] = parsed
+                values = clean_band_options(values)
+                if "interval_band_color" in values and not is_color_like(values["interval_band_color"]):
+                    index = next((i for i, item in enumerate(self.series) if item.key == key), -1)
+                    if index >= 0 and self.selector.currentIndex() != index:
+                        self.selector.setCurrentIndex(index)
+                    if self.xy_band_controls is not None:
+                        self._focus(2, self.xy_band_controls.color.edit)
+                    raise ValueError(qt("qt.xy_band_color_invalid"))
+                if values:
+                    parsed[key] = values
+            if parsed:
+                style["series"] = parsed
         if self.grouped_labels is not None:
             self.grouped_labels.apply(style)
         label_records = [deepcopy(rec) for rec in self.grouped_label_non_grouped]
@@ -2745,7 +2810,13 @@ class GraphFormatDialog(QDialog):
             self._focus(2, self.draw)
 
     def show_error(self, error):
-        if isinstance(error, FieldError) and self.xy is not None:
+        if isinstance(error, FieldError) and getattr(error, "series_key", None) and self.xy_band_controls is not None:
+            for index, series in enumerate(self.series):
+                if series.key == error.series_key:
+                    self.selector.setCurrentIndex(index)
+                    break
+            self._focus(2, self.xy_band_controls.mode)
+        elif isinstance(error, FieldError) and self.xy is not None:
             self._focus_xy_error(error)
         elif isinstance(error, FieldError) and self.grouped_draw is not None:
             if error.field == GROUPED_BAR_SPACING and self.spacing_enabled is not None:
@@ -2784,7 +2855,7 @@ class GraphFormatDialog(QDialog):
 
             from .legend import translate_legend_error
 
-            for translate in (translate_message, lambda value: translate_message(value, "xy.error."),
+            for translate in (translate_band_error, translate_message, lambda value: translate_message(value, "xy.error."),
                               translate_grouped_error, translate_label_error, translate_legend_error,
                               translate_guide_error, translate_breaks_error, translate_linked_error):
                 text = translate(error)
@@ -2823,6 +2894,12 @@ class GraphFormatDialog(QDialog):
                     self._check_linked(style)
             elif self.xy is None:
                 validate_graph_style(self.axes, style)
+                validate_band_confirmation(
+                    self.axes,
+                    style,
+                    scales={dim: style.get(dim + "scale", "linear") for dim in ("x", "y")},
+                    previous_style=self.style,
+                )
                 if style.get(AXIS_BREAKS) and style[AXIS_BREAKS] != self.style.get(AXIS_BREAKS):
                     scales = {dimension: style.get(dimension + "scale", "linear") for dimension in ("x", "y")}
                     reason = (axis_breaks_problem(self.axes, style[AXIS_BREAKS], scales=scales)
@@ -2841,6 +2918,12 @@ class GraphFormatDialog(QDialog):
             else:
                 if "ylabel" not in self.style and style["ylabel"] == self.axes.get_ylabel():
                     style.pop("ylabel")
+                validate_band_confirmation(
+                    self.axes,
+                    style,
+                    scales={dim: style.get(dim + "scale", "linear") for dim in ("x", "y")},
+                    previous_style=self.style,
+                )
                 self._prepare_xy(style, self._xy_options(style))
                 # Breaks chosen here must show on the graph; saved ones that cannot show stay, with the note.
                 if style.get(AXIS_BREAKS) and style[AXIS_BREAKS] != self.style.get(AXIS_BREAKS):

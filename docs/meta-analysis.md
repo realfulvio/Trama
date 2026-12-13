@@ -4,6 +4,8 @@ Choose **Data Exploration and Summary → Meta-analysis of effect estimates** (I
 
 To estimate one effect per subgroup and test the differences between subgroups, choose a subgroup column on the **Subgroups** page: see [Subgroup meta-analysis](meta-subgroups.en.md) ([italiano](meta-subgroups.md)).
 
+To repeat the pooling adding one study at a time (for example by year), tick **Cumulative analysis** on the **Cumulative** page: see [Cumulative meta-analysis](meta-cumulative.en.md) ([italiano](meta-cumulative.md)).
+
 The legacy **Forest plot** (Graphing) is unchanged: it draws intervals you already have and keeps its recipes. The new method computes the pooled estimate and draws its own forest figure with a pooled diamond.
 
 ## Data

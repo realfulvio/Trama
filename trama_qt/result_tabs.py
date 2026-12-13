@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from analisi.category_graphs import GROUPED_GRAPH
-from analisi import auc_series, auc_uncertainty, meta_subgroups_labels, ordinal_brant_labels
+from analisi import auc_series, auc_uncertainty, meta_cumulative_labels, meta_subgroups_labels, ordinal_brant_labels
 from analisi.meta_analysis import META_ANALYSIS
 from analisi.ordinal_logit import ORDINAL_LOGIT
 from analisi.distribution_graphs import BOX_VIOLIN
@@ -43,9 +43,11 @@ from analisi import quantile_regression, quantile_regression_labels
 from analisi import hurdle_count, hurdle_count_labels
 from analisi import canonical_correlation, canonical_correlation_labels
 from analisi import pls_regression, pls_regression_labels
+from analisi import ridge_regression, ridge_regression_labels
 from analisi import distance_correlation, distance_correlation_labels
 from analisi import permanova, permanova_labels
 from analisi import sign_test, sign_test_labels
+from analisi import mann_kendall, mann_kendall_labels
 from analisi import control_chart, control_chart_labels
 from analisi import gage_rr, gage_rr_labels
 from analisi import pcoa, pcoa_labels
@@ -188,6 +190,8 @@ def result_labels(method, title, frame=None):
         return ordinal_brant_labels.labels(title, frame)
     if method == META_ANALYSIS and meta_subgroups_labels.owns(title):
         return meta_subgroups_labels.labels(title, frame)
+    if method == META_ANALYSIS and meta_cumulative_labels.owns(title):
+        return meta_cumulative_labels.labels(title, frame)
     if method == multinomial_logit.METHOD and multinomial_validation_labels.owns(title, frame):
         return multinomial_validation_labels.labels(title, frame)
     if method == multinomial_logit.METHOD:
@@ -202,12 +206,16 @@ def result_labels(method, title, frame=None):
         return canonical_correlation_labels.labels(title, frame)
     if method == pls_regression.METHOD:
         return pls_regression_labels.labels(title, frame)
+    if method == ridge_regression.METHOD:
+        return ridge_regression_labels.labels(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.labels(title, frame)
     if method == permanova.METHOD:
         return permanova_labels.labels(title, frame)
     if method == sign_test.METHOD:
         return sign_test_labels.labels(title, frame)
+    if method == mann_kendall.METHOD:
+        return mann_kendall_labels.labels(title, frame)
     if method == control_chart.METHOD:
         return control_chart_labels.labels(title, frame)
     if method == gage_rr.METHOD:
@@ -383,6 +391,8 @@ def result_cells(method, title, frame):
         return ordinal_brant_labels.cells(title, frame)
     if method == META_ANALYSIS and meta_subgroups_labels.owns(title):
         return meta_subgroups_labels.cells(title, frame)
+    if method == META_ANALYSIS and meta_cumulative_labels.owns(title):
+        return meta_cumulative_labels.cells(title, frame)
     if method == multinomial_logit.METHOD and multinomial_validation_labels.owns(title, frame):
         return multinomial_validation_labels.cells(title, frame)
     if method == multinomial_logit.METHOD:
@@ -397,12 +407,16 @@ def result_cells(method, title, frame):
         return canonical_correlation_labels.cells(title, frame)
     if method == pls_regression.METHOD:
         return pls_regression_labels.cells(title, frame)
+    if method == ridge_regression.METHOD:
+        return ridge_regression_labels.cells(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.cells(title, frame)
     if method == permanova.METHOD:
         return permanova_labels.cells(title, frame)
     if method == sign_test.METHOD:
         return sign_test_labels.cells(title, frame)
+    if method == mann_kendall.METHOD:
+        return mann_kendall_labels.cells(title, frame)
     if method == control_chart.METHOD:
         return control_chart_labels.cells(title, frame)
     if method == gage_rr.METHOD:

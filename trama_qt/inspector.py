@@ -23,11 +23,13 @@ from analisi.point_style import POINTS
 from analisi.presentation import (LEGEND_LOCATIONS, LINE_STYLES, MARKERS, SCALES, active_series_fields, apply_style,
                                   axis_has_numeric_ticks, capture_defaults, graph_groups, graph_series,
                                   validate_graph_style, zero_baseline_axes)
+from analisi.xy_error_bands import (INTERVAL_STYLE, has_y_intervals, validate_band_confirmation)
 from analisi.xy_series import XY_METHOD
 
 from .graph_format import LEGEND_LABELS, LINE_LABELS, MARKER_LABELS, SCALE_LABELS, Choice, _color_button, series_name
 from .label_inspector import LabelEditor
 from .point_inspector import PointEditor
+from .xy_error_bands import XYBandControls, series_default_color, translate_band_error
 
 AUTO = "Default"
 AUTO_LABELS = {AUTO: "graph.choice.default"}
@@ -53,7 +55,9 @@ def _translated(error):
     from .axis_breaks import translate_breaks_error
     from .linked_axes import translate_linked_error
 
-    text = translate_message(error)
+    text = translate_band_error(error)
+    if text == str(error):
+        text = translate_message(error)
     for translate in (translate_point_error, translate_label_error, translate_breaks_error, translate_linked_error):
         if text == str(error):
             text = translate(error)
@@ -243,6 +247,16 @@ class GraphInspector(QFrame):
         form.addRow(visible)
         self.fields["visible"] = self.widgets["element:visible"] = visible
         self.messages["element:visible"] = QLabel()
+        self.xy_band_controls = None
+        has_xy_bands = (
+            any(item["kind"] == "series" and has_y_intervals(item["item"]) for item in self.elements)
+            or any(isinstance(opts, dict) and INTERVAL_STYLE in opts for opts in self.draft.get("series", {}).values())
+        )
+        if has_xy_bands:
+            self.xy_band_controls = XYBandControls(lambda: self._now("element:xy_band"), compact=True)
+            form.addRow(self.xy_band_controls)
+            self.widgets["element:xy_band"] = self.xy_band_controls
+            self._message(form, "element:xy_band")
         self.data_form = form
         hint = QLabel(tr("graph.inspector.blank_hint"))
         hint.setObjectName("muted")
@@ -597,6 +611,11 @@ class GraphInspector(QFrame):
                     field.setText(str(options.get(key, "")))
             for source in [source for source in self.errors if source.startswith("element:")]:
                 self._flag(source, None)
+            if self.xy_band_controls is not None:
+                if series:
+                    self.xy_band_controls.load(options, series_default_color(item["item"], options))
+                else:
+                    self.xy_band_controls.setVisible(False)
         finally:
             self._loading = loading
 
@@ -626,6 +645,17 @@ class GraphInspector(QFrame):
             if self._xy and hasattr(self, "xy_hint"):
                 self.xy_hint.setText(tr("graph.inspector.xy_inactive" if active != series.fields
                                         else "graph.inspector.xy_hint"))
+            if self.xy_band_controls is not None:
+                opts = self.draft.get("series", {}).get(item["key"], {})
+                self.xy_band_controls.refresh_state(
+                    self.axes,
+                    series,
+                    self.draft,
+                    scales=self._break_scales(),
+                    default_color=series_default_color(series, opts),
+                )
+        elif self.xy_band_controls is not None:
+            self.xy_band_controls.setVisible(False)
 
     # -- editing ---------------------------------------------------------------------------------------
     def edit_hierarchical(self):
@@ -691,6 +721,8 @@ class GraphInspector(QFrame):
         try:
             self._write(candidate, source)
             validate_graph_style(self.axes, candidate)
+            if source == "element:xy_band":
+                validate_band_confirmation(self.axes, candidate, scales=self._break_scales())
         except ValueError as error:
             self._flag(source, _translated(error))
             return
@@ -794,6 +826,15 @@ class GraphInspector(QFrame):
             return
         bucket = "groups" if item["kind"] == "group" else "series"
         options = style.setdefault(bucket, {}).setdefault(item["key"], {})
+        if field == "xy_band" and self.xy_band_controls is not None:
+            options = self.xy_band_controls.apply_to(options)
+            if options:
+                style[bucket][item["key"]] = options
+            else:
+                style[bucket].pop(item["key"], None)
+            if not style[bucket]:
+                del style[bucket]
+            return
         widget = self.fields[field]
         if field == "visible":
             if widget.isChecked():
@@ -876,6 +917,7 @@ class GraphInspector(QFrame):
             return False
         try:
             validate_graph_style(self.axes, self.draft)
+            validate_band_confirmation(self.axes, self.draft, scales=self._break_scales())
             apply_style(self.figure, self.draft)
             self._commit(deepcopy(self.draft))
         except ValueError as error:
