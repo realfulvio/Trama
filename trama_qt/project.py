@@ -4,6 +4,7 @@ The classic window keeps the same logic inside ``tramastat.App``; this module re
 functions (``analyse``, ``load_workspace``, ``save_project``, the analysis-chain graph) directly so
 that the Qt interface never imports Tk.
 """
+from collections import ChainMap
 from copy import copy, deepcopy
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
@@ -69,7 +70,7 @@ from analisi.variable_types import TYPES, VARIABLE_TYPES, convert_type
 from analisi.numeric_series import NumericSeriesPlan, apply_numeric_series, plan_numeric_series, series_text
 from analisi import rm_sphericity
 from analisi.i18n import tr, translate_message, ui
-from analisi.info import MAX_INFO_SHEETS, InfoSheet, info_contexts, validate_info_sheets
+from analisi.info import MAX_INFO_SHEETS, InfoSheet, info_contexts, table_info_context, validate_info_sheets
 from analisi.legacy_notes import VIEW_NOTES, WORKSHEET_NOTES
 from analisi.repeated_input import SAVED_REPLICATE_DISPLAY
 from analisi.plot_function import OBSERVATION_COLUMNS, PLOT_FUNCTION
@@ -153,6 +154,14 @@ HIERARCHY_GRAPH = "Hierarchy graph"
 MAX_TABLES = 256
 GRAPHING = (*GROUPS["Graphing"], PLOT_FUNCTION)
 GRAPH_TYPE_METHODS = (*GRAPHING, "Histogram", FREQUENCY)
+
+
+def _same_info_context(first, second):
+    if first is second:
+        return True
+    if isinstance(first, ChainMap) and isinstance(second, ChainMap) and first.maps == second.maps:
+        return True
+    return first == second
 
 
 def run_view(method):
@@ -1003,28 +1012,56 @@ class Project(WorksheetJoinSources, SheetCommands):
         constant that changed (the classic window does the same)."""
         validate_info_sheets(tuple(sheets.values()), self.tables)
         scoped = info_contexts(sheets.values())
+        global_context = scoped[None]
+        sheet_records = self.sheet_metadata.get("sheets")
         contexts, stale = {}, []
         for title, dataset in self.tables.items():
-            if self.sheet_locked(("data", title)):
+            if sheet_records and sheet_records.get(f"data:{title}", {}).get("locked"):
                 continue
-            context = scoped.get(title, scoped[None])
-            if context == dataset.info:
+            context = scoped.get(title, global_context)
+            if _same_info_context(context, dataset.info):
                 continue
             contexts[title] = context
-            names = {name for expression in dataset.formulas.values() for name in info_references(expression)}
-            missing = object()
-            if any(context.get(name, missing) != dataset.info.get(name, missing) for name in names):
-                stale.append(title)
+            if dataset.formulas:
+                names = {name for expression in dataset.formulas.values() for name in info_references(expression)}
+                missing = object()
+                if any(context.get(name, missing) != dataset.info.get(name, missing) for name in names):
+                    stale.append(title)
         self.info_sheets = sheets
         for title, context in contexts.items():
             self.tables[title].info = context
         self.dirty = True
-        return self.readers(stale)
+        return self.readers(stale) if stale else []
+
+    def _change_local_info(self, sheet):
+        title = sheet.table
+        sheets = {**self.info_sheets, sheet.uid: sheet}
+        if len(sheets) > MAX_INFO_SHEETS:
+            raise ValueError("Invalid Info sheet count or duplicate identifier.")
+        sheet_records = self.sheet_metadata.get("sheets")
+        if sheet_records and sheet_records.get(f"data:{title}", {}).get("locked"):
+            self.info_sheets = sheets
+            self.dirty = True
+            return []
+        dataset = self.tables[title]
+        context = table_info_context(sheets.values(), title)
+        stale = False
+        if not _same_info_context(context, dataset.info):
+            if dataset.formulas:
+                names = {name for expression in dataset.formulas.values() for name in info_references(expression)}
+                missing = object()
+                stale = any(context.get(name, missing) != dataset.info.get(name, missing) for name in names)
+            dataset.info = context
+        self.info_sheets = sheets
+        self.dirty = True
+        return self.readers([title]) if stale else []
 
     def change_info(self, sheet):
         """Store an edited Info sheet. Returns the runs to recalculate."""
         current = self.info_sheets[sheet.uid]
         if (sheet.table, sheet.fields, sheet.use_constants) != (current.table, current.fields, current.use_constants):
+            if sheet.table is not None and sheet.table == current.table and sheet.table in self.tables:
+                return self._change_local_info(sheet)
             return self.update_info_sheets({**self.info_sheets, sheet.uid: sheet})
         self.info_sheets[sheet.uid] = sheet
         self.dirty = True
@@ -3734,6 +3771,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         records = self.sheet_metadata.get("sheets", {})
         for title in titles:
             records.pop(f"data:{title}", None)
+        for uid in info_ids:
+            records.pop(f"info:{uid}", None)
         for uid in uids:
             for kind in ("graph", "result", "saved-layout"):
                 records.pop(f"{kind}:{uid}", None)

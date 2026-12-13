@@ -16,7 +16,7 @@ of traced Python/NumPy memory (``tracemalloc``) for:
 * Euclidean 50,000 × 6 responses × 8 groups, the largest Monte Carlo that fits permutations · N ≤ 500,000,000
   (B = 9,999), traced memory, and the cancel latency. No N × N matrix is built;
 * spatial median: Euclidean 50,000 × 6 in 5 groups with B = 99, and Bray–Curtis at the 2,000-row limit with B = 99.
-  The Euclidean run must not allocate an N × N matrix. ``--only-median`` measures only this pair.
+  The Euclidean run must not allocate an N × N matrix. ``--only-median`` measures this pair and the 2,001-row refusal.
 
 Then the peak resident memory of the process.
 """
@@ -179,6 +179,16 @@ def _square_guard(rows):
 
 def median_case():
     """Spatial median on 50,000 Euclidean rows and on Bray–Curtis at its row limit."""
+    over = pd.DataFrame(np.ones((pcoa.BRAY_ROWS + 1, 6)), columns=[f"X{index}" for index in range(1, 7)])
+    over["Gruppo"] = ["G0", "G1"] * (len(over) // 2) + ["G0"] * (len(over) % 2)
+    refusal = {pcoa.VARIABLES: list(over.columns[:6]), pcoa.GROUP: "Gruppo", pcoa.TEST: True,
+               pcoa.CENTER: pcoa.MEDIAN, pcoa.DISTANCE: pcoa.BRAY, pcoa.PERMUTATIONS: 99, pcoa.SEED: 1}
+    started = time.perf_counter()
+    try:
+        pcoa.run(over, refusal)
+        print(f"Bray–Curtis {pcoa.BRAY_ROWS + 1:,} rows: NOT refused")
+    except FieldError as error:
+        print(f"Bray–Curtis {pcoa.BRAY_ROWS + 1:,} rows refused in {time.perf_counter() - started:.3f} s: {error}")
     rows, responses, groups = 50_000, 6, 5
     rng = np.random.default_rng(11)
     frame = pd.DataFrame(rng.normal(size=(rows, responses)), columns=[f"X{index}" for index in range(1, responses + 1)])

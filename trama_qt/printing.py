@@ -1,12 +1,13 @@
 """Print the current Qt sheet and render figures for direct Office insertion."""
+from collections import OrderedDict
 from html import escape
 from math import ceil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QRectF, QSignalBlocker, QSizeF, Qt
+from PySide6.QtCore import QRectF, QSignalBlocker, QSizeF, Qt, QTimer
 from PySide6.QtGui import (QFont, QGuiApplication, QImage, QKeySequence, QPageLayout, QPageRanges, QPainter, QShortcut,
-                           QTextDocument, QTextOption)
+                           QTextDocument, QTextOption, QTextTable)
 from PySide6.QtPrintSupport import QPageSetupDialog, QPrintDialog, QPrintPreviewWidget, QPrinter
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout
 from PIL.ImageQt import ImageQt
@@ -23,6 +24,7 @@ from analisi.worksheet_appearance import text_on_background
 from . import office, theme
 from .strings import qt
 from .theme import fit_dialog
+from .print_preview import TablePreview
 
 FIGURE_KINDS = {"graph", "layout", "saved-layout"}
 _IMAGE_MAX_SIDE = 5000
@@ -37,6 +39,15 @@ class FigureSheet:
 
     def pages(self, _width, _height):
         return (self.draw,)
+
+    def prepare(self, _width, _height):
+        return True
+
+    is_ready = prepare
+    ready_pages = pages
+
+    def release(self, _cells=0):
+        self._image_side, self._image = None, None
 
     def draw(self, painter, width, height):
         # Fit to the real printable area. Rasterize the common PDF renderer at print resolution
@@ -82,12 +93,65 @@ def figure_sheet(project, ref, *, cache_image=True):
         return FigureSheet(title, path.read_bytes(), cache_image=cache_image)
 
 
-class TextSheet:
-    """Paginate in points, with optional finer metrics for fractional font sizes."""
+_FIRST_BLOCK_CELLS = 1_200  # Small first block: the preview can show its first pages quickly.
+_BLOCK_CELLS = 3_000
+_RESIDENT_CELLS = 120_000  # About 300 MiB of laid-out table text.
+_IDLE_CELLS = 12_000
 
-    def __init__(self, title, html_chunks, *, metrics_scale=1):
+
+class _HtmlGroup:
+    """A chunk of rich text that is laid out as one document."""
+    rows = None
+    cells = 1
+
+    def __init__(self, html):
+        self._html = html
+
+    def html(self, _start=None, _stop=None):
+        return self._html
+
+
+class _TableGroup:
+    """One column group of a table, which can be laid out a block of rows at a time."""
+
+    def __init__(self, title, head, rows, columns, row_html):
+        self.title, self.head, self.rows, self.columns, self._row = title, head, rows, columns, row_html
+
+    def html(self, start, stop):
+        rows = "".join(self._row(row) for row in range(start, stop))
+        return f"{self.title if start == 0 else ''}{self.head}{rows}</tbody></table>"
+
+
+class _Pagination:
+    """The pages of one paper size, prepared one block of rows at a time."""
+
+    def __init__(self, groups):
+        self.groups = list(groups)
+        self.pages = []
+        self.blocks = []  # (document key, cells, first page, page count) in page order
+        self.cells = 0
+        self.group = self.start = 0
+
+    @property
+    def done(self):
+        return self.group >= len(self.groups)
+
+
+class TextSheet:
+    """Paginate in points, with optional finer metrics for fractional font sizes.
+
+    Long tables are laid out in blocks of rows. A block ends where a page starts with a whole row,
+    so its pages are the same as those of the whole table. Only a limited number of laid-out
+    blocks stay in memory; a page whose block was released is laid out again when it is drawn.
+    """
+
+    def __init__(self, title, html_chunks, *, metrics_scale=1, groups=None):
         self.title, self.html_chunks = title, html_chunks
-        self._size, self._pages = None, ()
+        self._groups = groups or (lambda width: (_HtmlGroup(html) for html in html_chunks(width)))
+        self._plans = OrderedDict()
+        self._documents = OrderedDict()
+        self._resident, self._active = 0, None
+        self.resident_cells = _RESIDENT_CELLS
         self._metrics_scale = metrics_scale
         self._metrics_device = QImage(1, 1, QImage.Format.Format_RGB32)
         points_per_metre = round(metrics_scale * PT * 1000 / MM)
@@ -95,36 +159,198 @@ class TextSheet:
         self._metrics_device.setDotsPerMeterY(points_per_metre)
 
     def pages(self, width, height):
-        if self._size == (width, height):
-            return self._pages
-        pages = []
-        scale = self._metrics_scale
-        for html in self.html_chunks(width):
-            document = QTextDocument()
-            document.documentLayout().setPaintDevice(self._metrics_device)
-            document.setDocumentMargin(0)
-            font = QFont(document.defaultFont())
-            font.setPointSize(9)
-            document.setDefaultFont(font)
-            option = document.defaultTextOption()
-            option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-            document.setDefaultTextOption(option)
-            document.setPageSize(QSizeF(width * scale, height * scale))
-            # Paper has a white background even when the application uses a dark palette.
-            document.setHtml(f'<body style="color: black">{html}</body>')
-            pages.extend(self._page(document, number, scale) for number in range(document.pageCount()))
-        self._size, self._pages = (width, height), pages
-        return pages
+        plan = self._pagination(width, height)
+        while not plan.done:
+            self._step(plan, (width, height))
+        return list(plan.pages)
+
+    def prepare(self, width, height):
+        """Lay out one more block for this paper size. Return True once the sheet is ready."""
+        plan = self._pagination(width, height)
+        count = self._resident_count(plan)
+        if count < len(plan.blocks):
+            # Lay out again, in page order, a block released earlier: for example after a change of paper.
+            (size, index, start, stop), *_rest = plan.blocks[count]
+            self._document(size, index, plan.groups[index], start, stop)
+        elif not plan.done:
+            self._step(plan, (width, height))
+        return self.is_ready(width, height)
+
+    def is_ready(self, width, height):
+        """True when every page is known and, if they fit in memory, every block is laid out."""
+        plan = self._pagination(width, height)
+        return plan.done and self._resident_count(plan) == len(plan.blocks)
+
+    def ready_pages(self, width, height):
+        """The leading pages that can be painted now without laying anything out again."""
+        plan = self._pagination(width, height)
+        if plan.cells > self.resident_cells:
+            return list(plan.pages)
+        count = self._resident_count(plan)
+        if count == len(plan.blocks):
+            return list(plan.pages)
+        if not count:
+            return []
+        _key, _cells, first, pages = plan.blocks[count - 1]
+        return plan.pages[:first + pages]
+
+    def _resident_count(self, plan):
+        if plan.cells > self.resident_cells:
+            return len(plan.blocks)  # Too large to keep: pages are laid out again when painted.
+        count = 0
+        for key, *_rest in plan.blocks:
+            if key not in self._documents:
+                break
+            count += 1
+        return count
+
+    def release(self, cells=0):
+        """Enforce the idle cache limit even if the last block alone exceeds it."""
+        while self._documents and self._resident > cells:
+            _key, (_document, size) = self._documents.popitem(last=False)
+            self._resident -= size
+
+    def _pagination(self, width, height):
+        size = (width, height)
+        if size != self._active:
+            # Another paper size: the blocks laid out for the previous one are obsolete.
+            for key in [key for key in self._documents if key[0] != size]:
+                self._resident -= self._documents.pop(key)[1]
+            self._active = size
+        plan = self._plans.pop(size, None) or _Pagination(self._groups(width))
+        self._plans[size] = plan
+        while len(self._plans) > 2:
+            self._plans.popitem(last=False)
+        return plan
+
+    def _step(self, plan, size):
+        index, group = plan.group, plan.groups[plan.group]
+        start = plan.start
+        if group.rows is None:
+            stop = following = None
+            document = self._build(size, group, start, stop)
+            count = document.pageCount()
+        else:
+            block = max(1, (_FIRST_BLOCK_CELLS if start == 0 else _BLOCK_CELLS) // group.columns)
+            while True:
+                stop = min(group.rows, start + block)
+                document = self._build(size, group, start, stop)
+                count = document.pageCount()
+                if stop == group.rows:
+                    following = None
+                    break
+                found = _whole_row_page(document, _page_step(size[1] * self._metrics_scale))
+                if found is not None:
+                    count, offset = found
+                    following = start + offset
+                    break
+                # Some paper sizes split a multiline row at every page break. Do
+                # not repeatedly lay out the same long prefix at increasing sizes.
+                # Keep the fallback bounded and preserve Qt's exact page breaks.
+                remaining = group.rows - start
+                if count >= 8 and remaining * group.columns <= min(self.resident_cells, 30_000):
+                    block = remaining
+                else:
+                    block *= 2
+                del document
+        cells = self._cells(group, start, stop)
+        self._keep((size, index, start, stop), document, cells)
+        plan.blocks.append(((size, index, start, stop), cells, len(plan.pages), count))
+        plan.cells += cells
+        plan.pages.extend(self._page(size, index, group, start, stop, number) for number in range(count))
+        if following is None:
+            plan.group, plan.start = index + 1, 0
+        else:
+            plan.start = following
 
     @staticmethod
-    def _page(document, number, scale):
-        def draw(painter, width, height):
+    def _cells(group, start, stop):
+        return group.cells if group.rows is None else max(1, (stop - start) * group.columns)
+
+    def _keep(self, key, document, cells):
+        self._documents[key] = (document, cells)
+        self._resident += cells
+        # Only an active layout needs to retain an oversized block across its pages.
+        self.release(max(self.resident_cells, cells))
+
+    def _document(self, size, index, group, start, stop):
+        key = (size, index, start, stop)
+        entry = self._documents.get(key)
+        if entry is not None:
+            self._documents.move_to_end(key)
+            return entry[0]
+        document = self._build(size, group, start, stop)
+        self._keep(key, document, self._cells(group, start, stop))
+        return document
+
+    def _build(self, size, group, start, stop):
+        width, height = size
+        scale = self._metrics_scale
+        document = QTextDocument()
+        document.documentLayout().setPaintDevice(self._metrics_device)
+        document.setDocumentMargin(0)
+        font = QFont(document.defaultFont())
+        font.setPointSize(9)
+        document.setDefaultFont(font)
+        option = document.defaultTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        document.setDefaultTextOption(option)
+        document.setPageSize(QSizeF(width * scale, _page_step(height * scale)))
+        # Paper has a white background even when the application uses a dark palette.
+        document.setHtml(f'<body style="color: black">{group.html(start, stop)}</body>')
+        document.pageCount()
+        return document
+
+    def _page(self, size, index, group, start, stop, number):
+        scale = self._metrics_scale
+        step = _page_step(size[1] * scale)
+
+        def draw(painter, width, _height):
+            document = self._document(size, index, group, start, stop)
             painter.scale(1 / scale, 1 / scale)
-            width, height = width * scale, height * scale
-            offset = number * height
+            offset = number * step
             painter.translate(0, -offset)
-            document.drawContents(painter, QRectF(0, offset, width, height))
+            document.drawContents(painter, QRectF(0, offset, width * scale, step))
         return draw
+
+
+def _whole_row_page(document, step):
+    """Find the last page, after the first, that starts with a whole table row.
+
+    Return the number of pages before it and the block row that starts it, or None. Qt can split a
+    tall row across pages, so a page that starts with the end of a row is not a valid block start.
+    """
+    table = next((frame for frame in document.rootFrame().childFrames() if isinstance(frame, QTextTable)), None)
+    if table is None:
+        return None
+    layout = document.documentLayout()
+    header = table.format().headerRowCount()
+
+    def bounds(row):
+        cells = [table.cellAt(row, column) for column in range(table.columns())]
+        top = min(layout.blockBoundingRect(cell.firstCursorPosition().block()).top() for cell in cells)
+        bottom = max(layout.blockBoundingRect(cell.lastCursorPosition().block()).bottom() for cell in cells)
+        return top, bottom
+
+    following = bounds(table.rows() - 1)
+    for row in range(table.rows() - 2, header - 1, -1):
+        current = bounds(row)
+        page = int(following[0] // step)
+        if page < 1:
+            return None
+        if int(current[0] // step) < page and current[1] <= page * step:
+            return page, row + 1 - header
+        following = current
+    return None
+
+
+def _page_step(height):
+    """Return the page height that Qt's text layout really uses.
+
+    QTextDocument places rows at whole multiples of 1/64 point but repeats table headers at the
+    page height given. Using the truncated height for both keeps long tables from creeping up.
+    """
+    return int(height * 64) / 64
 
 
 def _html(value):
@@ -175,7 +401,7 @@ def table_sheet(title, model, *, worksheet=False):
         style = f' style="{"; ".join(css)}"' if css else ""
         return f"<td{align}{style}>{text}</td>"
 
-    def html_chunks(width):
+    def groups(width):
         # Long tables continue down the sheet. Wide tables continue in column groups,
         # repeating the row identifier so groups can be read together.
         group_size = max(1, int(width // 90) - 1)
@@ -183,13 +409,18 @@ def table_sheet(title, model, *, worksheet=False):
         for group_start in range(start, max(start + 1, columns), group_size):
             group = [label, *range(group_start, min(group_start + group_size, columns))]
             cells = "".join(f'<th width="{100 / len(group):g}%">{_html(header(column))}</th>' for column in group)
-            body = ["<tr>" + "".join(cell(row, column) for column in group) + "</tr>"
-                    for row in range(rows)]
-            yield (f"<h1>{_html(title)}</h1>"
-                   '<table width="100%" border="1" cellspacing="0" cellpadding="3">'
-                   f"<thead><tr>{cells}</tr></thead><tbody>{''.join(body)}</tbody></table>")
+            head = ('<table width="100%" border="1" cellspacing="0" cellpadding="3">'
+                    f"<thead><tr>{cells}</tr></thead><tbody>")
+            yield _TableGroup(f"<h1>{_html(title)}</h1>", head, rows, len(group),
+                              lambda row, group=group: "<tr>" + "".join(cell(row, column) for column in group) + "</tr>")
 
-    return TextSheet(title, html_chunks)
+    def html_chunks(width):
+        for group in groups(width):
+            yield group.html(0, rows)
+
+    sheet = TextSheet(title, html_chunks, groups=groups)
+    sheet.table_cells = rows * (columns + int(worksheet))
+    return sheet
 
 
 def _note_piece_html(text, mask, family, size, color, url):
@@ -281,6 +512,29 @@ class FamilyDocument:
     def pages(self, width, height):
         return [page for part in self.parts for page in part.pages(width, height)]
 
+    def prepare(self, width, height):
+        for part in self.parts:
+            if not part.is_ready(width, height):
+                part.prepare(width, height)
+                break
+        return self.is_ready(width, height)
+
+    def is_ready(self, width, height):
+        return all(part.is_ready(width, height) for part in self.parts)
+
+    def ready_pages(self, width, height):
+        # Pages are known in order: stop after the first part that is still being prepared.
+        pages = []
+        for part in self.parts:
+            pages += part.ready_pages(width, height)
+            if not part.is_ready(width, height):
+                break
+        return pages
+
+    def release(self, cells=0):
+        for part in self.parts:
+            part.release(cells)
+
 
 def _page_size(printer):
     area = printer.pageLayout().paintRect(QPageLayout.Unit.Point)
@@ -289,11 +543,14 @@ def _page_size(printer):
     return area.width(), area.height()
 
 
-def print_pages(printer, sheet, *, preview=False):
-    """Paint the same printable pages for a preview, a printer or Qt's PDF output."""
+def print_pages(printer, sheet, *, preview=False, partial=False):
+    """Paint the same printable pages for a preview, a printer or Qt's PDF output.
+
+    A partial preview paints only the pages the sheet has already prepared.
+    """
     printer.setFullPage(False)
     width, height = _page_size(printer)
-    pages = sheet.pages(width, height)
+    pages = sheet.ready_pages(width, height) if partial else sheet.pages(width, height)
     if not preview:
         ranges = printer.pageRanges()
         if not ranges.isEmpty():
@@ -336,7 +593,16 @@ class PrintPreview(QDialog):
     def __init__(self, parent, printer, sheet, submit, setup):
         super().__init__(parent)
         self.setWindowTitle(f"{qt('qt.print_preview_title')} · {sheet.title}")
-        self.preview = QPrintPreviewWidget(printer, self)
+        parts = getattr(sheet, "parts", (sheet,))
+        tables = [part for part in parts if getattr(part, "table_cells", 0)]
+        self._virtual = sum(table.table_cells for table in tables) > _IDLE_CELLS
+        if self._virtual:
+            for table in tables:
+                table.resident_cells = min(table.resident_cells, max(1, _IDLE_CELLS // len(tables)))
+            self.preview = TablePreview(printer, self)
+            self.preview.failed.connect(self._fail, Qt.ConnectionType.QueuedConnection)
+        else:
+            self.preview = QPrintPreviewWidget(printer, self)
         self.preview.paintRequested.connect(self._paint)
         self.preview.previewChanged.connect(self._update_page)
         self.sheet, self.error = sheet, None
@@ -356,6 +622,12 @@ class PrintPreview(QDialog):
             button.setToolTip(tip)
             button.clicked.connect(lambda _checked=False, handler=handler: handler())
             tools.addWidget(button)
+        self.progress = QLabel()
+        # Room for the longest count, so the text is not cut while it grows.
+        self.progress.setMinimumWidth(self.progress.fontMetrics().horizontalAdvance(
+            qt("qt.print_preparing", pages=88888)))
+        self.progress.hide()
+        tools.addWidget(self.progress)
         tools.addStretch(1)
         self.setup_button = QPushButton(qt("qt.page_setup"))
         self.setup_button.clicked.connect(lambda: self.preview.updatePreview() if setup(self) else None)
@@ -386,14 +658,74 @@ class PrintPreview(QDialog):
         print_button.setDefault(True)
         if hasattr(parent, "show_shortcuts"):
             QShortcut(QKeySequence("F1"), self, parent.show_shortcuts)
+        # Long tables are prepared a block at a time between events, so the window stays responsive.
+        # The timer belongs to the dialog: closing or deleting the dialog stops the work.
+        self._size = None
+        self._work = QTimer(self)
+        self._work.setInterval(0)
+        self._work.timeout.connect(self._prepare)
+        self.finished.connect(self._stop)
         fit_dialog(self, 900, 760)
 
     def _paint(self, printer):
         try:
-            print_pages(printer, self.sheet, preview=True)
+            printer.setFullPage(False)
+            size = _page_size(printer)
+            if not self.sheet.ready_pages(*size):
+                self.sheet.prepare(*size)  # Show the first pages at once.
+            ready = self.sheet.is_ready(*size)
+            if self._virtual:
+                self.preview.setPages(self.sheet.ready_pages(*size))
+            else:
+                print_pages(printer, self.sheet, preview=True, partial=not ready)
         except (RuntimeError, ValueError, OSError) as error:
-            self.error = error
-            self.reject()
+            self._fail(error)
+            return
+        if ready:
+            self._size = None
+            self._work.stop()
+            self.sheet.release(_IDLE_CELLS)
+        else:
+            # A new paper size replaces the work still planned for the previous one.
+            self._size = size
+            self._work.start()
+        self._show_progress()
+
+    def _prepare(self):
+        size = self._size
+        if size is None or not self.isVisible():
+            self._work.stop()
+            return
+        try:
+            ready = self.sheet.prepare(*size)
+        except (RuntimeError, ValueError, OSError) as error:
+            self._fail(error)
+            return
+        if ready:
+            self._work.stop()
+            self.preview.updatePreview()
+        else:
+            self._show_progress()
+
+    def _show_progress(self):
+        if self._size is None:
+            self.progress.hide()
+            return
+        count = len(self.sheet.ready_pages(*self._size))
+        self.progress.setText(qt("qt.print_preparing", pages=count))
+        self.progress.show()
+
+    def _fail(self, error):
+        self._stop()
+        self.error = error
+        self.reject()
+
+    def _stop(self, *_args):
+        self._work.stop()
+        self._size = None
+        if self._virtual:
+            self.preview.clear()
+        self.sheet.release()
 
     def _update_page(self):
         with QSignalBlocker(self.page):

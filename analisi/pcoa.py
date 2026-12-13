@@ -759,6 +759,27 @@ def _is_median_at(points, index):
     return float(np.linalg.norm(residual)) < int(same.sum())
 
 
+def _not_on_a_line(delta):
+    """True only when a projection proves the rows fail the collinear test.
+
+    Singular values cannot rise under an orthonormal projection. A projected second-to-first ratio
+    above 1e-4, on a projection that still carries more than 1e-4 of the Frobenius scale, is therefore
+    above ``MEDIAN_COLLINEAR`` (1e-8). A thin or unlucky projection returns False and the exact SVD decides.
+    """
+    n, width = delta.shape
+    if n < 3 or width < 3:
+        return False
+    probe = np.random.default_rng(0).normal(size=(width, 2))
+    axes, _remainder = np.linalg.qr(probe, mode="reduced")
+    singular = np.linalg.svd(delta @ axes[:, :2], compute_uv=False)
+    leading = float(singular[0]) if len(singular) else 0.0
+    second = float(singular[1]) if len(singular) > 1 else 0.0
+    margin = 1e-4
+    if leading == 0.0 or second <= margin * leading:
+        return False
+    return margin * leading > MEDIAN_COLLINEAR * float(np.linalg.norm(delta))
+
+
 def _collinear_median(points):
     """The midpoint of the univariate median interval when the rows lie on one line, else None."""
     n, width = points.shape
@@ -766,6 +787,8 @@ def _collinear_median(points):
         return points[0].copy()
     center = points.mean(axis=0)
     delta = points - center
+    if _not_on_a_line(delta):
+        return None
     singular = np.linalg.svd(delta, compute_uv=False)
     leading = float(singular[0]) if len(singular) else 0.0
     second = float(singular[1]) if len(singular) > 1 else 0.0
@@ -823,6 +846,40 @@ def _weiszfeld(points, cancel, iterations, rtol):
     return current, False, None
 
 
+def _subgradient_row(points, cancel):
+    """Screen candidates in blocks, then use the exact row test in the original order."""
+    from scipy.spatial.distance import cdist
+
+    n, width = points.shape
+    contiguous = np.ascontiguousarray(points)
+    packed = contiguous.view(np.dtype((np.void, contiguous.dtype.itemsize * width))).reshape(n)
+    order = np.sort(np.unique(packed, return_index=True)[1])
+    # Sum (x_i - x_j) / d_ij as x_i * sum(w_ij) - sum(w_ij * x_j).
+    # Subtracting these sums may lose precision for near neighbours. Scale the
+    # rejection margin by the uncombined sizes of both sums. Ambiguous rows
+    # always go through the original float64 test (also for coincident rows).
+    bound = 2 * np.linalg.norm(contiguous, axis=1).max()
+    tolerance = 32 * (n + width) * np.finfo(np.float64).eps
+    batch = 16
+    for start in range(0, len(order), batch):
+        check_cancel(cancel)
+        chosen = order[start:start + batch]
+        centres = contiguous[chosen]
+        weights = cdist(centres, contiguous)
+        present = weights > 0
+        multiplicity = n - np.count_nonzero(present, axis=1)
+        np.reciprocal(weights, out=weights, where=present)
+        total = weights.sum(axis=1)
+        residual = centres * total[:, None] - weights @ contiguous
+        margin = tolerance * (n + bound * total)
+        reject = np.linalg.norm(residual, axis=1) > multiplicity + margin
+        for index in chosen[~reject]:
+            check_cancel(cancel)
+            if _is_median_at(contiguous, index):
+                return int(index)
+    return None
+
+
 def _median_cloud(points, cancel, iterations, rtol):
     """Spatial median of a cloud with radius about 1. ``index`` is a source row when the median is that row."""
     check_cancel(cancel)
@@ -830,14 +887,9 @@ def _median_cloud(points, cancel, iterations, rtol):
     if collinear is not None:
         return collinear, True, None
     if len(points) <= MEDIAN_POINT_LIMIT:
-        seen = []
-        for index in range(len(points)):
-            row = points[index]
-            if any(np.array_equal(row, earlier) for earlier in seen):
-                continue
-            seen.append(row)
-            if _is_median_at(points, index):
-                return row.copy(), True, index
+        index = _subgradient_row(points, cancel)
+        if index is not None:
+            return points[index].copy(), True, index
     return _weiszfeld(points, cancel, iterations, rtol)
 
 

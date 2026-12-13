@@ -674,6 +674,7 @@ _TEXT = {
     "qt.page_setup": ("Page setup…", "Imposta pagina…"),
     "qt.print_close": ("Close", "Chiudi"),
     "qt.print_page": ("Page", "Pagina"),
+    "qt.print_preparing": ("Preparing pages… {pages} ready", "Preparazione delle pagine… {pages} pronte"),
     "qt.print_row": ("Row", "Riga"),
     "qt.print_zoom_in": ("Zoom in", "Ingrandisci"),
     "qt.print_zoom_out": ("Zoom out", "Rimpicciolisci"),

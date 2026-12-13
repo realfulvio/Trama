@@ -370,13 +370,18 @@ class SheetCommands:
         project_key = self.sheet_key(ref)
         stale = []
         # Notes are real Info sheets. When an owning view is removed, keep its text in Info.
-        for uid, note in self.info_sheets.copy().items():
-            if note.worksheet == project_key:
-                self.info_sheets[uid] = replace(note, worksheet=None, floating=False)
+        removed_keys = ({f"{view}:{self.runs[key].uid}" for view in RUN_KINDS}
+                        if kind in RUN_KINDS and not peer_visible else {project_key})
+        detached_notes = {}
+        for uid, note in self.info_sheets.items():
+            if note.worksheet in removed_keys:
+                detached_notes[uid] = replace(note, worksheet=None, floating=False, note_appearance=None)
             elif kind == "layout" and note.worksheet and note.worksheet.startswith("layout:"):
                 position = int(note.worksheet.split(":", 1)[1])
                 if position > key:
-                    self.info_sheets[uid] = replace(note, worksheet=f"layout:{position - 1}")
+                    detached_notes[uid] = replace(note, worksheet=f"layout:{position - 1}")
+        if detached_notes:
+            self.info_sheets = {**self.info_sheets, **detached_notes}
         if kind == "data":
             from .project import WorksheetBatchChange
 

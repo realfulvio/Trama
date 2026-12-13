@@ -286,13 +286,14 @@ class WorksheetNotes(QDialog):
                                       qt("qt.sheet_note_confirm_delete", name=note.title))
         if answer == QMessageBox.StandardButton.Yes:
             try:
-                self.project.update_info_sheets({key: value for key, value in self.project.info_sheets.items()
-                                                 if key != uid})
+                stale = self.project.delete_sheet(("info", uid))
             except ValueError as error:
                 self.window.error(error)
                 return
+            self.window.sessions.active.remap_sheet(("info", uid))
             self.window.refresh()
             self.rebuild()
+            self.window.refresh_runs([run for run in stale if run.result is not None])
 
     def closeEvent(self, event):
         self.flush()

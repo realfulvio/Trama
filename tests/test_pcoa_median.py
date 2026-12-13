@@ -237,6 +237,70 @@ class SpatialMedian(unittest.TestCase):
             save_project(draft, restored)
             self.assertGreaterEqual(json.loads(draft.read_text(encoding="utf-8"))["version"], 50)
 
+    def test_wide_clouds_keep_the_closed_forms(self):
+        rng = np.random.default_rng(1)
+        direction = rng.normal(size=64)
+        direction /= np.linalg.norm(direction)
+        line = np.array([-3.0, -1.0, 4.0, 8.0])[:, None] * direction
+        center, ok = pcoa.geometric_median(line + 1e6)
+        self.assertTrue(ok)
+        np.testing.assert_allclose(center - 1e6, 1.5 * direction, atol=1e-12)
+        vertex = np.zeros((5, 64))
+        vertex[3, 0], vertex[3, 1], vertex[4, 2] = 6.0, 8.0, 1.0
+        vertex += np.r_[-5.0, 1.0, 2.0, np.zeros(61)]
+        order = [3, 0, 4, 1, 2]
+        for scale in (1.0, 1e-170, 1e170):
+            found, found_ok = pcoa.geometric_median(vertex[order] * scale)
+            self.assertTrue(found_ok)
+            np.testing.assert_allclose(found / scale, vertex[0], atol=1e-12)
+        symmetric = np.pad(np.array([[3.0, 0.0, 4.0], [-3.0, 0.0, -4.0], [0.0, 2.0, 0.0], [0.0, -2.0, 0.0]]),
+                           ((0, 0), (0, 29)))
+        symmetric = symmetric + np.r_[1.0, -2.0, 7.0, np.zeros(29)]
+        found, found_ok = pcoa.geometric_median(symmetric[::-1] * 1e-170)
+        self.assertTrue(found_ok)
+        np.testing.assert_allclose(found / 1e-170, np.r_[1.0, -2.0, 7.0, np.zeros(29)], atol=1e-12)
+        cloud = rng.normal(size=(6, 16))
+        once, twice = pcoa.geometric_median(cloud), pcoa.geometric_median(np.vstack((cloud, cloud)))
+        self.assertTrue(once[1] and twice[1])
+        np.testing.assert_allclose(twice[0], once[0], atol=1e-9)
+        with mock.patch.object(pcoa, "MEDIAN_ITERATIONS", 0):
+            _point, converged = pcoa.geometric_median(rng.normal(size=(40, 80)))
+        self.assertFalse(converged)
+
+    def test_subgradient_keeps_the_vertex_even_when_neighbours_round_together(self):
+        points = np.array([[0., 0.], [1.e-8, 1.e-8], [-1., 0.], [-.5, -1.]])
+        for scale in (1., 1e-170, 1e170):
+            for rows in (points, points[::-1]):
+                with self.subTest(scale=scale, reversed=rows is not points):
+                    # An interior iteration is unnecessary. The exact median is the first vertex.
+                    center, ok = pcoa.geometric_median(rows * scale, iterations=0)
+                    self.assertTrue(ok)
+                    np.testing.assert_array_equal(center, [0., 0.])
+
+    def test_wide_scan_filters_rows_and_cancels_between_batches(self):
+        points = np.random.default_rng(0).normal(size=(400, 1998))
+        with mock.patch.object(pcoa, "_is_median_at", wraps=pcoa._is_median_at) as exact:
+            center, ok = pcoa.geometric_median(points)
+        self.assertTrue(ok)
+        self.assertLess(exact.call_count, len(points))
+        # Cancel at the next block rather than racing the CPU with a timer.
+        cancel = threading.Event()
+        from scipy.spatial import distance
+        cdist = distance.cdist
+
+        def cancel_after_block(*args, **kwargs):
+            result = cdist(*args, **kwargs)
+            cancel.set()
+            return result
+
+        with mock.patch.object(distance, "cdist", side_effect=cancel_after_block) as blocks:
+            with self.assertRaises(pcoa.PcoaCancelled):
+                pcoa.geometric_median(points, cancel=cancel)
+            blocks.assert_called_once()
+        again, again_ok = pcoa.geometric_median(points)
+        self.assertTrue(again_ok)
+        np.testing.assert_array_equal(again, center)
+
     def test_the_packaged_example_selects_the_spatial_median(self):
         path = ROOT.parent / "docs" / "examples" / "PCoA-PERMDISP-mediana.alab"
         data = json.loads(path.read_text(encoding="utf-8"))

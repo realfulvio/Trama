@@ -1,6 +1,7 @@
 """Qt print output, preview, menu routing and Office insertion without a printer or Office."""
 from contextlib import closing
 from pathlib import Path
+import os
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -109,7 +110,9 @@ class OfficeTests(unittest.TestCase):
 class PrintTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication(["trama-print-test", "-platform", "offscreen"])
+        # On Windows the offscreen plugin may have no fonts, leaving PDF text empty.
+        platform = os.environ.get("QT_QPA_PLATFORM", "windows" if sys.platform == "win32" else "offscreen")
+        cls.app = QApplication.instance() or QApplication(["trama-print-test", "-platform", platform])
 
     def setUp(self):
         self.addCleanup(set_language, active_language())
@@ -153,6 +156,295 @@ class PrintTests(unittest.TestCase):
         printer.setPageRanges(QPageRanges.fromString("2"))
         print_pages(printer, sheet)
         self.assertEqual(self.read_pages(subset), [pages[1]])
+
+    def test_long_table_keeps_rows_under_the_repeated_header_on_fractional_paper(self):
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QColor, QImage, QPainter
+        from trama_qt.models import FrameModel
+        from trama_qt.printing import table_sheet
+
+        # Native printers can report a printable height that is not a whole multiple of 1/64 point.
+        width, height = 300.0, 697.89
+        model = FrameModel(pd.DataFrame({"Name": [f"N{row}" for row in range(2400)], "Value": range(2400)}))
+        pages = table_sheet("Long", model).pages(width, height)
+        self.assertGreater(len(pages), 60)
+
+        def borders(page):
+            # Horizontal rules crossing the middle of the "Name" column, in quarter points.
+            image = QImage(int(width * 4), 400, QImage.Format.Format_Grayscale8)
+            image.fill(QColor("white"))
+            painter = QPainter(image)
+            painter.scale(4, 4)
+            painter.setClipRect(QRectF(0, 0, width, height))
+            pages[page](painter, width, height)
+            painter.end()
+            dark = [y for y in range(image.height()) if image.pixelColor(int(width * 2), y).value() < 224]
+            return [y for y in dark if y - 1 not in dark][:4]
+
+        first, last = borders(1), borders(len(pages) - 1)
+        self.assertEqual(len(first), 4)
+        # The repeated header and the rows below it stay in place, within a quarter point, on every page.
+        for expected, actual in zip(first, last, strict=True):
+            self.assertLessEqual(abs(actual - expected), 1, (first, last))
+
+    def page_images(self, pages, width, height):
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QColor, QImage, QPainter
+
+        images = []
+        for page in pages:
+            image = QImage(int(width * 2), int(height * 2), QImage.Format.Format_ARGB32)
+            image.fill(QColor("white"))
+            painter = QPainter(image)
+            painter.scale(2, 2)
+            painter.setClipRect(QRectF(0, 0, width, height))
+            page(painter, width, height)
+            painter.end()
+            images.append(image)
+        return images
+
+    def long_table(self, rows=420):
+        from trama_qt.models import FrameModel
+
+        # Tall rows that Qt splits across pages, long numbers that wrap, and a column group break.
+        return FrameModel(pd.DataFrame({
+            "Note": [("parola " * (row % 9 + 1)) + ("\nseconda riga" * (row % 5 == 0)) for row in range(rows)],
+            "Value": [1234567.891011121 * (row + 1) for row in range(rows)],
+            "Code": [f"C{row:04d}" for row in range(rows)],
+            "Tall": ["a\nb" * (1 + 60 * (row % 97 == 3)) for row in range(rows)],
+        }))
+
+    def test_long_table_blocks_paint_the_same_pages_with_few_documents_resident(self):
+        from trama_qt import printing
+        from trama_qt.printing import TextSheet, table_sheet
+
+        self.enterContext(patch.object(printing, "_FIRST_BLOCK_CELLS", 40))
+        self.enterContext(patch.object(printing, "_BLOCK_CELLS", 90))
+        # Whole points, as Qt's PDF output: pixels are compared exactly.
+        width, height = 380.0, 540.0
+        sheet = table_sheet("Long <table>", self.long_table())
+        sheet.resident_cells = 300
+        resident = []
+        while not sheet.prepare(width, height):
+            resident.append((sheet._resident, len(sheet._documents)))
+        pages = sheet.pages(width, height)
+        plan = sheet._plans[(width, height)]
+        self.assertGreater(len(plan.blocks), 10)
+        self.assertGreater(len(plan.blocks), max(count for _cells, count in resident))
+        for cells, count in resident:
+            self.assertTrue(cells <= 300 or count == 1, (cells, count))
+
+        whole = TextSheet("Long <table>", sheet.html_chunks)
+        expected = self.page_images(whole.pages(width, height), width, height)
+        # Pages are painted in a different order from their preparation: released blocks are laid out again.
+        actual = self.page_images(pages, width, height)
+        self.assertEqual(len(actual), len(expected))
+        for number, (image, reference) in enumerate(zip(actual, expected, strict=True)):
+            self.assertEqual(image, reference, f"page {number + 1}")
+        self.assertLessEqual(sheet._resident, 300 + 90)
+        sheet.release()
+        self.assertEqual((sheet._resident, len(sheet._documents)), (0, 0))
+
+    def test_split_rows_do_not_trigger_repeated_full_prefix_layouts(self):
+        from trama_qt import printing
+        from trama_qt.models import FrameModel
+
+        # No complete row starts a page. The remaining group fits within the cache.
+        model = FrameModel(pd.DataFrame({"value": range(1200)}))
+        sheet = printing.table_sheet("Repeated splits", model)
+        with patch.object(printing, "_whole_row_page", return_value=None), \
+                patch.object(printing, "_FIRST_BLOCK_CELLS", 120), \
+                patch.object(sheet, "_build", wraps=sheet._build) as build:
+            pages = sheet.pages(570, 130)
+        self.assertGreater(len(pages), 10)
+        self.assertEqual(build.call_count, 2)
+        self.assertEqual(len(pages), len(printing.TextSheet("Whole", sheet.html_chunks).pages(570, 130)))
+
+    def test_idle_limit_evicts_even_a_single_oversized_block(self):
+        from trama_qt.printing import table_sheet
+
+        sheet = table_sheet("Oversized block", self.long_table(rows=8))
+        sheet.resident_cells = 2
+        size = (570, 780)
+        pages = sheet.pages(*size)
+        self.assertGreater(sheet._resident, sheet.resident_cells)
+        self.assertEqual(len(sheet._documents), 1)
+        expected = self.page_images(pages, *size)
+        sheet.release(2)
+        self.assertEqual(sheet._resident, 0)
+        self.assertFalse(sheet._documents)
+        self.assertEqual(self.page_images(pages, *size), expected)
+
+    def test_long_preview_only_draws_the_visible_pages_and_preserves_navigation(self):
+        from trama_qt.printing import PrintPreview, table_sheet
+        from PySide6.QtGui import QPageLayout
+
+        printer = self.printer(self.folder / "never.pdf")
+        sheet = table_sheet("Long", self.long_table(rows=2550))
+        painted = set()
+        make_page = sheet._page
+
+        def track(size, index, group, start, stop, number):
+            draw = make_page(size, index, group, start, stop, number)
+
+            def paint(*args):
+                painted.add((size, index, start, number))
+                draw(*args)
+
+            return paint
+
+        sheet._page = track
+        dialog = PrintPreview(None, printer, sheet, Mock(return_value=False), Mock(return_value=False))
+        self.addCleanup(dialog.deleteLater)
+        self.addCleanup(dialog.close)
+        dialog.show()
+        self.app.processEvents()
+        self.assertTrue(painted)
+        first = set(painted)
+        self.assertGreater(dialog.preview.pageCount(), 1)
+        dialog.page.setValue(2)
+        for _ in range(500):
+            if not dialog._work.isActive():
+                break
+            self.app.processEvents()
+        self.assertFalse(dialog._work.isActive())
+        self.app.processEvents()
+        self.assertIsNone(dialog.error)
+        count = dialog.preview.pageCount()
+        self.assertGreater(count, 100)
+        self.assertLess(len(painted), count // 2)
+        self.assertEqual(dialog.page.maximum(), count)
+        self.assertEqual(dialog.page.value(), 2)
+        painted.clear()
+        dialog.page.setValue(count)
+        self.app.processEvents()
+        self.assertEqual(dialog.preview.currentPage(), count)
+        self.assertTrue(painted - first)
+        self.assertLess(len(painted), 10)
+        dialog.preview.zoomIn()
+        for _ in range(18):
+            dialog.preview.zoomOut()
+        self.app.processEvents()
+        self.assertEqual(dialog.page.value(), count)
+        dialog.page.setValue(1)
+        self.app.processEvents()
+        self.assertEqual(dialog.preview.currentPage(), 1)
+        dialog.page.setValue(count)
+        dialog.preview.fitInView()
+        self.app.processEvents()
+        self.assertEqual(dialog.page.value(), count)
+        dialog.preview.setCurrentPage(1)
+        self.app.processEvents()
+        self.assertEqual(dialog.page.value(), 1)
+        self.assertTrue(first & painted)
+        printer.setPageOrientation(QPageLayout.Orientation.Landscape)
+        dialog.preview.updatePreview()
+        self.app.processEvents()
+        self.assertGreater(dialog.preview.pageCount(), 0)
+        dialog.close()
+        self.app.processEvents()
+        self.assertEqual(sheet._resident, 0)
+        self.assertFalse(dialog._work.isActive())
+        self.assertFalse((self.folder / "never.pdf").exists())
+
+    def test_long_family_preview_keeps_page_ranges_and_reports_late_drawing_errors(self):
+        from trama_qt import printing
+        from trama_qt.models import FrameModel
+
+        self.enterContext(patch.object(printing, "_IDLE_CELLS", 8))
+        family = printing.FamilyDocument.__new__(printing.FamilyDocument)
+        family.title = "Family"
+        family.parts = [printing.table_sheet(name, FrameModel(pd.DataFrame({"ID": range(6)})))
+                        for name in ("First", "Second", "Third")]
+        output = self.folder / "family-range.pdf"
+        printer = self.printer(output)
+        printer.setPageRanges(QPageRanges.fromString("2"))
+        dialog = printing.PrintPreview(None, printer, family, Mock(return_value=False), Mock(return_value=False))
+        self.addCleanup(dialog.deleteLater)
+        self.addCleanup(dialog.close)
+        dialog.show()
+        for _ in range(10):
+            self.app.processEvents()
+        self.assertIsNone(dialog.error)
+        self.assertEqual(dialog.preview.pageCount(), 3)
+        self.assertFalse(output.exists())
+        printing.print_pages(printer, family)
+        pages = self.read_pages(output)
+        self.assertEqual(len(pages), 1)
+        self.assertIn("Second", "".join(pages[0].split()))
+
+        # A page may be drawn for the first time after pagination has finished.
+        with patch.object(family.parts[-1], "_document", side_effect=ValueError("test draw")):
+            dialog.page.setValue(3)
+            dialog.preview.viewport().repaint()
+            for _ in range(5):
+                self.app.processEvents()
+        self.assertEqual(str(dialog.error), "test draw")
+        self.assertFalse(dialog.isVisible())
+        self.assertTrue(all(not part._resident for part in family.parts))
+
+    def test_preview_prepares_between_events_and_drops_obsolete_work(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QPageLayout
+        import weakref
+        from trama_qt import printing
+        from trama_qt.printing import PrintPreview, _page_size, table_sheet
+
+        self.enterContext(patch.object(printing, "_FIRST_BLOCK_CELLS", 40))
+        self.enterContext(patch.object(printing, "_BLOCK_CELLS", 90))
+        self.enterContext(patch.object(printing, "_IDLE_CELLS", 200))
+        printer = self.printer(self.folder / "never.pdf")
+        sheet = table_sheet("Long", self.long_table())
+        dialog = PrintPreview(None, printer, sheet, Mock(return_value=False), Mock(return_value=False))
+        dialog.show()  # The preview paints its first pages while it is shown, before any queued event.
+        portrait = _page_size(printer)
+        self.assertGreater(dialog.preview.pageCount(), 0)
+        self.assertTrue(dialog._work.isActive())
+        self.assertFalse(dialog.progress.isHidden())
+        self.assertLess(dialog.preview.pageCount(), len(table_sheet("Long", self.long_table()).pages(*portrait)))
+
+        # A change of paper replaces the work planned for the previous one and frees its documents.
+        printer.setPageOrientation(QPageLayout.Orientation.Landscape)
+        dialog.preview.updatePreview()
+        landscape = _page_size(printer)
+        self.assertNotEqual(portrait, landscape)
+        self.assertEqual(dialog._size, landscape)
+        self.assertTrue(all(key[0] == landscape for key in sheet._documents))
+
+        steps = 0
+        while dialog._work.isActive():
+            self.app.processEvents()
+            steps += 1
+            self.assertLess(steps, 10_000)
+        expected = len(table_sheet("Long", self.long_table()).pages(*landscape))
+        self.assertEqual(dialog.preview.pageCount(), expected)
+        self.assertTrue(dialog.progress.isHidden())
+        self.assertLessEqual(sheet._resident, 200)
+        dialog.preview.setCurrentPage(expected)
+        dialog.preview.setCurrentPage(1)
+
+        # Back to portrait: the known page breaks are reused and the preview is prepared again.
+        printer.setPageOrientation(QPageLayout.Orientation.Portrait)
+        dialog.preview.updatePreview()
+        self.assertEqual(dialog._size, portrait)
+        self.assertTrue(dialog._work.isActive())
+
+        # Closing during the work stops it: no step runs afterwards and nothing keeps the dialog alive.
+        calls = []
+        original = sheet.prepare
+        sheet.prepare = lambda *args: calls.append(args) or original(*args)
+        dialog.close()
+        self.assertFalse(dialog._work.isActive())
+        self.assertEqual((sheet._resident, len(sheet._documents)), (0, 0))
+        for _ in range(20):
+            self.app.processEvents()
+        self.assertEqual(calls, [])
+        self.assertIsNone(dialog.error)
+        reference = weakref.ref(dialog)
+        dialog.deleteLater()
+        del dialog
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertIsNone(reference())
 
     def window(self):
         from trama_qt.project import Run

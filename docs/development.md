@@ -20,7 +20,7 @@ Con il codice applicativo di `9029f279` e 50.000 righe, nella VM Windows 11 il s
 
 ### Misurare la paginazione delle tabelle
 
-Per riprodurre le attese nella preparazione dell’anteprima di stampa, eseguire `python -m tests.bench_qt_print_pagination --rows 5000` e poi ripetere con `--rows 50000` in un processo nuovo. La seconda prova può occupare più di 1 GiB. Il banco usa dati sintetici e non invia nulla alla stampante.
+Per riprodurre le attese nella preparazione dell’anteprima di stampa, eseguire `python -m tests.bench_qt_print_pagination --rows 5000` e poi ripetere con `--rows 50000` in un processo nuovo. La seconda prova può occupare più di 1 GiB. Il banco usa dati sintetici e non invia nulla alla stampante. `--mode pages` (predefinito) misura la paginazione in una sola chiamata, come prima della finestra Stampa; `--mode preview` apre la vera Anteprima di stampa e misura il primo evento, l’attesa più lunga fra due eventi, la prima pagina disegnata e l’ultima pagina resa; `--mode pdf` produce il PDF completo e ne registra le impronte del testo e dei pixel per pagina. Eseguire ogni modo in un processo nuovo.
 
 Confrontare sulla stessa macchina la durata della paginazione, il tempo prima che Qt elabori il primo evento e la variazione della memoria residente. Quest’ultima non misura il picco. Verificare anche il numero di pagine e l’impronta SHA-256 del contenuto HTML. A parità di contenuto controllare comunque l’aspetto del PDF, le intestazioni, i colori e le cifre ai cambi di pagina.
 

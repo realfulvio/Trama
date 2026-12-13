@@ -209,3 +209,24 @@ def info_contexts(sheets):
     global_values = scopes[None]
     return {table: ChainMap(values, global_values) if table is not None else global_values
             for table, values in scopes.items()}
+
+
+def table_info_context(sheets, table):
+    """Compute the constant mapping for a single worksheet without building contexts for other tables."""
+    global_values, local_values = {}, {}
+    has_local = False
+    for sheet in sheets:
+        if not sheet.use_constants:
+            continue
+        if sheet.table is None:
+            target = global_values
+        elif sheet.table == table:
+            target = local_values
+            has_local = True
+        else:
+            continue
+        for label, value in sheet.fields:
+            key = label.strip().casefold()
+            if key:
+                target[key] = None if key in target else value
+    return ChainMap(local_values, global_values) if has_local else global_values

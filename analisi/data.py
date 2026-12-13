@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Context, Decimal, ROUND_HALF_UP, localcontext
 from functools import lru_cache, reduce
 from graphlib import CycleError, TopologicalSorter
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 from io import StringIO
 import json
 from math import factorial, isfinite
@@ -757,16 +757,21 @@ def formula(frame, expression, *, info=None):
     return result
 
 
-def info_references(expression):
-    """Return the constant names used by an already validated formula."""
+@lru_cache(maxsize=4096)
+def _info_references_cached(expression):
     tree, _ = _formula_tree(expression)
-    return {
+    return frozenset(
         node.args[0].value.strip().casefold()
         for node in ast.walk(tree)
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
             and node.func.id.upper() == "INFO" and len(node.args) == 1
             and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str))
-    }
+    )
+
+
+def info_references(expression):
+    """Return the constant names used by an already validated formula."""
+    return set(_info_references_cached(expression))
 
 
 @dataclass
@@ -1130,13 +1135,11 @@ def _encoded_column(series):
 
 
 def _encoded_rows(raw):
-    """The ``rows`` of a saved table: ``_encode_cell`` of every cell, row by row. The rows are filled one column at
-    a time, so only one column of cells is held beside them."""
-    rows = [[None] * raw.shape[1] for _ in range(len(raw))]
-    for index in range(raw.shape[1]):
-        for row, cell in zip(rows, _encoded_column(raw.iloc[:, index])):
-            row[index] = cell
-    return rows
+    """Transpose the encoded columns without access to the frame's private storage."""
+    if raw.empty:
+        return [[] for _ in range(len(raw))]
+    columns = (_encoded_column(series) for _, series in raw.items())
+    return list(map(list, zip(*columns)))
 
 
 def _decode_number_marker(value):
@@ -1493,45 +1496,64 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         records, appearances, widths, selections, typography, note_colors = [], {}, {}, {}, {}, {}
         date_rows, note_links, note_alignments, extra_note_colors = [], {}, {}, {}
         paper_accents = {}
+        default_widths = InfoWidths()
         for sheet in info_sheets:
-            record = asdict(sheet)
-            if record.pop("has_date_row"):
+            record = {
+                "title": sheet.title,
+                "fields": sheet.fields,
+                "notes": sheet.notes,
+                "table": sheet.table,
+                "uid": sheet.uid,
+            }
+            if sheet.note_styles:
+                record["note_styles"] = sheet.note_styles
+            if sheet.floating:
+                record["floating"] = True
+            if not sheet.use_constants:
+                record["use_constants"] = False
+            if sheet.worksheet is not None:
+                record["worksheet"] = sheet.worksheet
+            if sheet.has_date_row:
                 date_rows.append(sheet.uid)
-            selection = record.pop("selection")
-            if selection is not None:
-                selections[sheet.uid] = selection
-            saved_widths = record.pop("widths")
-            if sheet.widths != InfoWidths():
-                widths[sheet.uid] = saved_widths
-            appearance = record.pop("note_appearance")
-            if appearance is not None:
-                if appearance["color"] is not None and appearance["color"] not in BASE_NOTE_COLORS:
+            if sheet.selection is not None:
+                selection = sheet.selection
+                selections[sheet.uid] = {
+                    "top": selection.top,
+                    "left": selection.left,
+                    "bottom": selection.bottom,
+                    "right": selection.right,
+                }
+            if sheet.widths != default_widths:
+                saved_widths = sheet.widths
+                widths[sheet.uid] = {
+                    "panel": saved_widths.panel,
+                    "name": saved_widths.name,
+                    "value": saved_widths.value,
+                }
+            if sheet.note_appearance is not None:
+                app = sheet.note_appearance
+                color = app.color
+                if color is not None and color not in BASE_NOTE_COLORS:
                     # Older readers also validate the green override. Keep later colors
                     # separate so they can open a neutral note with its geometry intact.
-                    palette = paper_accents if appearance["color"] in NOTE_PAPER_ACCENTS else extra_note_colors
-                    palette[sheet.uid] = appearance["color"]
-                    appearance["color"] = None
-                appearances[sheet.uid] = appearance
-            font_spans = record.pop("note_typography")
-            if font_spans:
-                typography[sheet.uid] = font_spans
-            color_spans = record.pop("note_colors")
-            if color_spans:
-                note_colors[sheet.uid] = color_spans
-            link_spans = record.pop("note_links")
-            if link_spans:
-                note_links[sheet.uid] = link_spans
-            alignment_spans = record.pop("note_alignments")
-            if alignment_spans:
-                note_alignments[sheet.uid] = alignment_spans
-            if not sheet.note_styles:
-                del record["note_styles"]
-            if not sheet.floating:
-                del record["floating"]
-            if sheet.use_constants:
-                del record["use_constants"]
-            if sheet.worksheet is None:
-                del record["worksheet"]
+                    palette = paper_accents if color in NOTE_PAPER_ACCENTS else extra_note_colors
+                    palette[sheet.uid] = color
+                    color = None
+                appearances[sheet.uid] = {
+                    "position": app.position,
+                    "collapsed_position": app.collapsed_position,
+                    "size": app.size,
+                    "color": color,
+                    "collapsed": app.collapsed,
+                }
+            if sheet.note_typography:
+                typography[sheet.uid] = sheet.note_typography
+            if sheet.note_colors:
+                note_colors[sheet.uid] = sheet.note_colors
+            if sheet.note_links:
+                note_links[sheet.uid] = sheet.note_links
+            if sheet.note_alignments:
+                note_alignments[sheet.uid] = sheet.note_alignments
             records.append(record)
         data["info_sheets"] = records
         if date_rows:
@@ -1565,11 +1587,15 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         for expression in dataset.formulas.values():
             if missing := sorted(name for name in info_references(expression) if constants.get(name) is None):
                 raise ValueError(f"Missing or ambiguous Info constant for {title}: {', '.join(missing)}.")
-        order = formula_calculation_order(tuple(dataset.formulas.items()))
+        order = formula_calculation_order(tuple(dataset.formulas.items())) if dataset.formulas else ()
+        kinds = [
+            "numeric" if pd.api.types.is_numeric_dtype(dtype) else _project_column_kind(raw.iloc[:, index], stored=True)
+            for index, dtype in enumerate(raw.dtypes)
+        ]
         record = {
             "title": title,
             "columns": list(raw.columns),
-            "kinds": [_project_column_kind(raw[name], stored=True) for name in raw],
+            "kinds": kinds,
             "rows": _encoded_rows(raw),
             "formulas": [(name, dataset.formulas[name]) for name in order],
             "analyses": dataset.analyses,
@@ -1667,13 +1693,16 @@ def _document_pieces(document, batch=512):
         record["rows"] = f"\x00{marker}:{index}\x00"
     options = {"ensure_ascii": False, "allow_nan": False, "separators": (",", ":")}
     rest = json.dumps(document, **options)
+    pos = 0
     for index, rows in enumerate(tables):
-        head, rest = rest.split(json.dumps(f"\x00{marker}:{index}\x00", **options), 1)
-        yield (head + "[").encode("utf-8")
+        needle = json.dumps(f"\x00{marker}:{index}\x00", **options)
+        found = rest.find(needle, pos)
+        yield (rest[pos:found] + "[").encode("utf-8")
+        pos = found + len(needle)
         for start in range(0, len(rows), batch):
             yield (("," if start else "") + json.dumps(rows[start:start + batch], **options)[1:-1]).encode("utf-8")
         yield b"]"
-    yield rest.encode("utf-8")
+    yield rest[pos:].encode("utf-8")
 
 
 def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=None, before_replace=None,
@@ -1687,6 +1716,7 @@ def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=N
                                           sheet_metadata=sheet_metadata)
     tmp = None
     try:
+        hasher = sha256() if record_source else None
         with NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as handle:
             tmp = Path(handle.name)
             size = 0
@@ -1694,14 +1724,13 @@ def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=N
                 size += len(piece)
                 if size > MAX_ENTRY:
                     raise ValueError("The project exceeds the 32 MiB limit.")
+                if hasher is not None:
+                    hasher.update(piece)
                 handle.write(piece)
             handle.flush()
             os.fsync(handle.fileno())
         status = tmp.stat()
-        stamp = None
-        if record_source:
-            with tmp.open("rb") as stream:
-                stamp = [status.st_size, status.st_mtime_ns, file_digest(stream, "sha256").hexdigest()]
+        stamp = [status.st_size, status.st_mtime_ns, hasher.hexdigest()] if hasher is not None else None
         if before_replace is not None:
             before_replace()
         os.replace(tmp, path)
@@ -1720,6 +1749,63 @@ def read_workspace_bytes(path):
     if len(payload) > MAX_ENTRY:
         raise ValueError("Project file exceeds 32 MiB.")
     return payload
+
+
+def _workspace_column(values, kind):
+    """Preserve the JSON scalar types of a saved column, including signed zero."""
+    types = {type(value) for value in values}
+    if list in types:
+        raise ValueError("Invalid saved table row.")
+    if dict in types:
+        values = tuple(_decode_number_marker(v) if isinstance(v, dict) else v for v in values)
+        types = {type(value) for value in values}
+    if kind == "numeric":
+        if types <= {float, type(None)}:
+            numbers = np.array(values, dtype=np.float64)
+            return pd.arrays.FloatingArray(numbers, np.isnan(numbers))
+        if types <= {int, float, type(None)}:
+            if float not in types:
+                try:
+                    numbers = np.array([0 if v is None else v for v in values], dtype=np.int64)
+                except OverflowError:
+                    # An unsigned column can still use the legacy UInt64 inference.
+                    # Mixing a negative with an unsigned-only value, however, makes
+                    # that inference fall back to floats and discard integer bits.
+                    if any(v is not None and not 0 <= v < 2**64 for v in values):
+                        return pd.Series(values, dtype=object)
+                else:
+                    missing = np.fromiter((v is None for v in values), dtype=bool, count=len(values))
+                    return pd.arrays.IntegerArray(numbers, missing)
+            elif any(type(v) is int and abs(v) > 2**53 for v in values):
+                # Even a nullable float column can round a JSON integer silently.
+                # Keep the original cells, as for mixed numeric data on disk.
+                return pd.Series(values, dtype=object)
+    elif kind in {"text", "categorical", "label", "date", "datetime"} and types <= {str, type(None)}:
+        return pd.array([None if v == "" else v for v in values], dtype="string")
+    elif kind == "mixed":
+        # Explicit dtype prevents string inference from replacing None with NaN.
+        return pd.Series(values, dtype=object)
+    # Legacy numbers in text form, booleans and non-standard column kinds keep
+    # their original inference without changing other columns in the worksheet.
+    return _table(["value"], [[v] for v in values], [kind])["value"]
+
+
+def _workspace_table(headers, rows, kinds):
+    """Build a DataFrame from decoded .alab JSON rows without altering text imports."""
+    if not isinstance(rows, list) or not all(isinstance(row, list) for row in rows):
+        raise ValueError("Invalid saved table row.")
+    width = len(headers)
+    if not 1 <= width <= MAX_CELLS or width * len(rows) > MAX_CELLS:
+        raise ValueError("Table has an unsupported size.")
+    if rows and isinstance(kinds, list) and len(kinds) == width and all(len(row) == width for row in rows):
+        columns = {name: _workspace_column(values, kind)
+                   for name, kind, values in zip(_headers(headers), kinds, zip(*rows))}
+        return pd.DataFrame(columns, copy=False)
+    for row in rows:
+        for column, value in enumerate(row):
+            if isinstance(value, dict):
+                row[column] = _decode_number_marker(value)
+    return _table(headers, rows, kinds, max_columns=MAX_CELLS)
 
 
 def load_workspace(path, *, include_info=False, payload=None):
@@ -1804,6 +1890,7 @@ def _decode_workspace(obj, *, include_info):
         raise ValueError("Invalid Info note alignments.")
     try:
         sheets = []
+        default_widths = InfoWidths()
         for record in stored_info:
             uid = record["uid"]
             appearance = NoteAppearance(**appearances[uid]) if uid in appearances else None
@@ -1814,8 +1901,9 @@ def _decode_workspace(obj, *, include_info):
                     raise ValueError("Conflicting floating note paper colors.")
                 appearance = replace(appearance, color=paper_accents[uid])
             selection = InfoSelection(**selections[uid]) if uid in selections else None
+            sheet_widths = InfoWidths(**widths[uid]) if uid in widths else default_widths
             sheets.append(InfoSheet(**record, note_appearance=appearance, selection=selection, has_date_row=uid in date_rows,
-                                    widths=InfoWidths(**widths.get(uid, {})), note_typography=typography.get(uid, ()),
+                                    widths=sheet_widths, note_typography=typography.get(uid, ()),
                                     note_colors=note_colors.get(uid, ()), note_links=note_links.get(uid, ()),
                                     note_alignments=note_alignments.get(uid, ())))
     except TypeError as error:
@@ -1826,12 +1914,6 @@ def _decode_workspace(obj, *, include_info):
     seen_table_uids = set()
     for table in obj["tables"]:
         rows = table["rows"]
-        for row in rows:
-            if not isinstance(row, list):
-                raise ValueError("Invalid saved table row.")
-            for column, value in enumerate(row):
-                if isinstance(value, dict):
-                    row[column] = _decode_number_marker(value)
         title = table["title"]
         if "uid" in table:
             if version < XY_MULTI_SHEET_VERSION:
@@ -1844,7 +1926,7 @@ def _decode_workspace(obj, *, include_info):
             uid = None
         state = result.sheet_metadata.get("sheets", {}).get(f"data:{title}", {})
         info = state.get("info", contexts.get(title, contexts[None]))
-        data = Dataset(_table(table["columns"], rows, table["kinds"], max_columns=MAX_CELLS), info=info, uid=uid)
+        data = Dataset(_workspace_table(table["columns"], rows, table["kinds"]), info=info, uid=uid)
         for row, col in table.get("excluded", []):
             if type(row) is not int or type(col) is not int or not (0 <= row < len(data.raw) and 0 <= col < len(data.raw.columns)):
                 raise ValueError("Invalid excluded cell position.")

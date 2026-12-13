@@ -2,7 +2,7 @@
 
 [Presentazione](../README.md) · [Guida rapida](getting-started.md) · [Compatibilità](compatibility.md)
 
-Trama collega dati, analisi, grafici e layout in un progetto locale. Consulta le [novità della 0.151.0 beta](release-151.md). I dialoghi e i risultati descrivono le opzioni e i limiti dei singoli metodi.
+Trama collega dati, analisi, grafici e layout in un progetto locale. Consulta le [novità della 0.152.0 beta](release-152.md). I dialoghi e i risultati descrivono le opzioni e i limiti dei singoli metodi.
 
 Il [confronto di due varianze](variance-ratio-079.md) offre intervalli esatti e una figura facoltativa.
 
