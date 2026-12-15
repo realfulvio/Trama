@@ -437,7 +437,7 @@ def _friedman_assignments_within_limit(subjects, groups):
     return True
 
 
-def friedman(frame, response, group, subject, *, comparisons=None):
+def friedman(frame, response, group, subject, *, comparisons=None, cancel=None):
     """Perform the tie-corrected Friedman test on complete matched sets.
 
     The P value option matches Kruskal–Wallis. Automatic uses the exact
@@ -477,4 +477,10 @@ def friedman(frame, response, group, subject, *, comparisons=None):
            "df": groups - 1, "p": p, "p method": used}
     if reason:
         row["p method reason"] = reason
-    return {"Friedman": pd.DataFrame([row]), **dunn_comparisons(labels, values, options, matched=True)}
+    tables = {"Friedman": pd.DataFrame([row])}
+    from .friedman_pairs import paired_tables, uses_paired
+    if uses_paired(options):
+        tables.update(paired_tables(values, labels, options, statistic=float(test.statistic), cancel=cancel))
+    else:
+        tables.update(dunn_comparisons(labels, values, options, matched=True))
+    return tables

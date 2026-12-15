@@ -390,6 +390,26 @@ class SourceLinkTests(unittest.TestCase):
         self.assertIs(project.tables[title].source_link, link)
 
     # -- the saved record -------------------------------------------------------------------------------------
+    def test_copy_rebases_the_link_without_mutating_the_live_project(self):
+        folder = self.folder / "Analisi"
+        folder.mkdir()
+        source = folder / "Dati.csv"
+        shutil.copyfile(DATA / "iniziale.csv", source)
+        project, title = link_file(source)
+        original = folder / "originale.alab"
+        project.save(original)
+        link = project.tables[title].source_link
+        copy = self.folder / "copia.alab"
+        project.save(copy, as_copy=True)
+        self.assertIs(project.tables[title].source_link, link)
+        self.assertEqual(link.relative, "Dati.csv")
+        self.assertEqual(project.path, original)
+        reopened = _project()
+        reopened.load(copy)
+        linked = reopened.tables[title].source_link
+        self.assertEqual(linked.relative, "Analisi/Dati.csv")
+        self.assertEqual(engine.locate(linked, copy), (source.resolve(), False))
+
     def test_record_survives_save_and_reopen_with_a_relative_path(self):
         project_folder = self.folder / "Analisi"
         project_folder.mkdir()

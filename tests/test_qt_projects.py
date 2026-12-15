@@ -139,6 +139,8 @@ class ProjectTabsTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name)
+        profile = self.enterContext(tempfile.TemporaryDirectory(prefix="trama-projects-prefs-"))
+        self.enterContext(mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": profile, "APPDATA": profile}))
         self.a, self.b = self.folder / "sessione-a.alab", self.folder / "sessione-b.alab"
         copy2(DATA / "sessione-a.alab", self.a)
         copy2(DATA / "sessione-b.alab", self.b)
@@ -510,6 +512,52 @@ class ProjectTabsTests(unittest.TestCase):
         self.assertIs(window.project, two)
         self.assertEqual(load_project(self.a)["Misure"].raw.iloc[0, 1], 3)
 
+    def test_close_all_collects_decisions_then_saves_and_returns_to_start(self):
+        window = self.window
+        self.assertFalse(window.actions["close_all_projects"].isEnabled())
+        self.open(self.a)
+        self.type_cell(0, 1, "11")
+        self.open(self.b)
+        self.type_cell(0, 1, "111")
+        self.wait()
+        self.assertTrue(window.actions["close_all_projects"].isEnabled())
+        before = (self.a.read_bytes(), self.b.read_bytes())
+        projects = [session.project for session in window.sessions]
+        with mock.patch.object(QMessageBox, "question", side_effect=[
+                QMessageBox.StandardButton.Save, QMessageBox.StandardButton.Cancel]) as asked:
+            window.actions["close_all_projects"].trigger()
+        self.assertEqual(asked.call_count, 2)
+        self.assertEqual((self.a.read_bytes(), self.b.read_bytes()), before)
+        self.assertEqual([session.project for session in window.sessions], projects)
+        self.assertEqual(self.bar.count(), 2)
+        self.assertTrue(all(project.dirty for project in projects))
+        with mock.patch.object(QMessageBox, "question", side_effect=[
+                QMessageBox.StandardButton.Save, QMessageBox.StandardButton.Discard]):
+            window.actions["close_all_projects"].trigger()
+        self.assertTrue(window.isVisible())
+        self.assertEqual(self.bar.count(), 1)
+        self.assertTrue(window.project.is_empty())
+        self.assertFalse(window.actions["close_all_projects"].isEnabled())
+        self.assertEqual(load_project(self.a)["Misure"].raw.iloc[0, 1], 11)
+        self.assertEqual(self.b.read_bytes(), before[1])
+        self.open(self.b)
+        self.assertEqual(self.bar.count(), 1)  # Opening a project reuses the blank tab.
+
+    def test_close_all_keeps_every_tab_if_saving_fails(self):
+        window = self.window
+        self.open(self.a)
+        self.open(self.b)
+        tabs = list(window.sessions)
+        for session in tabs:
+            session.project.dirty = True
+        with self.answer(QMessageBox.StandardButton.Save), mock.patch.object(
+                window, "save", side_effect=[True, False]) as save:
+            self.assertFalse(window.close_all_projects())
+        self.assertEqual(save.call_count, 2)
+        self.assertEqual(list(window.sessions), tabs)
+        self.assertIs(window.sessions.active, tabs[0])
+        self.assertEqual(self.bar.count(), 2)
+
     def test_failed_save_keeps_project_selection_and_changes(self):
         window = self.window
         self.open(self.a)
@@ -546,6 +594,38 @@ class ProjectTabsTests(unittest.TestCase):
             self.assertTrue(window.save(as_new=True))
         self.assertEqual(load_project(copy)["Misure"].raw.iloc[0, 1], 123)
         self.assertEqual(self.a.read_bytes(), revised)
+
+    def test_save_copy_keeps_the_dirty_project_and_its_original_file(self):
+        self.open(self.a)
+        window = self.window
+        self.type_cell(0, 1, "123")
+        self.wait()
+        project, selected = window.project, window.selected
+        source = self.a.read_bytes()
+        stamp = project.source_stamp
+        copy = self.folder / "local-copy.alab"
+        with mock.patch("trama_qt.window.QFileDialog.getSaveFileName", return_value=(str(copy.with_suffix("")), "")):
+            window.actions["save_copy"].trigger()
+        self.assertIs(window.project, project)
+        self.assertEqual(window.selected, selected)
+        self.assertEqual(project.path, self.a)
+        self.assertIs(project.source_stamp, stamp)
+        self.assertTrue(project.dirty)
+        self.assertEqual(self.a.read_bytes(), source)
+        self.assertEqual(load_project(copy)["Misure"].raw.iloc[0, 1], 123)
+        self.assertTrue(window.save())
+        self.assertEqual(load_project(self.a)["Misure"].raw.iloc[0, 1], 123)
+
+    def test_save_copy_refuses_destinations_open_in_any_tab(self):
+        self.open(self.a)
+        self.open(self.b)
+        before = (self.a.read_bytes(), self.b.read_bytes())
+        for path in (self.a, self.b):
+            with self.subTest(path=path.name), mock.patch(
+                    "trama_qt.window.QFileDialog.getSaveFileName", return_value=(str(path), "")):
+                self.assertFalse(self.window.save(as_copy=True))
+        self.assertEqual(len(self.errors), 2)
+        self.assertEqual((self.a.read_bytes(), self.b.read_bytes()), before)
 
     def test_save_protects_a_file_revised_while_serializing(self):
         window = self.window
@@ -818,11 +898,12 @@ class ProjectTabsTests(unittest.TestCase):
         future, control, done = self.busy()
         try:
             self.assertFalse(self.bar.isEnabled())
-            for key in ("new_project", "open", "close_project", "next_project", "previous_project"):
+            for key in ("new_project", "open", "close_project", "close_all_projects", "next_project", "previous_project"):
                 self.assertFalse(window.actions[key].isEnabled(), key)
             self.assertFalse(window.switch_project(window.sessions[0]))
             self.assertIs(window.sessions.active, window.sessions[1])
             self.assertFalse(window.close_project())
+            self.assertFalse(window.close_all_projects())
             self.assertEqual(self.bar.count(), 2)
             self.assertTrue(window.cancel_button.isEnabled())
             window.cancel_button.click()

@@ -311,9 +311,12 @@ def _anova_model(frame, response, factors, order, *, terms=None, require_hierarc
 
 
 def _anova_type_iii(data, factors, design, error, df, *, term_label=":".join):
-    """Type III rows from one full fit. Reduced fits stay; the full model is not fitted again."""
+    """Type III tests conditioned on the other terms, with residual variance from the full fit."""
+    from .anova_ss import partial_sums_of_squares
+
     x, y = design.to_numpy(), data["response"].to_numpy()
-    total = np.sum((y - y.mean())**2)
+    centered = y - y.mean()
+    total = np.sum(centered**2)
     keys = list(data.columns[1:])
     display = dict(zip((f"C({key}, Sum)" for key in keys), factors))
     terms = []
@@ -329,10 +332,8 @@ def _anova_type_iii(data, factors, design, error, df, *, term_label=":".join):
         used.add(name)
         terms.append((name, bounds))
     rows = []
-    for name, bounds in terms:
-        reduced = np.delete(x, np.arange(bounds.start, bounds.stop), axis=1)
-        residual = y - reduced @ np.linalg.lstsq(reduced, y, rcond=None)[0]
-        ss = max(0, float(residual @ residual) - error)
+    sums = partial_sums_of_squares(x, centered, (bounds for _, bounds in terms))
+    for (name, bounds), ss in zip(terms, sums):
         numerator_df = bounds.stop - bounds.start
         ms = ss / numerator_df
         statistic = ms / (error / df)

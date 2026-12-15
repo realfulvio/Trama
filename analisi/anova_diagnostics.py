@@ -15,9 +15,8 @@ the source rows, not the numeric order of the index. The optional reference line
 mean of the plotted residuals plus their sample standard deviation (N − 1) times the
 theoretical quantile. That is not the model residual standard deviation.
 
-``ANOVA Q–Q reference line`` is saved only while the graph is Normal Q–Q. The four
-canonical options do not name that line. Choosing Normal Q–Q again restores the default,
-which is on.
+The response-units Q–Q plot uses midranks and puts observed residuals on the
+horizontal axis. The expected residuals use the sample mean and standard deviation.
 """
 import numpy as np
 import pandas as pd
@@ -35,6 +34,8 @@ ALPHA = "ANOVA diagnostic alpha"
 GRAPH = "ANOVA diagnostic graph"
 LINKED_PLOTS = "Add linked ANOVA diagnostic graphs"
 QQ_LINE = "ANOVA Q–Q reference line"
+QQ_SCALE = "ANOVA Q–Q axes"
+QQ_NORMAL, QQ_RESPONSE = QQ_SCALES = ("Standard normal quantiles", "Response units")
 GRAPH_NONE = "None"
 GRAPH_RESIDUALS = "Residuals vs fitted"
 GRAPH_HOMO = "Homoscedasticity"
@@ -64,6 +65,7 @@ LABEL_KEYS = {
     GRAPH: "anova.diag.field.graph",
     LINKED_PLOTS: "anova.diag.field.linked_plots",
     QQ_LINE: "anova.diag.field.qq_line",
+    QQ_SCALE: "anova.diag.field.qq_scale",
 }
 GRAPH_CHOICE_KEYS = {
     GRAPH_NONE: "anova.diag.graph.none",
@@ -71,6 +73,7 @@ GRAPH_CHOICE_KEYS = {
     GRAPH_HOMO: "anova.diag.graph.homo",
     GRAPH_QQ: "anova.diag.graph.qq",
 }
+QQ_CHOICE_KEYS = {QQ_NORMAL: "anova.diag.qq.normal", QQ_RESPONSE: "anova.diag.qq.response"}
 TEST_CHOICE_KEYS = {
     ALL_TESTS: "anova.diag.tests.all",
     NORMALITY_TESTS: "anova.diag.tests.normality",
@@ -128,6 +131,13 @@ def requested_linked_plots(options):
     return tuple(graph for graph in available if graph in requested and graph != inline)
 
 
+def _qq_scale(options):
+    scale = options.get(QQ_SCALE, QQ_NORMAL)
+    if scale not in QQ_SCALES:
+        raise FieldError(QQ_SCALE, "Choose the axes of the ANOVA Q–Q plot.")
+    return scale
+
+
 def _alpha(options):
     value = options.get(ALPHA, 0.05)
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)):
@@ -153,7 +163,10 @@ def validate(options):
     alpha = _alpha(options) if assumptions else None
     if assumptions and options.get(TEST_SET, ALL_TESTS) not in TEST_SETS:
         raise FieldError(TEST_SET, "Choose which assumption tests to include.")
-    line = _flag(options, QQ_LINE, default=True) if graph == GRAPH_QQ else False
+    qq = graph == GRAPH_QQ or GRAPH_QQ in linked
+    if qq:
+        _qq_scale(options)
+    line = _flag(options, QQ_LINE, default=True) if qq else False
     return diagnostics, assumptions, alpha, graph, line
 
 
@@ -183,7 +196,7 @@ def format_anova_error(error):
     ``anova_terms.format_error``.
     """
     field = getattr(error, "field", None)
-    if field not in LABEL_KEYS or field not in (DIAGNOSTICS, ASSUMPTIONS, ALPHA, GRAPH, LINKED_PLOTS, QQ_LINE):
+    if field not in LABEL_KEYS or field not in (DIAGNOSTICS, ASSUMPTIONS, ALPHA, GRAPH, LINKED_PLOTS, QQ_LINE, QQ_SCALE):
         # Model terms and the comparison controls (0.83) and the sums of squares word their own errors.
         from .anova_covariates import format_error as format_covariate_error
         from .anova_marginal_means import format_error as format_marginal_error
@@ -370,23 +383,59 @@ def qq_coordinates(index, residual):
     })
 
 
+def response_qq_coordinates(index, residual, observed, fitted):
+    """Use average ranks for ties, allowing for rounding in the fitted values and subtraction."""
+    order = np.argsort(residual, kind="stable")
+    sorted_residuals = residual[order]
+    tolerance = (8 * np.finfo(float).eps * np.maximum(np.abs(observed), np.abs(fitted)))[order]
+    positions = np.empty(len(residual))
+    start = 0
+    for stop in range(1, len(residual) + 1):
+        if (stop < len(residual) and sorted_residuals[stop] - sorted_residuals[start]
+                <= max(tolerance[stop], tolerance[start])):
+            continue
+        positions[order[start:stop]] = (start + stop) / (2 * len(residual))
+        start = stop
+    sd = residual.std(ddof=1) if len(residual) > 1 else np.nan
+    return pd.DataFrame({"Source row": np.asarray(index), "Residual": residual,
+                         "Expected residual": residual.mean() + sd * stats.norm.ppf(positions),
+                         "Plotting position": positions})
+
+
+def _qq_plot(index, residual, observed, fitted, options, line):
+    if _qq_scale(options) == QQ_RESPONSE:
+        coordinates = response_qq_coordinates(index, residual, observed, fitted)
+        figure, axes = _plot(tr(GRAPH_CHOICE_KEYS[GRAPH_QQ]), tr("anova.diag.qq.observed_axis"),
+                             tr("anova.diag.qq.expected_axis"))
+        axes.scatter(coordinates["Residual"], coordinates["Expected residual"], label=tr("anova.diag.legend.observations"))
+        if line:
+            axes.axline((0, 0), slope=1, color="#bc4040", linewidth=1.5, zorder=2)
+        return coordinates, figure
+    coordinates = qq_coordinates(index, residual)
+    figure = _figure(GRAPH_QQ, fitted, coordinates["Residual"].to_numpy(),
+                     coordinates["Theoretical quantile"].to_numpy(), line)
+    return coordinates, figure
+
+
 def _figure(graph, fitted, residual, theoretical=None, line=False):
+    title = tr(GRAPH_CHOICE_KEYS[graph])
+    observations = tr("anova.diag.legend.observations")
     if graph == GRAPH_HOMO:
-        figure, axes = _plot(graph, "Fitted", "|Residual| (raw response units)")
-        axes.scatter(fitted, np.abs(residual), label="Observations")
+        figure, axes = _plot(title, tr("anova.diag.axis.fitted"), tr("anova.diag.axis.absolute"))
+        axes.scatter(fitted, np.abs(residual), label=observations)
         return figure
     if graph == GRAPH_QQ:
-        figure, axes = _plot(graph, "Theoretical normal quantile", "Residual (raw response units)")
-        axes.scatter(theoretical, residual, label="Observations")
+        figure, axes = _plot(title, tr("anova.diag.axis.quantile"), tr("anova.diag.axis.residual_units"))
+        axes.scatter(theoretical, residual, label=observations)
         mean = float(np.mean(residual))
         deviation = float(np.std(residual, ddof=1)) if len(residual) > 1 else np.nan
         if line and np.isfinite(mean) and np.isfinite(deviation) and deviation > 0:
             axes.axline((0, mean), slope=deviation, color="#bc4040", linewidth=1.5, zorder=2,
-                        label="Mean + SD (N−1) × theoretical quantile")
+                        label=tr("anova.diag.legend.line"))
             axes.legend(loc="upper left", frameon=False)
         return figure
-    figure, axes = _plot(graph, "Fitted", "Residual")
-    axes.scatter(fitted, residual, label="Observations")
+    figure, axes = _plot(title, tr("anova.diag.axis.fitted"), tr("anova.diag.axis.residual"))
+    axes.scatter(fitted, residual, label=observations)
     axes.axhline(0, color="#667085", linewidth=1, zorder=1)
     return figure
 
@@ -400,8 +449,8 @@ def linked_plot(frame, options):
     fitted = frame["Fitted"].to_numpy(dtype=float)
     residual = frame["Residual"].to_numpy(dtype=float)
     if graph == GRAPH_QQ:
-        coordinates = qq_coordinates(frame["Source row"], residual)
-        plot = _figure(graph, fitted, coordinates["Residual"], coordinates["Theoretical quantile"], True)
+        _, plot = _qq_plot(frame["Source row"], residual, frame["Observed"].to_numpy(dtype=float), fitted, options,
+                           _flag(options, QQ_LINE, default=True))
     else:
         plot = _figure(graph, fitted, residual)
     return Result({}, plot)
@@ -426,10 +475,7 @@ def build(options, index, observed, design, beta, sse, df):
         tables[ASSUMPTION_SHEET] = assumption_table(residual, fitted, alpha, options.get(TEST_SET, ALL_TESTS))
     figure = None
     if graph == GRAPH_QQ:
-        coordinates = qq_coordinates(index, residual)
-        tables[QQ_SHEET] = coordinates
-        figure = _figure(graph, fitted, coordinates["Residual"].to_numpy(),
-                         coordinates["Theoretical quantile"].to_numpy(), line)
+        tables[QQ_SHEET], figure = _qq_plot(index, residual, observed, fitted, options, line)
     elif graph != GRAPH_NONE:
         figure = _figure(graph, fitted, residual)
     return tables, figure

@@ -1,10 +1,12 @@
 """Desktop acceptance for Info defaults, copying and floating notes in the portable app."""
 from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
 
 from analisi.table_templates import TEMPLATES
+from analisi.text_markup import SUBSCRIPT, SUPERSCRIPT
 from .info_defaults import InfoDefaults, InfoDefaultsDialog
-from .info_editor import InfoDetails
+from .info_editor import InfoDetails, read_note_scripts
 from .project import Project
 
 
@@ -79,7 +81,24 @@ def run(smoke, window):
     window.actions["new_note_purple"].trigger()
     notes = window.worksheet_notes
     try:
+        notes.activateWindow()
+        notes.editor.notes.setFocus()
+        QTest.qWait(75)
         QTest.keyClicks(notes.editor.notes, batch)
+        text = notes.editor.notes
+        keys = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+        for start, key in ((len(batch) - 2, Qt.Key.Key_Down), (len(batch) - 1, Qt.Key.Key_Up)):
+            cursor = text.textCursor()
+            cursor.setPosition(start)
+            cursor.setPosition(start + 1, QTextCursor.MoveMode.KeepAnchor)
+            text.setTextCursor(cursor)
+            text.setFocus()
+            QTest.keyClick(text, key, keys)
+        scripts = ((len(batch) - 2, len(batch) - 1, SUBSCRIPT),
+                   (len(batch) - 1, len(batch), SUPERSCRIPT))
+        smoke.expect(read_note_scripts(text) == scripts and text.toPlainText() == batch,
+                     "Subscript and superscript did not reach the selected characters")
+        smoke.shot(notes, "note-scripts")
         notes.flush()
         smoke.shot(notes, "note-purple")
         menu = notes.color_button.menu()
@@ -100,7 +119,7 @@ def run(smoke, window):
     smoke.expect(restored.info_sheets == project.info_sheets, "Info fields or note metadata changed on reopen")
     note, = (n for n in restored.info_sheets.values() if n.floating)
     smoke.expect(note.notes == batch and note.table == table and note.note_appearance.color == "red"
-                 and note.note_appearance.collapsed, "Wrong floating note after reopen")
+                 and note.note_appearance.collapsed and note.note_scripts == scripts, "Wrong floating note after reopen")
     actual = restored.tables[table].frame().iloc[0]["New"]
     smoke.expect(abs(actual - 0.25) < 1e-14, f"Unexpected formula result {actual!r}")
     smoke.notes.append(f"[{smoke.language}] {batch} · {len(restored.info_sheets)} sheets · X × Scale = {actual}")

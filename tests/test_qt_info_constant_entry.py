@@ -1,5 +1,6 @@
 """Enter constants on an Info sheet without creating a row first."""
 import unittest
+from unittest.mock import Mock, patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -152,6 +153,86 @@ class InfoConstantEntryTests(unittest.TestCase):
         self.assertEqual(editor.sheet.fields[1], ("", "02"))
         editor.restore_edit(False)
         self.assertEqual(editor.sheet.fields[1], ("B", "02"))
+
+    def test_constant_link_uses_the_pointed_cell_only_on_request(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtWidgets import QMenu
+        from trama_qt.info_editor import t
+
+        url = "https://example.test/guide?i=1&mode=info#part"
+        editor = self.editor((("Study", url), ("Source", "https://other.test/")))
+        table = editor.table
+        table.setCurrentCell(1, 1)
+        table.selectAll()
+
+        def inspect(menu, *_):
+            entries = [a for a in menu.actions() if not a.isSeparator()]
+            self.assertEqual(entries[-3].text(), t("Delete row"))
+            self.assertEqual(entries[-1].text(), t("Import notes…"))
+            self.assertIn(url.replace("&", "&&"), entries[-2].text())
+            launch.assert_not_called()
+            entries[-2].trigger()
+
+        menu_type = type("Menu", (QMenu,), {"exec": inspect})
+        with (patch.object(QDesktopServices, "openUrl", return_value=True) as launch,
+              patch("trama_qt.info_editor.QMenu", menu_type)):
+            editor._constants_menu_at(table.visualItemRect(table.item(0, 1)).center())
+            launch.assert_called_once_with(QUrl(url))
+        self.assertEqual(len(table.selectedIndexes()), table.rowCount() * 2)
+        self.assertFalse(self.changes)
+
+    def test_constant_link_menu_rejects_nonweb_addresses_and_limits_width(self):
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtWidgets import QMenu
+
+        editor = self.editor((("Address", ""),))
+        table = editor.table
+        table.setCurrentCell(0, 1)
+        long_url = "https://example.test/" + "q" * 1000
+
+        def inspect(menu, *_):
+            found = [a for a in menu.actions() if a.objectName() == "openConstantLink"]
+            if value == long_url:
+                self.assertEqual(len(found), 1)
+                self.assertLess(menu.sizeHint().width(), 700)
+                self.assertEqual(found[0].toolTip(), long_url)
+                found[0].trigger()
+            else:
+                self.assertFalse(found)
+
+        menu_type = type("Menu", (QMenu,), {"exec": inspect})
+        with (patch.object(QDesktopServices, "openUrl", return_value=False) as launch,
+              patch("trama_qt.info_editor.QMenu", menu_type)):
+            for value in ("file:///tmp/exe", "https://u@host.test", "abc", "https://bad.test/%zz",
+                          "https://x.test:65536/", "https://a.test/ and more", long_url):
+                table.item(0, 1).setText(value)
+                editor._constants_menu_at(table.visualItemRect(table.item(0, 1)).center())
+            self.assertEqual(launch.call_count, 1)
+            self.assertEqual(launch.call_args.args[0].toString(), long_url)
+            self.assertEqual(len(self.errors), 1)
+
+    def test_context_cut_keeps_constants_if_clipboard_cannot_be_written(self):
+        fields = (("Code", "0004"), ("Mass", "2,50"))
+        editor = self.editor(fields)
+        editor.table.selectAll()
+        clipboard = Mock()
+        clipboard.text.return_value = "older text"
+        with patch("trama_qt.info_editor.QGuiApplication.clipboard", return_value=clipboard):
+            editor._cut_constants()
+        self.assertEqual(editor.sheet.fields, fields)
+        self.assertFalse(self.changes)
+        self.assertEqual(len(self.errors), 1)
+
+    def test_cut_shortcut_keeps_leading_zeroes_and_undo(self):
+        editor = self.editor((("Lot", "0013"),))
+        editor.table.setCurrentCell(0, 1)
+        QTest.keyClick(editor.table, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(self.app.clipboard().text(), "0013")
+        self.assertEqual(editor.sheet.fields, (("Lot", ""),))
+        self.assertEqual(len(self.changes), 1)
+        editor.restore_edit(False)
+        self.assertEqual(editor.sheet.fields, (("Lot", "0013"),))
 
     def test_experiment_date_opens_on_click_and_survives_clear_and_undo(self):
         from PySide6.QtCore import QDate

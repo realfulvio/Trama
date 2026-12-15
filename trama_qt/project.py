@@ -26,6 +26,8 @@ from analisi import replicate_traces
 from analisi import gage_rr, gage_rr_plot
 from analisi import pls_regression, pls_regression_plot
 from analisi import ridge_regression, ridge_regression_plot
+from analisi import ridge_logit, ridge_logit_plot
+from analisi import elastic_net, elastic_net_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative, meta_cumulative_plot
@@ -57,6 +59,7 @@ from analisi.calendar_heatmap import METHOD as CALENDAR_HEAT_MAP, style_after_pa
 from analisi.ridgeline_plot import METHOD as RIDGELINE_PLOT, style_after_parameter_change as ridgeline_style
 from analisi.mosaic_plot import METHOD as MOSAIC_PLOT, style_after_parameter_change as mosaic_style
 from analisi.waterfall_plot import METHOD as WATERFALL_PLOT, style_after_parameter_change as waterfall_style
+from analisi.dumbbell_plot import METHOD as DUMBBELL_PLOT, style_after_parameter_change as dumbbell_style
 from analisi.graph_annotations import ANNOTATIONS
 from analisi.graph_shapes import SHAPES
 from analisi import linked_tables
@@ -178,7 +181,8 @@ def run_view(method):
             ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
             *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
             *gage_rr_plot.METHODS, *pcoa_plot.METHODS, *pls_regression_plot.METHODS, *kmedoids_plot.METHODS,
-            *ridge_regression_plot.METHODS, *meta_cumulative_plot.METHODS}:
+            *ridge_regression_plot.METHODS, *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS,
+            *meta_cumulative_plot.METHODS}:
         return "graph"
     return "result"
 
@@ -249,6 +253,10 @@ class Run:
             return f"{pls_regression_plot.sheet_name(self.method)} · {self.title}"
         if self.method in ridge_regression_plot.METHODS:
             return f"{ridge_regression_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in ridge_logit_plot.METHODS:
+            return f"{ridge_logit_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in elastic_net_plot.METHODS:
+            return f"{elastic_net_plot.sheet_name(self.method)} · {self.title}"
         if self.method in pcoa_plot.METHODS:
             return f"{pcoa_plot.sheet_name(self.method)} · {self.title}"
         if self.method in kmedoids_plot.METHODS:
@@ -566,6 +574,16 @@ class LayoutFamilyChange(LayoutChange):
     runs: tuple
 
 
+@dataclass(frozen=True, eq=False)
+class AddTableChange:
+    """One undoable worksheet creation step (for example from XY region selection)."""
+    title: str
+    dataset: object
+    info_sheets: tuple
+    label: str
+    seq: int = 0
+
+
 @dataclass(frozen=True)
 class BatchStyleOutcome:
     """Outcome of applying a figure style preset to a selection of graphs."""
@@ -657,6 +675,13 @@ class ProjectHistory(WorksheetHistory):
         self.position = len(self.changes)
         return True
 
+    def record_add_table(self, title, dataset, info_sheets, label):
+        del self.changes[self.position:]
+        self.changes.append(AddTableChange(title, dataset, tuple(info_sheets), label, self.next_seq()))
+        self._trim()
+        self.position = len(self.changes)
+        return True
+
     def _trim(self):
         while True:
             states = []
@@ -712,6 +737,11 @@ class ProjectHistory(WorksheetHistory):
                         if key not in sizes:
                             size = self.frame_sizes.get(key)
                             sizes[key] = size if size is not None else int(dataset.raw.memory_usage(deep=True).sum())
+                elif isinstance(change, AddTableChange):
+                    key = id(change.dataset.raw)
+                    if key not in sizes:
+                        size = self.frame_sizes.get(key)
+                        sizes[key] = size if size is not None else int(change.dataset.raw.memory_usage(deep=True).sum())
             self.frame_sizes = sizes
             total_bytes = sum(sizes.values()) + sum(exclusions.values()) + sum(backgrounds.values()) + style_bytes
             if len(self.changes) == 1 or (len(self.changes) <= 24 and total_bytes <= self.memory_budget):
@@ -797,6 +827,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.undo_changed_titles = ()  # Set by ``undo``: titles touched by a multi-worksheet batch undo/redo.
         self.undo_style_uids = ()  # Set by ``undo``: affected run UIDs after undoing/redoing a style batch.
         self.undo_layout_index = None
+        self.undo_created_title = None
+        self.undo_removed_title = None
         self.source_link_checks = {}  # Session-only last check status per linked worksheet title.
         # Recovery copies (trama_qt/recovery.py): one key for the life of this project, a sequence of generations,
         # the original the copy refers to and the state that original had when it was opened or saved.
@@ -993,6 +1025,19 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.dirty = True
         return list(datasets)
 
+    def add_undoable_table(self, name, frame, *, label=None, info_defaults=None):
+        """Create one worksheet using the standard rules and record a single Undo/Redo step."""
+        before_info = set(self.info_sheets)
+        title, = self.add_tables({name: frame}, info_defaults=info_defaults)
+        added_info = tuple(sheet for uid, sheet in self.info_sheets.items() if uid not in before_info)
+        self.history.record_add_table(
+            title,
+            self.tables[title],
+            added_info,
+            label or qt("qt.xy_region_create_history"),
+        )
+        return title
+
     def _add_imported_layouts(self, runs):
         """Create editable pages only when every panel has a unique native graph in this import."""
         graphs = {}
@@ -1135,10 +1180,13 @@ class Project(WorksheetJoinSources, SheetCommands):
                               for index in range(columns)})
         return self.add_tables({name: frame}, info_defaults=info_defaults)[0]
 
-    def save(self, path):
+    def save(self, path, *, as_copy=False):
         path = Path(path)
         if path.suffix.lower() != ".alab":
             raise ValueError(tr("error.alab_name"))
+        if as_copy and any(source is not None and canonical(path) == canonical(source)
+                           for source in (self.path, self.origin)):
+            raise ValueError(qt("qt.save_copy_same_file"))
         before_replace = None
         if self.path is not None and self.source_stamp is not None and canonical(path) == canonical(self.path):
             stamp = self.source_stamp
@@ -1150,14 +1198,24 @@ class Project(WorksheetJoinSources, SheetCommands):
             if original_state(path, stamp[:2]) not in {"unchanged", "missing"}:
                 raise OSError(qt("qt.project_changed_on_save", name=path.name))
             before_replace = check_original
-        self.sync_links(persist=True)
-        tables = dict(self.tables)
-        for title, dataset in self.tables.items():
+        if as_copy:
+            # Saving is synchronous. Share the data and detach the maps that link persistence edits.
+            tables = {
+                name: replace(table, analysis_ids=dict(table.analysis_ids),
+                              analysis_sources=dict(table.analysis_sources), analysis_labels=dict(table.analysis_labels))
+                for name, table in self.tables.items()
+            }
+            _persist_links(self.runs, tables, pinned=self._pinned_runs())
+        else:
+            self.sync_links(persist=True)
+            tables = dict(self.tables)
+        for title, dataset in tables.items():
             if dataset.source_link is not None:
-                tables[title] = copy(dataset)
-                tables[title].source_link = dataset.source_link.with_relative(path.absolute().parent)
+                tables[title] = replace(dataset, source_link=dataset.source_link.with_relative(path.absolute().parent))
         stamp = save_project(path, tables, layouts=self._layouts_for_save(), info_sheets=tuple(self.info_sheets.values()),
-                             sheet_metadata=self.sheet_metadata, before_replace=before_replace, record_source=True)
+                             sheet_metadata=self.sheet_metadata, before_replace=before_replace, record_source=not as_copy)
+        if as_copy:
+            return
         for title, dataset in tables.items():
             if dataset.source_link is not None:
                 self.tables[title].source_link = dataset.source_link
@@ -1686,6 +1744,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             style = ridgeline_style(style, run.options, options)
         elif method == run.method == WATERFALL_PLOT:
             style = waterfall_style(style, run.options, options)
+        elif method == run.method == DUMBBELL_PLOT:
+            style = dumbbell_style(style, run.options, options)
         elif method == run.method == MOSAIC_PLOT:
             style = mosaic_style(style, run.options, options)
         elif method == run.method == ALLUVIAL_PLOT:
@@ -1769,7 +1829,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         children = (self._anova_linked_plots(run) + self._time_roc_linked_plot(run)
                     + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run)
                     + self._control_chart_linked_plots(run) + self._gage_rr_linked_plots(run)
-                    + self._pls_linked_plots(run) + self._ridge_linked_plot(run)
+                    + self._pls_linked_plots(run) + self._ridge_linked_plot(run) + self._ridge_logit_linked_plot(run)
+                    + self._elastic_net_linked_plots(run)
                     + self._pcoa_linked_plots(run) + self._kmedoids_linked_plots(run, result)
                     + self._meta_cumulative_linked_plot(run)
                     + self._kmeans_linked_assignment_plot(run, result))
@@ -1816,6 +1877,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != pls_regression.LINKED}
         if run.method == ridge_regression.METHOD and ridge_regression.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != ridge_regression.LINKED}
+        if run.method == ridge_logit.METHOD and ridge_logit.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != ridge_logit.LINKED}
+        if run.method == elastic_net.METHOD and elastic_net.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != elastic_net.LINKED}
         if run.method == pcoa.METHOD and pcoa.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pcoa.LINKED}
         if run.method == kmedoids.METHOD and not set(kmedoids.LINKED).isdisjoint(run.options):  # once
@@ -1851,9 +1916,9 @@ class Project(WorksheetJoinSources, SheetCommands):
                 or (read_pairwise(other.options)[0] or {}).get("slot") == run.slot and other.title == run.title)]
             if (not converted and previous.uid == run.uid and previous.source == run.source
                     and not dependents and not children
-                    and run.method in {kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH}):
+                    and run.method in {kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH, DUMBBELL_PLOT}):
                 self.history.record_format(
-                    run.uid, "Ellipses and hulls",
+                    run.uid, "Paired dot plot" if run.method == DUMBBELL_PLOT else "Ellipses and hulls",
                     previous.options, run.options,
                     previous.style, run.style,
                 )
@@ -1889,8 +1954,15 @@ class Project(WorksheetJoinSources, SheetCommands):
         source = ResultSource(run.uid, anova_diagnostics.SHEET)
         existing = {child.options.get(anova_diagnostics.GRAPH) for child in self.runs
                     if child.method == anova_diagnostics.METHOD and child.source == source}
-        children = [Run(anova_diagnostics.METHOD, run.title, {anova_diagnostics.GRAPH: graph}, source=source)
-                    for graph in requested if graph not in existing]
+        children = []
+        for graph in requested:
+            if graph in existing:
+                continue
+            options = {anova_diagnostics.GRAPH: graph}
+            if graph == anova_diagnostics.GRAPH_QQ:
+                options.update({field: run.options[field] for field in (anova_diagnostics.QQ_SCALE, anova_diagnostics.QQ_LINE)
+                                if field in run.options})
+            children.append(Run(anova_diagnostics.METHOD, run.title, options, source=source))
         if comparisons:
             source = ResultSource(run.uid, anova_comparison_plot.SOURCE_TABLE)
             if not any(child.method == anova_comparison_plot.METHOD and child.source == source for child in self.runs):
@@ -1960,6 +2032,31 @@ class Project(WorksheetJoinSources, SheetCommands):
             if not any(child.method == method and child.source == source for child in self.runs):
                 out.append(Run(method, run.title, {}, source=source))
         return out
+
+    def _elastic_net_linked_plots(self, run):
+        """The coefficient path and the cross-validation graph of a cross-validated elastic net, each added once when
+        asked; a fixed λ has neither."""
+        if (run.method != elastic_net.METHOD or not elastic_net.linked_requests(run.options)
+                or run.options.get(elastic_net.CHOICE, elastic_net.DEFAULTS[elastic_net.CHOICE])
+                != elastic_net.CROSS_VALIDATION):
+            return []
+        out = []
+        for method in elastic_net_plot.METHODS:
+            source = ResultSource(run.uid, elastic_net_plot.SOURCE_TABLES[method])
+            if not any(child.method == method and child.source == source for child in self.runs):
+                out.append(Run(method, run.title, {}, source=source))
+        return out
+
+    def _ridge_logit_linked_plot(self, run):
+        """The log-loss–λ graph of a cross-validated binary ridge logistic regression, added once when asked."""
+        if (run.method != ridge_logit.METHOD or not ridge_logit.linked_requests(run.options)
+                or run.options.get(ridge_logit.CHOICE, ridge_logit.DEFAULTS[ridge_logit.CHOICE])
+                != ridge_logit.CROSS_VALIDATION):
+            return []
+        source = ResultSource(run.uid, ridge_logit_plot.SOURCE_TABLES[ridge_logit_plot.METHOD])
+        if any(child.method == ridge_logit_plot.METHOD and child.source == source for child in self.runs):
+            return []
+        return [Run(ridge_logit_plot.METHOD, run.title, {}, source=source)]
 
     def _ridge_linked_plot(self, run):
         """The RMSE–λ graph of a cross-validated ridge regression, added once when asked."""
@@ -3817,7 +3914,33 @@ class Project(WorksheetJoinSources, SheetCommands):
                 records.pop(f"{kind}:{uid}", None)
             self.sheet_metadata.get("frozen_runs", {}).pop(uid, None)
 
-    def can_apply_history(self, change):
+    def _table_referenced(self, title, ignored_info_uids=()):
+        ignored = set(ignored_info_uids)
+        if any(sheet.uid not in ignored and sheet.table == title for sheet in self.info_sheets.values()):
+            return True
+        if any(run.title == title or title in side_titles(run.method, run.options)
+               or any(record.get("source", {}).get("kind") == "sheet"
+                      and record["source"].get("sheet") == title
+                      for record in (run.style or {}).get(TABLES, ()))
+               for run in self.runs):
+            return True
+        if any(record.get("source", {}).get("kind") == "sheet"
+               and record["source"].get("sheet") == title
+               for layout in self.layouts for record in layout.tables):
+            return True
+        return False
+
+    def can_apply_history(self, change, *, redo=False):
+        if isinstance(change, AddTableChange):
+            info_ids = {sheet.uid for sheet in change.info_sheets}
+            if redo:
+                return (change.title not in self.tables
+                        and len(self.tables) < MAX_TABLES
+                        and len(self.info_sheets) + len(change.info_sheets) <= MAX_INFO_SHEETS
+                        and info_ids.isdisjoint(self.info_sheets))
+            return (self.tables.get(change.title) is change.dataset
+                    and not self.sheet_locked(("data", change.title))
+                    and not self._table_referenced(change.title, ignored_info_uids=info_ids))
         if isinstance(change, WorksheetChange):
             return change.title in self.tables and not self.sheet_locked(("data", change.title))
         if isinstance(change, WorksheetBatchChange):
@@ -3831,7 +3954,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             if change.uid in self.sheet_metadata.get("frozen_runs", {}):
                 return False
             return any(run.uid == change.uid and (
-                       run.method in (GROUPED_GRAPH, XY_METHOD, XY_ERRORS, kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH)
+                       run.method in (GROUPED_GRAPH, XY_METHOD, XY_ERRORS, kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH, DUMBBELL_PLOT)
                        or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options
                        or self._imported_error_style_key(run) is not None) for run in self.runs)
         return isinstance(change, (RunSheetRename, LayoutChange))
@@ -3840,9 +3963,41 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.undo_changed_titles = ()
         self.undo_style_uids = ()
         self.undo_layout_index = None
+        self.undo_created_title = None
+        self.undo_removed_title = None
         change = self.history.next_change(redo=redo)
-        if change is None or not self.can_apply_history(change):
+        if change is None or not self.can_apply_history(change, redo=redo):
             return None, None
+        if isinstance(change, AddTableChange):
+            info_ids = {sheet.uid for sheet in change.info_sheets}
+            if redo:
+                if change.title in self.tables or len(self.tables) >= MAX_TABLES:
+                    raise ValueError("The worksheet can no longer be recreated.")
+                if change.info_sheets:
+                    sheets = {**self.info_sheets, **{sheet.uid: sheet for sheet in change.info_sheets}}
+                    validate_info_sheets(tuple(sheets.values()), set(self.tables) | {change.title})
+                    self.info_sheets = sheets
+                self.tables[change.title] = change.dataset
+                self.history.position += 1
+                self.dirty = True
+                self.undo_changed_data = False
+                self.undo_created_title = change.title
+                return None, []
+            if (self.tables.get(change.title) is not change.dataset
+                    or self._table_referenced(change.title, ignored_info_uids=info_ids)):
+                raise ValueError("The created worksheet is now in use and cannot be undone.")
+            del self.tables[change.title]
+            if info_ids:
+                self.info_sheets = {uid: sheet for uid, sheet in self.info_sheets.items() if uid not in info_ids}
+            records = self.sheet_metadata.get("sheets", {})
+            records.pop(f"data:{change.title}", None)
+            for uid in info_ids:
+                records.pop(f"info:{uid}", None)
+            self.history.position -= 1
+            self.dirty = True
+            self.undo_changed_data = False
+            self.undo_removed_title = change.title
+            return None, []
         if isinstance(change, RunSheetRename):
             index = next(i for i, run in enumerate(self.runs) if run.uid == change.uid)
             self.set_sheet_state((change.kind, index), name=change.after if redo else change.before)

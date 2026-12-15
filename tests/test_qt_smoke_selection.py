@@ -8,6 +8,12 @@ import unittest
 
 
 class SmokeSelectionTests(unittest.TestCase):
+    def test_windows_binary_contains_the_ridge_logit_smoke_adapter(self):
+        root = Path(__file__).resolve().parents[1]
+        adapter = "tests/ridge_logit_adapter.py"
+        self.assertTrue((root / adapter).is_file())
+        self.assertIn(f"--add-data '{adapter};tests'", (root / "build.ps1").read_text(encoding="utf-8"))
+
     def test_selectors_reach_the_named_scenario_and_invalid_names_do_not_start_a_suite(self):
         script = """
 import os
@@ -19,13 +25,16 @@ out = os.environ["QA_OUT"]
 with patch("trama_qt.smoke.run", return_value="PASS") as run:
     for selector in ("--only", "--scenario"):
         assert main(["trama", "--smoke", out, selector, "qt-kmeans-new-observations"]) == 0
-        run.assert_called_once_with(out, scenario="qt-kmeans-new-observations")
+        run.assert_called_once_with(out, scenario="qt-kmeans-new-observations", size=None)
+        run.reset_mock()
+        assert main(["trama", "--smoke", out, selector, "qt-kmeans-new-observations", "--size", "1024x768"]) == 0
+        run.assert_called_once_with(out, scenario="qt-kmeans-new-observations", size=(1024, 768))
         run.reset_mock()
         for args in ([selector, "no-such-scenario"], [selector]):
             assert main(["trama", "--smoke", out, *args]) == 2
             run.assert_not_called()
     assert main(["trama", "--smoke", out]) == 0
-    run.assert_called_once_with(out, scenario=None)
+    run.assert_called_once_with(out, scenario=None, size=None)
 """
         with tempfile.TemporaryDirectory() as folder:
             env = dict(os.environ, QA_OUT=folder, APPDATA=folder, XDG_CONFIG_HOME=folder,

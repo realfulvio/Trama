@@ -1,0 +1,116 @@
+{
+  "pareggi": {
+    "Kendall W": "183/232",
+    "Statistic": "366/29",
+    "pairs": [
+      {
+        "First": "A",
+        "Second": "B",
+        "N": 8,
+        "Nonzero blocks": 7,
+        "Rank difference": "-3/4",
+        "Extreme": 12,
+        "Draws": 128,
+        "p": "3/32",
+        "Method": "Exact",
+        "Adjusted p": "3/32"
+      },
+      {
+        "First": "A",
+        "Second": "C",
+        "N": 8,
+        "Nonzero blocks": 8,
+        "Rank difference": "-27/16",
+        "Extreme": 2,
+        "Draws": 256,
+        "p": "1/128",
+        "Method": "Exact",
+        "Adjusted p": "3/128"
+      },
+      {
+        "First": "B",
+        "Second": "C",
+        "N": 8,
+        "Nonzero blocks": 6,
+        "Rank difference": "-15/16",
+        "Extreme": 2,
+        "Draws": 64,
+        "p": "1/32",
+        "Method": "Exact",
+        "Adjusted p": "1/16"
+      }
+    ]
+  },
+  "controllo": {
+    "Kendall W": "183/232",
+    "Statistic": "366/29",
+    "pairs": [
+      {
+        "First": "C",
+        "Second": "A",
+        "N": 8,
+        "Nonzero blocks": 8,
+        "Rank difference": "27/16",
+        "Extreme": 2,
+        "Draws": 256,
+        "p": "1/128",
+        "Method": "Exact",
+        "Adjusted p": "1/64"
+      },
+      {
+        "First": "C",
+        "Second": "B",
+        "N": 8,
+        "Nonzero blocks": 6,
+        "Rank difference": "15/16",
+        "Extreme": 2,
+        "Draws": 64,
+        "p": "1/32",
+        "Method": "Exact",
+        "Adjusted p": "1/32"
+      }
+    ]
+  },
+  "zeri": {
+    "Kendall W": "9/25",
+    "Statistic": "18/5",
+    "pairs": [
+      {
+        "First": "A",
+        "Second": "B",
+        "N": 5,
+        "Nonzero blocks": 0,
+        "Rank difference": "0",
+        "Extreme": 1,
+        "Draws": 1,
+        "p": "1",
+        "Method": "Exact",
+        "Adjusted p": "1"
+      },
+      {
+        "First": "A",
+        "Second": "C",
+        "N": 5,
+        "Nonzero blocks": 5,
+        "Rank difference": "-9/10",
+        "Extreme": 12,
+        "Draws": 32,
+        "p": "3/8",
+        "Method": "Exact",
+        "Adjusted p": "1"
+      },
+      {
+        "First": "B",
+        "Second": "C",
+        "N": 5,
+        "Nonzero blocks": 5,
+        "Rank difference": "-9/10",
+        "Extreme": 12,
+        "Draws": 32,
+        "p": "3/8",
+        "Method": "Exact",
+        "Adjusted p": "1"
+      }
+    ]
+  }
+}

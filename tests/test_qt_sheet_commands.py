@@ -573,6 +573,98 @@ class NavigatorSheetActions(unittest.TestCase):
         session.reset(Project())
         self.assertEqual(session.section_sheets, {})
 
+    def test_view_menu_scrolls_when_the_taskbar_covers_the_last_commands(self):
+        from PySide6.QtCore import QRect
+        from unittest.mock import Mock
+        from trama_qt.classic_bar import _fit_menu_columns
+        menu = self.window.command_menus["View"]
+        menu.setStyleSheet("")
+        size = menu.sizeHint()
+        window = Mock()
+        screen = window.screen.return_value
+        screen.availableGeometry.return_value = QRect(0, 0, size.width() + 40, size.height() - 44)
+        _fit_menu_columns(menu, window)
+        self.assertIn("menu-scrollable: 1", menu.styleSheet())
+        self.assertLessEqual(menu.maximumHeight(), size.height() - 44)
+        screen.availableGeometry.return_value = QRect(0, 0, size.width() + 40, size.height() + 40)
+        _fit_menu_columns(menu, window)
+        self.assertEqual(menu.styleSheet(), "")
+        self.assertGreaterEqual(menu.maximumHeight(), size.height())
+
+    def test_view_bars_are_independent_across_tabs_and_sheets(self):
+        w = self.window
+        session = w.sessions.active
+        w.project.add_result(w.project.candidate("Measurements", "Linear regression", {}), result_graph())
+        revision = w.project.revision
+        keys = ("main_toolbar", "navigator", "bottom_toolbar")
+        for key in keys:
+            self.assertIn(key, w.actions)
+        main, nav, bottom = commands = [w.actions[key] for key in keys]
+        actions = w.command_menus["View"].actions()
+        self.assertEqual([actions[i] for i in (5, 6, 9)], commands)
+        self.assertTrue(all(action.isChecked() for action in commands))
+        main.trigger()
+        self.assertFalse(w.toolbar.isVisible())
+        self.assertTrue(w.nav_card.isVisible())
+        self.assertTrue(w.statusBar().isVisible())
+        bottom.trigger()
+        nav.trigger()
+        for kind in ("result", "graph"):
+            w.show_sheet(kind, 0)
+            self.assertFalse(any(action.isChecked() for action in commands))
+            self.assertFalse(any(panel.isVisible() for panel in (w.toolbar, w.nav_card, w.statusBar())))
+        w.open_section("layout")
+        self.assertFalse(w.statusBar().isVisible())
+        w.actions["find_sheet"].trigger()
+        self.assertTrue(nav.isChecked())
+        self.assertTrue(w.nav_card.isVisible())
+        self.assertFalse(w.toolbar.isVisible())
+        other = w.sessions.add(Project())
+        w.switch_project(other)
+        self.assertFalse(any(panel.isVisible() for panel in (w.toolbar, w.nav_card, w.statusBar())))
+        self.assertFalse(any(action.isEnabled() for action in commands))
+        w.switch_project(session)
+        self.assertTrue(w.nav_card.isVisible())
+        self.assertFalse(w.statusBar().isVisible())
+        w.show_sheet("data", "Measurements")
+        self.assertFalse(w.toolbar.isVisible())
+        main.trigger()
+        bottom.trigger()
+        self.assertTrue(all(panel.isVisible() for panel in (w.toolbar, w.nav_card, w.statusBar())))
+        self.assertEqual(revision, w.project.revision)
+
+    def test_navigator_button_keeps_its_side_panel_icon_after_toggle(self):
+        from PySide6.QtWidgets import QToolButton
+        from trama_qt import theme
+
+        w = self.window
+        nav = w.actions["navigator"]
+        button, = [b for b in w.statusBar().findChildren(QToolButton) if b.defaultAction() is nav]
+        expected = theme.classic_icon("navigator").pixmap(16, 16).toImage()
+        for checked in (False, True):
+            button.click()
+            self.assertEqual(button.isChecked(), checked)
+            self.assertEqual(button.icon().pixmap(16, 16).toImage(), expected)
+
+    def test_hidden_bottom_bar_keeps_cancel_available(self):
+        from concurrent.futures import Future
+
+        w = self.window
+        self.assertIn("bottom_toolbar", w.actions)
+        bottom = w.actions["bottom_toolbar"]
+        bottom.trigger()
+        future = Future()
+        w._start(future, None, lambda *_: None, "Working")
+        try:
+            self.assertTrue(w.cancel_button.isVisible())
+            self.assertTrue(w.progress.isVisible())
+            self.assertFalse(bottom.isChecked())
+        finally:
+            future.set_result(None)
+            w._poll()
+        self.assertFalse(w.statusBar().isVisible())
+        self.assertFalse(bottom.isChecked())
+
     def test_empty_section_button_keeps_workspace_and_restores_across_tabs(self):
         from PySide6.QtTest import QTest
 
@@ -1116,9 +1208,9 @@ class NavigatorSheetActions(unittest.TestCase):
         self._type_first_response("10")
         observed = []
 
-        def capture(title, frame, *, current, only):
+        def capture(title, frame, *, initial_method, only):
             slope = w.project.runs[0].result.tables["Regression"].at["Slope", "Value"]
-            observed.append((title, frame.iat[0, 1], slope, w.job is None, current, only))
+            observed.append((title, frame.iat[0, 1], slope, w.job is None, initial_method, only))
 
         with patch.object(w, "_ask", side_effect=capture):
             w.analyze(method=method, only=method)
@@ -1126,7 +1218,7 @@ class NavigatorSheetActions(unittest.TestCase):
                 if observed:
                     break
                 QTest.qWait(20)
-        self.assertEqual(observed, [(title, 10, -2, True, (method, {}), method)])
+        self.assertEqual(observed, [(title, 10, -2, True, method, method)])
 
     def test_delete_uses_confirmation_and_keeps_other_tab_open(self):
         w = self.window

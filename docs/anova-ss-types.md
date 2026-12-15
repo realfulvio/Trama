@@ -14,7 +14,7 @@ The selector works in **Full hierarchy** and in **Selected terms**. Nothing else
 {"Response": "Y", "Factors": ["Dose", "Drug"], "Interaction order": 2, "Sums of squares": "Type I"}
 ```
 
-A recipe without `Sums of squares` is Type III, so every project and script saved before this option gives the same sheets and numbers. A new recipe that stays on Type III is saved without the key, unless the recipe being edited already had it. Saved values are canonical English in both languages (`Type I`, never *Tipo I*). Any other value is refused on the field `Sums of squares`.
+A recipe without `Sums of squares` uses Type III. A new recipe that stays on Type III is saved without the key, unless the recipe being edited already had it. Saved values are canonical English in both languages (`Type I` and so on). An unsupported value produces an error in the `Sums of squares` field.
 
 ## What the three types compute
 
@@ -22,7 +22,7 @@ All types start from the one sum-to-zero design that the analysis fits once. A *
 
 * **Type I.** Terms enter in model order: first the main effects, then the two-way interactions, then the three-way ones; terms of the same size follow the position of their factors in `Factors`. The sum of squares of a term is the drop in the residual sum of squares when it is added to the intercept and every earlier term. The sums of squares of all terms plus the residual add up to the total sum of squares about the mean.
 * **Type II.** For a term T the smaller model holds the intercept and every other term that does not contain T as a proper subset of its factors. In `A + B + C + A:B`, `A` is tested after `B` and `C`, and `C` after `A`, `B` and `A:B`. The sum of squares is the drop in the residual sum of squares when T is added to that model, and the df is the number of columns of T.
-* **Type III.** The historical code, untouched: the increase of the residual sum of squares when only the columns of the term are removed from the full model.
+* **Type III.** A term is tested after all the other terms. Its sum of squares is mathematically the increase in residual sum of squares when that term is removed. Trama measures the term's contribution by orthogonal projection. This preserves effects whose sum of squares is too small to recover by subtracting two nearly equal residual sums.
 
 With **balanced** data (equal counts in every cell) the three types give identical numbers for every term. They differ when the cells have unequal counts, and that is the case to read carefully.
 

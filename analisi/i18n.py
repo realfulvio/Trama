@@ -4850,13 +4850,29 @@ _ANOVA_DIAG_EN = {
     "anova.diag.field.graph": "ANOVA diagnostic graph",
     "anova.diag.field.linked_plots": "Add linked diagnostic graphs",
     "anova.diag.field.qq_line": "ANOVA Q–Q reference line",
+    "anova.diag.field.qq_scale": "Q–Q axes",
+    "anova.diag.qq.normal": "Standard normal quantiles",
+    "anova.diag.qq.response": "Response units",
+    "anova.diag.qq.observed_axis": "Observed residual",
+    "anova.diag.qq.expected_axis": "Expected residual",
     "anova.diag.graph.none": "None",
     "anova.diag.graph.residuals": "Residuals vs fitted",
     "anova.diag.graph.homo": "Homoscedasticity",
     "anova.diag.graph.qq": "Normal Q–Q",
+    "anova.diag.axis.quantile": "Theoretical normal quantile",
+    "anova.diag.axis.residual_units": "Residual (raw response units)",
+    "anova.diag.axis.absolute": "|Residual| (raw response units)",
+    "anova.diag.axis.fitted": "Fitted",
+    "anova.diag.axis.residual": "Residual",
+    "anova.diag.legend.observations": "Observations",
+    "anova.diag.legend.line": "Mean + SD (N−1) × theoretical quantile",
+    "anova.diag.sheet.qq": "ANOVA Q–Q coordinates",
+    "anova.diag.sheet.summary": "ANOVA diagnostic summary",
+    "anova.diag.sheet.assumptions": "ANOVA assumptions",
     "anova.diag.error.yes_no": "Choose yes or no.",
     "anova.diag.error.test_set": "Choose which assumption tests to include.",
     "anova.diag.error.graph": "Choose a diagnostic graph.",
+    "anova.diag.error.qq_axes": "Choose the axes of the ANOVA Q–Q plot.",
     "anova.diag.error.linked_plots": "Choose distinct diagnostic graphs.",
     "anova.diag.error.graph_requires": "Turn on ANOVA residual diagnostics before choosing a diagnostic graph.",
     "anova.diag.error.alpha_number": "Alpha must be a number between 0 and 1.",
@@ -4875,13 +4891,29 @@ _ANOVA_DIAG_IT = {
     "anova.diag.field.graph": "Grafico diagnostico ANOVA",
     "anova.diag.field.linked_plots": "Aggiungi grafici diagnostici collegati",
     "anova.diag.field.qq_line": "Retta di riferimento Q–Q ANOVA",
+    "anova.diag.field.qq_scale": "Assi del Q–Q",
+    "anova.diag.qq.normal": "Quantili normali standard",
+    "anova.diag.qq.response": "Unità della risposta",
+    "anova.diag.qq.observed_axis": "Residuo osservato",
+    "anova.diag.qq.expected_axis": "Residuo atteso",
     "anova.diag.graph.none": "Nessuno",
     "anova.diag.graph.residuals": "Residui contro valori stimati",
     "anova.diag.graph.homo": "Omoschedasticità",
     "anova.diag.graph.qq": "Q–Q normale",
+    "anova.diag.axis.quantile": "Quantile normale teorico",
+    "anova.diag.axis.residual_units": "Residuo (unità originali della risposta)",
+    "anova.diag.axis.absolute": "|Residuo| (unità originali della risposta)",
+    "anova.diag.axis.fitted": "Valore stimato",
+    "anova.diag.axis.residual": "Residuo",
+    "anova.diag.legend.observations": "Osservazioni",
+    "anova.diag.legend.line": "Media + DS (N−1) × quantile teorico",
+    "anova.diag.sheet.qq": "Coordinate Q–Q ANOVA",
+    "anova.diag.sheet.summary": "Riepilogo della diagnostica ANOVA",
+    "anova.diag.sheet.assumptions": "Assunzioni dell’ANOVA",
     "anova.diag.error.yes_no": "Scegli sì o no.",
     "anova.diag.error.test_set": "Scegli quali test delle assunzioni eseguire.",
     "anova.diag.error.graph": "Scegli un grafico diagnostico.",
+    "anova.diag.error.qq_axes": "Scegli gli assi del grafico Q–Q dell’ANOVA.",
     "anova.diag.error.linked_plots": "Scegli grafici diagnostici distinti.",
     "anova.diag.error.graph_requires": "Attiva la diagnostica dei residui ANOVA prima di scegliere un grafico diagnostico.",
     "anova.diag.error.alpha_number": "Alfa deve essere un numero compreso tra 0 e 1.",
@@ -7643,3 +7675,61 @@ for _label, _key in (("Response", "mk.field.response"), ("Time", "mk.field.time"
                      ("Normal", "mk.choice.normal"), ("Increasing", "mk.choice.increasing"),
                      ("Decreasing", "mk.choice.decreasing"), ("Two-sided", "mk.choice.two")):
     KEY_BY_LABEL.setdefault(_label, _key)
+
+# Binary ridge logistic regression: captions, hints, result labels, graph text and engine messages, from a leaf module.
+from .ridge_logit_text import EN as _RLOGIT_EN, IT as _RLOGIT_IT  # noqa: E402
+
+_RLOGIT_CLASH = sorted(_key for _key in _RLOGIT_EN if _key in _EN)
+if _RLOGIT_CLASH:
+    raise RuntimeError("Ridge logistic catalog keys already in use: " + ", ".join(_RLOGIT_CLASH))
+_EN.update(_RLOGIT_EN)
+_IT.update(_RLOGIT_IT)
+# The method, the graph and the recipe fields join the label map so that ui() translates them (English text identical
+# to the field).
+for _key in ("rlogit.method", "rlogit.graph.method", "rlogit.field.response", "rlogit.field.event",
+             "rlogit.field.predictors", "rlogit.field.labels", "rlogit.field.standardize", "rlogit.field.choice",
+             "rlogit.field.lambda", "rlogit.field.lambdas", "rlogit.field.folds", "rlogit.field.seed",
+             "rlogit.field.linked", "rlogit.field.sheet", "rlogit.field.columns", "rlogit.field.sheet_labels"):
+    KEY_BY_LABEL.setdefault(_RLOGIT_EN[_key], _key)
+
+# Elastic net regression: captions, hints, result labels, graph text and engine messages, from a leaf module.
+from .elastic_net_text import EN as _ENET_EN, IT as _ENET_IT  # noqa: E402
+
+_ENET_CLASH = sorted(_key for _key in _ENET_EN if _key in _EN)
+if _ENET_CLASH:
+    raise RuntimeError("Elastic net catalog keys already in use: " + ", ".join(_ENET_CLASH))
+_EN.update(_ENET_EN)
+_IT.update(_ENET_IT)
+# The method, the graphs and the recipe fields join the label map so that ui() translates them (English text identical
+# to the field).
+for _key in ("enet.method", "enet.graph.path_method", "enet.graph.mse_method", "enet.field.response",
+             "enet.field.predictors", "enet.field.labels", "enet.field.alpha", "enet.field.standardize",
+             "enet.field.choice", "enet.field.lambda", "enet.field.lambdas", "enet.field.assignment",
+             "enet.field.folds", "enet.field.seed", "enet.field.fold_column", "enet.field.rule", "enet.field.linked",
+             "enet.field.sheet", "enet.field.columns", "enet.field.sheet_labels"):
+    KEY_BY_LABEL.setdefault(_ENET_EN[_key], _key)
+
+# Paired rank permutations on Friedman. Shared words such as Automatic, Exact, Seed and Holm keep their captions.
+from .friedman_pairs_text import EN as _FRP_EN, IT as _FRP_IT  # noqa: E402
+
+_FRP_CLASH = sorted(_key for _key in _FRP_EN if _key in _EN)
+if _FRP_CLASH:
+    raise RuntimeError("Friedman paired-permutation catalog keys already in use: " + ", ".join(_FRP_CLASH))
+_EN.update(_FRP_EN)
+_IT.update(_FRP_IT)
+for _key in ("frp.field.method", "frp.field.calculation", "frp.field.replications", "frp.field.seed",
+             "frp.choice.dunn", "frp.choice.paired"):
+    KEY_BY_LABEL.setdefault(_FRP_EN[_key], _key)
+
+# Stratified 2×2 tables. Shared words such as Automatic, Two-sided and Group keep their captions.
+from .cmh_strata_text import EN as _CMH_EN, IT as _CMH_IT  # noqa: E402
+
+_CMH_CLASH = sorted(_key for _key in _CMH_EN if _key in _EN)
+if _CMH_CLASH:
+    raise RuntimeError("Stratified 2×2 catalog keys already in use: " + ", ".join(_CMH_CLASH))
+_EN.update(_CMH_EN)
+_IT.update(_CMH_IT)
+for _key in ("cmh.method", "cmh.field.input", "cmh.field.stratum", "cmh.field.a", "cmh.field.b", "cmh.field.c",
+             "cmh.field.d", "cmh.field.group", "cmh.field.outcome", "cmh.field.exposed", "cmh.field.event",
+             "cmh.field.swap", "cmh.field.method", "cmh.field.alternative"):
+    KEY_BY_LABEL.setdefault(_CMH_EN[_key], _key)

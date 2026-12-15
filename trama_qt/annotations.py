@@ -12,8 +12,10 @@ from analisi.i18n import tr, translate_message
 from analisi.text_markup import SUBSCRIPT, SUPERSCRIPT, UNIFORM
 
 from . import theme
+from .characters import insert_character
 from .graph_format import Choice, _color_button
 from .script_edit import ScriptEdit
+from .strings import qt
 
 DEFAULT_RECORD = {"text": "", "units": "axes", "position": [.08, .9], "size": 11, "color": "#174e78",
                   "align": "left"}
@@ -125,7 +127,13 @@ class AnnotationEditor(QDialog):
         self.superscript.clicked.connect(lambda: self.text.toggle_script(SUPERSCRIPT))
         self.restore_button = _tool("textrestore", tr("command.text_restore"), checkable=False)
         self.restore_button.clicked.connect(self.restore)
-        for button in (self.subscript, self.superscript, self.restore_button):
+        symbols = QToolButton()
+        symbols.setObjectName("annotationCharacter")
+        symbols.setText("Ω")
+        symbols.setToolTip(qt("qt.character_title"))
+        symbols.setAccessibleName(symbols.toolTip())
+        symbols.clicked.connect(lambda: insert_character(self.text, "character_greek"))
+        for button in (self.subscript, self.superscript, symbols, self.restore_button):
             line.addWidget(button)
         self.text.cursorPositionChanged.connect(self._script_state)
         self.text.selectionChanged.connect(self._script_state)

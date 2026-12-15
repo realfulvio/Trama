@@ -1,0 +1,104 @@
+{
+  "strati": {
+    "informativi": 3,
+    "osservato": 14,
+    "atteso": 10.909090909090908,
+    "varianza": 3.591872242589946,
+    "or_mh": 2.3412228796844183,
+    "stato_or": "finito",
+    "chi2": 2.6598159296934467,
+    "p_asint": 0.10291264333583468,
+    "p_minore": 0.9726630669803541,
+    "p_maggiore": 0.08371702711426843,
+    "p_bilaterale": 0.11812080784759335,
+    "supporto": [
+      0,
+      21
+    ]
+  },
+  "paradosso": {
+    "informativi": 2,
+    "osservato": 29,
+    "atteso": 27.181818181818183,
+    "varianza": 2.834179998483585,
+    "or_mh": 2.25,
+    "stato_or": "finito",
+    "chi2": 1.1663991439272339,
+    "p_asint": 0.2801423566661236,
+    "p_minore": 0.9265210186201405,
+    "p_maggiore": 0.22306994097235688,
+    "p_bilaterale": 0.3805581678937255,
+    "supporto": [
+      11,
+      31
+    ]
+  },
+  "confine": {
+    "informativi": 2,
+    "osservato": 0,
+    "atteso": 2.0,
+    "varianza": 0.8571428571428571,
+    "or_mh": 0.0,
+    "stato_or": "finito",
+    "chi2": 4.666666666666667,
+    "p_asint": 0.030753561259274562,
+    "p_minore": 0.03826530612244898,
+    "p_maggiore": 1.0,
+    "p_bilaterale": 0.04081632653061224,
+    "supporto": [
+      0,
+      5
+    ]
+  },
+  "costante": {
+    "informativi": 0,
+    "osservato": 4,
+    "atteso": 4.0,
+    "varianza": 0.0,
+    "or_mh": null,
+    "stato_or": "indefinito",
+    "chi2": null,
+    "p_asint": null,
+    "p_minore": null,
+    "p_maggiore": null,
+    "p_bilaterale": null,
+    "supporto": [
+      4,
+      4
+    ]
+  },
+  "inverso": {
+    "informativi": 3,
+    "osservato": 7,
+    "atteso": 10.090909090909092,
+    "varianza": 3.591872242589946,
+    "or_mh": 0.42712721145745575,
+    "stato_or": "finito",
+    "chi2": 2.6598159296934467,
+    "p_asint": 0.10291264333583468,
+    "p_minore": 0.08371702711426843,
+    "p_maggiore": 0.9726630669803541,
+    "p_bilaterale": 0.11812080784759335,
+    "supporto": [
+      0,
+      21
+    ]
+  },
+  "infinito": {
+    "informativi": 2,
+    "osservato": 5,
+    "atteso": 3.0,
+    "varianza": 0.8571428571428571,
+    "or_mh": null,
+    "stato_or": "infinito",
+    "chi2": 4.666666666666667,
+    "p_asint": 0.030753561259274562,
+    "p_minore": 1.0,
+    "p_maggiore": 0.03826530612244898,
+    "p_bilaterale": 0.04081632653061224,
+    "supporto": [
+      0,
+      5
+    ]
+  }
+}

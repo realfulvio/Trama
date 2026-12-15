@@ -47,6 +47,7 @@ from . import icc
 from . import mcnemar_power, precision_recall
 from .compare_lines import COMPARE_LINES, OPTIONS as COMPARE_LINES_OPTIONS, compare_lines
 from .contingency import CONTINGENCY, CONTINGENCY_OPTIONS, contingency
+from . import cmh_strata
 from .distribution_graphs import BOX_VIOLIN, OPTIONS as BOX_VIOLIN_OPTIONS, box_violin
 from .ecdf_graph import METHOD as ECDF_GRAPH, OPTIONS as ECDF_GRAPH_OPTIONS, ecdf_graph
 from .grouped_distributions import (GROUPED_DISTRIBUTIONS, OPTIONS as GROUPED_DISTRIBUTIONS_OPTIONS,
@@ -109,6 +110,8 @@ from . import control_chart, control_chart_plot
 from . import gage_rr, gage_rr_plot
 from . import pls_regression, pls_regression_plot
 from . import ridge_regression, ridge_regression_plot
+from . import ridge_logit, ridge_logit_plot
+from . import elastic_net, elastic_net_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -184,6 +187,7 @@ from .parallel_coordinates import (
     parallel_coordinates,
 )
 from .waterfall_plot import METHOD as WATERFALL_PLOT, OPTIONS as WATERFALL_PLOT_OPTIONS, waterfall_plot
+from .dumbbell_plot import METHOD as DUMBBELL_PLOT, OPTIONS as DUMBBELL_PLOT_OPTIONS, dumbbell_plot
 from .reporting import Result, _plot, _report
 from .worksheet_row_identity import ROW_SPANS
 from .point_style import attach_points, positions_of
@@ -390,6 +394,8 @@ METHODS = {
     CANONICAL_CORRELATION: CANONICAL_CORRELATION_OPTIONS,
     pls_regression.METHOD: pls_regression.OPTIONS,
     ridge_regression.METHOD: ridge_regression.OPTIONS,
+    ridge_logit.METHOD: ridge_logit.OPTIONS,
+    elastic_net.METHOD: elastic_net.OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -419,6 +425,7 @@ METHODS = {
     ROW_TESTS: ROW_TEST_OPTIONS,
     **NESTED_METHODS,
     CONTINGENCY: CONTINGENCY_OPTIONS,
+    cmh_strata.METHOD: cmh_strata.OPTIONS,
     PAIRED_PROPORTIONS: PAIRED_PROPORTIONS_OPTIONS,
     NOMINAL_PAIRED: NOMINAL_PAIRED_OPTIONS,
     COCHRAN_Q: COCHRAN_Q_OPTIONS,
@@ -434,6 +441,7 @@ METHODS = {
     CALENDAR_HEAT_MAP: CALENDAR_HEAT_MAP_OPTIONS,
     replicate_traces.METHOD: replicate_traces.OPTIONS,
     WATERFALL_PLOT: WATERFALL_PLOT_OPTIONS,
+    DUMBBELL_PLOT: DUMBBELL_PLOT_OPTIONS,
     GOODNESS_OF_FIT: GOODNESS_OPTIONS,
     "Linear regression": {"X": None, "Y": None, **LINEAR_OPTIONS, **dict.fromkeys(regression_range.FIELDS, TEXT)},
     COMPARE_LINES: COMPARE_LINES_OPTIONS,
@@ -600,7 +608,7 @@ GROUPS = {
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
-                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
+                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
@@ -608,7 +616,7 @@ GROUPS = {
     "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, ANSARI, ANDERSON_KSAMP, "Wilcoxon signed-rank", SIGN_TEST, MANN_KENDALL,
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, SKILLINGS, QUADE, "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
-                         "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, MANOVA, "Contingency table", PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
+                         "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, MANOVA, "Contingency table", cmh_strata.METHOD, PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
                          "Bland–Altman", ba_repeated.METHOD, LIN_CCC, icc.METHOD, "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC,
                          precision_recall.METHOD),
     "Survival Analysis": ("Kaplan–Meier survival", "Cox regression", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, RMST,
@@ -617,7 +625,7 @@ GROUPS = {
                    kmeans_reports.PARTITION_GRAPH, kmedoids.METHOD, kmedoids_plot.ASSIGNMENT_METHOD,
                    "Hierarchical clustering", HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
     "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, replicate_traces.METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP, CALENDAR_HEAT_MAP,
-                 PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, ALLUVIAL_PLOT, SET_INTERSECTIONS, WATERFALL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, RIDGELINE_PLOT, BUBBLE,
+                 PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, ALLUVIAL_PLOT, SET_INTERSECTIONS, WATERFALL_PLOT, DUMBBELL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, RIDGELINE_PLOT, BUBBLE,
                  PARALLEL_COORDINATES, BEFORE_AFTER, TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
     "Study Design and Simulation": ("Power and sample size", mcnemar_power.METHOD, "Simulate data", MONTE_CARLO),
 }
@@ -637,6 +645,8 @@ GRAPH_METHODS = frozenset({
     *kmedoids_plot.METHODS, *meta_cumulative_plot.METHODS,
     *pls_regression_plot.METHODS,
     *ridge_regression_plot.METHODS,
+    *ridge_logit_plot.METHODS,
+    *elastic_net_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1806,6 +1816,14 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return ridge_regression.ridge_regression(frame, o, cancel=cancel)
     if method in ridge_regression_plot.METHODS:
         return ridge_regression_plot.graph(method, frame, o)
+    if method == ridge_logit.METHOD:
+        return ridge_logit.ridge_logit(frame, o, join_data=join_data, cancel=cancel)
+    if method in ridge_logit_plot.METHODS:
+        return ridge_logit_plot.graph(method, frame, o)
+    if method == elastic_net.METHOD:
+        return elastic_net.elastic_net(frame, o, join_data=join_data, cancel=cancel)
+    if method in elastic_net_plot.METHODS:
+        return elastic_net_plot.graph(method, frame, o)
     if method == HURDLE_COUNT:
         return hurdle_count(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:
@@ -1879,6 +1897,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return heat_map(frame, o)
     if method == CONTINGENCY:
         return contingency(frame, o, cancel=cancel)
+    if method == cmh_strata.METHOD:
+        return cmh_strata.calculate(frame, o, cancel=cancel)
     if method == PAIRED_PROPORTIONS:
         return paired_proportions(frame, o)
     if method == NOMINAL_PAIRED:
@@ -1909,6 +1929,8 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return replicate_traces.replicate_traces(frame, o)
     if method == WATERFALL_PLOT:
         return waterfall_plot(frame, o)
+    if method == DUMBBELL_PLOT:
+        return dumbbell_plot(frame, o)
     if method == GOODNESS_OF_FIT:
         return goodness_of_fit(frame, o)
     if method == "Linear regression":

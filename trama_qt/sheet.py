@@ -1,6 +1,6 @@
 """Table views: the editable worksheet and the read-only result tables."""
 import numpy as np
-from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QModelIndex, QRect, QThread, Qt
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QModelIndex, QRect, Qt
 from PySide6.QtGui import QAction, QColor, QFont, QFontMetrics, QGuiApplication, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplication, QDialog, QDialogButtonBox,
                                QFormLayout, QHeaderView, QLabel, QLineEdit, QMenu, QSpinBox, QStyledItemDelegate,
@@ -11,6 +11,7 @@ from analisi.i18n import tr, ui
 from analisi.worksheet_appearance import MAX_ROW_HEIGHT, MIN_ROW_HEIGHT
 
 from . import theme
+from .cell_clipboard import write_cell_text
 from .classic_bar import FILLED_SELECTION_COMMANDS, SELECTION_COMMANDS
 from .models import FrameModel, display, last_filled
 from .strings import qt
@@ -1229,18 +1230,8 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         except ValueError as error:
             self.host.error(error)
             return False
-        clipboard = QGuiApplication.clipboard()
-        windows = QGuiApplication.platformName() == "windows"
-        expected = text.replace("\r\n", "\n")
-        # Give a clipboard manager time to release the clipboard, even when Qt skips its own wait.
-        for attempt in range(2 if windows else 1):
-            if attempt:
-                QThread.msleep(200)
-            clipboard.setText(text)
-            if windows and not clipboard.ownsClipboard():
-                continue
-            if clipboard.text().replace("\r\n", "\n") == expected:
-                return True
+        if write_cell_text(text):
+            return True
         self.host.error(qt("qt.cell_clipboard_failed"))
         return False
 

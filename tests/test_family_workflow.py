@@ -1,6 +1,8 @@
 """Independent copies of source-sensitive experiment families."""
 from copy import deepcopy
 import importlib.util
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from uuid import uuid4
 
@@ -83,6 +85,37 @@ class FamilyCopyTests(TestCase):
         self.assertEqual(table["source"]["sheet"], "QA B")
         self.assertEqual(result["source"]["analysis"], copied.tables["QA B"].analysis_ids[0])
         self.assertNotEqual(result["source"]["analysis"], self.ids[4])
+
+    def test_external_kmeans_graph_keeps_the_copied_observations_worksheet(self):
+        from analisi import kmeans_new_observations as new
+        from tests.test_kmeans_new_observations import new_rows, recipe, run, training
+        from trama_qt.layout_transfer import prepare_family
+        from trama_qt.project import CalculationControl, Project
+
+        source = Project()
+        source.add_tables({"Fit": training(), "nuovi": new_rows()})
+        source.tables["Fit"].analyses.append((new.METHOD, recipe()))
+        target = Project()
+        target.add_tables({"Copy nuovi": pd.DataFrame({"Unrelated": [99]})})
+        destination = target.tables, target.layouts, target.info_sheets.values()
+        bundle, prepared, graph = prepare_family(source, ("Fit", 0), destination, "Copy ", CalculationControl())
+
+        self.assertEqual(graph.options[new.SHEET], "Copy nuovi (2)")
+        expected = run(recipe()).tables[new.ASSIGNMENTS_SHEET].drop(columns="Row identity")
+        observed = graph.result.tables[new.ASSIGNMENTS_SHEET].drop(columns="Row identity")
+        pd.testing.assert_frame_equal(observed, expected)
+        target.apply_family(bundle, prepared=prepared)
+        self.assertEqual(target.tables["Copy nuovi"].raw.iloc[0, 0], 99)
+        self.assertEqual(source.tables["Fit"].analyses[0][1][new.SHEET], "nuovi")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "transferred.alab"
+            target.save(path)
+            reopened = Project()
+            reopened.load(path)
+            job = reopened.plan_refresh(reopened.runs)
+            self.assertEqual(reopened.apply_refresh(job, reopened.run_refresh(job)), [])
+            result = reopened.runs[0].result.tables[new.ASSIGNMENTS_SHEET].drop(columns="Row identity")
+            pd.testing.assert_frame_equal(result, expected)
 
     def test_copy_can_keep_xy_coordinates_and_clear_labels_and_responses(self):
         module = self.engine()

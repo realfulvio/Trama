@@ -102,6 +102,7 @@ HIERARCHY_GRAPH_OPTIONS = {
 PALETTE = ("#156978", "#b65a39", "#5b5aa7", "#36815b", "#a77b25", "#b34c73", "#456e9a", "#626b35")
 MIXED_BRANCH = "#637584"
 MAX_MATRIX_OBSERVATIONS = 512
+_MATRIX_REPORTS = ("Distance matrix", "Cophenetic distances")
 
 
 @dataclass(frozen=True, eq=False)
@@ -763,8 +764,6 @@ def _diagnostics(fit, names, options):
     distance = options.get("Distance matrix", False)
     coph_distance = options.get("Cophenetic distances", False)
     coph_correlation = options.get("Cophenetic correlation", False)
-    if (distance or coph_distance) and len(names) > MAX_MATRIX_OBSERVATIONS:
-        raise ValueError(f"Distance matrices are limited to {MAX_MATRIX_OBSERVATIONS} observations.")
     lower = options.get("Matrix format") == "Lower triangle"
     if distance:
         outputs["Distance matrix"] = _matrix(fit.distances, names, lower)
@@ -801,6 +800,12 @@ def _fit_shapes(frame, variables, options):
     column_shape = ((int(present.all(axis=0).sum()), len(frame)) if options.get(SCALE_AVAILABLE) is True
                     else (len(variables), complete_rows))
     return {"Row": (complete_rows, len(variables)), "Column": column_shape}
+
+
+def _check_matrix_reports(shapes, axes, options):
+    for field in _MATRIX_REPORTS:
+        if options.get(field) and any(shapes[axis][0] > MAX_MATRIX_OBSERVATIONS for axis in axes):
+            raise FieldError(field, f"Distance matrices are limited to {MAX_MATRIX_OBSERVATIONS} observations.")
 
 
 def check_leaf_options(frame, options):
@@ -840,6 +845,8 @@ def check_hierarchical_options(frame, options):
     primary = options.get("Graph output")
     linked = requested_graphs(options)
     variables = options.get("Variables") or []
+    if any(options.get(field) for field in _MATRIX_REPORTS) and variables and all(name in frame for name in variables):
+        _check_matrix_reports(_fit_shapes(frame, variables, options), axes, options)
     for output in (primary, *linked):
         if output not in DISTANCE_MAPS:
             continue
@@ -888,8 +895,10 @@ def hierarchical_result(frame, options, *, cancel=None):
     notices = []
     fit_axes = axes
     prepared = None
-    if scale_available:
+    if scale_available or any(options.get(field) for field in _MATRIX_REPORTS):
         shapes = _fit_shapes(frame, variables, options)
+        _check_matrix_reports(shapes, axes, options)
+    if scale_available:
         fit_axes = tuple(axis for axis in axes if shapes[axis][0])
         if not fit_axes:
             if len(axes) == 1:

@@ -33,7 +33,7 @@ from analisi import anova_hc3 as robust
 from analisi import anova_marginal_means as marginal
 from analisi import anova_planned_contrasts as planned
 from analisi import fdr_control
-from analisi.anova_diagnostics import ASSUMPTIONS, TEST_SET
+from analisi.anova_diagnostics import ALPHA as DIAGNOSTIC_ALPHA, ASSUMPTIONS, TEST_SET
 from analisi.anova_contrast_editor import check_contrast_input, contrast_context
 from analisi.anova_diagnostics import format_anova_error, graph_choice, ensure_graph_budget
 from analisi.anova_diagnostics import validate as validate_diagnostics
@@ -700,12 +700,16 @@ class AnovaFields:
         self.dialog.rows[diagnostic.LINKED_PLOTS] = caption, group, form
         self.diagnostics.toggled.connect(self.sync_linked_plots)
         self.inline_graph.currentIndexChanged.connect(self.sync_linked_plots)
+        self.linked_plots[diagnostic.GRAPH_QQ].toggled.connect(self.sync_linked_plots)
         self.sync_linked_plots()
 
     def sync_linked_plots(self, _changed=None):
-        self.dialog._set_field_visibility({diagnostic.LINKED_PLOTS: self.diagnostics.isChecked()})
+        enabled = self.diagnostics.isChecked()
+        inline = self.inline_graph.currentData()
+        qq = enabled and (inline == diagnostic.GRAPH_QQ or self.linked_plots[diagnostic.GRAPH_QQ].isChecked())
+        self.dialog._set_field_visibility({diagnostic.LINKED_PLOTS: enabled, diagnostic.QQ_SCALE: qq, diagnostic.QQ_LINE: qq})
         for graph, box in self.linked_plots.items():
-            box.setEnabled(graph != self.inline_graph.currentData())
+            box.setEnabled(graph != inline)
 
     def attach_grouped_factor(self):
         self.grouped_factor = QComboBox()
@@ -803,7 +807,7 @@ class AnovaFields:
         return [item.text() for item in items if item.checkState() == Qt.CheckState.Checked]
 
     def sync_assumption_tests(self, enabled):
-        self.dialog._set_field_visibility({TEST_SET: enabled})
+        self.dialog._set_field_visibility({TEST_SET: enabled, DIAGNOSTIC_ALPHA: enabled})
 
     def offered(self):
         return [self.factor_list.item(row).text() for row in range(self.factor_list.count())]
@@ -906,6 +910,10 @@ class AnovaFields:
             selected = [graph for graph, box in self.linked_plots.items() if box.isEnabled() and box.isChecked()]
             if selected:
                 options[diagnostic.LINKED_PLOTS] = selected
+        if options.get(diagnostic.QQ_SCALE) == diagnostic.QQ_NORMAL and diagnostic.QQ_SCALE not in self.saved:
+            options.pop(diagnostic.QQ_SCALE, None)
+        if DIAGNOSTIC_ALPHA in self.saved:
+            options.setdefault(DIAGNOSTIC_ALPHA, self.saved[DIAGNOSTIC_ALPHA])
         from analisi.workbench import METHODS
         keys = list(METHODS[METHOD])
         return {**{key: options[key] for key in keys if key in options},

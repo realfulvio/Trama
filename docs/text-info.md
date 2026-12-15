@@ -15,6 +15,12 @@ L’importazione con queste opzioni crea una copia. Per mantenere un collegament
 
 **Anteprima filtrata** mostra i campi selezionati prima del riconoscimento del tipo di colonna. Un campo tra virgolette che occupa più righe del file resta una sola cella. **Solo le prime 500 righe** e **Tutte le righe** cambiano solo la vista. Per limitare l’importazione usa i campi **Prima**, **Ultima** e **Salta dopo ciascuna**.
 
+### Formattare le note
+
+Nel foglio Info scegli **Cambia → Formato delle note…**. Per una nota flottante, fai clic destro sul testo e scegli **Formato delle note…**. L’anteprima mostra i rientri, le tabulazioni e l’interlinea per tutta la nota. Imposta il rientro sinistro a 0,25 pollici e la prima riga a −0,125 per ottenere un rientro sporgente. Se disattivi **Testo a capo**, puoi scorrere in orizzontale. In stampa il testo va a capo sul margine della pagina.
+
+Per inserire un simbolo, posiziona il cursore nella nota e scegli **Inserisci → Carattere**. Se hai selezionato del testo, il simbolo lo sostituisce. Puoi scegliere una categoria, usare un simbolo recente o inserire il codice Unicode. **Cambia → Carattere delle note…** modifica la selezione o il testo che digiterai.
+
 ### Filtri righe
 
 Per importare solo una fase di una misura, nella scheda **Filtri righe** imposta l’inizio e la fine. Trama cerca la prima riga iniziale nell’intervallo scelto in **Dati**, poi cerca la prima riga finale a partire da quella iniziale. Entrambe sono incluse. **Salta le righe corrispondenti** scarta anche gli eventuali estremi che soddisfano la sua condizione. **Salta dopo ciascuna** si applica per ultimo.
@@ -72,6 +78,12 @@ These options import a single copy. Use a file containing only data for a refres
 **Source file** displays physical lines, including headers, blank lines and Info sections. Select a long line and scroll through its full text below the grid. Use these line numbers when setting ranges for constants and notes. **Open file** uses the default application. If you edit the file, cancel and restart the import to read the changes.
 
 **Filtered preview** shows the selected fields before column type detection. A quoted field spanning multiple file lines remains one cell. **First 500 rows only** and **All rows** affect just the view. To limit the import itself, use **First**, **Last** and **Skip after each**.
+
+### Format notes
+
+On an Info sheet choose **Change → Notes format…**. In a floating note, right-click the text and choose **Notes format…**. The preview shows indents, tab stops and line spacing for the entire note. Try a left indent of 0.25 inches and a first line of −0.125 inches for a hanging indent. Turn off **Wrap text** to scroll horizontally. Printed notes always wrap to the page.
+
+Place the cursor in a note and choose **Insert → Character** to insert a symbol or replace the selected text. Pick a category, reuse a recent symbol or enter a Unicode code. **Change → Notes font…** formats the selection or the text you type next.
 
 ### Row filters
 

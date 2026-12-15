@@ -83,6 +83,79 @@ class QtGraphCommandsTests(unittest.TestCase):
         self.app.processEvents()
         toolbar._actions["zoom"].trigger()
 
+    def test_view_zoom_shortcuts_follow_graph_then_return_to_the_worksheet(self):
+        w = self.window
+        w.actions["sheet_zoom_in"].trigger()
+        self.assertEqual(w.table_zoom, 110)
+        run = self.add_run("Histogram", {"Response": "Treated", "Bins": 4})
+        w.show_sheet("graph", 0)
+        self.app.processEvents()
+        canvas = w.plot_tools.canvas
+        canvas.setFocus()
+        w.activateWindow()
+        QTest.qWait(80)
+        self.project.dirty = False
+        self.assertTrue(w.actions["sheet_zoom_in"].isEnabled())
+        axes = run.result.figure.axes[0]
+        limits = axes.get_xlim(), axes.get_ylim()
+        from analisi.figure_export import export_figure
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        def exported_png():
+            path = Path(folder.name) / "zoom.png"
+            export_figure(run.result.figure, path, {"format": "png", "dpi": 96})
+            return path.read_bytes()
+        original_png = exported_png()
+        for key, value in ((Qt.Key.Key_Equal, 110), (Qt.Key.Key_Minus, 100)):
+            QTest.keyClick(canvas, key, Qt.KeyboardModifier.ControlModifier)
+            self.app.processEvents()
+            self.assertEqual(w.figure_zoom, value)
+            self.assertEqual(w.zoom_percent.text(), f"{value}%")
+        for value in (10, 50, 75, 150, 200, 400, 600, 800, 1000, 100):
+            command = w.actions["sheet_zoom_reset" if value == 100 else f"zoom_{value}"]
+            self.assertIn(command, w.zoom_menu.actions())
+            command.trigger()
+            self.app.processEvents()
+            self.assertEqual(w.page.figure_view.percent, value)
+            self.assertTrue(command.isChecked())
+            view = w.page.figure_view
+            for bar in (view.horizontalScrollBar(), view.verticalScrollBar()):
+                self.assertAlmostEqual(bar.value(), bar.maximum() / 2, delta=12)
+            self.assertEqual((axes.get_xlim(), axes.get_ylim()), limits)
+            self.assertLessEqual(canvas.figure.bbox.width * canvas.figure.bbox.height, 16_000_001)
+            if value == 1000:
+                self.assertEqual(exported_png() == original_png, True, "Display zoom changed PNG export")
+        self.assertAlmostEqual(canvas.device_pixel_ratio, canvas.devicePixelRatioF())
+        self.assertFalse(self.project.dirty)
+        self.assertEqual(w.table_zoom, 110)
+        w.show_sheet("data", self.title)
+        self.assertEqual(w.zoom_percent.text(), "110%")
+        self.assertFalse(w.actions["zoom_1000"].isEnabled())
+        w.actions["sheet_zoom_reset"].trigger()
+        self.assertEqual(w.table_zoom, 100)
+
+    def test_view_sheet_gallery_and_zoom_menu_order(self):
+        w = self.window
+        commands = w.command_menus["View"].actions()
+        self.assertEqual(commands[0].menu(), w.zoom_menu)
+        self.assertEqual([commands[i] for i in (2, 3, 5, 6, 7, 9, 11, 12, 13)],
+                         [w.actions[key] for key in ("sheet_view", "gallery", "main_toolbar", "navigator",
+                                                     "inspector", "bottom_toolbar", "layout_rulers",
+                                                     "layout_page_grid", "row_titles")])
+        self.assertTrue(w.actions["sheet_view"].isChecked())
+        w.actions["sheet_view"].trigger()
+        self.assertTrue(w.actions["sheet_view"].isChecked())
+        with patch.object(w, "settle_graph_draft", return_value=False):
+            w.actions["gallery"].trigger()
+            self.assertFalse(w.actions["gallery"].isChecked())
+        w.actions["gallery"].trigger()
+        self.assertTrue(w.actions["gallery"].isChecked())
+        self.assertFalse(w.zoom_menu.isEnabled())
+        w.actions["sheet_view"].trigger()
+        self.assertIsNone(w.gallery)
+        self.assertTrue(w.actions["sheet_view"].isChecked())
+        self.assertTrue(w.zoom_menu.isEnabled())
+
     def test_graph_and_native_layout_view_commands_restore_the_full_view(self):
         from analisi.presentation import Layout
         from trama_qt.strings import qt
@@ -90,8 +163,8 @@ class QtGraphCommandsTests(unittest.TestCase):
         window = self.window
         fit_graph = window.actions["fit_graph"]
         fit_page = window.actions["fit_layout_page"]
-        self.assertIn(fit_graph, window.command_menus["View"].actions())
-        self.assertIn(fit_page, window.command_menus["View"].actions())
+        self.assertIn(window.zoom_menu.menuAction(), window.command_menus["View"].actions())
+        self.assertEqual(window.zoom_menu.actions()[:2], [fit_page, fit_graph])
         self.assertFalse(fit_graph.isEnabled())
         self.assertFalse(fit_page.isEnabled())
         graph = self.add_run("Histogram", {"Response": "Treated", "Bins": 4})
@@ -100,13 +173,20 @@ class QtGraphCommandsTests(unittest.TestCase):
         axes = graph.result.figure.axes[0]
         full = axes.get_xlim(), axes.get_ylim()
         self.assertTrue(fit_graph.isEnabled())
-        self.assertFalse(fit_page.isEnabled())
+        self.assertTrue(fit_page.isEnabled())
         self.assertEqual(window.plot_tools.fit_action.text(), qt("qt.fit_graph"))
         self.zoom_axes()
         zoomed = axes.get_xlim(), axes.get_ylim()
         self.assertNotEqual(zoomed, full)
         self.project.dirty = False
-        fit_graph.trigger()
+        window.actions["zoom_150"].trigger()
+        fit_page.trigger()
+        self.app.processEvents()
+        self.assertEqual(window.figure_zoom, 100)
+        self.assertEqual((axes.get_xlim(), axes.get_ylim()), zoomed)
+        window.actions["zoom_200"].trigger()
+        window.plot_tools.fit_action.trigger()
+        self.assertEqual(window.figure_zoom, 100)
         self.assertEqual((axes.get_xlim(), axes.get_ylim()), full)
         self.assertFalse(self.project.dirty)
         window.plot_tools._actions["back"].trigger()

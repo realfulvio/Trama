@@ -391,7 +391,14 @@ class WorksheetModel(TextStyleRoles, QAbstractTableModel):
         first, _, band, default = self.bands[column]
         if band == "Row titles" and default.casefold() in {"row title", "row titles"}:
             return qt("qt.row_title") if default.casefold() == "row title" else tr("setup.row_titles")
-        return self._captions.get(first, default)
+        if first in self._captions:
+            return self._captions[first]
+        if (column < 4 and len(self.frame.columns) >= 6
+                and tuple(self.frame.columns[:6]) == ("Worksheet", "Source row", "Series", "Axis", "X", "Y")):
+            keys = ("qt.xy_region_col_worksheet", "qt.xy_region_col_row",
+                    "qt.xy_region_col_series", "qt.xy_region_col_axis")
+            return qt(keys[column])
+        return default
 
     def is_replicate(self, column):
         if not self.roles:

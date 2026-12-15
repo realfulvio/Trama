@@ -28,6 +28,7 @@ from analisi import replicate_traces
 from analisi import mosaic_plot
 from analisi import ridgeline_plot
 from analisi import waterfall_plot
+from analisi import dumbbell_plot
 from analisi import lin_ccc
 from analisi import gage_rr_labels
 from analisi import factor_analysis
@@ -40,6 +41,8 @@ from analisi import gage_rr, gage_rr_plot
 from analisi import pivot_table
 from analisi import pls_regression, pls_regression_plot
 from analisi import ridge_regression, ridge_regression_plot
+from analisi import ridge_logit, ridge_logit_plot
+from analisi import elastic_net, elastic_net_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative_plot
@@ -139,7 +142,7 @@ from . import global_catalog
 from . import gui_gc, office, theme
 from .analysis_dialog import AnalysisDialog
 from .classic_bar import (ClassicToolbar, NEW_NOTE_COMMANDS, RESULT_TABLE_COMMANDS, SECTION_COMMANDS, SELECTION_COMMANDS,
-                          FAMILY_HIGHLIGHT_COMMANDS, HIGHLIGHT_COMMANDS, add_highlight_choice, build_menus)
+                          FAMILY_HIGHLIGHT_COMMANDS, HIGHLIGHT_COMMANDS, ZOOM_PRESETS, add_highlight_choice, build_menus)
 from .flow import FlowLayout
 from .gallery import GalleryPage, g as gallery_text
 from .graph_axis_click import axis_at, right_y_axes
@@ -207,8 +210,15 @@ def _saved_recipe(run):
                               time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
                               *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
                               *gage_rr_plot.METHODS, pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
-                              *pls_regression_plot.METHODS, *ridge_regression_plot.METHODS, *meta_cumulative_plot.METHODS}
+                              *pls_regression_plot.METHODS, *ridge_regression_plot.METHODS,
+                              *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS,
+                              *meta_cumulative_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
+
+
+def _linked_qq(run):
+    return (run.method == anova_diagnostics.METHOD and run.source is not None
+            and run.options.get(anova_diagnostics.GRAPH) == anova_diagnostics.GRAPH_QQ)
 
 
 def _confidence_overlay_field(run):
@@ -305,6 +315,9 @@ LAYOUT_AXIS_ALIGNMENT = ("align_x", "align_y")
 _KEEP = object()  # ``_ask``: keep the input of the analysis.
 
 
+GRAPH_ZOOM_LEVELS = tuple(sorted(set(ZOOM_LEVELS).union(ZOOM_PRESETS)))
+
+
 class SheetCanvas(FigureCanvasQTAgg):
     """The canvas of a page: it renders only once it has a size.
 
@@ -321,6 +334,10 @@ class SheetCanvas(FigureCanvasQTAgg):
     def resizeEvent(self, event):
         self._laid_out = True
         if type(self) is SheetCanvas and self.figure is not None:
+            # Keep large magnifications scrollable without allocating a full
+            # 10x HiDPI raster. Matplotlib uses this ratio for mouse input too.
+            area = max(1, event.size().width() * event.size().height())
+            self._set_device_pixel_ratio(min(self.devicePixelRatioF(), (16_000_000 / area) ** .5))
             dpi = self.figure._original_dpi * self.device_pixel_ratio * self.display_zoom / 100
             self.figure._set_dpi(dpi, forward=False)
         super().resizeEvent(event)
@@ -495,6 +512,12 @@ class FigureViewport(QScrollArea):
             QTimer.singleShot(0, self, lambda: self.set_percent(self.percent))
 
     def set_percent(self, value):
+        anchors = []
+        if self.percent != value and type(self.canvas) is SheetCanvas:
+            for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+                extent = bar.maximum() + bar.pageStep()
+                center = (bar.value() + bar.pageStep() / 2) / extent if extent else .5
+                anchors.append((bar, center))
         self.percent = value
         self.canvas.display_zoom = value
         scale = value / 100
@@ -507,6 +530,13 @@ class FigureViewport(QScrollArea):
                 available.setHeight(available.height() - self.horizontalScrollBar().sizeHint().height())
         size = available.expandedTo(self._minimum_drawing_size) * scale
         self.widget().resize(size)
+        if anchors:
+            # The newly visible scrollbars change the viewport on the next Qt layout pass.
+            def restore_center():
+                if self.percent == value:
+                    for bar, center in anchors:
+                        bar.setValue(round(center * (bar.maximum() + bar.pageStep()) - bar.pageStep() / 2))
+            QTimer.singleShot(0, self, restore_center)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -743,6 +773,8 @@ class Page(QWidget):
             self.worksheet_preview.release()
         if hasattr(self, "xy_explorer"):
             self.xy_explorer.disconnect()
+        if hasattr(self, "xy_region_selector"):
+            self.xy_region_selector.disconnect()
         if hasattr(self, "xy_source_dock") and self.xy_source_dock is not None:
             self.xy_source_dock.release()
         if hasattr(self, "layout_objects_dock") and self.layout_objects_dock is not None:
@@ -767,6 +799,7 @@ class MainWindow(QMainWindow):
         self._deferred = []  # Tab changes that wait for the recalculation a just-typed edit started.
         self._close_pending = False
         self._pending_update = None
+        self._xy_region_notice = None
         self.page = None
         self.plot_tools = None
         self.sheet = None
@@ -779,12 +812,15 @@ class MainWindow(QMainWindow):
         from .info_defaults import InfoDefaults
         prefs = load_preferences(config_path())
         self.info_defaults = InfoDefaults.load(prefs)
+        hidden = prefs.get("hidden_layout_hints")
+        self.hidden_layout_hints = {key for key in hidden if isinstance(key, str)} if isinstance(hidden, list) else set()
         self._initial_layout_snap = (
             prefs.get("layout_snap_grid") is True,
             prefs.get("layout_snap_objects") is True,
         )
         self.table_zoom = 100
         self.figure_zoom = 100
+        self.layout_zoom = 100
         self.job = None
         self.repeat_dialog = None
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Trama-Qt")
@@ -802,7 +838,6 @@ class MainWindow(QMainWindow):
         self.info_editor = None
         self.worksheet_notes = None
         self.navigator_width = 244
-        self.navigator_open = True
         self.setAcceptDrops(True)
         self.setWindowIcon(QIcon(str(theme.ASSETS / "trama.png")))
         self._build()
@@ -875,14 +910,20 @@ class MainWindow(QMainWindow):
         a("close_project", tr("command.close_project"), self.close_project, icon="x", shortcut="Ctrl+W",
           tip=qt("qt.close_project_hint"))
         self.actions["close_project"].setShortcuts([QKeySequence("Ctrl+W"), QKeySequence("Ctrl+F4")])
-        a("next_project", qt("qt.next_project"), lambda: self.step_project(1), shortcut="Ctrl+Tab")
-        a("previous_project", qt("qt.previous_project"), lambda: self.step_project(-1), shortcut="Ctrl+Shift+Tab")
-        self.actions["previous_project"].setShortcuts([QKeySequence("Ctrl+Shift+Tab"),
-                                                       QKeySequence("Ctrl+Shift+Backtab")])
+        a("close_all_projects", qt("qt.close_all_projects"), self.close_all_projects, shortcut="Ctrl+Shift+W")
+        a("next_project", qt("qt.next_project"), lambda: self.step_project(1))
+        a("previous_project", qt("qt.previous_project"), lambda: self.step_project(-1))
+        self.extra_result_actions = []
+        self._result_shortcuts_active = None
+        for prefix, step in (("next", 1), ("previous", -1)):
+            key = prefix + "_result_tab"
+            a(key, qt("qt." + key), lambda step=step: self._step_result_tab(step))
+        a("restore_alerts", qt("qt.restore_alerts"), self.restore_layout_hints).setEnabled(bool(self.hidden_layout_hints))
         a("import", tr("command.import_into_project"), lambda: self.open_dialog(import_data=True), icon="file-up",
           shortcut="Ctrl+I")
         a("save", tr("command.save_project"), self.save, icon="save", shortcut="Ctrl+S")
         a("save_as", tr("command.save_project_as"), lambda: self.save(as_new=True), shortcut="Ctrl+Shift+S")
+        a("save_copy", qt("qt.save_copy"), lambda: self.save(as_copy=True))
         a("recover", recovery_text("recover"), self.recover_projects, icon="history", tip=recovery_text("recover_tip"))
         a("recovery_settings", recovery_text("settings"), self.recovery_settings, icon="save",
           tip=recovery_text("settings_tip"))
@@ -945,6 +986,8 @@ class MainWindow(QMainWindow):
         a("delete_columns", qt("qt.delete_columns"), self.delete_columns, icon="trash-2")
         a("new_info", tr("command.new_info"), self.new_info, icon="info")
         a("info_properties", tr("command.info_properties"), self.info_properties, icon="sliders-horizontal")
+        a("note_font", qt("qt.note_font"), lambda: self.info_editor.choose_note_font())
+        a("note_layout", qt("qt.note_layout"), lambda: self.info_editor.choose_note_layout())
         from .info_editor import t as info_text
 
         for key, label, kind, icon in (("family_data", "source_table", "data", "table"),
@@ -1024,6 +1067,9 @@ class MainWindow(QMainWindow):
         a("inspector", tr("graph.inspector.title"), self.toggle_inspector, icon="paintbrush", shortcut="Ctrl+Shift+I")
         a("inspect_xy_points", qt("qt.xy_points_action"), self.toggle_xy_points, icon="search", shortcut="Ctrl+Alt+I")
         self.actions["inspect_xy_points"].setCheckable(True)
+        a("select_xy_region", qt("qt.xy_region_action"), self.toggle_xy_region,
+          icon="square", shortcut="Ctrl+Alt+X", tip=qt("qt.xy_region_tip"))
+        self.actions["select_xy_region"].setCheckable(True)
         a("xy_source_sheet", qt("qt.xy_source_action"), self.toggle_xy_source_sheet,
           icon="columns-3", shortcut="Ctrl+Alt+S")
         self.actions["xy_source_sheet"].setCheckable(True)
@@ -1087,7 +1133,7 @@ class MainWindow(QMainWindow):
                        lambda index=index: self._pick_result_table(index, focus=True), shortcut=f"Ctrl+{index + 1}")
             action.setCheckable(True)
         a("fit_graph", qt("qt.fit_graph"), self.fit_preview, icon="house")
-        a("fit_layout_page", qt("qt.fit_entire_page"), self.fit_preview, icon="layout-grid")
+        a("fit_layout_page", qt("qt.fit_entire_page"), self.fit_page, icon="layout-grid")
         a("layout_rulers", qt("qt.layout_rulers"), self.update_layout_view,
           shortcut="Ctrl+Alt+Shift+R").setCheckable(True)
         a("layout_page_grid", qt("qt.layout_page_grid"), self.update_layout_view,
@@ -1106,7 +1152,16 @@ class MainWindow(QMainWindow):
         a("change_input", tr("chain.change_input"), self.change_input_result, icon="arrow-up-down")
         a("repeat_analysis", repeat_text("command"), self.repeat_analysis, icon="copy", tip=repeat_text("tip"))
         self.actions["repeat_analysis"].setIconText(repeat_text("short"))
-        a("navigator", tr("command.toggle_navigator"), self.toggle_navigator, icon="panel-bottom", shortcut="Ctrl+F1")
+        for action in (
+            a("main_toolbar", qt("qt.main_toolbar"), self._sync_workspace_bars),
+            a("navigator", qt("qt.navigator_panel"), self._sync_workspace_bars,
+              shortcut="Ctrl+F1", tip=tr("command.toggle_navigator")),
+            a("bottom_toolbar", qt("qt.bottom_toolbar"), self._sync_workspace_bars),
+        ):
+            action.setCheckable(True)
+            action.setChecked(True)
+        self.actions["navigator"].setIcon(theme.classic_icon("navigator"))
+        a("row_titles", tr("setup.row_titles"), self.toggle_row_titles).setCheckable(True)
         for command, icon in (("duplicate", "copy"), ("rename", "type"), ("delete", "trash-2"),
                               ("move_up", "chevron-up"), ("move_down", "chevron-down"),
                               ("reorder", "arrow-up-down"), ("freeze", "lock")):
@@ -1161,8 +1216,11 @@ class MainWindow(QMainWindow):
             action.setCheckable(True)
             action.setChecked(theme.STATE["mode"] == mode)
             themes.addAction(action)
+        a("sheet_view", qt("qt.sheet_view"), self.close_gallery).setCheckable(True)
         a("gallery", gallery_text("action"), self.toggle_gallery, icon="gallery-thumbnails", shortcut="Ctrl+Shift+G",
-          tip=gallery_text("tip"))
+          tip=gallery_text("tip")).setCheckable(True)
+        for key in ("sheet_view", "gallery"):
+            self.actions[key].triggered.connect(self._sync_view_mode)
         a("table_font", tr("command.table_font"), self.choose_table_font)
         a("info_defaults", qt("qt.info_defaults"), self.choose_info_defaults, icon="info")
         a("cell_background", tr("command.cell_background"), self.change_cell_background)
@@ -1173,9 +1231,16 @@ class MainWindow(QMainWindow):
         a("edit_column_titles", qt("qt.edit_column_titles"), lambda: self.format_data_table(tab=1))
         a("edit_subcolumn_titles", qt("qt.edit_subcolumn_titles"), lambda: self.format_data_table(tab=2))
         a("number_format", tr("command.number_format"), self.change_number_format, icon="hash")
-        for key, step, shortcut in (("sheet_zoom_in", 1, "Ctrl+="), ("sheet_zoom_out", -1, "Ctrl+-"),
-                                    ("sheet_zoom_reset", 0, "Ctrl+0")):
-            a(key, tr(f"command.{key}"), lambda step=step: self.zoom_table(step), shortcut=shortcut)
+        for key, step, shortcut in (("sheet_zoom_in", 1, "Ctrl+="), ("sheet_zoom_out", -1, "Ctrl+-")):
+            a(key, tr(f"command.{key}"), lambda step=step: self._step_status_zoom(step), shortcut=shortcut)
+        self.zoom_choices = {}
+        for percent in ZOOM_PRESETS:
+            key = "sheet_zoom_reset" if percent == 100 else f"zoom_{percent}"
+            label = qt("qt.zoom_actual") if percent == 100 else f"{percent}%"
+            action = a(key, label, lambda value=percent: self._apply_zoom(value),
+                       shortcut="Ctrl+0" if percent == 100 else None)
+            action.setCheckable(True)
+            self.zoom_choices[percent] = action
         a("worksheet_preview", tr("modern.preview"), self.toggle_worksheet_preview).setCheckable(True)
         a("search", qt("qt.search_command"), self.focus_search, shortcut="Ctrl+K")
         for name, method in (("descriptive", "Descriptive statistics"), ("ttest", "t-test"),
@@ -1183,7 +1248,8 @@ class MainWindow(QMainWindow):
                              ("correlation_matrix", CORRELATION_MATRIX),
                              ("partial_correlation", PARTIAL_CORRELATION),
                              ("linear", "Linear regression"), ("nonlinear", "Nonlinear regression"),
-                             ("survival", "Kaplan–Meier survival"), ("contingency", "Contingency table")):
+                             ("survival", "Kaplan–Meier survival"), ("contingency", "Contingency table"),
+                             ("stratified_tables", "Stratified 2×2 tables")):
             a(name, method_label(method), lambda method=method: self.analyze(method=method))
         a("multinomial", method_label(MULTINOMIAL_LOGIT) + "…", lambda: self.analyze(method=MULTINOMIAL_LOGIT))
         a("firth_logit", method_label(FIRTH_LOGIT) + "…", lambda: self.analyze(method=FIRTH_LOGIT))
@@ -1194,6 +1260,8 @@ class MainWindow(QMainWindow):
         a("hurdle_count", method_label(HURDLE_COUNT) + "…", lambda: self.analyze(method=HURDLE_COUNT))
         a("pls_regression", tr("pls.menu"), lambda: self.analyze(method=pls_regression.METHOD))
         a("ridge_regression", tr("ridge.menu"), lambda: self.analyze(method=ridge_regression.METHOD))
+        a("ridge_logit", tr("rlogit.menu"), lambda: self.analyze(method=ridge_logit.METHOD))
+        a("elastic_net", tr("enet.menu"), lambda: self.analyze(method=elastic_net.METHOD))
         a("canonical_correlation", method_label(CANONICAL_CORRELATION) + "…",
           lambda: self.analyze(method=CANONICAL_CORRELATION))
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
@@ -1211,6 +1279,8 @@ class MainWindow(QMainWindow):
           icon="chart-line")
         a("waterfall_plot", method_label(waterfall_plot.METHOD) + "…",
           lambda: self.analyze(method=waterfall_plot.METHOD), icon="chart-column")
+        a("dumbbell_plot", tr("dumbbell.menu"),
+          lambda: self.analyze(method=dumbbell_plot.METHOD), icon="chart-line")
         a("alluvial_plot", tr("alluvial.menu"),
           lambda: self.analyze(method=alluvial_plot.METHOD), icon="spline")
         a("set_intersections", tr("set_intersections.menu"),
@@ -1245,6 +1315,8 @@ class MainWindow(QMainWindow):
         self.set_intersections_selection = SetIntersectionsSelectionController(self)
         from .calendar_heatmap import CalendarSelectionController
         self.calendar_selection = CalendarSelectionController(self)
+        from .dumbbell_plot import DumbbellSelectionController
+        self.dumbbell_selection = DumbbellSelectionController(self)
         self.command_menus = build_menus(self)
         self.search_dialog = None
 
@@ -1472,7 +1544,7 @@ class MainWindow(QMainWindow):
         if self.gallery is not None:
             self.gallery.focus_search()
             return
-        if not self.navigator_open:
+        if not self.actions["navigator"].isChecked():
             self.toggle_navigator()
         self.sheet_search.setFocus()
         self.sheet_search.selectAll()
@@ -1561,13 +1633,24 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def toggle_navigator(self):
-        if self.navigator_open:
+        self.actions["navigator"].trigger()
+
+    def _sync_workspace_bars(self):
+        """The window remembers all three choices while the project chooser hides the workspace."""
+        workspace = self.selected is not None or self.sessions.active.empty_section is not None
+        main, nav, bottom = (self.actions[key] for key in ("main_toolbar", "navigator", "bottom_toolbar"))
+        for action in (main, nav, bottom):
+            action.setEnabled(workspace)
+        self.toolbar.setVisible(workspace and main.isChecked())
+        # Progress and Cancel live on the bottom bar, including when a job opens another project.
+        self.statusBar().setVisible(self.job is not None or (workspace and bottom.isChecked()))
+        show_nav = workspace and nav.isChecked()
+        if not show_nav and not self.nav_card.isHidden():
             self.navigator_width = self.body.sizes()[0] or self.navigator_width
             self.nav_card.hide()
-        else:
+        elif show_nav and self.nav_card.isHidden():
             self.nav_card.show()
             self.body.setSizes([self.navigator_width, max(0, self.body.width() - self.navigator_width)])
-        self.navigator_open = not self.navigator_open
 
     def update_title(self):
         title = self.project.title
@@ -1622,7 +1705,9 @@ class MainWindow(QMainWindow):
         if self.formula_editor is not None:
             self.formula_editor.apply_button.setEnabled(idle)
         self.gallery_button.setVisible(self.gallery is None)
+        self._sync_view_mode()
         self.sheet_picker.setEnabled(idle and self.sheet_picker.count() > 0)
+        self.sheet_menu.setEnabled(idle and kind is not None and self.sheet_picker.count() > 0)
         self._sync_section_commands()
         self.status_results.setVisible(kind == "result" and self.result_tabs is not None and self.gallery is None)
         self._sync_result_table_commands()
@@ -1631,7 +1716,6 @@ class MainWindow(QMainWindow):
         figure_view = getattr(self.page, "figure_view", None)
         self.zoom_bar.setVisible(idle and self.gallery is None and (kind in {"data", "result"} or figure_view is not None))
         self.zoom_bar.setEnabled(idle)
-        self._show_status_zoom(self.figure_zoom if figure_view is not None else self.table_zoom)
         for key, step in (("previous", -1), ("next", 1)):
             self.actions[key + "_sheet"].setEnabled(idle and self._sheet_neighbour(step) is not None)
             self.actions[key + "_in_section"].setEnabled(idle and self._sheet_neighbour(step, within=True) is not None)
@@ -1651,12 +1735,16 @@ class MainWindow(QMainWindow):
             self.actions[key].setEnabled(editable and idle)
         if info and not info.notes_active and idle:
             selection = info.constant_selection()
+            self.actions["cut"].setEnabled(not locked and info.can_cut_constants())
             self.actions["paste_transpose"].setEnabled(selection is not None)
             self.actions["insert_row"].setEnabled(info.can_insert_above())
             self.actions["delete_rows"].setEnabled(selection is not None and selection.top < len(info.sheet.fields))
         worksheet = self.sheet.model() if editable and idle and self.sheet is not None else None
         self._update_freeze_formula_action()
         self.actions["format_data_table"].setEnabled(worksheet is not None)
+        has_rows = worksheet is not None and any(band == "Row titles" for _, _, band, _ in worksheet.bands)
+        self.actions["row_titles"].setEnabled(has_rows)
+        self.actions["row_titles"].setChecked(has_rows and worksheet.dataset.worksheet_titles.show_rows)
         self.actions["edit_column_titles"].setEnabled(worksheet is not None and bool(worksheet.title_columns))
         self.actions["edit_subcolumn_titles"].setEnabled(worksheet is not None and bool(worksheet.replicate_columns))
         self._update_row_actions(data, editable, idle)
@@ -1664,7 +1752,11 @@ class MainWindow(QMainWindow):
             editable and idle and self.project.tables[self.selected[1]].table_format == "multivariable")
         has_table = (data and self.sheet is not None) or (kind == "result" and self.result_tabs is not None)
         self.cell_selection_menu.menuAction().setEnabled(has_table)
-        for key in ("sheet_zoom_in", "sheet_zoom_out", "sheet_zoom_reset", *SELECTION_COMMANDS):
+        self.zoom_menu.setEnabled(idle and (has_table or (figure_view is not None and kind is not None)))
+        self.actions["sheet_zoom_in"].setText(qt("qt.larger_font" if has_table else "qt.status_zoom_in"))
+        self.actions["sheet_zoom_out"].setText(qt("qt.smaller_font" if has_table else "qt.status_zoom_out"))
+        self._show_status_zoom(figure_view.percent if figure_view is not None else self.table_zoom)
+        for key in SELECTION_COMMANDS:
             self.actions[key].setEnabled(has_table)
         self.frozen_panes.update(has_table)
         self.row_filter.update()
@@ -1690,8 +1782,12 @@ class MainWindow(QMainWindow):
                     "family_graphs", "family_gallery"):
             self.actions[key].setEnabled(kind is not None and idle)
         self.actions["info_properties"].setEnabled(kind == "info" and idle)
+        edit_notes = kind == "info" and idle and self.info_editor is not None and not self.info_editor.notes.isReadOnly()
+        self.actions["note_font"].setEnabled(edit_notes)
+        self.actions["note_layout"].setEnabled(edit_notes)
         changeable = kind in {"result", "graph"} and not locked and not _saved_recipe(self.project.runs[self.selected[1]])
-        self.actions["change"].setEnabled(changeable and idle)
+        edit_qq = kind == "graph" and not locked and _linked_qq(self.project.runs[self.selected[1]])
+        self.actions["change"].setEnabled((changeable or edit_qq) and idle)
         type_problem = self.project.graph_type_problem(self.project.runs[self.selected[1]]) if kind == "graph" else None
         change_type = self.actions["change_graph_type"]
         change_type.setEnabled(kind == "graph" and idle and type_problem is None)
@@ -1735,6 +1831,16 @@ class MainWindow(QMainWindow):
         explorer = getattr(self.page, "xy_explorer", None)
         self.actions["inspect_xy_points"].setEnabled(graph and idle and explorer is not None)
         self.actions["inspect_xy_points"].setChecked(explorer is not None and not explorer.isHidden())
+        region = getattr(self.page, "xy_region_selector", None)
+        region_action = self.actions["select_xy_region"]
+        region_ready = graph and idle and region is not None
+        region_action.setEnabled(region_ready)
+        region_action.setChecked(region_ready and region.active)
+        region_reason = getattr(self.page, "xy_region_unavailable", None)
+        if not region_reason and graph and region is None:
+            region_reason = qt("qt.xy_region_unavailable_chart")
+        region_action.setToolTip(region_reason if region_reason else qt("qt.xy_region_tip"))
+        region_action.setStatusTip(region_reason if region_reason else qt("qt.xy_region_tip"))
         source_dock = getattr(self.page, "xy_source_dock", None)
         source_action = self.actions["xy_source_sheet"]
         source_ready = kind == "graph" and idle and source_dock is not None and source_dock.can_open
@@ -1795,7 +1901,7 @@ class MainWindow(QMainWindow):
         layout_plot = plot and kind in {"layout", "saved-layout"}
         self.actions["fit_graph"].setEnabled(plot and kind == "graph")
         fit_page = self.actions["fit_layout_page"]
-        fit_page.setEnabled(layout_plot)
+        fit_page.setEnabled(layout_plot or (plot and kind == "graph"))
         fit_page.setCheckable(layout_plot and self.plot_tools.fit_action.isCheckable())
         fit_page.setChecked(layout_plot and self.plot_tools.fit_action.isChecked())
         has_layout_view = layout_plot and hasattr(self.page, "layout_view")
@@ -1817,8 +1923,8 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
-                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
+        for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "hurdle_count", "survival", "contingency", "correlation_matrix",
                     "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "sign_test", "mann_kendall", "control_chart", "gage_rr", "manova",
                     "monte_carlo",
                     "transpose_xy"):
@@ -1841,6 +1947,9 @@ class MainWindow(QMainWindow):
                            else tr("command.redo" if redo else "command.undo"))
         for key in ("open", "import", "new_project", "save", "save_as", "close_project", "import_excel"):
             self.actions[key].setEnabled(idle)
+        self.actions["save_copy"].setEnabled(idle and bool(self.project.tables or self.project.info_sheets
+                                                         or self.project.layouts))
+        self.actions["close_all_projects"].setEnabled(idle and (len(self.sessions) > 1 or not self.project.is_empty()))
         linked = editable and self.project.tables[self.selected[1]].source_link is not None
         self.actions["refresh_source"].setEnabled(linked and idle)
         self.actions["source_link"].setEnabled(idle and editable and (
@@ -2169,7 +2278,33 @@ class MainWindow(QMainWindow):
             return
         ref = tuple(self.sheet_picker.itemData(index))
         if ref != self.selected or self.gallery is not None:
+            if not self.settle_graph_draft():
+                self._refresh_sheet_picker()
+                return
             self.open_sheet(ref)
+
+    def populate_sheet_menu(self):
+        """Use the same visible, ordered section as the bottom picker."""
+        menu = self.sheet_menu
+        menu.clear()
+        menu.addAction(self.actions["previous_in_section"])
+        menu.addAction(self.actions["next_in_section"])
+        menu.addSeparator()
+        session_key = self.sessions.active.key
+        for index in range(self.sheet_picker.count()):
+            ref = tuple(self.sheet_picker.itemData(index))
+            entry = menu.addAction(self.sheet_picker.itemText(index).replace("&", "&&"))
+            entry.setCheckable(True)
+            entry.setChecked(ref == self.selected)
+            identity = self._sheet_identity(ref)
+            entry.triggered.connect(lambda checked=False, uid=identity: self._choose_menu_sheet(session_key, uid))
+
+    def _choose_menu_sheet(self, session_key, identity):
+        if self.sessions.active.key != session_key or self.gallery is not None:
+            return
+        ref = self.sheet_refs.get(identity)
+        if ref is not None and sheet_section(ref[0]) == self._active_section():
+            self._pick_sheet(self.sheet_picker.findData(ref))
 
     def open_section(self, kind):
         # The checked action represents the displayed sheet, including when a draft blocks navigation.
@@ -2461,6 +2596,8 @@ class MainWindow(QMainWindow):
                 if not self.project.frozen(run):
                     if not _saved_recipe(run):
                         commands.extend(("change", "repeat_analysis"))
+                    elif kind == "graph" and _linked_qq(run):
+                        commands.append("change")
                     commands.append("recalculate")
                     if kind == "graph" and self.project.graph_type_problem(run) is None:
                         commands.append("change_graph_type")
@@ -2489,6 +2626,54 @@ class MainWindow(QMainWindow):
         menu.popup(self.navigator.viewport().mapToGlobal(position))
 
     # == gallery ==================================================================================
+    def _save_hidden_hints(self, keys):
+        try:
+            save_preferences(config_path(), hidden_layout_hints=sorted(keys))
+        except OSError as error:
+            self.error(error)
+            return False
+        self.hidden_layout_hints = keys
+        self.actions["restore_alerts"].setEnabled(bool(keys))
+        return True
+
+    def layout_hint(self, key, parent):
+        """Only layout instructions can be dismissed. Warnings and analysis notes stay visible."""
+        strip = QWidget(parent)
+        strip.setObjectName("layoutHintStrip")
+        row = QHBoxLayout(strip)
+        row.setContentsMargins(0, 0, 0, 0)
+        label = QLabel(qt(key))
+        label.setObjectName("contextHint")
+        label.setWordWrap(True)
+        row.addWidget(label, 1)
+        hide = QToolButton()
+        hide.setObjectName("dismissLayoutHint")
+        hide.setIcon(theme.icon("x"))
+        hide.setAccessibleName(qt("qt.hide_layout_hint"))
+        hide.setToolTip(hide.accessibleName())
+        row.addWidget(hide)
+
+        def dismiss():
+            if self._save_hidden_hints(self.hidden_layout_hints | {key}):
+                strip.hide()
+
+        hide.clicked.connect(dismiss)
+        if key in self.hidden_layout_hints:
+            strip.hide()
+        return strip
+
+    def restore_layout_hints(self):
+        if self._save_hidden_hints(set()):
+            for strip in self.page.findChildren(QWidget, "layoutHintStrip"):
+                strip.show()
+            self.status(qt("qt.restored_alerts"))
+
+    def _sync_view_mode(self):
+        # A cancelled edit can leave the old view in place after QAction toggles.
+        self.actions["sheet_view"].setEnabled(self.selected is not None)
+        self.actions["sheet_view"].setChecked(self.selected is not None and self.gallery is None)
+        self.actions["gallery"].setChecked(self.gallery is not None)
+
     def toggle_gallery(self):
         """View → Gallery: every graph and layout as cards. Back (Esc) returns to the sheet it came from."""
         if self.gallery is not None:
@@ -2601,9 +2786,7 @@ class MainWindow(QMainWindow):
         if self.cell_search is not None:
             self.cell_search.sheet_changed()
         self._sync_formula_dependencies()
-        self.toolbar.setVisible(section is not None)
-        self.nav_card.setVisible(section is not None and self.navigator_open)
-        self.statusBar().setVisible(section is not None)
+        self._sync_workspace_bars()
         page = Page("")
         page.layout_.setContentsMargins(0, 0, 0, 0)
         page.finish_actions()
@@ -2649,6 +2832,10 @@ class MainWindow(QMainWindow):
             old_dock.clear_saved_selection()
         explorer = getattr(self.page, "xy_explorer", None)
         keep_xy_explorer = not sheet_changed and not restoring_session and explorer is not None and not explorer.isHidden()
+        region = getattr(self.page, "xy_region_selector", None)
+        keep_xy_region = not sheet_changed and not restoring_session and region is not None and region.active
+        if sheet_changed or restoring_session:
+            self._xy_region_notice = None
         if self.worksheet_notes is not None and self.project.sheet_key((kind, key)) != self.worksheet_notes.sheet_key:
             self.close_worksheet_notes()
         self.plot_tools = None
@@ -2679,11 +2866,19 @@ class MainWindow(QMainWindow):
             page.layout_objects_dock.restore_session(restore_selection=restoring_session)
         if keep_xy_explorer and hasattr(page, "xy_explorer"):
             page.xy_explorer.open_panel(True)
+        if keep_xy_region and hasattr(page, "xy_region_selector"):
+            page.xy_region_selector.open_panel(True)
+            if (self._xy_region_notice is not None and kind == "graph"
+                    and 0 <= key < len(self.project.runs)
+                    and self.project.runs[key].uid == self._xy_region_notice[0]):
+                _, notice_text = self._xy_region_notice
+                self._xy_region_notice = None
+                page.xy_region_selector._status_override = notice_text
+                page.xy_region_selector._sync_ui()
+                self.status(notice_text)
         self.page_layout.activate()
         self.body.refresh()
-        self.toolbar.show()
-        self.nav_card.setVisible(self.navigator_open)
-        self.statusBar().show()
+        self._sync_workspace_bars()
         self.refresh()
         self._sync_formula_dependencies()
         if kind in {"data", "graph", "result"} and (sheet_changed or restoring_session):
@@ -2755,6 +2950,23 @@ class MainWindow(QMainWindow):
         if self.page is not None and getattr(self.page, "xy_source_dock", None) is not None:
             self.page.xy_source_dock.apply_table_appearance()
 
+    def toggle_row_titles(self):
+        action = self.actions["row_titles"]
+        if self.sheet is None or self.busy() or not action.isEnabled():
+            return
+        before = self.sheet.model().dataset.worksheet_titles
+        self._apply_worksheet_titles(self.selected[1], before, replace(before, show_rows=action.isChecked()))
+
+    def _apply_worksheet_titles(self, title, before, settings):
+        if self.project.set_worksheet_titles(title, settings):
+            self.sheet.apply_heading_format()
+            self.cell_changed(self.sheet.currentIndex())
+            self.update_title()
+            self.update_actions()
+            affected = self.project.worksheet_title_graphs(title, before, settings)
+            if affected:
+                self.refresh_runs(affected)
+
     def format_data_table(self, *, tab=0, column=None):
         if self.sheet is None or self.sheet.model().read_only or self.busy():
             return
@@ -2783,13 +2995,7 @@ class MainWindow(QMainWindow):
                 else:
                     self.status(qt("qt.edited"))
                 return
-            settings = dialog.settings()
-            if self.project.set_worksheet_titles(title, settings):
-                self.sheet.apply_heading_format()
-                self.cell_changed(self.sheet.currentIndex())
-                self.update_title()
-                self.update_actions()
-                self.refresh_runs(self.project.worksheet_title_graphs(title, dialog.original, settings))
+            self._apply_worksheet_titles(title, dialog.original, dialog.settings())
         finally:
             dialog.deleteLater()
 
@@ -2806,21 +3012,39 @@ class MainWindow(QMainWindow):
             self.table_font = preference
             self._resize_tables()
 
+    def _zoom_levels(self):
+        view = getattr(self.page, "figure_view", None)
+        return GRAPH_ZOOM_LEVELS if view is not None and type(view.canvas) is SheetCanvas else ZOOM_LEVELS
+
     def _show_status_zoom(self, value):
+        levels = self._zoom_levels()
+        enabled = self.zoom_menu.isEnabled()
         with QSignalBlocker(self.zoom_slider):
-            self.zoom_slider.setValue(ZOOM_LEVELS.index(value))
+            self.zoom_slider.setRange(0, len(levels) - 1)
+            self.zoom_slider.setValue(levels.index(value))
         self.zoom_percent.setText(f"{value}%")
+        self.actions["sheet_zoom_in"].setEnabled(enabled and value < levels[-1])
+        self.actions["sheet_zoom_out"].setEnabled(enabled and value > levels[0])
+        for percent, action in self.zoom_choices.items():
+            action.setEnabled(enabled and percent in levels)
+            action.setChecked(percent == value)
 
     def _step_status_zoom(self, step):
-        current = ZOOM_LEVELS[self.zoom_slider.value()]
-        self._set_status_zoom(ZOOM_LEVELS.index(zoom_step(current, step)))
+        levels = self._zoom_levels()
+        index = max(0, min(len(levels) - 1, self.zoom_slider.value() + step))
+        self._apply_zoom(levels[index] if step else 100)
 
     def _set_status_zoom(self, index):
-        value = ZOOM_LEVELS[index]
-        if self.busy() or self.gallery is not None:
+        self._apply_zoom(self._zoom_levels()[index])
+
+    def _apply_zoom(self, value):
+        if self.busy() or self.gallery is not None or value not in self._zoom_levels():
             return
         if (figure := getattr(self.page, "figure_view", None)) is not None:
-            self.figure_zoom = value
+            if type(figure.canvas) is SheetCanvas:
+                self.figure_zoom = value
+            else:
+                self.layout_zoom = value
             figure.set_percent(value)
         elif self.selected and self.selected[0] in {"data", "result"}:
             self.table_zoom = value
@@ -2834,15 +3058,47 @@ class MainWindow(QMainWindow):
             if focus:
                 self.result_tabs.currentWidget().setFocus()
 
+    def _step_result_tab(self, step):
+        tabs = self.result_tabs
+        if tabs is not None and tabs.count() > 1 and self.gallery is None and self.job is None:
+            self._pick_result_table((tabs.currentIndex() + step) % tabs.count(), focus=True)
+
+    def _route_tab_shortcuts(self, results):
+        if self._result_shortcuts_active == results:
+            return
+        self._result_shortcuts_active = results
+        for prefix, sequences in (("next", ["Ctrl+Tab"]), ("previous", ["Ctrl+Shift+Tab", "Ctrl+Shift+Backtab"])):
+            shortcuts = [QKeySequence(s) for s in sequences]
+            self.actions[prefix + "_project"].setShortcuts([] if results else shortcuts)
+            self.actions[prefix + "_result_tab"].setShortcuts(shortcuts if results else [])
+
     def _sync_result_table_commands(self):
         tabs = self.result_tabs if self.gallery is None else None
         count = tabs.count() if tabs is not None else 0
         current = tabs.currentIndex() if tabs is not None else -1
-        self.result_table_menu.menuAction().setEnabled(count > 1)
-        for index, key in enumerate(RESULT_TABLE_COMMANDS):
-            action = self.actions[key]
+        enabled = count > 1 and self.job is None
+        self._route_tab_shortcuts(count > 1)
+        self.result_table_menu.setEnabled(enabled)
+        for key in ("next_result_tab", "previous_result_tab"):
+            self.actions[key].setEnabled(enabled)
+        # Only the first nine entries have number shortcuts. All tables are reachable by name.
+        extra = self.extra_result_actions
+        needed = max(0, count - len(RESULT_TABLE_COMMANDS))
+        while len(extra) > needed:
+            old = extra.pop()
+            self.result_table_menu.removeAction(old)
+            old.deleteLater()
+        while len(extra) < needed:
+            index = len(RESULT_TABLE_COMMANDS) + len(extra)
+            action = QAction(self.result_table_menu)
+            action.setCheckable(True)
+            action.triggered.connect(lambda checked=False, i=index: self._pick_result_table(i, focus=True))
+            self.result_table_menu.insertAction(self.result_table_separator, action)
+            extra.append(action)
+        actions = [self.actions[key] for key in RESULT_TABLE_COMMANDS] + extra
+        for index, action in enumerate(actions):
             available = index < count
-            action.setEnabled(available and count > 1)
+            action.setEnabled(available and enabled)
             action.setVisible(available)
             action.setChecked(index == current)
             if available:
@@ -3167,7 +3423,8 @@ class MainWindow(QMainWindow):
     def _canvas(self, page, figure, *, toolbar=True, run=None, paper=None, imported_layout=False, reference=None,
                 placeholders=(), saved_layout=False):
         canvas = SheetCanvas(figure) if paper is None else PaperCanvas(figure, paper, placeholders=placeholders)
-        canvas.setMinimumSize(200, 160)
+        if paper is not None or not toolbar:
+            canvas.setMinimumSize(200, 160)
         page.canvases.append(canvas)
         if toolbar:
             canvas.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -3177,6 +3434,10 @@ class MainWindow(QMainWindow):
             tools = self.plot_tools = PlotNavigation(canvas, page)
             tools.setIconSize(theme.icon_size(18))
             theme.plot_toolbar(tools)
+            for nav_key in ("pan", "zoom"):
+                nav_action = tools._actions.get(nav_key)
+                if nav_action is not None:
+                    nav_action.triggered.connect(lambda checked=False: self.exit_xy_region_mode() if checked else None)
         row = QWidget()
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
@@ -3194,7 +3455,7 @@ class MainWindow(QMainWindow):
                     ),
                 )
             page.figure_view = preview
-            preview.set_percent(self.figure_zoom)
+            preview.set_percent(self.figure_zoom if paper is None else self.layout_zoom)
         if toolbar and paper is not None and not imported_layout and reference and reference[0] == "layout":
             page.layout_view = LayoutView(preview)
             self.update_layout_view(page=page)
@@ -3215,6 +3476,8 @@ class MainWindow(QMainWindow):
         if toolbar:
             tools.addSeparator()
             tools.configure_fit(layout=paper is not None and run is None, preview=preview)
+            if paper is None:
+                tools.fit_action.triggered.connect(lambda: self._apply_zoom(100))
             if tools.fit_action.isCheckable():
                 tools.fit_action.toggled.connect(self.actions["fit_layout_page"].setChecked)
             tools.addAction(self.actions["plot_margins"])
@@ -3246,6 +3509,7 @@ class MainWindow(QMainWindow):
         return (self.page is page and self.selected and self.selected[0] == "graph"
                 and self.project.runs[self.selected[1]] is run and self.gallery is None
                 and self.job is None and not self.table_move.active
+                and not self.xy_region_active()
                 and self.plot_tools is not None and not self.plot_tools.mode
                 and not (self.drawing.controller and self.drawing.controller.mode)
                 and not (self.insets.controller and self.insets.controller.mode))
@@ -3261,9 +3525,45 @@ class MainWindow(QMainWindow):
         if changed:
             self._after_style_batch((run.uid,), tr("label.move"))
 
+    def _xy_graph_context_actions(self, page):
+        actions = []
+        if getattr(page, "xy_region_selector", None) is not None and self.actions["select_xy_region"].isEnabled():
+            actions.append(self.actions["select_xy_region"])
+        if getattr(page, "xy_explorer", None) is not None and self.actions["inspect_xy_points"].isEnabled():
+            actions.append(self.actions["inspect_xy_points"])
+        return actions
+
     def _graph_format_click(self, event, page, run):
         def active():
             return self._graph_mouse_available(page, run)
+
+        def can_open_xy_context():
+            return (self.page is page and self.selected and self.selected[0] == "graph"
+                    and self.project.runs[self.selected[1]] is run and self.gallery is None
+                    and self.job is None and not self.table_move.active
+                    and self.plot_tools is not None and not self.plot_tools.mode
+                    and not (self.drawing.controller and self.drawing.controller.mode)
+                    and not (self.insets.controller and self.insets.controller.mode))
+
+        if event.button == 3 and can_open_xy_context() and getattr(page, "xy_region_selector", None) is not None:
+            mouse = event.guiEvent
+            if mouse is not None and hasattr(mouse, "globalPosition") and not self.actions["bubble_style"].isEnabled():
+                position = mouse.globalPosition().toPoint()
+
+                def open_xy_menu():
+                    if not can_open_xy_context():
+                        return
+                    entries = self._xy_graph_context_actions(page)
+                    if not entries:
+                        return
+                    menu = QMenu(page)
+                    for act in entries:
+                        menu.addAction(act)
+                    menu.exec(position)
+                    menu.deleteLater()
+
+                QTimer.singleShot(0, page, open_xy_menu)
+                return
 
         if not active():
             return
@@ -3336,6 +3636,12 @@ class MainWindow(QMainWindow):
 
         QTimer.singleShot(0, page, open_format)
 
+    def fit_page(self):
+        if self.selected and self.selected[0] == "graph":
+            self._apply_zoom(100)
+        else:
+            self.fit_preview()
+
     def fit_preview(self):
         if self.plot_tools is not None and self.gallery is None and not self.busy():
             self.plot_tools.fit_action.trigger()
@@ -3403,6 +3709,8 @@ class MainWindow(QMainWindow):
             return
         if self.busy() or not self.selected or self.selected[0] != "graph":
             return
+        if self.xy_region_active():
+            self.exit_xy_region_mode()
         problem = self.project.graph_format_problem(self.project.runs[self.selected[1]])
         if problem:
             self.error(problem)
@@ -3654,6 +3962,9 @@ class MainWindow(QMainWindow):
             if result is not None and result.figure is not None and getattr(result.figure, calendar_heatmap.ATTR_DATA, None):
                 page.calendar_show_rows_action = QAction(tr("calendar_heatmap.select.show_rows"), page)
                 page.command(page.calendar_show_rows_action)
+            if result is not None and result.figure is not None and getattr(result.figure, dumbbell_plot.ATTR_DATA, None):
+                page.dumbbell_show_row_action = QAction(tr("dumbbell.select.show_row"), page)
+                page.command(page.dumbbell_show_row_action)
             if result is not None and result.figure is not None and getattr(result.figure, control_chart_plot.ATTR_DATA, None):
                 page.control_chart_rows_action = QAction(tr("spc.select.show_rows"), page)
                 page.command(page.control_chart_rows_action)
@@ -3699,6 +4010,10 @@ class MainWindow(QMainWindow):
                     and calendar_heatmap.DAYS_SHEET in result.tables):
                 page.calendar_show_rows_action = QAction(tr("calendar_heatmap.select.show_rows"), page)
                 page.command(page.calendar_show_rows_action)
+            if (run.method == dumbbell_plot.METHOD and result is not None
+                    and dumbbell_plot.PAIRS_SHEET in result.tables):
+                page.dumbbell_show_row_action = QAction(tr("dumbbell.select.show_row"), page)
+                page.command(page.dumbbell_show_row_action)
             if run.method == ROSNER_ESD and result is not None:
                 page.rosner_source_action = QAction(tr("rosner.action.source"), page)
                 page.command(page.rosner_source_action)
@@ -3725,7 +4040,7 @@ class MainWindow(QMainWindow):
         if (kind == "saved-layout" and result is not None
                 and editable_positioned_slots(run.options.get(ZIP_LAYOUT), occupied=False)
                 and not self.project.sheet_locked((kind, index)) and self.project.imported_layout_candidates()):
-            page.notice(qt("qt.imported_layout_click_hint")).setObjectName("contextHint")
+            page.add(self.layout_hint("qt.imported_layout_click_hint", page), 0)
         if run.source is not None:
             source = next((other for other in self.project.runs if other.uid == run.source.analysis_id), None)
             name = source.name if source is not None else tr("chain.missing_source")
@@ -3787,6 +4102,9 @@ class MainWindow(QMainWindow):
             if run.method == calendar_heatmap.METHOD:
                 from .calendar_heatmap import attach_result_interactions as attach_calendar_results
                 attach_calendar_results(self, page, results, run)
+            if run.method == dumbbell_plot.METHOD:
+                from .dumbbell_plot import attach_result_interactions as attach_dumbbell_results
+                attach_dumbbell_results(self, page, results, run)
             if run.method == control_chart.METHOD and hasattr(page, "control_chart_rows_action"):
                 from .control_chart import attach_result_interactions
                 attach_result_interactions(self, page, results, run)
@@ -3832,11 +4150,17 @@ class MainWindow(QMainWindow):
             if kind == "graph" and run.method in (XY_METHOD, XY_ERRORS, replicate_traces.METHOD):
                 # The traces per replicate carry the native XY point metadata: the same explorer and source sheet.
                 from .xy_point_explorer import PointExplorer, can_explore
+                from .xy_region_selection import XYRegionSelector, can_select_region, region_unavailable_reason
                 from .xy_source_dock import XYSourceDockController
 
                 if can_explore(result.figure):
                     self.plot_tools.insertAction(self.actions["plot_margins"], self.actions["inspect_xy_points"])
                     page.xy_explorer = page.add(PointExplorer(self, page, canvas, run), 0)
+                self.plot_tools.insertAction(self.actions["plot_margins"], self.actions["select_xy_region"])
+                if can_select_region(result.figure, method=run.method):
+                    page.xy_region_selector = page.add(XYRegionSelector(self, page, canvas, run), 0)
+                else:
+                    page.xy_region_unavailable = region_unavailable_reason(result.figure, method=run.method)
                 if hasattr(page, "xy_source_split"):
                     self.plot_tools.insertAction(self.actions["plot_margins"], self.actions["xy_source_sheet"])
                     banner = page.add(QLabel(), 0)
@@ -3863,6 +4187,9 @@ class MainWindow(QMainWindow):
             if kind == "graph" and getattr(result.figure, calendar_heatmap.ATTR_DATA, None):
                 from .calendar_heatmap import attach_graph_interactions as attach_calendar_graph
                 attach_calendar_graph(self, page, canvas, run)
+            if kind == "graph" and getattr(result.figure, dumbbell_plot.ATTR_DATA, None):
+                from .dumbbell_plot import attach_graph_interactions as attach_dumbbell_graph
+                attach_dumbbell_graph(self, page, canvas, run)
             if kind == "graph" and getattr(result.figure, ridgeline_plot.ATTR_DATA, None):
                 self._attach_ridgeline_plot_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, control_chart_plot.ATTR_DATA, None):
@@ -3893,10 +4220,61 @@ class MainWindow(QMainWindow):
             page.layout_.addStretch(1)
         return page
 
+    def xy_region_active(self):
+        region = getattr(self.page, "xy_region_selector", None)
+        return region is not None and region.active
+
+    def exit_xy_region_mode(self, *, focus_canvas=False):
+        region = getattr(self.page, "xy_region_selector", None)
+        if region is not None and region.active:
+            region.open_panel(False, focus=focus_canvas)
+        if "select_xy_region" in self.actions:
+            self.actions["select_xy_region"].setChecked(False)
+
+    def toggle_xy_region(self):
+        region = getattr(self.page, "xy_region_selector", None)
+        action = self.actions["select_xy_region"]
+        if region is None:
+            reason = getattr(self.page, "xy_region_unavailable", None) or qt("qt.xy_region_unavailable_chart")
+            self.status(reason)
+            action.setChecked(False)
+            return
+        if not action.isEnabled():
+            action.setChecked(region.active)
+            return
+        if region.active:
+            self.exit_xy_region_mode(focus_canvas=True)
+            return
+        if not self.settle_graph_draft():
+            action.setChecked(False)
+            return
+        if self.inspector is not None:
+            self.inspector_wanted = False
+            self.dispose_inspector()
+        if self.drawing.controller is not None and self.drawing.controller.mode is not None:
+            self.drawing.start(None)
+        if self.insets.controller is not None and self.insets.controller.mode is not None:
+            self.insets.controller.set_mode(None)
+        if self.table_move.active:
+            self.table_move.start(False)
+        if self.plot_tools is not None and self.plot_tools.mode:
+            if self.plot_tools.mode.name == "PAN":
+                self.plot_tools.pan()
+            else:
+                self.plot_tools.zoom()
+        explorer = getattr(self.page, "xy_explorer", None)
+        if explorer is not None and not explorer.isHidden():
+            explorer.open_panel(False)
+            self.actions["inspect_xy_points"].setChecked(False)
+        region.open_panel(True, focus=True)
+        action.setChecked(True)
+
     def toggle_xy_points(self):
         explorer = getattr(self.page, "xy_explorer", None)
         if explorer is not None and self.actions["inspect_xy_points"].isEnabled():
             opening = explorer.isHidden()
+            if opening and self.xy_region_active():
+                self.exit_xy_region_mode()
             explorer.open_panel(opening, focus=True)
             self.actions["inspect_xy_points"].setChecked(opening)
 
@@ -4934,16 +5312,16 @@ class MainWindow(QMainWindow):
 
     def _history_target(self, *, redo=False):
         """Return ``('shape', run)`` or ``('project', None)`` for Undo/Redo, or ``None`` if unavailable."""
-        from .project import FormatChange, LayoutChange, StyleBatchChange
+        from .project import AddTableChange, FormatChange, LayoutChange, StyleBatchChange
 
         shape_run = self.drawing.history_run()
         proj_change = self.project.history.next_change(redo=redo)
-        if not self.project.can_apply_history(proj_change):
+        if not self.project.can_apply_history(proj_change, redo=redo):
             proj_change = None
         if shape_run is not None:
             shape_hist = shape_run.shape_history
             shape_can = shape_hist.can_apply(redo=redo)
-            if isinstance(proj_change, (FormatChange, LayoutChange, RunSheetRename, StyleBatchChange)):
+            if isinstance(proj_change, (AddTableChange, FormatChange, LayoutChange, RunSheetRename, StyleBatchChange)):
                 if not shape_can:
                     return ("project", None)
                 seqs = getattr(shape_hist, "_trama_seqs", ())
@@ -4967,9 +5345,9 @@ class MainWindow(QMainWindow):
         if source == "shape":
             self.drawing.apply_history(shape_run, redo=redo)
             return
-        from .project import FormatChange, LayoutChange, StyleBatchChange
+        from .project import AddTableChange, FormatChange, LayoutChange, StyleBatchChange
         next_change = self.project.history.next_change(redo=redo)
-        if isinstance(next_change, (FormatChange, LayoutChange, StyleBatchChange)):
+        if isinstance(next_change, (AddTableChange, FormatChange, LayoutChange, StyleBatchChange)):
             if not self.settle_graph_draft():
                 return
         was_moving = self.table_move.active
@@ -4979,6 +5357,38 @@ class MainWindow(QMainWindow):
             title, affected = self.project.undo(redo=redo)
         except (ValueError, TypeError, OverflowError) as error:
             self.error(error)
+            return
+        if self.project.undo_removed_title is not None:
+            removed = self.project.undo_removed_title
+            if (self.selected == ("data", removed)
+                    or (self.selected and self.selected[0] == "info" and self.selected[1] not in self.project.info_sheets)):
+                fallback = None
+                session = self.sessions.active
+                for pos in range(session.sheet_position - 1, -1, -1):
+                    ref = self.sheet_refs.get(session.sheet_history[pos])
+                    if ref is not None and ref != ("data", removed):
+                        kind_r, key_r = ref
+                        if ((kind_r == "data" and key_r in self.project.tables)
+                                or (kind_r in RUN_KINDS and 0 <= key_r < len(self.project.runs))
+                                or (kind_r == "layout" and 0 <= key_r < len(self.project.layouts))
+                                or (kind_r == "info" and key_r in self.project.info_sheets)):
+                            fallback = ref
+                            break
+                if fallback is None and self.project.tables:
+                    fallback = ("data", next(iter(self.project.tables)))
+                if fallback is not None:
+                    self.show_sheet(*fallback)
+                else:
+                    self._show_unselected()
+            else:
+                self.refresh()
+                self.update_title()
+                self.update_actions()
+            self.status(tr("command.undo"))
+            return
+        if self.project.undo_created_title is not None:
+            self.show_sheet("data", self.project.undo_created_title)
+            self.status(tr("command.redo"))
             return
         if isinstance(next_change, RunSheetRename):
             self._refresh_run_title((next_change.kind, next_change.uid))
@@ -5148,8 +5558,7 @@ class MainWindow(QMainWindow):
                                                                   PLOT_FUNCTION, missing_patterns.METHOD})
         if frame is None:
             return
-        current = (method, {}) if method else None
-        self._ask(title, frame, current=current, only=only)
+        self._ask(title, frame, initial_method=method, only=only)
 
     def simulate_data(self):
         import pandas as pd
@@ -5162,7 +5571,7 @@ class MainWindow(QMainWindow):
         x_block = self.project.worksheet_x_error(self.selected[1]) if self.selected and self.selected[0] == "data" else None
         self.analyze(method=XY_METHOD if x_block and x_block[1] else None, only=GRAPHING)
 
-    def _ask(self, title, frame, *, current=None, only=None, index=None, error=None, error_field=None, source=_KEEP,
+    def _ask(self, title, frame, *, current=None, initial_method=None, only=None, index=None, error=None, error_field=None, source=_KEEP,
              initial_field=None, graph_type=False):
         """Ask for the parameters, then calculate. ``source`` sets the result an analysis reads (a new link, or
         Change input result…); by default a new analysis reads its data table and an edit keeps its input."""
@@ -5170,7 +5579,8 @@ class MainWindow(QMainWindow):
         reads = (run.source if run is not None else None) if source is _KEEP else source
         style = run.style if run is not None else None
         graph_type_source = (run.method, run.options) if graph_type else None
-        dialog = AnalysisDialog(self, frame, current=current, only=only, error=error, error_field=error_field,
+        dialog = AnalysisDialog(self, frame, current=current, initial_method=initial_method, only=only,
+                                error=error, error_field=error_field,
                                 join_sources=self.project.join_sources(title, reads), join_left=title,
                                 xy_left_scale=(style or {}).get("yscale", "linear"), graph_type_source=graph_type_source)
         if initial_field and error_field is None:
@@ -5242,13 +5652,16 @@ class MainWindow(QMainWindow):
             return
         index = self.selected[1]
         run = self.project.runs[index]
-        if _saved_recipe(run):
+        edit_qq = self.selected[0] == "graph" and _linked_qq(run)
+        if self.project.frozen(run) or (_saved_recipe(run) and not edit_qq):
             return
         try:
             frame = self.project.input_frame(run)
         except ValueError as error:
             self.error(error)
             return
+        if edit_qq:
+            initial_field = anova_diagnostics.QQ_SCALE
         only = run.method if initial_field is not None else None
         if initial_field is None and self.selected[0] == "graph":
             initial_field = {PLOT_FUNCTION: FUNCTION_CURVES,
@@ -7152,6 +7565,7 @@ class MainWindow(QMainWindow):
     def _start(self, future, control, done, label):
         self.drawing.cancel()
         self.job = Job(future, control, done, label, self.sessions.active)
+        self._sync_workspace_bars()
         self.status(label)
         self.progress.setRange(0, 0)
         self.progress.setVisible(True)
@@ -7179,6 +7593,7 @@ class MainWindow(QMainWindow):
         self.job = None
         self.progress.setVisible(False)
         self.cancel_button.setVisible(False)
+        self._sync_workspace_bars()
         cancelled = job.control is not None and job.control.cancel.is_set()
         try:
             if job.session is None or job.session is self.sessions.active:
@@ -7401,14 +7816,7 @@ class MainWindow(QMainWindow):
             self.recovery.forget(closing.project)
         target = self.sessions.neighbour(closing)
         if target is None:
-            self._drop_gallery()
-            self.gallery_view = {"kind": None, "text": ""}
-            self.dispose_inspector()
-            self.info_editor = None
-            closing.reset(Project(closing.project.number))
-            if self.project_search is not None:
-                self.project_search.invalidate_for_project_switch()
-            self._install()
+            self._reset_last_project()
         else:
             self._activate(target, capture=False)
             self.sessions.remove(closing)
@@ -7416,6 +7824,30 @@ class MainWindow(QMainWindow):
             self.update_actions()
         self._sync_formula_dependencies()
         return True
+
+    def close_all_projects(self):
+        """Close all tabs after every decision and save has succeeded. Leave the start page open."""
+        if not self.prepare_project_change(self.close_all_projects) or not self._confirm_project_saves():
+            return False
+        for session in self.sessions:
+            if self.recovery is not None:
+                self.recovery.forget(session.project)
+            if session is not self.sessions.active:
+                self.sessions.remove(session)
+        self._reset_last_project()
+        return True
+
+    def _reset_last_project(self):
+        self.close_worksheet_notes()
+        self._drop_gallery()
+        self.gallery_view = {"kind": None, "text": ""}
+        self.dispose_inspector()
+        self.info_editor = None
+        session = self.sessions.active
+        session.reset(Project(session.project.number))
+        if self.project_search is not None:
+            self.project_search.invalidate_for_project_switch()
+        self._install()
 
     def confirm_close(self, *, updating=False):
         """Closing the window: a decision for every project with changes before any tab is lost. Cancel (or a
@@ -7429,6 +7861,10 @@ class MainWindow(QMainWindow):
                 self._close_pending = True
                 self.status(qt("qt.closing_after_job"))
             return False
+        return self._confirm_project_saves()
+
+    def _confirm_project_saves(self):
+        """Ask about all dirty projects before writing any file."""
         active = self.sessions.active
         decisions = []
         for session in [active] + [other for other in self.sessions if other is not active]:
@@ -7599,7 +8035,7 @@ class MainWindow(QMainWindow):
         if self.recovery is not None:
             RecoverySettingsDialog(self.recovery, self).exec()
 
-    def save(self, *, as_new=False):
+    def save(self, *, as_new=False, as_copy=False):
         if self.busy() or not self.settle_graph_draft():
             return False
         project = self.project
@@ -7609,17 +8045,20 @@ class MainWindow(QMainWindow):
             # Committing the editor can start a linked calculation. Save this project when it settles.
             def save_after_edit():
                 if self.project is project:
-                    self.save(as_new=as_new)
+                    self.save(as_new=as_new, as_copy=as_copy)
 
             self._deferred.append(save_after_edit)
             return False
         if not (project.tables or project.info_sheets or project.layouts):
             return False
-        path = self.project.path if not as_new else None
+        path = None if as_new or as_copy else project.path
         if path is None:
-            suggested = (self.project.origin.with_suffix(".alab").name if self.project.origin
-                         else self.project.save_suggestion or "")
-            name, _ = QFileDialog.getSaveFileName(self, tr("command.save_project_as"), suggested,
+            title = tr("command.save_project_as")
+            suggested = project.origin.with_suffix(".alab").name if project.origin else project.save_suggestion or ""
+            if as_copy:
+                title = qt("qt.save_copy")
+                suggested = qt("qt.save_copy_name", name=Path(project.title).stem) + ".alab"
+            name, _ = QFileDialog.getSaveFileName(self, title, suggested,
                                                   f"{tr('prompt.project_filetype')} (*.alab)")
             if not name:
                 return False
@@ -7630,10 +8069,16 @@ class MainWindow(QMainWindow):
                 self.error(qt("qt.save_conflict", name=path.name))  # Never overwrite a project open in another tab.
                 return False
         try:
-            self.project.save(path)
+            if as_copy:
+                project.save(path, as_copy=True)
+            else:
+                project.save(path)
         except (ValueError, OSError, TypeError) as error:
             self.error(error)
             return False
+        if as_copy:
+            self.status(qt("qt.saved_copy", name=path.name))
+            return True
         if self.recovery is not None:
             self.recovery.saved(self.project)
         remember_project(path)

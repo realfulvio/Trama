@@ -788,6 +788,23 @@ def _append_linked_recipe(producer, slot, table, method, options):
     return True
 
 
+def _saved_qq_in_response_units(archive, path, analysis):
+    """Recognize the axis roles on the saved diagnostic view before making an editable plot."""
+    try:
+        view, = (record for record in _list(analysis.get("resultSheets", []))
+                 if isinstance(record, dict) and record.get("title") == "QQ plot")
+        metadata = _json_object(archive, f"{path}result_sheets/{_identifier(view['uid'])}.json")
+        table = _json_object(archive, f"data/sheets/{_identifier(metadata['dataSheet'])}/sheet.json")["table"]
+        if table.get("format") != "xy" or table.get("dataFormat") != "y_single":
+            return False
+        y, = table["dataSets"]
+        titles = [_json_object(archive, f"data/sets/{_identifier(uid)}.json").get("title")
+                  for uid in (table["xDataSet"], y)]
+        return titles == ["Actual residual", "Predicted residual"]
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def _linked_plot_source(graph, uid, views, owners):
     selected = graph.get("inputDataSets")
     graph_id = graph.get("fenID")
@@ -1385,11 +1402,11 @@ def restore_sheets(archive, names, sheets, sources, tables, cells, *, focused=No
                     if method == "Multifactor ANOVA":
                         _, diagnostic_graphs = saved_anova_diagnostics(params["content"])
                         for graph in diagnostic_graphs:
+                            plot_options = {LEGACY_TITLE: f"{graph} · {label[:120]}", anova_diagnostics.GRAPH: graph}
+                            if graph == anova_diagnostics.GRAPH_QQ and _saved_qq_in_response_units(archive, path, sheet):
+                                plot_options[anova_diagnostics.QQ_SCALE] = anova_diagnostics.QQ_RESPONSE
                             _append_linked_recipe(sources[source], slot, anova_diagnostics.SHEET,
-                                                  anova_diagnostics.METHOD, {
-                                                      LEGACY_TITLE: f"{graph} · {label[:120]}",
-                                                      anova_diagnostics.GRAPH: graph,
-                                                  })
+                                                  anova_diagnostics.METHOD, plot_options)
                     paired_estimation = shows_paired_estimation(method, options)
                     if _saved_anova_interval_requested(method, options, params):
                         comparison_producer = sources[source], slot

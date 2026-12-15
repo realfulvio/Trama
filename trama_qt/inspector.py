@@ -873,8 +873,10 @@ class GraphInspector(QFrame):
 
     def _clicked(self, event):
         toolbar = getattr(self.canvas, "toolbar", None)
+        win = self.window()
         if (event.button != 1 or event.inaxes is not self.axes
-                or (toolbar is not None and str(getattr(toolbar, "mode", "")))):
+                or (toolbar is not None and str(getattr(toolbar, "mode", "")))
+                or (hasattr(win, "xy_region_active") and win.xy_region_active())):
             return
         if self.points.click(event):
             return

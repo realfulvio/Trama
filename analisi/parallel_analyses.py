@@ -37,6 +37,8 @@ from .quantile_regression import METHOD as QUANTILE_REGRESSION
 from .canonical_correlation import METHOD as CANONICAL_CORRELATION
 from .pls_regression import METHOD as PLS_REGRESSION
 from .ridge_regression import METHOD as RIDGE_REGRESSION
+from .ridge_logit import METHOD as RIDGE_LOGIT
+from .elastic_net import METHOD as ELASTIC_NET
 from .hurdle_count import METHOD as HURDLE_COUNT
 from .paired_graphs import BEFORE_AFTER
 from .parallel import process_count, run_tasks
@@ -47,7 +49,8 @@ from .xy_series import XY_METHOD
 LOCAL_METHODS = frozenset({MONTE_CARLO, KMEANS_STABILITY, LOGISTIC_VALIDATION, XY_METHOD, SAVED_XY, SAVED_BINARY_GRAPH, SAVED_BINARY_LAYOUT,
                            SAVED_BINARY_RESULT, SAVED_EDITABLE_GRAPH, FOREST_PLOT, BEFORE_AFTER, HEAT_MAP,
                            WORKSHEET_JOIN, MULTINOMIAL_LOGIT, FIRTH_LOGIT, HURDLE_COUNT, QUANTILE_REGRESSION,
-                           CANONICAL_CORRELATION, PLS_REGRESSION, RIDGE_REGRESSION})
+                           CANONICAL_CORRELATION, PLS_REGRESSION, RIDGE_REGRESSION, RIDGE_LOGIT,
+                           ELASTIC_NET})
 
 
 def analysis_task(job, cancel=None):

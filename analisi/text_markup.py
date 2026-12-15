@@ -15,9 +15,9 @@ _ESCAPED = {"{": r"\{", "}": r"\}", "\\": r"\backslash ", "^": r"\^{}", "_": r"\
             "&": r"\&", "#": r"\#", "~": r"\~{}", " ": r"\ "}
 
 
-def validate_spans(text, spans):
+def validate_spans(text, spans, *, limit=MAX_SPANS):
     """The canonical list of ``[start, end, mask]`` spans of ``text``; ``ValueError`` for anything else."""
-    if not isinstance(spans, (list, tuple)) or len(spans) > MAX_SPANS:
+    if not isinstance(spans, (list, tuple)) or len(spans) > limit:
         raise ValueError("Invalid text formatting.")
     result, previous = [], 0
     for span in spans:

@@ -22,13 +22,15 @@ from analisi.i18n import active_language, tr
 from analisi.worksheet_text import (ALIGN, ALIGNMENTS, BOLD, COLOR, FONT, INHERITED, ITALIC, MAX_SIZE, MIN_SIZE, MIXED,
                                     SIZE, SIZE_CHOICES, UNDERLINE, UNIFORM, TextState, TextStyles, valid_value)
 
+from .characters import CHARACTER_COMMANDS
 from .strings import qt
+from .script_edit import NOTE_SCRIPT_ACTIONS
 
 
 FIRST_ROW = ("text_font", "text_size", "text_bold", "text_italic", "text_underline")
 SECOND_ROW = ("text_color", "text_align_left", "text_align_center", "text_align_right", "text_restore")
 GRID_MENU = (*FIRST_ROW, "|", *SECOND_ROW)
-MENU = (*GRID_MENU, "|", "text_graph")
+MENU = (*GRID_MENU, "|", *NOTE_SCRIPT_ACTIONS, "|", "text_graph")
 ACTIONS = tuple(key for key in MENU if key != "|")
 TOGGLES = {"text_bold": BOLD, "text_italic": ITALIC, "text_underline": UNDERLINE}
 NOTE_FLAGS = {BOLD: NOTE_BOLD, ITALIC: NOTE_ITALIC, UNDERLINE: NOTE_UNDERLINE}
@@ -36,7 +38,7 @@ ALIGN_ACTIONS = {"text_align_left": "left", "text_align_center": "center", "text
 ICONS = {"text_font": "textfont", "text_size": "textsize", "text_bold": "bold", "text_italic": "italic",
          "text_underline": "underline", "text_color": "textcolor", "text_align_left": "alignleft",
          "text_align_center": "aligncenter", "text_align_right": "alignright", "text_restore": "textrestore",
-         "text_graph": "format"}
+         "text_graph": "format", **{key: icon for key, (_mask, _shortcut, icon) in NOTE_SCRIPT_ACTIONS.items()}}
 _KEEP, _INHERIT = "keep", "inherit"
 _PIXELS_PER_POINT = 96 / 72
 
@@ -282,8 +284,15 @@ class TextFormat:
         w._action("text_shrink", qt("qt.toolbar_font_shrink"), lambda: self.step_size(-1))
         for key, attribute in TOGGLES.items():
             w._action(key, tr(f"command.{key}"), lambda attribute=attribute: self.toggle(attribute)).setCheckable(True)
+        for key, (mask, shortcuts, _icon) in NOTE_SCRIPT_ACTIONS.items():
+            action = w._action(key, tr(f"command.{key}"), lambda mask=mask: self.toggle_note_script(mask))
+            action.setShortcuts([QKeySequence(sequence) for sequence in shortcuts])
+            action.setCheckable(True)
+            action.setEnabled(False)
         w._action("text_color", tr("command.text_color"), self.choose_color)
         w._action("note_link", qt("qt.note_link"), self.note_link, shortcut="Ctrl+Shift+K")
+        for key in CHARACTER_COMMANDS:
+            w._action(key, qt("qt." + key), lambda key=key: self.insert_note_character(key))
         for key, value in ALIGN_ACTIONS.items():
             w._action(key, tr(f"command.{key}"), lambda value=value: self.toggle_alignment(value)).setCheckable(True)
         w._action("text_restore", tr("command.text_restore"), self.restore)
@@ -382,6 +391,10 @@ class TextFormat:
             w.actions[key].setEnabled(target is not None)
         w.actions["linked_table_selection"].setEnabled(target is not None)
         w.actions["note_link"].setEnabled(note is not None)
+        can_insert = note is not None and not note.notes.isReadOnly()
+        w.character_menu.setEnabled(can_insert)
+        for key in CHARACTER_COMMANDS:
+            w.actions[key].setEnabled(can_insert)
         w.actions["text_graph"].setEnabled(graph)
         for key in ("text_font", "text_size"):
             w.actions[key].setEnabled(target is not None or graph or note is not None)
@@ -398,6 +411,14 @@ class TextFormat:
             state = states[attribute]
             w.actions[key].setChecked(state.kind == UNIFORM and state.value is True)
             self._mark(key, state.kind, f"{w.actions[key].text()} · {self._words(state, attribute)}")
+        script = note.notes.script_state() if note is not None else TextState(INHERITED)
+        for key, (mask, _shortcut, _icon) in NOTE_SCRIPT_ACTIONS.items():
+            action = w.actions[key]
+            action.setEnabled(note is not None)
+            checked = script.kind == UNIFORM and script.value == mask
+            action.setChecked(checked)
+            state = TextState(MIXED) if script.kind == MIXED else TextState(UNIFORM if checked else INHERITED, checked)
+            self._mark(key, state.kind, f"{action.text()} · {self._words(state, BOLD)}")
         align = states[ALIGN]
         for key, value in ALIGN_ACTIONS.items():
             w.actions[key].setChecked(align.kind == UNIFORM and align.value == value)
@@ -453,6 +474,10 @@ class TextFormat:
             button.setAccessibleDescription(tip)
 
     # -- commands -------------------------------------------------------------------------------------
+    def toggle_note_script(self, mask):
+        if note := self.note_editor():
+            note.toggle_script(mask)
+
     def apply(self, changes, *, restore=False):
         """One undoable step: ``changes`` (attribute → value, ``None`` inherits again) or ``Restore text``."""
         w = self.window
@@ -529,6 +554,11 @@ class TextFormat:
             return
         state = states[ALIGN]
         self.apply({ALIGN: None if state.kind == UNIFORM and state.value == value else value})
+
+    def insert_note_character(self, key):
+        editor = self.note_editor()
+        if editor is not None:
+            editor.insert_note_character(key)
 
     def note_link(self):
         note = self.note_editor()

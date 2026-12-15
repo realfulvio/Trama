@@ -376,7 +376,7 @@ class CompatibilityTests(unittest.TestCase):
                 mock.patch.object(np.linalg, "lstsq", wraps=np.linalg.lstsq) as solve:
             result = analyse(METHOD, frame, options)
         self.assertEqual(fit.call_count, 1)
-        self.assertEqual(solve.call_count, 1 + 3)  # the fit, then one reduced fit per Type III term
+        self.assertEqual(solve.call_count, 1)  # The full fit provides the residual variance for every term.
         self.assertIn(planned.SHEET, result.tables)
         self.assertIsNotNone(result.figure)
 

@@ -7,6 +7,7 @@ dropping its lease; the real crash of a separate process is in ``trama_qt/recove
 """
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 from shutil import copy2
 import tempfile
@@ -51,6 +52,8 @@ class RecoveryWindowTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name)
+        profile = self.enterContext(tempfile.TemporaryDirectory(prefix="trama-recovery-prefs-"))
+        self.enterContext(mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": profile, "APPDATA": profile}))
         self.root = self.folder / "profile" / "recovery"
         self.saved = self.folder / "misure-salvate.alab"
         copy2(DATA / "misure-salvate.alab", self.saved)

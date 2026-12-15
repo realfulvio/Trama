@@ -572,6 +572,7 @@ class QtAnovaWindowTests(unittest.TestCase):
             for box in dialog.anova.linked_plots.values():
                 self.assertTrue(box.isEnabled())
                 box.setChecked(True)
+            _choose(dialog, diag.QQ_SCALE, diag.QQ_RESPONSE)
             dialog.accept()
             return True
 
@@ -587,6 +588,10 @@ class QtAnovaWindowTests(unittest.TestCase):
         self.assertNotIn(diag.LINKED_PLOTS, parent.options)
         self.assertTrue(all(run.source.analysis_id == parent.uid and run.source.table == diag.SHEET for run in children))
         self.assertTrue(all(run.calculation_error is None and run.result.figure is not None for run in children))
+        qq = children[-1]
+        self.assertEqual(qq.options[diag.QQ_SCALE], diag.QQ_RESPONSE)
+        np.testing.assert_array_equal(qq.result.figure.axes[0].collections[0].get_offsets()[:, 0],
+                                      parent.result.tables[diag.SHEET]["Residual"].to_numpy())
         self.assertEqual(len({run.name for run in children}), 3)
         old_ids = [run.uid for run in children]
 
@@ -600,6 +605,7 @@ class QtAnovaWindowTests(unittest.TestCase):
         self.wait()
         reopened = self.window.project
         self.assertEqual([run.uid for run in reopened.runs[1:]], old_ids)
+        self.assertEqual(reopened.runs[-1].options[diag.QQ_SCALE], diag.QQ_RESPONSE)
         child = reopened.runs[1]
         self.window.open_sheet(("graph", 1))
         self.wait()
@@ -610,6 +616,99 @@ class QtAnovaWindowTests(unittest.TestCase):
         self.wait()
         residuals = child.result.figure.axes[0].collections[0].get_offsets()
         self.assertNotAlmostEqual(float(residuals[0, 1]), before)
+
+    def test_diagnostic_labels_follow_language_and_preserve_links(self):
+        from trama_qt.project import Run, compute
+        from trama_qt.result_tabs import result_labels
+
+        self.addCleanup(set_language, active_language())
+        set_language("it")
+        fit = compute(Run(METHOD, "Study", {**LEGACY, diag.DIAGNOSTICS: True, diag.GRAPH: diag.GRAPH_QQ}),
+                      BALANCED)
+        frame = fit.tables[diag.SHEET]
+        self.assertEqual(result_labels(METHOD, diag.SHEET)[0], "Diagnostica dei residui ANOVA")
+        self.assertEqual(fit.figure.axes[0].get_title(), "Q–Q normale")
+        self.assertEqual(fit.figure.axes[0].get_xlabel(), "Quantile normale teorico")
+        for graph, title in ((diag.GRAPH_QQ, "Q–Q normale"), (diag.GRAPH_HOMO, "Omoschedasticità"),
+                             (diag.GRAPH_RESIDUALS, "Residui contro valori stimati")):
+            run = Run(diag.METHOD, "Study", {diag.GRAPH: graph, diag.QQ_SCALE: diag.QQ_RESPONSE})
+            self.assertEqual(compute(run, frame).figure.axes[0].get_title(), title)
+            self.assertEqual(run.options[diag.GRAPH], graph)
+        set_language("en")
+        self.assertEqual(result_labels(METHOD, diag.SHEET)[0], diag.SHEET)
+        self.assertEqual(compute(run, frame).figure.axes[0].get_title(), diag.GRAPH_RESIDUALS)
+
+    def test_linked_qq_parameters_can_change_without_refitting_the_anova(self):
+        from analisi import workbench
+
+        self.open_frame(BALANCED, "balanced")
+
+        def create(dialog):
+            _tick(dialog, [A, B])
+            dialog.controls["Interaction order"][1].setText("2")
+            dialog.controls[diag.DIAGNOSTICS][1].setChecked(True)
+            dialog.anova.linked_plots[diag.GRAPH_QQ].setChecked(True)
+            dialog.accept()
+            return True
+
+        with self.drive(create):
+            self.window.analyze(method=METHOD)
+        self.wait()
+        project = self.window.project
+        parent, qq = project.runs
+        parent_options = deepcopy(parent.options)
+        qq_id, source = qq.uid, qq.source
+        self.window.open_sheet(("graph", 1))
+        self.wait()
+        self.assertTrue(self.window.actions["change"].isEnabled())
+        self.assertFalse(self.window.actions["change_input"].isEnabled())
+        self.assertFalse(self.window.actions["repeat_analysis"].isEnabled())
+
+        def change(dialog):
+            self.assertEqual(dialog.method, diag.METHOD)
+            self.assertEqual(dialog.controls[diag.QQ_SCALE][1].currentData(), diag.QQ_NORMAL)
+            self.assertTrue(dialog.controls[diag.QQ_LINE][1].isChecked())
+            _choose(dialog, diag.QQ_SCALE, diag.QQ_RESPONSE)
+            dialog.controls[diag.QQ_LINE][1].setChecked(False)
+            dialog.accept()
+            return True
+
+        with mock.patch.object(workbench.engine, "_factorial_anova_components") as fit:
+            with self.drive(change):
+                self.window.actions["change"].trigger()
+            self.wait()
+            fit.assert_not_called()
+        self.assertEqual(len(project.runs), 2)
+        self.assertIs(project.runs[0], parent)
+        self.assertEqual(parent.options, parent_options)
+        edited = project.runs[1]
+        self.assertEqual((edited.uid, edited.source), (qq_id, source))
+        self.assertEqual(edited.options[diag.GRAPH], diag.GRAPH_QQ)
+        self.assertEqual(edited.options[diag.QQ_SCALE], diag.QQ_RESPONSE)
+        axes = edited.result.figure.axes[0]
+        self.assertEqual(len(axes.lines), 0)
+        np.testing.assert_array_equal(axes.collections[0].get_offsets()[:, 0],
+                                      parent.result.tables[diag.SHEET]["Residual"].to_numpy())
+
+        def cancel(dialog):
+            _choose(dialog, diag.QQ_SCALE, diag.QQ_NORMAL)
+            dialog.reject()
+            return False
+
+        with self.drive(cancel):
+            self.window.change_parameters()
+        self.assertIs(project.runs[1], edited)
+        path = self.folder / "qq-options.alab"
+        project.save(path)
+        self.window.open_path(path)
+        self.wait()
+        self.window.open_sheet(("graph", 1))
+        self.wait()
+        reopened = self.window.project.runs[1]
+        self.assertEqual(reopened.uid, qq_id)
+        self.assertEqual(reopened.options[diag.QQ_SCALE], diag.QQ_RESPONSE)
+        self.assertFalse(reopened.options[diag.QQ_LINE])
+        self.assertEqual(len(reopened.result.figure.axes[0].lines), 0)
 
     def test_adds_one_linked_comparison_graph_and_reuses_the_anova_fit(self):
         from analisi import workbench

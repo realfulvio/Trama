@@ -87,6 +87,37 @@ class WorksheetTitlesTest(unittest.TestCase):
         self.assertEqual(self.model.group_title(2), "Morning series")
         self.assertTrue(self.view.isColumnHidden(0))
 
+    def test_row_titles_action_hides_without_changing_data_or_recalculating(self):
+        action = self.window.actions["row_titles"]
+        self.assertIn(action, self.window.command_menus["View"].actions())
+        self.assertTrue(action.isEnabled() and action.isChecked())
+        before = self.dataset.frame()
+        self.view.setCurrentIndex(self.model.index(1, 0))
+        with patch.object(self.window, "refresh_runs") as refresh:
+            action.trigger()
+            refresh.assert_not_called()
+        self.assertFalse(action.isChecked())
+        self.assertTrue(self.view.isColumnHidden(0))
+        self.assertEqual(self.view.currentIndex().row(), 1)
+        self.assertFalse(self.view.isColumnHidden(self.view.currentIndex().column()))
+        pd.testing.assert_frame_equal(before, self.dataset.frame())
+        self.window.undo()
+        self.assertTrue(action.isChecked())
+        self.assertFalse(self.view.isColumnHidden(0))
+        self.window.undo(redo=True)
+        self.assertFalse(action.isChecked())
+        with TemporaryDirectory() as folder:
+            filename = Path(folder) / "hidden.alab"
+            self.window.project.save(filename)
+            saved = load_project(filename)[self.title]
+            self.assertFalse(saved.worksheet_titles.show_rows)
+            self.assertEqual(saved.frame()["Row title"].tolist(), ["First", "Second"])
+        action.trigger()
+        self.assertFalse(self.view.isColumnHidden(0))
+        title, = self.window.project.add_tables({"Values": pd.DataFrame({"A": [1, 2]})})
+        self.window.show_sheet("data", title)
+        self.assertFalse(action.isEnabled() or action.isChecked())
+
     def test_title_and_axis_menu_commands_follow_the_visible_sheet(self):
         actions = self.window.actions
         menu = self.window.command_menus["Change"]
@@ -116,8 +147,10 @@ class WorksheetTitlesTest(unittest.TestCase):
         run = Run(XY_METHOD, self.title, options, result=xy_series(frame, options))
         self.window.project.runs.append(run)
         self.window.show_sheet("result", 0)
+        self.assertFalse(actions["row_titles"].isEnabled() or actions["row_titles"].isChecked())
         self.assertFalse(any(actions[key].isEnabled() for key in (*title_keys, *axis_keys)))
         self.window.show_sheet("graph", 0)
+        self.assertFalse(actions["row_titles"].isEnabled() or actions["row_titles"].isChecked())
         self.assertFalse(any(actions[key].isEnabled() for key in title_keys))
         self.assertTrue(all(actions[key].isEnabled() for key in axis_keys[:2]))
         self.assertFalse(actions[axis_keys[2]].isEnabled())

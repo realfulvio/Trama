@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from .info_typography import note_alignments, note_colors, note_links, note_typography
 from .sheet_metadata import KINDS
+from .text_markup import validate_spans
 
 
 MAX_INFO_SHEETS = 500
@@ -63,6 +64,26 @@ def _note_styles(styles, text_length):
             spans.append((start, end, mask))
         previous_end = end
     return tuple(spans)
+
+
+@dataclass(frozen=True)
+class NoteLayout:
+    """Whole-note paragraph measurements in inches. A zero tab uses the editor default."""
+    left: float = 0
+    right: float = 0
+    first: float = 0
+    tab: float = 0
+    spacing: float = 1
+    wrap: bool = True
+
+    def __post_init__(self):
+        if (type(self.wrap) is not bool
+                or any(type(v) not in (int, float) or not -4 <= v <= 4
+                       for v in (self.left, self.right, self.first, self.tab, self.spacing))
+                or min(self.left, self.right, self.tab) < 0 or self.first < -self.left
+                or self.left + self.right + max(0, self.first) > 5
+                or 0 < self.tab < .05 or self.spacing < 1):
+            raise ValueError("Invalid Info note layout.")
 
 
 @dataclass(frozen=True)
@@ -138,8 +159,12 @@ class InfoSheet:
     note_colors: tuple[tuple[int, int, str], ...] = ()
     note_links: tuple[tuple[int, int, str], ...] = ()
     note_alignments: tuple[tuple[int, int, str], ...] = ()
+    note_scripts: tuple[tuple[int, int, int], ...] = ()
+    note_layout: NoteLayout = field(default_factory=NoteLayout)
 
     def __post_init__(self):
+        if not isinstance(self.note_layout, NoteLayout):
+            raise ValueError("Invalid Info note layout.")
         if self.selection is not None and not isinstance(self.selection, InfoSelection):
             raise ValueError("Invalid Info sheet selection.")
         if not isinstance(self.widths, InfoWidths):
@@ -168,6 +193,8 @@ class InfoSheet:
         object.__setattr__(self, "note_colors", note_colors(self.note_colors, len(self.notes), MAX_NOTE_STYLES))
         object.__setattr__(self, "note_links", note_links(self.note_links, len(self.notes), MAX_NOTE_STYLES))
         object.__setattr__(self, "note_alignments", note_alignments(self.note_alignments, self.notes, MAX_NOTE_STYLES))
+        scripts = validate_spans(self.notes, self.note_scripts, limit=MAX_NOTE_STYLES)
+        object.__setattr__(self, "note_scripts", tuple(map(tuple, scripts)))
         if (not isinstance(self.fields, (list, tuple)) or len(self.fields) > MAX_INFO_FIELDS
                 or any(not isinstance(pair, (list, tuple)) or len(pair) != 2
                        or not _text(pair[0], MAX_INFO_NAME) or not _text(pair[1], MAX_INFO_VALUE)

@@ -18,7 +18,7 @@ from .reporting import Result, _plot, _report
 from .repeated_workbench import METHODS as REPEATED_METHODS, global_analysis, mixed_analysis
 from . import curve_pipeline, custom_fit, global_custom_fit, spline_fit
 from .stats import complete
-from . import fdr_control, ols_compare, rm_sphericity, xy_transform
+from . import fdr_control, friedman_pairs, ols_compare, rm_sphericity, xy_transform
 
 MULTIPLE, OPTIONAL, OPTIONAL_MULTIPLE = "Multiple", "Optional", "Multiple (optional)"
 CORRECTIONS = {"Holm": "holm", "Bonferroni": "bonferroni", "FDR (Benjamini–Hochberg)": "fdr_bh",
@@ -47,7 +47,8 @@ EXTRA_METHODS = {
                                 rm_sphericity.DENOMINATOR: (rm_sphericity.KR, "Satterthwaite"),
                                 rm_sphericity.FIELD: rm_sphericity.CHOICES, rm_sphericity.MATCHING: False},
     "Friedman": {"Response": None, "Group": None, "Subject": None,
-                 inference.FRIEDMAN_P: inference.KRUSKAL_P_METHODS, **inference.DUNN_OPTIONS},
+                 inference.FRIEDMAN_P: inference.KRUSKAL_P_METHODS, **inference.DUNN_OPTIONS,
+                 **friedman_pairs.PAIR_OPTIONS},
     "ROC curve": {"Control": None, "Patient": None, "Direction": roc_module.DIRECTIONS,
                   "Confidence level (%)": roc_module.DEFAULT_LEVEL, "Confidence interval": roc_module.ROC_INTERVALS,
                   "Show as": roc_module.SHOW_AS},
@@ -533,7 +534,7 @@ def extra_analysis(method, frame, o, cancel=None):
             tables[rm_sphericity.SUMMARY_SHEET] = rm_sphericity.one_factor_summary(tables, o["Factors"][0], o["Subject"])
         return Result(tables)
     if method == "Friedman":
-        return Result(inference.friedman(frame, o["Response"], o["Group"], o["Subject"], comparisons=o))
+        return Result(inference.friedman(frame, o["Response"], o["Group"], o["Subject"], comparisons=o, cancel=cancel))
     if method == "ROC curve":
         return _roc(frame, o)
     if method == "Compare paired ROC curves":

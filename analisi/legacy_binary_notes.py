@@ -1,7 +1,7 @@
 """Editable notes from verified legacy worksheet and graph records."""
 from struct import unpack_from
 
-from .info import MAX_INFO_SHEETS, NoteAppearance
+from .info import MAX_INFO_SHEETS, MAX_NOTE_STYLES, NoteAppearance
 from .legacy_binary_info import binary_note_text
 from .legacy_notes import checked_text
 
@@ -30,14 +30,18 @@ class BinarySheetNotes:
         if parents == self._owner:
             if tag == 0x8096 and len(payload) == 2 and self._remaining:
                 uid, = unpack_from("<H", payload)
-                self._pending = (uid, {}) if uid not in self.notes else None
+                self._pending = (uid, {}, []) if uid not in self.notes else None
             elif tag == 0x4096 and self._pending is not None:
-                uid, fields = self._pending
+                uid, fields, paragraphs = self._pending
                 self._pending = None
-                note = _floating_note(fields, encoding, self._fonts, older_sheet=self._owner == (1, 8))
+                note = _floating_note(fields, paragraphs, encoding, self._fonts, older_sheet=self._owner == (1, 8))
                 if note is not None:
                     self.notes[uid] = note
                     self._remaining -= 1
+        elif self._pending is not None and parents == self._body_path and tag == 0x2E:
+            paragraphs = self._pending[2]
+            if len(paragraphs) <= MAX_NOTE_STYLES:
+                paragraphs.append(payload)
         elif self._pending is not None and (
             (parents == self._note_path and tag in (0x97, 0xE9, 0x8098))
             or (parents == self._body_path and tag in (0x2C, 0x2D))
@@ -46,7 +50,7 @@ class BinarySheetNotes:
             fields[tag] = None if tag in fields else payload
 
 
-def _floating_note(fields, encoding, fonts, *, older_sheet):
+def _floating_note(fields, paragraphs, encoding, fonts, *, older_sheet):
     settings, header, raw = (fields.get(tag) for tag in (0x97, 0x8098, 0x2C))
     older = older_sheet and settings is not None and len(settings) == 145
     if (settings is None or (not older and len(settings) != 153) or header is None or len(header) != 18
@@ -65,7 +69,7 @@ def _floating_note(fields, encoding, fonts, *, older_sheet):
         return None
     if not value.strip() or any(not char.isprintable() and char not in "\r\n\t\u00a0\u00ad" for char in value):
         return None
-    note = binary_note_text(value, fields.get(0x2D), count, encoding, fonts)
+    note = binary_note_text(value, fields.get(0x2D), count, encoding, fonts, paragraphs)
     # Unknown flags can safely retain the editable text without opening a window automatically.
     if flags & ~_PRESENTATION_FLAGS:
         return note

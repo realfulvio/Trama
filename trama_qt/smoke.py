@@ -29,7 +29,7 @@ LANGUAGES = ("en", "it")
 
 
 class Smoke:
-    def __init__(self, folder):
+    def __init__(self, folder, size=None):
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         self.app = QApplication.instance()
@@ -37,6 +37,7 @@ class Smoke:
         self.notes = []
         self.window = None
         self.scenario = None
+        self.size = size
 
     # -- checks ---------------------------------------------------------------------------------------
     def problem(self, text):
@@ -196,10 +197,13 @@ class Smoke:
         self.window = window = MainWindow()
         window.error = lambda error: self.problem(f"error shown: {error}")
         available = self.screen_rect(window)
-        window.resize(min(1280, available.width()), min(800, available.height()))
+        width, height = self.size or (1280, 800)
+        window.resize(min(width, available.width()), min(height, available.height()))
         window.show()
         theme.keep_on_screen(window)
         self.app.processEvents()
+        if self.size is not None:
+            self.notes.append(f"[{language}] Requested {width}×{height}, actual window {window.width()}×{window.height()}")
         try:
             self.shot(window, "home")
             if self.scenario is not None:  # --scenario NAME: only that part of the acceptance.
@@ -1123,7 +1127,13 @@ def _project_search_scenario(smoke, window):
     check_project_search(smoke, window)
 
 
-SCENARIOS = {"qt-xy-error-bands": _xy_error_bands_scenario, "qt-project-search": _project_search_scenario,
+def _analysis_defaults_scenario(smoke, window):
+    from .analysis_defaults_smoke import check_analysis_defaults
+    check_analysis_defaults(smoke, window)
+
+
+SCENARIOS = {"qt-analysis-defaults": _analysis_defaults_scenario,
+             "qt-xy-error-bands": _xy_error_bands_scenario, "qt-project-search": _project_search_scenario,
              "qt-worksheet-properties": _worksheet_properties_scenario, "qt-excel-workbook": _excel_scenario, "qt-worksheet-preview": _worksheet_preview_scenario,
              "qt-info-notes": _info_notes_scenario,
              "qt-text-info": _text_info_scenario,
@@ -1148,13 +1158,13 @@ SCENARIOS = {"qt-xy-error-bands": _xy_error_bands_scenario, "qt-project-search":
              "qt-kmeans-new-observations": _kmeans_new_observations_scenario}
 
 
-def run(folder, languages=LANGUAGES, scenario=None):
+def run(folder, languages=LANGUAGES, scenario=None, *, size=None):
     """Run the acceptance in each language; returns "PASS" or "FAIL" (also written to ``status.txt``).
     ``scenario`` (a key of ``SCENARIOS``) runs only that part."""
     from analisi.i18n import active_language, set_language
     if scenario is not None and scenario not in SCENARIOS:
         raise ValueError(f"Unknown smoke scenario: {scenario}. Choose {', '.join(SCENARIOS)}.")
-    smoke = Smoke(folder)
+    smoke = Smoke(folder, size)
     smoke.scenario = scenario
     previous = active_language()
     try:

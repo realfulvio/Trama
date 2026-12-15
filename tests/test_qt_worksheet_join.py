@@ -449,7 +449,7 @@ class QtJoinTests(unittest.TestCase):
         self.assertEqual(first.join_data(first.runs[0])["Batch $"].tolist(), ["A1", "A2", "A3", "A4", "A5"])
 
     def test_family_copy_and_export_keep_the_right_sheet(self):
-        from analisi.family_workflow import duplicate_family, save_family
+        from analisi.family_workflow import copy_graph_family, duplicate_family, save_family
         from analisi.data import load_workspace
         self.create_join()
         project = self.window.project
@@ -472,9 +472,9 @@ class QtJoinTests(unittest.TestCase):
         self.assertEqual(tables[RIGHT].analyses, [])
         self.assertEqual(tables[LEFT].analyses[0][1][wj.RIGHT_SHEET], RIGHT)
         # Both sheets copied together: the copy reads the copied right sheet.
-        from analisi.family_workflow import _remap_options
-        remapped = _remap_options(copy_recipe, {}, 0, 0, {}, {RIGHT: "Copy of right", LEFT: "Copy $"})
-        self.assertEqual(remapped[wj.RIGHT_SHEET], "Copy of right")
+        copied = copy_graph_family(project.tables, infos, (LEFT, 0), ({}, (), ()), prefix="Together ")
+        remapped = copied.tables["Together " + LEFT].analyses[0][1]
+        self.assertEqual(remapped[wj.RIGHT_SHEET], "Together " + RIGHT)
 
     def test_classic_calculates_the_qt_recipe_with_identical_tables(self):
         import importlib.util

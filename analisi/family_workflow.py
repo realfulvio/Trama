@@ -32,10 +32,7 @@ from .plot_insets import renew_inset_ids
 from .presentation import Layout
 from .legacy_layout_edit import LEGACY_PANEL_DATA
 from .legacy_restore import (LEGACY_GRAPH_LINK, LEGACY_TITLE, SAVED_BINARY_LAYOUT, panel_source_style)
-from . import (canonical_correlation, cox_validation, firth_logit, hurdle_count, kmeans_new_observations,
-               multinomial_logit, multinomial_validation, pca_supplementary, pls_regression, quantile_regression,
-               worksheet_join)
-from .worksheet_join_app import side_titles
+from .worksheet_join_app import side_references, side_titles
 from .xy_series import SERIES_SOURCES, XY_METHOD, xy_source_references
 
 MAX_TABLES = 256
@@ -303,15 +300,15 @@ def plan_family(tables, layouts, infos, selected, *, include_layouts=True, expor
     by_table = {}
     for title, slot in members:
         by_table.setdefault(title, []).append(slot)
-    # A self-contained export also carries the right worksheet of every join and secondary XY sheets.
+    # A self-contained export also carries the other worksheets read by analyses and multi-sheet XY graphs.
     # A copy in the same project keeps reading uncopied external sheets, while copied sheets remap cleanly.
-    joined = _join_sources(tables, members) if export else set()
+    other_sheets = _other_worksheets(tables, members) if export else set()
     if export:
-        joined.update(_xy_source_tables(tables, members))
+        other_sheets.update(_xy_source_tables(tables, members))
         if members & graph.broken_overlays:
             raise FamilyError("missing-source", "A graph in this family refers to a missing table.")
-        joined.update(title for node in members for title in graph.overlay_sheets.get(node, ()))
-    included = [title for title in tables if title in by_table or title == start or title in joined]
+        other_sheets.update(title for node in members for title in graph.overlay_sheets.get(node, ()))
+    included = [title for title in tables if title in by_table or title == start or title in other_sheets]
     slots = {title: tuple(sorted(by_table.get(title, ()))) for title in included}
 
     shared = 0
@@ -508,8 +505,8 @@ def _recovered_links(options):
     return links
 
 
-def _join_sources(tables, members):
-    """Titles of the existing right worksheets read by the joins among ``members``."""
+def _other_worksheets(tables, members):
+    """Names of the existing worksheets read alongside the primary input of each analysis."""
     found = set()
     for title, slot in members:
         method, options = tables[title].analyses[slot]
@@ -542,32 +539,6 @@ def remap_family_options(options, slot_map, old_count):
 
 def _remap_options(options, slot_map, old_count, new_count, link_map, table_names=None, sheet_uid_map=None):
     options = deepcopy(options)
-    right = worksheet_join.right_title(options)
-    if right is not None and table_names and right in table_names and worksheet_join.LEFT_KEYS in options:
-        # The right worksheet of a join travels with the family: the copy reads the copied sheet. A sheet
-        # that stays behind keeps its exact title; nothing is relinked by a name that merely collides.
-        options[worksheet_join.RIGHT_SHEET] = table_names[right]
-    prediction = multinomial_logit.prediction_title(options)
-    if prediction is not None and table_names and prediction in table_names:
-        options[multinomial_logit.PREDICT_SHEET] = table_names[prediction]  # The prediction sheet travels as well.
-    supplementary = pca_supplementary.sheet_title(options)
-    if supplementary is not None and table_names and supplementary in table_names:
-        options[pca_supplementary.SHEET] = table_names[supplementary]  # So does a PCA's supplementary sheet.
-    new_rows = kmeans_new_observations.sheet_title(options)
-    if new_rows is not None and table_names and new_rows in table_names:
-        options[kmeans_new_observations.SHEET] = table_names[new_rows]  # And the new rows of a K-means fit.
-    external = multinomial_validation.sheet_title(options)
-    if external is not None and table_names and external in table_names:
-        options[multinomial_validation.SHEET] = table_names[external]  # And the external sheet of a validation.
-    validation = cox_validation.sheet_title(options)
-    if validation is not None and table_names and validation in table_names:
-        options[cox_validation.SHEET] = table_names[validation]  # And the validation cohort of a Cox regression.
-    projected = canonical_correlation.sheet_title(options)
-    if projected is not None and table_names and projected in table_names:
-        options[canonical_correlation.SHEET] = table_names[projected]  # And the projection of a canonical correlation.
-    predicted = pls_regression.sheet_title(options)
-    if predicted is not None and table_names and predicted in table_names:
-        options[pls_regression.SHEET] = table_names[predicted]  # And the prediction sheet of a PLS regression.
     if SERIES_SOURCES in options and isinstance(options[SERIES_SOURCES], list):
         uid_map = sheet_uid_map or {}
         t_names = table_names or {}
@@ -696,19 +667,14 @@ def _build(tables, layouts, infos, plan, new_names, *, renew, cancel, graph, bla
         _cancelled(cancel)
         dataset, slots, mapping = tables[title], plan.slots[title], slot_maps[title]
         old_count, new_count = len(dataset.analyses), len(slots)
-        analyses = [(dataset.analyses[slot][0],
-                     _remap_options(
-                         dataset.analyses[slot][1], mapping, old_count, new_count, link_map,
-                         table_names if dataset.analyses[slot][0] in (worksheet_join.METHOD,
-                                                                     multinomial_logit.METHOD, firth_logit.METHOD,
-                                                                     quantile_regression.METHOD,
-                                                                     hurdle_count.METHOD,
-                                                                     canonical_correlation.METHOD,
-                                                                     pls_regression.METHOD,
-                                                                     XY_METHOD) else None,
-                         sheet_uid_map=sheet_uid_map,
-                     ))
-                    for slot in slots]
+        analyses = []
+        for slot in slots:
+            method, options = dataset.analyses[slot]
+            copied = _remap_options(options, mapping, old_count, new_count, link_map, table_names, sheet_uid_map)
+            for key, source_title in side_references(method, options):
+                if source_title in table_names:
+                    copied[key] = table_names[source_title]
+            analyses.append((method, copied))
         sources = {}
         for slot in slots:
             source = dataset.analysis_sources.get(slot)

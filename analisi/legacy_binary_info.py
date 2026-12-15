@@ -93,6 +93,8 @@ def _color_runs(changes):
 
 
 def _paragraph_runs(changes, records):
+    if len(records) > MAX_NOTE_STYLES:
+        return
     styles = {}
     for payload in records:
         if len(payload) < _PARAGRAPH_PROPERTY.size:
@@ -139,8 +141,6 @@ def _notes(records, formats, paragraphs, encoding, fonts):
     value = bytes(records[1][1]).decode(encoding)
     if any(not char.isprintable() and char not in "\r\n\t\u00a0\u00ad" for char in value):
         raise ValueError("Unsupported characters in legacy Info notes.")
-    if len(paragraphs) > MAX_NOTE_STYLES:
-        paragraphs = ()
     return binary_note_text(value, formats[0] if len(formats) == 1 else None, count, encoding, fonts, paragraphs)
 
 

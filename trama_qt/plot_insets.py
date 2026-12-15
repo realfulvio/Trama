@@ -671,6 +671,8 @@ class GraphInsets:
                 w.drawing.start(None)
             if w.table_move.active:
                 w.table_move.start(False)
+            if w.xy_region_active():
+                w.exit_xy_region_mode()
             self.controller.set_mode("edit")
         else:
             self.controller.set_mode(None)
@@ -681,6 +683,7 @@ class GraphInsets:
             w.gallery is None
             and w.job is None
             and self.controller is not None
+            and not w.xy_region_active()
             and not (tools is not None and tools.mode)
             and not (w.drawing.controller is not None and w.drawing.controller.mode)
             and not w.table_move.active

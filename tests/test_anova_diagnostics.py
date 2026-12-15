@@ -11,13 +11,13 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 from numpy.testing import assert_allclose
-from scipy.stats import t as student_t
+from scipy.stats import norm, t as student_t
 
 from analisi import stats as engine
 from analisi.anova_diagnostics import (
     ALPHA, ASSUMPTION_SHEET, ASSUMPTIONS, DIAGNOSTICS, GRAPH, GRAPH_HOMO, GRAPH_QQ, GRAPH_RESIDUALS,
-    QQ_LINE, QQ_SHEET, SHEET, SPEARMAN, SUMMARY, assumption_table, ensure_graph_budget,
-    observation_diagnostics, qq_coordinates, validate,
+    QQ_LINE, QQ_RESPONSE, QQ_SCALE, QQ_SHEET, SHEET, SPEARMAN, SUMMARY, assumption_table, ensure_graph_budget,
+    linked_plot, observation_diagnostics, qq_coordinates, response_qq_coordinates, validate,
 )
 from analisi.field_error import FieldError
 from analisi.normality import ANDERSON, DAGOSTINO, LILLIEFORS, SHAPIRO
@@ -274,6 +274,32 @@ class ContractTests(unittest.TestCase):
         self.assertIn("N−1", drawn.axes[0].lines[0].get_label())
         legend = [text.get_text() for text in drawn.axes[0].get_legend().get_texts()]
         self.assertTrue(any("N−1" in label for label in legend))
+
+    def test_response_qq_uses_midpoints_and_preserves_every_residual(self):
+        fitted = np.array([45., 40., 46., 38., 52.])
+        observed = fitted + np.array([1., -1., 1., -1., 3.])
+        observed[2] = np.nextafter(observed[2], np.inf)
+        residuals = observed - fitted
+        coordinates = response_qq_coordinates([15, 2, 8, 1, 5], residuals, observed, fitted)
+        positions = [0.6, 0.2, 0.6, 0.2, 0.9]
+        expected = np.mean(residuals) + np.std(residuals, ddof=1) * norm.ppf(positions)
+        np.testing.assert_array_equal(coordinates["Residual"], residuals)
+        np.testing.assert_array_equal(coordinates["Source row"], [15, 2, 8, 1, 5])
+        assert_allclose(coordinates["Plotting position"], positions)
+        assert_allclose(coordinates["Expected residual"], expected)
+
+    def test_response_qq_graph_and_link_share_the_same_axes_and_points(self):
+        options = {GRAPH: GRAPH_QQ, QQ_SCALE: QQ_RESPONSE, QQ_LINE: False}
+        results = run(fixture("balanced"), **{DIAGNOSTICS: True, **options})
+        inline = results.figure.axes[0]
+        linked = linked_plot(results.tables[SHEET], options).figure.axes[0]
+        entries = results.tables[QQ_SHEET][["Residual", "Expected residual"]].to_numpy()
+        for axes in (inline, linked):
+            np.testing.assert_array_equal(axes.collections[0].get_offsets(), entries)
+            self.assertEqual(len(axes.lines), 0)
+        with self.assertRaises(FieldError) as error:
+            validate({DIAGNOSTICS: True, GRAPH: GRAPH_QQ, QQ_SCALE: "Unknown"})
+        self.assertEqual(error.exception.field, QQ_SCALE)
 
     def test_graph_budget_precedes_the_fit(self):
         frame = pd.DataFrame({

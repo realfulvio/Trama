@@ -9,9 +9,14 @@ from PySide6.QtGui import QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QTextEdit
 
 from analisi.text_markup import INHERITED, MIXED, SUBSCRIPT, SUPERSCRIPT, UNIFORM, script_state, validate_spans
+from .characters import CHARACTER_COMMANDS, insert_character
+from .strings import qt
 
-_ALIGNMENT = {SUBSCRIPT: QTextCharFormat.VerticalAlignment.AlignSubScript,
-              SUPERSCRIPT: QTextCharFormat.VerticalAlignment.AlignSuperScript}
+SCRIPT_ALIGNMENT = {SUBSCRIPT: QTextCharFormat.VerticalAlignment.AlignSubScript,
+                    SUPERSCRIPT: QTextCharFormat.VerticalAlignment.AlignSuperScript}
+SCRIPT_MASKS = {alignment: mask for mask, alignment in SCRIPT_ALIGNMENT.items()}
+NOTE_SCRIPT_ACTIONS = {"text_subscript": (SUBSCRIPT, ("Ctrl+=", "Ctrl+Alt+Down"), "subscript"),
+                       "text_superscript": (SUPERSCRIPT, ("Ctrl+Shift+=", "Ctrl+Alt+Up"), "superscript")}
 
 
 def utf16_offsets(text):
@@ -56,6 +61,17 @@ class ScriptEdit(QTextEdit):
         if source.hasText():
             self.insertPlainText(source.text())
 
+    def contextMenuEvent(self, event):
+        menu = self.createStandardContextMenu()
+        if not self.isReadOnly():
+            menu.addSeparator()
+            for key in CHARACTER_COMMANDS:
+                menu.addAction(qt("qt." + key), lambda key=key: insert_character(self, key))
+        try:
+            menu.exec(event.globalPos())
+        finally:
+            menu.deleteLater()
+
     def set_content(self, text, spans=()):
         text, spans = normalise_newlines(text, spans)
         self.setPlainText(text)
@@ -65,7 +81,7 @@ class ScriptEdit(QTextEdit):
             cursor.setPosition(offsets[start])
             cursor.setPosition(offsets[end], QTextCursor.MoveMode.KeepAnchor)
             format_ = QTextCharFormat()
-            format_.setVerticalAlignment(_ALIGNMENT[mask])
+            format_.setVerticalAlignment(SCRIPT_ALIGNMENT[mask])
             cursor.mergeCharFormat(format_)
         self.document().clearUndoRedoStacks()
         cursor = self.textCursor()
@@ -84,7 +100,7 @@ class ScriptEdit(QTextEdit):
             while not fragment_iterator.atEnd():
                 fragment = fragment_iterator.fragment()
                 alignment = fragment.charFormat().verticalAlignment()
-                mask = {_ALIGNMENT[SUBSCRIPT]: SUBSCRIPT, _ALIGNMENT[SUPERSCRIPT]: SUPERSCRIPT}.get(alignment)
+                mask = SCRIPT_MASKS.get(alignment)
                 if mask is not None and fragment.length():
                     start = position.get(fragment.position())
                     end = position.get(fragment.position() + fragment.length())
@@ -107,7 +123,7 @@ class ScriptEdit(QTextEdit):
         start, end = self.selection_range()
         if start == end:
             alignment = self.currentCharFormat().verticalAlignment()
-            for mask, value in _ALIGNMENT.items():
+            for mask, value in SCRIPT_ALIGNMENT.items():
                 if alignment == value:
                     return UNIFORM, mask
             return INHERITED, None
@@ -116,7 +132,7 @@ class ScriptEdit(QTextEdit):
     def set_script(self, mask):
         """Draw the selection (or what is typed next) as ``SUBSCRIPT``, ``SUPERSCRIPT`` or normal (``None``)."""
         format_ = QTextCharFormat()
-        format_.setVerticalAlignment(_ALIGNMENT.get(mask, QTextCharFormat.VerticalAlignment.AlignNormal))
+        format_.setVerticalAlignment(SCRIPT_ALIGNMENT.get(mask, QTextCharFormat.VerticalAlignment.AlignNormal))
         cursor = self.textCursor()
         if cursor.hasSelection():
             cursor.mergeCharFormat(format_)

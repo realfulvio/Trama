@@ -340,6 +340,7 @@ class PointExplorer(QWidget):
         window = self.window
         return (not self.isHidden() and window.page is self.parentWidget() and window.job is None
                 and window.gallery is None and not window.table_move.active
+                and not window.xy_region_active()
                 and not (window.drawing.controller and window.drawing.controller.mode)
                 and not (window.insets.controller and window.insets.controller.mode)
                 and not self.canvas.widgetlock.locked())

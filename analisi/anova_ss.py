@@ -20,21 +20,22 @@ square error that divide every F are those of the full fit, for every type.
   ``C``, and ``C`` after ``A``, ``B`` and ``A:B``. M1 is M0 with T. The sum of squares is RSS(M0) minus
   RSS(M1), and the df is the rank of M1 minus the rank of M0. It tests T without the interactions that
   contain it (the marginality principle).
-* **Type III** keeps the historical code of ``stats._anova_type_iii``.
+* **Type III** tests a term after every other term in the full model.
 
-Both new types use a QR factorization of the reduced design with the centered response as an extra
-last column. The entries of its last column are the coordinates of the response along the orthogonal
-directions, so a block sum of squares is a sum of squares of coordinates, with no subtraction of two
-large residual sums. Type I uses one factorization. Type II uses one per term, with the terms to
-test placed last. Subsets of the columns of a full-rank design are full rank, so the df of a term is
-its number of columns, checked here against the diagonal of the factorization.
+All three types use a QR factorization with the centered response as the last column. The last column
+of R holds the response coordinates along the orthogonalized design columns. Squaring the coordinates
+of the tested block gives its sum of squares without subtracting nearly equal residual sums. Type I
+uses one factorization. Type II puts the tested term last in one factorization per term. Type III
+factors the full design once and finds each term's conditional subspace in the resulting small
+matrix. The degrees of freedom of a term are its number of columns, checked against the diagonal
+of the factorization.
 
 A term is identified by the tuple of the positions of its factors in the model, never by a string, so
 factor names that contain ``:``, ``|`` or spaces cannot be confused with the separators of the model.
 """
 import numpy as np
 import pandas as pd
-from scipy import stats
+from scipy import linalg, stats
 
 from .field_error import FieldError
 from .i18n import translate_message, ui
@@ -99,6 +100,15 @@ def design_terms(design, keys):
     return found
 
 
+def _triangular_with_response(x, centered):
+    p = x.shape[1]
+    r = np.linalg.qr(np.column_stack([x, centered]), mode="r")
+    diagonal = np.abs(np.diag(r)[:p])
+    if p and diagonal.min() <= np.finfo(float).eps * max(len(centered), p) * diagonal.max():
+        raise _fail()
+    return r
+
+
 def _coordinates(x, centered, columns):
     """Orthogonal coordinates of the response along the columns, in the order given, and the residual norm.
 
@@ -106,13 +116,25 @@ def _coordinates(x, centered, columns):
     orthogonalized columns of X. A column that adds nothing to those before it would show as a near-zero
     diagonal entry, which a full-rank design cannot have.
     """
-    columns = np.asarray(columns)
     p = len(columns)
-    r = np.linalg.qr(np.column_stack([x[:, columns], centered]), mode="r")
-    diagonal = np.abs(np.diag(r)[:p])
-    if p and diagonal.min() <= np.finfo(float).eps * max(len(centered), p) * diagonal.max():
-        raise _fail()
+    r = _triangular_with_response(x[:, np.asarray(columns)], centered)
     return r[:p, p], float(r[p, p]**2)
+
+
+def partial_sums_of_squares(x, centered, blocks):
+    """Project onto each term's contribution after removing all the other terms."""
+    p = x.shape[1]
+    r = _triangular_with_response(x, centered)
+    coordinates = r[:p, p]
+    # Rows of R⁻¹ for the tested columns annihilate the reduced design's columns in Q coordinates.
+    # Their span is the orthogonal complement of the reduced model within the full design.
+    directions = linalg.solve_triangular(r[:p, :p], np.eye(p)).T
+    sums = []
+    for bounds in blocks:
+        basis, _ = np.linalg.qr(directions[:, bounds], mode="reduced")
+        effect = basis.T @ coordinates
+        sums.append(float(effect @ effect))
+    return sums
 
 
 def _type_one(x, centered, intercept, terms, total, error, tolerance):

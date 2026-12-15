@@ -1,7 +1,8 @@
 """Resolve the right worksheet of a join in either desktop interface."""
 from . import (canonical_correlation, cox_validation, firth_logit, hurdle_count, kmeans_new_observations, multinomial_logit,
                pca_supplementary, quantile_regression, worksheet_join)
-from . import multinomial_validation, pls_regression
+from . import multinomial_validation, pls_regression, ridge_logit
+from . import elastic_net
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
 
@@ -22,6 +23,10 @@ def side_title(method, options):
         return canonical_correlation.sheet_title(options)
     if method == pls_regression.METHOD:
         return pls_regression.sheet_title(options)
+    if method == ridge_logit.METHOD:
+        return ridge_logit.sheet_title(options)
+    if method == elastic_net.METHOD:
+        return elastic_net.sheet_title(options)
     if method == cox_validation.METHOD:
         return cox_validation.sheet_title(options)
     return None
@@ -58,6 +63,8 @@ def side_field(method):
             kmeans_new_observations.METHOD: kmeans_new_observations.SHEET,
             canonical_correlation.METHOD: canonical_correlation.SHEET,
             pls_regression.METHOD: pls_regression.SHEET,
+            ridge_logit.METHOD: ridge_logit.SHEET,
+            elastic_net.METHOD: elastic_net.SHEET,
             cox_validation.METHOD: cox_validation.SHEET}.get(method)
 
 
@@ -149,6 +156,30 @@ class WorksheetJoinSources:
             return FieldError(pls_regression.SHEET, pls_regression.message("sheet_same", name=title))
         return None
 
+    def ridge_logit_prediction_problem(self, run):
+        """Why the prediction worksheet of a binary ridge logistic regression cannot be read, or None. The exact title is
+        the identity of the sheet: a missing one is never replaced by another."""
+        title = ridge_logit.sheet_title(run.options)
+        if title is None:
+            return None
+        if title not in self.tables or stored_legacy_view(self.tables[title]):
+            return FieldError(ridge_logit.SHEET, ridge_logit.message("sheet_missing", name=title))
+        if run.source is None and title == run.title:
+            return FieldError(ridge_logit.SHEET, ridge_logit.message("sheet_same", name=title))
+        return None
+
+    def elastic_net_prediction_problem(self, run):
+        """Why the prediction worksheet of an elastic net regression cannot be read, or None. A missing sheet is a
+        ``MissingSheet``: the analysis keeps its fit and marks the external predictions obsolete."""
+        title = elastic_net.sheet_title(run.options)
+        if title is None:
+            return None
+        if title not in self.tables or stored_legacy_view(self.tables[title]):
+            return elastic_net.missing_sheet(title)
+        if run.source is None and title == run.title:
+            return FieldError(elastic_net.SHEET, elastic_net.message("sheet_same", name=title))
+        return None
+
     def validation_problem(self, run):
         """Why the validation worksheet of a Cox regression cannot be read, or None. The exact title is the identity
         of the sheet: a missing one is never replaced by another, the dialog asks for a new map."""
@@ -215,6 +246,18 @@ class WorksheetJoinSources:
             if title is None:
                 return None
             problem = self.pls_prediction_problem(run)
+            return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
+        if run.method == ridge_logit.METHOD:
+            title = ridge_logit.sheet_title(run.options)
+            if title is None:
+                return None
+            problem = self.ridge_logit_prediction_problem(run)
+            return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
+        if run.method == elastic_net.METHOD:
+            title = elastic_net.sheet_title(run.options)
+            if title is None:
+                return None
+            problem = self.elastic_net_prediction_problem(run)
             return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
         if run.method == cox_validation.METHOD:
             title = cox_validation.sheet_title(run.options)

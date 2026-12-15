@@ -25,7 +25,7 @@ from analisi.anova_planned_contrasts import ALPHA as CONTRAST_ALPHA, CONTRAST_LI
 from analisi.anova_planned_contrasts import FACTOR_LIST as CONTRAST_FACTOR_LIST
 from analisi.anova_covariates import PANEL as COVARIATE_PANEL
 from analisi import linear_departure, linear_replicates
-from analisi import ancova_conditional
+from analisi import ancova_conditional, anova_diagnostics
 from analisi import anova_grouped_plot as anova_grouped
 from analisi.anova_terms import TERM_LIST
 from analisi import auc_series, auc_uncertainty, curve_pipeline, curve_pipeline_dialog
@@ -91,7 +91,7 @@ from .hierarchy_cuts import AxisCut
 from .cluster_choices import KMEANS_ROWS, HIERARCHY_ROWS, SCALE_DETAILS, ClusterChoices
 from .kmeans_plot_choice import PlotExample
 from .kmeans_seed import SeedEditor
-from . import kmeans_preferences
+from . import analysis_defaults, kmeans_preferences
 from . import cochran_q_dialog
 from . import cox_intervals_dialog
 from . import jonckheere_terpstra_dialog as jt_dialog
@@ -178,15 +178,19 @@ from . import distance_correlation_dialog
 from . import permanova_dialog
 from . import sign_test_dialog
 from . import mann_kendall_dialog
+from . import cmh_strata_dialog
 from . import control_chart_dialog
 from . import gage_rr_dialog
 from . import replicate_traces_dialog
+from . import dumbbell_plot as dumbbell_dialog
 from . import manova_dialog
 from . import pcoa_dialog
 from . import kmedoids_dialog
 from . import permanova_factorial_dialog
 from . import pls_dialog
 from . import ridge_dialog
+from . import ridge_logit_dialog
+from . import elastic_net_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -321,7 +325,7 @@ class _AcceptOnReturn(QListWidget):
 
 
 class AnalysisDialog(QDialog):
-    def __init__(self, parent, frame, *, current=None, only=None, error=None, error_field=None,
+    def __init__(self, parent, frame, *, current=None, initial_method=None, only=None, error=None, error_field=None,
                  join_sources=None, join_left=None, xy_left_scale="linear", graph_type_source=None):
         super().__init__(parent)
         if (show_shortcuts := getattr(parent, "show_shortcuts", None)) is not None:
@@ -336,13 +340,17 @@ class AnalysisDialog(QDialog):
         self.canonical = None
         self.pls = None
         self.ridge = None
+        self.ridge_logit = None
+        self.elastic_net = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
         self.mann_kendall = None
+        self.cmh_strata = None
         self.control_chart = None
         self.gage_rr = None
         self.replicate_traces = None
+        self.dumbbell = None
         self.manova = None
         self.pcoa = None
         self.kmedoids = None
@@ -385,14 +393,17 @@ class AnalysisDialog(QDialog):
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
         self.reshape = None  # Reshape long and wide editor (trama_qt.reshape_long_wide)
         self.pivot = None  # Pivot table editor (trama_qt.pivot_table)
-        method = current[0] if current and (current[0] in METHODS or current[0] == anova_grouped.METHOD) else None
-        self.method = method
+        selected = current[0] if current else initial_method
+        internal = {anova_grouped.METHOD, anova_diagnostics.METHOD}
+        self.method = selected if selected in METHODS or selected in internal else None
         if self.method is None:
             self.method = self._first_method()
         if self.only == {kmeans_reports.PARTITION_GRAPH}:
             fit_dialog(self, 620, 340)
         elif self.only == {xy_transform.METHOD}:
             fit_dialog(self, 690, 480)
+        elif self.only == {anova_diagnostics.METHOD}:
+            fit_dialog(self, 560, 320)
         else:
             fit_dialog(self, 940, 640)
 
@@ -443,6 +454,8 @@ class AnalysisDialog(QDialog):
 
         buttons = QDialogButtonBox()
         run_label = qt("qt.apply_graph_type" if graph_type_source else "qt.run")
+        if self.method == anova_diagnostics.METHOD:
+            run_label = ui("Apply")
         self.run_button = buttons.addButton(run_label, QDialogButtonBox.ButtonRole.AcceptRole)
         self.run_button.setDefault(True)
         buttons.addButton(qt("qt.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
@@ -484,6 +497,8 @@ class AnalysisDialog(QDialog):
             self.banner.setText(self.waterfall.message(error))
         if error and self.calibration is not None:
             self.banner.setText(self.calibration.message(error))
+        if error and self.method == "Friedman":
+            self.banner.setText(self._message(error, error_field))
         if error_field:
             if self.anova is not None and error:  # engine errors reopen here; word them in the active language
                 self.banner.setText(self.anova.message(FieldError(error_field, str(error))))
@@ -590,12 +605,23 @@ class AnalysisDialog(QDialog):
             saved = {**saved, **classic_roles(self.method, saved)}
         return saved
 
+    def _add_default_checkbox(self, section, label, form):
+        box = QCheckBox(qt(label))
+        box.setObjectName(section)
+        form.addRow(box)
+        self.remember_defaults[section] = box
+        self.rows[section] = box, box, form
+        box.toggled.connect(lambda _checked: self.clear_field_error(section))
+
     def configure_fields(self):
-        self.heading.setText(method_label(self.method))
+        heading = (tr(anova_diagnostics.GRAPH_CHOICE_KEYS[anova_diagnostics.GRAPH_QQ])
+                   if self.method == anova_diagnostics.METHOD else method_label(self.method))
+        self.heading.setText(heading)
         self.tabs.clear()
         self.controls.clear()
         self.rows.clear()
         self.hidden.clear()
+        self.remember_defaults = {}
         self.ellipse_groups = None
         self.anova = None
         self.stability = None
@@ -625,13 +651,17 @@ class AnalysisDialog(QDialog):
         self.canonical = None
         self.pls = None
         self.ridge = None
+        self.ridge_logit = None
+        self.elastic_net = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
         self.mann_kendall = None
+        self.cmh_strata = None
         self.control_chart = None
         self.gage_rr = None
         self.replicate_traces = None
+        self.dumbbell = None
         self.manova = None
         self.pcoa = None
         self.kmedoids = None
@@ -779,8 +809,8 @@ class AnalysisDialog(QDialog):
             page_specs = (*page_specs, ("lack-of-fit", tr("mlr.lof.tab")), ("compare", tr("mlr.cmp.tab")))
         if anova_method:
             page_specs = (*page_specs, ("diagnostics", tr("variance.assumptions.tab")))
-        if self.method == "Multifactor ANOVA":
-            page_specs = (*page_specs, ("ancova", tr("ancova_ext.page")))
+        if self.method == anova_model.METHOD:
+            page_specs = (*page_specs, ("diagnostics", tr("anova.diag.tab")), ("ancova", tr("ancova_ext.page")))
         if metareg_method:
             page_specs = tuple((key, tr(metareg.TAB_KEYS[name])) for key, name in (
                 ("variables", "Data"), ("options", "Model"), ("profile", "Profile")))
@@ -832,6 +862,10 @@ class AnalysisDialog(QDialog):
             page_specs = pls_dialog.page_specs()
         if self.method == ridge_dialog.engine.METHOD:
             page_specs = ridge_dialog.page_specs()
+        if self.method == ridge_logit_dialog.engine.METHOD:
+            page_specs = ridge_logit_dialog.page_specs()
+        if self.method == elastic_net_dialog.engine.METHOD:
+            page_specs = elastic_net_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
         if self.method == permanova_dialog.engine.METHOD:
@@ -840,12 +874,16 @@ class AnalysisDialog(QDialog):
             page_specs = sign_test_dialog.page_specs()
         if self.method == mann_kendall_dialog.engine.METHOD:
             page_specs = mann_kendall_dialog.page_specs()
+        if self.method == cmh_strata_dialog.engine.METHOD:
+            page_specs = cmh_strata_dialog.page_specs()
         if self.method == control_chart_dialog.engine.METHOD:
             page_specs = control_chart_dialog.page_specs()
         if self.method == gage_rr_dialog.engine.METHOD:
             page_specs = gage_rr_dialog.page_specs()
         if self.method == replicate_traces_dialog.engine.METHOD:
             page_specs = replicate_traces_dialog.page_specs()
+        if self.method == dumbbell_dialog.engine.METHOD:
+            page_specs = dumbbell_dialog.page_specs()
         if self.method == pivot_editor.METHOD:
             page_specs = pivot_editor.page_specs()
         if self.method == manova_dialog.engine.METHOD:
@@ -877,6 +915,9 @@ class AnalysisDialog(QDialog):
             self.tabs.addTab(scroll, name)
         variables, options = pages["variables"], pages["options"]
         saved = self._saved()
+        if (self.method in (analysis_defaults.HIERARCHICAL, analysis_defaults.ANOVA)
+                and (not self.current or self.current[0] != self.method)):
+            saved.update(analysis_defaults.new_analysis(self.method, load_preferences(config_path())))
         if partition_graph:
             saved = {**kmeans_reports.partition_plot_defaults(self.data), **saved}
             self.tabs.removeTab(self.tabs.indexOf(scrolls["options"]))
@@ -916,8 +957,8 @@ class AnalysisDialog(QDialog):
         captions = paired.CHOICE_KEYS if paired_method else tolerance.CHOICE_KEYS if tolerance_method else {}
         if hierarchy_method:
             if not self.current or self.current[0] != self.method:
-                saved = {**saved, "Linkage": "complete", "Row cut": "No cut", "Column cut": "No cut",
-                         NUMBERED_ROWS: True, SCALE_AVAILABLE: True, GROUP_NUMBERING: MERGE_ORDER}
+                saved = {"Linkage": "complete", "Row cut": "No cut", "Column cut": "No cut",
+                         NUMBERED_ROWS: True, SCALE_AVAILABLE: True, GROUP_NUMBERING: MERGE_ORDER, **saved}
             elif saved.get(SCALE_AVAILABLE):
                 saved.setdefault("Row cut", "No cut")
                 saved.setdefault("Column cut", "No cut")
@@ -1089,6 +1130,8 @@ class AnalysisDialog(QDialog):
         numeric_position = category_position = 0
         if self.method == anova_grouped.METHOD:
             fields = anova_grouped.PLOT_FIELDS
+        elif self.method == anova_diagnostics.METHOD:
+            fields = {anova_diagnostics.QQ_SCALE: anova_diagnostics.QQ_SCALES, anova_diagnostics.QQ_LINE: True}
         elif self.method == "Linear regression":
             groups = linear_replicates.response_groups(self.data)
             mode = linear_replicates.MODE
@@ -1102,14 +1145,17 @@ class AnalysisDialog(QDialog):
                                            multinomial_dialog.engine.METHOD, firth_dialog.engine.METHOD,
                                            quantile_dialog.engine.METHOD, hurdle_dialog.engine.METHOD,
                                            canonical_dialog.engine.METHOD, pls_dialog.engine.METHOD,
-                                           ridge_dialog.engine.METHOD,
+                                           ridge_dialog.engine.METHOD, ridge_logit_dialog.engine.METHOD,
+                                           elastic_net_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
                                            mann_kendall_dialog.engine.METHOD,
+                                           cmh_strata_dialog.engine.METHOD,
                                            control_chart_dialog.engine.METHOD,
                                            gage_rr_dialog.engine.METHOD,
                                            replicate_traces_dialog.engine.METHOD,
+                                           dumbbell_dialog.engine.METHOD,
                                            manova_dialog.engine.METHOD,
                                            *pcoa_dialog.METHODS, *kmedoids_dialog.METHODS,
                                            permanova_factorial_dialog.engine.METHOD,
@@ -1152,6 +1198,8 @@ class AnalysisDialog(QDialog):
         display_fields = result_display.fields(self.method)
         if display_fields:
             fields = {**fields, **display_fields}
+        if self.method == anova_model.METHOD:
+            fields = {**fields, anova_diagnostics.QQ_SCALE: anova_diagnostics.QQ_SCALES}
         if kmeans_method:
             fit_order = (*kmeans_preferences.FIT_FIELDS, kmeans_options.INITIAL_ROWS, "Seed")
             fields = {**{key: fields[key] for key in fit_order if key in fields}, **fields}
@@ -1288,6 +1336,8 @@ class AnalysisDialog(QDialog):
                 else:
                     form = pages["graph"]
             if anova_method and label in variance_assumptions._FIELDS:
+                form = pages["diagnostics"]
+            if self.method == anova_model.METHOD and label in (*anova_diagnostics.OPTIONS, anova_diagnostics.QQ_SCALE):
                 form = pages["diagnostics"]
             if self.method == "Multiple regression" and label == "Replicate lack-of-fit test":
                 form = pages["lack-of-fit"]
@@ -1686,6 +1736,8 @@ class AnalysisDialog(QDialog):
             output.addItem(QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
             self.remember_kmeans_output = QCheckBox(qt("qt.kmeans_output_defaults"))
             output.addRow(self.remember_kmeans_output)
+        if self.method == "Friedman":
+            self._configure_friedman_pairs()
         if self.method == "Linear regression":
             def label_departure():
                 individual = (mode in self.controls and mode not in self.hidden
@@ -1775,6 +1827,8 @@ class AnalysisDialog(QDialog):
             for control in (direction, row_cut, column_cut):
                 control.currentIndexChanged.connect(sync_cluster_cuts)
             sync_cluster_cuts()
+            for section, (page, label) in analysis_defaults.HIERARCHY_TABS.items():
+                self._add_default_checkbox(section, label, pages[page])
         if survival_method:
             survival_pairs.attach(self)
         if self.method == GROUPED_GRAPH:
@@ -1878,6 +1932,9 @@ class AnalysisDialog(QDialog):
                 self.controls[name][1].currentIndexChanged.connect(sync_pca_overlays)
             sync_pca_overlays()
         self.anova = anova_model.attach(self, saved)
+        if self.anova is not None:
+            self._add_default_checkbox(analysis_defaults.ANOVA_DIAGNOSTICS, "qt.anova.diagnostic_defaults",
+                                       pages["diagnostics"])
         global_fit.attach(self)
         global_catalog.attach(self, pages, saved)
         if self.method == bubble_engine.BUBBLE:
@@ -2264,13 +2321,17 @@ class AnalysisDialog(QDialog):
         self.canonical = canonical_dialog.attach(self, pages, saved)
         self.pls = pls_dialog.attach(self, pages, saved)
         self.ridge = ridge_dialog.attach(self, pages, saved)
+        self.ridge_logit = ridge_logit_dialog.attach(self, pages, saved)
+        self.elastic_net = elastic_net_dialog.attach(self, pages, saved)
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
         self.mann_kendall = mann_kendall_dialog.attach(self, pages, saved)
+        self.cmh_strata = cmh_strata_dialog.attach(self, pages, saved)
         self.control_chart = control_chart_dialog.attach(self, pages, saved)
         self.gage_rr = gage_rr_dialog.attach(self, pages, saved)
         self.replicate_traces = replicate_traces_dialog.attach(self, pages, saved)
+        self.dumbbell = dumbbell_dialog.attach(self, pages, saved)
         self.manova = manova_dialog.attach(self, pages, saved)
         self.pcoa = pcoa_dialog.attach(self, pages, saved)
         self.kmedoids = kmedoids_dialog.attach(self, pages, saved)
@@ -2438,6 +2499,8 @@ class AnalysisDialog(QDialog):
         attach_mixed_covariance(self)
         if options.rowCount() == 0:
             self.tabs.removeTab(self.tabs.indexOf(scrolls["options"]))
+        if self.method == anova_diagnostics.METHOD:
+            self.tabs.removeTab(self.tabs.indexOf(scrolls["variables"]))
 
     def _add_column_search(self, form, lists, *, numeric_columns=None, response=None):
         search = QLineEdit()
@@ -3011,6 +3074,35 @@ class AnalysisDialog(QDialog):
             if name not in optional and name not in saved and options[name] == default:
                 options.pop(name)
 
+    def _configure_friedman_pairs(self):
+        """Show the paired-rank method only while a comparison family is active, and Holm in place of Dunn's adjustment."""
+        from analisi import friedman_pairs as pairs
+        from analisi.inference import DUNN, DUNN_ADJUSTMENT
+        note = QLabel(tr("frp.note.dialog"))
+        note.setObjectName("contextHint")
+        note.setWordWrap(True)
+        self.friedman_pair_note = note
+        if pairs.COMPARISON_METHOD in self.rows:
+            self.rows[pairs.COMPARISON_METHOD][2].addRow(note)
+        family = self.controls[DUNN][1]
+        method = self.controls[pairs.COMPARISON_METHOD][1]
+
+        def refresh(*_args):
+            active = family.currentData() not in (None, "None")
+            paired = method.currentData() == pairs.PAIRED
+            self._set_field_visibility({
+                pairs.COMPARISON_METHOD: active,
+                pairs.P_CALCULATION: active and paired,
+                pairs.REPLICATIONS: active and paired,
+                pairs.SEED: active and paired,
+                DUNN_ADJUSTMENT: active and not paired,
+            })
+            note.setVisible(active and paired)
+
+        family.currentIndexChanged.connect(refresh)
+        method.currentIndexChanged.connect(refresh)
+        refresh()
+
     def _set_field_visibility(self, fields):
         for name, visible in fields.items():
             caption, control, form = self.rows[name]
@@ -3058,6 +3150,10 @@ class AnalysisDialog(QDialog):
             return self.pls.focus(name, error)
         if self.ridge is not None:
             return self.ridge.focus(name, error)
+        if self.ridge_logit is not None:
+            return self.ridge_logit.focus(name, error)
+        if self.elastic_net is not None:
+            return self.elastic_net.focus(name, error)
         if self.distance_correlation is not None:
             return self.distance_correlation.focus(name, error)
         if self.permanova is not None:
@@ -3066,12 +3162,16 @@ class AnalysisDialog(QDialog):
             return self.sign_test.focus(name, error)
         if self.mann_kendall is not None:
             return self.mann_kendall.focus(name, error)
+        if self.cmh_strata is not None:
+            return self.cmh_strata.focus(name, error)
         if self.control_chart is not None:
             return self.control_chart.focus(name, error)
         if self.gage_rr is not None:
             return self.gage_rr.focus(name, error)
         if self.replicate_traces is not None:
             return self.replicate_traces.focus(name, error)
+        if self.dumbbell is not None:
+            return self.dumbbell.focus(name, error)
         if self.manova is not None:
             return self.manova.focus(name, error)
         if self.pcoa is not None:
@@ -3141,6 +3241,10 @@ class AnalysisDialog(QDialog):
             return self.pls.options()
         if self.ridge is not None:
             return self.ridge.options()
+        if self.ridge_logit is not None:
+            return self.ridge_logit.options()
+        if self.elastic_net is not None:
+            return self.elastic_net.options()
         if self.distance_correlation is not None:
             return self.distance_correlation.options()
         if self.permanova is not None:
@@ -3149,12 +3253,16 @@ class AnalysisDialog(QDialog):
             return self.sign_test.options()
         if self.mann_kendall is not None:
             return self.mann_kendall.options()
+        if self.cmh_strata is not None:
+            return self.cmh_strata.options()
         if self.control_chart is not None:
             return self.control_chart.options()
         if self.gage_rr is not None:
             return self.gage_rr.options()
         if self.replicate_traces is not None:
             return self.replicate_traces.options()
+        if self.dumbbell is not None:
+            return self.dumbbell.options()
         if self.manova is not None:
             return self.manova.options()
         if self.pcoa is not None:
@@ -3393,6 +3501,8 @@ class AnalysisDialog(QDialog):
             options.update(self.kmeans_new.options())
         if self.cox_validation is not None:
             options.update(self.cox_validation.options())
+        if self.method == anova_diagnostics.METHOD:
+            return {**self._saved(), **options}
         return self.anova.canonical(options) if self.anova is not None else options
 
     def _configure_partial(self, form):
@@ -3563,6 +3673,10 @@ class AnalysisDialog(QDialog):
                 self.pls.check(options)
             if self.ridge is not None:
                 self.ridge.check(options)
+            if self.ridge_logit is not None:
+                self.ridge_logit.check(options)
+            if self.elastic_net is not None:
+                self.elastic_net.check(options)
             if self.distance_correlation is not None:
                 self.distance_correlation.check(options)
             if self.permanova is not None:
@@ -3571,12 +3685,16 @@ class AnalysisDialog(QDialog):
                 self.sign_test.check(options)
             if self.mann_kendall is not None:
                 self.mann_kendall.check(options)
+            if self.cmh_strata is not None:
+                self.cmh_strata.check(options)
             if self.control_chart is not None:
                 self.control_chart.check(options)
             if self.gage_rr is not None:
                 self.gage_rr.check(options)
             if self.replicate_traces is not None:
                 self.replicate_traces.check(options)
+            if self.dumbbell is not None:
+                self.dumbbell.check(options)
             if self.manova is not None:
                 self.manova.check(options)
             if self.pcoa is not None:
@@ -3744,6 +3862,14 @@ class AnalysisDialog(QDialog):
                         self.focus_field(kmeans_options.WSS_PLOT)
                         self.remember_kmeans_plots.setFocus()
                     return
+        defaults = {section: analysis_defaults.snapshot(section, options)
+                    for section, box in self.remember_defaults.items() if box.isChecked()}
+        if defaults:
+            try:
+                save_preferences(config_path(), **defaults)
+            except OSError as error:
+                self.show_error(qt("qt.analysis.defaults_error", error=str(error)), next(iter(defaults)))
+                return
         self.result = (self.method, options)
         super().accept()
 
@@ -3854,6 +3980,10 @@ class AnalysisDialog(QDialog):
             return pls_dialog.message(error, field)
         if self.method == ridge_dialog.engine.METHOD:
             return ridge_dialog.message(error, field)
+        if self.method == ridge_logit_dialog.engine.METHOD:
+            return ridge_logit_dialog.message(error, field)
+        if self.method == elastic_net_dialog.engine.METHOD:
+            return elastic_net_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:
             return distance_correlation_dialog.message(error, field)
         if self.method == permanova_dialog.engine.METHOD:
@@ -3862,12 +3992,16 @@ class AnalysisDialog(QDialog):
             return sign_test_dialog.message(error, field)
         if self.method == mann_kendall_dialog.engine.METHOD:
             return mann_kendall_dialog.message(error, field)
+        if self.method == cmh_strata_dialog.engine.METHOD:
+            return cmh_strata_dialog.message(error, field)
         if self.method == control_chart_dialog.engine.METHOD:
             return control_chart_dialog.message(error, field)
         if self.method == gage_rr_dialog.engine.METHOD:
             return gage_rr_dialog.message(error, field)
         if self.method == replicate_traces_dialog.engine.METHOD:
             return replicate_traces_dialog.message(error, field)
+        if self.method == dumbbell_dialog.engine.METHOD:
+            return dumbbell_dialog.message(error, field)
         if self.method == manova_dialog.engine.METHOD:
             return manova_dialog.message(error, field)
         if self.method in pcoa_dialog.METHODS:
@@ -3969,6 +4103,9 @@ class AnalysisDialog(QDialog):
             return translate_message(str(error), "mlr.error.", convert={"name": field_label, "field": field_label})
         if self.method == partial_correlation.METHOD:
             return translate_message(error, "partial.error.", convert={"field": field_label})
+        if self.method == "Friedman":
+            from analisi.friedman_pairs import message as friedman_pair_message
+            return friedman_pair_message(error)
         return str(error)
 
     def show_error(self, error, field=None):

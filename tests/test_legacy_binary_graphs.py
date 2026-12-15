@@ -7,6 +7,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 
 from analisi.legacy_binary_graphs import read_binary_graphs, render_binary_graph, validate_binary_graph
+from tests.test_legacy_binary import aligned_worksheet_note
 
 
 def _record(tag, payload):
@@ -82,6 +83,13 @@ def write_notes_project(path):
 
 
 class BinaryGraphTests(unittest.TestCase):
+    def test_graph_note_keeps_paragraph_alignment(self):
+        graph = _graph(7, b"Response over time", _emf())
+        graphs, skipped = read_binary_graphs(_project([7], graph[:-2] + aligned_worksheet_note(0) + graph[-2:]))
+        self.assertEqual(skipped, [])
+        note, = graphs[0]["notes"]
+        self.assertEqual(note.alignments, ((0, 2, "right"), (4, 5, "center")))
+
     def test_graph_notes_are_bound_by_id_and_check_the_record_length(self):
         first = _graph(4, b"same", _emf())
         second = _graph(8, b"same", _emf())

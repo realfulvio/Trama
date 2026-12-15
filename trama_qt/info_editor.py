@@ -20,11 +20,17 @@ from analisi.grid_data import clipboard_rows
 from analisi.i18n import active_language, tr, ui
 from analisi.info import DEFAULT_INFO_FIELDS, MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSelection, InfoSheet, read_note_append
 from analisi.info_typography import note_font_size, note_pieces, note_url
-from analisi.worksheet_text import COLOR, FONT, INHERITED, MIXED, SIZE, UNIFORM, TextState, valid_value
+from analisi.text_markup import SCRIPT_MASK
+from analisi.worksheet_text import COLOR, FONT, INHERITED, MIXED, SIZE, SIZE_CHOICES, UNIFORM, TextState, valid_value
 
+from .cell_clipboard import write_cell_text
+from .characters import CHARACTER_COMMANDS, insert_character
+from .classic_bar import _fit_menu_columns
 from .flow import FlowLayout
+from . import note_layout
+from .script_edit import NOTE_SCRIPT_ACTIONS, SCRIPT_ALIGNMENT, SCRIPT_MASKS
 from .strings import qt
-from .theme import fit_dialog
+from .theme import classic_icon, fit_dialog
 
 _ITALIAN = {"New Info sheet": "Nuovo foglio Info", "Info sheet properties": "Proprietà del foglio Info",
             "Sheet name": "Nome del foglio", "Scope": "Ambito", "Entire project": "Tutto il progetto",
@@ -47,6 +53,13 @@ _PARAGRAPH_ALIGNMENT = {"left": Qt.AlignmentFlag.AlignLeft, "center": Qt.Alignme
 
 def t(text):
     return _ITALIAN.get(text, ui(text)) if active_language() == "it" else text
+
+
+def _web_address(address):
+    try:
+        return QUrl(note_url(address), QUrl.ParsingMode.StrictMode)
+    except ValueError:
+        return QUrl()
 
 
 def _spans(masks):
@@ -83,14 +96,16 @@ def note_char_format(mask, family=None, size=None, color=None, url=None):
         style.setForeground(QColor(color))
     if url is not None:
         _set_link(style, url)
+    if script := SCRIPT_ALIGNMENT.get(mask & SCRIPT_MASK):
+        style.setVerticalAlignment(script)
     return style
 
 
-def write_formatted_note(editor, text, styles, typography=(), colors=(), links=(), alignments=()):
+def write_formatted_note(editor, text, styles, typography=(), colors=(), links=(), alignments=(), scripts=(), layout=None):
     editor.setUndoRedoEnabled(False)
     editor.clear()
     cursor = QTextCursor(editor.document())
-    for part, mask, family, size, color, url in note_pieces(text, styles, typography, colors, links):
+    for part, mask, family, size, color, url in note_pieces(text, styles, typography, colors, links, scripts):
         cursor.insertText(part, note_char_format(mask, family, size, color, url))
     for start, stop, alignment in alignments:
         block = editor.document().findBlockByNumber(start)
@@ -99,6 +114,11 @@ def write_formatted_note(editor, text, styles, typography=(), colors=(), links=(
         for _ in range(start, stop):
             QTextCursor(block).mergeBlockFormat(change)
             block = block.next()
+    if layout is not None:
+        if layout != note_layout.NoteLayout():
+            note_layout.apply_layout(editor, layout)
+        else:
+            note_layout.sync_view(editor, layout)
     editor.setUndoRedoEnabled(True)
 
 
@@ -184,6 +204,16 @@ def read_note_contents(editor):
     if len(text) > MAX_INFO_NOTES:
         return text, (), (), (), ()
     return text, _spans(masks), tuple(typography), tuple(colors), tuple(links)
+
+
+def read_note_scripts(editor):
+    spans, start = [], 0
+    for part, style in _note_fragments(editor):
+        stop = start + len(part)
+        if part != "\n":
+            _append_span(spans, start, stop, SCRIPT_MASKS.get(style.verticalAlignment()))
+        start = stop
+    return tuple(spans)
 
 
 class NoteTextEdit(QTextEdit):
@@ -275,6 +305,18 @@ class NoteTextEdit(QTextEdit):
             common &= mask
             present |= mask
         return common, present
+
+    def script_state(self):
+        cursor = self.textCursor()
+        if cursor.hasSelection():
+            masks = {SCRIPT_MASKS.get(style.verticalAlignment())
+                     for _, _, paragraph, style in self._selection_formats(cursor) if paragraph is None}
+        else:
+            masks = {SCRIPT_MASKS.get(self.currentCharFormat().verticalAlignment())}
+        if len(masks) > 1:
+            return TextState(MIXED)
+        mask = next(iter(masks), None)
+        return TextState(UNIFORM, mask) if mask is not None else TextState(INHERITED)
 
     def _selected_paragraphs(self):
         cursor = self.textCursor()
@@ -621,6 +663,22 @@ class InfoEditor(QWidget):
             button.clicked.connect(lambda _=False, mask=mask: self.toggle_style(mask))
             row.addWidget(button)
             button.setToolTip(f"{text} ({key})")
+        if notes_only:
+            for key, (mask, shortcuts, icon) in NOTE_SCRIPT_ACTIONS.items():
+                button = QToolButton()
+                button.setObjectName(key)
+                label = tr(f"command.{key}")
+                button.setAccessibleName(label)
+                button.setToolTip(f"{label} ({' / '.join(shortcuts)})")
+                button.setIcon(classic_icon(icon, "icon_ink"))
+                button.setCheckable(True)
+                button.clicked.connect(lambda _checked=False, mask=mask: self.toggle_script(mask))
+                self.emphasisChanged.connect(lambda button=button, mask=mask: self._update_script_button(button, mask))
+                for shortcut in shortcuts:
+                    key_binding = QShortcut(QKeySequence(shortcut), self.notes)
+                    key_binding.setContext(Qt.ShortcutContext.WidgetShortcut)
+                    key_binding.activated.connect(lambda mask=mask: self.toggle_script(mask))
+                row.addWidget(button)
         importer = QPushButton(t("Import notes…"))
         importer.clicked.connect(self.import_notes)
         row.addWidget(importer)
@@ -783,8 +841,9 @@ class InfoEditor(QWidget):
         if block is None:
             return
         top, left = block.topRow(), block.leftColumn()
-        clipboard = QGuiApplication.clipboard()
-        if operation == "copy":
+        if operation in {"copy", "cut"}:
+            if operation == "cut" and not self.can_cut_constants():
+                return
             text = StringIO(newline="")
             writer = csv.writer(text, dialect="excel-tab")
             for row in range(top, block.bottomRow() + 1):
@@ -792,7 +851,10 @@ class InfoEditor(QWidget):
                     self.table.item(row, col).data(Qt.ItemDataRole.DisplayRole), self.table.locale())
                     for col in range(left, block.rightColumn() + 1)]
                 writer.writerow([] if values == [""] else values)
-            clipboard.setText(text.getvalue()[:-2])
+            if not write_cell_text(text.getvalue()[:-2]):
+                self.error(qt("qt.cell_clipboard_failed"))
+            elif operation == "cut":
+                self.clear_selected_constants()
             return
         if operation not in {"paste", "paste_transpose"}:
             return
@@ -800,7 +862,7 @@ class InfoEditor(QWidget):
             if left == 1 and block.rowCount() == 1:
                 return
             top = 1
-        text = clipboard.text()
+        text = QGuiApplication.clipboard().text()
         if not text:
             return
         try:
@@ -949,7 +1011,7 @@ class InfoEditor(QWidget):
         action(t("Move row to top"), lambda: self.move_row(first - row), first < row <= last)
         action(t("Move row to bottom"), lambda: self.move_row(last - row), down)
         menu.addSeparator()
-        action(t("Cut") + "\tCtrl+X", self._cut_constants)
+        action(t("Cut") + "\tCtrl+X", self._cut_constants, self.can_cut_constants())
         action(t("Copy") + "\tCtrl+C", lambda: self.clipboard_action("copy"))
         paste = bool(QGuiApplication.clipboard().text())
         action(t("Paste") + "\tCtrl+V", lambda: self.clipboard_action("paste"), paste)
@@ -960,6 +1022,17 @@ class InfoEditor(QWidget):
         action(t("Insert row above"), self.insert_above, self.can_insert_above())
         block = self._selected_block()
         action(t("Delete row"), self.remove_row, block is not None and block.topRow() < count)
+        # A right click inside a selected rectangle need not be on the current cell.
+        address = index.data()
+        url = _web_address(address)
+        if url.isValid():
+            target = url.toString(QUrl.ComponentFormattingOption.FullyEncoded)
+            label = menu.fontMetrics().elidedText(target, Qt.TextElideMode.ElideRight, 390)
+            link = menu.addAction(qt("qt.constant_open", url=label.replace("&", "&&")),
+                                  lambda: self.open_note_link(address))
+            link.setObjectName("openConstantLink")
+            link.setToolTip(target)
+            menu.setToolTipsVisible(True)
         menu.addSeparator()
         action(t("Import notes…"), self.import_notes)
         try:
@@ -967,9 +1040,15 @@ class InfoEditor(QWidget):
         finally:
             menu.deleteLater()
 
+    def can_cut_constants(self):
+        block = self._selected_block()
+        if self.notes_active or block is None or block.topRow() >= len(self.sheet.fields):
+            return False
+        return not (block.rowCount() == block.columnCount() == 1
+                    and self._is_date_cell(block.topRow(), block.leftColumn()))
+
     def _cut_constants(self):
-        self.clipboard_action("copy")
-        self.clear_selected_constants()
+        self.clipboard_action("cut")
 
     # -- notes --------------------------------------------------------------------------------------
     def _notes_changed(self):
@@ -981,7 +1060,8 @@ class InfoEditor(QWidget):
     def _render_notes(self):
         self._loading = True
         write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
-                             self.sheet.note_colors, self.sheet.note_links, self.sheet.note_alignments)
+                             self.sheet.note_colors, self.sheet.note_links, self.sheet.note_alignments,
+                             self.sheet.note_scripts, self.sheet.note_layout)
         self._loading = False
 
     def read_notes(self):
@@ -1001,11 +1081,16 @@ class InfoEditor(QWidget):
         self.timer.stop()
         text, styles, typography, colors, links = read_note_contents(self.notes)
         alignments = read_note_alignments(self.notes)
+        scripts = read_note_scripts(self.notes)
+        layout = note_layout.read_layout(self.notes)
+        if layout != self.sheet.note_layout:
+            note_layout.sync_view(self.notes, layout)
         before = (self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
-                  self.sheet.note_colors, self.sheet.note_links, self.sheet.note_alignments)
-        if (text, styles, typography, colors, links, alignments) != before and not self.commit(
+                  self.sheet.note_colors, self.sheet.note_links, self.sheet.note_alignments, self.sheet.note_scripts,
+                  self.sheet.note_layout)
+        if (text, styles, typography, colors, links, alignments, scripts, layout) != before and not self.commit(
                 notes=text, note_styles=styles, note_typography=typography, note_colors=colors,
-                note_links=links, note_alignments=alignments):
+                note_links=links, note_alignments=alignments, note_scripts=scripts, note_layout=layout):
             self._render_notes()
 
     def eventFilter(self, obj, event):
@@ -1019,7 +1104,8 @@ class InfoEditor(QWidget):
             if event.key() == Qt.Key.Key_Delete and event.modifiers() == Qt.KeyboardModifier.NoModifier:
                 self.clear_selected_constants()
                 return True
-            for operation, shortcut in (("copy", QKeySequence.StandardKey.Copy),
+            for operation, shortcut in (("cut", QKeySequence.StandardKey.Cut),
+                                        ("copy", QKeySequence.StandardKey.Copy),
                                         ("paste", QKeySequence.StandardKey.Paste)):
                 if event.matches(shortcut):
                     self.clipboard_action(operation)
@@ -1045,6 +1131,25 @@ class InfoEditor(QWidget):
         self.notes.toggle_emphasis(mask)
         if selected:
             self.flush()
+
+    def _update_script_button(self, button, mask):
+        state = self.notes.script_state()
+        button.setChecked(state.kind == UNIFORM and state.value == mask)
+
+    def toggle_script(self, mask):
+        if self.notes.isReadOnly():
+            return
+        state = self.notes.script_state()
+        alignment = (QTextCharFormat.VerticalAlignment.AlignNormal
+                     if state.kind == UNIFORM and state.value == mask else SCRIPT_ALIGNMENT[mask])
+        selected = self.notes.textCursor().hasSelection()
+        change = QTextCharFormat()
+        change.setVerticalAlignment(alignment)
+        self.notes.mergeCurrentCharFormat(change)
+        if selected:
+            self._flush_notes()
+        self.notes.setFocus()
+        self.emphasisChanged.emit()
 
     def format_typography(self, changes):
         if self.notes.isReadOnly():
@@ -1092,6 +1197,71 @@ class InfoEditor(QWidget):
         finally:
             dialog.deleteLater()
 
+    def choose_note_layout(self):
+        if self.notes.isReadOnly():
+            return
+        previous = note_layout.read_layout(self.notes)
+        dialog = note_layout.NoteLayoutDialog(self.window(), previous)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.value != previous:
+                self.notes.setFocus()
+                note_layout.apply_layout(self.notes, dialog.value)
+                self._flush_notes()
+        finally:
+            dialog.deleteLater()
+
+    def insert_note_character(self, key, cursor=None):
+        if insert_character(self.notes, key, cursor):
+            self._flush_notes()
+
+    def _note_text_actions(self, menu, cursor):
+        def action(key, label, callback, checked=None):
+            entry = menu.addAction(label)
+            entry.setObjectName(key)
+            if checked is not None:
+                entry.setCheckable(True)
+                entry.setChecked(checked)
+
+            def at_cursor():
+                self.notes.setTextCursor(cursor)
+                callback()
+
+            entry.triggered.connect(at_cursor)
+
+        action("text_font", tr("command.text_font"), self.choose_note_font)
+        action("note_layout", qt("qt.note_layout"), self.choose_note_layout)
+        sizes = menu.addMenu(tr("command.text_size"))
+        sizes.menuAction().setObjectName("text_size")
+        size = self.notes.typography_states()[SIZE]
+
+        def apply_size(value):
+            self.notes.setTextCursor(cursor)
+            self.format_typography({SIZE: value})
+
+        for value in SIZE_CHOICES:
+            entry = sizes.addAction(f"{value} pt", lambda value=value: apply_size(value))
+            entry.setCheckable(True)
+            entry.setChecked(size.kind == UNIFORM and size.value == value)
+        sizes.addSeparator()
+        sizes.addAction(qt("qt.info_note_default_font"), lambda: apply_size(None))
+        action("text_color", tr("command.text_color"), self.choose_note_color)
+        menu.addSeparator()
+        common, _ = self.notes.emphasis()
+        for key, label, bit, shortcut in (("text_bold", "Bold", NOTE_BOLD, "Ctrl+B"),
+                                          ("text_italic", "Italic", NOTE_ITALIC, "Ctrl+I"),
+                                          ("text_underline", "Underline", NOTE_UNDERLINE, "Ctrl+U")):
+            action(key, f"{t(label)}\t{shortcut}", lambda bit=bit: self.toggle_style(bit), bool(common & bit))
+        state = self.notes.script_state()
+        for key in ("text_superscript", "text_subscript"):
+            mask, shortcuts, _ = NOTE_SCRIPT_ACTIONS[key]
+            action(key, tr(f"command.{key}") + "\t" + shortcuts[0], lambda mask=mask: self.toggle_script(mask),
+                   state.kind == UNIFORM and state.value == mask)
+        menu.addSeparator()
+        for key in CHARACTER_COMMANDS:
+            entry = menu.addAction(qt("qt." + key), lambda key=key: self.insert_note_character(key, cursor))
+            entry.setObjectName(key)
+        menu.addSeparator()
+
     def _notes_menu_at(self, position):
         cursor = self.notes.textCursor()
         pointed = self.notes.cursorForPosition(position)
@@ -1105,6 +1275,7 @@ class InfoEditor(QWidget):
             menu.addAction(qt("qt.note_link_open"), lambda: self.open_note_link(url))
             menu.addAction(qt("qt.note_link_copy"), lambda: QGuiApplication.clipboard().setText(url))
         if not self.notes.isReadOnly():
+            self._note_text_actions(menu, paragraph_cursor)
             align = menu.addMenu(t("Paragraph alignment"))
 
             def format_paragraph(value):
@@ -1120,6 +1291,7 @@ class InfoEditor(QWidget):
             if url:
                 menu.addAction(qt("qt.note_link_remove"), lambda: self.set_note_link(cursor, None))
             self.noteMenuRequested.emit(menu)
+        _fit_menu_columns(menu, self)
         try:
             menu.exec(self.notes.viewport().mapToGlobal(position))
         finally:
@@ -1157,10 +1329,7 @@ class InfoEditor(QWidget):
         self._flush_notes()
 
     def open_note_link(self, address):
-        try:
-            url = QUrl(note_url(address), QUrl.ParsingMode.StrictMode)
-        except ValueError:
-            url = QUrl()
+        url = _web_address(address)
         if not url.isValid() or not QDesktopServices.openUrl(url):
             self.error(qt("qt.note_link_open_error"))
 

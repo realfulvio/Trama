@@ -725,6 +725,8 @@ class LinkedTableCanvas:
             w.drawing.start(None)
         if getattr(w, "insets", None) is not None and w.insets.controller is not None and w.insets.controller.mode is not None:
             w.insets.controller.set_mode(None)
+        if w.xy_region_active():
+            w.exit_xy_region_mode()
         tools = self.toolbar
         if tools is not None and tools.mode:
             if tools.mode.name == "PAN":

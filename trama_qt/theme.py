@@ -53,7 +53,9 @@ LIGHT = dict(bg="#EEF1F4", panel="#FAFBFC", panel2="#F4F6F8", border="#D3DAE0", 
              toolbar_purple="#7045A8", toolbar_coral="#B34C49", toolbar_paper="#FAFCFF",
              toolbar_softblue="#CFE0F7", toolbar_softmint="#BEE6DA", toolbar_softamber="#F8DE9F",
              toolbar_softpurple="#E5D7F4", toolbar_softcoral="#F5D3CE", toolbar_off="#778894",
-             toolbar_offfill="#E3E8EC")
+             toolbar_offfill="#E3E8EC",
+             xy_select_rect="#0A7C76", xy_select_mark="#DE6917", xy_select_active="#C63535",
+             xy_select_halo="#FFFFFF")
 DARK = dict(bg="#0D1417", panel="#152025", panel2="#18252B", border="#22323A", text="#E3EBEE",
             text2="#9BABB3", text3="#6F808A", accent="#35B8AC", accent_dark="#6AD3C9", accent_hi="#4CC9BD",
             tint="#123936", field="#2E424B", field_hover="#445C66", hover="#1D2C32", on_accent="#04211E",
@@ -70,7 +72,9 @@ DARK = dict(bg="#0D1417", panel="#152025", panel2="#18252B", border="#22323A", t
             toolbar_purple="#C7A5F8", toolbar_coral="#F6A19A", toolbar_paper="#244052",
             toolbar_softblue="#294C72", toolbar_softmint="#27544E", toolbar_softamber="#5C4626",
             toolbar_softpurple="#4A3865", toolbar_softcoral="#633D42", toolbar_off="#718794",
-            toolbar_offfill="#263740")
+            toolbar_offfill="#263740",
+            xy_select_rect="#35B8AC", xy_select_mark="#FF9248", xy_select_active="#FB7777",
+            xy_select_halo="#FFFFFF")
 # Shadows under the panels (blur, vertical offset, opacity) and the veil over a window behind a modal dialog.
 SHADOWS = {False: ((18, 5, 0.10), (3, 1, 0.06)), True: ((20, 6, 0.55), (3, 1, 0.35))}
 SHADOW_RGB = {False: (18, 42, 52), True: (0, 0, 0)}
@@ -536,6 +540,9 @@ def stylesheet():
     QFrame#xySourceHeader {{ background: {t['panel2']}; border-bottom: 1px solid {t['border']}; border-radius: 0px; }}
     QTableView#xySourceSheetTable {{ border: 1px solid transparent; }}
     QTableView#xySourceSheetTable:focus {{ border: 1px solid {t['accent']}; }}
+    QTableWidget#characterGrid {{ border: 1px solid {t['border']}; }}
+    QTableWidget#characterGrid:focus {{ border: 1px solid {t['accent']}; }}
+    QTableWidget#characterGrid::item:hover:!selected {{ background: {t['hover']}; }}
     QSplitter#xySourceSplitter::handle {{ background: {t['border']}; }}
     QSplitter#xySourceSplitter::handle:hover {{ background: {t['accent']}; }}
     QFrame#layoutObjectsPane {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 0px; }}

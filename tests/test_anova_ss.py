@@ -119,6 +119,26 @@ class SumsOfSquaresAgainstDefinitions(unittest.TestCase):
         np.testing.assert_allclose(table.loc["Residual", "SS"], error, rtol=1e-9)
         return run, table
 
+    def test_type_three_resolves_a_small_effect_against_residual_variation(self):
+        # A and B are orthogonal with three equally spaced observations per cell.
+        # The coefficient of A in sum coding is exactly `effect`.
+        for offset, effect in product((0.0, 128.0), (0.0, 2.0**-31)):
+            with self.subTest(offset=offset, effect=effect):
+                frame = pd.DataFrame([
+                    {"A": str(a), "B": str(b), "Y": offset + 2*b + a*effect + noise}
+                    for a, b, noise in product((-1, 1), (-1, 1), (-1, 0, 1))
+                ])
+                table = engine.factorial_anova(frame, "Y", ["A", "B"], order=2)
+                expected_ss = len(frame) * effect**2
+                self.assertAlmostEqual(table.loc["Residual", "SS"], 8)
+                self.assertEqual(table.loc["Residual", "df"], 8)
+                if effect:
+                    np.testing.assert_allclose(table.loc["A", "SS"], expected_ss, rtol=2e-6, atol=0)
+                    self.assertLess(table.loc["A", "p"], 1.0)
+                else:
+                    self.assertLess(table.loc["A", "SS"], 1e-25)
+                    self.assertAlmostEqual(table.loc["A", "p"], 1.0, places=14)
+
     def test_selected_terms_match_the_definitions_for_every_type(self):
         for unbalanced in (False, True):
             frame = synthetic(unbalanced)

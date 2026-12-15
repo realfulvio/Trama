@@ -8,13 +8,14 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import numpy as np
+from scipy.stats import norm, rankdata
 
 from analisi import anova_diagnostics as diag, workbench
 from tests.test_legacy_recipes import var
 from trama_qt.project import Project, run_view
 
 
-def write_project(path, tests, graphs, *, presentation=False, saved_only=False):
+def write_project(path, tests, graphs, *, presentation=False, saved_only=False, residual_units=False):
     a, b = {"varIdx": 0, "varID": var("a")}, {"varIdx": 1, "varID": var("b", 1)}
     content = {
         "model": {"response": {"variable": {"id": var("y", 2)}, "definition": ""},
@@ -64,6 +65,14 @@ def write_project(path, tests, graphs, *, presentation=False, saved_only=False):
                 "uid": view, "format": "column", "dataFormat": "y_single", "dataSets": [view],
             }}
             records[f"data/sets/{view}.json"] = {"title": view.capitalize()}
+    if residual_units:
+        records["analyses/model/sheet.json"]["resultSheets"] = [{"uid": "qq", "title": "QQ plot"}]
+        records["analyses/model/result_sheets/qq.json"] = {"name": "QQ plot", "dataSheet": "qq"}
+        records["data/sheets/qq/sheet.json"] = {"table": {
+            "uid": "qq", "format": "xy", "dataFormat": "y_single", "xDataSet": "actual", "dataSets": ["expected"],
+        }}
+        records["data/sets/actual.json"] = {"title": "Actual residual"}
+        records["data/sets/expected.json"] = {"title": "Predicted residual"}
     with ZipFile(path, "w") as archive:
         for name, value in records.items():
             archive.writestr(name, json.dumps(value))
@@ -73,6 +82,8 @@ def write_project(path, tests, graphs, *, presentation=False, saved_only=False):
         if saved_only:
             archive.writestr("data/tables/overview/data.csv", "11\n")
             archive.writestr("data/tables/detail/data.csv", "29\n")
+        if residual_units:
+            archive.writestr("data/tables/qq/data.csv", "-2,-2.1\n2,2.1\n")
 
 
 def refresh(project, runs):
@@ -81,6 +92,24 @@ def refresh(project, runs):
 
 
 class ImportedANOVADiagnosticsTests(unittest.TestCase):
+    def test_saved_qq_axes_are_preserved_on_a_linked_and_recalculated_graph(self):
+        raw = np.array([-2., 0., 2., -1., 0., 1., -1., 0., 1., -3., 0., 3.])
+        expected = raw.mean() + raw.std(ddof=1) * norm.ppf((rankdata(raw) - 0.5) / len(raw))
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "qq.pzt"
+            write_project(source, {}, {"qqPlot": True}, residual_units=True)
+            project = Project()
+            project.load(source)
+            saved = Path(folder) / "qq.alab"
+            project.save(saved)
+            project = Project()
+            project.load(saved)
+            graph, = (run for run in project.runs if run.method == diag.METHOD)
+            self.assertEqual(graph.options[diag.QQ_SCALE], diag.QQ_RESPONSE)
+            self.assertEqual(refresh(project, [graph]), [])
+            points = graph.result.figure.axes[0].collections[0].get_offsets()
+            np.testing.assert_allclose(points, np.column_stack((raw, expected)), atol=1e-12, rtol=0)
+
     def test_analysis_notes_follow_the_results_after_two_imports_and_a_round_trip(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "notes.pzt"

@@ -7,18 +7,19 @@ from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QRectF, QSignalBlocker, QSizeF, Qt, QTimer
 from PySide6.QtGui import (QFont, QGuiApplication, QImage, QKeySequence, QPageLayout, QPageRanges, QPainter, QShortcut,
-                           QTextDocument, QTextOption, QTextTable)
+                           QTextCursor, QTextDocument, QTextOption, QTextTable)
 from PySide6.QtPrintSupport import QPageSetupDialog, QPrintDialog, QPrintPreviewWidget, QPrinter
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout
 from PIL.ImageQt import ImageQt
 
 from analisi.figure_export import DEFAULT_DPI, MAX_MM, MM, export_figure
-from analisi.i18n import tr, ui
-from analisi.info import NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE
+from analisi.i18n import tr
+from analisi.info import NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, NoteLayout
 from analisi.info_typography import note_pieces
 from analisi.layout_geometry import PT
 from analisi.legacy_pdf_preview import pdf_dimensions, render_pdf
 from analisi.legacy_zip_layout import imported_paper
+from analisi.text_markup import SUBSCRIPT, SUPERSCRIPT
 from analisi.worksheet_appearance import text_on_background
 
 from . import office, theme
@@ -145,8 +146,9 @@ class TextSheet:
     blocks stay in memory; a page whose block was released is laid out again when it is drawn.
     """
 
-    def __init__(self, title, html_chunks, *, metrics_scale=1, groups=None):
+    def __init__(self, title, html_chunks, *, metrics_scale=1, groups=None, format_document=None):
         self.title, self.html_chunks = title, html_chunks
+        self._format_document = format_document
         self._groups = groups or (lambda width: (_HtmlGroup(html) for html in html_chunks(width)))
         self._plans = OrderedDict()
         self._documents = OrderedDict()
@@ -298,6 +300,8 @@ class TextSheet:
         document.setPageSize(QSizeF(width * scale, _page_step(height * scale)))
         # Paper has a white background even when the application uses a dark palette.
         document.setHtml(f'<body style="color: black">{group.html(start, stop)}</body>')
+        if self._format_document is not None:
+            self._format_document(document, PT * scale)
         document.pageCount()
         return document
 
@@ -434,7 +438,8 @@ def _note_piece_html(text, mask, family, size, color, url):
         css.append(f"color:{color}")
     if css:
         part = f'<span style="{escape(";".join(css), quote=True)}">{part}</span>'
-    for flag, tag in ((NOTE_BOLD, "b"), (NOTE_ITALIC, "i"), (NOTE_UNDERLINE, "u")):
+    for flag, tag in ((NOTE_BOLD, "b"), (NOTE_ITALIC, "i"), (NOTE_UNDERLINE, "u"),
+                      (SUBSCRIPT, "sub"), (SUPERSCRIPT, "sup")):
         if mask & flag:
             part = f"<{tag}>{part}</{tag}>"
     if url is not None:
@@ -443,8 +448,10 @@ def _note_piece_html(text, mask, family, size, color, url):
 
 
 def _note_paragraphs_html(sheet):
-    pieces = note_pieces(sheet.notes, sheet.note_styles, sheet.note_typography, sheet.note_colors, sheet.note_links)
-    if not sheet.note_alignments:
+    pieces = note_pieces(sheet.notes, sheet.note_styles, sheet.note_typography, sheet.note_colors,
+                         sheet.note_links, sheet.note_scripts)
+    custom_layout = sheet.note_layout != NoteLayout()
+    if not sheet.note_alignments and not custom_layout:
         return f"<p>{''.join(_note_piece_html(*piece) for piece in pieces)}</p>"
     paragraphs = [[]]
     for text, *formatting in pieces:
@@ -456,7 +463,8 @@ def _note_paragraphs_html(sheet):
                 paragraphs[-1].append(_note_piece_html(part, *formatting))
     alignments = {index: alignment for start, stop, alignment in sheet.note_alignments
                   for index in range(start, stop)}
-    return "".join(f'<p align="{alignments.get(index, "left")}" style="margin:0">'
+    css = "margin:0;white-space:pre-wrap" if custom_layout else "margin:0"
+    return "".join(f'<p align="{alignments.get(index, "left")}" style="{css}">'
                    f'{"".join(parts) or "&nbsp;"}</p>' for index, parts in enumerate(paragraphs))
 
 
@@ -465,10 +473,26 @@ def info_sheet(sheet):
         title = f"<h1>{_html(sheet.title)}</h1>"
         linked = f"<p>{_html(tr('interface.linked_to', table=sheet.table))}</p>" if sheet.table else ""
         fields = "".join(f"<p><b>{_html(name)}</b> · {_html(value)}</p>" for name, value in sheet.fields)
-        notes = f"<h2>{_html(ui('Notes'))}</h2>{_note_paragraphs_html(sheet)}" if sheet.notes else ""
+        notes = f"<h2>{_html(qt('qt.text_notes'))}</h2>{_note_paragraphs_html(sheet)}" if sheet.notes else ""
         yield title + linked + fields + notes
 
-    return TextSheet(sheet.title, html_chunks, metrics_scale=10 if sheet.note_typography else 1)
+    def format_notes(document, units):
+        from .note_layout import block_format
+        # Only the final paragraphs are note text. The heading and fields keep their styles.
+        index = document.blockCount() - sheet.notes.count("\n") - 1
+        cursor = QTextCursor(document.findBlockByNumber(index))
+        cursor.movePosition(QTextCursor.MoveOperation.End, QTextCursor.MoveMode.KeepAnchor)
+        layout = sheet.note_layout
+        if layout.tab:
+            option = document.defaultTextOption()
+            # Unlike block margins, Qt scales tab distances to the paint device itself.
+            option.setTabStopDistance(layout.tab * QGuiApplication.primaryScreen().logicalDotsPerInchX())
+            document.setDefaultTextOption(option)
+        cursor.mergeBlockFormat(block_format(layout, units))
+
+    custom = sheet.notes and sheet.note_layout != NoteLayout()
+    return TextSheet(sheet.title, html_chunks, metrics_scale=10 if sheet.note_typography or custom else 1,
+                     format_document=format_notes if custom else None)
 
 
 class FamilyDocument:

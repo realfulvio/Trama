@@ -156,6 +156,7 @@ Nonlinear regression|Regressione non lineare
 Compare nonlinear models|Confronta modelli non lineari
 Compare models (AICc)|Confronta modelli (AICc)
 Multifactor ANOVA|ANOVA multifattoriale
+ANOVA diagnostic plot|Grafico diagnostico ANOVA
 Covariates|Covariate
 Result significant digits (0 = automatic)|Cifre significative nei risultati (0 = automatico)
 P-value display|Visualizzazione dei valori p
@@ -697,6 +698,7 @@ Define clusters by count or height to plot clustered data.|Definisci i gruppi pe
 Choose an axis with clusters defined by count or height.|Scegli una direzione con gruppi definiti per numero o altezza.
 Cluster the direction shown in the distance heat map.|Raggruppa le righe o le colonne, secondo la mappa scelta.
 Distance heat maps are limited to 512 observations per direction.|Le mappe delle distanze accettano fino a 512 osservazioni per direzione.
+Distance matrices are limited to 512 observations.|Le matrici delle distanze accettano fino a 512 osservazioni per direzione.
 Choose distinct graph types for the linked hierarchy graphs.|Scegli tipi diversi per i grafici collegati del raggruppamento gerarchico.
 Gap data|Dati della statistica Gap
 Gap plot|Grafico della statistica Gap
@@ -1964,6 +1966,13 @@ from .waterfall_plot_catalog import MESSAGES as _WATERFALL_MESSAGES  # noqa: E40
 
 CAPTIONS.update(_WATERFALL_CAPTIONS)
 MESSAGES.update(_WATERFALL_MESSAGES)
+
+# Paired dot plot (dumbbell): captions and engine/UI messages live in their own section.
+from .dumbbell_plot_catalog import CAPTIONS as _DUMBBELL_CAPTIONS  # noqa: E402
+from .dumbbell_plot_catalog import MESSAGES as _DUMBBELL_MESSAGES  # noqa: E402
+
+CAPTIONS.update(_DUMBBELL_CAPTIONS)
+MESSAGES.update(_DUMBBELL_MESSAGES)
 
 # Mosaic plot: captions and engine/UI messages live in their own section.
 from .mosaic_plot_catalog import CAPTIONS as _MOSAIC_CAPTIONS  # noqa: E402

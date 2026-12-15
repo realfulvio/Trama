@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from analisi.category_graphs import GROUPED_GRAPH
+from analisi import anova_diagnostics
 from analisi import auc_series, auc_uncertainty, meta_cumulative_labels, meta_subgroups_labels, ordinal_brant_labels
 from analisi.meta_analysis import META_ANALYSIS
 from analisi.ordinal_logit import ORDINAL_LOGIT
@@ -44,10 +45,14 @@ from analisi import hurdle_count, hurdle_count_labels
 from analisi import canonical_correlation, canonical_correlation_labels
 from analisi import pls_regression, pls_regression_labels
 from analisi import ridge_regression, ridge_regression_labels
+from analisi import ridge_logit, ridge_logit_labels
+from analisi import elastic_net, elastic_net_labels
 from analisi import distance_correlation, distance_correlation_labels
 from analisi import permanova, permanova_labels
 from analisi import sign_test, sign_test_labels
+from analisi import friedman_pairs_labels
 from analisi import mann_kendall, mann_kendall_labels
+from analisi import cmh_strata, cmh_strata_labels
 from analisi import control_chart, control_chart_labels
 from analisi import gage_rr, gage_rr_labels
 from analisi import pcoa, pcoa_labels
@@ -64,6 +69,7 @@ from analisi import replicate_traces, replicate_traces_labels
 from analisi import mosaic_plot, mosaic_plot_labels
 from analisi import ridgeline_plot, ridgeline_plot_labels
 from analisi import waterfall_plot, waterfall_plot_labels
+from analisi import dumbbell_plot, dumbbell_plot_labels
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
 from analisi.xy_series import SHEET as XY_VALUES, SOURCE_ROW, X_DISTANCE, XY_METHOD, Y_COLUMN
@@ -149,6 +155,12 @@ _PARALLEL_HEADERS = {
     "Reason": "parallel.col.reason",
     "Excluded cells": "parallel.col.excluded_cells",
 }
+_ANOVA_DIAGNOSTIC_SHEETS = {
+    anova_diagnostics.SHEET: "anova.diag.field.diagnostics",
+    anova_diagnostics.SUMMARY: "anova.diag.sheet.summary",
+    anova_diagnostics.ASSUMPTION_SHEET: "anova.diag.sheet.assumptions",
+    anova_diagnostics.QQ_SHEET: "anova.diag.sheet.qq",
+}
 _PARALLEL_SHEETS = {
     parallel_coordinates.DATA_SHEET: "parallel.sheet.data",
     parallel_coordinates.LIMITS_SHEET: "parallel.sheet.limits",
@@ -208,6 +220,10 @@ def result_labels(method, title, frame=None):
         return pls_regression_labels.labels(title, frame)
     if method == ridge_regression.METHOD:
         return ridge_regression_labels.labels(title, frame)
+    if method == ridge_logit.METHOD:
+        return ridge_logit_labels.labels(title, frame)
+    if method == elastic_net.METHOD:
+        return elastic_net_labels.labels(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.labels(title, frame)
     if method == permanova.METHOD:
@@ -216,6 +232,10 @@ def result_labels(method, title, frame=None):
         return sign_test_labels.labels(title, frame)
     if method == mann_kendall.METHOD:
         return mann_kendall_labels.labels(title, frame)
+    if method == cmh_strata.METHOD:
+        return cmh_strata_labels.labels(title, frame)
+    if method == "Friedman" and friedman_pairs_labels.owns(title):
+        return friedman_pairs_labels.labels(title, frame)
     if method == control_chart.METHOD:
         return control_chart_labels.labels(title, frame)
     if method == gage_rr.METHOD:
@@ -291,6 +311,8 @@ def result_labels(method, title, frame=None):
         return kmeans_new_observations_labels.labels(title, frame)
     if method == waterfall_plot.METHOD:
         return waterfall_plot_labels.labels(title, frame)
+    if method == dumbbell_plot.METHOD:
+        return dumbbell_plot_labels.labels(title, frame)
     if method == mosaic_plot.METHOD:
         return mosaic_plot_labels.labels(title, frame)
     if method == alluvial_plot.METHOD:
@@ -303,6 +325,8 @@ def result_labels(method, title, frame=None):
         return replicate_traces_labels.labels(title, frame)
     if method == ridgeline_plot.METHOD:
         return ridgeline_plot_labels.labels(title, frame)
+    if method == "Multifactor ANOVA" and title in _ANOVA_DIAGNOSTIC_SHEETS:
+        return tr(_ANOVA_DIAGNOSTIC_SHEETS[title]), {}
     if method == "Multifactor ANOVA" and title in anova_hc3.SHEETS:
         return anova_hc3_labels.labels(title, frame)
     if method == "Multifactor ANOVA" and title == MODEL_TERMS_SHEET and frame is not None and OMITTED_LOWER_TERMS in frame:
@@ -409,6 +433,10 @@ def result_cells(method, title, frame):
         return pls_regression_labels.cells(title, frame)
     if method == ridge_regression.METHOD:
         return ridge_regression_labels.cells(title, frame)
+    if method == ridge_logit.METHOD:
+        return ridge_logit_labels.cells(title, frame)
+    if method == elastic_net.METHOD:
+        return elastic_net_labels.cells(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.cells(title, frame)
     if method == permanova.METHOD:
@@ -417,6 +445,10 @@ def result_cells(method, title, frame):
         return sign_test_labels.cells(title, frame)
     if method == mann_kendall.METHOD:
         return mann_kendall_labels.cells(title, frame)
+    if method == cmh_strata.METHOD:
+        return cmh_strata_labels.cells(title, frame)
+    if method == "Friedman" and friedman_pairs_labels.owns(title):
+        return friedman_pairs_labels.cells(title, frame)
     if method == control_chart.METHOD:
         return control_chart_labels.cells(title, frame)
     if method == gage_rr.METHOD:
@@ -525,6 +557,8 @@ def result_cells(method, title, frame):
         return kmeans_new_observations_labels.cells(title, frame)
     if method == waterfall_plot.METHOD:
         return waterfall_plot_labels.cells(title, frame)
+    if method == dumbbell_plot.METHOD:
+        return dumbbell_plot_labels.cells(title, frame)
     if method == mosaic_plot.METHOD:
         return mosaic_plot_labels.cells(title, frame)
     if method == alluvial_plot.METHOD:

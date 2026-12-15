@@ -92,17 +92,19 @@ def note_alignments(spans, text, limit):
     return tuple(span for span in valid if span[2] != "left")
 
 
-def note_pieces(text, styles, typography, colors=(), links=()):
+def note_pieces(text, styles, typography, colors=(), links=(), scripts=()):
     """Yield the independent character formatting for each contiguous text piece."""
     end = len(text)
     boundaries = {0, end}
-    for start, stop, *_ in (*styles, *typography, *colors, *links):
+    for start, stop, *_ in (*styles, *typography, *colors, *links, *scripts):
         boundaries.update((start, stop))
     styles = iter((*styles, (end, end, 0)))
     typography = iter((*typography, (end, end, None, None)))
     colors = iter((*colors, (end, end, None)))
     links = iter((*links, (end, end, None)))
+    scripts = iter((*scripts, (end, end, 0)))
     style, face, ink, link = next(styles), next(typography), next(colors), next(links)
+    script = next(scripts)
     for start, stop in pairwise(sorted(boundaries)):
         if start >= style[1]:
             style = next(styles)
@@ -112,7 +114,11 @@ def note_pieces(text, styles, typography, colors=(), links=()):
             ink = next(colors)
         if start >= link[1]:
             link = next(links)
+        if start >= script[1]:
+            script = next(scripts)
         mask = style[2] if start >= style[0] else 0
+        if start >= script[0]:
+            mask |= script[2]
         family, size = face[2:] if start >= face[0] else (None, None)
         color = ink[2] if start >= ink[0] else None
         url = link[2] if start >= link[0] else None

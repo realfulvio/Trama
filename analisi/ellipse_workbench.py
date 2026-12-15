@@ -259,6 +259,22 @@ def _contour(points, overlay, level):
     return contour
 
 
+def _center_coordinates(points):
+    if not len(points):
+        return (np.nan, np.nan)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        center = points.mean(axis=0)
+        overflowed = ~np.isfinite(center)
+        if overflowed.any():
+            # The sum can overflow even though the mean is within the range of the observations.
+            affected = points[:, overflowed]
+            _, exponent = np.frexp(np.max(np.abs(affected), axis=0))
+            scaled = np.ldexp(affected, -exponent)
+            mean = np.clip(scaled.mean(axis=0), scaled.min(axis=0), scaled.max(axis=0))
+            center[overflowed] = np.ldexp(mean, exponent)
+    return center
+
+
 def draw_confidence_overlays(axes, frame, options, point_colors, *, allow_unavailable=False):
     """Draw contours from source XY data and summarize each observed contour group.
 
@@ -304,8 +320,7 @@ def draw_confidence_overlays(axes, frame, options, point_colors, *, allow_unavai
     has_fill = False
     for index, (label, part) in enumerate(groups):
         points = part[[x, y]].to_numpy()
-        with np.errstate(over="ignore", invalid="ignore"):
-            center_x, center_y = points.mean(axis=0) if len(points) else (np.nan, np.nan)
+        center_x, center_y = _center_coordinates(points)
         row = {"Group": str(label), "N": len(points), "Center X": center_x, "Center Y": center_y,
                "Overlay": overlay, "Level (%)": level, "Status": "Drawn"}
         rows.append(row)

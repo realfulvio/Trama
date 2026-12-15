@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from .info import (BASE_NOTE_COLORS, NOTE_PAPER_ACCENTS, InfoSelection, InfoSheet, InfoWidths,
-                   MAX_INFO_SHEETS, NoteAppearance, info_contexts, validate_info_sheets)
+                   MAX_INFO_SHEETS, NoteAppearance, NoteLayout, info_contexts, validate_info_sheets)
 from .analysis_chain import AnalysisGraph, MAX_ANALYSIS_NODES, ResultSource, valid_analysis_id
 from .analysis_labels import validate_labels
 from .sheet_metadata import read_sheet_metadata, store_sheet_metadata
@@ -1494,9 +1494,11 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
     if info_sheets:
         validate_info_sheets(info_sheets, tables)
         records, appearances, widths, selections, typography, note_colors = [], {}, {}, {}, {}, {}
-        date_rows, note_links, note_alignments, extra_note_colors = [], {}, {}, {}
+        date_rows, note_links, note_alignments, note_scripts, extra_note_colors = [], {}, {}, {}, {}
         paper_accents = {}
         default_widths = InfoWidths()
+        default_layout = NoteLayout()
+        note_layouts = {}
         for sheet in info_sheets:
             record = {
                 "title": sheet.title,
@@ -1554,6 +1556,10 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                 note_links[sheet.uid] = sheet.note_links
             if sheet.note_alignments:
                 note_alignments[sheet.uid] = sheet.note_alignments
+            if sheet.note_scripts:
+                note_scripts[sheet.uid] = sheet.note_scripts
+            if sheet.note_layout != default_layout:
+                note_layouts[sheet.uid] = asdict(sheet.note_layout)
             records.append(record)
         data["info_sheets"] = records
         if date_rows:
@@ -1570,6 +1576,10 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             data["info_note_links"] = note_links
         if note_alignments:
             data["info_note_alignments"] = note_alignments
+        if note_scripts:
+            data["info_note_scripts"] = note_scripts
+        if note_layouts:
+            data["info_note_layouts"] = note_layouts
         if extra_note_colors:
             data["note_color_overrides"] = extra_note_colors
         if paper_accents:
@@ -1888,6 +1898,12 @@ def _decode_workspace(obj, *, include_info):
     note_alignments = obj.get("info_note_alignments", {})
     if not isinstance(note_alignments, dict) or set(note_alignments) - info_ids:
         raise ValueError("Invalid Info note alignments.")
+    note_scripts = obj.get("info_note_scripts", {})
+    if not isinstance(note_scripts, dict) or set(note_scripts) - info_ids:
+        raise ValueError("Invalid Info note scripts.")
+    note_layouts = obj.get("info_note_layouts", {})
+    if not isinstance(note_layouts, dict) or set(note_layouts) - info_ids:
+        raise ValueError("Invalid Info note layouts.")
     try:
         sheets = []
         default_widths = InfoWidths()
@@ -1905,7 +1921,8 @@ def _decode_workspace(obj, *, include_info):
             sheets.append(InfoSheet(**record, note_appearance=appearance, selection=selection, has_date_row=uid in date_rows,
                                     widths=sheet_widths, note_typography=typography.get(uid, ()),
                                     note_colors=note_colors.get(uid, ()), note_links=note_links.get(uid, ()),
-                                    note_alignments=note_alignments.get(uid, ())))
+                                    note_alignments=note_alignments.get(uid, ()), note_scripts=note_scripts.get(uid, ()),
+                                    note_layout=NoteLayout(**note_layouts.get(uid, {}))))
     except TypeError as error:
         raise ValueError("Invalid saved Info sheet.") from error
     contexts = info_contexts(sheets)

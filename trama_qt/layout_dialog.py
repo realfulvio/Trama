@@ -790,9 +790,13 @@ class LayoutGraphDialog(QDialog):
         body = theme.scroll_body(self)
         self.form = form = QFormLayout()
         body.addLayout(form, 1)
-        hint = QLabel(qt("qt.imported_layout_fit_hint" if self.imported else "qt.layout_drag_hint"))
-        hint.setObjectName("contextHint")
-        hint.setWordWrap(True)
+        key = "qt.imported_layout_fit_hint" if self.imported else "qt.layout_drag_hint"
+        if hasattr(parent, "layout_hint"):
+            hint = parent.layout_hint(key, self)
+        else:
+            hint = QLabel(qt(key))
+            hint.setObjectName("contextHint")
+            hint.setWordWrap(True)
         form.addRow(hint)
         self.panels = QComboBox()
         self.panels.setAccessibleName(qt("qt.layout_panel"))

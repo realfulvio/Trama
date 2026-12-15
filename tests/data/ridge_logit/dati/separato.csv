@@ -1,0 +1,9 @@
+ID,Esito,Dose,Segnale
+P01,no,-4,-8
+P02,no,-3,-6
+P03,no,-2,-4
+P04,no,-1,-2
+P05,si,1,2
+P06,si,2,4
+P07,si,3,6
+P08,si,4,8

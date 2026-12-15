@@ -21,6 +21,8 @@ Parte da una tabella dati, un risultato, un grafico, un layout, un layout recupe
 
 **Indipendenza.** Le copie hanno nuovi identificatori; i collegamenti tra analisi, le sorgenti dei confronti statistici, gli stili dei grafici e i pannelli dei layout puntano alle copie e gli slot vengono compattati. Un riferimento già interrotto resta interrotto, in modo esplicito. Dati, attributi, formule, esclusioni, opzioni e stili sono copie profonde: modificare la copia non cambia l’originale. Le ricette di importazione non selezionate non vengono reinserite.
 
+Quando inserisci in un layout una **copia modificabile** da un altro progetto, viaggiano anche i fogli associati alla ricetta, come le nuove osservazioni del K-means e le osservazioni supplementari della PCA. La ricetta usa il nome assegnato alla copia, anche in caso di collisione.
+
 **Info.** Gli Info collegati vengono copiati, con note formattate identiche, e collegati alle nuove tabelle: una formula `INFO("Scale")` legge il valore della copia. Gli Info di progetto restano condivisi (l’anteprima lo dice). Eccezione: se l’unico Info è di progetto e la famiglia copre tutte le tabelle, ogni tabella copiata riceve uno snapshot locale; cambiarlo non tocca l’originale né le altre copie.
 
 **Transazione.** Anteprima e Annulla non aggiungono nulla e non rendono il progetto modificato. Nomi, dipendenze e budget (256 tabelle, 128 layout, 500 Info, 65.536 nodi di analisi, senza un limite separato per una catena) sono validati prima di applicare. La copia gira sul worker e viene applicata nel thread dell’interfaccia solo quando è completa; **Annulla calcolo** scarta tutto. Durante un calcolo il comando è rifiutato con un messaggio. I risultati della copia non vengono mai presi dalla cache dell’originale: si calcolano all’apertura e un modello che fallisce resta non calcolato.
@@ -43,6 +45,8 @@ Scrive la famiglia in un `.alab` autonomo, con la scelta di includere i layout e
 **Duplicate family…** (Family menu, Linked sheets popup, navigator context menu) copies a data table, result, graph, layout, supported recovered layout or linked Info sheet with everything it depends on and everything that depends on it, as an independent family: new identities, remapped result inputs and comparison sources, deep-copied data, formulas, exclusions, options and styles. From data you name the new table; from other sheets you type a literal prefix. A name already in use is an error under the field. A project-wide Info sheet stays shared, except when it is the only Info sheet and the family covers every table: each copied table then gets a local snapshot. Preview and Cancel add nothing; the copy runs on the worker and is applied whole, or not at all. Copies are calculated when opened.
 
 Analyses can carry a persistent literal name, stored in an optional `analysis_labels` key of the `.alab` file (format unchanged) and never sent to the statistical engine.
+
+An **editable copy** placed in a layout from another project includes the worksheets the analysis reads, such as new K-means observations or supplementary PCA observations. Its recipe uses the copied worksheet names, including any suffix added to resolve a collision.
 
 **Save family as…** writes the family (optionally with its layouts, the other panels they show and everything those need, plus the project-wide constants the formulas read) as a standalone `.alab`. The current project is not changed, its own path is refused, cancelling writes nothing and a failed write keeps an existing file.
 

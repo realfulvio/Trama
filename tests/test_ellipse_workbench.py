@@ -145,6 +145,19 @@ class ConfidenceOverlayTests(unittest.TestCase):
         self.assertEqual(marker.get_linestyle(), "None")
         np.testing.assert_array_equal(marker.get_xydata(), [(5, 7)])
 
+    def test_large_finite_coordinates_keep_the_center_and_marker(self):
+        axes = self.axes
+        data = pd.concat([SQUARE] * 250, ignore_index=True)
+        data["x"] = 1e306 + data["x"] * 1e304
+        data["y"] = -1e306 + data["y"] * 2e304
+        summary = draw_confidence_overlays(axes, data, {**BASE, "Center marker": "Diamond"}, {})
+        self.assertEqual(summary.loc[0, "Status"], "Drawn")
+        contour, center = axes.lines
+        self.assertTrue(np.isfinite(contour.get_xydata()).all())
+        np.testing.assert_allclose(summary.loc[0, ["Center X", "Center Y"]].to_numpy(dtype=float),
+                                   [1e306, -1e306], rtol=2e-15, atol=0)
+        np.testing.assert_allclose(center.get_xydata(), [[1e306, -1e306]], rtol=2e-15, atol=0)
+
     def test_legacy_hull_is_closed_and_ignores_confidence_level(self):
         frame = pd.concat([SQUARE, pd.DataFrame({"x": [0], "y": [0]})])
         summary = draw_confidence_overlays(

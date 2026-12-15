@@ -146,6 +146,46 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(len(canvas.figure.axes), 1)
         self.assertEqual(len(canvas.figure.artists), 1)  # The connector is part of the page.
 
+    def test_restore_suppressed_layout_tips_keeps_project_and_other_preferences(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QToolButton
+        from analisi.i18n import load_preferences, save_preferences
+        from trama_qt.window import MainWindow
+
+        w = self.window
+        prefs = self.folder / "settings.json"
+        save_preferences(prefs, unrelated=123)
+        key = "qt.imported_layout_click_hint"
+        revision = w.project.revision
+        with patch("trama_qt.window.config_path", return_value=prefs):
+            tip = w.layout_hint(key, w.page)
+            dismiss = tip.findChild(QToolButton)
+            self.assertTrue(dismiss.toolTip())
+            restore = w.actions["restore_alerts"]
+            self.assertFalse(restore.isEnabled())
+            dismiss.click()
+            self.assertTrue(tip.isHidden())
+            self.assertTrue(restore.isEnabled())
+            self.assertEqual(load_preferences(prefs)["hidden_layout_hints"], [key])
+            other = MainWindow()
+            try:
+                self.assertIn(key, other.hidden_layout_hints)
+                self.assertTrue(other.actions["restore_alerts"].isEnabled())
+            finally:
+                other.close()
+                other.deleteLater()
+            restore.trigger()
+            self.assertFalse(tip.isHidden())
+            self.assertFalse(restore.isEnabled())
+            self.assertEqual(load_preferences(prefs)["unrelated"], 123)
+            self.assertEqual(load_preferences(prefs)["hidden_layout_hints"], [])
+            self.assertEqual(w.project.revision, revision)
+            with patch("trama_qt.window.save_preferences", side_effect=OSError("read only")), patch.object(w, "error") as error:
+                dismiss.click()
+                error.assert_called_once()
+            self.assertFalse(tip.isHidden())
+            self.assertFalse(restore.isEnabled())
+
     def test_imported_layout_placement_dialog_shows_context_and_fills_the_clicked_panel(self):
         from unittest.mock import patch
         from PySide6.QtCore import QPoint
@@ -3390,10 +3430,16 @@ class QtShellTests(unittest.TestCase):
         QTest.keyClick(table, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
         QTest.keyClick(table, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
         self.app.clipboard().setText("sentinel")
-        self.assertFalse(window.actions["cut"].isEnabled())
+        self.assertTrue(window.actions["cut"].isEnabled())
         QTest.keyClick(table, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
-        self.assertEqual(self.app.clipboard().text(), "sentinel")
+        self.assertEqual(self.app.clipboard().text().replace("\r\n", "\n"), "Dose\t2,5\nSite\tNord")
+        self.assertEqual(editor.sheet.fields, (("Run", "001"), ("", ""), ("", "")))
+        window.actions["undo"].trigger()
         self.assertEqual(editor.sheet.fields, sheet.fields)
+        table.setCurrentCell(1, 0)
+        QTest.keyClick(table, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+        QTest.keyClick(table, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+        self.app.clipboard().setText("sentinel")
         self.assertTrue(window.actions["clear_cells"].isEnabled())
         QTest.keyClick(table, Qt.Key.Key_Delete)
         self.assertEqual(editor.sheet.fields, (("Run", "001"), ("", ""), ("", "")))
@@ -7432,6 +7478,34 @@ class QtShellTests(unittest.TestCase):
         status = run(folder, languages=("en",))
         self.assertEqual(status, "PASS", (folder / "report.txt").read_text(encoding="utf-8"))
         self.assertGreater(len(list(folder.glob("en-*.png"))), 25)
+
+    def test_desktop_smoke_honors_the_requested_window_size(self):
+        from unittest.mock import patch
+        from trama_qt.smoke import SCENARIOS, run
+
+        measured = []
+        folder = self.folder / "small-smoke"
+        requested = (720, 560)
+        with patch.dict(SCENARIOS, {"geometry-check": lambda smoke, window: measured.append((window.width(), window.height()))}):
+            self.assertEqual(run(folder, languages=("en",), scenario="geometry-check", size=requested), "PASS")
+        self.assertEqual(measured, [requested])
+        report = (folder / "report.txt").read_text(encoding="utf-8")
+        self.assertIn("Requested 720×560, actual window 720×560", report)
+
+    def test_desktop_smoke_flag_selects_the_theme(self):
+        from unittest.mock import patch
+        from trama_qt import theme
+        from trama_qt.app import main
+        from trama_qt.smoke import SCENARIOS
+
+        measured = []
+        folder = self.folder / "dark-smoke"
+        previous = theme.STATE["mode"]
+        self.addCleanup(theme.set_mode, previous, self.app, remember=False)
+        with patch.dict(os.environ, {"TRAMA_THEME": "light"}), patch.dict(
+                SCENARIOS, {"theme-check": lambda smoke, window: measured.append(theme.STATE["dark"])}):
+            self.assertEqual(main(["trama", "--smoke", str(folder), "--only", "theme-check", "--theme", "dark"]), 0)
+        self.assertEqual(measured, [True, True])
 
     def test_every_dialog_builds_and_reads_its_defaults(self):
         from analisi.workbench import METHODS

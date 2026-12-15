@@ -44,6 +44,8 @@ def main(argv=None):
         if len(selectors) > 1 or any(not value or value.startswith("--") for value in selectors):
             print("Usage: python -m trama_qt --smoke FOLDER [--scenario NAME | --only NAME]")
             return 2
+        if (smoke_theme := _option(argv, "--theme")) in ("light", "dark", "system"):
+            os.environ["TRAMA_THEME"] = smoke_theme
     if "--smoke" in argv and (scenario is not None or only is not None):
         # A dedicated smoke never reads the user's preferences.
         folder = _option(argv, "--smoke")
@@ -212,6 +214,16 @@ def main(argv=None):
             from .ridge_smoke import run as ridge_smoke  # Ridge regression only: EN/IT, --theme, --size WxH.
             status = ridge_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                  size=_option(argv, "--size"))
+        elif only == "qt-ridge-logit":
+            from .ridge_logit_smoke import run as ridge_logit_smoke  # Binary ridge logistic only: EN/IT, --theme, --size.
+            status = ridge_logit_smoke(folder,
+                                       dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                       size=_option(argv, "--size"))
+        elif only == "qt-elastic-net":
+            from .elastic_net_smoke import run as elastic_net_smoke  # Elastic net only: EN/IT, --theme, --size WxH.
+            status = elastic_net_smoke(folder,
+                                       dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                       size=_option(argv, "--size"))
         elif only == "qt-permanova":
             from .permanova_smoke import run as permanova_smoke  # PERMANOVA only: EN/IT, --theme, --size WxH.
             status = permanova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
@@ -264,6 +276,14 @@ def main(argv=None):
             from .mann_kendall_smoke import run as mk_smoke  # Mann–Kendall trend only: EN/IT, --theme, --size WxH.
             status = mk_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                               size=_option(argv, "--size"))
+        elif only == "qt-stratified-tables":
+            from .cmh_strata_smoke import run as stratified_smoke  # Stratified 2×2 tables: EN/IT, --theme, --size.
+            status = stratified_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                      size=_option(argv, "--size"))
+        elif only == "qt-friedman-pairs":
+            from .friedman_pairs_smoke import run as friedman_pairs_smoke  # Paired rank permutations: EN/IT, --theme, --size.
+            status = friedman_pairs_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                          size=_option(argv, "--size"))
         elif only == "qt-hurdle-count":
             from .hurdle_smoke import run as hurdle_smoke  # Hurdle count regression only: EN/IT, --theme, --size WxH.
             status = hurdle_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
@@ -397,6 +417,9 @@ def main(argv=None):
         elif only == "qt-waterfall-plot":
             from .waterfall_plot_smoke import run
             status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")
+        elif only == "qt-dumbbell-plot":
+            from .dumbbell_plot_smoke import run
+            status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")
         elif only == "qt-ridgeline-plot":
             from .ridgeline_plot_smoke import run
             status = run(folder, dark=os.environ.get("TRAMA_THEME") == "dark")
@@ -412,7 +435,17 @@ def main(argv=None):
             if scenario is not None and scenario not in SCENARIOS:
                 print(f"Unknown scenario {scenario}. Choose: {', '.join(SCENARIOS)}")
                 return 2
-            status = run(folder, scenario=scenario)
+            size = None
+            if "--size" in argv:
+                try:
+                    width, height = map(int, (_option(argv, "--size") or "").lower().split("x"))
+                    if min(width, height) <= 0:
+                        raise ValueError
+                except ValueError:
+                    print("Use --size WIDTHxHEIGHT with positive dimensions.")
+                    return 2
+                size = (width, height)
+            status = run(folder, scenario=scenario, size=size)
         smoke_name = only or scenario
         print(f"Qt smoke: {status} ({folder}{f', {smoke_name}' if smoke_name else ''})")
         return 0 if status == "PASS" else 1

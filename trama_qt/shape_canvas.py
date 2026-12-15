@@ -206,6 +206,7 @@ class GraphDrawing:
     def allowed(self):
         w, tools = self.window, self.toolbar
         return (w.gallery is None and w.job is None and self.controller is not None
+                and not w.xy_region_active()
                 and not (tools is not None and tools.mode)
                 and not (w.inspector is not None and w.inspector.has_draft))
 
@@ -282,6 +283,8 @@ class GraphDrawing:
             w.dispose_inspector()
         if getattr(w, "table_move", None) is not None and w.table_move.active:
             w.table_move.start(False)
+        if w.xy_region_active():
+            w.exit_xy_region_mode()
         if getattr(w, "insets", None) is not None and w.insets.controller is not None and w.insets.controller.mode is not None:
             w.insets.controller.set_mode(None)
         tools = self.toolbar

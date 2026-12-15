@@ -131,18 +131,33 @@ def legacy_xy_limits(*, layout_type=34, form=30, x_owner=1, blank=0x100000, widt
     return document([0], source)
 
 
-def worksheet_note(uid, text, *, color=3, flags=0, size_delta=0, older=False, xy=(180, 110), typography=False):
+def worksheet_note(uid, text, *, color=3, flags=0, size_delta=0, older=False, xy=(180, 110), typography=False,
+                   formatting=None, paragraphs=()):
     settings = bytearray(145 if older else 153)
     struct.pack_into("<8i", settings, 12, *xy, 540, 300, 1030, 725, color, flags)
-    header = struct.pack("<4H10x", 0xFFFF, 2, 1, len(text) + size_delta)
     if typography:
         emphasis = (struct.pack("<HHIHIHIHIHI", 2, 4, 0, 0, 2, 9, 12500, 2, 1, 8, 0xFFBC4520)
                     + struct.pack("<HIHI", 1, 4, 2, 0))
     else:
         emphasis = struct.pack("<HHIHIHIHI", 2, 1, 0, 2, 1, 1, 4, 2, 0)
-    body = group(0x98, header, record(0x2C, text), record(0x2D, emphasis))
+    count, emphasis = formatting if formatting is not None else (2, emphasis)
+    header = struct.pack("<4H10x", 0xFFFF, count, 1, len(text) + size_delta)
+    body = group(0x98, header, record(0x2C, text), record(0x2D, emphasis),
+                 *(record(0x2E, payload) for payload in paragraphs))
     screen = struct.pack("<III", 1, 0, 0) if older else struct.pack("<IIII", 2, 1600, 900, 96)
     return group(0x96, struct.pack("<H", uid), record(0x97, settings), body, record(0xE9, screen))
+
+
+def aligned_worksheet_note(uid, *, duplicate_style=False):
+    text = b"First\r\nNext\rLeft\r\rLast"
+    style = (struct.pack("<H", 3)
+             + struct.pack("<HIHIHI", 2, 0, 2, 1, 5, 0)
+             + struct.pack("<HIHI", 1, text.index(b"Left"), 5, 1)
+             + struct.pack("<HIHI", 1, text.index(b"Last"), 5, 2))
+    paragraphs = tuple(struct.pack("<4H", i, 1, 100, value) for i, value in enumerate((2, 0, 6)))
+    if duplicate_style:
+        paragraphs = (*paragraphs, paragraphs[0])
+    return worksheet_note(uid, text, formatting=(3, style), paragraphs=paragraphs)
 
 
 def modern_grouped_project(*, linked_x=0, format_sentinels=True, first_status=73, group_marker=3):
@@ -212,6 +227,16 @@ class LegacyBinaryTests(unittest.TestCase):
         self.assertEqual(note.styles, ((0, 4, 1),))
         self.assertEqual(note.typography, ((0, 11, "Georgia", 12.5),))
         self.assertEqual(note.colors, ((0, 11, "#2045bc"),))
+
+    def test_worksheet_note_keeps_paragraph_alignment_and_ignores_duplicate_styles(self):
+        table = sheet(3, b"Experiment", links=[(0, 1, 1)],
+                      datasets=[dataset(1, 3, 8, b"Response", [(1, 3)])],
+                      notes=[aligned_worksheet_note(0), aligned_worksheet_note(1, duplicate_style=True)])
+        valid, ambiguous = self.load(document([3], table), restore=True)["Experiment"].attrs[WORKSHEET_NOTES]
+        self.assertEqual(valid.text, "First\nNext\nLeft\n\nLast")
+        self.assertEqual(valid.alignments, ((0, 2, "right"), (4, 5, "center")))
+        self.assertEqual(valid.styles, ((0, 11, 1), (11, 17, 1), (17, 21, 1)))
+        self.assertEqual(ambiguous, valid._replace(alignments=()))
 
     def test_index_and_dataset_links_preserve_order(self):
         unlisted = sheet(9, b"Result", mode=12)

@@ -10,6 +10,7 @@ from analisi.i18n import tr, ui
 from analisi.sheet_metadata import HIGHLIGHTS
 
 from . import theme
+from .characters import CHARACTER_COMMANDS
 from .strings import qt
 from .text_format import ICONS as TEXT_ICONS, MENU as TEXT_MENU, ToolbarTextControls
 from .toolbar_icons import ICONS as TOOLBAR_ART
@@ -35,19 +36,24 @@ SECTION_COMMANDS = {
     "layout": ("bar.layouts", "layout", "L"),
 }
 SECTION_ACTIONS = tuple(f"section_{kind}" for kind in SECTION_COMMANDS)
+ZOOM_PRESETS = (10, 50, 75, 100, 150, 200, 400, 600, 800, 1000)
+ZOOM_COMMANDS = ("fit_layout_page", "fit_graph", "sheet_zoom_in", "sheet_zoom_out",
+                 *("sheet_zoom_reset" if level == 100 else f"zoom_{level}" for level in ZOOM_PRESETS))
 HIGHLIGHT_COMMANDS = {f"sheet_highlight_{color or 'none'}": color for color in (*HIGHLIGHTS, None)}
 NOTE_PAPERS = ("yellow", "red", "blue", "green", "purple", "orange", "steel")
 NEW_NOTE_COMMANDS = {f"new_note_{color}": color for color in NOTE_PAPERS}
 FAMILY_HIGHLIGHT_COMMANDS = {f"family_highlight_{color or 'none'}": color for color in (*HIGHLIGHTS, None)}
 RESULT_TABLE_COMMANDS = tuple(f"result_table_{number}" for number in range(1, 10))
+SHEET_STEPS = ("previous_in_section", "next_in_section")
+RESULT_STEPS = ("next_result_tab", "previous_result_tab")
 
 
 MENUS = (
     ("File", ("new_project", "new_table", "open", "import", "import_excel", "refresh_source", "source_link",
               "source_links", "recover", "|",
-              "save", "save_as", "save_template", "new_from_template", "|", "export", "export_options",
+              "save", "save_as", "save_copy", "save_template", "new_from_template", "|", "export", "export_options",
               "export_pdf", "export_batch", "export_report", "export_excel", "send_word", "send_powerpoint", "|",
-              "print", "print_preview", "page_setup", "|", "close_project", "exit")),
+              "print", "print_preview", "page_setup", "|", "close_project", "close_all_projects", "exit")),
     ("Edit", ("undo", "redo", "|", "cut", "copy", "paste", "paste_transpose", "paste_special", "paste_table",
               "|", *SELECTION_COMMANDS, "|", "clear_cells", "|", "find_cells", "replace_cells", "find_project", "|",
               "exclude", "move_rows_up", "move_rows_down", "move_rows_first", "move_rows_last",
@@ -55,30 +61,34 @@ MENUS = (
               "delete_rows", "delete_columns", "remove_layout_text", "|",
               "sheet_duplicate", "sheet_delete", "sheet_move_up", "sheet_move_down", "sheet_reorder", "sheet_freeze",
               "sheet_rename", *HIGHLIGHT_COMMANDS, "|", "freeze_formula")),
-    ("View", ("navigator", "find_sheet", "combined_navigator", "gallery", "previous_sheet", "next_sheet",
-              "previous_in_section", "next_in_section", "back_sheet", "forward_sheet", "previous_project", "next_project",
-              "focus_next_pane", "focus_previous_pane", *SECTION_ACTIONS, "|",
-              "worksheet_preview", "analysis_graph", "analysis_tables", *RESULT_TABLE_COMMANDS, "layout_go_origin",
-              "inspect_xy_points", "xy_source_sheet", "explore_dendrogram_branch", "layout_objects", "inspector", "|",
-              "fit_graph", "fit_layout_page", "layout_rulers", "layout_page_grid",
+    ("View", (*ZOOM_COMMANDS, "|", "sheet_view", "gallery", "|",
+              "main_toolbar", "navigator", "inspector", "|", "bottom_toolbar", "|",
+              "layout_rulers", "layout_page_grid", "row_titles", "|",
+              "restore_alerts", "|", *SECTION_ACTIONS, *SHEET_STEPS, *RESULT_TABLE_COMMANDS, *RESULT_STEPS, "|",
+              "find_sheet", "combined_navigator", "previous_sheet", "next_sheet",
+              "back_sheet", "forward_sheet", "previous_project", "next_project",
+              "focus_next_pane", "focus_previous_pane", "|",
+              "worksheet_preview", "analysis_graph", "analysis_tables", "layout_go_origin",
+              "inspect_xy_points", "select_xy_region", "xy_source_sheet", "explore_dendrogram_branch", "layout_objects", "|",
               "layout_snap_grid", "layout_snap_objects", "|",
-              "sheet_zoom_in", "sheet_zoom_out", "sheet_zoom_reset", "freeze_panes", "unfreeze_panes", "|",
+              "freeze_panes", "unfreeze_panes", "|",
               "filter_rows", "clear_row_filter", "|",
               "theme_system", "theme_light", "theme_dark")),
     ("Insert", ("new_table", "new_info", "analyze", "new_graph", "new_layout", "|",
-                "sheet_duplicate", "duplicate_family", "|", *NEW_NOTE_COMMANDS, "sheet_notes", "note_link",
+                "sheet_duplicate", "duplicate_family", "|",
                 "insert_row", "insert_column",
                 "create_numeric_series", "formula", "formula_dependencies", "|",
-                "parallel_coordinates", "waterfall_plot", "ridgeline_plot",
+                "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ridgeline_plot",
                 "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces",
                 "place_layout_graph",
                 "insert_layout_text", "pairwise", "compact_letters",
                 "annotations", "shapes", "|",
-                "linked_table", "linked_table_selection", "linked_table_move")),
+                "linked_table", "linked_table_selection", "linked_table_move", "|",
+                *CHARACTER_COMMANDS, "note_link", *NEW_NOTE_COMMANDS, "sheet_notes")),
     ("Analyze", ("analyze", "change", "recalculate", "analyze_result", "kmeans_assignment_plot", "source_analysis", "change_input",
                  "repeat_analysis", "use_result", "|", "select_transform", "xy_transform", "pivot_table", "descriptive", "missing_patterns", "control_chart", "gage_rr", "ttest", "sign_test", "mann_kendall", "anova", "manova", "correlation", "correlation_matrix",
                  "partial_correlation", "canonical_correlation", "distance_correlation", "factor_analysis", "permanova", "pcoa", "permanova_factorial", "kmedoids",
-                 "linear", "quantile_regression", "pls_regression", "ridge_regression", "nonlinear", "multinomial", "firth_logit", "hurdle_count", "survival", "contingency", "load_example")),
+                 "linear", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "nonlinear", "multinomial", "firth_logit", "hurdle_count", "survival", "contingency", "stratified_tables", "load_example")),
     ("Change", ("format_data_table", "number_format", "|", "change", "change_graph_type", "format_graph",
                 "format_axis_x", "format_axis_y", "format_axis_right", "format_grouped_bar", "bubble_style",
                 "format_confidence_overlays",
@@ -89,7 +99,7 @@ MENUS = (
                 "variable_properties", "category_order", "cell_background",
                 "clear_cell_background", "conditional_formatting", "edit_column_titles", "edit_subcolumn_titles", "|",
                 *TEXT_MENU, "|",
-                "info_properties")),
+                "info_properties", "note_font", "note_layout")),
     ("Arrange", ("layout_align_edges", "layout_distribute", "layout_align_x", "layout_align_y", "layout_center_page", "layout_equalize", "|",
                  "layout_front", "layout_forward", "layout_backward", "layout_back", "layout_group", "layout_ungroup", "layout_lock", "layout_duplicate", "layout_position", "|",
                  "arrange_shapes", "linked_table_move", "new_layout", "edit_layout")),
@@ -115,7 +125,7 @@ GROUPS = (
     ("Write", ("sheet_notes", "insert_layout_text"), ("linked_table", "linked_table_move")),
     ("Text", ("text_size", "text_font", "text_color"),
      ("text_grow", "text_shrink", "text_bold", "text_italic", "text_underline",
-      "text_align_left", "text_align_center", "text_align_right", "text_restore")),
+      "text_superscript", "text_subscript", "text_align_left", "text_align_center", "text_align_right", "text_restore")),
     ("Export", ("export",), ("export_options",)),
     ("Print", ("print",), ("print_preview",)),
     ("Send", ("send_word",), ("send_powerpoint",)),
@@ -173,12 +183,19 @@ def add_highlight_choice(menu, action, color):
 
 
 def _fit_menu_columns(menu, window):
-    """Keep the native columns unless Qt would clip the rightmost commands."""
+    """Keep native columns when the full menu fits above the taskbar."""
     scrolling = "QMenu { menu-scrollable: 1; }"
     if menu.styleSheet() == scrolling:
         menu.setStyleSheet("")
-    if not menu.styleSheet() and menu.sizeHint().width() > window.screen().availableGeometry().width():
+        menu.setMaximumHeight(menu.property("priorMenuHeight"))
+    if menu.styleSheet():
+        return
+    available = window.screen().availableGeometry()
+    size = menu.sizeHint()
+    if size.width() > available.width() or size.height() > available.height():
+        menu.setProperty("priorMenuHeight", menu.maximumHeight())
         menu.setStyleSheet(scrolling)
+        menu.setMaximumHeight(min(menu.maximumHeight(), available.height()))
 
 
 def build_menus(window):
@@ -195,7 +212,17 @@ def build_menus(window):
         highlights = None
         new_notes = None
         for key in keys:
-            if key in NEW_NOTE_COMMANDS:
+            if key in ZOOM_COMMANDS:
+                if key == ZOOM_COMMANDS[0]:
+                    window.zoom_menu = menu.addMenu(qt("qt.zoom"))
+                if key in ("sheet_zoom_in", "zoom_10"):
+                    window.zoom_menu.addSeparator()
+                window.zoom_menu.addAction(window.actions[key])
+            elif key in CHARACTER_COMMANDS:
+                if key == CHARACTER_COMMANDS[0]:
+                    window.character_menu = menu.addMenu(qt("qt.character_menu"))
+                window.character_menu.addAction(window.actions[key])
+            elif key in NEW_NOTE_COMMANDS:
                 if new_notes is None:
                     new_notes = window.new_note_menu = menu.addMenu(qt("qt.new_note_menu"))
                 action = window.actions[key]
@@ -221,9 +248,20 @@ def build_menus(window):
                 if sections_menu is None:
                     sections_menu = menu.addMenu(qt("qt.go_to_section"))
                 sections_menu.addAction(window.actions[key])
+            elif key in SHEET_STEPS:
+                if key == SHEET_STEPS[0]:
+                    sheets = window.sheet_menu = menu.addMenu(qt("qt.go_to_sheet"))
+                    sheets.aboutToShow.connect(window.populate_sheet_menu)
+                    sheets.aboutToShow.connect(lambda: _fit_menu_columns(window.sheet_menu, window))
+                sheets.addAction(window.actions[key])
             elif key in RESULT_TABLE_COMMANDS:
                 if tables_menu is None:
                     tables_menu = window.result_table_menu = menu.addMenu(qt("qt.result_table_menu"))
+                    tables_menu.aboutToShow.connect(lambda: _fit_menu_columns(window.result_table_menu, window))
+                tables_menu.addAction(window.actions[key])
+            elif key in RESULT_STEPS:
+                if key == RESULT_STEPS[0]:
+                    window.result_table_separator = tables_menu.addSeparator()
                 tables_menu.addAction(window.actions[key])
             elif key == "|":
                 menu.addSeparator()

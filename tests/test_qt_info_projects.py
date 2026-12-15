@@ -464,6 +464,45 @@ class InfoLimitAndWorkspacePersistenceTests(unittest.TestCase):
                 app.processEvents()
 
 
+@unittest.skipIf(QApplication is None, "PySide6 unavailable")
+class ImportedFloatingNoteTests(unittest.TestCase):
+    def test_pzf_note_alignment_is_displayed_and_survives_reopening(self):
+        from tests.test_legacy_binary import aligned_worksheet_note, dataset, document, sheet
+        from trama_qt.info_editor import read_note_alignments
+        from trama_qt.window import MainWindow
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        app = QApplication.instance() or QApplication([])
+        window = MainWindow()
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "notes.pzf"
+                source.write_bytes(document([3], sheet(
+                    3, b"Experiment", links=[(0, 1, 1)],
+                    datasets=[dataset(1, 3, 8, b"Response", [(1, 3)])],
+                    notes=[aligned_worksheet_note(0)],
+                )))
+                destination = root / "notes.alab"
+                expected = ((0, 2, "right"), (4, 5, "center"))
+                for path in (source, destination):
+                    window.open_path(path)
+                    window.show_sheet("data", "Experiment")
+                    window.open_worksheet_notes()
+                    app.processEvents()
+                    editor = window.worksheet_notes.editor.notes
+                    self.assertEqual(editor.toPlainText(), "First\nNext\nLeft\n\nLast")
+                    self.assertEqual(read_note_alignments(editor), expected)
+                    window.close_worksheet_notes()
+                    if path == source:
+                        window.project.save(destination)
+        finally:
+            for session in window.sessions:
+                session.project.dirty = False
+            window.close()
+            app.processEvents()
+
+
 class WorkspaceTypeParityTests(unittest.TestCase):
     def _loaded(self, kind, cells):
         frame = pd.DataFrame({"S": cells}, dtype=object)

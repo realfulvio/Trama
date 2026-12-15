@@ -50,6 +50,12 @@ PNG, SVG and PDF export the same drawing. In a PDF the text is a vector: extract
 
 An annotation change is now one Undo step (it had none), as a cell format is.
 
+## Subscript and superscript in notes
+
+On an Info sheet, choose **Change → Superscript** or **Change → Subscript**, or use the buttons in the **Text** group. Floating notes have both buttons beside their other formatting controls. **Ctrl+Alt+Up** applies superscript and **Ctrl+Alt+Down** applies subscript. Select the characters and press the active command again to return them to the baseline. Undo and Redo work on multiline selections.
+
+Search and copy use the plain text. The project saves the formatted positions and the PDF reproduces them. Earlier readers open the project and draw these characters on the baseline.
+
 ## Storage
 
 Cell styles are **row runs per column**, never one entry per cell: a style applied to 50 000 × 20 cells is 20 runs. Data tables key the runs by column name, so a style follows its column when columns are reordered or renamed and disappears when the column is deleted. Result tables key them by analysis, sheet and column position (0 is the row-title column), as the number formats do. Inserted and deleted rows move the runs (`Project.insert_rows` and `delete_rows` call `TextStyles.insert_rows` and `delete_rows`: one remap point beside the row identities of the worksheet); recalculation keeps result styles.
