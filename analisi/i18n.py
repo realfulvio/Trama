@@ -17,6 +17,10 @@ LANGUAGE_NAMES = {"en": "English", "it": "Italiano"}
 PREFERENCES_FILE = "preferences.json"
 
 _EN = {
+    "xy.invalid_date": "Invalid X date in row {row}. Use YYYY-MM-DD or DD/MM/YYYY.",
+    "xy.invalid_elapsed": "Invalid duration in row {row}. Use hours:minutes or hours:minutes:seconds.",
+    "xy.first_date": "Enter a date in the first row or select a fixed origin.",
+    "xy.generated_locked": "Switch to manual X values in Format data table before editing this series.",
     "crash.unexpected": "The last command may have failed. Save your work in a new copy. The error was recorded in {path}.",
     "project.unreadable_syntax": "The project file is incomplete or unreadable. Try opening a backup or a recovered copy.",
     "project.invalid_structure": "The project contains damaged data. Try opening a backup or a recovered copy.",
@@ -260,6 +264,7 @@ _EN = {
     "status.welcome": "Open a project, import data, or start with the example.",
     "status.opened": "Opened {name}.", "status.saved": "Saved {name}.",
     "import.skipped_info_note": "notes in “{name}”",
+    "import.skipped_info_link": "data link for “{name}” (constants disabled)",
     "import.analysis_note_without_result": "The notes for “{name}” have no imported result sheet.",
     "nav.imported_xy_linked": "Linked XY graph with saved axis limits and series formatting. "
                               "Edits to the linked source sheets update this graph.",
@@ -491,6 +496,10 @@ _EN = {
 }
 
 _IT = {
+    "xy.invalid_date": "Data X non valida alla riga {row}. Usa GG/MM/AAAA o AAAA-MM-GG.",
+    "xy.invalid_elapsed": "Durata non valida alla riga {row}. Usa ore:minuti oppure ore:minuti:secondi.",
+    "xy.first_date": "Inserisci una data nella prima riga o scegli un’origine fissa.",
+    "xy.generated_locked": "Per modificare la serie scegli X manuali in Formato tabella dati.",
     "crash.unexpected": "L’ultimo comando potrebbe essere fallito. Salva il lavoro in una nuova copia. L’errore è stato registrato in {path}.",
     "project.unreadable_syntax": "Il file del progetto è incompleto o illeggibile. Prova ad aprire un backup o una copia di recupero.",
     "project.invalid_structure": "Il progetto contiene dati danneggiati. Prova ad aprire un backup o una copia di recupero.",
@@ -722,6 +731,7 @@ _IT = {
     "status.welcome": "Apri un progetto, importa dati o parti dall'esempio.",
     "status.opened": "Aperto {name}.", "status.saved": "Salvato {name}.",
     "import.skipped_info_note": "note in «{name}»",
+    "import.skipped_info_link": "collegamento ai dati di «{name}» (costanti disattivate)",
     "import.analysis_note_without_result": "Le note di «{name}» non hanno un foglio Risultati importato.",
     "nav.imported_xy_linked": "Il grafico XY conserva i limiti degli assi e lo stile delle serie. "
                               "Si aggiorna se modifichi i dati di origine nei fogli collegati.",

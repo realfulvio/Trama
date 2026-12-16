@@ -450,7 +450,7 @@ def _note_piece_html(text, mask, family, size, color, url):
 def _note_paragraphs_html(sheet):
     pieces = note_pieces(sheet.notes, sheet.note_styles, sheet.note_typography, sheet.note_colors,
                          sheet.note_links, sheet.note_scripts)
-    custom_layout = sheet.note_layout != NoteLayout()
+    custom_layout = sheet.note_layout != NoteLayout() or bool(sheet.note_paragraphs)
     if not sheet.note_alignments and not custom_layout:
         return f"<p>{''.join(_note_piece_html(*piece) for piece in pieces)}</p>"
     paragraphs = [[]]
@@ -477,7 +477,7 @@ def info_sheet(sheet):
         yield title + linked + fields + notes
 
     def format_notes(document, units):
-        from .note_layout import block_format
+        from .note_layout import block_format, format_paragraphs
         # Only the final paragraphs are note text. The heading and fields keep their styles.
         index = document.blockCount() - sheet.notes.count("\n") - 1
         cursor = QTextCursor(document.findBlockByNumber(index))
@@ -489,8 +489,11 @@ def info_sheet(sheet):
             option.setTabStopDistance(layout.tab * QGuiApplication.primaryScreen().logicalDotsPerInchX())
             document.setDefaultTextOption(option)
         cursor.mergeBlockFormat(block_format(layout, units))
+        if sheet.note_paragraphs:
+            format_paragraphs(document, sheet.note_paragraphs, layout, units,
+                              QGuiApplication.primaryScreen().logicalDotsPerInchX(), offset=index)
 
-    custom = sheet.notes and sheet.note_layout != NoteLayout()
+    custom = sheet.notes and (sheet.note_layout != NoteLayout() or bool(sheet.note_paragraphs))
     return TextSheet(sheet.title, html_chunks, metrics_scale=10 if sheet.note_typography or custom else 1,
                      format_document=format_notes if custom else None)
 

@@ -161,6 +161,7 @@ class InfoSheet:
     note_alignments: tuple[tuple[int, int, str], ...] = ()
     note_scripts: tuple[tuple[int, int, int], ...] = ()
     note_layout: NoteLayout = field(default_factory=NoteLayout)
+    note_paragraphs: tuple[tuple[int, int, NoteLayout], ...] = ()
 
     def __post_init__(self):
         if not isinstance(self.note_layout, NoteLayout):
@@ -193,6 +194,25 @@ class InfoSheet:
         object.__setattr__(self, "note_colors", note_colors(self.note_colors, len(self.notes), MAX_NOTE_STYLES))
         object.__setattr__(self, "note_links", note_links(self.note_links, len(self.notes), MAX_NOTE_STYLES))
         object.__setattr__(self, "note_alignments", note_alignments(self.note_alignments, self.notes, MAX_NOTE_STYLES))
+        if not isinstance(self.note_paragraphs, (tuple, list)) or len(self.note_paragraphs) > MAX_NOTE_STYLES:
+            raise ValueError("Invalid Info paragraph measurements.")
+        count = self.notes.count("\n") + 1
+        end = 0
+        paragraphs = []
+        for run in self.note_paragraphs:
+            if not isinstance(run, (tuple, list)) or len(run) != 3:
+                raise ValueError("Invalid Info paragraph range.")
+            start, stop, layout = run
+            if (type(start) is not int or type(stop) is not int or not end <= start < stop <= count
+                    or not isinstance(layout, NoteLayout) or layout.wrap != self.note_layout.wrap):
+                raise ValueError("Invalid Info paragraph layout.")
+            end = stop
+            if layout == self.note_layout:
+                continue
+            if paragraphs and paragraphs[-1][1:] == (start, layout):
+                start = paragraphs.pop()[0]
+            paragraphs.append((start, stop, layout))
+        object.__setattr__(self, "note_paragraphs", tuple(paragraphs))
         scripts = validate_spans(self.notes, self.note_scripts, limit=MAX_NOTE_STYLES)
         object.__setattr__(self, "note_scripts", tuple(map(tuple, scripts)))
         if (not isinstance(self.fields, (list, tuple)) or len(self.fields) > MAX_INFO_FIELDS

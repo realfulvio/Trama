@@ -10,6 +10,19 @@ Choose **Change → Number format…** (Italian: *Cambia → Formato numerico…
 | Fixed decimals | 0–12 decimals | 2 → `1234.57` |
 | Significant digits | 1–15 digits | 3 → `1.23e+03` |
 | Scientific notation | 0–12 decimals | 3 → `1.235e+03` |
+| Adaptive decimals (Classic Qt) | 0–12 minimum decimals with precision preserved | 2 → `1234.5678` |
+
+### Adaptive decimals and column width in Classic Qt
+
+Select one or more columns and open **Change → Number format… → Adaptive decimals**. With **Add decimal places to preserve precision** checked, two decimal places show `1.5` as `1.50` and keep `1.23456789` intact. Clear it to display a fixed number of decimals. Choose **Always** for scientific notation or set a limit on the digits before the decimal point. A limit of 7 switches to scientific notation at 10,000,000 in absolute value.
+
+Use **Change → Column width…** to set the width of the selected visible columns in pixels or drag a header boundary. Width applies to the current view. An earlier reader opens the stored values and existing formats but ignores adaptive settings. Saving again in that reader drops those settings.
+
+### Decimali adattivi e larghezza delle colonne in Classica Qt
+
+Seleziona una o più colonne e apri **Cambia → Formato numerico… → Decimali adattivi**. Con **Aggiungi decimali per conservare la precisione** attivo e due decimali minimi, `1,5` diventa `1,50` e `1,23456789` conserva tutte le cifre. Disattiva la casella per visualizzare un numero fisso di decimali. Per la notazione scientifica scegli **Sempre** oppure indica una soglia di cifre intere. Con soglia 7, la notazione scientifica scatta da dieci milioni in valore assoluto.
+
+**Cambia → Larghezza colonna…** imposta in pixel la larghezza delle colonne visibili selezionate. Puoi anche trascinare il bordo dell’intestazione. La larghezza vale per la vista corrente. Le versioni precedenti aprono i dati e i vecchi formati, ma ignorano le impostazioni adattive e le perdono se salvi di nuovo il progetto.
 
 Ties round half to even (`2.125` with two decimals shows `2.12`). A rounded negative zero shows as `0`. The exponent always has a sign and at least two digits. The decimal separator follows the display language (comma in Italian); the separator used for typing and for exports keeps its own preference.
 

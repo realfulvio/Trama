@@ -49,7 +49,10 @@ def write_notes_archive(path):
             if uid == "second":
                 formatting[0]["attributes"]["textColor"] = "#2045bcff"
                 formatting[0]["attributes"]["urlLink"] = "https://example.test/guide?q=notes&mode=outline"
+                formatting.append({"range": "4", "attributes": {}})
                 formatting.append({"range": "5", "attributes": {"fontFamily": "Arial", "fontSize": 18.25}})
+                for run in formatting:
+                    run["attributes"].update(indentLeft=30, indentFirstLine=50, linesSpacing=1.25)
             archive.writestr(f"data/sheets/sheet/floating_notes/{uid}.json", json.dumps({
                 "@class": "FloatingNote", "uid": uid, "isCompatibilityNote": compatibility,
                 "isAuto": False, "isCollapsed": collapsed, "color": color,
@@ -130,7 +133,7 @@ class LegacyImportTests(unittest.TestCase):
         self.assertEqual(list(reopened.info_sheets.values()), list(project.info_sheets.values()))
 
     def test_zip_worksheet_notes_keep_order_and_text_when_styles_are_invalid(self):
-        from analisi.info import NOTE_BOLD, NOTE_UNDERLINE
+        from analisi.info import NOTE_BOLD, NOTE_UNDERLINE, NoteLayout
         from trama_qt.project import Project
 
         path = self.path / "notes.pzt"
@@ -139,6 +142,8 @@ class LegacyImportTests(unittest.TestCase):
         project.load(path)
         second, first = project.info_sheets.values()
         self.assertEqual((second.notes, first.notes), ("Read α", "Unstyled warning"))
+        self.assertEqual(second.note_layout, NoteLayout(left=.3, first=.2, spacing=1.25))
+        self.assertEqual(first.note_layout, NoteLayout())
         self.assertEqual(second.note_styles, ((0, 4, NOTE_BOLD | NOTE_UNDERLINE),))
         self.assertEqual(first.note_styles, ())
         self.assertEqual(second.note_typography, ((0, 4, "Georgia", 12.5), (5, 6, "Arial", 18.25)))

@@ -167,6 +167,9 @@ class WorksheetModel(TextStyleRoles, QAbstractTableModel):
         else:
             try:
                 frame = self.dataset.frame()
+                if self.dataset.raw.attrs.get("xy_axis", {}).get("mode") in ("dates", "elapsed"):
+                    x = self.dataset.raw.attrs["worksheet_roles"]["x"][0]
+                    frame[x] = self.dataset.raw[x]
                 formula_errors = {}
             except Exception:  # Broken calculated columns stay visible as errors instead of blank cells.
                 frame, formula_errors = self._safe_frame()
@@ -426,6 +429,14 @@ class WorksheetModel(TextStyleRoles, QAbstractTableModel):
         first, end, band, _ = self.bands[column]
         if band == "X" and role == "Error":
             return qt("qt.x_error_heading")
+        if self.dataset.table_format == "XY with precomputed error" and band.startswith("Group "):
+            from .xy_structure import field_label
+            return field_label(role)
+        if band == "X" and (axis := self.dataset.raw.attrs.get("xy_axis")):
+            if axis["mode"] == "series":
+                return qt("qt.xy_series_heading")
+            from analisi.xy_axis import unit
+            return qt("qt.xy_" + axis["mode"]) + " · " + qt("qt.xy_" + unit(axis))
         if end - first > 1 and band.startswith("Group ") and role.startswith("Y") and role[1:].isdigit():
             return f"{band.removeprefix('Group ')}:{role}"
         return role

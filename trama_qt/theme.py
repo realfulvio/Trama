@@ -376,6 +376,9 @@ def stylesheet():
     QMenuBar::item:selected {{ background: {t['tint']}; color: {t['text']}; }}
     QFrame#classicToolbar {{ background: {t['panel2']}; border-bottom: 1px solid {t['border']}; }}
     QFrame#classicToolbar QToolButton {{ padding: 2px 3px; }}
+    QFrame#classicToolbar QToolButton#createSheet, QFrame#classicToolbar QToolButton#numberFormat {{ padding-right: 13px; }}
+    QFrame#classicToolbar QToolButton#createSheet::menu-button, QFrame#classicToolbar QToolButton#numberFormat::menu-button {{ width: 12px; }}
+    QFrame#classicToolbar QToolButton#createSheet::menu-arrow, QFrame#classicToolbar QToolButton#numberFormat::menu-arrow {{ image: url({down}); width: 10px; height: 10px; }}
     QFrame#classicToolbar QComboBox#toolbarFont, QFrame#classicToolbar QComboBox#toolbarSize {{
         padding: 1px 3px; }}
     QFrame#classicToolbar QComboBox QLineEdit {{ border: none; padding: 0; background: transparent; }}

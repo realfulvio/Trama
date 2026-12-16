@@ -1,8 +1,8 @@
-"""Whole-note paragraph formatting for Info sheets and floating notes."""
+"""Paragraph formatting for Info sheets and floating notes."""
 from dataclasses import astuple
 
 from PySide6.QtCore import QLocale, Qt
-from PySide6.QtGui import QKeySequence, QShortcut, QTextBlockFormat, QTextCursor, QTextFormat
+from PySide6.QtGui import QKeySequence, QShortcut, QTextBlockFormat, QTextCursor, QTextFormat, QTextOption
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QGridLayout,
                                QGroupBox, QLabel, QTextEdit, QVBoxLayout)
 
@@ -13,6 +13,7 @@ from .theme import fit_dialog
 
 # Store the editor-wide controls in the same Qt undo operation as the margins.
 _LAYOUT = QTextFormat.Property.UserProperty.value + 70
+_PARAGRAPH = _LAYOUT + 1
 
 
 def block_format(layout, units_per_inch):
@@ -27,6 +28,45 @@ def block_format(layout, units_per_inch):
 def read_layout(editor):
     values = editor.document().firstBlock().blockFormat().property(_LAYOUT)
     return NoteLayout(*values) if values else NoteLayout()
+
+
+def paragraph_layout(block):
+    values = block.blockFormat().property(_PARAGRAPH)
+    return NoteLayout(*values) if values else None
+
+
+def selected_paragraphs(editor):
+    cursor = editor.textCursor()
+    start = cursor.selectionStart()
+    stop = max(start, cursor.selectionEnd() - 1)
+    document = editor.document()
+    return document.findBlock(start).blockNumber(), document.findBlock(stop).blockNumber() + 1
+
+
+def format_paragraphs(document, runs, base, units, tab_units, *, offset=0):
+    """Apply one block format per run without changing the note-wide wrapping mode."""
+    cursor = QTextCursor(document)
+    cursor.beginEditBlock()
+    try:
+        for start, stop, layout in runs:
+            change = block_format(layout, units)
+            change.setProperty(_PARAGRAPH, list(astuple(layout)) if layout != base else [])
+            stops = []
+            if layout.tab != base.tab:
+                # Qt's repeating tab distance belongs to the document. Use
+                # explicit block stops for local overrides, up to 16 inches.
+                step = layout.tab * tab_units if layout.tab else 80
+                for i in range(1, int(16 * tab_units / step) + 1):
+                    tab = QTextOption.Tab()
+                    tab.position = i * step
+                    stops.append(tab)
+            change.setTabPositions(stops)
+            cursor.setPosition(document.findBlockByNumber(offset + start).position())
+            end = document.findBlockByNumber(offset + stop - 1)
+            cursor.setPosition(end.position() + end.length() - 1, QTextCursor.MoveMode.KeepAnchor)
+            cursor.mergeBlockFormat(change)
+    finally:
+        cursor.endEditBlock()
 
 
 def sync_view(editor, layout):
@@ -45,6 +85,8 @@ def sync_view(editor, layout):
 def apply_layout(editor, layout):
     change = block_format(layout, editor.logicalDpiX())
     change.setProperty(_LAYOUT, list(astuple(layout)))
+    change.setProperty(_PARAGRAPH, [])
+    change.setTabPositions([])
     cursor = QTextCursor(editor.document())
     cursor.select(QTextCursor.SelectionType.Document)
     cursor.mergeBlockFormat(change)
@@ -52,7 +94,7 @@ def apply_layout(editor, layout):
 
 
 class NoteLayoutDialog(QDialog):
-    def __init__(self, parent, value):
+    def __init__(self, parent, value, *, multiple=False, local=False):
         super().__init__(parent)
         self.setWindowTitle(qt("qt.note_layout").rstrip("…"))
         form = QVBoxLayout(self)
@@ -82,6 +124,11 @@ class NoteLayoutDialog(QDialog):
         self.wrap = QCheckBox(qt("qt.note_wrap"))
         grid.addWidget(self.wrap, 2, 2, 1, 2)
         form.addWidget(group)
+        self.local = QCheckBox(qt("qt.note_selected_paragraphs"), self)
+        self._initial_wrap = value.wrap
+        self.local.setVisible(multiple)
+        self.local.setChecked(local)
+        form.addWidget(self.local)
         self.hint = QLabel()
         self.hint.setObjectName("infoBanner")
         self.hint.setWordWrap(True)
@@ -110,29 +157,44 @@ class NoteLayoutDialog(QDialog):
         for field in (self.left, self.right, self.first, self.tab, self.spacing):
             field.valueChanged.connect(self._update)
         self.wrap.toggled.connect(self._update)
+        self.local.toggled.connect(self._update)
         self.left.setFocus()
-        fit_dialog(self, 570, 386)
+        fit_dialog(self, 570, 512)
 
     def _set(self, value):
+        self._measurements = {}
         for key in ("left", "right", "first", "tab", "spacing"):
-            getattr(self, key).setValue(getattr(value, key))
+            field = getattr(self, key)
+            original = getattr(value, key)
+            field.setValue(original)
+            self._measurements[field] = field.value(), original
         self.wrap.setChecked(value.wrap)
         self._update()
 
     def _update(self):
+        self.wrap.setEnabled(not self.local.isChecked())
+        if self.local.isChecked():
+            self.wrap.setChecked(self._initial_wrap)
+        def measure(field):
+            # Opening the dialog or changing a different field must not round
+            # stored measurements to the spin box's display precision.
+            current = field.value()
+            displayed, original = self._measurements.get(field, (current, current))
+            return original if current == displayed else current
+
         try:
-            self.value = NoteLayout(self.left.value(), self.right.value(), self.first.value(),
-                                    self.tab.value(), self.spacing.value(), self.wrap.isChecked())
+            self.value = NoteLayout(measure(self.left), measure(self.right), measure(self.first),
+                                    measure(self.tab), measure(self.spacing), self.wrap.isChecked())
         except ValueError:
             self.value = None
-            if self.first.value() < -self.left.value():
+            if measure(self.first) < -measure(self.left):
                 text = qt("qt.note_invalid_first")
-            elif 0 < self.tab.value() < .05:
+            elif 0 < measure(self.tab) < .05:
                 text = qt("qt.note_invalid_tab")
             else:
                 text = qt("qt.note_invalid_margins")
         else:
-            text = qt("qt.note_layout_hint")
+            text = qt("qt.note_paragraph_hint" if self.local.isChecked() else "qt.note_layout_hint")
             apply_layout(self.preview, self.value)
         self.hint.setText(text)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(self.value is not None)

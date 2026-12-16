@@ -55,7 +55,7 @@ MENUS = (
               "export_pdf", "export_batch", "export_report", "export_excel", "send_word", "send_powerpoint", "|",
               "print", "print_preview", "page_setup", "|", "close_project", "close_all_projects", "exit")),
     ("Edit", ("undo", "redo", "|", "cut", "copy", "paste", "paste_transpose", "paste_special", "paste_table",
-              "|", *SELECTION_COMMANDS, "|", "clear_cells", "|", "find_cells", "replace_cells", "find_project", "|",
+              "|", *SELECTION_COMMANDS, "|", "clear_cells", "delete_cells", "|", "find_cells", "replace_cells", "find_project", "|",
               "exclude", "move_rows_up", "move_rows_down", "move_rows_first", "move_rows_last",
               "sort_rows", "sort_by_x", "sort_by_row_title", "reverse_rows", "reset_row_height",
               "delete_rows", "delete_columns", "remove_layout_text", "|",
@@ -76,7 +76,7 @@ MENUS = (
               "theme_system", "theme_light", "theme_dark")),
     ("Insert", ("new_table", "new_info", "analyze", "new_graph", "new_layout", "|",
                 "sheet_duplicate", "duplicate_family", "|",
-                "insert_row", "insert_column",
+                "insert_cells", "insert_row", "insert_column",
                 "create_numeric_series", "formula", "formula_dependencies", "|",
                 "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ridgeline_plot",
                 "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces",
@@ -89,15 +89,17 @@ MENUS = (
                  "repeat_analysis", "use_result", "|", "select_transform", "xy_transform", "pivot_table", "descriptive", "missing_patterns", "control_chart", "gage_rr", "ttest", "sign_test", "mann_kendall", "anova", "manova", "correlation", "correlation_matrix",
                  "partial_correlation", "canonical_correlation", "distance_correlation", "factor_analysis", "permanova", "pcoa", "permanova_factorial", "kmedoids",
                  "linear", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "nonlinear", "multinomial", "firth_logit", "hurdle_count", "survival", "contingency", "stratified_tables", "load_example")),
-    ("Change", ("format_data_table", "number_format", "|", "change", "change_graph_type", "format_graph",
+    ("Change", ("format_data_table", "cell_background", "clear_cell_background", "decimal_format", "number_format", "column_width",
+                "conditional_formatting", "edit_column_titles", "edit_subcolumn_titles", "|",
+                "sheet_zoom_in", "sheet_zoom_out", "|",
+                "change", "change_graph_type", "format_graph",
                 "format_axis_x", "format_axis_y", "format_axis_right", "format_grouped_bar", "bubble_style",
                 "format_confidence_overlays",
                 "series_drawing_order", "reverse_series_drawing_order", "format_legend", "reverse_legend",
                 "plot_insets", "edit_plot_insets",
                 "graph_style_presets", "batch_figure_styles",
                 "plot_margins", "edit_layout", "replace_layout_graph", "edit_layout_text", "layout_clear_background",
-                "variable_properties", "category_order", "cell_background",
-                "clear_cell_background", "conditional_formatting", "edit_column_titles", "edit_subcolumn_titles", "|",
+                "variable_properties", "category_order", "|",
                 *TEXT_MENU, "|",
                 "info_properties", "note_font", "note_layout")),
     ("Arrange", ("layout_align_edges", "layout_distribute", "layout_align_x", "layout_align_y", "layout_center_page", "layout_equalize", "|",
@@ -114,12 +116,12 @@ MENUS = (
 # In reading order. Compact groups show icons before moving into More.
 GROUPS = (
     ("File", ("new_table", "open"), ("save", "save_as")),
-    ("Sheet", ("insert_row", "insert_column", "new_info"), ("exclude",)),
+    ("Sheet", ("insert_row", "insert_column", "new_info"), ("insert_cells", "delete_cells", "exclude")),
     ("Undo", ("undo",), ("redo",)),
     ("Clipboard", ("cut", "copy", "paste"), ("paste_special", "paste_table")),
     ("Analysis", ("analyze", "linear", "nonlinear"), ("descriptive", "correlation_matrix", "new_graph", "new_layout", "pairwise")),
-    ("Change", ("format_data_table", "change"), ("format_graph",)),
-    ("Data", ("formula",), ("variable_properties",)),
+    ("Change", ("format_data_table", "change", "cell_background"), ("format_graph", "number_format", "column_width")),
+    ("Data", ("formula", "sort_rows"), ("create_numeric_series", "variable_properties")),
     ("Import", ("import",), ("import_excel",)),
     ("Draw", ("shapes",), ("annotations",)),
     ("Write", ("sheet_notes", "insert_layout_text"), ("linked_table", "linked_table_move")),
@@ -212,7 +214,7 @@ def build_menus(window):
         highlights = None
         new_notes = None
         for key in keys:
-            if key in ZOOM_COMMANDS:
+            if name == "View" and key in ZOOM_COMMANDS:
                 if key == ZOOM_COMMANDS[0]:
                     window.zoom_menu = menu.addMenu(qt("qt.zoom"))
                 if key in ("sheet_zoom_in", "zoom_10"):
@@ -327,7 +329,15 @@ class ClassicToolbar(QFrame):
         grid.setHorizontalSpacing(2)
         grid.setVerticalSpacing(1)
         column.addLayout(grid)
-        if title == "Text":
+        if title == "Analysis":
+            # The wide Analyze button spans the first three icons on the second row.
+            span = len(second) - len(first) + 1
+            grid.addWidget(self._button(first[0]), 0, 0, 1, span)
+            for position, key in enumerate(first[1:], span):
+                grid.addWidget(self._button(key), 0, position, Qt.AlignmentFlag.AlignCenter)
+            for position, key in enumerate(second):
+                grid.addWidget(self._button(key), 1, position, Qt.AlignmentFlag.AlignCenter)
+        elif title == "Text":
             top = QHBoxLayout()
             top.setSpacing(2)
             for key in first:
@@ -380,22 +390,52 @@ class ClassicToolbar(QFrame):
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         if key in STEPS:
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        if action.menu() is not None:
+        if key == "new_table":
+            # Keep the one-click table action and offer related commands on the arrow only.
+            button.setObjectName("createSheet")
+            menu = QMenu(button)
+            for item in ("new_table", "new_info", "analyze", "new_graph", "new_layout", "|",
+                         "sheet_duplicate", "duplicate_family"):
+                if item == "|":
+                    menu.addSeparator()
+                else:
+                    menu.addAction(self.actions[item])
+            button.setMenu(menu)
             button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        elif key == "number_format":
+            button.setObjectName("numberFormat")
+            menu = QMenu(button)
+            menu.addAction(self.actions["decimal_format"])
+            menu.addAction(action)
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        elif key == "sort_rows":
+            menu = QMenu(button)
+            for command in ("sort_by_x", "sort_by_row_title", "reverse_rows"):
+                menu.addAction(self.actions[command])
+            menu.addSeparator()
+            menu.addAction(action)
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._sync_tooltip(button, action)
         action.changed.connect(lambda: self._sync_tooltip(button, action))
         self.buttons[key] = button
         return button
 
     def _measure_groups(self, captions):
+        # Compact the gaps along with the captions, keeping all button hit areas unchanged.
+        self.layout().setSpacing(2 if captions else 1)
+        inset = 3 if captions else 1
         style = (Qt.ToolButtonStyle.ToolButtonTextBesideIcon if captions
                  else Qt.ToolButtonStyle.ToolButtonIconOnly)
         for key in SHORT:
             self.buttons[key].setToolButtonStyle(style)
         widths = {}
         for group in self.groups:
+            group.grid.setHorizontalSpacing(2 if captions else 1)
             group.grid.invalidate()
             layout = group.widget.layout()
+            layout.setContentsMargins(inset, 0, inset, 0)
             layout.invalidate()
             widths[group.name] = layout.sizeHint().width()
         return widths

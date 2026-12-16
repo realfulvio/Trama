@@ -17,6 +17,14 @@ The choice follows the column identity, not its name. Rename a subcolumn or move
 
 A worksheet of summary values (mean with SD, SEM or N, upper and lower limits) has no replicates to follow: the dialog says so and points to *XY series*. The same holds for a worksheet with one subcolumn per data set.
 
+### Naming replicates in Classic Qt
+
+Open **Change → Format data table…**. When you increase the number of replicates per series, you can name them immediately on the **Subcolumn titles** tab. Keep shared titles enabled to use the same names for every series. Clear the option to edit each series separately.
+
+Select the starting row and paste a single row or column of titles. Cut, Copy and Paste also work with Ctrl+X, Ctrl+C and Ctrl+V. For example, copy `001`, `002` and `003` from three spreadsheet cells. Leading zeros are preserved. If the list does not fit, the grid stays unchanged.
+
+Check the preview on the first tab. **OK** applies titles and replicate count together in one undoable step. **Cancel** leaves the worksheet unchanged.
+
 ## How points are joined
 
 * Points of a subcolumn are joined in worksheet row order. Equal X values are all kept, nothing is averaged or sorted: sort the worksheet and the traces follow the new order.

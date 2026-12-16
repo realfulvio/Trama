@@ -2,10 +2,11 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pandas as pd
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog
 from matplotlib.figure import Figure
 
@@ -199,6 +200,141 @@ class WorksheetTitlesTest(unittest.TestCase):
         self.window.project.set_worksheet_titles(self.title, dialog.settings())
         self.assertEqual(self.model.subcolumn_label(4), "B:Y1")
         dialog.deleteLater()
+
+    def test_title_clipboard_edits_a_draft_from_one_row_or_column(self):
+        dialog = TableFormatDialog(self.window, self.model, tab=1, column=2)
+        self.addCleanup(dialog.close)
+        dialog.show()
+        self.app.processEvents()
+        grid = dialog.columns
+        clip = Mock()
+        with patch.object(QApplication, "clipboard", return_value=clip):
+            clip.setText.side_effect = lambda text: setattr(clip.text, "return_value", text)
+            clip.text.return_value = '001\t"β ""two"""\r\n'
+            QTest.keyClick(grid, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual([v for _, v in grid.model().rows], ["001", 'β "two"'])
+            grid.selectAll()
+            grid.tools["copy"].click()
+            QTest.keyClick(grid, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual([v for _, v in grid.model().rows], ["", ""])
+            grid.tools["paste"].click()
+            self.assertEqual([v for _, v in grid.model().rows], ["001", 'β "two"'])
+            dialog.tabs.setCurrentIndex(0)
+            self.assertEqual(dialog.preview.horizontalHeaderItem(2).text().splitlines()[0], "001")
+        dialog.reject()
+        self.assertEqual(self.dataset.worksheet_titles.columns, {})
+
+    def test_shift_click_does_not_change_the_initial_title_selection(self):
+        QTest.mouseClick(self.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier)
+        self.addCleanup(QTest.mouseClick, self.view.viewport(), Qt.MouseButton.LeftButton)
+        for tab in (1, 2):
+            dialog = TableFormatDialog(self.window, self.model, tab=tab, column=5)
+            self.addCleanup(dialog.close)
+            grid = dialog.columns if tab == 1 else dialog.subcolumns
+            self.assertEqual([i.row() for i in grid.selectedIndexes()], [1])
+            self.assertEqual(grid.currentIndex().row(), 1)
+
+    def test_paste_opens_on_only_the_requested_group_and_replicate(self):
+        for tab in (1, 2):
+            dialog = TableFormatDialog(self.window, self.model, tab=tab, column=5)
+            self.addCleanup(dialog.close)
+            grid = dialog.columns if tab == 1 else dialog.subcolumns
+            self.assertEqual([i.row() for i in grid.selectedIndexes()], [1])
+            with patch.object(QApplication, "clipboard") as clip:
+                clip.return_value.text.return_value = "Last"
+                grid.tools["paste"].click()
+            self.assertEqual(grid.model().rows[1][1], "Last")
+            self.assertNotEqual(grid.model().rows[0][1], "Last")
+
+    def test_bad_title_pastes_are_atomic_and_a_valid_paste_clears_the_error(self):
+        dialog = TableFormatDialog(self.window, self.model, tab=2, column=2)
+        self.addCleanup(dialog.close)
+        grid = dialog.subcolumns
+        clip = Mock()
+        with patch.object(QApplication, "clipboard", return_value=clip):
+            for block in ("First\n" + "x" * 513, "A\tB\nC\tD", "A\nB\nC", ""):
+                clip.text.return_value = block
+                grid.tools["paste"].click()
+                self.assertFalse(grid.warning.isHidden())
+                self.assertEqual(dialog.settings().common, {})
+            clip.text.return_value = "Prima\r\nSeconda\r\n"
+            grid.tools["paste"].click()
+            self.assertTrue(grid.warning.isHidden())
+            self.assertEqual(dialog.settings().common, {"1": "Prima", "2": "Seconda"})
+            clip.text.return_value = ""
+            grid.tools["cut"].click()
+            self.assertFalse(grid.warning.isHidden())
+            self.assertEqual(dialog.settings().common, {"1": "Prima", "2": "Seconda"})
+
+    def test_new_replicate_titles_follow_new_ids_in_one_undoable_change(self):
+        checked = []
+        def edit():
+            dialog = self.app.activeModalWidget()
+            try:
+                dialog.replicate_count.setValue(3)
+                dialog.tabs.setCurrentIndex(2)
+                grid = dialog.subcolumns
+                self.assertEqual(grid.model().rowCount(), 3)
+                grid.model().setData(grid.model().index(2, 0), "Third")
+                dialog.shared.setChecked(False)
+                self.assertEqual(grid.model().rowCount(), 6)
+                grid.model().setData(grid.model().index(5, 0), "Third treated")
+                dialog.tabs.setCurrentIndex(0)
+                dialog.replicate_count.setValue(2)
+                dialog.replicate_count.setValue(3)
+                self.assertEqual(dialog.preview.horizontalHeaderItem(7).text(), "Treated\nThird treated")
+                dialog.accept()
+            except Exception as error:
+                checked.append(error)
+                dialog.reject()
+        QTimer.singleShot(0, edit)
+        self.window.actions["format_data_table"].trigger()
+        self.assertEqual(checked, [])
+        self.assertEqual(self.view.model().subcolumn_label(4), "Third")
+        self.assertEqual(self.view.model().subcolumn_label(7), "Third treated")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "replicates.alab"
+            self.window.project.save(path)
+            self.assertEqual(load_project(path)[self.title].worksheet_titles, self.dataset.worksheet_titles)
+        self.window.undo()
+        self.assertEqual(len(self.dataset.columns), 6)
+        self.assertEqual(self.dataset.worksheet_titles.individual, {})
+        self.window.undo(redo=True)
+        self.assertEqual(self.view.model().subcolumn_label(7), "Third treated")
+
+    def test_table_without_replicates_explains_the_empty_tab(self):
+        title, = self.window.project.add_tables({"Simple": pd.DataFrame({"X": [1], "Y": [2]})})
+        self.window.show_sheet("data", title)
+        dialog = TableFormatDialog(self.window, self.window.sheet.model(), tab=2)
+        self.addCleanup(dialog.close)
+        self.assertFalse(self.window.actions["edit_subcolumn_titles"].isEnabled())
+        self.assertEqual(dialog.tabs.currentIndex(), 2)
+        self.assertFalse(dialog.subcolumns.isVisibleTo(dialog))
+        self.assertTrue(dialog.no_subcolumns.isVisibleTo(dialog))
+        self.assertIn("subcolumns", dialog.no_subcolumns.text())
+        self.assertEqual(dialog.settings(), dialog.original)
+
+    def test_only_real_replicates_get_titles_when_a_band_has_mixed_roles(self):
+        frame = pd.DataFrame([[0, 1, 2, 3]], columns=["X", "A [Mean]", "A [1]", "A [2]"])
+        frame.attrs["table_format"] = "XY"
+        title, = self.window.project.add_tables({"Mixed": frame})
+        self.window.show_sheet("data", title)
+        dialog = TableFormatDialog(self.window, self.window.sheet.model(), tab=2, column=3)
+        self.addCleanup(dialog.close)
+        self.assertEqual([name for name, _ in dialog.subcolumns.model().rows], ["A:Y2", "A:Y3"])
+        dialog.shared.setChecked(False)
+        self.assertEqual(len(dialog.subrows), 2)
+
+    def test_temporary_extra_shared_captions_are_not_saved_if_count_is_unchanged(self):
+        dialog = TableFormatDialog(self.window, self.model, replicate_limits=(2, 20))
+        self.addCleanup(dialog.close)
+        dialog.replicate_count.setValue(3)
+        model = dialog.subcolumns.model()
+        model.setData(model.index(2, 0), "Third")
+        dialog.replicate_count.setValue(2)
+        self.assertEqual(dialog.settings(), dialog.original)
+        dialog.replicate_count.setValue(3)
+        self.assertEqual(dialog.settings().common, {"3": "Third"})
 
     def test_plot_titles_keep_recipe_columns_and_values(self):
         opt = {"X": "X", "Y columns": ["Control [1]", "Treated [2]"]}

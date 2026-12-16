@@ -164,6 +164,9 @@ def paste_block(dataset, top, left, rows, *, target_rows=None):
     ):
         raise ValueError("Edit only the numerical values of the existing graph data.")
     height, width = max(len(raw), stop_row), max(len(raw.columns), stop_column)
+    if raw.attrs.get("xy_axis", {}).get("mode") == "series" and left <= dataset.locked_columns[0] < stop_column:
+        from .i18n import tr
+        raise ValueError(tr("xy.generated_locked"))
     if (width > max(MAX_COLUMNS, len(raw.columns)) or height * width > MAX_CELLS):
         raise ValueError("The paste would exceed the table size limit.")
     candidate = grow_rows(raw, height)
@@ -252,6 +255,9 @@ def clear_block(dataset, selection, *, target_rows=None):
         raise ValueError("Calculated columns cannot be cleared. Select source cells.")
     left, stop_column = span
     right = stop_column - 1
+    if raw.attrs.get("xy_axis", {}).get("mode") == "series" and left <= dataset.locked_columns[0] <= right:
+        from .i18n import tr
+        raise ValueError(tr("xy.generated_locked"))
     if dataset.table_format in EDITABLE_LEGACY_FIXED_VALUES or any(
             left <= column <= right for column in dataset.locked_columns):
         raise ValueError("Edit the supported values of the recovered graph individually.")

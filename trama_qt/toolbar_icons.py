@@ -12,6 +12,19 @@ INFO = ('<circle cx="8" cy="8" r="6" fill="@softblue" stroke="@blue"/>'
         '<path d="M8 7.2v4.4" stroke="@blue" stroke-width="1.6"/>'
         '<circle cx="8" cy="4.9" r="0.85" fill="@blue"/>')
 ICONS = {
+    "sort_rows": ('<path d="M1.5 6.7 3.8 1.5 6 6.7M2.4 5h2.8M1.8 9.2h4.4l-4.4 5h4.4" stroke="@blue"/>'
+        '<path d="M11.5 2v10.8M8.6 10l2.9 3.2 2.9-3.2" stroke="@mint" stroke-width="1.7"/>'),
+    "create_numeric_series": ('<path d="M1 3.6 2.7 2v6M5.5 3.5C5.8 1.1 9.5 1.7 8.7 4L5.5 8h3.6'
+        'M11.5 2.1Q17 2 12.5 5Q17 7.9 11.5 8" stroke="@blue"/>'
+        '<path d="M8 10v4.5M5.5 12 8 14.5l2.5-2.5" stroke="@mint" stroke-width="1.6"/>'),
+    "column_width": ('<path d="M1.5 2v12M14.5 2v12" stroke="@blue"/>'
+        '<path d="M3.3 8h9.4M6.1 5.2 3.3 8l2.8 2.8M9.9 5.2l2.8 2.8-2.8 2.8" stroke="@mint"/>'),
+    "number_format": ('<path d="M7 4 5 5.4M7 4v8M5.2 12h3.5" stroke="@blue"/>'
+        '<path d="M10.3 5.7c.8-3.1 5-2 4 .8L10 12h4.5" stroke="@blue"/>'
+        '<circle cx="2.1" cy="11.5" r="1.25" fill="@coral"/>'),
+    "cell_background": ('<path d="m2 8 5-5 5 5-5 5z" fill="@softamber" stroke="@amber"/>'
+        '<path d="M4 1.6 8.5 6" stroke="@ink"/><path d="M2 14.5h12" stroke="@amber" stroke-width="2"/>'
+        '<path d="M13.5 8.4q3.3 4.3 0 4.3t0-4.3" fill="@blue"/>'),
     "new_table": (DOC + '<path d="M4.6 7.9h3.3M4.6 10.2h2.5" stroke="@blue"/>'
         '<circle cx="11.7" cy="11.6" r="3.4" fill="@softmint"/>' + PLUS),
     "open": ('<path d="M1.4 12.4V3.4h4.3l1.4 1.5H13v7.5z" fill="@softamber" stroke="@amber"/>'
@@ -25,6 +38,9 @@ ICONS = {
         '<path d="M2 5.5h12M6 2.8v5.6M10 2.8v5.6M8 10.6v4.1M5.8 12.7h4.4" stroke="@mint"/>'),
     "insert_column": ('<rect x="2.3" y="1.5" width="6.4" height="13" rx="0.8" fill="@softmint" stroke="@mint"/>'
         '<path d="M5.5 2v12.2M2.4 6h6M2.4 10h6M10.7 8h4M12.7 5.8v4.4" stroke="@mint"/>'),
+    "insert_cells": (GRID + '<circle cx="11.8" cy="11.5" r="3.9" fill="@paper"/>' + PLUS),
+    "delete_cells": (GRID + '<circle cx="11.8" cy="11.5" r="3.9" fill="@softcoral" stroke="@coral"/>'
+        '<path d="M9.6 11.5H14" stroke="@coral" stroke-width="1.8"/>'),
     "new_info": INFO,
     "exclude": ('<circle cx="8" cy="8" r="5.9" fill="@softcoral" stroke="@coral"/>'
         '<path d="M4 12l8-8" stroke="@coral" stroke-width="1.7"/>'),

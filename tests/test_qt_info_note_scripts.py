@@ -37,6 +37,40 @@ class QtInfoNoteScriptTests(unittest.TestCase):
         selection.setPosition(offsets[start + len(text)], QTextCursor.MoveMode.KeepAnchor)
         notes.setTextCursor(selection)
 
+    def test_zip_scripts_survive_import_line_breaks_and_reopening(self):
+        from zipfile import ZipFile
+        from trama_qt.info_editor import read_note_scripts
+
+        source = self.folder / "study.pzf"
+        note = {"string": "🧪 H2O\r\nx2", "formatting": [
+            {"range": "0~2", "attributes": {"baseline": ["bad"]}},
+            {"range": "3", "attributes": {"baseline": "subscript", "fontWeight": "bold"}},
+            {"range": "4", "attributes": {}},
+            {"range": "5~6", "attributes": {"baseline": "superscript"}},
+            {"range": "7", "attributes": {}},
+            {"range": "8", "attributes": {"baseline": "superscript"}},
+        ]}
+        with ZipFile(source, "w") as archive:
+            archive.writestr("document.json", json.dumps({"sheets": {"info": ["study"]}}))
+            archive.writestr("info/study/sheet.json", json.dumps({
+                "@class": "InfoSheet", "uid": "study", "title": "Study", "notesText": note,
+            }))
+        w = self.window
+        w.open_path(source)
+        expected = ((3, 4, SUBSCRIPT), (7, 8, SUPERSCRIPT))
+        uid, = w.project.info_sheets
+        for stage in ("import", "reopen"):
+            if stage == "reopen":
+                saved = self.folder / "study.alab"
+                w.project.save(saved)
+                self.reopen(saved)
+            w.open_sheet(("info", uid))
+            editor = w.info_editor
+            self.assertEqual(editor.notes.toPlainText(), "🧪 H2O\nx2")
+            self.assertEqual(editor.sheet.note_styles, ((3, 4, NOTE_BOLD),))
+            self.assertEqual(editor.sheet.note_scripts, expected)
+            self.assertEqual(read_note_scripts(editor.notes), expected)
+
     def test_toolbar_scripts_follow_unicode_positions_and_reopen(self):
         from trama_qt.info_editor import read_note_scripts
         from trama_qt.printing import _note_paragraphs_html

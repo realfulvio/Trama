@@ -1,6 +1,6 @@
 """Smoke of Change → Number format… (scenario ``qt-number-format``).
 
-Run alone with ``python -m trama_qt --smoke FOLDER --scenario qt-number-format``. Per language: the real dialog on
+Run alone with ``python -m trama_qt --smoke FOLDER --only qt-number-format``. Per language: the real dialog on
 the package fixture (Dose and Risposta selected, a highlighted active cell), the window at 1024×768 and 1600×1000,
 the format confirmed, Copy of the stored number, Undo in place; two result tabs of one Deming fit with their own
 formats. Once per run: open, scroll to the end and format change on 50 000 × 20 cells, counting the cells the
@@ -57,6 +57,15 @@ def run(smoke, window, *, timings=True):
     window.project.set_table_background(title, (1, 1, 1, 1), "#ffd966")
     window.show_sheet("data", title)
     data = window.project.tables[title]
+    _select(window.sheet, 1, 1, 3, 1)
+    with smoke.dialogs("decimal") as opened:
+        window.actions["decimal_format"].trigger()
+    _expect(smoke, opened == ["decimal-NumberFormatDialog"], "decimal command opened the wrong dialog")
+    with smoke.dialogs("series") as opened:
+        window.actions["create_numeric_series"].trigger()
+    _expect(smoke, opened == ["series-NumericSeriesDialog"], "series command opened the wrong dialog")
+    _expect(smoke, not data.number_formats and data.raw["Dose"].tolist()[:4] == FIXTURE["Dose"].tolist()[:4],
+            "cancelling the decimal or series dialog changed the worksheet")
     for number, (width, height) in enumerate(SIZES):
         window.resize(width, height)
         keep_on_screen(window)

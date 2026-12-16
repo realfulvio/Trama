@@ -9,6 +9,7 @@ tables (position 0 is the row-title column, which keeps its style).
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import chain
 import math
 
@@ -20,8 +21,9 @@ from .i18n import active_language, tr
 
 AUTOMATIC, FIXED, SIGNIFICANT, SCIENTIFIC = "automatic", "fixed", "significant", "scientific"
 MODES = (AUTOMATIC, FIXED, SIGNIFICANT, SCIENTIFIC)
-DIGIT_RANGES = {FIXED: (0, 12), SIGNIFICANT: (1, 15), SCIENTIFIC: (0, 12)}
-DEFAULT_DIGITS = {FIXED: 2, SIGNIFICANT: 4, SCIENTIFIC: 3}
+ADAPTIVE = "adaptive"
+DIGIT_RANGES = {FIXED: (0, 12), SIGNIFICANT: (1, 15), SCIENTIFIC: (0, 12), ADAPTIVE: (0, 12)}
+DEFAULT_DIGITS = {FIXED: 2, SIGNIFICANT: 4, SCIENTIFIC: 3, ADAPTIVE: 0}
 DECIMAL_MARKS = (".", ",")
 SAMPLE_VALUE = 1234.5678
 _SUFFIX = {FIXED: "f", SIGNIFICANT: "g", SCIENTIFIC: "e"}
@@ -33,23 +35,27 @@ _LISTED_NAMES = 6
 
 
 def validated_spec(spec):
-    """The canonical copy of a format: ``{"mode": m}`` for Automatic, ``{"mode": m, "digits": d}`` otherwise."""
+    """Adaptive display also stores a scientific threshold (zero means always) and a precision flag."""
     if not isinstance(spec, Mapping):
         raise ValueError("A number format needs a mode.")
     mode = spec.get("mode")
-    if not isinstance(mode, str) or mode not in MODES:
+    if not isinstance(mode, str) or mode not in (*MODES, ADAPTIVE):
         raise ValueError("Unknown number format mode.")
     if mode == AUTOMATIC:
         if set(spec) != {"mode"}:
             raise ValueError("The automatic number format takes no digits.")
         return {"mode": AUTOMATIC}
-    if set(spec) != {"mode", "digits"}:
+    if mode == ADAPTIVE:
+        if (set(spec) != {"mode", "digits", "expand", "threshold"} or type(spec["expand"]) is not bool
+                or type(spec["threshold"]) is not int or not 0 <= spec["threshold"] <= 15):
+            raise ValueError("Invalid adaptive number format.")
+    elif set(spec) != {"mode", "digits"}:
         raise ValueError("This number format needs a number of digits.")
     digits = spec["digits"]
     low, high = DIGIT_RANGES[mode]
     if type(digits) is not int or not low <= digits <= high:
         raise ValueError(f"Choose between {low} and {high} digits for this number format.")
-    return {"mode": mode, "digits": digits}
+    return dict(spec)
 
 
 def number_value(value):
@@ -81,10 +87,32 @@ def _render(number, mode, digits, decimal_mark):
     return text.replace(".", decimal_mark) if decimal_mark != "." else text
 
 
+def _adaptive(number, spec, decimal_mark):
+    """Use the shortest round-trip spelling, even for integers above the exact range of a float."""
+    number = number or 0
+    digits, threshold = spec["digits"], spec["threshold"]
+    value = Decimal(str(number))
+    scientific = threshold == 0 or value.adjusted() >= threshold
+    if not spec["expand"] and (not scientific or isinstance(number, float)):
+        return _render(number, SCIENTIFIC if scientific else FIXED, digits, decimal_mark)
+    if spec["expand"]:
+        # Form a mantissa without rounding via the ambient decimal context.
+        text = format(value, "e" if scientific else "f")
+        main, _, exponent = text.partition("e")
+        whole, _, fraction = main.partition(".")
+        fraction = fraction.rstrip("0").ljust(digits, "0")
+        main = whole + ("." + fraction if fraction else "")
+    else:
+        main, _, exponent = format(value, f".{digits}e").partition("e")
+    if scientific:
+        main += f"e{int(exponent) if number else 0:+03d}"
+    return main.replace(".", decimal_mark)
+
+
 def format_number(value, spec, *, decimal_mark="."):
     """The text a formatted cell shows, or ``None`` when the existing renderer must draw ``value``.
 
-    ``spec`` holds ``mode`` (automatic, fixed, significant or scientific) and, except for Automatic, ``digits``:
+    ``spec`` holds ``mode`` and, except for Automatic, ``digits``. Adaptive adds ``expand`` and ``threshold``.
     0–12 after the separator for fixed and scientific, 1–15 significant digits. Inconsistent formats raise
     ``ValueError``. Ties round to even, a negative zero is shown as zero and the exponent has a sign and at
     least two digits (``1.250e-04``).
@@ -97,6 +125,8 @@ def format_number(value, spec, *, decimal_mark="."):
     number = number_value(value)
     if number is None:
         return None
+    if spec["mode"] == ADAPTIVE:
+        return _adaptive(number, spec, decimal_mark)
     return _render(number, spec["mode"], spec["digits"], decimal_mark)
 
 
@@ -111,7 +141,11 @@ def formatter(spec, decimal_mark="."):
 
     def text(value):
         number = number_value(value)
-        return None if number is None else _render(number, mode, digits, decimal_mark)
+        if number is None:
+            return None
+        if mode == ADAPTIVE:
+            return _adaptive(number, spec, decimal_mark)
+        return _render(number, mode, digits, decimal_mark)
     return text
 
 
@@ -198,6 +232,24 @@ def read_column_formats(record, columns):
 
 def position_records(formats):
     return [[position, dict(spec)] for position, spec in sorted(formats.items())]
+
+
+def store_number_formats(record, dataset):
+    """Keep the original fields readable by older versions, which ignore the optional adaptive fields."""
+    for name, spec in column_records(dataset.number_formats, dataset.columns).items():
+        key = "adaptive_number_formats" if spec["mode"] == ADAPTIVE else "number_formats"
+        record.setdefault(key, {})[name] = spec
+    for slot, sheets in sorted(dataset.result_number_formats.items()):
+        for name, formats in sorted(sheets.items()):
+            for position, spec in position_records(formats):
+                key = "adaptive_result_number_formats" if spec["mode"] == ADAPTIVE else "result_number_formats"
+                record.setdefault(key, {}).setdefault(slot, {}).setdefault(name, []).append([position, spec])
+
+
+def add_adaptive_formats(existing, extra):
+    if existing.keys() & extra.keys() or any(spec["mode"] != ADAPTIVE for spec in extra.values()):
+        raise ValueError("Invalid adaptive number format.")
+    existing.update(extra)
 
 
 def read_position_formats(records, limit):
@@ -369,9 +421,11 @@ class FormatDraft:
         spec = validated_spec(spec)
         self.mode = spec["mode"]
         self.digits = spec.get("digits", DEFAULT_DIGITS[FIXED])
+        self.expand = spec.get("expand", True)
+        self.threshold = spec.get("threshold", 7)
 
     def set_mode(self, mode):
-        if mode not in MODES:
+        if mode not in (*MODES, ADAPTIVE):
             raise ValueError("Unknown number format mode.")
         if mode != AUTOMATIC:
             low, high = DIGIT_RANGES[mode]
@@ -389,6 +443,8 @@ class FormatDraft:
         return DIGIT_RANGES.get(self.mode, (0, 12))
 
     def spec(self):
+        if self.mode == ADAPTIVE:
+            return {"mode": self.mode, "digits": self.digits, "expand": self.expand, "threshold": self.threshold}
         return {"mode": AUTOMATIC} if self.mode == AUTOMATIC else {"mode": self.mode, "digits": self.digits}
 
     def digits_label(self):

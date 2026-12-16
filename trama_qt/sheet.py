@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplic
                                QTableView, QToolButton, QVBoxLayout)
 
 from analisi.grid_data import clipboard_decimal_mark, clipboard_rows, copy_block
+from analisi.grid_headings import NATIVE_XY_FORMATS
 from analisi.i18n import tr, ui
 from analisi.worksheet_appearance import MAX_ROW_HEIGHT, MIN_ROW_HEIGHT
 
@@ -1089,6 +1090,10 @@ class WorksheetView(FrozenPaneHooks, QTableView):
             self.setColumnHidden(column, True)
         self._hidden_row_titles = hidden
         self._title_columns = structure
+        # A short replicate heading can be far narrower than a date or a stored number.
+        # Bound the work to roughly the first screen, even for very long worksheets.
+        sample = range(min(32, len(model.frame))) if model.dataset.table_format.casefold() in NATIVE_XY_FORMATS else ()
+        cells = self.fontMetrics()
         for column, (first, stop, band, _) in enumerate(model.bands):
             if changed and settings.automatic_widths and not self.isColumnHidden(column):
                 span = stop - first
@@ -1099,7 +1104,9 @@ class WorksheetView(FrozenPaneHooks, QTableView):
                 title_width = max(metrics.horizontalAdvance(text) for text in
                                   (model.band_label(first), model.group_title(first))) + 16
                 sub_width = metrics.horizontalAdvance(model.subcolumn_label(column)) + 16
-                self.setColumnWidth(column, max(minimum, min(248, max(title_width // span, sub_width))))
+                value_width = max((cells.horizontalAdvance(model.index(r, column).data()[:64])
+                                   for r in sample), default=0) + 16
+                self.setColumnWidth(column, max(minimum, min(248, max(title_width // span, sub_width, value_width))))
         current = self.currentIndex()
         if current.isValid() and self.isColumnHidden(current.column()):
             visible = next((c for c in range(model.columnCount()) if not self.isColumnHidden(c)), None)
@@ -1335,6 +1342,8 @@ class WorksheetView(FrozenPaneHooks, QTableView):
         column = heading.logicalIndexAt(position)
         model = self.model()
         indices = model.dataset.source_indices
+        if 0 <= column < model.columnCount():
+            menu.addAction(qt("qt.column_width"), lambda: self.host.change_column_width(column=column))
         if not model.read_only and 0 <= column < len(indices) and indices[column] is not None:
             menu.addAction(qt("qt.rename_column"), lambda: self.host.rename_column(column))
             if self.host.actions["variable_properties"].isEnabled():
@@ -1371,6 +1380,9 @@ class WorksheetView(FrozenPaneHooks, QTableView):
                                (ui("Paste Transpose"), lambda: self.paste(transpose=True)),
                                (tr("command.clear_selected_cells"), self.clear)):
             menu.addAction(label, handler)
+        menu.addSeparator()
+        menu.addAction(self.host.actions["insert_cells"])
+        menu.addAction(self.host.actions["delete_cells"])
         menu.addSeparator()
         menu.addAction(qt("qt.insert_row"), self.host.insert_row)
         menu.addAction(qt("qt.delete_rows"), self.host.delete_rows)

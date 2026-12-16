@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from .info import (BASE_NOTE_COLORS, NOTE_PAPER_ACCENTS, InfoSelection, InfoSheet, InfoWidths,
-                   MAX_INFO_SHEETS, NoteAppearance, NoteLayout, info_contexts, validate_info_sheets)
+                   MAX_INFO_SHEETS, MAX_NOTE_STYLES, NoteAppearance, NoteLayout, info_contexts, validate_info_sheets)
 from .analysis_chain import AnalysisGraph, MAX_ANALYSIS_NODES, ResultSource, valid_analysis_id
 from .analysis_labels import validate_labels
 from .sheet_metadata import read_sheet_metadata, store_sheet_metadata
@@ -52,8 +52,8 @@ from .worksheet_column_identity import (COLUMN_IDS, FORMULA as FORMULA_COLUMN_PR
                                         after_deletion as column_ids_after_deletion,
                                         after_insertion as column_ids_after_insertion, current_ids, kept_ids,
                                         saved_ids, store as store_column_ids)
-from .worksheet_number_format import (assign_formats, column_records, position_records, read_column_formats,
-                                      read_position_formats)
+from .worksheet_number_format import (add_adaptive_formats, assign_formats, read_column_formats,
+                                      read_position_formats, store_number_formats)
 from .legacy_project_metadata import LEGACY_METADATA_VERSION, saved_analysis, saved_table_format, uses_import_metadata
 
 MAX_ENTRY = 32 * 1024 * 1024
@@ -925,6 +925,8 @@ class Dataset:
 
     @property
     def locked_columns(self):
+        if self.raw.attrs.get("xy_axis", {}).get("mode") == "series":
+            return (self.raw.columns.get_loc(self.raw.attrs["worksheet_roles"]["x"][0]),)
         if self.table_format == EDITABLE_LEGACY_STACKS:
             return (0,)
         if self.table_format == EDITABLE_LEGACY_COLUMNS:
@@ -964,6 +966,13 @@ class Dataset:
 
     def frame(self, mask_excluded=False):
         computed = self.raw.copy()
+        axis = self.raw.attrs.get("xy_axis")
+        x_name = x_values = None
+        if axis and axis["mode"] != "series":
+            from .xy_axis import coordinates
+            x_name = self.raw.attrs["worksheet_roles"]["x"][0]
+            x_values = coordinates(self.raw[x_name], axis)
+            computed[x_name] = x_values
         computed.attrs["table_format"] = self.table_format
         computed.attrs["dataset_uid"] = self.uid
         computed.attrs[ROW_SPANS] = current_spans(self.raw)
@@ -987,7 +996,8 @@ class Dataset:
             computed[name] = formula(computed, self.formulas[name], info=self.info)
         if not mask_excluded:
             for column in masked_columns:
-                computed.isetitem(column, self.raw.iloc[:, column])
+                original = x_values if x_name is not None and self.raw.columns[column] == x_name else self.raw.iloc[:, column]
+                computed.isetitem(column, original)
         if self.column_order is not None or order != tuple(self.formulas):
             computed = computed.loc[:, list(self.columns)]
         if self.worksheet_titles.columns:
@@ -1499,6 +1509,7 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         default_widths = InfoWidths()
         default_layout = NoteLayout()
         note_layouts = {}
+        note_paragraphs = {}
         for sheet in info_sheets:
             record = {
                 "title": sheet.title,
@@ -1560,6 +1571,9 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                 note_scripts[sheet.uid] = sheet.note_scripts
             if sheet.note_layout != default_layout:
                 note_layouts[sheet.uid] = asdict(sheet.note_layout)
+            if sheet.note_paragraphs:
+                note_paragraphs[sheet.uid] = [(start, stop, asdict(layout))
+                                              for start, stop, layout in sheet.note_paragraphs]
             records.append(record)
         data["info_sheets"] = records
         if date_rows:
@@ -1580,6 +1594,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
             data["info_note_scripts"] = note_scripts
         if note_layouts:
             data["info_note_layouts"] = note_layouts
+        if note_paragraphs:
+            data["info_note_paragraphs"] = note_paragraphs
         if extra_note_colors:
             data["note_color_overrides"] = extra_note_colors
         if paper_accents:
@@ -1628,13 +1644,8 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
                 slot: {name: background_records(colors) for name, colors in sorted(sheets.items())}
                 for slot, sheets in sorted(dataset.result_backgrounds.items())
             }
-        if formats := column_records(dataset.number_formats, dataset.columns):
-            record["number_formats"] = formats
-        if dataset.result_number_formats:
-            record["result_number_formats"] = {
-                slot: {name: position_records(formats) for name, formats in sorted(sheets.items())}
-                for slot, sheets in sorted(dataset.result_number_formats.items())
-            }
+        if dataset.number_formats or dataset.result_number_formats:
+            store_number_formats(record, dataset)
         if dataset.text_styles:
             record["text_styles"] = dataset.text_styles.records(dataset.columns)
         if dataset.result_text_styles:
@@ -1674,6 +1685,9 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         roles = _worksheet_roles(raw)
         if roles is not None:
             record["worksheet_roles"] = _validated_worksheet_roles(roles, raw.columns)
+        if "xy_axis" in raw.attrs:
+            from .xy_axis import validated_axis
+            record["xy_axis"] = validated_axis(raw, dataset.table_format, raw.attrs["xy_axis"])
         if dataset.source_link is not None:
             from .source_link import link_record, record_key
             record[record_key(dataset.source_link)] = link_record(dataset.source_link)
@@ -1904,6 +1918,9 @@ def _decode_workspace(obj, *, include_info):
     note_layouts = obj.get("info_note_layouts", {})
     if not isinstance(note_layouts, dict) or set(note_layouts) - info_ids:
         raise ValueError("Invalid Info note layouts.")
+    note_paragraphs = obj.get("info_note_paragraphs", {})
+    if not isinstance(note_paragraphs, dict) or set(note_paragraphs) - info_ids:
+        raise ValueError("Invalid Info paragraph measurements.")
     try:
         sheets = []
         default_widths = InfoWidths()
@@ -1918,11 +1935,16 @@ def _decode_workspace(obj, *, include_info):
                 appearance = replace(appearance, color=paper_accents[uid])
             selection = InfoSelection(**selections[uid]) if uid in selections else None
             sheet_widths = InfoWidths(**widths[uid]) if uid in widths else default_widths
+            paragraphs = note_paragraphs.get(uid, [])
+            if (not isinstance(paragraphs, list) or len(paragraphs) > MAX_NOTE_STYLES
+                    or any(not isinstance(run, list) or len(run) != 3 for run in paragraphs)):
+                raise ValueError("Invalid Info paragraph list.")
             sheets.append(InfoSheet(**record, note_appearance=appearance, selection=selection, has_date_row=uid in date_rows,
                                     widths=sheet_widths, note_typography=typography.get(uid, ()),
                                     note_colors=note_colors.get(uid, ()), note_links=note_links.get(uid, ()),
                                     note_alignments=note_alignments.get(uid, ()), note_scripts=note_scripts.get(uid, ()),
-                                    note_layout=NoteLayout(**note_layouts.get(uid, {}))))
+                                    note_layout=NoteLayout(**note_layouts.get(uid, {})),
+                                    note_paragraphs=tuple((a, b, NoteLayout(**v)) for a, b, v in paragraphs)))
     except TypeError as error:
         raise ValueError("Invalid saved Info sheet.") from error
     contexts = info_contexts(sheets)
@@ -1962,6 +1984,9 @@ def _decode_workspace(obj, *, include_info):
             data.worksheet_titles = WorksheetTitles.from_record(table["worksheet_titles"], data.raw)
         if "worksheet_roles" in table:
             data.raw.attrs["worksheet_roles"] = _validated_worksheet_roles(table["worksheet_roles"], data.raw.columns)
+        if "xy_axis" in table:
+            from .xy_axis import validated_axis
+            data.raw.attrs["xy_axis"] = validated_axis(data.raw, data.table_format, table["xy_axis"])
         if WORKSHEET_ORDERS in table:
             if version < CATEGORY_ORDER_VERSION:
                 raise ValueError("Worksheet category orders require project format version 5 or later.")
@@ -1984,6 +2009,8 @@ def _decode_workspace(obj, *, include_info):
             data.row_heights = read_row_heights(table["row_heights"], len(data.raw))
         if "number_formats" in table:
             data.number_formats = read_column_formats(table["number_formats"], set(data.columns))
+        if "adaptive_number_formats" in table:
+            add_adaptive_formats(data.number_formats, read_column_formats(table["adaptive_number_formats"], set(data.columns)))
         if "text_styles" in table:
             data.text_styles = read_text_styles(table["text_styles"], len(data.raw), set(data.columns))
         keys = table.keys() & {"source_link", "source_link_workbook", "source_link_stars", "source_link_filtered",
@@ -2022,12 +2049,17 @@ def _decode_workspace(obj, *, include_info):
             data.result_backgrounds[slot] = {
                 name: read_backgrounds(colors, MAX_CELLS, range(MAX_CELLS)) for name, colors in colored.items()
             }
-        for slot, formatted in _analysis_slots(table.get("result_number_formats", {}), len(entries)).items():
-            if not isinstance(formatted, dict):
-                raise ValueError("Invalid saved result number formats.")
-            read = {name: read_position_formats(formats, MAX_CELLS) for name, formats in formatted.items()}
-            if read := {name: formats for name, formats in read.items() if formats}:
-                data.result_number_formats[slot] = read
+        for key in ("result_number_formats", "adaptive_result_number_formats"):
+            for slot, formatted in _analysis_slots(table.get(key, {}), len(entries)).items():
+                if not isinstance(formatted, dict):
+                    raise ValueError("Invalid saved result number formats.")
+                for name, formats in formatted.items():
+                    if read := read_position_formats(formats, MAX_CELLS):
+                        result_formats = data.result_number_formats.setdefault(slot, {})
+                        if key == "result_number_formats":
+                            result_formats[name] = read
+                        else:
+                            add_adaptive_formats(result_formats.setdefault(name, {}), read)
         for slot, styled in _analysis_slots(table.get("result_text_styles", {}), len(entries)).items():
             if not isinstance(styled, dict):
                 raise ValueError("Invalid saved result text styles.")

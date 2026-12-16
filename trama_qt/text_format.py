@@ -183,20 +183,40 @@ class TextTarget:
         return (self.stop - self.top) * len(self.keys)
 
 
+def note_font_states(notes):
+    common, present = notes.emphasis()
+    states = notes.typography_states()
+    for attribute, flag in NOTE_FLAGS.items():
+        kind = UNIFORM if common & flag else MIXED if present & flag else INHERITED
+        states[attribute] = TextState(kind, bool(common & flag))
+    states[ALIGN] = notes.paragraph_alignment_state()
+    return states
+
+
 class TextFontDialog(QDialog):
     """Font family and size of the selection; each can be left as it is or sent back to the table default."""
 
-    def __init__(self, parent, states, *, note=False):
+    def __init__(self, parent, states, *, note=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("text.dialog.title"))
+        self.note = note is not None
+        self.setWindowTitle(qt("qt.note_font").rstrip("…") if self.note else tr("text.dialog.title"))
         self.changes = {}
         layout = QVBoxLayout(self)
         form = QFormLayout()
         layout.addLayout(form)
         self.family = QComboBox()
         self.family.addItem(tr("text.dialog.keep"), _KEEP)
-        default = qt("qt.info_note_default_font") if note else tr("text.dialog.reset")
-        self.family.addItem(default, _INHERIT)
+        if self.note:
+            base = note.document().defaultFont()
+            family_default = qt("qt.note_inherited_value", value=base.family())
+            points = base.pointSizeF()
+            size = f"{points:g} pt" if points > 0 else f"{base.pixelSize()} px"
+            if active_language() == "it":
+                size = size.replace(".", ",")
+            size_default = qt("qt.note_inherited_value", value=size)
+        else:
+            family_default = size_default = tr("text.dialog.reset")
+        self.family.addItem(family_default, _INHERIT)
         families = QFontDatabase.families()
         for name in families:
             self.family.addItem(name, name)
@@ -211,7 +231,7 @@ class TextFontDialog(QDialog):
         self.size = QComboBox()
         self.size.setEditable(True)
         self.size.addItem(tr("text.dialog.size_keep"), _KEEP)
-        self.size.addItem(default, _INHERIT)
+        self.size.addItem(size_default, _INHERIT)
         for size in SIZE_CHOICES:
             self.size.addItem(f"{size:g}", float(size))
         state = states[SIZE]
@@ -220,7 +240,16 @@ class TextFontDialog(QDialog):
         elif state.kind == INHERITED:
             self.size.setCurrentIndex(1)
         form.addRow(tr("worksheet.font_size"), self.size)
-        if not note:
+        self.initial_family = self.family.currentData()
+        self.initial_size = self.size.currentText()
+        if self.note:
+            from .note_font import NoteFontOptions
+            from .theme import fit_dialog
+
+            self.options = NoteFontOptions(self, note, states)
+            layout.addWidget(self.options)
+            fit_dialog(self, 530, 424)
+        else:
             explanation = QLabel(tr("text.dialog.note"))
             explanation.setWordWrap(True)
             layout.addWidget(explanation)
@@ -231,15 +260,13 @@ class TextFontDialog(QDialog):
         layout.addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("language.ok"))
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setDefault(True)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("setup.cancel"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         if hasattr(parent, "show_shortcuts"):
             QShortcut(QKeySequence("F1"), self, parent.show_shortcuts)
-        self.note = note
-        self.initial_family = self.family.currentData()
-        self.initial_size = self.size.currentText()
 
     def _size(self):
         text = self.size.currentText().strip()
@@ -248,21 +275,26 @@ class TextFontDialog(QDialog):
             return self.size.itemData(index)
         return _read_size(text)[0]
 
+    def font_changes(self):
+        changes = {}
+        family = self.family.currentData()
+        if family != _KEEP and (not self.note or family != self.initial_family):
+            changes[FONT] = None if family == _INHERIT else family
+        size = _KEEP if self.note and self.size.currentText() == self.initial_size else self._size()
+        if size != _KEEP:
+            changes[SIZE] = None if size == _INHERIT else size
+        return changes
+
     def accept(self):
         try:
-            size = _KEEP if self.note and self.size.currentText() == self.initial_size else self._size()
+            self.changes = self.font_changes()
         except ValueError as error:
             self.problem.setText(str(error))
             self.problem.show()
             self.size.setFocus()
             return
-        family = self.family.currentData()
-        if self.note and family == self.initial_family:
-            family = _KEEP
-        if family != _KEEP:
-            self.changes[FONT] = None if family == _INHERIT else family
-        if size != _KEEP:
-            self.changes[SIZE] = None if size == _INHERIT else size
+        if self.note:
+            self.changes.update(self.options.changes())
         super().accept()
 
 
@@ -354,13 +386,7 @@ class TextFormat:
         note = self.note_editor()
         if note is None:
             return None
-        common, present = note.notes.emphasis()
-        states = note.notes.typography_states()
-        for attribute, flag in NOTE_FLAGS.items():
-            kind = UNIFORM if common & flag else MIXED if present & flag else INHERITED
-            states[attribute] = TextState(kind, bool(common & flag))
-        states[ALIGN] = note.notes.paragraph_alignment_state()
-        return states
+        return note_font_states(note.notes)
 
     def graph_run(self):
         w = self.window
@@ -589,7 +615,7 @@ class TextFormat:
             return
         note = self.note_editor()
         cursor = note.notes.textCursor() if note is not None else None
-        dialog = TextFontDialog(self.window, states, note=note is not None)
+        dialog = TextFontDialog(self.window, states, note=note.notes if note is not None else None)
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted and dialog.changes:
                 if note is not None:

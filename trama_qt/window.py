@@ -979,7 +979,8 @@ class MainWindow(QMainWindow):
                        shortcut=shortcut, tip=qt("qt." + key + "_tip"))
             action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         a("clear_cells", tr("command.clear_selected_cells"), self._clear_selected_cells, icon="trash-2")
-        a("new_table", tr("command.new_table"), self.choose_table, icon="table", shortcut="Ctrl+T")
+        a("new_table", tr("command.new_table"), self.choose_table, icon="table", shortcut="Ctrl+T",
+          tip=qt("qt.create_sheet_tip"))
         a("category_order", tr("command.category_order"), self.edit_category_order, icon="arrow-up-down")
         a("variable_properties", tr("command.variable_properties"), self.edit_variable_properties,
           icon="sliders-horizontal")
@@ -1006,9 +1007,13 @@ class MainWindow(QMainWindow):
           icon="file-down")
         a("family_export_layouts", qt("qt.family_export_layouts"), lambda: self.export_batch(family="layout"),
           icon="file-down")
+        a("insert_cells", qt("qt.insert_cells"), self.edit_block, shortcut="Alt+Insert", tip=qt("qt.insert_cells_tip"))
+        a("delete_cells", qt("qt.delete_cells"), lambda: self.edit_block(deleting=True),
+          shortcut="Alt+Delete", tip=qt("qt.delete_cells_tip"))
         a("insert_row", qt("qt.insert_row"), self.insert_row, icon="rows-3")
         a("insert_column", qt("qt.insert_column"), self.insert_column, icon="columns-3")
-        a("create_numeric_series", qt("qt.create_numeric_series"), self.create_numeric_series, icon="hash")
+        a("create_numeric_series", qt("qt.create_numeric_series"), self.create_numeric_series,
+          shortcut="Ctrl+Alt+N", icon="hash")
         a("formula", ui("Formula…"), self.edit_formula, icon="sigma")
         a("freeze_formula", tr("worksheet.formula.freeze"), self.freeze_worksheet_formula)
         a("formula_dependencies", qt("qt.formula_dependencies"),
@@ -1230,7 +1235,10 @@ class MainWindow(QMainWindow):
         a("format_data_table", qt("qt.format_data_table"), self.format_data_table, icon="table", tip=qt("qt.format_table_tip"))
         a("edit_column_titles", qt("qt.edit_column_titles"), lambda: self.format_data_table(tab=1))
         a("edit_subcolumn_titles", qt("qt.edit_subcolumn_titles"), lambda: self.format_data_table(tab=2))
-        a("number_format", tr("command.number_format"), self.change_number_format, icon="hash")
+        a("number_format", tr("command.number_format"), self.change_number_format, icon="hash", tip=qt("qt.number_tip"))
+        a("decimal_format", qt("qt.decimal_format"), lambda: self.change_number_format(decimal_only=True),
+          shortcut="Ctrl+Alt+D")
+        a("column_width", qt("qt.column_width"), self.change_column_width, tip=qt("qt.width_hint"))
         for key, step, shortcut in (("sheet_zoom_in", 1, "Ctrl+="), ("sheet_zoom_out", -1, "Ctrl+-")):
             a(key, tr(f"command.{key}"), lambda step=step: self._step_status_zoom(step), shortcut=shortcut)
         self.zoom_choices = {}
@@ -1740,6 +1748,8 @@ class MainWindow(QMainWindow):
             self.actions["insert_row"].setEnabled(info.can_insert_above())
             self.actions["delete_rows"].setEnabled(selection is not None and selection.top < len(info.sheet.fields))
         worksheet = self.sheet.model() if editable and idle and self.sheet is not None else None
+        for key in ("insert_cells", "delete_cells"):
+            self.actions[key].setEnabled(bool(worksheet is not None and worksheet.grows_rows()))
         self._update_freeze_formula_action()
         self.actions["format_data_table"].setEnabled(worksheet is not None)
         has_rows = worksheet is not None and any(band == "Row titles" for _, _, band, _ in worksheet.bands)
@@ -1760,7 +1770,8 @@ class MainWindow(QMainWindow):
             self.actions[key].setEnabled(has_table)
         self.frozen_panes.update(has_table)
         self.row_filter.update()
-        for key in ("cell_background", "clear_cell_background", "number_format"):
+        self.actions["column_width"].setEnabled(has_table and idle)
+        for key in ("cell_background", "clear_cell_background", "number_format", "decimal_format"):
             self.actions[key].setEnabled(has_table and idle and not locked)
         self.actions["conditional_formatting"].setEnabled(
             (editable and self.sheet is not None and idle) or self.result_cf.can_open()
@@ -2976,20 +2987,22 @@ class MainWindow(QMainWindow):
         current = self.sheet.currentIndex()
         row, selected_column = current.row(), current.column()
         name = model.frame.columns[selected_column] if 0 <= selected_column < len(model.frame.columns) else None
+        token = model.column_tokens[selected_column] if name is not None else None
         target = selected_column if column is None else column
         dialog = TableFormatDialog(self, model, tab=tab, column=target,
                                    replicate_limits=self.project.worksheet_replicate_limits(title),
                                    x_block=self.project.worksheet_x_error(title),
-                                   update_structure=lambda count, error, settings:
-                                       self.project.set_worksheet_xy_structure(title, count, settings, x_error=error))
+                                   update_structure=lambda count, error, settings, pending, **options:
+                                       self.project.set_worksheet_xy_structure(title, count, settings, x_error=error,
+                                                                               new_subtitles=pending, **options))
         try:
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
             if dialog.affected_runs is not None:
                 self.reshow()
                 new_model = self.sheet.model()
-                if row >= 0 and name in new_model.frame.columns:
-                    self.sheet.setCurrentIndex(new_model.index(row, new_model.frame.columns.get_loc(name)))
+                if row >= 0 and token in new_model.column_tokens:
+                    self.sheet.setCurrentIndex(new_model.index(row, new_model.column_tokens.index(token)))
                 if dialog.affected_runs:
                     self.refresh_runs(dialog.affected_runs)
                 else:
@@ -3127,7 +3140,32 @@ class MainWindow(QMainWindow):
             view.set_text_styles(texts.get(name) or TextStyles())
         self.result_cf.refresh_run_views(run)
 
-    def change_number_format(self):
+    def change_column_width(self, column=None):
+        from .column_width import ColumnWidthDialog
+
+        view = self.result_tabs.currentWidget() if self.result_tabs is not None else self.sheet
+        if view is None or self.busy() or self.gallery is not None:
+            return
+        box = selection_box(view)
+        if column is not None and (box is None or not box[1] <= column <= box[3]):
+            first = last = column
+        elif box is not None:
+            first, last = box[1], box[3]
+        else:
+            first = last = view.horizontalHeader().logicalIndexAt(0)
+        columns = [i for i in range(max(first, 0), min(last + 1, view.model().columnCount()))
+                   if not view.isColumnHidden(i)]
+        if not columns:
+            return
+        dialog = ColumnWidthDialog(self, view, columns)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                for i in columns:
+                    view.setColumnWidth(i, dialog.width_field.value())
+        finally:
+            dialog.deleteLater()
+
+    def change_number_format(self, *, decimal_only=False):
         """Change → Number format…: what the selected numeric columns show; the stored values do not change."""
         from analisi.worksheet_number_format import format_target, result_columns, worksheet_columns
         from .worksheet_number_format import NumberFormatDialog
@@ -3158,7 +3196,7 @@ class MainWindow(QMainWindow):
         except ValueError as error:
             self.error(error)
             return
-        dialog = NumberFormatDialog(self, target)
+        dialog = NumberFormatDialog(self, target, decimal_only=decimal_only)
         try:
             if dialog.exec() != dialog.DialogCode.Accepted or dialog.choice is None:
                 return
@@ -4795,6 +4833,40 @@ class MainWindow(QMainWindow):
             return
         self._apply_edit(title, lambda: self.project.clear(title, (top, left, bottom, right), target_rows=target_rows))
 
+    def edit_block(self, *, deleting=False):
+        from .worksheet_block_dialog import WorksheetBlockDialog, selected_block
+
+        title = self._active_table()
+        if title is None or self.sheet is None:
+            return
+        if self.row_filter.has_active_filter():
+            self.error(qt("qt.block_filter"))
+            return
+        try:
+            selection = selected_block(self.sheet)
+            data = self.project.editable(title)
+        except ValueError as error:
+            self.error(error)
+            return
+        dialog = WorksheetBlockDialog(self, data, selection, deleting=deleting)
+        try:
+            if dialog.exec() != dialog.DialogCode.Accepted:
+                return
+            before = data.raw
+            self._apply_edit(title, lambda: dialog.apply(self.project, title))
+            if data.raw is not before and self.selected == ("data", title) and self.sheet is not None:
+                top, left, bottom, right = dialog.box
+                if dialog.columns.isChecked():
+                    left, right = dialog.block.first, dialog.block.stop - 1
+                if selection[1]:
+                    right = self.sheet.model().columnCount() - 1
+                if selection[2]:
+                    bottom = self.sheet.model().rowCount() - 1
+                self.sheet.select_block(top, left, bottom, right)
+                self.update_actions()
+        finally:
+            dialog.deleteLater()
+
     def insert_row(self):
         if self.selected and self.selected[0] == "info" and self.info_editor is not None:
             self.info_editor.insert_above()
@@ -5028,6 +5100,8 @@ class MainWindow(QMainWindow):
             self.status(qt("qt.edited"))
 
     def insert_column(self):
+        from .worksheet_blocks import column_block
+
         title = self._active_table()
         if title is None:
             return
@@ -5036,6 +5110,10 @@ class MainWindow(QMainWindow):
                                         text=f"Column {len(dataset.raw.columns) + 1}")
         if ok and name.strip():
             column = self.sheet.currentIndex().column()
+            block = column_block(dataset, column, column, after=True)
+            if block and block.layout:
+                self._apply_edit(title, lambda: self.project.insert_column_block(title, block, name))
+                return
             size = len(dataset.raw.columns) if dataset.column_order is None else len(dataset.columns)
             position = column + 1 if 0 <= column < size else size
             self._apply_edit(title, lambda: self.project.insert_column(title, position, name.strip()))
@@ -5046,9 +5124,17 @@ class MainWindow(QMainWindow):
         title = self._active_table()
         if title is None or self.sheet is None:
             return
+        if self.row_filter.has_active_filter():
+            self.error(qt("qt.series_filter"))
+            return
         dataset = self.project.tables[title]
         if column is None:
             box = self.sheet.box()
+            ranges = self.sheet.selectionModel().selection()
+            if box and ranges and sum(r.width() * r.height() for r in ranges) != (
+                    (box[2] - box[0] + 1) * (box[3] - box[1] + 1)):
+                self.error(qt("qt.block_select"))
+                return
             if (box is not None and box[0] == 0 and box[2] == self.sheet.model().rowCount() - 1
                     and len(dataset.raw) > 0):
                 full_column = True
@@ -5073,8 +5159,9 @@ class MainWindow(QMainWindow):
             plan = dialog.plan
         finally:
             dialog.deleteLater()
+        before = dataset.raw
         self._apply_edit(title, lambda: self.project.create_numeric_series(title, plan, confirm_replace=True))
-        if self.selected == ("data", title) and self.sheet is not None:
+        if dataset.raw is not before and self.selected == ("data", title) and self.sheet is not None:
             self.sheet.select_block(plan.start_row, plan.column, plan.start_row + plan.count - 1, plan.column)
             self.update_actions()
 

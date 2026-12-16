@@ -17,6 +17,14 @@ Le scelte sono legate all'identità della colonna, non al nome. Se rinomini una 
 
 Un foglio con valori riassuntivi (media con DS, SEM o N, estremi superiore e inferiore) non ha repliche da seguire: il dialogo lo spiega e propone *Serie XY*. Lo stesso vale per un foglio con una sola sottocolonna per serie.
 
+### Dare un nome alle repliche in Classica Qt
+
+Apri **Cambia → Formato tabella dati…**. Se aumenti il numero di repliche per serie, puoi assegnare subito i nuovi nomi nella scheda **Titoli delle sottocolonne**. Lascia attiva l'opzione dei titoli comuni per usare gli stessi nomi in tutte le serie. Disattivala per modificarli separatamente.
+
+Seleziona la prima riga e incolla una riga o una colonna di titoli. Taglia, Copia e Incolla funzionano anche con Ctrl+X, Ctrl+C e Ctrl+V. Ad esempio, puoi incollare `001`, `002` e `003` da tre celle di un foglio di calcolo. Gli zeri iniziali restano visibili. Se i titoli superano lo spazio disponibile, la griglia resta invariata.
+
+Controlla l'anteprima nella prima scheda. **OK** applica titoli e numero di repliche insieme. Puoi annullare la modifica in un solo passo. **Annulla** chiude il dialogo senza modificare il foglio.
+
 ## Come si collegano i punti
 
 * I punti di una sottocolonna si uniscono nell'ordine delle righe del foglio. Le X uguali restano tutte, niente viene mediato né riordinato: se ordini il foglio, cambia l'ordine dei tratti.

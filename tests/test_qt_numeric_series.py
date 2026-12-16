@@ -13,7 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMenu
 
 from analisi.i18n import set_language
-from analisi.numeric_series import GEOMETRIC
+from analisi.numeric_series import GEOMETRIC, validate_series_target
 from trama_qt.numeric_series_dialog import NumericSeriesDialog
 from trama_qt.window import MainWindow
 
@@ -78,6 +78,89 @@ class QtNumericSeriesTests(unittest.TestCase):
         self.window.project.dirty = False
         self.window.close()
         self.app.processEvents()
+
+    def test_data_buttons_use_same_actions_and_sort_choices(self):
+        w = self.window
+        w.sheet.select_block(1, 2, 3, 2)
+        button = w.toolbar.buttons["create_numeric_series"]
+        for width in (1600, 1010):
+            w.resize(width, 680)
+            self.app.processEvents()
+            self.assertTrue(button.isVisible(), width)
+            self.assertTrue(w.toolbar.buttons["sort_rows"].isVisible(), width)
+        self.assertIs(button.defaultAction(), w.actions["create_numeric_series"])
+        self.assertTrue(button.toolTip())
+        self.assertFalse(button.icon().isNull())
+        menu = w.toolbar.buttons["sort_rows"].menu()
+        self.assertEqual([a for a in menu.actions() if not a.isSeparator()],
+                         [w.actions[key] for key in ("sort_by_x", "sort_by_row_title", "reverse_rows", "sort_rows")])
+
+    def test_long_series_preview_fits_after_wrap_and_resize(self):
+        data = self.window.project.tables["Serie XY"]
+        dlg = NumericSeriesDialog(self.window, data, validate_series_target(data, (1, 2, 3, 2)))
+        self.addCleanup(dlg.close)
+        dlg.first.setText("1.23456789012345")
+        dlg.show()
+        label = dlg.preview_label
+        for count, width in ((3, 470), (12, 470), (12, 390), (3, 570)):
+            dlg.count.setValue(count)
+            dlg.resize(width, dlg.height())
+            QTest.qWait(30)
+            self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()), (count, width))
+            self.assertIn("1.23456789012345", label.text())
+
+    def test_four_operations_seed_from_selection_and_confirm_the_actual_preview(self):
+        data = self.window.project.tables["Serie XY"]
+        dlg = NumericSeriesDialog(self.window, data, validate_series_target(data, (1, 2, 3, 2)))
+        self.addCleanup(dlg.close)
+        self.assertEqual(dlg.count.value(), 3)
+        self.assertEqual(float(dlg.first.text()), 6)
+        self.assertEqual(dlg.mode.count(), 4)
+        dlg.mode.setCurrentIndex(dlg.mode.findData("subtract"))
+        dlg.step.setText("2")
+        self.assertEqual(dlg.preview_label.text(), "6, 4, 2")
+        dlg.confirm_replace.click()
+        self.assertTrue(dlg.ok_button.isEnabled())
+        dlg.mode.setCurrentIndex(dlg.mode.findData("divide"))
+        self.assertFalse(dlg.ok_button.isEnabled())
+        dlg.step.setText("0")
+        self.assertIsNone(dlg._current_plan)
+        self.assertIn("zero", dlg.problem.text())
+        dlg.first.setText("9")
+        dlg.step.setText("3")
+        self.assertEqual(dlg.preview_label.text(), "9, 3, 1")
+        dlg.confirm_replace.click()
+        dlg.step.setText("1/2")
+        self.assertFalse(dlg.ok_button.isEnabled())
+        dlg.confirm_replace.click()
+        dlg.accept()
+        self.assertEqual(dlg.plan.values.tolist(), [9, 18, 36])
+
+    def test_preview_keeps_full_precision_and_decimal_comma(self):
+        set_language("it")
+        data = self.window.project.tables["Serie XY"]
+        dlg = NumericSeriesDialog(self.window, data, validate_series_target(data, (5, 2, 7, 2)))
+        self.addCleanup(dlg.close)
+        self.assertEqual(dlg.first.text(), "1")
+        dlg.first.setText("3,141592653589793")
+        dlg.step.setText("1/4")
+        self.assertIn("3,141592653589793", dlg.preview_label.text())
+        dlg.mode.setCurrentIndex(dlg.mode.findData("divide"))
+        dlg.first.setText("100")
+        dlg.step.setText("10")
+        self.assertEqual(dlg.preview_label.text(), "100; 10; 1")
+
+    def test_filters_and_discontinuous_ranges_cannot_silently_fill_hidden_rows(self):
+        w = self.window
+        w.sheet.select_block(0, 2, 0, 2)
+        with patch.object(NumericSeriesDialog, "exec", return_value=QDialog.DialogCode.Rejected) as launch:
+            with patch.object(w.row_filter, "has_active_filter", return_value=True):
+                w.create_numeric_series()
+            sel = w.sheet.selectionModel()
+            sel.select(w.sheet.model().index(3, 2), sel.SelectionFlag.Select)
+            w.create_numeric_series()
+            launch.assert_not_called()
+        self.assertEqual(len(self.errors), 2)
 
     def test_insert_menu_and_context_menu_and_cancel_leaves_data_intact(self):
         w = self.window

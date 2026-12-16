@@ -17,9 +17,11 @@ L’importazione con queste opzioni crea una copia. Per mantenere un collegament
 
 ### Formattare le note
 
-Nel foglio Info scegli **Cambia → Formato delle note…**. Per una nota flottante, fai clic destro sul testo e scegli **Formato delle note…**. L’anteprima mostra i rientri, le tabulazioni e l’interlinea per tutta la nota. Imposta il rientro sinistro a 0,25 pollici e la prima riga a −0,125 per ottenere un rientro sporgente. Se disattivi **Testo a capo**, puoi scorrere in orizzontale. In stampa il testo va a capo sul margine della pagina.
+Nel foglio Info scegli **Cambia → Formato delle note…**. Per una nota flottante, fai clic destro sul testo e scegli **Formato delle note…**. Per regolare rientri, tabulazioni e interlinea di una parte della nota, seleziona il testo e attiva **Solo il paragrafo corrente o quelli selezionati**. Se i paragrafi hanno già misure diverse, questa opzione è attiva all’apertura. Disattivala per uniformare tutta la nota o cambiare il testo a capo. Imposta il rientro sinistro a 0,25 pollici e la prima riga a −0,125 per ottenere un rientro sporgente. Se disattivi **Testo a capo**, puoi scorrere in orizzontale. In stampa il testo va a capo sul margine della pagina.
 
 Per inserire un simbolo, posiziona il cursore nella nota e scegli **Inserisci → Carattere**. Se hai selezionato del testo, il simbolo lo sostituisce. Puoi scegliere una categoria, usare un simbolo recente o inserire il codice Unicode. **Cambia → Carattere delle note…** modifica la selezione o il testo che digiterai.
+
+L’anteprima mostra il testo con il carattere, le dimensioni, il colore e gli effetti scelti. Puoi combinare grassetto, corsivo e sottolineato con apice o pedice. **Automatico** ripristina il colore del tema. L’allineamento riguarda i paragrafi interessati. Se la selezione contiene stili diversi, le caselle con un trattino indicano gli effetti presenti solo su parte del testo. Le proprietà che lasci invariate vengono conservate. **OK** applica le modifiche alla selezione e un solo **Annulla** le ripristina.
 
 ### Filtri righe
 
@@ -81,9 +83,11 @@ These options import a single copy. Use a file containing only data for a refres
 
 ### Format notes
 
-On an Info sheet choose **Change → Notes format…**. In a floating note, right-click the text and choose **Notes format…**. The preview shows indents, tab stops and line spacing for the entire note. Try a left indent of 0.25 inches and a first line of −0.125 inches for a hanging indent. Turn off **Wrap text** to scroll horizontally. Printed notes always wrap to the page.
+On an Info sheet choose **Change → Notes format…**. In a floating note, right-click the text and choose **Notes format…**. To set indents, tab stops and line spacing for part of a note, select the text and check **Only the current or selected paragraphs**. This option starts checked when paragraph settings differ. Clear it to apply the same settings throughout the note or change text wrapping. Try a left indent of 0.25 inches and a first line of −0.125 inches for a hanging indent. Turn off **Wrap text** to scroll horizontally. Printed notes always wrap to the page.
 
 Place the cursor in a note and choose **Insert → Character** to insert a symbol or replace the selected text. Pick a category, reuse a recent symbol or enter a Unicode code. **Change → Notes font…** formats the selection or the text you type next.
+
+The preview shows your text with the chosen font, size, color and effects. You can combine bold, italic and underline with either superscript or subscript. **Automatic** restores the theme color. Alignment applies to the affected paragraphs. A dash in a checkbox means that only part of the selection has that effect. Settings you leave untouched retain their original values. **OK** applies the changes to the selection and a single **Undo** restores it.
 
 ### Row filters
 

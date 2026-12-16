@@ -26,6 +26,7 @@ class WorksheetState:
     worksheet_titles: object = None
     conditional_formats: tuple | None = None
     result_conditional_formats: dict | None = None
+    table_format: str | None = None
 
     @classmethod
     def capture(cls, dataset, view=None):
@@ -36,7 +37,7 @@ class WorksheetState:
                    dataset.number_formats, dataset.result_number_formats, dataset.row_heights,
                    dataset.text_styles, dataset.result_text_styles, getattr(dataset, "source_link", None),
                    dataset.worksheet_titles, getattr(dataset, "conditional_formats", ()),
-                   getattr(dataset, "result_conditional_formats", {}))
+                   getattr(dataset, "result_conditional_formats", {}), getattr(dataset, "table_format", None))
 
     def data_changed(self, other):
         return (self.raw is not other.raw or self.formulas is not other.formulas
@@ -58,11 +59,15 @@ class WorksheetState:
         candidate = copy(dataset)
         candidate.raw, candidate.formulas, candidate.excluded = self.raw, self.formulas, self.excluded
         candidate.column_order = self.column_order
+        if self.table_format is not None:
+            candidate.table_format = self.table_format
         if self.data_changed(self.capture(dataset)) and candidate.formulas:
             # The current Info values may differ from those at edit time.
             candidate.frame()
         dataset.raw, dataset.formulas, dataset.excluded = self.raw, self.formulas, self.excluded
         dataset.column_order = self.column_order
+        if self.table_format is not None:
+            dataset.table_format = self.table_format
         dataset.cell_backgrounds = self.cell_backgrounds if self.cell_backgrounds is not None else {}
         dataset.result_backgrounds = self.result_backgrounds if self.result_backgrounds is not None else {}
         dataset.number_formats = self.number_formats if self.number_formats is not None else {}

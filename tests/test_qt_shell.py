@@ -7762,7 +7762,11 @@ class QtShellTests(unittest.TestCase):
         for width in (1920, 1680, 1366, 1024, 800, 643, 560, 1920):
             with self.subTest(width=width):
                 window.resize(width, 720)
+                # Windows clamps top-level windows to the monitor. Exercise the
+                # requested toolbar width even on a 1024 px or high-DPI desktop.
+                bar.setFixedWidth(width)
                 self.app.processEvents()
+                self.assertEqual(bar.width(), width)
                 visible = {key: control for key, control in controls.items() if control.isVisible()}
                 self.assertIn("analyze", visible)
                 self.assertEqual(bar.overflow.isVisible(), len(visible) != len(controls))

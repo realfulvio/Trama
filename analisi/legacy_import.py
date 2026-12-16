@@ -375,7 +375,7 @@ def _info_selection(raw):
         return None
 
 
-def _zip_info(archive, ids, target, skipped, *, focused=None):
+def _zip_info(archive, ids, target, skipped, *, data_names, focused=None):
     if not isinstance(ids, list) or len(ids) > MAX_INFO_SHEETS:
         raise ValueError("Invalid legacy Info sheet list or too many sheets.")
     seen = set()
@@ -420,11 +420,19 @@ def _zip_info(archive, ids, target, skipped, *, focused=None):
                                         view.get("columnValuesWidth", widths.value))
                 except ValueError:
                     pass  # A malformed view can still contain usable constants and notes.
-            imported = InfoSheet(title, tuple(pairs), note.text, note_styles=note.styles,
+            # A local constant must never leak to unrelated tables if its source was skipped.
+            owner = sheet.get("linkedDataSheetID")
+            table = data_names.get(owner) if isinstance(owner, str) else None
+            resolved = "linkedDataSheetID" not in sheet or table is not None
+            imported = InfoSheet(title, tuple(pairs), note.text, table=table, use_constants=resolved,
+                                 note_styles=note.styles, note_scripts=note.scripts,
+                                 note_layout=note.layout, note_paragraphs=note.paragraphs,
                                  note_typography=note.typography, note_colors=note.colors,
                                  note_links=note.links, note_alignments=note.alignments, widths=widths,
                                  selection=_info_selection(sheet.get("selectedCellsRange")),
                                  has_date_row=has_date)
+            if not resolved:
+                skipped.append(tr("import.skipped_info_link", name=title))
             target.append(imported)
             if uid == focused:
                 selected = imported.uid
@@ -471,6 +479,7 @@ def _legacy_zip(path, restore=False, info_sheets=None, initial_sheet=None, *, im
             focused = _saved_opening_sheet(document, sheets) if restore and initial_sheet is not None else None
             seen = set()
             sources = {}
+            data_names = {}
             for uid in ids:
                 uid = _identifier(uid)
                 if uid in seen:
@@ -493,8 +502,10 @@ def _legacy_zip(path, restore=False, info_sheets=None, initial_sheet=None, *, im
                 cells += frame.size
                 name = _store_table(tables, title, frame)
                 sources[uid] = frame
-                if focused == ("data", uid) and sheet.get("uid") == uid:
-                    destination = "data", name
+                if sheet.get("uid") == uid:
+                    data_names[uid] = name
+                    if focused == ("data", uid):
+                        destination = "data", name
             if restore and tables:
                 from .legacy_restore import restore_sheets
 
@@ -508,7 +519,8 @@ def _legacy_zip(path, restore=False, info_sheets=None, initial_sheet=None, *, im
                         "Some saved sheet metadata could not be read.")
             if info_sheets is not None:
                 info_focus = focused[1] if focused is not None and focused[0] == "info" else None
-                info_id = _zip_info(archive, sheets.get("info", []), info_sheets, skipped, focused=info_focus)
+                info_id = _zip_info(archive, sheets.get("info", []), info_sheets, skipped,
+                                    data_names=data_names, focused=info_focus)
                 if info_id is not None:
                     destination = "info", info_id
     except (BadZipFile, RuntimeError, KeyError, UnicodeError, csv.Error) as error:

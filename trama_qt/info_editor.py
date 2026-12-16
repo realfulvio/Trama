@@ -21,7 +21,8 @@ from analisi.i18n import active_language, tr, ui
 from analisi.info import DEFAULT_INFO_FIELDS, MAX_INFO_FIELDS, MAX_INFO_NOTES, NOTE_BOLD, NOTE_ITALIC, NOTE_UNDERLINE, InfoSelection, InfoSheet, read_note_append
 from analisi.info_typography import note_font_size, note_pieces, note_url
 from analisi.text_markup import SCRIPT_MASK
-from analisi.worksheet_text import COLOR, FONT, INHERITED, MIXED, SIZE, SIZE_CHOICES, UNIFORM, TextState, valid_value
+from analisi.worksheet_text import (ALIGN, BOLD, COLOR, FONT, INHERITED, ITALIC, MIXED, SIZE, SIZE_CHOICES,
+                                    UNDERLINE, UNIFORM, TextState, valid_value)
 
 from .cell_clipboard import write_cell_text
 from .characters import CHARACTER_COMMANDS, insert_character
@@ -101,7 +102,39 @@ def note_char_format(mask, family=None, size=None, color=None, url=None):
     return style
 
 
-def write_formatted_note(editor, text, styles, typography=(), colors=(), links=(), alignments=(), scripts=(), layout=None):
+def updated_note_style(style, changes):
+    """Apply just the requested properties to one run, both in the preview and in the document."""
+    result = QTextCharFormat(style)
+    if FONT in changes:
+        if changes[FONT] is None:
+            result.clearProperty(QTextCharFormat.Property.FontFamilies)
+        else:
+            result.setFontFamilies([changes[FONT]])
+    if SIZE in changes:
+        if changes[SIZE] is None:
+            result.clearProperty(QTextCharFormat.Property.FontPointSize)
+        else:
+            result.setFontPointSize(changes[SIZE])
+    if COLOR in changes:
+        if changes[COLOR] is None:
+            result.clearForeground()
+        else:
+            result.setForeground(QColor(changes[COLOR]))
+    if BOLD in changes:
+        result.setFontWeight(QFont.Weight.Bold if changes[BOLD] else QFont.Weight.Normal)
+    if ITALIC in changes:
+        result.setFontItalic(changes[ITALIC])
+    if UNDERLINE in changes:
+        result.setFontUnderline(changes[UNDERLINE])
+        if result.isAnchor() and not changes[UNDERLINE]:
+            result.setUnderlineStyle(QTextCharFormat.UnderlineStyle.DotLine)
+    if "script" in changes:
+        result.setVerticalAlignment(SCRIPT_ALIGNMENT.get(changes["script"], QTextCharFormat.VerticalAlignment.AlignNormal))
+    return result
+
+
+def write_formatted_note(editor, text, styles, typography=(), colors=(), links=(), alignments=(), scripts=(),
+                         layout=None, paragraphs=()):
     editor.setUndoRedoEnabled(False)
     editor.clear()
     cursor = QTextCursor(editor.document())
@@ -119,6 +152,9 @@ def write_formatted_note(editor, text, styles, typography=(), colors=(), links=(
             note_layout.apply_layout(editor, layout)
         else:
             note_layout.sync_view(editor, layout)
+        if paragraphs:
+            dpi = editor.logicalDpiX()
+            note_layout.format_paragraphs(editor.document(), paragraphs, layout, dpi, dpi)
     editor.setUndoRedoEnabled(True)
 
 
@@ -177,7 +213,7 @@ def _paragraph_alignment(block):
     return "left"
 
 
-def read_note_alignments(editor):
+def read_note_alignments(editor, paragraphs=None):
     spans = []
     block = editor.document().begin()
     while block.isValid():
@@ -185,6 +221,8 @@ def read_note_alignments(editor):
         alignment = _paragraph_alignment(block)
         if alignment != "left":
             _append_span(spans, number, number + 1, alignment)
+        if paragraphs is not None:
+            _append_span(paragraphs, number, number + 1, note_layout.paragraph_layout(block))
         block = block.next()
     return tuple(spans)
 
@@ -306,13 +344,15 @@ class NoteTextEdit(QTextEdit):
             present |= mask
         return common, present
 
-    def script_state(self):
+    def script_masks(self):
         cursor = self.textCursor()
         if cursor.hasSelection():
-            masks = {SCRIPT_MASKS.get(style.verticalAlignment())
-                     for _, _, paragraph, style in self._selection_formats(cursor) if paragraph is None}
-        else:
-            masks = {SCRIPT_MASKS.get(self.currentCharFormat().verticalAlignment())}
+            return {SCRIPT_MASKS.get(style.verticalAlignment())
+                    for _, _, paragraph, style in self._selection_formats(cursor) if paragraph is None}
+        return {SCRIPT_MASKS.get(self.currentCharFormat().verticalAlignment())}
+
+    def script_state(self):
+        masks = self.script_masks()
         if len(masks) > 1:
             return TextState(MIXED)
         mask = next(iter(masks), None)
@@ -402,26 +442,18 @@ class NoteTextEdit(QTextEdit):
         if changes.get(COLOR) is not None:
             valid_value(COLOR, changes[COLOR])
 
-        def formatted(style):
-            result = QTextCharFormat(style)
-            if FONT in changes:
-                if changes[FONT] is None:
-                    result.clearProperty(QTextCharFormat.Property.FontFamilies)
-                else:
-                    result.setFontFamilies([changes[FONT]])
-            if SIZE in changes:
-                if changes[SIZE] is None:
-                    result.clearProperty(QTextCharFormat.Property.FontPointSize)
-                else:
-                    result.setFontPointSize(changes[SIZE])
-            if COLOR in changes:
-                if changes[COLOR] is None:
-                    result.clearForeground()
-                else:
-                    result.setForeground(QColor(changes[COLOR]))
-            return result
-
-        self._apply_format(formatted, self.textCursor())
+        cursor = self.textCursor()
+        combined = ALIGN in changes and len(changes) > 1 and cursor.hasSelection()
+        if combined:
+            cursor.beginEditBlock()
+        try:
+            if ALIGN in changes:
+                self.apply_paragraph_alignment(changes.pop(ALIGN))
+            if changes:
+                self._apply_format(lambda style: updated_note_style(style, changes), cursor)
+        finally:
+            if combined:
+                cursor.endEditBlock()
 
     def _apply_format(self, formatted, cursor):
         if not cursor.hasSelection():
@@ -1061,7 +1093,7 @@ class InfoEditor(QWidget):
         self._loading = True
         write_formatted_note(self.notes, self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
                              self.sheet.note_colors, self.sheet.note_links, self.sheet.note_alignments,
-                             self.sheet.note_scripts, self.sheet.note_layout)
+                             self.sheet.note_scripts, self.sheet.note_layout, self.sheet.note_paragraphs)
         self._loading = False
 
     def read_notes(self):
@@ -1080,17 +1112,20 @@ class InfoEditor(QWidget):
     def _flush_notes(self):
         self.timer.stop()
         text, styles, typography, colors, links = read_note_contents(self.notes)
-        alignments = read_note_alignments(self.notes)
+        runs = []
+        alignments = read_note_alignments(self.notes, runs)
+        paragraphs = tuple(runs)
         scripts = read_note_scripts(self.notes)
         layout = note_layout.read_layout(self.notes)
         if layout != self.sheet.note_layout:
             note_layout.sync_view(self.notes, layout)
         before = (self.sheet.notes, self.sheet.note_styles, self.sheet.note_typography,
                   self.sheet.note_colors, self.sheet.note_links, self.sheet.note_alignments, self.sheet.note_scripts,
-                  self.sheet.note_layout)
-        if (text, styles, typography, colors, links, alignments, scripts, layout) != before and not self.commit(
+                  self.sheet.note_layout, self.sheet.note_paragraphs)
+        if (text, styles, typography, colors, links, alignments, scripts, layout, paragraphs) != before and not self.commit(
                 notes=text, note_styles=styles, note_typography=typography, note_colors=colors,
-                note_links=links, note_alignments=alignments, note_scripts=scripts, note_layout=layout):
+                note_links=links, note_alignments=alignments, note_scripts=scripts, note_layout=layout,
+                note_paragraphs=paragraphs):
             self._render_notes()
 
     def eventFilter(self, obj, event):
@@ -1156,8 +1191,9 @@ class InfoEditor(QWidget):
             return
         selected = self.notes.textCursor().hasSelection()
         self.notes.apply_typography(changes)
-        if selected:
+        if selected or ALIGN in changes:
             self._flush_notes()
+        self.emphasisChanged.emit()
 
     def format_alignment(self, alignment):
         if self.notes.isReadOnly() or not self.notes.apply_paragraph_alignment(alignment):
@@ -1186,10 +1222,12 @@ class InfoEditor(QWidget):
             dialog.deleteLater()
 
     def choose_note_font(self):
-        from .text_format import TextFontDialog
+        from .text_format import TextFontDialog, note_font_states
 
+        if self.notes.isReadOnly():
+            return
         cursor = self.notes.textCursor()
-        dialog = TextFontDialog(self.window(), self.notes.typography_states(), note=True)
+        dialog = TextFontDialog(self.window(), note_font_states(self.notes), note=self.notes)
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted and dialog.changes:
                 self.notes.setTextCursor(cursor)
@@ -1200,12 +1238,24 @@ class InfoEditor(QWidget):
     def choose_note_layout(self):
         if self.notes.isReadOnly():
             return
-        previous = note_layout.read_layout(self.notes)
-        dialog = note_layout.NoteLayoutDialog(self.window(), previous)
+        self._flush_notes()
+        document = self.notes.document()
+        start, stop = note_layout.selected_paragraphs(self.notes)
+        base = note_layout.read_layout(self.notes)
+        previous = note_layout.paragraph_layout(document.findBlockByNumber(start)) or base
+        mixed = bool(self.sheet.note_paragraphs)
+        multiple = document.blockCount() > 1
+        dialog = note_layout.NoteLayoutDialog(self.window(), previous, multiple=multiple, local=mixed and multiple)
         try:
-            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.value != previous:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
                 self.notes.setFocus()
-                note_layout.apply_layout(self.notes, dialog.value)
+                if dialog.local.isChecked():
+                    if dialog.value == previous:
+                        return
+                    dpi = self.notes.logicalDpiX()
+                    note_layout.format_paragraphs(document, [(start, stop, dialog.value)], base, dpi, dpi)
+                elif dialog.value != previous or mixed:
+                    note_layout.apply_layout(self.notes, dialog.value)
                 self._flush_notes()
         finally:
             dialog.deleteLater()

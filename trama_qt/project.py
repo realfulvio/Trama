@@ -983,7 +983,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             for number, note in enumerate(frame.attrs.get(WORKSHEET_NOTES, ()), 1):
                 note_title = tr("worksheet.imported_note", name=title[:122], number=number)
                 incoming.append(InfoSheet(note_title, notes=note.text, table=title, note_styles=note.styles,
-                                          floating=True, note_appearance=note.appearance,
+                                          floating=True, note_appearance=note.appearance, note_layout=note.layout,
+                                          note_paragraphs=note.paragraphs, note_scripts=note.scripts,
                                           note_typography=note.typography, note_colors=note.colors,
                                           note_links=note.links, note_alignments=note.alignments))
         sheets = {**self.info_sheets, **{sheet.uid: sheet for sheet in incoming}}
@@ -1013,7 +1014,9 @@ class Project(WorksheetJoinSources, SheetCommands):
                     if len(sheets) >= MAX_INFO_SHEETS:
                         break
                     note = InfoSheet(tr("worksheet.imported_note", name=label, number=number), notes=imported.text,
-                                     note_styles=imported.styles, floating=True, use_constants=False,
+                                     note_styles=imported.styles, note_layout=imported.layout,
+                                     note_paragraphs=imported.paragraphs, note_scripts=imported.scripts,
+                                     floating=True, use_constants=False,
                                      table=table, worksheet=worksheet, note_appearance=imported.appearance,
                                      note_typography=imported.typography, note_colors=imported.colors,
                                      note_links=imported.links, note_alignments=imported.alignments)
@@ -2971,10 +2974,23 @@ class Project(WorksheetJoinSources, SheetCommands):
         added_rows = len(candidate.raw) - len(dataset.raw)
         if added_rows > 0 and candidate.raw.attrs.get(ROW_SPANS) == dataset.raw.attrs.get(ROW_SPANS):
             candidate.raw.attrs[ROW_SPANS] = after_insertion(dataset.raw, len(dataset.raw), added_rows)
+        if candidate.raw is not dataset.raw and (axis := candidate.raw.attrs.get("xy_axis")):
+            from analisi.xy_axis import coordinates, series_values
+            x_names = candidate.raw.attrs["worksheet_roles"]["x"]
+            if not x_names:
+                candidate.raw.attrs.pop("xy_axis")
+            elif axis["mode"] == "series" and (added_rows or
+                                               candidate.raw.attrs.get(ROW_SPANS) != dataset.raw.attrs.get(ROW_SPANS)):
+                # Generated coordinates follow positions, even after inserting or sorting rows.
+                candidate.raw[x_names[0]] = pd.Series(series_values(axis, len(candidate.raw)),
+                                                      index=candidate.raw.index, dtype="Float64")
+            elif axis["mode"] != "series" and not candidate.formulas:
+                coordinates(candidate.raw[x_names[0]], axis)
         if check_formulas and candidate.formulas:
             candidate.frame()  # A formula that no longer evaluates rejects the edit.
         before = WorksheetState.capture(dataset)
         dataset.raw, dataset.formulas, dataset.excluded = candidate.raw, candidate.formulas, candidate.excluded
+        dataset.table_format = candidate.table_format
         dataset.column_order = candidate.column_order
         dataset.cell_backgrounds = candidate.cell_backgrounds
         dataset.number_formats = candidate.number_formats
@@ -3123,13 +3139,21 @@ class Project(WorksheetJoinSources, SheetCommands):
                 return x, error
         return None
 
-    def set_worksheet_xy_structure(self, title, count, settings, *, x_error=None):
+    def set_worksheet_xy_structure(self, title, count, settings, *, x_error=None, new_subtitles=None,
+                                   y_layout=None, axis=None, confirm=False):
         """Update an XY worksheet's structure as one undoable edit."""
         dataset = self.editable(title)
         raw = dataset.raw
         removed = []
         additions = {}
+        replacements, rename = {}, {}
         x_block = self.worksheet_x_error(title)
+        if y_layout is not None or axis is not None:
+            if x_block is None:
+                raise ValueError(qt("qt.x_error_unavailable"))
+            if y_layout is not None:
+                from .xy_structure import convert_y
+                replacements, rename, removed, additions = convert_y(dataset, y_layout)
         if count is not None:
             limits = self.worksheet_replicate_limits(title)
             if limits is None or type(count) is not int or not 2 <= count <= limits[1] or count == limits[0]:
@@ -3148,45 +3172,61 @@ class Project(WorksheetJoinSources, SheetCommands):
                 removed.append(existing)
         for name in removed:
             if raw[name].notna().any():
-                key = "qt.x_error_not_empty" if x_block and name == x_block[1] else "qt.replicate_not_empty"
+                key = "qt.xy_field_data" if y_layout else "qt.replicate_not_empty"
+                if x_block and name == x_block[1]:
+                    key = "qt.x_error_not_empty"
                 raise ValueError(qt(key, column=name))
         self._check_column_rename(title, removed)
+        if rename:
+            self._check_column_rename(title, rename, converting_y=True)
 
         added = [name for names in additions.values() for name in names]
         width = len(dataset.columns) + len(added) - len(removed)
         if width > MAX_COLUMNS or width * len(raw) > MAX_CELLS:
             raise ValueError(qt("qt.table_structure_limit"))
-        if set(added) & set(dataset.columns):
+        created = [*added, *rename.values()]
+        if len(set(created)) != len(created) or set(created) & set(dataset.columns):
             raise ValueError(qt("qt.table_column_collision"))
         dropped = set(removed)
 
         def ordered(names):
-            return [column for name in names if name not in dropped for column in (name, *additions.get(name, ()))]
+            return [column for name in names if name not in dropped
+                    for column in replacements.get(name, (name, *additions.get(name, ())))]
 
         def change(candidate):
             raw_order = ordered(raw.columns)
-            frame = raw.reindex(columns=raw_order)
+            frame = raw.rename(columns=rename).reindex(columns=raw_order)
             frame.attrs = dict(raw.attrs)
             for name in added:
                 frame[name] = pd.Series(pd.NA, index=frame.index, dtype="Float64")
-            keep_source_columns(frame)
+            keep_source_columns(frame, rename)
             ids = column_ids_after_insertion(raw, *added)
-            store_column_ids(frame, ids)
-            roles = (xy_source_roles(raw, dataset.table_format) if x_error is not None
+            store_column_ids(frame, {rename.get(name, name): token for name, token in ids.items()})
+            roles = (xy_source_roles(raw, dataset.table_format) if x_error is not None or y_layout or axis
                      else raw.attrs.get("worksheet_roles"))
             if roles is not None:
                 frame.attrs["worksheet_roles"] = {"x": ordered(roles["x"]), "y": [ordered(group) for group in roles["y"]]}
+            if y_layout is not None:
+                candidate.table_format = frame.attrs["table_format"] = y_layout.kind
+            if axis is not None:
+                from .xy_structure import change_axis
+                change_axis(frame, x_block[0], axis, confirm)
             indices = {name: column for column, name in enumerate(raw_order)}
+            indices.update({old: indices[new] for old, new in rename.items()})
             candidate.excluded = {(row, indices[raw.columns[column]]) for row, column in dataset.excluded
                                   if raw.columns[column] not in dropped}
             candidate.raw = frame
             if dataset.column_order is not None:
                 candidate.column_order = tuple(ordered(dataset.column_order))
-            candidate.cell_backgrounds = {cell: color for cell, color in dataset.cell_backgrounds.items()
-                                          if cell[1] not in dropped}
-            candidate.number_formats = {name: spec for name, spec in dataset.number_formats.items()
+            candidate.cell_backgrounds = {(r, rename.get(c, c)): color for (r, c), color in dataset.cell_backgrounds.items()
+                                          if c not in dropped}
+            candidate.number_formats = {rename.get(name, name): spec for name, spec in dataset.number_formats.items()
                                         if name not in dropped}
             candidate.text_styles = dataset.text_styles.drop(removed)
+            if rename:
+                candidate.text_styles = candidate.text_styles.rename_many(rename)
+                candidate.formulas = {key: rename_formula_columns(expr, rename) for key, expr in dataset.formulas.items()}
+                candidate.conditional_formats = sync_rule_names(dataset.conditional_formats, frame, candidate.formulas)
             dropped_ids = {ids[name] for name in removed}
             captions = {token: text for token, text in settings.columns.items() if token not in dropped_ids}
             for previous, names in additions.items():
@@ -3194,9 +3234,17 @@ class Project(WorksheetJoinSources, SheetCommands):
                     for name in names:
                         captions[ids[name]] = captions[ids[previous]]
             individual = {token: text for token, text in settings.individual.items() if token not in dropped_ids}
+            if new_subtitles:
+                for previous, names in additions.items():
+                    for offset, name in enumerate(names):
+                        if text := new_subtitles.get((previous, offset)):
+                            individual[ids[name]] = text
             candidate.worksheet_titles = replace(settings, columns=captions, individual=individual)
 
-        return self.edit(title, qt("qt.format_data_table"), change)
+        affected = self.edit(title, qt("qt.format_data_table"), change)
+        if rename:
+            self._sync_xy_column_rename(title, rename, converting_y=True)
+        return affected
 
     def set_table_number_format(self, title, names, spec):
         """Display-only: no analysis is recalculated. One undoable step; False when nothing changed."""
@@ -3334,11 +3382,36 @@ class Project(WorksheetJoinSources, SheetCommands):
             )
         if plan.occupied_count > 0 and not confirm_replace:
             raise ValueError(series_text("err.confirm_required"))
-        return self.edit(title, "Create numeric series", lambda candidate: apply_numeric_series(candidate, plan))
+
+        def fill(candidate):
+            if plan.is_virtual_column:
+                from .worksheet_blocks import insert_groups, spare_series_block
+                block = spare_series_block(candidate, plan.column, max(len(candidate.raw), plan.start_row + plan.count))
+                if block:
+                    existing = set(candidate.columns)
+                    name = new_variable_name(plan.column, existing)
+                    while existing.intersection(block.layout.names(name)):
+                        existing.add(name)
+                        name = new_variable_name(plan.column, existing)
+                    insert_groups(candidate, block, name)
+                    return apply_numeric_series(candidate, replace(plan, is_virtual_column=False))
+            return apply_numeric_series(candidate, plan)
+
+        return self.edit(title, "Create numeric series", fill)
+
+    def shift_cells(self, title, box, *, deleting):
+        from .worksheet_blocks import shift_block
+        if not self.can_reorder_rows(title):
+            raise ValueError(qt("qt.rows_reorder_unavailable"))
+        label = qt("qt.delete_cells" if deleting else "qt.insert_cells")
+        return self.edit(title, label, lambda data: shift_block(data, box, deleting))
 
     def insert_rows(self, title, position, count=1):
+        from .worksheet_blocks import check_size
+
         def change(dataset):
             raw = dataset.raw
+            check_size(len(raw) + count, len(dataset.columns))
             at = max(0, min(position, len(raw)))
             grown = grow_rows(raw, len(raw) + count)
             order = [*range(at), *range(len(raw), len(raw) + count), *range(at, len(raw))]
@@ -3356,7 +3429,8 @@ class Project(WorksheetJoinSources, SheetCommands):
 
         def change(dataset):
             raw = dataset.raw
-            keep = [index for index in range(len(raw)) if index not in rows]
+            removed = set(rows)
+            keep = [index for index in range(len(raw)) if index not in removed]
             frame = raw.iloc[keep].reset_index(drop=True)
             frame.attrs = dict(raw.attrs)
             if len(frame) != len(raw):
@@ -3453,24 +3527,14 @@ class Project(WorksheetJoinSources, SheetCommands):
         return self.edit(title, label, change)
 
     def insert_column(self, title, position, name):
-        def change(dataset):
-            raw = dataset.raw.copy()
-            if not name.strip() or name in raw.columns or name in dataset.formulas:
-                raise ValueError("Choose a new column name.")
-            if dataset.column_order is None:
-                position_ = max(0, min(position, len(raw.columns)))
-            else:
-                order = dataset.column_order
-                at = max(0, min(position, len(order)))
-                position_ = sum(index is not None for index in dataset.source_indices[:at])
-                dataset.column_order = (*order[:at], name, *order[at:])
-            raw.insert(position_, name, pd.Series([pd.NA] * len(raw), dtype="Float64"))
-            raw.attrs = dict(dataset.raw.attrs)
-            store_column_ids(raw, column_ids_after_insertion(dataset.raw, name))
-            dataset.excluded = {(row, column + 1 if column >= position_ else column)
-                                for row, column in dataset.excluded}
-            dataset.raw = raw
-        return self.edit(title, "Insert column", change)
+        from .worksheet_blocks import ColumnBlock
+        dataset = self.editable(title)
+        at = max(0, min(position, len(dataset.columns)))
+        return self.insert_column_block(title, ColumnBlock(at, at, 1), name)
+
+    def insert_column_block(self, title, block, name):
+        from .worksheet_blocks import insert_groups
+        return self.edit(title, "Insert column", lambda data: insert_groups(data, block, name))
 
     def delete_columns(self, title, columns):
         columns = sorted(set(columns))
@@ -3511,7 +3575,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             dataset.text_styles = dataset.text_styles.drop(names)
         return self.edit(title, "Delete columns", change)
 
-    def _check_column_rename(self, title, names):
+    def _check_column_rename(self, title, names, *, converting_y=False):
         def uses_name(value, name):
             if isinstance(value, str):
                 return value == name
@@ -3527,10 +3591,13 @@ class Project(WorksheetJoinSources, SheetCommands):
                 options = run.options
                 if run.method == XY_METHOD and isinstance(options, dict) and SERIES_SOURCES in options:
                     options = {k: v for k, v in options.items() if k not in {SERIES_SOURCES, "X", "Y columns"}}
+                if converting_y and run.method == XY_METHOD and run.title == title and run.source is None:
+                    options = {k: v for k, v in options.items()
+                               if k not in {"Y columns", "Series style", "Series side", "Series color"}}
                 if uses_name(options, name):
                     raise ValueError(tr("variables.error.reference", name=name))
 
-    def _sync_xy_column_rename(self, title, rename):
+    def _sync_xy_column_rename(self, title, rename, *, converting_y=False):
         if not rename or title not in self.tables:
             return
         ds = self.tables[title]
@@ -3538,7 +3605,21 @@ class Project(WorksheetJoinSources, SheetCommands):
         col_ids = current_ids(ds.raw, ds.formulas)
         renamed_ids = {col_ids[new]: new for old, new in rename.items() if new in col_ids}
         for run in self.runs:
-            if run.method != XY_METHOD or not isinstance(run.options, dict) or SERIES_SOURCES not in run.options:
+            if run.method != XY_METHOD or not isinstance(run.options, dict):
+                continue
+            if converting_y and run.title == title and run.source is None:
+                # Local XY recipes name their series by column. Multi-sheet recipes key styles by stable ID.
+                options = run.options.copy()
+                if "Y columns" in options:
+                    options["Y columns"] = [rename.get(name, name) for name in options["Y columns"]]
+                if SERIES_SOURCES not in options:
+                    for key in ("Series style", "Series side", "Series color"):
+                        if isinstance(options.get(key), dict):
+                            options[key] = {rename.get(k, k): v for k, v in options[key].items()}
+                run.options = options
+                if run.slot >= 0:
+                    ds.analyses[run.slot] = run.method, options
+            if SERIES_SOURCES not in run.options:
                 continue
             changed = False
             entries = []
@@ -4133,6 +4214,12 @@ class Project(WorksheetJoinSources, SheetCommands):
         self.dirty = True
         # False for colours and number formats: the window can refresh the open grid in place.
         self.undo_changed_data = change.before.data_changed(change.after)
+        if change.before.table_format != change.after.table_format:
+            previous = change.before if redo else change.after
+            now = {token: name for name, token in current_ids(dataset.raw).items()}
+            rename = {name: now[token] for name, token in current_ids(previous.raw).items()
+                      if token in now and name != now[token]}
+            self._sync_xy_column_rename(change.title, rename, converting_y=True)
         self.update_linked_tables()  # Number formats are undone too, and a linked table shows them.
         if self.undo_changed_data:
             return change.title, self.table_runs(change.title)

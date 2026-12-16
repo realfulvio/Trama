@@ -4,8 +4,9 @@ import re
 from typing import NamedTuple
 
 from .info import (MAX_INFO_NOTES, MAX_NOTE_STYLES, NOTE_BOLD, NOTE_COLORS, NOTE_ITALIC, NOTE_UNDERLINE,
-                   NoteAppearance, _text)
+                   NoteAppearance, NoteLayout, _text)
 from .info_typography import NOTE_ALIGNMENTS, note_alignments, note_colors, note_font_size, note_links, note_typography, note_url
+from .text_markup import SUBSCRIPT, SUPERSCRIPT
 from .worksheet_text import COLOR, FONT, valid_value
 
 WORKSHEET_NOTES = "legacy_worksheet_notes"
@@ -23,6 +24,9 @@ class ImportedNote(NamedTuple):
     colors: tuple[tuple[int, int, str], ...] = ()
     links: tuple[tuple[int, int, str], ...] = ()
     alignments: tuple[tuple[int, int, str], ...] = ()
+    layout: NoteLayout = NoteLayout()
+    paragraphs: tuple[tuple[int, int, NoteLayout], ...] = ()
+    scripts: tuple[tuple[int, int, int], ...] = ()
 
 
 def checked_text(value):
@@ -69,6 +73,47 @@ def paragraph_alignments(text, spans):
     return note_alignments(runs, text, MAX_NOTE_STYLES)
 
 
+def _archive_layout(source, runs):
+    """Keep shared measurements as a fallback for readers without paragraph overrides."""
+    common = None
+    layouts = []
+    for start, stop, attrs in runs:
+        left, right, first = (attrs.get(key, 0) for key in ("indentLeft", "indentRight", "indentFirstLine"))
+        if any(type(x) is not int or not 0 <= x <= 500 for x in (left, right, first)):
+            return NoteLayout(), ()
+        # Archived indents are absolute hundredths of an inch. The editor uses
+        # a first-line offset relative to the paragraph's left indent.
+        values = dict(left=left / 100, right=right / 100, first=(first - left) / 100,
+                      tab=attrs.get("tabSpacing", 0), spacing=attrs.get("linesSpacing", 1))
+        try:
+            layout = NoteLayout(**values)
+        except ValueError:
+            return NoteLayout(), ()
+        if layouts and layouts[-1][2] == layout:
+            layouts[-1] = (layouts[-1][0], stop, layout)
+        else:
+            layouts.append((start, stop, layout))
+        if common is None:
+            common = values
+        else:
+            common = {key: v for key, v in common.items() if v == values[key]}
+    if common and "left" not in common:
+        common.pop("first", None)
+    base = NoteLayout(**(common or {}))
+    if len(layouts) <= 1:
+        return base, ()
+    text, spans = normalize_note_lines(source, layouts)
+    starts = [0, *(match.end() for match in re.finditer("\n", text))]
+    overrides = []
+    for start, stop, layout in spans:
+        # A change in the middle of a paragraph cannot be represented as a block style.
+        first = bisect_left(starts, start)
+        after = len(starts) if stop == len(text) else bisect_right(starts, stop) - 1
+        if first < after and layout != base:
+            overrides.append((first, after, layout))
+    return base, tuple(overrides)
+
+
 def archive_note(value):
     if isinstance(value, str):
         value = {"string": value}
@@ -82,6 +127,8 @@ def archive_note(value):
     # Runs are indexed by Unicode characters, with an inclusive end or one index
     # for a single character. Bare carriage returns are paragraph breaks.
     spans, faces, colors, links, alignments, stop = [], [], [], [], [], 0
+    measures = []
+    scripts = []
     for run in formatting:
         if not isinstance(run, dict):
             return plain
@@ -93,7 +140,11 @@ def archive_note(value):
         first, last = int(start), int(end or start)
         if not stop <= first <= last < len(source):
             return plain
+        if first != stop:
+            measures = None
         stop = last + 1
+        if measures is not None:
+            measures.append((first, stop, attributes))
         mask = NOTE_BOLD if attributes.get("fontWeight") == "bold" else 0
         if attributes.get("italic") is True:
             mask |= NOTE_ITALIC
@@ -101,6 +152,15 @@ def archive_note(value):
             mask |= NOTE_UNDERLINE
         if mask:
             spans.append((first, stop, mask))
+        baseline = attributes.get("baseline")
+        if baseline in ("subscript", "superscript") and len(scripts) <= MAX_NOTE_STYLES:
+            script = SUBSCRIPT if baseline == "subscript" else SUPERSCRIPT
+            # A script may span paragraphs in the archive, but never includes
+            # a line separator in the editable note.
+            for part in re.finditer(r"[^\r\n]+", source[first:stop]):
+                scripts.append((first + part.start(), first + part.end(), script))
+                if len(scripts) > MAX_NOTE_STYLES:
+                    break
         try:
             family = valid_value(FONT, attributes.get("fontFamily"))
         except ValueError:
@@ -132,10 +192,13 @@ def archive_note(value):
     _, links = normalize_note_lines(source, links)
     _, typography = normalize_note_lines(source, faces)
     _, alignments = normalize_note_lines(source, alignments)
+    _, scripts = normalize_note_lines(source, scripts if len(scripts) <= MAX_NOTE_STYLES else ())
+    layout, paragraphs = _archive_layout(source, measures) if measures and stop == len(source) else (NoteLayout(), ())
     return ImportedNote(text, styles, typography=note_typography(typography, len(text), MAX_NOTE_STYLES),
                         colors=note_colors(colors, len(text), MAX_NOTE_STYLES),
                         links=note_links(links, len(text), MAX_NOTE_STYLES),
-                        alignments=paragraph_alignments(text, alignments))
+                        alignments=paragraph_alignments(text, alignments), layout=layout, paragraphs=paragraphs,
+                        scripts=scripts)
 
 
 def archive_note_appearance(record):

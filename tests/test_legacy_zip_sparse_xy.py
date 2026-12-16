@@ -180,7 +180,8 @@ def _write(project, *, bad_link=False, layout_link=None, arrow_direction=0, save
         members["graphs/chart/floating_notes/check.json"] = {
             "@class": "FloatingNote", "uid": "check",
             "text": {"string": "Check α\r\nLimits", "formatting": [
-                {"range": "0~4", "attributes": {"fontWeight": "bold"}}]},
+                {"range": "0~4", "attributes": {"fontWeight": "bold", "tabSpacing": .75}},
+                {"range": "5~14", "attributes": {"tabSpacing": .75}}]},
             **(note_appearance or {}),
         }
         members["graphs/chart/floating_notes/auto.json"] = {
@@ -265,6 +266,7 @@ class LegacyZipSparseXYTests(unittest.TestCase):
             self.assertEqual(opening, [("data", "Signals")])
             note, = [item for item in project.info_sheets.values() if item.floating]
             self.assertEqual(note.notes, "Check α\nLimits")
+            self.assertEqual(note.note_layout.tab, .75)
             self.assertEqual(note.note_styles, ((0, 5, NOTE_BOLD),))
             self.assertFalse(note.use_constants)
             self.assertIsNone(note.table)

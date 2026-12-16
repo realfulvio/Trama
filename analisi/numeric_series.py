@@ -280,7 +280,7 @@ def validate_series_target(dataset, box, *, locked=False, read_only=False, full_
     return SeriesTarget(column=left, start_row=top, proposed_count=proposed, is_virtual_column=False)
 
 
-def _generate_values(start_frac, start_dec, step_frac, step_dec, count, mode):
+def _generate_values(start_frac, start_dec, step_frac, step_dec, count, mode, *, stable_decimals=False):
     if mode not in (ARITHMETIC, GEOMETRIC):
         raise ValueError("Invalid series mode.")
     if type(count) is not int or count < 1:
@@ -305,8 +305,8 @@ def _generate_values(start_frac, start_dec, step_frac, step_dec, count, mode):
             raise ValueError(series_text("err.overflow")) from error
         if not math.isfinite(last_f) or (last_f == 0.0 and last_frac != 0):
             raise ValueError(series_text("err.overflow"))
-        if count <= 5_000 and start_dec is not None and step_dec is not None:
-            values = np.array([float(start_dec + k * step_dec) for k in range(count)], dtype=np.float64)
+        if (stable_decimals or count <= 5_000) and start_dec is not None and step_dec is not None:
+            values = np.fromiter((float(start_dec + k * step_dec) for k in range(count)), dtype=np.float64, count=count)
         else:
             values = float(start_frac) + np.arange(count, dtype=np.float64) * float(step_frac)
         if not np.isfinite(values).all():
@@ -370,6 +370,14 @@ def _generate_values(start_frac, start_dec, step_frac, step_dec, count, mode):
     # Check if every generated value is an exact integer (e.g. 16 * 0.5^k for k=0..3 -> 16, 8, 4, 2)
     whole_ints = bool(np.all(np.floor(values) == values) and np.all(np.abs(values) <= _MAX_EXACT_INT))
     return values, whole_ints
+
+
+def arithmetic_values(start_text, step_text, count):
+    """Same decimal, fraction and overflow rules for a generated X axis and Fill Series."""
+    start = parse_series_number(start_text)
+    step = parse_series_number(step_text)
+    # Growing a worksheet past 5,000 rows must not change its existing coordinates.
+    return _generate_values(*start, *step, count, ARITHMETIC, stable_decimals=True)[0]
 
 
 def plan_numeric_series(dataset, start_row, column, *, mode, start_text, count, step_text,
