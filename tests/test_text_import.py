@@ -11,6 +11,27 @@ from analisi.text_import import ImportOptions, TextImport, read_text_file
 
 
 class TextImportTests(unittest.TestCase):
+    def test_import_never_rounds_a_large_integer_or_underflows_to_zero(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "numbers.csv"
+            for value in ("9007199254740993", "-9007199254740993", "1e-999", "-1e-999"):
+                with self.subTest(value=value):
+                    content = f"Id;Signal\n001;1,5\n002;{value}\n"
+                    path.write_text(content, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "Signal"):
+                        load_tables(path)
+                    source = TextImport.parse(content, ".csv", "Semicolon")
+                    with self.assertRaisesRegex(ValueError, "Signal"):
+                        source.table(ImportOptions())
+
+    def test_large_integers_and_scientific_notation_that_fit_are_imported(self):
+        text = ("ID;X;Y\n001;9223372036854775809;1e23\n002;2;0e-999\n"
+                "003;4;1,25\n004;5;9007199254740994\n005;6;1e-310\n")
+        frame = TextImport.parse(text, ".csv", "Semicolon").table(ImportOptions())
+        self.assertEqual(frame["ID"].iloc[0], "001")
+        self.assertEqual(int(frame["X"].iloc[0]), 9223372036854775809)
+        self.assertEqual(frame["Y"].tolist(), [1e23, 0, 1.25, 9007199254740994, 1e-310])
+
     def test_quick_open_stops_reading_at_the_worksheet_size_limit(self):
         class Reader:
             dialect = type("Dialect", (), {"delimiter": ","})

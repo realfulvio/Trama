@@ -4796,6 +4796,7 @@ class MainWindow(QMainWindow):
             self.refresh_runs(affected, reopen_analysis_field_error=True)
         else:
             self.status(qt("qt.edited"))
+        return True
 
     def edit_cell(self, title, row, column, text, project=None):
         if project is not None and project is not self.project:  # Typed in a tab that is no longer active.
@@ -5152,6 +5153,8 @@ class MainWindow(QMainWindow):
         except ValueError as error:
             self.error(error)
             return
+        project = self.project
+        revision, before = project.revision, dataset.raw
         dialog = NumericSeriesDialog(self, dataset, target)
         try:
             if dialog.exec() != dialog.DialogCode.Accepted or dialog.plan is None:
@@ -5159,9 +5162,17 @@ class MainWindow(QMainWindow):
             plan = dialog.plan
         finally:
             dialog.deleteLater()
-        before = dataset.raw
-        self._apply_edit(title, lambda: self.project.create_numeric_series(title, plan, confirm_replace=True))
-        if dataset.raw is not before and self.selected == ("data", title) and self.sheet is not None:
+
+        def apply_series():
+            if (self.project is not project or project.revision != revision
+                    or project.tables.get(title) is not dataset or dataset.raw is not before
+                    or self._active_table() != title or self.row_filter.has_active_filter()):
+                self.error(qt("qt.series_stale"))
+                return None
+            return project.create_numeric_series(title, plan, confirm_replace=True)
+
+        applied = self._apply_edit(title, apply_series)
+        if applied and dataset.raw is not before and self.selected == ("data", title) and self.sheet is not None:
             self.sheet.select_block(plan.start_row, plan.column, plan.start_row + plan.count - 1, plan.column)
             self.update_actions()
 
@@ -7700,7 +7711,10 @@ class MainWindow(QMainWindow):
             return
         if self._close_pending:
             self._close_pending = False
-            QTimer.singleShot(0, self.close)
+            # The close asks about every project again, so what waited from before it (a save, a tab change, an
+            # analysis) is dropped: it must not run after some later calculation, against a newer answer.
+            self._deferred.clear()
+            QTimer.singleShot(0, self._close_after_job)
             return
         deferred, self._deferred = self._deferred, []
         for retry in deferred:
@@ -7708,6 +7722,14 @@ class MainWindow(QMainWindow):
         queued, self._queued = self._queued, []
         for path, import_data in queued:
             self.open_path(path, import_data=import_data)  # Queues again by itself if this one starts a job.
+
+    def _close_after_job(self):
+        """The window close that waited for a calculation. Cancelled, files that arrived meanwhile open now."""
+        if self.close() or self.job is not None or self._close_pending:
+            return  # Closed, or storing the last edit started another calculation: that one ends the same way.
+        queued, self._queued = self._queued, []
+        for path, import_data in queued:
+            self.open_path(path, import_data=import_data)
 
     def cancel_calculation(self):
         if self.job is not None and self.job.control is not None:

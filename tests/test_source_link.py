@@ -68,6 +68,114 @@ class SourceLinkTests(unittest.TestCase):
         shutil.copyfile(DATA / fixture, target)
         return target
 
+    def test_large_values_do_not_change_unrelated_rows_or_keys(self):
+        for old, new in [("1,1\n2,2", "1,1\n2,2\n3,9007199254740993"),
+                         ("1,1\n2,2\n9007199254740993,3", "1,1\n2,2"),
+                         ("0,1\n2,2", "-0.0,1\n2,2"),
+                         ("-0.0,1\n2,2", "0,1\n2,2")]:
+            with self.subTest(old=old, new=new):
+                path = self.write("ids.csv", f"ID,X\n{old}\n")
+                project, title = link_file(path)
+                self.write(path.name, f"ID,X\n{new}\n")
+                plan = plan_for(project, title)
+                self.assertEqual(plan.match[:2].tolist(), [0, 1])
+                self.assertEqual(plan.states[1], UNCHANGED)
+                if old.startswith("1,"):
+                    self.assertEqual(plan.states[0], UNCHANGED)
+
+    def test_exact_decimal_spelling_of_large_ids_survives_refresh_in_both_directions(self):
+        for number in [2**53 + 2, -(2**63), 10**18]:
+            for old, new in [(str(number), f"{number}.0"), (f"{number}.0", str(number))]:
+                with self.subTest(old=old, new=new):
+                    path = self.write("exact.csv", f"ID,X\n1,2\n{old},4\n")
+                    project, title = link_file(path)
+                    self.write(path.name, f"ID,X\n{new},4\n1,2\n")
+                    plan = plan_for(project, title)
+                    self.assertEqual(plan.match.tolist(), [1, 0])
+                    self.assertEqual(plan.count(UNCHANGED), 2)
+                    self.assertFalse(plan.removed)
+
+    def test_previously_saved_float_key_is_not_a_conflict_when_only_the_file_changed(self):
+        from dataclasses import replace
+        for number, old in [(2**53 + 2, "9007199254740994.0"), (-(2**63), "-9223372036854775808")]:
+            with self.subTest(old=old):
+                path = self.write("exact.csv", f"ID,X\n{old},4\n")
+                project, title = link_file(path)
+                sheet = project.tables[title]
+                # Including the old signed minimum, whose absolute value overflowed int64.
+                key = hashlib.blake2b(repr((float(number),)).encode(), digest_size=8).digest()
+                row = hashlib.blake2b(repr((float(number), 4.)).encode(), digest_size=8).digest()
+                sheet.source_link = replace(sheet.source_link, digests=key + row)
+                self.write(path.name, f"ID,X\n{number},5\n")
+                plan = plan_for(project, title)
+                self.assertEqual(plan.match.tolist(), [0])
+                self.assertEqual(plan.states.tolist(), [MODIFIED])
+
+    def test_adjacent_large_integer_keys_stay_distinct(self):
+        path = self.write("exact.csv", f"ID,X\n{2**53},1\n{2**53 + 1},2\n{2**53 + 2},3\n")
+        project, title = link_file(path)
+        self.write(path.name, f"ID,X\n{2**53 + 2},3\n{2**53},1\n{2**53 + 1},2\n")
+        plan = plan_for(project, title)
+        self.assertEqual(plan.match.tolist(), [2, 0, 1])
+        self.assertEqual(plan.count(UNCHANGED), 3)
+
+    def test_old_integer_digests_survive_reopen_and_removal_of_the_large_key(self):
+        from dataclasses import replace
+        path = self.write("ids.csv", "ID,X\n1,10\n2,20\n9007199254740993,30\n")
+        project, title = link_file(path)
+        sheet = project.tables[title]
+        # Previously a single large ID made every ID hash as int, including 1 and 2.
+        def old_hash(*values):
+            return hashlib.blake2b(repr(values).encode(), digest_size=8).digest()
+        old = b"".join(old_hash(i) + old_hash(i, x) for i, x in [(1, 10.), (2, 20.), (2**53+1, 30.)])
+        sheet.source_link = replace(sheet.source_link, digests=old)
+        project.save(self.folder / "old.alab")
+        reopened = _project()
+        reopened.load(self.folder / "old.alab")
+        self.assertEqual(plan_for(reopened, title).count(UNCHANGED), 3)
+        self.write(path.name, "ID,X\n2,20\n1,12\n")
+        plan = plan_for(reopened, title)
+        self.assertEqual(plan.match.tolist(), [1, 0])
+        self.assertEqual(plan.states.tolist(), [UNCHANGED, MODIFIED])
+        self.assertEqual(plan.removed, [(2, REMOVED)])
+
+    def test_large_integer_updates_keep_their_sign_and_low_bits(self):
+        for old, new in [(2**63 + 1, 2**63 + 3), (1, 2**63 + 1), (1.5, 2**53 + 1)]:
+            with self.subTest(old=old, new=new):
+                path = self.write("large.csv", f"ID,X\nA,{old}\nB,2\n")
+                project, title = link_file(path)
+                self.write(path.name, f"ID,X\nA,{new}\nB,2\n")
+                project.update_from_source(title, plan_for(project, title))
+                self.assertEqual(int(column(project, title, "X")[0]), new)
+                project.undo()
+                self.assertEqual(column(project, title, "X")[0], old)
+                project.undo(redo=True)
+                project.save(self.folder / "large.alab")
+                opened = _project()
+                opened.load(self.folder / "large.alab")
+                self.assertEqual(int(column(opened, title, "X")[0]), new)
+                self.assertEqual(plan_for(opened, title).count(UNCHANGED), 2)
+
+    def test_refresh_refuses_lossy_mix_with_a_retained_local_edit(self):
+        for edit, incoming in [(2**53 + 1, "1.5"), (-1, str(2**63 + 1))]:
+            with self.subTest(edit=edit):
+                path = self.write("mixed.csv", "ID,X\nA,1\nB,2\n")
+                project, title = link_file(path)
+                project.edit_cell(title, 1, 1, str(edit))
+                self.write(path.name, f"ID,X\nA,{incoming}\nB,2\n")
+                plan = plan_for(project, title)
+                revision = project.revision
+                link = project.tables[title].source_link
+                with self.assertRaisesRegex(ValueError, "X"):
+                    project.update_from_source(title, plan, decisions={
+                        c.identity: engine.FILE if c.row == 0 else engine.PROJECT for c in plan.conflict_items
+                    })
+                self.assertEqual(project.revision, revision)
+                self.assertIs(project.tables[title].source_link, link)
+                self.assertEqual(column(project, title, "X"), [1, edit])
+                project.undo()
+                self.assertEqual(column(project, title, "X"), [1, 2])
+
     # -- the case of the package: reorder, one modified row, one added row -------------------------------------
     def test_update_reorders_modifies_adds_then_undo_and_redo(self):
         path = self.copy("iniziale.csv")
@@ -117,6 +225,60 @@ class SourceLinkTests(unittest.TestCase):
         project.undo()
         self.assertEqual(project.tables[title].excluded, {(1, 2)})
         self.assertEqual({row for row, _ in project.tables[title].cell_backgrounds}, {1})
+
+    @unittest.skipIf(os.name == "nt", "Creating file links needs extra rights on Windows")
+    def test_project_file_link_keeps_csv_relative_to_real_project(self):
+        csv = self.write("readings.csv", "ID,X\nA,10\nB,20\n")
+        project, title = link_file(csv)
+        original = self.folder / "study.alab"
+        project.save(original)
+        shortcut = self.folder / "elsewhere" / "link.alab"
+        shortcut.parent.mkdir()
+        shortcut.symlink_to(original)
+        (shortcut.parent / csv.name).write_text("ID,X\nA,99\nB,98\n")
+        reopened = _project()
+        reopened.load(shortcut)
+        link = reopened.tables[title].source_link
+        self.assertEqual((link.relative_folder / link.relative).resolve(), csv.resolve())
+        reopened.save(shortcut)
+        reopened.load(original)
+        link = reopened.tables[title].source_link
+        self.assertEqual((link.relative_folder / link.relative).resolve(), csv.resolve())
+        self.assertTrue(shortcut.is_symlink())
+
+    @unittest.skipIf(os.name == "nt", "Creating file links needs extra rights on Windows")
+    def test_moved_project_does_not_suggest_a_csv_next_to_the_shortcut(self):
+        csv = self.write("readings.csv", "ID,X\nA,10\nB,20\n")
+        project, title = link_file(csv)
+        original = self.folder / "study.alab"
+        project.save(original)
+        moved = self.folder / "moved"
+        moved.mkdir()
+        target = original.rename(moved / original.name)
+        shortcut = self.folder / "shortcuts" / "link.alab"
+        shortcut.parent.mkdir()
+        shortcut.symlink_to(target)
+        (shortcut.parent / csv.name).write_text("ID,X\nA,99\nB,98\n")
+        reopened = _project()
+        reopened.load(shortcut)
+        link = reopened.tables[title].source_link
+        self.assertEqual(engine.locate(link, reopened.path), (csv, False))
+        actual = csv.rename(moved / csv.name)
+        self.assertEqual(engine.locate(link, reopened.path), (actual.resolve(), True))
+        actual.unlink()
+        self.assertEqual(engine.locate(link, reopened.path), (None, False))
+
+    def test_duplicate_key_message_keeps_exact_wide_integers(self):
+        import pandas as pd
+        for key in (2**53 + 1, -(2**53 + 1), 2**64 - 1):
+            frame = pd.DataFrame({"ID": [key, key]})
+            self.assertEqual(str(engine.key_problem(frame, "ID")), f"The key column ID repeats {key}.")
+
+    def test_duplicate_keys_are_listed_once_in_first_repeat_order(self):
+        import pandas as pd
+        keys = list("ABCD") + list("CBDACB") + list("EFGHIJ") * 2
+        problem = engine.key_problem(pd.DataFrame({"ID": keys}), "ID")
+        self.assertEqual(str(problem), "The key column ID repeats C, B, D, A, E, F, G, H, … (+2).")
 
     def test_duplicate_keys_block_the_update_and_change_nothing(self):
         path = self.copy("iniziale.csv")

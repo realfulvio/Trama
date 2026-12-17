@@ -8,7 +8,9 @@ from collections import ChainMap
 from copy import copy, deepcopy
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
+import errno
 import json
+import os
 from pathlib import Path
 import threading
 from uuid import uuid4
@@ -149,7 +151,7 @@ from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENT
 from analisi.grouped_summaries import SERIES_SUMMARY
 from .graph_style_presets import TRANSFERABLE, plan_preset_batch
 from .xy_error_bands import xy_bands_warning
-from .recovery_store import original_state, source_stamp
+from .recovery_store import file_stamp, original_state, source_stamp
 from .sessions import canonical
 from .strings import qt
 
@@ -162,6 +164,22 @@ HIERARCHY_GRAPH = "Hierarchy graph"
 MAX_TABLES = 256
 GRAPHING = (*GROUPS["Graphing"], PLOT_FUNCTION)
 GRAPH_TYPE_METHODS = (*GRAPHING, "Histogram", FREQUENCY)
+
+
+def _project_target(path):
+    """The project file owns its relative sources, even when opened via a shortcut."""
+    path = Path(path)
+    return path.resolve() if path.is_symlink() else path.absolute()
+
+
+def _check_writable_project(target):
+    # Atomic replacement only requires write access to the parent on POSIX.
+    try:
+        mode = target.stat().st_mode
+    except FileNotFoundError:
+        return
+    if not (mode & 0o222) or not os.access(target, os.W_OK):
+        raise PermissionError(qt("qt.project_read_only", name=target.name))
 
 
 def _same_info_context(first, second):
@@ -897,7 +915,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             loaded, layouts, info_sheets = load_workspace(path, include_info=True, payload=payload)
             if original_state(path, stamp) != "unchanged":
                 raise ValueError(qt("qt.project_changed_on_open", name=path.name))
-            folder = path.absolute().parent if link_folder is None else Path(link_folder).absolute()
+            folder = _project_target(path).parent if link_folder is None else Path(link_folder).absolute()
             for dataset in loaded.values():
                 if dataset.source_link is not None and dataset.source_link.relative:
                     dataset.source_link = replace(dataset.source_link, relative_folder=folder)
@@ -1190,7 +1208,8 @@ class Project(WorksheetJoinSources, SheetCommands):
         if as_copy and any(source is not None and canonical(path) == canonical(source)
                            for source in (self.path, self.origin)):
             raise ValueError(qt("qt.save_copy_same_file"))
-        before_replace = None
+        target = _project_target(path)
+        _check_writable_project(target)
         if self.path is not None and self.source_stamp is not None and canonical(path) == canonical(self.path):
             stamp = self.source_stamp
 
@@ -1200,7 +1219,33 @@ class Project(WorksheetJoinSources, SheetCommands):
 
             if original_state(path, stamp[:2]) not in {"unchanged", "missing"}:
                 raise OSError(qt("qt.project_changed_on_save", name=path.name))
-            before_replace = check_original
+            check_file = check_original
+        else:
+            # Another file (Save as, Save a copy): the user agreed to replace it as it is now, so a version another
+            # program writes, or a file it creates, while this project is serialised is never replaced.
+            try:
+                found = file_stamp(path)
+            except OSError as error:
+                raise OSError(qt("qt.project_changed_on_save", name=path.name)) from error
+
+            def check_destination():
+                if found is None:
+                    changed = path.exists() or path.is_symlink()
+                else:
+                    changed = original_state(path, found) != "unchanged"
+                if changed:
+                    raise OSError(qt("qt.project_changed_on_save", name=path.name))
+
+            check_file = check_destination
+
+        def before_replace():
+            # A removed or redirected link must not make the destination look
+            # missing while we are still about to overwrite its old target.
+            if _project_target(path) != target:
+                raise OSError(qt("qt.project_changed_on_save", name=path.name))
+            check_file()
+            _check_writable_project(target)
+
         if as_copy:
             # Saving is synchronous. Share the data and detach the maps that link persistence edits.
             tables = {
@@ -1214,9 +1259,16 @@ class Project(WorksheetJoinSources, SheetCommands):
             tables = dict(self.tables)
         for title, dataset in tables.items():
             if dataset.source_link is not None:
-                tables[title] = replace(dataset, source_link=dataset.source_link.with_relative(path.absolute().parent))
-        stamp = save_project(path, tables, layouts=self._layouts_for_save(), info_sheets=tuple(self.info_sheets.values()),
-                             sheet_metadata=self.sheet_metadata, before_replace=before_replace, record_source=not as_copy)
+                tables[title] = replace(dataset, source_link=dataset.source_link.with_relative(target.parent))
+        try:
+            stamp = save_project(target, tables, layouts=self._layouts_for_save(),
+                                 info_sheets=tuple(self.info_sheets.values()), sheet_metadata=self.sheet_metadata,
+                                 before_replace=before_replace, record_source=not as_copy)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+                raise
+            raise PermissionError(qt("qt.project_folder_write", name=target.name,
+                                     folder=target.parent.name or str(target.parent))) from error
         if as_copy:
             return
         for title, dataset in tables.items():
@@ -3327,7 +3379,7 @@ class Project(WorksheetJoinSources, SheetCommands):
         def change(dataset):
             if rows and rows[0]:
                 self._append_variables(dataset, top, left, len(rows), len(rows[0]))
-            paste_block(dataset, top, left, rows, target_rows=target_rows)
+            paste_block(dataset, top, left, rows, target_rows=target_rows, defer_validation=True)
             if paste_excluded is not None:
                 targets = range(top, top + len(rows)) if target_rows is None else target_rows
                 columns = dataset.source_indices[left:left + len(rows[0])]
@@ -3344,11 +3396,13 @@ class Project(WorksheetJoinSources, SheetCommands):
     def edit_cell(self, title, row, column, text):
         def change(dataset):
             self._append_variables(dataset, row, column, 1, 1)
-            edit_cell_value(dataset, row, column, text)
+            edit_cell_value(dataset, row, column, text, defer_validation=True)
         return self.edit(title, "Edit cell", change)
 
     def clear(self, title, selection, *, target_rows=None):
-        return self.edit(title, "Clear cells", lambda dataset: clear_block(dataset, selection, target_rows=target_rows))
+        def change(dataset):
+            clear_block(dataset, selection, target_rows=target_rows, defer_validation=True)
+        return self.edit(title, "Clear cells", change)
 
     def replace_cells(self, title, plan):
         """Apply a «Replace all» preview as one undoable step, only if the sheet is still as it was shown."""
@@ -4093,7 +4147,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 state = item.after if redo else item.before
                 state.restore(dataset)
                 if dataset.source_link is not None and self.path is not None:
-                    dataset.source_link = dataset.source_link.with_relative(self.path.absolute().parent)
+                    dataset.source_link = dataset.source_link.with_relative(_project_target(self.path).parent)
                 self.source_link_checks.pop(item.title, None)
             self.history.position += 1 if redo else -1
             self.dirty = True
@@ -4209,7 +4263,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             return None, None
         dataset = self.tables[change.title]
         if dataset.source_link is not None and self.path is not None:
-            dataset.source_link = dataset.source_link.with_relative(self.path.absolute().parent)
+            dataset.source_link = dataset.source_link.with_relative(_project_target(self.path).parent)
         self.source_link_checks.pop(change.title, None)
         self.dirty = True
         # False for colours and number formats: the window can refresh the open grid in place.

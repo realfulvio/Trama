@@ -162,6 +162,33 @@ class QtNumericSeriesTests(unittest.TestCase):
             launch.assert_not_called()
         self.assertEqual(len(self.errors), 2)
 
+    def test_confirmed_series_cannot_overwrite_a_newer_edit(self):
+        w = self.window
+        title = "Serie XY"
+        data = w.project.tables[title]
+        original = data.raw["Segnale"].tolist()
+        w.sheet.select_block(0, 2, 1, 2)
+
+        def confirm(dialog):
+            dialog.first.setText("100")
+            dialog.step.setText("1")
+            dialog.confirm_replace.click()
+            dialog.accept()
+            self.assertIsNotNone(dialog.plan)
+            # A queued change can land between the preview and the commit.
+            w.project.edit_cell(title, 0, 2, "999")
+            w.sheet.select_block(3, 2, 3, 2)
+            return dialog.result()
+
+        with patch.object(NumericSeriesDialog, "exec", confirm):
+            w.create_numeric_series()
+        self.assertEqual(data.raw["Segnale"].tolist(), [999, *original[1:]])
+        self.assertEqual(len(self.errors), 1)
+        self.assertIn("changed", self.errors[0])
+        self.assertEqual(w.sheet.box(), (3, 2, 3, 2))
+        w.project.undo()
+        self.assertEqual(data.raw["Segnale"].tolist(), original)
+
     def test_insert_menu_and_context_menu_and_cancel_leaves_data_intact(self):
         w = self.window
         self.assertIn(w.actions["create_numeric_series"], w.command_menus["Insert"].actions())

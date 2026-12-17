@@ -109,6 +109,44 @@ class NumericSeriesEngineTests(unittest.TestCase):
             self.assertEqual(dataset.raw.columns[4], "Column 5")
             self.assertEqual(dataset.raw["Column 5"].dropna().tolist(), [8, 4, 2, 1])
 
+    def test_geometric_prefix_is_independent_of_count(self):
+        project = Project()
+        project.add_tables({"A": pd.DataFrame({"X": [1.25]})})
+        data = project.tables["A"]
+        for start, ratio, short, long in [
+            ("0.1", "0.1", 10, 318), ("1.1", "-0.1", 9, 320),
+            ("1e-300", "1.1", 75, 7500), ("1/3", "1001/1000", 4097, 50000),
+            ("0.3", "-0.99", 1023, 71500),
+        ]:
+            with self.subTest(start=start, ratio=ratio):
+                def values(count):
+                    return plan_numeric_series(data, 0, 0, mode=GEOMETRIC, start_text=start,
+                                               step_text=ratio, count=count).values
+                self.assertEqual(values(short).tobytes(), values(long)[:short].tobytes())
+
+    def test_geometric_terms_can_fit_even_when_the_unscaled_power_does_not(self):
+        project = Project()
+        project.add_tables({"A": pd.DataFrame({"X": [1.25, 2.5, 3.75]})})
+        data = project.tables["A"]
+        for start, ratio, expected in [
+            ("1e-300", "-1e200", [1e-300, -1e-100, 1e100]),
+            ("4e15", "1e-165", [4e15, 4e-150, 4e-315]),
+        ]:
+            with self.subTest(start=start):
+                plan = plan_numeric_series(data, 0, 0, mode=GEOMETRIC, start_text=start, step_text=ratio, count=3)
+                self.assertEqual(plan.values.tolist(), expected)
+                project.create_numeric_series("A", plan, confirm_replace=True)
+                self.assertEqual(data.raw.X.tolist(), expected)
+                project.undo()
+                self.assertEqual(data.raw.X.tolist(), [1.25, 2.5, 3.75])
+
+    def test_zero_exponents_are_normalised_before_building_fractions(self):
+        for text in ("0e-5000", "-0e+5000"):
+            fraction, decimal = parse_series_number(text)
+            self.assertEqual(fraction, 0)
+            self.assertEqual(decimal.as_tuple().exponent, 0)
+            self.assertEqual(decimal.is_signed(), text.startswith("-"))
+
     def test_scenario_limiti_leaves_data_and_history_intact(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = _fixture_project(tmp)
@@ -159,6 +197,32 @@ class NumericSeriesEngineTests(unittest.TestCase):
             self.assertEqual(format_preview((1, 0.75, 0.5), (0.25, 0), 5), "1; 0,75; 0,5; 0,25; 0")
             set_language("en")
             self.assertEqual(format_preview((1, 0.75, 0.5), (0.25, 0), 5), "1, 0.75, 0.5, 0.25, 0")
+
+    def test_series_rejects_values_outside_the_target_type_before_confirmation(self):
+        for dtype, first, saved in [("UInt64", "-2", 2**63 + 1), ("Int8", "128", 23),
+                                    ("uint16", "-1", 43), ("int8", "-129", 1)]:
+            with self.subTest(dtype=dtype):
+                project = Project()
+                project.add_tables({"Data": pd.DataFrame({"X": pd.Series([saved, 2, 3], dtype=dtype)})})
+                dataset = project.tables["Data"]
+                before = dataset.raw.copy()
+                with self.assertRaisesRegex(ValueError, "range"):
+                    plan_numeric_series(dataset, 1, 0, mode=ARITHMETIC, start_text=first, step_text="1", count=2)
+                pd.testing.assert_frame_equal(dataset.raw, before)
+                self.assertFalse(project.history.changes)
+
+    def test_nullable_float32_keeps_full_precision_of_edits_and_series(self):
+        project = Project()
+        project.add_tables({"Data": pd.DataFrame({"X": pd.Series([1.25, 2, 3], dtype="Float32")})})
+        dataset = project.tables["Data"]
+        x = "1.1234567890123456"
+        project.create_numeric_series("Data", 1, 0, mode=ARITHMETIC, start_text=x,
+                                      step_text="1", count=2, confirm_replace=True)
+        self.assertEqual(float(dataset.raw.X.iloc[1]), float(x))
+        project.undo()
+        self.assertEqual(str(dataset.raw.X.dtype), "Float32")
+        project.edit_cell("Data", 1, 0, x)
+        self.assertEqual(float(dataset.raw.X.iloc[1]), float(x))
 
     def test_integer_series_rejects_an_inexact_term_before_editing(self):
         project = Project()

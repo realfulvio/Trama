@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from .data import (EDITABLE_LEGACY_COLUMNS, EDITABLE_LEGACY_EMF, EDITABLE_LEGACY_FIXED_VALUES, EDITABLE_LEGACY_XY,
-                   MAX_CELLS, MAX_COLUMNS, MAX_ENTRY, _table, decimal_comma)
+                   MAX_CELLS, MAX_COLUMNS, MAX_ENTRY, _loses_integer, _table, decimal_comma)
 from .variable_types import VARIABLE_TYPES
 
 
@@ -90,7 +90,15 @@ def copy_block(frame, selection, excluded, *, decimal_mark=".", visible_rows=Non
     return stream.getvalue()
 
 
-def _numeric_values(column, values, *, protect_integers=False):
+def retained_wide_integer(column, replaced):
+    """Check only the integer cells that will remain after a decimal edit."""
+    # abs(int64_min) overflows. Keep both comparisons in the integer domain.
+    wide = (column > 2**53) | (column < -(2**53))
+    wide.iloc[replaced] = False
+    return bool(wide.any())
+
+
+def _numeric_values(column, values, replaced):
     integer = pd.api.types.is_integer_dtype(column.dtype)
     limits = np.iinfo(column.dtype.numpy_dtype) if integer else None
     numbers = []
@@ -113,12 +121,13 @@ def _numeric_values(column, values, *, protect_integers=False):
             converted = float(number)
             if not math.isfinite(converted) or (converted == 0 and number != 0):
                 raise ValueError("The number exceeds the supported range.")
-            if protect_integers and number == number.to_integral_value() and Decimal.from_float(converted) != number:
-                raise ValueError("The numeric paste would reduce the precision of an integer.")
+            if _loses_integer(number, converted, value):
+                from .i18n import tr
+                raise ValueError(tr("worksheet.integer_precision"))
             numbers.append(converted)
     if integer and any(isinstance(value, float) for value in numbers):
         if (any(abs(value) > 2**53 for value in numbers if value is not pd.NA)
-                or column.dropna().map(lambda value: abs(int(value)) > 2**53).any()):
+                or retained_wide_integer(column, replaced)):
             raise ValueError("A decimal paste would reduce the precision of this integer column.")
         column = column.astype("Float64")
     return column, numbers
@@ -134,7 +143,7 @@ def grow_rows(raw, height):
     return candidate
 
 
-def paste_block(dataset, top, left, rows, *, target_rows=None):
+def paste_block(dataset, top, left, rows, *, target_rows=None, defer_validation=False):
     """Apply a whole rectangular block, including any growth, after validation."""
     raw = dataset.raw
     if target_rows is not None:
@@ -170,6 +179,7 @@ def paste_block(dataset, top, left, rows, *, target_rows=None):
     if (width > max(MAX_COLUMNS, len(raw.columns)) or height * width > MAX_CELLS):
         raise ValueError("The paste would exceed the table size limit.")
     candidate = grow_rows(raw, height)
+    replaced = slice(top, stop_row) if target_list is None else target_list
     for col, values in enumerate(zip(*rows, strict=True), left):
         if col >= len(candidate.columns):
             # Columns can only grow on the right, from an existing cell.
@@ -184,14 +194,16 @@ def paste_block(dataset, top, left, rows, *, target_rows=None):
         try:
             if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
                 if series.notna().any() or raw.attrs.get(VARIABLE_TYPES, {}).get(name) == "numeric":
-                    if not hasattr(series.dtype, "numpy_dtype"):
-                        series = series.astype("Float64") if pd.api.types.is_float_dtype(series) else series.convert_dtypes()
-                    series, parsed = _numeric_values(series, values)
+                    if pd.api.types.is_float_dtype(series) and series.dtype != pd.Float64Dtype():
+                        series = series.astype("Float64")
+                    elif not hasattr(series.dtype, "numpy_dtype"):
+                        series = series.convert_dtypes()
+                    series, parsed = _numeric_values(series, values, replaced)
                 else:
                     inferred = _table([name], [[value] for value in values], decimal_mark=",").iloc[:, 0]
                     series = series.astype(inferred.dtype)
                     if pd.api.types.is_float_dtype(inferred):
-                        series, parsed = _numeric_values(series, values, protect_integers=True)
+                        series, parsed = _numeric_values(series, values, replaced)
                     else:
                         parsed = inferred.array
             elif pd.api.types.is_bool_dtype(series):
@@ -212,9 +224,12 @@ def paste_block(dataset, top, left, rows, *, target_rows=None):
         except (ValueError, TypeError, OverflowError) as error:
             raise ValueError(f"{name}: {error}") from error
         candidate[name] = series
-    preview = copy.copy(dataset)
-    preview.raw = candidate
-    preview.frame()
+    # A Qt transaction validates the final candidate after applying clipboard
+    # exclusions and generated X coordinates. Standalone callers validate here.
+    if not defer_validation:
+        preview = copy.copy(dataset)
+        preview.raw = candidate
+        preview.frame()
     if dataset.table_format in EDITABLE_LEGACY_FIXED_VALUES:
         from .legacy_binary_bars import validate_bar_values
         from .legacy_emf_edit import edit_emf_preview
@@ -234,17 +249,17 @@ def paste_block(dataset, top, left, rows, *, target_rows=None):
     dataset.raw = candidate
 
 
-def edit_cell_value(dataset, row, column, text):
+def edit_cell_value(dataset, row, column, text, *, defer_validation=False):
     """Handle a typed expression in an empty variable without changing clipboard semantics."""
     expression = text.strip()
     if (row >= 0 and expression.startswith("=") and dataset.can_enter_formula(column)
             and dataset.source_indices[column] is not None and not dataset.column_has_values(column)):
         dataset.set_worksheet_formula(column, expression)
     else:
-        paste_block(dataset, row, column, [[text]])
+        paste_block(dataset, row, column, [[text]], defer_validation=defer_validation)
 
 
-def clear_block(dataset, selection, *, target_rows=None):
+def clear_block(dataset, selection, *, target_rows=None, defer_validation=False):
     """Clear the existing cells in a range and their exclusion flags atomically."""
     top, left, bottom, right = selection
     raw = dataset.raw
@@ -283,7 +298,8 @@ def clear_block(dataset, selection, *, target_rows=None):
             series = series.convert_dtypes()
         series.iloc[row_selector] = pd.NA
         candidate.isetitem(column, series)
-    preview = copy.copy(dataset)
-    preview.raw, preview.excluded = candidate, excluded
-    preview.frame()
+    if not defer_validation:
+        preview = copy.copy(dataset)
+        preview.raw, preview.excluded = candidate, excluded
+        preview.frame()
     dataset.raw, dataset.excluded = candidate, excluded

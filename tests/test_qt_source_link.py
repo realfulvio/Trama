@@ -146,6 +146,26 @@ class SourceLinkWindowCase(unittest.TestCase):
 @unittest.skipIf(QApplication is None, "PySide6 is not available")
 class SourceLinkWindowTests(SourceLinkWindowCase):
     # -- the package case ------------------------------------------------------------------------------------------
+    def test_new_large_key_does_not_detach_existing_rows(self):
+        path = self.folder / "ids.csv"
+        path.write_text("ID,X\n1,10\n2,20\n", encoding="utf-8")
+        title, _ = self.import_linked(path)
+        project = self.window.project
+        project.toggle_exclusion(title, [(0, 1)])
+        project.set_table_background(title, (0, 0, 0, 1), "#ffcc00")
+        path.write_text("ID,X\n2,20\n9007199254740993,30\n1,10\n", encoding="utf-8")
+        seen = self.update(lambda dialog: True)
+        self.assertEqual(self.errors, [])
+        self.assertIn("1 added · 0 modified · 0 removed", seen["summary"])
+        self.assertEqual(self.ids(title), [2, 2**53 + 1, 1])
+        sheet = project.tables[title]
+        self.assertEqual(sheet.excluded, {(2, 1)})
+        self.assertEqual({row for row, _ in sheet.cell_backgrounds}, {2})
+        project.undo()
+        self.assertEqual(sheet.excluded, {(0, 1)})
+        project.undo(redo=True)
+        self.assertEqual(sheet.excluded, {(2, 1)})
+
     def test_update_from_file_applies_one_undoable_step_and_recalculates(self):
         from trama_qt.classic_bar import MENUS
         file_menu = dict(MENUS)["File"]

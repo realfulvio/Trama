@@ -403,8 +403,14 @@ class BatchFigureStylesTests(unittest.TestCase):
             self.assertIsNotNone(dialog._preview_figure)
             def fitted_preview(width, height):
                 dialog.resize(width, height)
-                QTest.qWait(100)
                 preview = dialog.preview_image
+                # A resize queues a single-shot redraw. Under load the layout
+                # can restart it after a fixed wait has already elapsed.
+                self.app.processEvents()
+                deadline = time.monotonic() + 3
+                while preview._redraw.isActive() and time.monotonic() < deadline:
+                    QTest.qWait(10)
+                self.assertFalse(preview._redraw.isActive(), "preview redraw still pending")
                 available = preview.contentsRect().size()
                 w, h = dialog._preview_figure.get_size_inches()
                 scale = min(available.width() / w, available.height() / h)

@@ -115,6 +115,17 @@ class SavedBytes(unittest.TestCase):
     def leftovers(self):
         return sorted(item.name for item in self.folder.iterdir() if item != self.path)
 
+    @unittest.skipUnless(os.name == "posix", "POSIX file modes")
+    def test_replacing_a_shared_project_preserves_access_bits(self):
+        tables = {"A": Dataset(pd.DataFrame({"n": [1]}))}
+        save_project(self.path, tables)
+        self.assertEqual(self.path.stat().st_mode & 0o077, 0)
+        for mode in (0o664, 0o640, 0o600):
+            with self.subTest(mode=mode):
+                self.path.chmod(mode)
+                save_project(self.path, tables)
+                self.assertEqual(self.path.stat().st_mode & 0o777, mode)
+
     def test_pieces_join_to_the_bytes_of_project_bytes_for_any_batch(self):
         tables, layouts, infos = project(5000)
         expected = project_bytes(tables, layouts=layouts, info_sheets=infos)

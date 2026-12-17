@@ -584,6 +584,15 @@ class RecoveryDialog(QDialog):
         layout.addLayout(buttons)
         self.fill()
         theme.fit_dialog(self, 760, 440)
+        theme.SIGNALS.changed.connect(self._fit_after_theme_change)
+
+    def _fit_after_theme_change(self):
+        # Windows can switch font metrics while the modal dialog is open.
+        # Grow short columns without rebuilding the list or losing selection.
+        for column in range(3):
+            width = self.list.sizeHintForColumn(column)
+            if width > self.list.columnWidth(column):
+                self.list.setColumnWidth(column, width)
 
     def fill(self):
         self.records, self.problems, others = self.controller.offered()

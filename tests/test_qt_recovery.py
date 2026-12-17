@@ -472,6 +472,35 @@ class RecoveryWindowTests(unittest.TestCase):
         self.assertEqual(locate(restored.tables[title].source_link, restored.path),
                          ((moved / "data.csv").resolve(), True))
 
+    def test_theme_change_refits_recovery_dates_and_states_without_losing_selection(self):
+        from trama_qt import theme
+        from trama_qt.recovery import RecoveryDialog
+        self.crashed_with_two_copies()
+        window = self.new_window()
+        self.settle(window)
+        dialog = RecoveryDialog(window.recovery, window)
+        self.addCleanup(dialog.deleteLater)
+        self.addCleanup(dialog.close)
+        dialog.show()
+        self.app.processEvents()
+        tree = dialog.list
+        tree.selectAll()
+        chosen = dialog.selected_records()
+        # Simulate the wider metrics Qt can pick up on a system theme change
+        # at 144 DPI. Preserve a column the user already expanded.
+        tree.setColumnWidth(0, 210)
+        font = tree.font()
+        font.setPixelSize(tree.fontMetrics().height() + 4)
+        for column in (1, 2):
+            for row in range(tree.topLevelItemCount()):
+                tree.topLevelItem(row).setFont(column, font)
+        theme.SIGNALS.changed.emit()
+        self.app.processEvents()
+        for column in (1, 2):
+            self.assertGreaterEqual(tree.columnWidth(column), tree.sizeHintForColumn(column))
+        self.assertGreaterEqual(tree.columnWidth(0), 210)
+        self.assertEqual(dialog.selected_records(), chosen)
+
     def test_recover_one_defer_other_then_reopen_from_file(self):
         from trama_qt.recovery import RecoveryDialog
         keys = self.crashed_with_two_copies()

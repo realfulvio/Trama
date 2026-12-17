@@ -333,7 +333,14 @@ def locate(link, project_path):
     absolute = Path(link.path)
     if absolute.is_file():
         return absolute, False
-    folder = Path(project_path).parent if project_path is not None else link.relative_folder
+    folder = link.relative_folder
+    if project_path is not None:
+        # Match the folder used to persist relative paths when saving via a file link.
+        project = Path(project_path)
+        try:
+            folder = (project.resolve() if project.is_symlink() else project).parent
+        except (OSError, RuntimeError):
+            return None, False
     if link.relative and folder is not None:
         candidate = folder / link.relative
         if candidate.is_file():
@@ -444,18 +451,33 @@ def _kind(series):
     return "text"
 
 
-def canonical(series):
+def canonical(series, *, legacy=False):
     """Python values equal exactly when two cells hold the same value: None, a float (an integer beyond 2**53
     stays an integer) or a string. Integer and decimal columns of the same numbers give the same values."""
     missing = series.isna().to_numpy(dtype=bool)
     if pd.api.types.is_bool_dtype(series):
         values = ["TRUE" if value else "FALSE" for value in series.to_numpy(dtype=bool, na_value=False)]
     elif pd.api.types.is_numeric_dtype(series):
-        if (pd.api.types.is_integer_dtype(series) and not missing.all()
-                and series.dropna().abs().max() > 2 ** 53):
-            values = [int(value) for value in series.astype(object).where(~missing, 0).tolist()]
+        integer = pd.api.types.is_integer_dtype(series) and not missing.all()
+        wide = integer and (int(series.max()) > 2**53 or int(series.min()) < -(2**53))
+        if wide and legacy and int(series.min()) == -(2**63):
+            # Old abs(int64_min) overflowed. Reconstruct the old float hash
+            # only if no other value put the column on the integer path.
+            wide = bool(((series > 2**53) | ((series < -(2**53)) & (series != -(2**63)))).any())
+        if wide:
+            # One large value must not change the hash of every smaller value
+            # in the column. Never round a wide integer through float first.
+            values = [int(v) if legacy or abs(int(v)) > 2**53 else float(v)
+                      for v in series.astype(object).where(~missing, 0).tolist()]
         else:
-            values = series.astype("Float64").to_numpy(dtype="float64", na_value=np.nan).tolist()
+            numbers = series.astype("Float64").to_numpy(dtype="float64", na_value=np.nan)
+            values = numbers.tolist()
+            if not legacy and pd.api.types.is_float_dtype(series):
+                # Above 2**53 every finite binary64 value is integral. Matching
+                # an exact decimal spelling must not round its integer neighbour.
+                exact = (np.abs(numbers) > 2**53) & (numbers >= -(2**63)) & (numbers < 2**64)
+                for i in np.flatnonzero(exact):
+                    values[i] = int(values[i])
     else:
         values = [str(value) for value in series.astype(object).where(~missing, "").tolist()]
     if missing.any():
@@ -483,9 +505,34 @@ def digests(columns, key=None, flags=None, *, cancel=None):
     if key is None:
         key_array = np.zeros(count, dtype="<u8")
     else:
+        # Key equality treats both signs of zero alike. The row digest still
+        # records a sign change as an edit to the cell.
+        keys = (0.0 if value == 0 else value for value in key)
         key_array = np.frombuffer(b"".join(_blake(repr((value,)).encode("utf-8", "surrogatepass"))
-                                           for value in key), dtype="<u8") if count else np.zeros(0, dtype="<u8")
+                                           for value in keys), dtype="<u8") if count else np.zeros(0, dtype="<u8")
     return key_array.astype(np.uint64), row_array.astype(np.uint64)
+
+
+def _comparison_digests(frame, names, key, flags, stop, legacy_rows):
+    """Recognise previously saved row hashes without changing the link on disk.
+
+    Older versions hashed every entry as an int if a column held a wide
+    integer, and exact decimal spellings as floats. Only translate a hash
+    when that exact old row can be reconstructed from the file or the
+    worksheet. Never infer equality from a key alone.
+    """
+    columns = [canonical(frame[name]) for name in names]
+    keys = canonical(frame[key]) if key is not None else None
+    ids, rows = digests(columns, keys, flags, cancel=stop)
+    if legacy_rows is not None:
+        old = columns.copy()
+        for i, name in enumerate(names):
+            if pd.api.types.is_numeric_dtype(frame[name]) and any(type(v) is int for v in columns[i]):
+                old[i] = canonical(frame[name], legacy=True)
+        if any(a is not b for a, b in zip(old, columns)):
+            _, previous = digests(old, flags=flags, cancel=stop)
+            legacy_rows.update((a, b) for a, b in zip(previous.tolist(), rows.tolist()) if a != b)
+    return ids, rows
 
 
 def pack(keys, rows):
@@ -565,10 +612,10 @@ def key_problem(frame, name):
     if empty:
         return message("The key column {name} is empty in row(s) {rows}.", name=name,
                        rows=_shown(empty))
-    seen, repeated = set(), []
-    for row, value in enumerate(values):
-        if value in seen and value not in repeated:
-            repeated.append(value)
+    seen, repeated = set(), {}
+    for value in values:
+        if value in seen:
+            repeated[value] = None  # Keep first-repeat order without a linear list search.
         seen.add(value)
     if repeated:
         return message("The key column {name} repeats {keys}.", name=name,
@@ -943,9 +990,8 @@ def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=
         if name in raw_index:
             link_positions[raw_index[name]] = order
     file_flags = _flags(marks, {index: index for index in range(len(names))}, count) if options.mark_excluded else None
-    source_keys, source_rows = digests([canonical(frame[name]) for name in names],
-                                       canonical(frame[key_name]) if key_name is not None else None, file_flags,
-                                       cancel=stop)
+    legacy_rows = {} if link is not None and relink is None else None
+    source_keys, source_rows = _comparison_digests(frame, names, key_name, file_flags, stop, legacy_rows)
     report(75)
     existing = [name for name in names if name not in new_columns]
     local_flags = _flags(excluded, {position: order for position, order in link_positions.items()}, len(raw)) \
@@ -958,12 +1004,11 @@ def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=
                                            None if file_flags is None else
                                            [tuple(mark for mark in row if mark in compare) for row in file_flags],
                                            cancel=stop)
-    local_keys, local_rows = digests([canonical(raw[name]) for name in existing] if existing else
-                                     [[None] * len(raw)],
-                                     canonical(raw[key_name]) if key_name is not None and key_name in raw else None,
-                                     local_flags, cancel=stop)
-    if not existing:
-        local_rows = np.zeros(len(raw), dtype=np.uint64)
+    if existing:
+        local_keys, local_rows = _comparison_digests(raw, existing, key_name if key_name in raw else None,
+                                                      local_flags, stop, legacy_rows)
+    else:
+        local_keys = local_rows = np.zeros(len(raw), dtype=np.uint64)
     report(90)
     plan.frame = frame
     plan.excluded_marks = list(marks)
@@ -971,6 +1016,8 @@ def plan_update(link, raw, excluded, path, *, project_rows_allowed=True, relink=
     sheet_spans = current_spans(raw)
     if link is not None and relink is None:
         base_keys, base_rows = unpack(link.digests)
+        if legacy_rows:
+            base_rows = np.array([legacy_rows.get(h, h) for h in base_rows.tolist()], dtype=np.uint64)
         base_positions = _positions_of(link.spans, sheet_spans)
         base_origins, base_index, base_ordinal = _token_arrays(link.spans)
         base_tokens = [(base_origins[number], ordinal) for number, ordinal in zip(base_index.tolist(),
@@ -1039,6 +1086,19 @@ def _match_by_key(plan, raw, local_keys, local_rows, base_keys, base_rows, base_
     source_key_values = canonical(plan.frame[plan.key_name])
     for row, (key, digest) in enumerate(zip(plan.source_keys.tolist(), plan.source_rows.tolist())):
         found = candidates.get(key, [])
+        value = source_key_values[row]
+        if not found or found[0][0] == "sheet":
+            # Older projects used integer hashes for small values in wide
+            # columns, and float hashes for exact decimal spellings of wide IDs.
+            aliases = ()
+            if isinstance(value, float) and value.is_integer() and abs(value) <= 2**53:
+                aliases = (0, -0.0) if value == 0 else (int(value),)
+            elif type(value) is int and int(float(value)) == value:
+                aliases = (float(value),)
+            found = list(found)
+            for old in aliases:
+                alias = int.from_bytes(_blake(repr((old,)).encode("ascii")), "little")
+                found.extend(candidates.get(alias, ()))
         if len(found) > 1:
             rows = [str(position + 1) for _, _, position in found if position >= 0]
             repeated.append(message("The key {key} is in more than one row of the worksheet (rows {rows}).",
@@ -1215,9 +1275,27 @@ def _merged_dtype(local, incoming):
     if incoming_kind == "empty" or local_kind == "logical":
         return local.dtype
     if local_kind == "numeric":
-        if pd.api.types.is_integer_dtype(local) and pd.api.types.is_integer_dtype(incoming):
-            return "Int64"
-        return "Float64"
+        integers = [s for s in (local, incoming) if pd.api.types.is_integer_dtype(s)]
+        if len(integers) < 2:
+            if not integers or all(int(float(v)) == int(v) for s in integers
+                                   for v in s[(s > 2**53) | (s < -(2**53))].dropna()):
+                return "Float64"
+            # A retained 2.0 can coexist with a new large integer as Int64.
+            # A fraction or a negative zero cannot be converted losslessly.
+            decimals = incoming if integers[0] is local else local
+            values = decimals.dropna().to_numpy(dtype=np.float64)
+            if (np.isfinite(values).all() and (values == np.trunc(values)).all()
+                    and not np.signbit(values[values == 0]).any()):
+                integers.append(decimals)
+        if len(integers) == 2:
+            low = min(int(s.min()) for s in integers)
+            high = max(int(s.max()) for s in integers)
+            if -(2**63) <= low and high < 2**63:
+                return "Int64"
+            if low >= 0 and high < 2**64:
+                return "UInt64"
+        from .i18n import tr
+        raise ValueError(tr("worksheet.link_precision", column=local.name))
     return local.dtype if local.dtype == object else "string"
 
 
@@ -1237,13 +1315,18 @@ def build_frame(plan, arrangement):
     columns = {}
     imported = {name for name in plan.names if name is not None}
     for name in raw.columns:
-        column = _nullable(raw[name]) if (order < 0).any() else raw[name]
+        column = _nullable(raw[name]) if (order < 0).any() or name in imported else raw[name]
         if name in imported:
-            dtype = _merged_dtype(raw[name], frame[name])
-            values = column.astype(dtype).array.take(order, allow_fill=True)
+            # Choose the common type only from cells that survive the update.
+            # Casting the entire old column can wrap UInt64 or round integers
+            # even when every old decimal cell is being replaced.
+            values = column.array.take(np.where(taken, -1, order), allow_fill=True)
             if taken.any():
-                values = values.copy()
-                values[taken] = frame[name].astype(dtype).array.take(take[taken])
+                incoming = frame[name].iloc[take[taken]]
+                retained = pd.Series(values, name=name)
+                dtype = _merged_dtype(retained, incoming)
+                values = retained.astype(dtype).array
+                values[taken] = incoming.astype(dtype).array
             columns[name] = values
         else:
             columns[name] = column.array.take(order, allow_fill=True)

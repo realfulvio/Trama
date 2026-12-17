@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from copy import copy, deepcopy
 import csv
 from dataclasses import dataclass, field, replace
-from decimal import Context, Decimal, ROUND_HALF_UP, localcontext
+from decimal import Context, Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from functools import lru_cache, reduce
 from graphlib import CycleError, TopologicalSorter
 from hashlib import file_digest, sha256
@@ -109,6 +109,36 @@ def _has_padded_id(values):
     return any(_PADDED_ID.fullmatch(value) for value in texts)
 
 
+def _loses_integer(number, converted, text):
+    # Scientific notation may be the shortest spelling of a copied float.
+    return (abs(converted) >= 2**53 and number == number.to_integral_value()
+            and Decimal.from_float(converted) != number
+            and not ("e" in text.lower() and Decimal(str(converted)) == number))
+
+
+def _validate_import_precision(numbers, converted, name):
+    """Check only conversions near integer precision limits or possible underflow."""
+    floats = converted.to_numpy(dtype=np.float64, na_value=np.nan)
+    check = np.abs(floats) >= 2**53
+    zero = floats == 0
+    if zero.any():
+        # Keep common zeros out of the Python/Decimal loop on sparse sheets.
+        check |= zero & ~numbers.isin((0, "0", "0.0", "-0", "-0.0")).to_numpy()
+    source = numbers.to_numpy()
+    for row in np.flatnonzero(check):
+        original = source[row]
+        if isinstance(original, (float, np.floating)):
+            continue
+        text = str(original)
+        try:
+            number = Decimal(text)
+        except InvalidOperation:
+            raise ValueError(tr("worksheet.import_precision", column=name, row=row + 1)) from None
+        value = float(floats[row])
+        if (value == 0 and number != 0) or _loses_integer(number, value, text):
+            raise ValueError(tr("worksheet.import_precision", column=name, row=row + 1))
+
+
 def _table(headers, rows, kinds=None, *, max_columns=MAX_COLUMNS, decimal_mark="."):
     if not 1 <= len(headers) <= max_columns or len(headers) * len(rows) > MAX_CELLS:
         raise ValueError("Table has an unsupported size.")
@@ -131,6 +161,8 @@ def _table(headers, rows, kinds=None, *, max_columns=MAX_COLUMNS, decimal_mark="
         numbers = original.map(decimal_comma) if decimal_mark == "," else original
         converted = pd.to_numeric(numbers, errors="coerce", dtype_backend="numpy_nullable")
         if converted.notna().sum() == original.notna().sum():
+            if kind is None and pd.api.types.is_float_dtype(converted):
+                _validate_import_precision(numbers, converted, name)
             frame[name] = converted
         else:
             frame[name] = original.astype("string")
@@ -977,14 +1009,17 @@ class Dataset:
         computed.attrs["dataset_uid"] = self.uid
         computed.attrs[ROW_SPANS] = current_spans(self.raw)
         computed.attrs[COLUMN_IDS] = current_ids(self.raw, self.formulas)
-        masked_columns = {column for _, column in self.excluded} if mask_excluded or self.formulas else set()
-        for column in masked_columns:
-            original = computed.iloc[:, column]
-            if pd.api.types.is_integer_dtype(original):
-                computed.isetitem(column, original.convert_dtypes())
-        if masked_columns:
+        # Group positions once. Per-cell assignment repeatedly enters pandas'
+        # scalar setter on sheets with thousands of exclusions.
+        masked_columns = {}
+        if mask_excluded or self.formulas:
             for row, column in self.excluded:
-                computed.iat[row, column] = pd.NA
+                masked_columns.setdefault(column, []).append(row)
+        for column, rows in masked_columns.items():
+            original = computed.iloc[:, column]
+            if pd.api.types.is_integer_dtype(original) or pd.api.types.is_bool_dtype(original):
+                computed.isetitem(column, original.convert_dtypes())
+            computed.iloc[rows, column] = pd.NA
         # Positional row and column name, captured before formulas or a column reorder move the cells.
         # A masked frame can then tell an excluded cell from a cell that was already missing.
         excluded_cells = None
@@ -1733,6 +1768,7 @@ def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=N
                  record_source=False):
     """Write a project atomically, optionally returning the signature of the file committed."""
     import os
+    import stat
     from tempfile import NamedTemporaryFile
 
     path = Path(path)
@@ -1752,6 +1788,16 @@ def save_project(path, tables, *, layouts=(), info_sheets=None, sheet_metadata=N
                     hasher.update(piece)
                 handle.write(piece)
             handle.flush()
+            # Atomic replacement otherwise gives a shared project the private
+            # mode of NamedTemporaryFile. Never copy set-id bits or follow links.
+            if os.name == "posix":
+                try:
+                    current = path.lstat()
+                except FileNotFoundError:
+                    pass  # New projects stay private.
+                else:
+                    if stat.S_ISREG(current.st_mode):
+                        os.fchmod(handle.fileno(), current.st_mode & 0o777)
             os.fsync(handle.fileno())
         status = tmp.stat()
         stamp = [status.st_size, status.st_mtime_ns, hasher.hexdigest()] if hasher is not None else None

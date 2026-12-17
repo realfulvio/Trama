@@ -1,7 +1,7 @@
 """Pure engine for validating and generating arithmetic and geometric numeric series."""
 from copy import copy
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from fractions import Fraction
 import math
 import sys
@@ -11,7 +11,7 @@ import pandas as pd
 
 from .data import (EDITABLE_LEGACY_FIXED_VALUES, EDITABLE_LEGACY_XY, MAX_CELLS, MAX_COLUMNS, decimal_comma)
 from .grid_headings import column_label
-from .grid_data import grow_rows
+from .grid_data import grow_rows, retained_wide_integer
 from .i18n import active_language
 from .variable_types import VARIABLE_TYPES
 from .worksheet_number_format import display_decimal_mark
@@ -98,6 +98,10 @@ _TEXT = {
         "The generated series contains values that are not finite or not representable.",
         "La serie generata contiene valori non finiti o non rappresentabili.",
     ),
+    "err.integer_range": (
+        "The generated values are outside the integer range of this column.",
+        "I valori generati sono fuori dall’intervallo di interi della colonna.",
+    ),
     "err.integer_precision": (
         "Writing decimals here would reduce the precision of integers above 2^53.",
         "Scrivere valori decimali qui ridurrebbe la precisione di interi superiori a 2^53.",
@@ -152,7 +156,10 @@ def _parse_decimal_part(raw_part):
         raise ValueError(series_text("err.invalid_number")) from error
     if not dec.is_finite():
         raise ValueError(series_text("err.invalid_number"))
-    if dec != 0 and abs(dec.adjusted()) > 350:
+    if dec.is_zero():
+        # Avoid constructing a power of ten for an arbitrary exponent on zero.
+        return Decimal(0).copy_sign(dec)
+    if abs(dec.adjusted()) > 350:
         raise ValueError(series_text("err.overflow"))
     return dec
 
@@ -280,7 +287,64 @@ def validate_series_target(dataset, box, *, locked=False, read_only=False, full_
     return SeriesTarget(column=left, start_row=top, proposed_count=proposed, is_virtual_column=False)
 
 
-def _generate_values(start_frac, start_dec, step_frac, step_dec, count, mode, *, stable_decimals=False):
+def _decimal_progression(start, step, start_dec, step_dec, count):
+    """Round each decimal coordinate once, independently of the length of the series."""
+    denominator = math.lcm(start.denominator, step.denominator)
+    first = start.numerator * (denominator // start.denominator)
+    delta = step.numerator * (denominator // step.denominator)
+    last = first + (count - 1) * delta
+    # Keep both operands of the division exact in float64. The difference
+    # between the endpoints fits in int64, even if it crosses zero.
+    if (max(abs(first), abs(last), denominator) <= _MAX_EXACT_INT
+            and min(start_dec.as_tuple().exponent, step_dec.as_tuple().exponent) >= -15
+            and not (start_dec.is_zero() and start_dec.is_signed())):
+        if count == 1:
+            return np.array([first / denominator], dtype=np.float64)
+        ticks = np.arange(count, dtype=np.int64)
+        ticks *= delta
+        ticks += first
+        return ticks / denominator
+    # Preserve the Decimal calculation used by previously saved generated axes.
+    return np.fromiter((float(start_dec + k * step_dec) for k in range(count)),
+                       dtype=np.float64, count=count)
+
+
+def _geometric_terms(start, step, count):
+    """Extending a series must leave every earlier term bit-for-bit unchanged."""
+    block = 1024
+    values = np.empty(count, dtype=np.float64)
+    with localcontext() as context:
+        context.prec = 50
+        anchor = Decimal(start.numerator) / Decimal(start.denominator)
+        ratio = Decimal(step.numerator) / Decimal(step.denominator)
+        # Reuse the same offsets in long series. Decide on the whole block,
+        # even for a partial tail, so the rounding path never depends on count.
+        jump = ratio ** block
+        factors = None
+        for first in range(0, count, block):
+            chunk = values[first:first + block]
+            following = anchor * jump
+            if (first and abs(jump.adjusted()) < 300
+                    and abs(anchor.adjusted()) < 300 and abs(following.adjusted()) < 300):
+                if factors is None:
+                    factors = np.empty(block, dtype=np.float64)
+                    factor = Decimal(1)
+                    for i in range(block):
+                        factors[i] = float(factor)
+                        factor *= ratio
+                np.multiply(factors[:len(chunk)], float(anchor), out=chunk)
+            else:
+                # The scaled term can fit even when the unscaled power cannot.
+                term = anchor
+                for i in range(len(chunk)):
+                    chunk[i] = float(term)
+                    term *= ratio
+            anchor = following
+    values[0] = float(start)
+    return values
+
+
+def _generate_values(start_frac, start_dec, step_frac, step_dec, count, mode):
     if mode not in (ARITHMETIC, GEOMETRIC):
         raise ValueError("Invalid series mode.")
     if type(count) is not int or count < 1:
@@ -305,8 +369,8 @@ def _generate_values(start_frac, start_dec, step_frac, step_dec, count, mode, *,
             raise ValueError(series_text("err.overflow")) from error
         if not math.isfinite(last_f) or (last_f == 0.0 and last_frac != 0):
             raise ValueError(series_text("err.overflow"))
-        if (stable_decimals or count <= 5_000) and start_dec is not None and step_dec is not None:
-            values = np.fromiter((float(start_dec + k * step_dec) for k in range(count)), dtype=np.float64, count=count)
+        if start_dec is not None and step_dec is not None:
+            values = _decimal_progression(start_frac, step_frac, start_dec, step_dec, count)
         else:
             values = float(start_frac) + np.arange(count, dtype=np.float64) * float(step_frac)
         if not np.isfinite(values).all():
@@ -343,27 +407,12 @@ def _generate_values(start_frac, start_dec, step_frac, step_dec, count, mode, *,
     step_f = float(step_frac)
     abs_start = abs(start_f)
     abs_step = abs(step_f)
-    log_last = math.log(abs_start) + (count - 1) * math.log(abs_step)
-    if log_last > _MAX_FLOAT_LOG - 1e-9:
-        # Check exact last term if very close to float64 max, otherwise fail fast in O(1).
-        if log_last > _MAX_FLOAT_LOG + 1.0:
-            raise ValueError(series_text("err.overflow"))
-        try:
-            last_f = float(start_frac * (step_frac ** (count - 1)))
-        except OverflowError as error:
-            raise ValueError(series_text("err.overflow")) from error
-        if not math.isfinite(last_f):
-            raise ValueError(series_text("err.overflow"))
-    if log_last < _MIN_SUBNORMAL_LOG + 1e-9:
-        if log_last < _MIN_SUBNORMAL_LOG - 1.0:
-            raise ValueError(series_text("err.overflow"))
-        last_f = float(start_frac * (step_frac ** (count - 1)))
-        if last_f == 0.0:
-            raise ValueError(series_text("err.overflow"))
+    log_power = (count - 1) * math.log(abs_step)
+    log_last = math.log(abs_start) + log_power
+    if log_last > _MAX_FLOAT_LOG + 1 or log_last < _MIN_SUBNORMAL_LOG - 1:
+        raise ValueError(series_text("err.overflow"))
 
-    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-        exponents = np.arange(count, dtype=np.float64)
-        values = start_f * np.power(step_f, exponents)
+    values = _geometric_terms(start_frac, step_frac, count)
     if not np.isfinite(values).all() or (values == 0.0).any():
         raise ValueError(series_text("err.overflow"))
 
@@ -377,7 +426,7 @@ def arithmetic_values(start_text, step_text, count):
     start = parse_series_number(start_text)
     step = parse_series_number(step_text)
     # Growing a worksheet past 5,000 rows must not change its existing coordinates.
-    return _generate_values(*start, *step, count, ARITHMETIC, stable_decimals=True)[0]
+    return _generate_values(*start, *step, count, ARITHMETIC)[0]
 
 
 def plan_numeric_series(dataset, start_row, column, *, mode, start_text, count, step_text,
@@ -408,8 +457,12 @@ def plan_numeric_series(dataset, start_row, column, *, mode, start_text, count, 
         overlap_stop = min(stop_row, len(raw))
         if start_row < overlap_stop:
             occupied_count = int(existing.iloc[start_row:overlap_stop].notna().sum())
+        if pd.api.types.is_integer_dtype(existing.dtype) and whole_ints:
+            limits = np.iinfo(getattr(existing.dtype, "numpy_dtype", existing.dtype))
+            if int(values.min()) < limits.min or int(values.max()) > limits.max:
+                raise ValueError(series_text("err.integer_range"))
         if pd.api.types.is_integer_dtype(existing.dtype) and not whole_ints:
-            if (np.abs(values) > 2**53).any() or existing.dropna().map(lambda v: abs(int(v)) > 2**53).any():
+            if (np.abs(values) > 2**53).any() or retained_wide_integer(existing, slice(start_row, stop_row)):
                 raise ValueError(series_text("err.integer_precision"))
 
     col_ref = column_label(column)
@@ -463,7 +516,7 @@ def apply_numeric_series(dataset, plan):
             series = series.astype("Float64")
             series.iloc[plan.start_row:stop_row] = plan.values
     else:
-        if not hasattr(series.dtype, "numpy_dtype"):
+        if not hasattr(series.dtype, "numpy_dtype") or series.dtype.itemsize < 8:
             series = series.astype("Float64")
         series.iloc[plan.start_row:stop_row] = plan.values
     candidate[name] = series

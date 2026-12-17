@@ -711,6 +711,18 @@ def source_stamp(path):
     return [status.st_size, status.st_mtime_ns]
 
 
+def file_stamp(path):
+    """``[size, mtime_ns, sha256]`` of the file at ``path``, the full stamp ``original_state`` compares, or None when
+    nothing is there. ``OSError`` when the file exists but cannot be read, or changes while it is read."""
+    if not os.path.lexists(path):
+        return None
+    before = source_stamp(path)
+    digest = _digest(path)
+    if before is None or source_stamp(path) != before:
+        raise OSError(f"{os.fspath(path)} changed while it was read.")
+    return [*before, digest]
+
+
 def original_state(source, stamp):
     """``"none"`` (never saved), ``"unchanged"``, ``"changed"``, ``"missing"`` or ``"unknown"`` for the original of
     a copy. New .alab stamps include the digest of the bytes opened or saved. Older metadata-only stamps still work."""

@@ -259,6 +259,20 @@ class XYFormatTests(unittest.TestCase):
         self.assertEqual(data.raw["X"].tolist(), [0, 0.25, 0.5, 0.75])
         self.assertEqual(data.raw["A"].tolist(), [6, 2, 4, 8])
 
+    def test_fill_series_and_generated_x_agree_after_5000_rows(self):
+        from analisi.numeric_series import ARITHMETIC, plan_numeric_series
+        from analisi.xy_axis import series_values
+        data = self.table([1, 2, 3])
+        for start, step in [("0.5", "-0.2"), ("-0,3", "0,1"), ("0", "0.001")]:
+            with self.subTest(start=start, step=step):
+                spec = {"mode": "series", "start": start, "step": step}
+                plan = plan_numeric_series(data, 0, 0, mode=ARITHMETIC, start_text=start,
+                                           step_text=step, count=5001)
+                expected = series_values(spec, 5001)
+                self.assertEqual(plan.values.tobytes(), expected.tobytes())
+                self.assertEqual(plan.preview_first, tuple(expected[:3]))
+                self.assertEqual(plan.preview_last, tuple(expected[-2:]))
+
     def test_preview_stays_exact_across_series_size_threshold(self):
         from analisi.xy_axis import series_values
         spec = {"mode": "series", "start": "0.5", "step": "-0.2"}
