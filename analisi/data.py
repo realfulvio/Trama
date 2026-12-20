@@ -1342,6 +1342,12 @@ def has_multi_sheet_xy(tables):
     )
 
 
+def _worksheet_constants(metadata, contexts, title):
+    """Validate writes against the same frozen or live constants used on reopen."""
+    state = metadata.get("sheets", {}).get(f"data:{title}", {})
+    return state.get("info", contexts.get(title, contexts[None]))
+
+
 def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=None):
     """The JSON document of a .alab project, validated as ``save_project`` writes it. Pure: reads its arguments only,
     so a detached copy of a project can be serialised away from the GUI thread (Qt recovery copies)."""
@@ -1644,10 +1650,19 @@ def project_document(tables, *, layouts=(), info_sheets=None, sheet_metadata=Non
         raw = dataset.raw
         if not 1 <= len(raw.columns) <= MAX_CELLS or raw.size > MAX_CELLS:
             raise ValueError("A project table exceeds the size limit.")
-        constants = contexts.get(title, contexts[None])
-        for expression in dataset.formulas.values():
-            if missing := sorted(name for name in info_references(expression) if constants.get(name) is None):
-                raise ValueError(f"Missing or ambiguous Info constant for {title}: {', '.join(missing)}.")
+        refs = {name for expression in dataset.formulas.values() for name in info_references(expression)}
+        if refs:
+            constants = _worksheet_constants(data.get("sheet_metadata", {}), contexts, title)
+            if missing := sorted(name for name in refs if constants.get(name) is None):
+                raise ValueError(tr("error.info_missing", sheet=title, fields=", ".join(missing)))
+            # Editing an Info field can turn an operand into text. Reopening evaluates the
+            # formulas, so check the same calculation before replacing a readable project.
+            candidate = copy(dataset)
+            candidate.info = constants
+            try:
+                candidate.frame()
+            except (ValueError, TypeError, ArithmeticError) as error:
+                raise ValueError(tr("error.info_formula", sheet=title, fields=", ".join(sorted(refs)))) from error
         order = formula_calculation_order(tuple(dataset.formulas.items())) if dataset.formulas else ()
         kinds = [
             "numeric" if pd.api.types.is_numeric_dtype(dtype) else _project_column_kind(raw.iloc[:, index], stored=True)
@@ -2009,8 +2024,7 @@ def _decode_workspace(obj, *, include_info):
             seen_table_uids.add(uid)
         else:
             uid = None
-        state = result.sheet_metadata.get("sheets", {}).get(f"data:{title}", {})
-        info = state.get("info", contexts.get(title, contexts[None]))
+        info = _worksheet_constants(result.sheet_metadata, contexts, title)
         data = Dataset(_workspace_table(table["columns"], rows, table["kinds"]), info=info, uid=uid)
         for row, col in table.get("excluded", []):
             if type(row) is not int or type(col) is not int or not (0 <= row < len(data.raw) and 0 <= col < len(data.raw.columns)):

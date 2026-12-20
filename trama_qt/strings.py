@@ -157,6 +157,11 @@ _TEXT = {
                                    "Questo nome è già in uso. Scegli un altro nome per la costante."),
     "qt.info_defaults_capacity": ("Not enough room for the linked Info sheets. The project limit is {count}.",
                                   "Spazio insufficiente per i fogli Info collegati. Il limite per progetto è {count}."),
+    "qt.import_info_conflict": (
+        "Importing would make the Info constant “{field}” used in “{sheet}” ambiguous. "
+        "Rename one of the fields or open the file in a separate project.",
+        "L’importazione renderebbe ambigua la costante Info «{field}» usata in «{sheet}». "
+        "Rinomina uno dei campi oppure apri il file in un progetto separato."),
     "qt.info_note_default_font": ("Default note font", "Carattere predefinito delle note"),
     "qt.note_font": ("Notes font…", "Carattere delle note…"),
     "qt.note_inherited_value": ("{value} (note default)", "{value} (predefinito delle note)"),

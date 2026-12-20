@@ -287,6 +287,8 @@ _EN = {
     "prompt.project_filetype": "Trama project", "prompt.data_files": "Data and projects",
     "prompt.legacy_files": "Legacy project files", "prompt.all_files": "All files",
     "error.alab_name": "Choose a Trama project filename ending in .alab.",
+    "error.info_missing": "Missing or ambiguous Info constant for {sheet}: {fields}.",
+    "error.info_formula": "Cannot save the project. Check the formulas in “{sheet}” and the values of these Info fields: {fields}.",
     "error.open_elsewhere": "That project is open in another tab. Choose a different filename.",
     # Multi-page PDF dialog.
     "pdf.title": "Export multiple sheets to PDF",
@@ -757,6 +759,8 @@ _IT = {
     "prompt.project_filetype": "Progetto Trama", "prompt.data_files": "Dati e progetti",
     "prompt.legacy_files": "Progetti in formato precedente", "prompt.all_files": "Tutti i file",
     "error.alab_name": "Scegli un nome di progetto Trama che termini con .alab.",
+    "error.info_missing": "Costante Info mancante o ambigua per «{sheet}»: {fields}.",
+    "error.info_formula": "Impossibile salvare il progetto. Controlla le formule in «{sheet}» e i valori dei campi Info indicati: {fields}.",
     "error.open_elsewhere": "Il progetto è aperto in un'altra scheda. Scegli un altro nome di file.",
     "pdf.title": "Esporta più fogli in PDF",
     "pdf.sheets": "Grafici e layout (selezionane uno o più)",

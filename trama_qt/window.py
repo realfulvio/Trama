@@ -8046,11 +8046,12 @@ class MainWindow(QMainWindow):
                 sheet = dialog.imported_info
                 existing = sheet is not None and sheet.uid in self.project.info_sheets
                 incoming = (sheet,) if sheet is not None and not existing else ()
+                stale = []
                 titles = self.project.add_tables({dialog.table_title: dialog.result}, incoming,
-                                                 info_defaults=self.info_defaults)
+                                                 info_defaults=self.info_defaults, affected_runs=stale)
                 if existing:
                     stale = self.project.change_info(sheet)
-                    self.refresh_runs([run for run in stale if run.result is not None])
+                self.refresh_runs([run for run in stale if run.result is not None])
                 if dialog.link_spec is not None:  # Link to the source file: File → Update from file… reads it again.
                     self.project.attach_source(titles[0], dialog.link_spec)
                 self.status(qt("qt.imported", count=len(titles)))
@@ -8069,7 +8070,10 @@ class MainWindow(QMainWindow):
                     self.project.attach_source(titles[0], link)
                 self.status(qt("qt.imported", count=len(titles)))
             else:
-                titles = self.project.load(path, import_warnings=import_warnings, info_defaults=self.info_defaults)
+                stale = []
+                titles = self.project.load(path, import_warnings=import_warnings, info_defaults=self.info_defaults,
+                                           affected_runs=stale)
+                self.refresh_runs([run for run in stale if run.result is not None])
                 self.status(qt("qt.imported", count=len(titles)))
         except Exception as error:  # Nothing changed: no tab was added and the active one is as it was.
             self.error(qt("qt.open_failed", name=path.name, error=error))

@@ -903,7 +903,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                 for index, (method, options) in enumerate(dataset.analyses)]
 
     # -- files ----------------------------------------------------------------------------------
-    def load(self, path, *, initial_sheet=None, import_warnings=None, link_folder=None, info_defaults=None):
+    def load(self, path, *, initial_sheet=None, import_warnings=None, link_folder=None, info_defaults=None,
+             affected_runs=None):
         """Open a project or import a data file into this project. Returns the titles added."""
         path = Path(path)
         if path.suffix.lower() == ".alab":
@@ -942,7 +943,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.origin = path
             self.source_stamp = source_stamp(path)
         # A saved project already owns its sheets and formula scopes.
-        return self.add_tables(tables, info_sheets,
+        return self.add_tables(tables, info_sheets, affected_runs=affected_runs,
                                info_defaults=info_defaults if path.suffix.lower() in DATA_SUFFIXES else None)
 
     @staticmethod
@@ -978,7 +979,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                 if changed:
                     dataset.analyses[slot] = (method, {**options, SERIES_SOURCES: rebound_entries})
 
-    def add_tables(self, tables, info_sheets=(), *, info_defaults=None):
+    def add_tables(self, tables, info_sheets=(), *, info_defaults=None, affected_runs=None):
         if not tables and not info_sheets:
             raise ValueError("No data tables were found.")
         if len(self.tables) + len(tables) > MAX_TABLES:
@@ -1005,9 +1006,12 @@ class Project(WorksheetJoinSources, SheetCommands):
                                           note_paragraphs=note.paragraphs, note_scripts=note.scripts,
                                           note_typography=note.typography, note_colors=note.colors,
                                           note_links=note.links, note_alignments=note.alignments))
+        validate_info_sheets((*self.info_sheets.values(), *incoming), occupied)
         sheets = {**self.info_sheets, **{sheet.uid: sheet for sheet in incoming}}
-        validate_info_sheets(tuple(sheets.values()), occupied)
         contexts = info_contexts(sheets.values())
+        changes, stale = {}, []
+        if any(s.table is None and s.use_constants and s.fields for s in incoming):
+            changes, stale = self._info_changes(contexts, importing=True)
         datasets, imported_runs = {}, []
         for name, frame in tables.items():
             title = names[name]
@@ -1040,6 +1044,10 @@ class Project(WorksheetJoinSources, SheetCommands):
                                      note_links=imported.links, note_alignments=imported.alignments)
                     sheets[note.uid] = note
         self.info_sheets = sheets
+        for title, context in changes.items():
+            self.tables[title].info = context
+        if affected_runs is not None and stale:
+            affected_runs.extend(self.readers(stale))
         self.tables.update(datasets)
         self.runs.extend(imported_runs)
         self._add_imported_layouts(imported_runs)
@@ -1084,11 +1092,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             self.layouts.append(Layout(name, columns, [graphs[link] for link in links]))
             names.add(name)
 
-    def update_info_sheets(self, sheets):
-        """Replace the Info sheets. Returns the runs to recalculate: those of tables whose formulas read a
-        constant that changed (the classic window does the same)."""
-        validate_info_sheets(tuple(sheets.values()), self.tables)
-        scoped = info_contexts(sheets.values())
+    def _info_changes(self, scoped, *, importing=False):
+        """Plan affected worksheets before committing any imported data or notes."""
         global_context = scoped[None]
         sheet_records = self.sheet_metadata.get("sheets")
         contexts, stale = {}, []
@@ -1101,9 +1106,19 @@ class Project(WorksheetJoinSources, SheetCommands):
             contexts[title] = context
             if dataset.formulas:
                 names = {name for expression in dataset.formulas.values() for name in info_references(expression)}
+                if importing:
+                    for name in sorted(names):
+                        if dataset.info.get(name) is not None and context.get(name) is None:
+                            raise ValueError(qt("qt.import_info_conflict", field=name, sheet=title))
                 missing = object()
                 if any(context.get(name, missing) != dataset.info.get(name, missing) for name in names):
                     stale.append(title)
+        return contexts, stale
+
+    def update_info_sheets(self, sheets):
+        """Replace the Info sheets and return runs whose formulas read a changed constant."""
+        validate_info_sheets(tuple(sheets.values()), self.tables)
+        contexts, stale = self._info_changes(info_contexts(sheets.values()))
         self.info_sheets = sheets
         for title, context in contexts.items():
             self.tables[title].info = context

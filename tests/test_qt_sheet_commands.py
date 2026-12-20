@@ -159,6 +159,48 @@ class ProjectSheetOperations(unittest.TestCase):
         self.assertFalse(copied.use_constants)
         self.assertEqual(p.tables["Measurements"].info["factor"], "2")
 
+    def test_invalid_info_operand_cannot_replace_a_readable_project_or_recovery_copy(self):
+        from dataclasses import replace
+
+        p = self.project
+        note = InfoSheet("Calibration", fields=(("Factor", "2"),), table="Measurements")
+        p.update_info_sheets({note.uid: note})
+        p.set_formula("Measurements", "Adjusted", '=Y * INFO("Factor")')
+        path = self.folder / "before.alab"
+        other = self.folder / "copy.alab"
+        p.save(path)
+        original = path.read_bytes()
+        stamp = p.source_stamp
+        p.change_info(replace(note, fields=(("Factor", "unknown"),)))
+        with self.assertRaisesRegex(ValueError, "Measurements"):
+            p.save(path)
+        self.assertTrue(p.dirty)
+        self.assertEqual(p.source_stamp, stamp)
+        self.assertEqual(path.read_bytes(), original)
+        with self.assertRaisesRegex(ValueError, "Measurements"):
+            p.save(other, as_copy=True)
+        self.assertFalse(other.exists())
+        with self.assertRaisesRegex(ValueError, "Measurements"):
+            p.snapshot().to_bytes()
+        reopened = Project()
+        reopened.load(path)
+        self.assertEqual(list(reopened.tables["Measurements"].frame()["Adjusted"]), [4, 8, 12])
+        p.change_info(replace(note, fields=(("Factor", "3"),)))
+        p.save(path)
+        reopened.load(path)
+        self.assertEqual(list(reopened.tables["Measurements"].frame()["Adjusted"]), [6, 12, 18])
+
+    def test_text_info_is_preserved_when_used_as_text(self):
+        p = self.project
+        note = InfoSheet("Site", fields=(("Code", "001"),))
+        p.update_info_sheets({note.uid: note})
+        p.set_formula("Measurements", "Site", '=INFO("Code")')
+        path = self.folder / "codes.alab"
+        p.save(path)
+        reopened = Project()
+        reopened.load(path)
+        self.assertEqual(list(reopened.tables["Measurements"].frame()["Site"]), ["001"] * 3)
+
     def test_frozen_formula_keeps_the_info_value_across_save(self):
         from dataclasses import replace
 
@@ -176,6 +218,41 @@ class ProjectSheetOperations(unittest.TestCase):
         self.assertEqual(list(reopened.tables["Measurements"].frame()["Adjusted"]), [4, 8, 12])
         reopened.set_sheet_frozen(target, False)
         self.assertEqual(list(reopened.tables["Measurements"].frame()["Adjusted"]), [6, 12, 18])
+
+    def test_frozen_formula_survives_removal_of_its_info_sheet(self):
+        from dataclasses import replace
+
+        p = self.project
+        note = InfoSheet("Calibration", fields=(("Factor", "2"),), table="Measurements")
+        p.update_info_sheets({note.uid: note})
+        p.set_formula("Measurements", "Adjusted", '=Y * INFO("Factor")')
+        target = ("data", "Measurements")
+        p.set_sheet_frozen(target, True)
+        p.delete_sheet(("info", note.uid))
+        path = self.folder / "frozen-without-source.alab"
+        p.save(path)
+        reopened = Project()
+        reopened.load(path)
+        self.assertTrue(reopened.sheet_locked(target))
+        self.assertEqual(list(reopened.tables["Measurements"].frame()["Adjusted"]), [4, 8, 12])
+        with self.assertRaises(ValueError):
+            reopened.set_sheet_frozen(target, False)
+        self.assertTrue(reopened.sheet_locked(target))
+        reopened.update_info_sheets({note.uid: replace(note, fields=(("Factor", "3"),))})
+        reopened.set_sheet_frozen(target, False)
+        self.assertEqual(list(reopened.tables["Measurements"].frame()["Adjusted"]), [6, 12, 18])
+
+    def test_incomplete_frozen_context_cannot_fall_back_to_live_info_when_saved(self):
+        p = self.project
+        note = InfoSheet("Calibration", fields=(("Factor", "2"),), table="Measurements")
+        p.update_info_sheets({note.uid: note})
+        p.set_formula("Measurements", "Adjusted", '=Y * INFO("Factor")')
+        p.set_sheet_frozen(("data", "Measurements"), True)
+        p.sheet_metadata["sheets"]["data:Measurements"]["info"] = {}
+        path = self.folder / "incomplete.alab"
+        with self.assertRaisesRegex(ValueError, "factor"):
+            p.save(path)
+        self.assertFalse(path.exists())
 
     def test_note_attachments_follow_their_graph_and_layout_on_family_copy(self):
         from analisi.family_workflow import duplicate_family
@@ -273,6 +350,31 @@ class NavigatorSheetActions(unittest.TestCase):
         self.window.project.dirty = False
         self.window.close()
         self.app.processEvents()
+
+    def test_save_reports_invalid_info_operand_in_both_languages(self):
+        from dataclasses import replace
+        from analisi.i18n import active_language, set_language
+
+        self.addCleanup(set_language, active_language())
+        w = self.window
+        p = w.project
+        note = InfoSheet("Calibration", fields=(("Factor", "2"),), table="Measurements")
+        p.update_info_sheets({note.uid: note})
+        p.set_formula("Measurements", "Adjusted", '=Y * INFO("Factor")')
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "keep.alab"
+            p.save(path)
+            original = path.read_bytes()
+            p.change_info(replace(note, fields=(("Factor", "unknown"),)))
+            for language, marker in (("en", "Check"), ("it", "Controlla")):
+                set_language(language)
+                with self.subTest(language=language), patch.object(w, "error") as warning:
+                    self.assertFalse(w.save())
+                    warning.assert_called_once()
+                    message = str(warning.call_args.args[0])
+                    for part in (marker, "Measurements", "factor"):
+                        self.assertIn(part, message)
+                    self.assertEqual(path.read_bytes(), original)
 
     def test_gallery_matches_manual_graph_order_in_the_navigator(self):
         from trama_qt.gallery_catalog import catalog
