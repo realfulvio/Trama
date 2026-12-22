@@ -3,6 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.163 beta — Linear discriminant analysis, duplicate rows, series drawing order and the Hodges–Lehmann estimate](release-163.md).
 - [0.162 beta — Huber robust regression, legend previews, multi-level row sorting and odds ratio homogeneity](release-162.md).
 - [0.161 beta — Classic Qt menus, new graphs, distribution tests, process capability and logistic Elastic Net](release-161.md).
 - [0.160 stable — Safe project saves, frozen formulas and imported Info constants](release-160.md).

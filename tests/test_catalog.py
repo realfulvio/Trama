@@ -256,6 +256,7 @@ class CatalogTests(unittest.TestCase):
                                                        "Predictors": ["x", "z"], "Alpha": 0.5,
                                                        "Lambda choice": "Fixed lambda", "Lambda": 1.0},
             "Huber robust regression": {"Response": "y", "Predictors": ["x", "z"]},
+            "Linear discriminant analysis": {"Class column": "Event", "Predictors": ["x", "z"]},
             "Canonical correlation": {"X variables": ["x", "z"], "Y variables": ["y", "Subject"],
                                       "Show graph": False},
             "Hurdle count regression": {"Count": "Visits", "Predictors of a positive count": [],

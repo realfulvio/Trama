@@ -59,7 +59,8 @@ class Legacy(unittest.TestCase):
             wilcoxon(pd.DataFrame({"First": [0, 1, 2], "Second": [0, 1, 2]}))
 
     def test_catalog_offers_the_new_options(self):
-        self.assertEqual(list(METHODS[MW]), ["Response", "Group", P_VALUE, ALTERNATIVE, CONTINUITY])
+        self.assertEqual(list(METHODS[MW]), ["Response", "Group", P_VALUE, ALTERNATIVE, CONTINUITY,
+                                            "Hodges–Lehmann estimate", "Hodges–Lehmann level"])
         self.assertEqual(list(METHODS[WX]), ["First", "Second", P_VALUE, ALTERNATIVE, CONTINUITY, ZERO_DIFFERENCES])
         self.assertEqual(METHODS[MW][P_VALUE], ("Automatic", "Exact conditional", "Normal approximation"))
         self.assertIs(METHODS[MW][CONTINUITY], True)
@@ -309,11 +310,12 @@ class Translation(unittest.TestCase):
         self.assertEqual([italian[rank_tests.LABEL_KEYS[name]] for name in (P_VALUE, ALTERNATIVE, CONTINUITY,
                                                                              ZERO_DIFFERENCES)],
                          ["Valore p", "Ipotesi alternativa", "Correzione di continuità", "Differenze nulle"])
-        choices = [*rank_tests.P_METHODS, *rank_tests.ALTERNATIVES, *rank_tests.ZERO_POLICIES]
+        choices = [*rank_tests.P_METHODS, *rank_tests.ALTERNATIVES, *rank_tests.ZERO_POLICIES, "90%", "95%", "99%"]
         self.assertEqual([italian[rank_tests.CHOICE_KEYS[value]] for value in choices],
                          ["Automatico", "Esatto condizionato", "Approssimazione normale", "Bilaterale", "Minore",
-                          "Maggiore", "Escludi", "Pratt"])
+                          "Maggiore", "Escludi", "Pratt", "90%", "95%", "99%"])
         self.assertEqual(set(rank_tests.CHOICE_KEYS), set(choices))
+        self.assertEqual(italian[rank_tests.LABEL_KEYS["Hodges–Lehmann estimate"]], "Stima di Hodges–Lehmann")
 
 
 if __name__ == "__main__":

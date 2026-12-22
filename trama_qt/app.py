@@ -233,6 +233,13 @@ def main(argv=None):
             from .huber_smoke import run as huber_smoke  # Huber robust regression only: EN/IT, --theme, --size WxH.
             status = huber_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                  size=_option(argv, "--size"))
+        elif only == "qt-sheet-and-series":
+            from .sheet_and_series_smoke import run as sheet_and_series_smoke
+            status = sheet_and_series_smoke(folder, size=_option(argv, "--size"))
+        elif only == "qt-lda":
+            from .lda_smoke import run as lda_smoke  # Linear discriminant analysis only: EN/IT, --theme, --size WxH.
+            status = lda_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                               size=_option(argv, "--size"))
         elif only == "qt-permanova":
             from .permanova_smoke import run as permanova_smoke  # PERMANOVA only: EN/IT, --theme, --size WxH.
             status = permanova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

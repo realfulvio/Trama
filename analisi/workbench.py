@@ -117,6 +117,7 @@ from . import ridge_logit, ridge_logit_plot
 from . import elastic_net, elastic_net_plot
 from . import enet_logit, enet_logit_plot
 from . import huber_regression, huber_regression_plot
+from . import lda, lda_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -203,6 +204,7 @@ from .processing import FieldError
 from .rank_graphs import rank_plot_options, rank_test_figure
 from .rank_tests import (MANN_WHITNEY, OPTIONS as RANK_OPTIONS, WILCOXON, is_legacy as legacy_rank_test,
                          rank_table_only, rank_test)
+from .hodges_lehmann import attach as attach_hodges_lehmann, check_options as check_hodges_lehmann
 from .row_tests import ROW_TESTS, OPTIONS as ROW_TEST_OPTIONS, row_tests
 from . import fdr_control
 from .survival_input import (PAIRWISE_CORRECTION, PAIRWISE_CONTROL, PAIRWISE_ADJUSTED, PAIRWISE_ALPHA,
@@ -408,6 +410,7 @@ METHODS = {
     elastic_net.METHOD: elastic_net.OPTIONS,
     enet_logit.METHOD: enet_logit.OPTIONS,
     huber_regression.METHOD: huber_regression.OPTIONS,
+    lda.METHOD: lda.OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -620,7 +623,8 @@ GROUPS = {
                                     PERMANOVA, pcoa.METHOD, pcoa_plot.ORDINATION_METHOD, permanova_factorial.METHOD,
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
-                                    "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
+                                    "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION,
+                                     lda.METHOD),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
                               NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, enet_logit.METHOD, huber_regression.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
@@ -664,6 +668,7 @@ GRAPH_METHODS = frozenset({
     *elastic_net_plot.METHODS,
     *enet_logit_plot.METHODS,
     *huber_regression_plot.METHODS,
+    *lda_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1857,6 +1862,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return huber_regression.huber_regression(frame, o, join_data=join_data, cancel=cancel)
     if method in huber_regression_plot.METHODS:
         return huber_regression_plot.graph(method, frame, o)
+    if method == lda.METHOD:
+        return lda.linear_discriminant(frame, o, join_data=join_data, cancel=cancel)
+    if method in lda_plot.METHODS:
+        return lda_plot.graph(method, frame, o)
     if method == HURDLE_COUNT:
         return hurdle_count(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:
@@ -1870,6 +1879,9 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
     if method in {MANN_WHITNEY, WILCOXON} and not legacy_rank_test(o):
         plots = rank_plot_options(method, o)
         result = rank_test(method, frame, o)
+        if method == MANN_WHITNEY:
+            check_hodges_lehmann(o)
+            result = attach_hodges_lehmann(result, frame, o, legacy=False, cancel=cancel)
         if not plots:
             return result
         positions = result.table_contexts["Ranks"]["positions"]
@@ -1878,6 +1890,9 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
     if method in {MANN_WHITNEY, WILCOXON, "Kruskal–Wallis"}:
         plots = rank_plot_options(method, o) if method in {MANN_WHITNEY, WILCOXON} else ()
         result = _nonparametric(method, frame, o)
+        if method == MANN_WHITNEY:
+            check_hodges_lehmann(o)
+            result = attach_hodges_lehmann(result, frame, o, legacy=True, cancel=cancel)
         if not plots:
             return result
         ranks_df, positions = rank_table_only(method, frame, o)

@@ -20,12 +20,13 @@ Una [schermata di avvio con cerchio animato](startup-screen.md) accompagna il ca
 
 **Impostazioni → Tema…** permette di scegliere Tema standard o Tema Moderno. Standard rimane il predefinito. Moderno dispone griglia, anteprima del grafico e ispettore nello stesso spazio; il tema si applica al prossimo avvio e non cambia dati, analisi o figure esportate. [Guida ai temi](interface-themes.md).
 
-L’[editor delle legende](graph-legends.md) modifica titolo, colonne, cornice ed etichette dei grafici nativi con anteprima.
+L’[editor delle legende](graph-legends.md) modifica titolo, colonne, cornice ed etichette dei grafici nativi con anteprima. Il [riordino visivo delle serie](series-drawing-order.md) sceglie l’ordine di disegno con campioni, trascinamento a blocchi e anteprima isolata ([English](series-drawing-order.en.md)).
 
 ## Tabelle e progetti
 
 - Tabelle XY, Column, Grouped, Nested, Contingency, Survival, Parts of whole e Multiple variables.
 - Selezione di intervalli, repliche in sottocolonne, copia/incolla con Excel, incolla speciale e trasposizione, annulla/ripeti ed esclusione di celle.
+- [Trova righe duplicate](duplicate-rows.md) confrontando fino a cinque colonne e naviga tra le occorrenze. [Guida in inglese](duplicate-rows.en.md).
 - [Trova e sostituisci nelle celle](cell-search.md), con ricerca nei risultati e anteprima delle modifiche in blocco.
 - [Formattazione condizionale](worksheet-conditional-formatting.md) per evidenziare le celle in base ai valori e riportare gli sfondi in stampa e PDF.
 - Formule nel foglio, [ispettore delle dipendenze delle formule](formula-dependencies.md) ([English](formula-dependencies.en.md)), costanti dai fogli Info, risultati riutilizzabili come dati, più progetti e navigazione fra fogli.
@@ -106,6 +107,8 @@ La [PERMANOVA](permanova.it.md) a un fattore confronta i gruppi su più risposte
 Le [coordinate principali e la PERMDISP](pcoa-permdisp.it.md) dispongono le righe su pochi assi che conservano le distanze (euclidea, euclidea standardizzata o Bray–Curtis con correzione di Lingoes) e verificano se i gruppi sono ugualmente dispersi attorno al proprio centroide o alla mediana spaziale, con ANOVA delle distanze. Il p omnibus viene dalle permutazioni dei residui con seme, oppure da una permutazione condizionale delle distanze dentro blocchi facoltativi (enumerazione completa o Monte Carlo). I confronti a coppie riusano le distanze del fit globale e applicano Holm alle coppie stimabili; due grafici collegati, assi scelti senza ricalcolo e da ogni punto la sua riga del foglio.
 
 [K-medoids (PAM)](kmedoids-pam.it.md) con distanza euclidea o Manhattan sui valori originali: BUILD e SWAP con pareggi risolti sempre nello stesso modo, medoid che sono righe vere del foglio, silhouette per riga e per gruppo, obiettivo passo per passo, righe omesse con il motivo, fino a 4.000 righe complete con limite di memoria e di lavoro controllati prima del calcolo. Due grafici collegati (assegnazioni e silhouette); da ogni punto, barra o riga dei risultati si apre la riga del foglio.
+
+L'[analisi discriminante lineare](lda.md) ([English](lda.en.md)) classifica le righe in 2–20 classi note da 2–32 predittori numerici: covarianza comune, priori empiriche o uniformi, probabilità di ogni classe, classificazione apparente e fuori fold con i gruppi letti da una colonna, matrici di confusione, accuratezza e media dei richiami, nuovi casi di un secondo foglio classificati senza rifare la stima, grafico LD1–LD2 collegato con ritorno alla riga del foglio giusto.
 
 La [PERMANOVA fattoriale](permanova-factorial.it.md) porta la PERMANOVA a due fattori fissi incrociati, additivi o con interazione, su distanze euclidee originali o standardizzate: test omnibus, effetti aggiustati o interazione, pseudo-F, R² sul totale, gradi di libertà dal rango del disegno, permutazioni dei residui di Freedman–Lane anche dentro i blocchi, p esatto fino a 100.000 permutazioni o Monte Carlo con seme; celle vuote e fattori confusi vengono segnalati prima del calcolo.
 Per ogni k calcolato consulta assegnazioni, centri e metriche e affianca WSS, Silhouette e Gap nel grafico. Una PCA collegata alla tabella delle assegnazioni si aggiorna dopo una modifica della sorgente.

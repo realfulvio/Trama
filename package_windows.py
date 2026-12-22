@@ -90,7 +90,10 @@ def main():
                  "kmedoids-pam.md", "kmedoids-pam.it.md", "permanova-factorial.md", "permanova-factorial.it.md", "anova-hc3.md", "anova-hc3.it.md",
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
-                 "conditional-equations-081.md", "graph-legends.md", "graph-legends.en.md", "release-082.md", "validation-082.md",
+                 "conditional-equations-081.md", "graph-legends.md", "graph-legends.en.md",
+                 "series-drawing-order.md", "series-drawing-order.en.md", "hodges-lehmann.md", "hodges-lehmann.it.md", "lda.md", "lda.en.md",
+                 "duplicate-rows.md", "duplicate-rows.en.md",
+                 "release-082.md", "validation-082.md",
                  "release-081.md", "validation-081.md", "experiment-families.md", "variance-ratio-079.md",
                  "release-080.md", "validation-080.md", "hierarchical-import.md", "leaf-ordering.md",
                  "release-079.md", "validation-079.md", "analysis-chains.md",
@@ -118,7 +121,7 @@ def main():
                    "anova-diagnostics-070", "variance-assumptions-070", "reference-normalization",
                    "logistic-validation-096", "cox-fit-diagnostics", "cox-intervals", "anova-marginal-means", "text-format", "linked-tables",
                    "source-link", "homepage-112", "worksheet-titles", "cluster-contour-styles", "dendrogram-branch-explorer",
-                   "text-info"):
+                   "text-info", "series-drawing-order"):
         source = root / "docs" / "media" / folder
         if source.is_dir():
             shutil.copytree(source, bundle / "docs" / "media" / folder, dirs_exist_ok=True,
@@ -173,7 +176,9 @@ def main():
                  "Regressione-quantile.alab", "Regressione-PLS.alab", "Regressione-ridge.alab", "Logistica-ridge.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab", "Meta-analisi-cumulativa.alab",
                  "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Gage-RR.alab", "Gage-RR-annidato.alab", "Punti-XY.alab", "Mann-Kendall.alab", "Fasce-intervalli-XY.alab", "Ricerca-progetto.alab", "MANOVA.alab",
                  "PERMANOVA.alab", "PCoA-PERMDISP.alab", "PCoA-PERMDISP-mediana.alab", "K-medoids-PAM.alab",
-                 "Legenda-interattiva.alab", "Ordina-righe-piu-livelli.alab", "Cramer-von-Mises.alab", "Pitman-Morgan.alab", "Capacita-di-processo.alab",
+                 "Legenda-interattiva.alab", "Ordine-serie.alab", "Zeta-Alfa-hodges-lehmann.alab", "Analisi-Discriminante.alab",
+                 "Trova-righe-duplicate.alab",
+                 "Ordina-righe-piu-livelli.alab", "Cramer-von-Mises.alab", "Pitman-Morgan.alab", "Capacita-di-processo.alab",
                  "Logistica-Elastic-Net.alab", "Grafico-ternario.alab", "Dispersione-istogrammi-marginali.alab",
                  "PERMANOVA-fattoriale.alab", "ANOVA-HC3.alab", "Analisi-fattoriale-Promax.alab"):
         example = root / "docs" / "examples" / name

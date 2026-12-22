@@ -7785,6 +7785,17 @@ for _key in ("cmh.method", "cmh.field.input", "cmh.field.stratum", "cmh.field.a"
              "cmh.field.alternative"):
     KEY_BY_LABEL.setdefault(_CMH_EN[_key], _key)
 
+# Hodges–Lehmann estimate on Mann–Whitney.
+from .hodges_lehmann_text import EN as _HL_EN, IT as _HL_IT  # noqa: E402
+
+_HL_CLASH = sorted(_key for _key in _HL_EN if _key in _EN)
+if _HL_CLASH:
+    raise RuntimeError("Hodges–Lehmann catalog keys already in use: " + ", ".join(_HL_CLASH))
+_EN.update(_HL_EN)
+_IT.update(_HL_IT)
+for _key in ("hl.field.estimate", "hl.field.level", "hl.choice.90", "hl.choice.95", "hl.choice.99"):
+    KEY_BY_LABEL.setdefault(_HL_EN[_key], _key)
+
 # Two-sample Cramér–von Mises. Shared words such as Response and Group keep the caption they already had.
 from .cramer_von_mises_text import EN as _CVM_EN, IT as _CVM_IT  # noqa: E402
 
@@ -7820,3 +7831,16 @@ for _key in ("huber.method", "huber.graph.method", "huber.field.response", "hube
              "huber.field.labels", "huber.field.k", "huber.field.linked", "huber.field.sheet", "huber.field.columns",
              "huber.field.sheet_labels"):
     KEY_BY_LABEL.setdefault(_HUBER_EN[_key], _key)
+
+# Linear discriminant analysis. Shared words such as Predictors and Row labels keep their captions.
+from .lda_text import EN as _LDA_EN, IT as _LDA_IT  # noqa: E402
+
+_LDA_CLASH = sorted(_key for _key in _LDA_EN if _key in _EN)
+if _LDA_CLASH:
+    raise RuntimeError("Linear discriminant catalog keys already in use: " + ", ".join(_LDA_CLASH))
+_EN.update(_LDA_EN)
+_IT.update(_LDA_IT)
+for _key in ("lda.method", "lda.graph.method", "lda.field.class", "lda.field.predictors", "lda.field.labels",
+             "lda.field.priors", "lda.field.validate", "lda.field.fold", "lda.field.linked", "lda.field.sheet",
+             "lda.field.columns", "lda.field.sheet_labels"):
+    KEY_BY_LABEL.setdefault(_LDA_EN[_key], _key)

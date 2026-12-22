@@ -122,7 +122,7 @@ from . import lin_ccc_dialog
 from analisi import factor_analysis as efa
 from . import factor_analysis_dialog
 from analisi.paired_graphs import TTEST_PLOTS
-from analisi import rank_graphs, rank_tests
+from analisi import hodges_lehmann, rank_graphs, rank_tests
 from analisi.variance_ratio import SHOW as TTEST_VARIANCE
 from analisi import mcnemar_power, monte_carlo, plot_function, power_plan, rmst, transpose_xy
 from analisi import rmst_dialog, rmst_workbench as rmst_form
@@ -200,6 +200,7 @@ from . import ridge_logit_dialog
 from . import elastic_net_dialog
 from . import enet_logit_dialog
 from . import huber_dialog
+from . import lda_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -353,6 +354,7 @@ class AnalysisDialog(QDialog):
         self.elastic_net = None
         self.enet_logit = None
         self.huber = None
+        self.lda = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
@@ -601,6 +603,27 @@ class AnalysisDialog(QDialog):
         self.controls[DEMING_PAIRED] = (False, box)
         self.rows[DEMING_PAIRED] = (caption, box, form)
 
+    def _hodges_group_names(self):
+        """First and second Mann–Whitney groups in order of appearance, or empty names."""
+        response = self.controls.get("Response", (None, None))[1]
+        group = self.controls.get("Group", (None, None))[1]
+        if response is None or group is None:
+            return "", ""
+        response_name, group_name = response.currentData(), group.currentData()
+        if not response_name or not group_name or response_name == group_name:
+            return "", ""
+        if response_name not in self.data.columns or group_name not in self.data.columns:
+            return "", ""
+        try:
+            from analisi.stats import complete
+            data = complete(self.data, [response_name], [group_name])
+        except (ValueError, KeyError, TypeError):
+            return "", ""
+        labels = list(dict.fromkeys(data[group_name].tolist()))
+        if len(labels) != 2:
+            return "", ""
+        return str(labels[0]), str(labels[1])
+
     def _saved(self):
         if not self.current or self.current[0] != self.method:
             if self.graph_type_source is None:
@@ -674,6 +697,7 @@ class AnalysisDialog(QDialog):
         self.elastic_net = None
         self.enet_logit = None
         self.huber = None
+        self.lda = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
@@ -896,6 +920,8 @@ class AnalysisDialog(QDialog):
             page_specs = enet_logit_dialog.page_specs()
         if self.method == huber_dialog.engine.METHOD:
             page_specs = huber_dialog.page_specs()
+        if self.method == lda_dialog.engine.METHOD:
+            page_specs = lda_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
         if self.method == permanova_dialog.engine.METHOD:
@@ -1191,7 +1217,7 @@ class AnalysisDialog(QDialog):
                                            canonical_dialog.engine.METHOD, pls_dialog.engine.METHOD,
                                            ridge_dialog.engine.METHOD, ridge_logit_dialog.engine.METHOD,
                                            elastic_net_dialog.engine.METHOD, enet_logit_dialog.engine.METHOD,
-                                           huber_dialog.engine.METHOD,
+                                           huber_dialog.engine.METHOD, lda_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
@@ -2069,6 +2095,32 @@ class AnalysisDialog(QDialog):
 
             p_combo.currentIndexChanged.connect(sync_rank_fields)
             sync_rank_fields()
+            if self.method == rank_tests.MANN_WHITNEY and hodges_lehmann.ESTIMATE in self.controls:
+                estimate_box = self.controls[hodges_lehmann.ESTIMATE][1]
+                level_box = self.controls[hodges_lehmann.LEVEL][1]
+                if hodges_lehmann.LEVEL not in saved:
+                    level_box.setCurrentIndex(max(level_box.findData(hodges_lehmann.DEFAULT_LEVEL), 0))
+                hl_note = QLabel()
+                hl_note.setObjectName("infoBanner")
+                hl_note.setWordWrap(True)
+                options.addRow(hl_note)
+                self.hodges_note = hl_note
+
+                def sync_hodges_fields():
+                    enabled = estimate_box.isChecked()
+                    level_box.setEnabled(enabled)
+                    first, second = self._hodges_group_names()
+                    if first and second:
+                        hl_note.setText(tr("hl.note.dialog", first=first, second=second))
+                    else:
+                        hl_note.setText(tr("hl.note.dialog_pending"))
+                    hl_note.setVisible(enabled)
+
+                estimate_box.toggled.connect(sync_hodges_fields)
+                for field in ("Response", "Group"):
+                    combo = self.controls[field][1]
+                    combo.currentIndexChanged.connect(sync_hodges_fields)
+                sync_hodges_fields()
         if lepage_method:
             note = QLabel(tr("lepage.note.dialog"))
             note.setObjectName("infoBanner")
@@ -2393,6 +2445,7 @@ class AnalysisDialog(QDialog):
         self.elastic_net = elastic_net_dialog.attach(self, pages, saved)
         self.enet_logit = enet_logit_dialog.attach(self, pages, saved)
         self.huber = huber_dialog.attach(self, pages, saved)
+        self.lda = lda_dialog.attach(self, pages, saved)
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
@@ -3232,6 +3285,8 @@ class AnalysisDialog(QDialog):
             return self.enet_logit.focus(name, error)
         if self.huber is not None:
             return self.huber.focus(name, error)
+        if self.lda is not None:
+            return self.lda.focus(name, error)
         if self.distance_correlation is not None:
             return self.distance_correlation.focus(name, error)
         if self.permanova is not None:
@@ -3335,6 +3390,8 @@ class AnalysisDialog(QDialog):
             return self.enet_logit.options()
         if self.huber is not None:
             return self.huber.options()
+        if self.lda is not None:
+            return self.lda.options()
         if self.distance_correlation is not None:
             return self.distance_correlation.options()
         if self.permanova is not None:
@@ -3414,6 +3471,11 @@ class AnalysisDialog(QDialog):
             if name in (MATCHING, REPEATED_SUMMARY) and (not control.isEnabled() or not control.isChecked()):
                 continue
             if name in (REPORT_LOG_IC50, *TTEST_PLOTS, *rank_graphs.RANK_PLOTS) and not control.isChecked():
+                continue
+            if name == hodges_lehmann.ESTIMATE and not control.isChecked():
+                continue
+            if (name == hodges_lehmann.LEVEL and hodges_lehmann.ESTIMATE in self.controls
+                    and not self.controls[hodges_lehmann.ESTIMATE][1].isChecked()):
                 continue
             if self.method == "Nonlinear regression" and name == MERGE_REPLICATES and not control.isChecked():
                 continue
@@ -3646,6 +3708,8 @@ class AnalysisDialog(QDialog):
                 rank_graphs.rank_plot_options(self.method, options)
                 if not rank_tests.is_legacy(options):
                     rank_tests.check_options(self.method, options)
+                if self.method == rank_tests.MANN_WHITNEY:
+                    hodges_lehmann.check_options(options)
             if self.method == lognormal_tests.LOGNORMAL:
                 lognormal_tests.check_grouped(self.data, options)
             if self.method in regression_range.METHODS:
@@ -3785,6 +3849,8 @@ class AnalysisDialog(QDialog):
                 self.enet_logit.check(options)
             if self.huber is not None:
                 self.huber.check(options)
+            if self.lda is not None:
+                self.lda.check(options)
             if self.distance_correlation is not None:
                 self.distance_correlation.check(options)
             if self.permanova is not None:
@@ -4106,6 +4172,8 @@ class AnalysisDialog(QDialog):
             return enet_logit_dialog.message(error, field)
         if self.method == huber_dialog.engine.METHOD:
             return huber_dialog.message(error, field)
+        if self.method == lda_dialog.engine.METHOD:
+            return lda_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:
             return distance_correlation_dialog.message(error, field)
         if self.method == permanova_dialog.engine.METHOD:

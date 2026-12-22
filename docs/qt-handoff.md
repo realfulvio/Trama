@@ -15,6 +15,16 @@ Regole fisse: niente merge e niente cambio di versione da parte di Claude; la gr
 
 ## Avanzamenti
 
+### Analisi discriminante lineare, pacchetto Trama-Claude-163-Analisi-discriminante (ramo locale `codex/claude-163-analisi-discriminante`, base c3734e4, 2026-12-22)
+
+Nessuna PR: il pacchetto chiede commit locali e una patch. Guida: `docs/lda.md` (EN `docs/lda.en.md`); esempio `docs/examples/Analisi-Discriminante.alab`.
+
+- Nuovo metodo **Analizza → Analisi multivariata → Analisi discriminante lineare…** (*Linear discriminant analysis*), ultima voce del sottomenu e di *Data Exploration and Summary*. Motore `analisi/lda.py`: 2–20 classi letterali, 2–32 predittori, covarianza entro le classi con QR (nessuna inversa), probabilità in scala logaritmica, priori empiriche o uniformi, assi da SVD delle medie sbiancate con segno fissato, validazione sui fold di una colonna (2–10, senza ripieghi), classificazione di un secondo foglio con `join_data` (`worksheet_join_app`). Cache LRU per campione: priori, foglio esterno, grafico e lingua non rifanno stime (`STATS["fits"]`). Testi EN/IT in `analisi/lda_text.py`, etichette `lda_labels.py`, grafico `lda_plot.py`.
+- Qt: `trama_qt/lda_dialog.py` (Dati, Opzioni, Validazione, Nuovi casi) e `trama_qt/lda.py`, che dal grafico e dalle tabelle torna alla riga del foglio del modello o di quello dei nuovi casi, per identità di riga.
+- Condiviso toccato (solo aggancio): `workbench.py`, `parallel_analyses.LOCAL_METHODS`, `worksheet_join_app.py`, `i18n.py`, `window.py`, `classic_bar.py`, `analysis_dialog.py`, `result_tabs.py`, `project.py` (grafico collegato), `app.py` (`--only qt-lda`), un caso in `tests/test_catalog.py`. `package_windows.py` NON toccato: vanno aggiunti `lda.md`, `lda.en.md` e `Analisi-Discriminante.alab`; per lo smoke dal portatile va aggiunto a `build.ps1` anche `tests/lda_adapter.py` (`tests/data` è già incluso).
+- Test: `tests/test_lda.py`, `tests/test_qt_lda.py`; smoke `python -m trama_qt.lda_smoke CARTELLA [--dark] [--size 1024x768]`; benchmark `python tests/bench_lda.py`; adattatore `python tests/lda_adapter.py CARTELLA` (motore) e `python tests/lda_adapter.py CARTELLA --window` (CSV esportati dalla finestra), poi il verificatore del pacchetto. Riferimento R (`MASS::lda`) in `tests/data/lda/`.
+- Da provare su Windows (96 e 144 DPI nativi, profilo isolato): `Trama.exe --smoke CARTELLA --only qt-lda` e a mano Tab, F1, Invio, focus degli errori, clic sui punti e riapertura. Windows NON PROVATO da Claude in questa consegna.
+
 ### Regressione robusta di Huber, pacchetto Trama-Claude-162-Regressione-Huber (ramo locale `codex/claude-162-regressione-huber`, base d2a960b, 2026-12-22)
 
 Nessuna PR: il pacchetto chiede commit locali e una patch. Guida: `docs/huber-regression.md` (EN `docs/huber-regression.en.md`); esempio `docs/examples/Regressione-Huber.alab`.

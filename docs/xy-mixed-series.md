@@ -9,7 +9,7 @@ style settings. **Change parameters** keeps the saved drawing options when you c
 
 ## Drawing order
 
-In Classica Qt, **Change → Series drawing order…** (`Ctrl+Alt+Y`) lists the XY series from back to front. Move a series towards the front to make it cover an earlier series where their marks overlap. **Reverse series drawing order** reverses each list. With two independent Y axes, the series can be reordered within each axis. These commands preserve bar positions, worksheet data, the graph recipe and legend order. Use Undo and Redo to restore either order.
+In Classica Qt, **Change → Series drawing order…** (`Ctrl+Alt+Y`) lists the XY series from back to front. Move a series towards the front to make it cover an earlier series where their marks overlap. **Reverse series drawing order** reverses each list. With two independent Y axes, the series can be reordered within each axis. These commands preserve bar positions, worksheet data, the graph recipe and legend order. Use Undo and Redo to restore either order. The dialog offers samples, multi-selection, block dragging, keyboard moves and an isolated overlap preview; see [Series drawing order with preview](series-drawing-order.en.md) ([guida italiana](series-drawing-order.md)).
 
 Projects with a custom order use ALAB format 15. The order follows the graph in layouts and exports. **Restore default order** clears the override.
 

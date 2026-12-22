@@ -26,6 +26,8 @@ from scipy import stats
 from . import stats as engine
 from .friedman_exact import ExactBudgetExceeded
 from .processing import FieldError
+from .hodges_lehmann import CHOICE_KEYS as HL_CHOICE_KEYS, ESTIMATE as HL_ESTIMATE, LABEL_KEYS as HL_LABEL_KEYS
+from .hodges_lehmann import LEVEL as HL_LEVEL, LEVELS as HL_LEVELS
 from .rank_exact import doubled_ranks, mann_whitney_tails, signed_rank_tails
 from .reporting import Result, _report
 
@@ -41,14 +43,15 @@ NOT_APPLICABLE = "Not applicable"
 
 # Interface captions and choice labels of the new controls. Recipes keep the English keys and values.
 LABEL_KEYS = {P_VALUE: "rank.field.p_value", ALTERNATIVE: "rank.field.alternative",
-              CONTINUITY: "rank.field.continuity", ZERO_DIFFERENCES: "rank.field.zero_differences"}
+              CONTINUITY: "rank.field.continuity", ZERO_DIFFERENCES: "rank.field.zero_differences",
+              **HL_LABEL_KEYS}
 CHOICE_KEYS = {AUTOMATIC: "rank.choice.automatic", EXACT: "rank.choice.exact", NORMAL: "rank.choice.normal",
                TWO_SIDED: "rank.choice.two_sided", LESS: "rank.choice.less", GREATER: "rank.choice.greater",
-               DISCARD: "rank.choice.discard", PRATT: "rank.choice.pratt"}
+               DISCARD: "rank.choice.discard", PRATT: "rank.choice.pratt", **HL_CHOICE_KEYS}
 
 COMMON_OPTIONS = {P_VALUE: P_METHODS, ALTERNATIVE: ALTERNATIVES, CONTINUITY: True}
 OPTIONS = {
-    MANN_WHITNEY: {"Response": None, "Group": None, **COMMON_OPTIONS},
+    MANN_WHITNEY: {"Response": None, "Group": None, **COMMON_OPTIONS, HL_ESTIMATE: False, HL_LEVEL: HL_LEVELS},
     WILCOXON: {"First": None, "Second": None, **COMMON_OPTIONS, ZERO_DIFFERENCES: ZERO_POLICIES},
 }
 

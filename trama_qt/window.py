@@ -48,6 +48,7 @@ from analisi import ridge_logit, ridge_logit_plot
 from analisi import elastic_net, elastic_net_plot
 from analisi import enet_logit, enet_logit_plot
 from analisi import huber_regression, huber_regression_plot
+from analisi import lda, lda_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative_plot
@@ -219,7 +220,7 @@ def _saved_recipe(run):
                               pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
                               *pls_regression_plot.METHODS, *ridge_regression_plot.METHODS,
                               *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS, *enet_logit_plot.METHODS,
-                              *huber_regression_plot.METHODS,
+                              *huber_regression_plot.METHODS, *lda_plot.METHODS,
                               *meta_cumulative_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
@@ -820,6 +821,7 @@ class MainWindow(QMainWindow):
         self.formula_dependencies = None
         self.result_tabs = None
         self.cell_search = None  # Edit → Find/Replace in Cells, created on first use.
+        self.duplicate_rows = None  # Edit → Find duplicate rows, created on first use.
         self.project_search = None  # Edit → Find in Project, created on first use.
         self.table_font = font_preference(config_path())
         from .info_defaults import InfoDefaults
@@ -1198,6 +1200,8 @@ class MainWindow(QMainWindow):
         a("find_sheet", tr("nav.search"), self.focus_sheet_search, icon="search", shortcut="Ctrl+F")
         a("find_cells", qt("qt.find_cells"), lambda: self.open_cell_search(replace=False), icon="search",
           tip=qt("qt.find_cells_tip"))
+        a("find_duplicates", qt("qt.find_duplicates"), self.open_duplicate_rows, icon="search",
+          tip=qt("qt.find_duplicates_tip"))
         a("replace_cells", qt("qt.replace_cells"), lambda: self.open_cell_search(replace=True), icon="type",
           shortcut="Ctrl+H", tip=qt("qt.replace_cells_tip"))
         a("find_project", qt("qt.find_project"), self.open_project_search, icon="search",
@@ -1295,6 +1299,7 @@ class MainWindow(QMainWindow):
         a("pcoa", tr("pcoa.menu"), lambda: self.analyze(method=pcoa.METHOD))
         a("kmedoids", tr("kmedoids.menu"), lambda: self.analyze(method=kmedoids.METHOD))
         a("permanova_factorial", tr("pfact.menu"), lambda: self.analyze(method=permanova_factorial.METHOD))
+        a("lda", tr("lda.menu"), lambda: self.analyze(method=lda.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
         a("mann_kendall", tr("mk.menu"), lambda: self.analyze(method=mann_kendall.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
@@ -1592,6 +1597,16 @@ class MainWindow(QMainWindow):
             self.cell_search = CellSearchPanel(self)
         self.cell_search.present(replace=replace)
 
+    def open_duplicate_rows(self):
+        """Edit → Find duplicate rows…: one reusable read-only panel per window."""
+        if self.busy():
+            return
+        from .duplicate_rows import DuplicateRowsPanel
+
+        if self.duplicate_rows is None:
+            self.duplicate_rows = DuplicateRowsPanel(self)
+        self.duplicate_rows.present()
+
     def open_project_search(self):
         """Edit → Find in Project…: one reusable read-only panel on the active project tab."""
         from .project_search import ProjectSearchPanel
@@ -1810,13 +1825,17 @@ class MainWindow(QMainWindow):
         self.text_format.update()
         graph_clipboard = kind == "graph" and self.drawing.problem() is None
         from .cell_search import search_target
+        from .duplicate_rows import can_find_duplicates
 
         searchable = search_target(self) if has_table else None
         self.actions["find_cells"].setEnabled(searchable is not None)
+        self.actions["find_duplicates"].setEnabled(idle and can_find_duplicates(self))
         self.actions["replace_cells"].setEnabled(searchable is not None)  # Results open the panel in search mode.
         self.actions["find_project"].setEnabled(idle)
         if self.cell_search is not None and self.cell_search.isVisible():
             self.cell_search.refresh_target()
+        if self.duplicate_rows is not None and self.duplicate_rows.isVisible():
+            self.duplicate_rows.sync_context()
         self.actions["copy"].setEnabled(has_table or graph_clipboard or kind == "info")
         self.actions["paste"].setEnabled(((editable or kind == "info") and idle) or graph_clipboard)
         for key in ("duplicate_family", "save_family", "family_data", "family_info", "family_results",
@@ -1966,7 +1985,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ternary_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "marginal_scatter", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "enet_logit", "huber_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "sign_test", "mann_kendall", "control_chart", "gage_rr", "process_capability", "manova",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "lda", "sign_test", "mann_kendall", "control_chart", "gage_rr", "process_capability", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -3018,6 +3037,8 @@ class MainWindow(QMainWindow):
         self.sessions.active.empty_section = section
         if self.cell_search is not None:
             self.cell_search.sheet_changed()
+        if self.duplicate_rows is not None:
+            self.duplicate_rows.invalidate()
         self._sync_formula_dependencies()
         self._sync_workspace_bars()
         page = Page("")
@@ -3082,6 +3103,8 @@ class MainWindow(QMainWindow):
         self.sessions.active.empty_section = None
         if self.cell_search is not None:
             self.cell_search.sheet_changed()
+        if self.duplicate_rows is not None:
+            self.duplicate_rows.invalidate()
         self.sessions.active.visit(self._sheet_identity(self.selected))
         self.cell_label.setText("")
         self.sheet = None
@@ -4246,6 +4269,9 @@ class MainWindow(QMainWindow):
                 if run.method == pcoa_plot.ORDINATION_METHOD:
                     page.pcoa_axes_action = QAction(tr("pcoa.select.axes"), page)
                     page.command(page.pcoa_axes_action)
+            if result is not None and result.figure is not None and getattr(result.figure, lda_plot.ATTR_DATA, None):
+                page.lda_row_action = QAction(tr("lda.select.show_rows"), page)
+                page.command(page.lda_row_action)
             if (result is not None and result.figure is not None
                     and any(hasattr(axis, PLOT_POINTS) or hasattr(axis, PLOT_CELLS) for axis in result.figure.axes)):
                 page.assignment_row_action = QAction(qt("qt.cluster_show_source"), page)
@@ -4304,6 +4330,9 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and result is not None:
                 page.pcoa_rows_action = QAction(tr("pcoa.select.show_rows"), page)
                 page.command(page.pcoa_rows_action)
+            if run.method == lda.METHOD and result is not None:
+                page.lda_row_action = QAction(tr("lda.select.show_rows"), page)
+                page.command(page.lda_row_action)
             if run.method == kmedoids.METHOD and result is not None:
                 page.kmedoids_rows_action = QAction(tr("kmedoids.select.show_rows"), page)
                 page.command(page.kmedoids_rows_action)
@@ -4401,6 +4430,9 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and hasattr(page, "pcoa_rows_action"):
                 from .pcoa import attach_result_interactions as attach_pcoa_results
                 attach_pcoa_results(self, page, results, run)
+            if run.method == lda.METHOD and hasattr(page, "lda_row_action"):
+                from .lda import attach_result_interactions as attach_lda_results
+                attach_lda_results(self, page, results, run)
             if run.method == kmedoids.METHOD and hasattr(page, "kmedoids_rows_action"):
                 from .kmedoids import attach_result_interactions as attach_kmedoids_results
                 attach_kmedoids_results(self, page, results, run)
@@ -4494,6 +4526,9 @@ class MainWindow(QMainWindow):
             if kind == "graph" and getattr(result.figure, pcoa_plot.ATTR_DATA, None):
                 from .pcoa import attach_graph_interactions as attach_pcoa_graph
                 attach_pcoa_graph(self, page, canvas, run)
+            if kind == "graph" and getattr(result.figure, lda_plot.ATTR_DATA, None):
+                from .lda import attach_graph_interactions as attach_lda_graph
+                attach_lda_graph(self, page, canvas, run)
             if kind == "graph" and hasattr(page, "assignment_row_action"):
                 from .cluster_point_navigation import attach_graph_interactions
                 attach_graph_interactions(self, page, canvas, run)
@@ -6295,6 +6330,8 @@ class MainWindow(QMainWindow):
 
     def _apply_series_drawing_order(self, run, series, previous, order, label):
         record = xy_order_record(run.result.figure, series, previous, order) if order else []
+        if record == list(previous):
+            return
         try:
             changed = self.project.change_graph_style_option(run, XY_SERIES_ORDER, record, label)
         except ValueError as error:
@@ -6332,26 +6369,52 @@ class MainWindow(QMainWindow):
         project, reference = self.project, self.selected
         run = project.runs[reference[1]]
         figure = run.result.figure
+        result = run.result
         axes = figure.axes[0]
+        style_before = deepcopy(run.style)
+        options_before = deepcopy(run.options)
         grouped = grouped_graph_metadata(axes) if run.method == GROUPED_GRAPH else None
         if grouped is None:
             series = graph_series(axes)
-            previous = list((run.style or {}).get(XY_SERIES_ORDER, ()))
+            previous = list((style_before or {}).get(XY_SERIES_ORDER, ()))
             groups, defaults = xy_layer_groups(figure, series, previous), xy_layer_groups(figure, series)
         else:
-            previous = deepcopy(run.options)
+            previous = deepcopy(options_before)
             groups = [(axes, [SeriesOrderEntry(name, name) for name in grouped["series_order"]])]
             defaults = [(axes, [SeriesOrderEntry(name, name) for name in grouped["worksheet_order"]])]
-        dialog = SeriesOrderDialog(self, groups, defaults, axes, grouped=grouped is not None)
+        dialog = SeriesOrderDialog(self, groups, defaults, axes, grouped=grouped is not None,
+                                   preview_options=options_before, preview_style=style_before)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         order = dialog.order
         dialog.deleteLater()
-        if (accepted and order is not None and self.project is project and self.selected == reference
-                and reference[1] < len(project.runs) and project.runs[reference[1]] is run
-                and run.result is not None and run.result.figure is figure):
-            if grouped is not None and run.options == previous:
-                self._apply_grouped_series_order(run, grouped, order)
-            elif grouped is None and list((run.style or {}).get(XY_SERIES_ORDER, ())) == previous:
+        target_unchanged = (
+            self.project is project and self.selected == reference
+            and reference[1] < len(project.runs) and project.runs[reference[1]] is run
+            and run.result is result and result is not None and run.result.figure is figure
+            and run.style == style_before and run.options == options_before
+            and run.calculation_error is None
+            and (grouped is None or grouped_graph_metadata(figure.axes[0]) is grouped)
+        )
+        if accepted and order is not None and target_unchanged:
+            if grouped is not None:
+                requested = order
+                visible = [name for name in grouped["series_order"]]
+                saved = list((options_before or {}).get(GROUPED_SERIES_ORDER, []))
+                if requested and requested != visible and any(name not in set(visible) for name in saved):
+                    shown = set(visible)
+                    pending = iter(requested)
+                    merged = []
+                    for name in saved:
+                        if name in shown:
+                            key = next(pending, None)
+                            if key is not None:
+                                merged.append(key)
+                        else:
+                            merged.append(name)
+                    merged.extend(pending)
+                    requested = merged
+                self._apply_grouped_series_order(run, grouped, requested)
+            elif list((run.style or {}).get(XY_SERIES_ORDER, ())) == previous:
                 self._apply_series_drawing_order(run, series, previous, order, qt("qt.series_drawing_order"))
 
     def reverse_series_drawing_order(self):
@@ -8159,6 +8222,8 @@ class MainWindow(QMainWindow):
         self.sessions.active = session
         if self.project_search is not None:
             self.project_search.invalidate_for_project_switch()
+        if self.duplicate_rows is not None:
+            self.duplicate_rows.invalidate()
         self._install()
 
     def switch_project(self, session):
@@ -8254,6 +8319,8 @@ class MainWindow(QMainWindow):
         session.reset(Project(session.project.number))
         if self.project_search is not None:
             self.project_search.invalidate_for_project_switch()
+        if self.duplicate_rows is not None:
+            self.duplicate_rows.invalidate()
         self._install()
 
     def confirm_close(self, *, updating=False):
@@ -8408,6 +8475,8 @@ class MainWindow(QMainWindow):
             self.sessions.active.reset(project)
             if self.project_search is not None:
                 self.project_search.invalidate_for_project_switch()
+            if self.duplicate_rows is not None:
+                self.duplicate_rows.invalidate()
         else:
             self.project_number = max(self.project_number + 1, project.number)
             project.number = self.project_number
@@ -8851,6 +8920,8 @@ class MainWindow(QMainWindow):
         self.close_worksheet_notes()
         if self.project_search is not None:
             self.project_search.close()
+        if self.duplicate_rows is not None:
+            self.duplicate_rows.close()
         self._drop_gallery()
         self.worker.shutdown(wait=False, cancel_futures=True)
         if self.recovery is not None:  # Every project was saved or discarded: their copies go.

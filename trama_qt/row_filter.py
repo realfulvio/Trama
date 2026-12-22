@@ -679,6 +679,8 @@ class RowFilterController(QObject):
         self._apply_to_view(view, banner, dataset, spec)
         self.window.cell_changed(view.currentIndex())
         self.update()
+        if getattr(self.window, "duplicate_rows", None) is not None:
+            self.window.duplicate_rows.sync_context()
         if dropped_note:
             self.window.status(filter_text("status.column_deleted", columns=", ".join(dropped_note)))
 
@@ -698,6 +700,8 @@ class RowFilterController(QObject):
         visible, total = self._apply_to_view(view, banner, dataset, validated)
         self.window.cell_changed(view.currentIndex())
         self.update()
+        if getattr(self.window, "duplicate_rows", None) is not None:
+            self.window.duplicate_rows.sync_context()
         if validated is None:
             self.window.status(filter_text("status.cleared", total=total))
         else:
