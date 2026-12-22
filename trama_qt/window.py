@@ -13,22 +13,24 @@ from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from PySide6 import __version__ as PYSIDE_VERSION
 from PySide6.QtCore import QEvent, QRectF, QSignalBlocker, QSize, Qt, QTimer
-from PySide6.QtGui import (QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QShortcut, QPainter,
-                           QPen, QRegion)
+from PySide6.QtGui import (QAction, QActionGroup, QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QKeySequence,
+                           QShortcut, QPainter, QPen, QRegion)
 from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
                                QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter, QTabBar, QToolBar,
-                               QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
+                               QToolButton, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget, QWidgetAction)
 
 from analisi import krippendorff_alpha
 from analisi import alluvial_plot
 from analisi import set_intersections
 from analisi import calendar_heatmap
+from analisi import marginal_scatter
 from analisi import replicate_traces
 from analisi import mosaic_plot
 from analisi import ridgeline_plot
 from analisi import waterfall_plot
 from analisi import dumbbell_plot
+from analisi import ternary_plot
 from analisi import lin_ccc
 from analisi import gage_rr_labels
 from analisi import factor_analysis
@@ -38,11 +40,13 @@ from analisi import time_roc, time_roc_auc_plot, time_roc_compare, time_roc_comp
 from analisi import cox_validation_plot, multinomial_validation_plot
 from analisi import control_chart, control_chart_plot
 from analisi import gage_rr, gage_rr_plot
+from analisi import process_capability, process_capability_plot
 from analisi import pivot_table
 from analisi import pls_regression, pls_regression_plot
 from analisi import ridge_regression, ridge_regression_plot
 from analisi import ridge_logit, ridge_logit_plot
 from analisi import elastic_net, elastic_net_plot
+from analisi import enet_logit, enet_logit_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative_plot
@@ -209,9 +213,10 @@ def _saved_recipe(run):
                               ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD,
                               time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
                               *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
-                              *gage_rr_plot.METHODS, pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
+                              *gage_rr_plot.METHODS, *process_capability_plot.METHODS,
+                              pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
                               *pls_regression_plot.METHODS, *ridge_regression_plot.METHODS,
-                              *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS,
+                              *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS, *enet_logit_plot.METHODS,
                               *meta_cumulative_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
@@ -694,8 +699,11 @@ class Page(QWidget):
         button = QToolButton()
         button.setObjectName("pageAction")
         button.setDefaultAction(action)
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        button.setAccessibleName(action.text())
+        button.setIconSize(theme.icon_size(16))
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         if action.menu() is not None:
+            button.setProperty("hasChoices", True)
             button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         (self.actions_row if row is None else row).addWidget(button)
         return button
@@ -728,7 +736,9 @@ class Page(QWidget):
         self.graph_tools.setText(qt("qt.graph_toolbar"))
         self.graph_tools.setAccessibleName(self.graph_tools.text())
         self.graph_tools.setToolTip(self.graph_tools.text())
-        self.graph_tools.setIcon(theme.icon("chevron-down", size=14))
+        self.graph_tools.setIcon(theme.classic_icon("format_graph", toolbar=True))
+        self.graph_tools.setIconSize(theme.icon_size(16))
+        self.graph_tools.setProperty("hasChoices", True)
         self.graph_tools.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.graph_tools.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(self.graph_tools)
@@ -888,7 +898,9 @@ class MainWindow(QMainWindow):
     # == construction =============================================================================
     def _action(self, key, text, handler, *, icon=None, shortcut=None, tip=None):
         action = QAction(text, self)
-        if icon:
+        if key in theme.TOOLBAR_ART:
+            action.setIcon(theme.classic_icon(key, toolbar=True))
+        elif icon:
             action.setIcon(theme.icon(icon))
             self.icons[key] = icon
         if shortcut:
@@ -1165,7 +1177,6 @@ class MainWindow(QMainWindow):
         ):
             action.setCheckable(True)
             action.setChecked(True)
-        self.actions["navigator"].setIcon(theme.classic_icon("navigator"))
         a("row_titles", tr("setup.row_titles"), self.toggle_row_titles).setCheckable(True)
         for command, icon in (("duplicate", "copy"), ("rename", "type"), ("delete", "trash-2"),
                               ("move_up", "chevron-up"), ("move_down", "chevron-down"),
@@ -1213,7 +1224,7 @@ class MainWindow(QMainWindow):
             action.setIconText(caption)
             action.setToolTip(f"{name} ({shortcut})")
             action.setCheckable(True)
-            action.setIcon(theme.classic_icon(icon))
+            action.setIcon(theme.classic_icon(icon, toolbar=True))
         themes = QActionGroup(self)
         for mode, icon in (("system", "monitor"), ("light", "sun"), ("dark", "moon")):
             action = a(f"theme_{mode}", qt(f"qt.theme_{mode}"), lambda mode=mode: theme.set_mode(mode), icon=icon,
@@ -1242,12 +1253,14 @@ class MainWindow(QMainWindow):
         for key, step, shortcut in (("sheet_zoom_in", 1, "Ctrl+="), ("sheet_zoom_out", -1, "Ctrl+-")):
             a(key, tr(f"command.{key}"), lambda step=step: self._step_status_zoom(step), shortcut=shortcut)
         self.zoom_choices = {}
+        zoom_levels = QActionGroup(self)
         for percent in ZOOM_PRESETS:
             key = "sheet_zoom_reset" if percent == 100 else f"zoom_{percent}"
             label = qt("qt.zoom_actual") if percent == 100 else f"{percent}%"
             action = a(key, label, lambda value=percent: self._apply_zoom(value),
                        shortcut="Ctrl+0" if percent == 100 else None)
             action.setCheckable(True)
+            zoom_levels.addAction(action)
             self.zoom_choices[percent] = action
         a("worksheet_preview", tr("modern.preview"), self.toggle_worksheet_preview).setCheckable(True)
         a("search", qt("qt.search_command"), self.focus_search, shortcut="Ctrl+K")
@@ -1270,6 +1283,7 @@ class MainWindow(QMainWindow):
         a("ridge_regression", tr("ridge.menu"), lambda: self.analyze(method=ridge_regression.METHOD))
         a("ridge_logit", tr("rlogit.menu"), lambda: self.analyze(method=ridge_logit.METHOD))
         a("elastic_net", tr("enet.menu"), lambda: self.analyze(method=elastic_net.METHOD))
+        a("enet_logit", tr("elogit.menu"), lambda: self.analyze(method=enet_logit.METHOD))
         a("canonical_correlation", method_label(CANONICAL_CORRELATION) + "…",
           lambda: self.analyze(method=CANONICAL_CORRELATION))
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
@@ -1281,6 +1295,8 @@ class MainWindow(QMainWindow):
         a("mann_kendall", tr("mk.menu"), lambda: self.analyze(method=mann_kendall.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
         a("gage_rr", tr("grr.menu"), lambda: self.analyze(method=gage_rr.METHOD), icon="chart-column")
+        a("process_capability", tr("pcap.menu"), lambda: self.analyze(method=process_capability.METHOD),
+          icon="chart-column")
         a("manova", tr("manova.menu"), lambda: self.analyze(method=manova.METHOD))
         a("missing_patterns", tr("missing_patterns.menu"), lambda: self.analyze(method=missing_patterns.METHOD))
         a("parallel_coordinates", tr("parallel.menu"), lambda: self.analyze(method=parallel_coordinates.METHOD),
@@ -1289,12 +1305,16 @@ class MainWindow(QMainWindow):
           lambda: self.analyze(method=waterfall_plot.METHOD), icon="chart-column")
         a("dumbbell_plot", tr("dumbbell.menu"),
           lambda: self.analyze(method=dumbbell_plot.METHOD), icon="chart-line")
+        a("ternary_plot", tr("ternary.menu"),
+          lambda: self.analyze(method=ternary_plot.METHOD), icon="shapes")
         a("alluvial_plot", tr("alluvial.menu"),
           lambda: self.analyze(method=alluvial_plot.METHOD), icon="spline")
         a("set_intersections", tr("set_intersections.menu"),
           lambda: self.analyze(method=set_intersections.METHOD), icon="grid-3x3")
         a("calendar_heatmap", tr("calendar_heatmap.menu"),
           lambda: self.analyze(method=calendar_heatmap.METHOD), icon="calendar-days")
+        a("marginal_scatter", tr("marginal_scatter.menu"),
+          lambda: self.analyze(method=marginal_scatter.METHOD), icon="chart-column")
         a("replicate_traces", tr("xytraces.menu"),
           lambda: self.analyze(method=replicate_traces.METHOD), icon="chart-line")
         a("ridgeline_plot", tr("ridgeline.menu"),
@@ -1323,8 +1343,12 @@ class MainWindow(QMainWindow):
         self.set_intersections_selection = SetIntersectionsSelectionController(self)
         from .calendar_heatmap import CalendarSelectionController
         self.calendar_selection = CalendarSelectionController(self)
+        from .marginal_scatter import MarginalScatterSelectionController
+        self.marginal_selection = MarginalScatterSelectionController(self)
         from .dumbbell_plot import DumbbellSelectionController
         self.dumbbell_selection = DumbbellSelectionController(self)
+        from .ternary_plot import TernarySelectionController
+        self.ternary_selection = TernarySelectionController(self)
         self.command_menus = build_menus(self)
         self.search_dialog = None
 
@@ -1391,12 +1415,11 @@ class MainWindow(QMainWindow):
         self.sheet_picker.activated.connect(self._pick_sheet)
         self.sheet_picker.renameRequested.connect(self._rename_picked_sheet)
         self.gallery_button = QToolButton()
-        for button, key, icon in ((QToolButton(), "navigator", "navigator"),
-                                  (self.sheet_previous, "previous_sheet", "prev"), (self.sheet_next, "next_sheet", "next"),
-                                  (self.gallery_button, "gallery", "gallery")):
+        for button, key in ((QToolButton(), "navigator"), (self.sheet_previous, "previous_sheet"),
+                            (self.sheet_next, "next_sheet"), (self.gallery_button, "gallery")):
             button.setProperty("statusTool", True)
+            self.actions[key].setIcon(theme.classic_icon(key, toolbar=True))
             button.setDefaultAction(self.actions[key])
-            button.setIcon(theme.classic_icon(icon))
             button.setAccessibleName(self.actions[key].text())
             status.addWidget(button)
         status.addWidget(self._status_divider())
@@ -1413,8 +1436,8 @@ class MainWindow(QMainWindow):
         family = self.family_button = QToolButton()
         family.setProperty("statusTool", True)
         family.setObjectName("statusLinkedSheets")
+        self.actions["family_gallery"].setIcon(theme.classic_icon("family_gallery", toolbar=True))
         family.setDefaultAction(self.actions["family_gallery"])
-        family.setIcon(theme.classic_icon("link"))
         family.setAccessibleName(family.defaultAction().text())
         status.addWidget(family)
         status.addWidget(self._status_divider())
@@ -1446,7 +1469,7 @@ class MainWindow(QMainWindow):
             button.setAccessibleName(label)
             button.clicked.connect(lambda _checked=False, step=step: self._step_status_zoom(step))
             if symbol:
-                button.setIcon(theme.icon(symbol))
+                button.setIcon(theme.classic_icon(f"zoom_{symbol}", toolbar=True))
             else:
                 self.zoom_percent = button
                 button.setText("100%")
@@ -1694,6 +1717,9 @@ class MainWindow(QMainWindow):
 
     def update_actions(self):
         kind = self.selected[0] if self.selected and self.gallery is None else None  # The gallery shows no sheet.
+        context = "layout" if kind == "saved-layout" else kind
+        self.command_menus["Change"].prioritize(context)
+        self.toolbar.set_sheet_context(context)
         on_run = kind in RUN_KINDS
         data = kind == "data"
         locked = bool(kind and self.project.sheet_locked(self.selected))
@@ -1934,9 +1960,9 @@ class MainWindow(QMainWindow):
         self.actions["change_input"].setEnabled(changeable and idle and (kind == "result" or chained))
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
-        for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
-                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "sign_test", "mann_kendall", "control_chart", "gage_rr", "manova",
+        for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ternary_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "marginal_scatter", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
+                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "enet_logit", "hurdle_count", "survival", "contingency", "correlation_matrix",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "sign_test", "mann_kendall", "control_chart", "gage_rr", "process_capability", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -2470,8 +2496,20 @@ class MainWindow(QMainWindow):
         # A cancelled pending edit must leave the previous check mark in place.
         self._sync_sheet_highlights()
 
-    def _worksheet_command(self, ref, command, argument=None):
-        if ref is None or self.busy() or not self._has_sheet(ref) or not self.prepare_project_change():
+    def _worksheet_command(self, ref, command, argument=None, identity=None):
+        if ref is None or self.busy():
+            return
+        if identity is None:
+            identity = self._navigator_identity(ref)
+
+        def target_ready():
+            # A modal prompt can process events that replace a sheet or the active project.
+            if not self._navigator_identity_current(ref, identity):
+                self.status(qt("qt.sheet_unavailable"))
+                return False
+            return not self.busy()
+
+        if not target_ready() or not self.prepare_project_change() or not target_ready():
             return
         project = self.project
         restore = self._sheet_identity(self.selected) if self.selected is not None else None
@@ -2484,7 +2522,7 @@ class MainWindow(QMainWindow):
                 if title is None:
                     title, ok = QInputDialog.getText(self, qt("qt.sheet_rename"), qt("qt.sheet_name"),
                                                      text=project.sheet_title(ref))
-                    if not ok:
+                    if not ok or not target_ready():
                         return
                 try:
                     title = validate_sheet_title(title)
@@ -2513,7 +2551,7 @@ class MainWindow(QMainWindow):
                     return
                 dialog = SheetOrderDialog(self, group, ref)
                 try:
-                    if not dialog.exec() or self.project is not project or self._worksheet_group(ref) != group:
+                    if not dialog.exec() or not target_ready() or self._worksheet_group(ref) != group:
                         return
                     project.reorder_sheets(group, dialog.order())
                 finally:
@@ -2526,7 +2564,7 @@ class MainWindow(QMainWindow):
                 locked = project.sheet_locked(ref)
                 if ref[0] in RUN_KINDS and not locked and self._worksheet_peer(ref):
                     answer = QMessageBox.question(self, qt("qt.sheet_freeze"), qt("qt.sheet_freeze_linked"))
-                    if answer != QMessageBox.StandardButton.Yes:
+                    if answer != QMessageBox.StandardButton.Yes or not target_ready():
                         return
                 affected = project.set_sheet_frozen(ref, not locked)
                 if self.selected == ref or (self.selected and self.selected[0] in RUN_KINDS
@@ -2539,18 +2577,18 @@ class MainWindow(QMainWindow):
                     raise ValueError(problem)
                 answer = QMessageBox.question(self, qt("qt.sheet_delete"),
                                                qt("qt.sheet_confirm_delete", name=project.sheet_title(ref)))
-                if answer != QMessageBox.StandardButton.Yes:
+                if answer != QMessageBox.StandardButton.Yes or not target_ready():
                     return
                 self.close_worksheet_notes()
                 if self.selected == ref and ref[0] == "info":
                     self.info_editor = None
-                identity = self._sheet_identity(ref)
+                deleted = self._sheet_identity(ref)
                 stale = project.delete_sheet(ref, peer_visible=peer)
                 session = self.sessions.active
-                session.remap_sheet(identity)
+                session.remap_sheet(deleted)
                 if (restore and ref[0] == restore[0] == "layout" and restore[1] > ref[1]):
                     restore = "layout", restore[1] - 1
-                if restore == identity:
+                if restore == deleted:
                     restore = None
                 self.selected = None
                 self.refresh()
@@ -2571,36 +2609,187 @@ class MainWindow(QMainWindow):
         except (ValueError, TypeError, OSError, OverflowError) as error:
             self.error(error)
 
-    def _navigator_action(self, ref, key):
-        if self._has_sheet(ref) and self.prepare_project_change():
-            if self.selected != ref:
-                self.show_sheet(*ref)
-            self.actions[key].trigger()
+    def _navigator_identity(self, ref):
+        """A target identity that survives only while that exact sheet still occupies the node."""
+        if ref is None or not self._has_sheet(ref):
+            return None
+        kind, key = ref
+        project = self.project
+        if kind == "data":
+            sheet = project.tables[key]
+        elif kind == "info":
+            sheet = project.info_sheets[key]
+        elif kind == "layout":
+            sheet = project.layouts[key]
+        else:
+            sheet = project.runs[key]
+        # Hold the actual object for sheets with no UID, never a recyclable id().
+        return project, kind, getattr(sheet, "uid", None) or sheet
+
+    def _navigator_identity_current(self, ref, identity):
+        if identity is None:
+            return ref is not None and self._has_sheet(ref)
+        current = self._navigator_identity(ref)
+        if current is None or current[0] is not identity[0] or current[1] != identity[1]:
+            return False
+        token = identity[2]
+        return current[2] is token or (isinstance(token, str) and current[2] == token)
+
+    NAVIGATOR_CLASSIC_ICONS = {
+        "duplicate": "copy", "rename": "textfont", "analyze": "analyze", "new_graph": "graph",
+        "info_properties": "params", "edit_layout": "layout", "change": "params",
+        "repeat_analysis": "copy", "recalculate": "redo", "change_graph_type": "bars",
+        "analyze_result": "analyze", "source_analysis": "link",
+        "duplicate_family": "copy", "save_family": "saveas",
+    }
+    NAVIGATOR_LUCIDE_ICONS = {
+        "move_up": "chevron-up", "move_down": "chevron-down", "reorder": "arrow-up-down",
+        "delete": "trash-2", "sheet_notes": "book-open", "change_input": "arrow-up-down",
+    }
+
+    def _navigator_command_icon(self, command):
+        if name := self.NAVIGATOR_LUCIDE_ICONS.get(command):
+            return theme.icon(name)
+        name = self.NAVIGATOR_CLASSIC_ICONS.get(command)
+        return theme.classic_icon(name) if name else QIcon()
+
+    def _navigator_target_action(self, menu, ref):
+        """An inert header with the kind icon and the readable start and end of the sheet title."""
+        title = self.project.sheet_title(ref)
+        icon_name, colour = {
+            "data": ("data", "kind_data"), "result": ("result", "kind_result"),
+            "graph": ("graph", "kind_graph"), "info": ("info", None),
+            "layout": ("layout", None), "saved-layout": ("layout", None),
+        }.get(ref[0], ("open", None))
+        icon = theme.classic_icon(icon_name, colour)
+        widget = QFrame(menu)
+        widget.setObjectName("navTargetWidget")
+        widget.setAccessibleName(title)
+        widget.setToolTip(title)
+        row = QHBoxLayout(widget)
+        row.setContentsMargins(9, 5, 12, 6)
+        row.setSpacing(7)
+        icon_label = QLabel(widget)
+        icon_label.setObjectName("navTargetIcon")
+        icon_label.setPixmap(icon.pixmap(QSize(16, 16)))
+        icon_label.setFixedSize(18, 18)
+        icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row.addWidget(icon_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        text_label = QLabel(widget)
+        text_label.setObjectName("navTargetTitle")
+        text_label.setTextFormat(Qt.TextFormat.PlainText)
+        text_label.setFont(theme.font(9.5, QFont.Weight.DemiBold))
+        text_label.setToolTip(title)
+        text_label.setAccessibleName(title)
+        text_label.setAccessibleDescription(title)
+        text_label.setText(QFontMetrics(text_label.font()).elidedText(
+            title, Qt.TextElideMode.ElideMiddle, 340))
+        text_label.setMinimumWidth(0)
+        row.addWidget(text_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        action = QWidgetAction(menu)
+        action.setObjectName("navTarget")
+        action.setText(title)
+        action.setToolTip(title)
+        action.setIcon(icon)
+        action.setDefaultWidget(widget)
+        action.setEnabled(False)
+        return action
+
+    def _navigator_command_available(self, ref, command):
+        if command == "edit_layout":
+            return not self.project.sheet_locked(ref)
+        if command == "sheet_notes":
+            return self.gallery is None
+        return True
+
+    def _navigator_action(self, ref, key, identity=None):
+        if not self._navigator_identity_current(ref, identity):
+            self.status(qt("qt.sheet_unavailable"))
+            return
+        if self.busy(warn=False) or not self.prepare_project_change():
+            return
+        if not self._navigator_identity_current(ref, identity):
+            self.status(qt("qt.sheet_unavailable"))
+            return
+        action = self.actions.get(key)
+        if action is None:
+            return
+        # Sheet commands already address the node. Commands that edit the open page switch to it deliberately.
+        if self.selected != ref:
+            self.show_sheet(*ref)
+        if self.selected != ref or not self._navigator_identity_current(ref, identity):
+            return
+        if action.isEnabled():
+            action.trigger()
 
     def _navigator_menu(self, position):
         item = self.navigator.itemAt(position)
         raw = item.data(0, Qt.ItemDataRole.UserRole) if item is not None else None
         ref = tuple(raw) if raw else None
+        if ref is not None and not self._has_sheet(ref):
+            ref = None
         menu = QMenu(self)
+        menu.setObjectName("navigatorMenu")
+        menu.setToolTipsVisible(True)
+        identity = self._navigator_identity(ref) if ref is not None else None
+        groups_added = 0
+
+        def append_group(actions):
+            nonlocal groups_added
+            actions = [action for action in actions if action is not None]
+            if not actions:
+                return
+            if groups_added:
+                menu.addSeparator()
+            for action in actions:
+                menu.addAction(action)
+            groups_added += 1
+
         if ref is not None:
             kind, key = ref
             idle = not self.busy(warn=False)
-            for command in ("duplicate", "rename", "delete", "move_up", "move_down", "reorder", "freeze"):
+            menu.addAction(self._navigator_target_action(menu, ref))
+            sheet_actions = []
+            for command in ("duplicate", "rename"):
                 if not self._worksheet_command_available(ref, command):
                     continue
-                label = "unfreeze" if command == "freeze" and self.project.sheet_locked(ref) else command
-                action = menu.addAction(qt(f"qt.sheet_{label}"),
-                                        lambda _checked=False, command=command: self._worksheet_command(ref, command))
+                action = QAction(self._navigator_command_icon(command), qt(f"qt.sheet_{command}"), menu)
+                action.setIconVisibleInMenu(True)
                 action.setEnabled(idle)
-            palette = menu.addMenu(qt("qt.sheet_highlight"))
+                action.triggered.connect(
+                    lambda _checked=False, command=command:
+                    self._worksheet_command(ref, command, identity=identity))
+                sheet_actions.append(action)
+            palette = QMenu(qt("qt.sheet_highlight"), menu)
+            palette.setObjectName("navigatorHighlightMenu")
             palette.setEnabled(idle)
             current = self.project.sheet_state(ref).get("highlight")
             for name, color in HIGHLIGHT_COMMANDS.items():
                 choice = QAction(qt(f"qt.{name}"), palette)
-                choice.triggered.connect(lambda _checked=False, color=color:
-                                         self._worksheet_command(ref, "highlight", color))
+                choice.triggered.connect(
+                    lambda _checked=False, color=color:
+                    self._worksheet_command(ref, "highlight", color, identity=identity))
                 add_highlight_choice(palette, choice, color)
                 choice.setChecked(current == color)
+            sheet_actions.append(palette.menuAction())
+            for command in ("move_up", "move_down", "reorder", "freeze"):
+                if not self._worksheet_command_available(ref, command):
+                    continue
+                label = "unfreeze" if command == "freeze" and self.project.sheet_locked(ref) else command
+                action = QAction(self._navigator_command_icon(command), qt(f"qt.sheet_{label}"), menu)
+                action.setIconVisibleInMenu(True)
+                action.setEnabled(idle)
+                action.triggered.connect(
+                    lambda _checked=False, command=command:
+                    self._worksheet_command(ref, command, identity=identity))
+                sheet_actions.append(action)
+            notes = QAction(self._navigator_command_icon("sheet_notes"), self.actions["sheet_notes"].text(), menu)
+            notes.setIconVisibleInMenu(True)
+            notes.setEnabled(idle)
+            notes.triggered.connect(lambda _checked=False: self._navigator_action(ref, "sheet_notes", identity))
+            sheet_actions.append(notes)
+            append_group(sheet_actions)
+
             commands = []
             if kind in {"result", "graph"}:
                 run = self.project.runs[key]
@@ -2623,16 +2812,45 @@ class MainWindow(QMainWindow):
                 commands.append("info_properties")
             elif kind == "layout":
                 commands.append("edit_layout")
-            menu.addSeparator()
-            for command in (*commands, "sheet_notes", "duplicate_family", "save_family"):
-                action = menu.addAction(self.actions[command].text(),
-                                        lambda _checked=False, command=command: self._navigator_action(ref, command))
+            typed = []
+            for command in commands:
+                source = self.actions[command]
+                action = QAction(self._navigator_command_icon(command), source.text(), menu)
+                action.setIconVisibleInMenu(True)
+                action.setEnabled(idle and self._navigator_command_available(ref, command))
+                action.triggered.connect(
+                    lambda _checked=False, command=command:
+                    self._navigator_action(ref, command, identity))
+                typed.append(action)
+            append_group(typed)
+
+            family = []
+            for command in ("duplicate_family", "save_family"):
+                source = self.actions[command]
+                action = QAction(self._navigator_command_icon(command), source.text(), menu)
+                action.setIconVisibleInMenu(True)
                 action.setEnabled(idle)
-            menu.addSeparator()
-        menu.addAction(self.actions["new_table"])
-        menu.addSeparator()
-        menu.addAction(tr("nav.expand_all"), lambda: self.expand_navigator(True))
-        menu.addAction(tr("nav.collapse_all"), lambda: self.expand_navigator(False))
+                action.triggered.connect(
+                    lambda _checked=False, command=command:
+                    self._navigator_action(ref, command, identity))
+                family.append(action)
+            append_group(family)
+
+            delete_action = QAction(self._navigator_command_icon("delete"),
+                                    self.actions["sheet_delete"].text(), menu)
+            delete_action.setIconVisibleInMenu(True)
+            delete_action.setEnabled(idle)
+            delete_action.triggered.connect(
+                lambda _checked=False: self._worksheet_command(ref, "delete", identity=identity))
+            append_group([delete_action])
+
+        general = [self.actions["new_table"]]
+        expand = QAction(theme.icon("chevron-down"), tr("nav.expand_all"), menu)
+        expand.triggered.connect(lambda _checked=False: self.expand_navigator(True))
+        collapse = QAction(theme.icon("chevron-up"), tr("nav.collapse_all"), menu)
+        collapse.triggered.connect(lambda _checked=False: self.expand_navigator(False))
+        general.extend([expand, collapse])
+        append_group(general)
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(self.navigator.viewport().mapToGlobal(position))
 
@@ -3795,7 +4013,8 @@ class MainWindow(QMainWindow):
 
     def _layout_page(self, index):
         layout = self.project.layouts[index]
-        page = Page(layout.name, tr("interface.layout_panels", count=len(layout.panels)))
+        count = len(layout.panels)
+        page = Page(layout.name, qt("qt.layout_one_panel") if count == 1 else tr("interface.layout_panels", count=count))
         page.command(self.actions["edit_layout"])
         if layout.empty_panels:
             page.command(self.actions["place_layout_graph"])
@@ -4000,9 +4219,15 @@ class MainWindow(QMainWindow):
             if result is not None and result.figure is not None and getattr(result.figure, calendar_heatmap.ATTR_DATA, None):
                 page.calendar_show_rows_action = QAction(tr("calendar_heatmap.select.show_rows"), page)
                 page.command(page.calendar_show_rows_action)
+            if result is not None and result.figure is not None and getattr(result.figure, marginal_scatter.ATTR_DATA, None):
+                page.marginal_show_rows_action = QAction(tr("marginal_scatter.select.show_rows"), page)
+                page.command(page.marginal_show_rows_action)
             if result is not None and result.figure is not None and getattr(result.figure, dumbbell_plot.ATTR_DATA, None):
                 page.dumbbell_show_row_action = QAction(tr("dumbbell.select.show_row"), page)
                 page.command(page.dumbbell_show_row_action)
+            if result is not None and result.figure is not None and getattr(result.figure, ternary_plot.ATTR_DATA, None):
+                page.ternary_go_action = QAction(tr("ternary.select.go"), page)
+                page.command(page.ternary_go_action)
             if result is not None and result.figure is not None and getattr(result.figure, control_chart_plot.ATTR_DATA, None):
                 page.control_chart_rows_action = QAction(tr("spc.select.show_rows"), page)
                 page.command(page.control_chart_rows_action)
@@ -4048,10 +4273,18 @@ class MainWindow(QMainWindow):
                     and calendar_heatmap.DAYS_SHEET in result.tables):
                 page.calendar_show_rows_action = QAction(tr("calendar_heatmap.select.show_rows"), page)
                 page.command(page.calendar_show_rows_action)
+            if (run.method == marginal_scatter.METHOD and result is not None
+                    and marginal_scatter.X_BINS_SHEET in result.tables):
+                page.marginal_show_rows_action = QAction(tr("marginal_scatter.select.show_rows"), page)
+                page.command(page.marginal_show_rows_action)
             if (run.method == dumbbell_plot.METHOD and result is not None
                     and dumbbell_plot.PAIRS_SHEET in result.tables):
                 page.dumbbell_show_row_action = QAction(tr("dumbbell.select.show_row"), page)
                 page.command(page.dumbbell_show_row_action)
+            if (run.method == ternary_plot.METHOD and result is not None
+                    and ternary_plot.COORDINATES_SHEET in result.tables):
+                page.ternary_go_action = QAction(tr("ternary.select.go"), page)
+                page.command(page.ternary_go_action)
             if run.method == ROSNER_ESD and result is not None:
                 page.rosner_source_action = QAction(tr("rosner.action.source"), page)
                 page.command(page.rosner_source_action)
@@ -4061,6 +4294,9 @@ class MainWindow(QMainWindow):
             if run.method == gage_rr.METHOD and result is not None:
                 page.gage_rr_rows_action = QAction(tr("grr.select.show_rows"), page)
                 page.command(page.gage_rr_rows_action)
+            if run.method == process_capability.METHOD and result is not None:
+                page.process_capability_rows_action = QAction(tr("pcap.select.show_rows"), page)
+                page.command(page.process_capability_rows_action)
             if run.method == pcoa.METHOD and result is not None:
                 page.pcoa_rows_action = QAction(tr("pcoa.select.show_rows"), page)
                 page.command(page.pcoa_rows_action)
@@ -4140,15 +4376,24 @@ class MainWindow(QMainWindow):
             if run.method == calendar_heatmap.METHOD:
                 from .calendar_heatmap import attach_result_interactions as attach_calendar_results
                 attach_calendar_results(self, page, results, run)
+            if run.method == marginal_scatter.METHOD:
+                from .marginal_scatter import attach_result_interactions as attach_marginal_results
+                attach_marginal_results(self, page, results, run)
             if run.method == dumbbell_plot.METHOD:
                 from .dumbbell_plot import attach_result_interactions as attach_dumbbell_results
                 attach_dumbbell_results(self, page, results, run)
+            if run.method == ternary_plot.METHOD:
+                from .ternary_plot import attach_result_interactions as attach_ternary_results
+                attach_ternary_results(self, page, results, run)
             if run.method == control_chart.METHOD and hasattr(page, "control_chart_rows_action"):
                 from .control_chart import attach_result_interactions
                 attach_result_interactions(self, page, results, run)
             if run.method == gage_rr.METHOD and hasattr(page, "gage_rr_rows_action"):
                 from .gage_rr import attach_result_interactions as attach_gage_results
                 attach_gage_results(self, page, results, run)
+            if run.method == process_capability.METHOD and hasattr(page, "process_capability_rows_action"):
+                from .process_capability import attach_result_interactions as attach_capability_results
+                attach_capability_results(self, page, results, run)
             if run.method == pcoa.METHOD and hasattr(page, "pcoa_rows_action"):
                 from .pcoa import attach_result_interactions as attach_pcoa_results
                 attach_pcoa_results(self, page, results, run)
@@ -4225,9 +4470,15 @@ class MainWindow(QMainWindow):
             if kind == "graph" and getattr(result.figure, calendar_heatmap.ATTR_DATA, None):
                 from .calendar_heatmap import attach_graph_interactions as attach_calendar_graph
                 attach_calendar_graph(self, page, canvas, run)
+            if kind == "graph" and getattr(result.figure, marginal_scatter.ATTR_DATA, None):
+                from .marginal_scatter import attach_graph_interactions as attach_marginal_graph
+                attach_marginal_graph(self, page, canvas, run)
             if kind == "graph" and getattr(result.figure, dumbbell_plot.ATTR_DATA, None):
                 from .dumbbell_plot import attach_graph_interactions as attach_dumbbell_graph
                 attach_dumbbell_graph(self, page, canvas, run)
+            if kind == "graph" and getattr(result.figure, ternary_plot.ATTR_DATA, None):
+                from .ternary_plot import attach_graph_interactions as attach_ternary_graph
+                attach_ternary_graph(self, page, canvas, run)
             if kind == "graph" and getattr(result.figure, ridgeline_plot.ATTR_DATA, None):
                 self._attach_ridgeline_plot_interactions(page, canvas, run)
             if kind == "graph" and getattr(result.figure, control_chart_plot.ATTR_DATA, None):

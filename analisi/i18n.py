@@ -7262,6 +7262,18 @@ for _label, _key in (("Measurement system study (Gage R&R)", "grr.method"), ("Pa
                      ("Gage R&R nested measurements graph", "grr.graph.nested_method")):
     KEY_BY_LABEL.setdefault(_label, _key)
 
+# Process capability: captions, notes, sheet names, graph text, words and engine messages, from a leaf module.
+from .process_capability_text import EN as _PCAP_EN, IT as _PCAP_IT  # noqa: E402
+
+_PCAP_CLASH = sorted(_key for _key in _PCAP_EN if _key in _EN)
+if _PCAP_CLASH:
+    raise RuntimeError("Process capability catalog keys already in use: " + ", ".join(_PCAP_CLASH))
+_EN.update(_PCAP_EN)
+_IT.update(_PCAP_IT)
+for _key in ("pcap.method", "pcap.graph.method", "pcap.notice.reading", "pcap.notice.no_within",
+             "pcap.notice.zero_within", "pcap.notice.zero_overall"):
+    KEY_BY_LABEL.setdefault(_PCAP_EN[_key], _key)
+
 # Subgroup mode of Meta-analysis of effect estimates: captions, choices, notes, graph text and engine messages.
 from .meta_subgroups_text import EN as _METASUB_EN, IT as _METASUB_IT  # noqa: E402
 
@@ -7729,6 +7741,24 @@ for _key in ("enet.method", "enet.graph.path_method", "enet.graph.mse_method", "
              "enet.field.sheet", "enet.field.columns", "enet.field.sheet_labels"):
     KEY_BY_LABEL.setdefault(_ENET_EN[_key], _key)
 
+# Binary elastic net logistic regression: captions, hints, result labels, graph text and engine messages, from a leaf
+# module.
+from .enet_logit_text import EN as _ELOGIT_EN, IT as _ELOGIT_IT  # noqa: E402
+
+_ELOGIT_CLASH = sorted(_key for _key in _ELOGIT_EN if _key in _EN)
+if _ELOGIT_CLASH:
+    raise RuntimeError("Elastic net logistic catalog keys already in use: " + ", ".join(_ELOGIT_CLASH))
+_EN.update(_ELOGIT_EN)
+_IT.update(_ELOGIT_IT)
+# The method, the graph and the recipe fields join the label map so that ui() translates them (English text identical
+# to the field; a field already mapped by an earlier analysis keeps that caption).
+for _key in ("elogit.method", "elogit.graph.method", "elogit.field.response", "elogit.field.event",
+             "elogit.field.predictors", "elogit.field.labels", "elogit.field.alpha", "elogit.field.choice",
+             "elogit.field.lambda", "elogit.field.lambdas", "elogit.field.assignment", "elogit.field.folds",
+             "elogit.field.seed", "elogit.field.fold_column", "elogit.field.linked", "elogit.field.sheet",
+             "elogit.field.columns", "elogit.field.sheet_labels"):
+    KEY_BY_LABEL.setdefault(_ELOGIT_EN[_key], _key)
+
 # Paired rank permutations on Friedman. Shared words such as Automatic, Exact, Seed and Holm keep their captions.
 from .friedman_pairs_text import EN as _FRP_EN, IT as _FRP_IT  # noqa: E402
 
@@ -7753,3 +7783,26 @@ for _key in ("cmh.method", "cmh.field.input", "cmh.field.stratum", "cmh.field.a"
              "cmh.field.d", "cmh.field.group", "cmh.field.outcome", "cmh.field.exposed", "cmh.field.event",
              "cmh.field.swap", "cmh.field.method", "cmh.field.alternative"):
     KEY_BY_LABEL.setdefault(_CMH_EN[_key], _key)
+
+# Two-sample Cramér–von Mises. Shared words such as Response and Group keep the caption they already had.
+from .cramer_von_mises_text import EN as _CVM_EN, IT as _CVM_IT  # noqa: E402
+
+_CVM_CLASH = sorted(_key for _key in _CVM_EN if _key in _EN)
+if _CVM_CLASH:
+    raise RuntimeError("Cramér–von Mises catalog keys already in use: " + ", ".join(_CVM_CLASH))
+_EN.update(_CVM_EN)
+_IT.update(_CVM_IT)
+for _key in ("cvm.method", "cvm.field.format", "cvm.field.first", "cvm.field.second", "cvm.field.response",
+             "cvm.field.group", "cvm.field.first_group", "cvm.field.method", "cvm.field.replications",
+             "cvm.field.seed", "cvm.field.graph"):
+    KEY_BY_LABEL.setdefault(_CVM_EN[_key], _key)
+# Pitman–Morgan paired variances. X, Y and Alternative keep a caption when one was already registered.
+from .pitman_morgan_text import EN as _PM_EN, IT as _PM_IT  # noqa: E402
+
+_PM_CLASH = sorted(_key for _key in _PM_EN if _key in _EN)
+if _PM_CLASH:
+    raise RuntimeError("Pitman–Morgan catalog keys already in use: " + ", ".join(_PM_CLASH))
+_EN.update(_PM_EN)
+_IT.update(_PM_IT)
+for _key in ("pm.method", "pm.field.x", "pm.field.y", "pm.field.id", "pm.field.alternative", "pm.field.graph"):
+    KEY_BY_LABEL.setdefault(_PM_EN[_key], _key)

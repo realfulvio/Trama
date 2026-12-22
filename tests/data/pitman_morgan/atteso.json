@@ -1,0 +1,67 @@
+{
+  "coppie": {
+    "n": 8,
+    "scarti": 2,
+    "vX": 86.78571428571429,
+    "vY": 38.285714285714285,
+    "rapporto": 2.2667910447761197,
+    "r": 0.6456423572515574,
+    "t": 2.0709948030055294,
+    "gdl": 6,
+    "bilaterale": 0.08377204839495223,
+    "maggiore": 0.04188602419747611,
+    "minore": 0.9581139758025239
+  },
+  "pari": {
+    "n": 6,
+    "scarti": 0,
+    "vX": 7.766666666666667,
+    "vY": 7.766666666666667,
+    "rapporto": 1.0,
+    "r": 0.0,
+    "t": 0.0,
+    "gdl": 4,
+    "bilaterale": 1.0,
+    "maggiore": 0.5,
+    "minore": 0.5
+  },
+  "singolare": {
+    "n": 5,
+    "scarti": 0,
+    "vX": 2.5,
+    "vY": 10.0,
+    "rapporto": 0.25,
+    "r": null,
+    "t": null,
+    "gdl": 3,
+    "bilaterale": null,
+    "maggiore": null,
+    "minore": null
+  },
+  "costante": {
+    "n": 4,
+    "scarti": 0,
+    "vX": 0.0,
+    "vY": 6.666666666666667,
+    "rapporto": 0.0,
+    "r": null,
+    "t": null,
+    "gdl": 2,
+    "bilaterale": null,
+    "maggiore": null,
+    "minore": null
+  },
+  "scambio": {
+    "n": 8,
+    "scarti": 2,
+    "vX": 38.285714285714285,
+    "vY": 86.78571428571429,
+    "rapporto": 0.44115226337448554,
+    "r": -0.6456423572515574,
+    "t": -2.0709948030055294,
+    "gdl": 6,
+    "bilaterale": 0.08377204839495223,
+    "maggiore": 0.9581139758025239,
+    "minore": 0.04188602419747611
+  }
+}

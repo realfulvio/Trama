@@ -114,7 +114,9 @@ class QtMissingPatternsTests(unittest.TestCase):
         self.assertIn("missing_patterns", analyze_keys)
         self.assertEqual(analyze_keys.index("missing_patterns"), analyze_keys.index("descriptive") + 1)
 
-        analyze_texts = [a.text() for a in self.window.command_menus["Analyze"].actions()]
+        from trama_qt.classic_bar import command_submenu
+        summary = command_submenu(self.window, "Analyze", "qt.menu_summary")
+        analyze_texts = [a.text() for a in summary.actions()]
         self.assertIn("Profilo dei dati mancanti…", analyze_texts)
 
         # Open dialog via menu action -> verify size <= 1024x768, autoDefault=False, F1, Alt+Up/Down, Esc cancel

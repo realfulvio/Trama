@@ -42,7 +42,7 @@ LIGHT = dict(bg="#EEF1F4", panel="#FAFBFC", panel2="#F4F6F8", border="#D3DAE0", 
              tint="#DCEFED", field="#D3DAE0", field_hover="#B1BCC5", hover="#E8ECEF", on_accent="#FFFFFF",
              grid="#E1E6EA", scroll="#C9D2D7", scroll_hover="#A9B6BD", warning_bg="#FBEFE9", warning="#7A2E12",
              error_bg="#FDF2F1", error="#B3261E", header="#EEF1F4", icon_ink="#3A4E5A", icon_off="#7E8D98",
-             group_ink="#465661", kind_data="#0A7C76", kind_result="#3F6498", kind_graph="#B0611A",
+             group_ink="#2D404D", menu_disabled="#788691", kind_data="#0A7C76", kind_result="#3F6498", kind_graph="#B0611A",
              table_move_ink="#176676", setup_icon="#A9E3DD", snap_guide="#0A7C76",
              hint_bg="#FAF2DB", hint_ink="#59420D", hint_edge="#AD7C22",
              sheet_yellow="#FFF7A8", sheet_red="#FFDADA", sheet_green="#DEF1DF", sheet_blue="#DDECFB",
@@ -61,7 +61,7 @@ DARK = dict(bg="#0D1417", panel="#152025", panel2="#18252B", border="#22323A", t
             tint="#123936", field="#2E424B", field_hover="#445C66", hover="#1D2C32", on_accent="#04211E",
             grid="#1E2B31", scroll="#33464E", scroll_hover="#4A626C", warning_bg="#3A2319", warning="#F3B79E",
             error_bg="#3B1C1F", error="#F2A7A9", header="#18252B", icon_ink="#C3D0D6", icon_off="#7F929C",
-            group_ink="#B6C4CB", kind_data="#4CC9BD", kind_result="#8DB0E0", kind_graph="#E5A765",
+            group_ink="#D3E1E6", menu_disabled="#83949C", kind_data="#4CC9BD", kind_result="#8DB0E0", kind_graph="#E5A765",
             table_move_ink="#35B8AC", setup_icon="#A9E3DD", snap_guide="#35B8AC",
             hint_bg="#382E1B", hint_ink="#F7DDA0", hint_edge="#DEAF59",
             sheet_yellow="#494619", sheet_red="#52282C", sheet_green="#263D2D", sheet_blue="#23394D",
@@ -371,14 +371,20 @@ def stylesheet():
     QLabel#errorBanner {{ background: {t['error_bg']}; color: {t['error']}; border-radius: 0px; padding: 8px 12px; }}
     QLabel#errorText {{ color: {t['error']}; }}
 
-    QMenuBar {{ background: {t['panel2']}; border: 0; padding: 1px 3px; }}
-    QMenuBar::item {{ background: transparent; padding: 3px 7px; }}
-    QMenuBar::item:selected {{ background: {t['tint']}; color: {t['text']}; }}
+    QMenuBar {{ background: {t['panel']}; border: none; border-bottom: 1px solid {t['border']}; padding: 0px 3px; }}
+    QMenuBar::item {{ background: transparent; padding: 2px 7px; }}
+    QMenuBar::item:selected {{ background: {t['tint']}; color: {t['accent_dark']}; }}
     QFrame#classicToolbar {{ background: {t['panel2']}; border-bottom: 1px solid {t['border']}; }}
-    QFrame#classicToolbar QToolButton {{ padding: 2px 3px; }}
-    QFrame#classicToolbar QToolButton#createSheet, QFrame#classicToolbar QToolButton#numberFormat {{ padding-right: 13px; }}
-    QFrame#classicToolbar QToolButton#createSheet::menu-button, QFrame#classicToolbar QToolButton#numberFormat::menu-button {{ width: 12px; }}
-    QFrame#classicToolbar QToolButton#createSheet::menu-arrow, QFrame#classicToolbar QToolButton#numberFormat::menu-arrow {{ image: url({down}); width: 10px; height: 10px; }}
+    QFrame#classicToolbar QToolButton {{ padding: 2px; }}
+    QFrame#classicToolbar QToolButton[splitButton="true"] {{ padding-right: 13px; }}
+    QFrame#classicToolbar QToolButton[splitButton="true"]::menu-button {{ width: 12px; }}
+    QFrame#classicToolbar QToolButton[splitButton="true"]::menu-arrow {{ image: url({down}); width: 10px; height: 10px; }}
+    QFrame#classicToolbar QToolButton#moreCommands,
+    QFrame#classicToolbar QToolButton[hasChoices="true"] {{ padding-right: 14px; }}
+    QToolButton#pageAction[hasChoices="true"]::menu-indicator,
+    QFrame#classicToolbar QToolButton[hasChoices="true"]::menu-indicator,
+    QFrame#classicToolbar QToolButton#moreCommands::menu-indicator {{
+        image: url({down}); subcontrol-origin: padding; subcontrol-position: center right; width: 10px; height: 10px; right: 2px; }}
     QFrame#classicToolbar QComboBox#toolbarFont, QFrame#classicToolbar QComboBox#toolbarSize {{
         padding: 1px 3px; }}
     QFrame#classicToolbar QComboBox QLineEdit {{ border: none; padding: 0; background: transparent; }}
@@ -391,7 +397,8 @@ def stylesheet():
     QFrame#classicToolbar QToolButton:focus {{ border: 1px solid {t['accent']}; }}
     QFrame#classicToolbar QToolButton:disabled {{ color: {t['icon_off']}; }}
     QToolButton#pageAction {{ background: {t['panel']}; border: 1px solid {t['field']};
-        border-bottom-color: {t['field_hover']}; padding: 4px 12px; }}
+        border-bottom-color: {t['field_hover']}; padding: 2px 6px; }}
+    QToolButton#pageAction[hasChoices="true"] {{ padding-right: 15px; }}
     QToolButton#pageAction:hover {{ background: {t['hover']}; border-color: {t['field_hover']}; }}
     QToolButton#pageAction:pressed {{ background: {t['tint']}; border-color: {t['accent']}; }}
     QToolButton#pageAction:checked {{ background: {t['tint']}; border-color: {t['accent']}; color: {t['accent_dark']}; }}
@@ -422,7 +429,9 @@ def stylesheet():
     QFrame#setupDivider {{ border: 0; background: {t['border']}; }}
     QPushButton#setupRecent {{ text-align: left; background: {t['panel2']}; }}
     QPushButton#setupRecent:hover {{ background: {t['tint']}; }}
-    QToolBar#plotTools {{ border: none; background: transparent; spacing: 2px; }}
+    QToolBar#plotTools {{ border: none; border-top: 1px solid {t['border']}; background: transparent; spacing: 2px; }}
+    QToolBar#plotTools QToolButton {{ padding: 3px 4px; }}
+    QToolBar#plotTools QToolButton:focus, QToolBar#plotTools QToolButton:checked {{ border-color: {t['accent']}; }}
     QToolBar::separator {{ background: {t['border']}; width: 1px; margin: 6px 6px; }}
     QToolBar#plotTools QLabel {{ color: {t['text2']}; }}
 
@@ -599,14 +608,19 @@ def stylesheet():
     QProgressBar::chunk {{ background: {primary}; border-radius: 0px; }}
 
     QMenu {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 0px;
-        padding: 5px; }}
-    QMenu::item {{ padding: 6px 26px 6px 10px; border-radius: 0px; margin: 1px 0; }}
+        padding: 2px; }}
+    QMenu::item {{ padding: 3px 22px 3px 10px; border-radius: 0px; margin: 0; }}
     QMenu::item:selected {{ background: {t['tint']}; color: {t['text']}; }}
-    QMenu::item:disabled {{ color: {t['text3']}; }}
+    QMenu::item:disabled {{ color: {t['menu_disabled']}; }}
     QMenu::icon {{ padding-left: 8px; }}
     QMenu::indicator:checked {{ image: url({_ui_image('check', 'accent', 2.6)}); width: 14px; height: 14px;
         padding-left: 8px; }}
-    QMenu::separator {{ height: 1px; background: {t['border']}; margin: 5px 8px; }}
+    QMenu::indicator:exclusive:checked {{ image: url({_ui_image('circle', 'accent', 7)}); width: 8px; height: 8px;
+        padding-left: 11px; }}
+    QMenu::separator {{ height: 1px; background: {t['border']}; margin: 3px 8px; }}
+    QFrame#navTargetWidget {{ background: {t['header']}; border: none;
+        border-bottom: 1px solid {t['border']}; }}
+    QFrame#navTargetWidget QLabel#navTargetTitle {{ color: {t['text']}; }}
     QScrollArea {{ background: transparent; border: none; }}
     QAbstractScrollArea::corner {{ background: transparent; border: none; }}
     QScrollArea > QWidget > QWidget {{ background: transparent; }}
@@ -1099,7 +1113,7 @@ def apply(app, *, dark=None):
     SIGNALS.changed.emit()
 
 
-PLOT_ICONS = {"home": "house", "back": "arrow-left", "forward": "arrow-right", "pan": "move", "zoom": "zoom-in"}
+PLOT_ICONS = {"home", "back", "forward", "pan", "zoom"}
 
 
 def plot_toolbar(toolbar):
@@ -1107,5 +1121,7 @@ def plot_toolbar(toolbar):
     toolbar.setObjectName("plotTools")
     for key, action in getattr(toolbar, "_actions", {}).items():
         if key in PLOT_ICONS:
-            action.setIcon(icon(PLOT_ICONS[key], "text2"))
-            action.setToolTip(qt(f"qt.plot_{key}"))
+            action.setIcon(classic_icon(f"plot_{key}", toolbar=True))
+            label = qt(f"qt.plot_{key}")
+            action.setText(label)
+            action.setToolTip(label)

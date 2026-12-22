@@ -14,7 +14,7 @@ from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
-                               QScrollArea, QSizePolicy, QSpacerItem, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
+                               QScrollArea, QSizePolicy, QSpacerItem, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget, QHeaderView, QAbstractItemView)
 
 from analisi.rm_sphericity import MATCHING, SUMMARY as REPEATED_SUMMARY
@@ -49,6 +49,7 @@ from analisi import (
     alluvial_plot_catalog,
     set_intersections_catalog,
     calendar_heatmap_catalog,
+    marginal_scatter_catalog,
     raincloud_plot_catalog,
     ridgeline_plot as ridgeline_engine,
     waterfall_plot_catalog,
@@ -110,6 +111,8 @@ from analisi import set_intersections
 from . import set_intersections as set_intersections_binding
 from analisi import calendar_heatmap
 from . import calendar_heatmap as calendar_binding
+from analisi import marginal_scatter
+from . import marginal_scatter as marginal_scatter_binding
 from analisi import fleiss_kappa as fleiss
 from . import fleiss_kappa_dialog
 from analisi import krippendorff_alpha as kripp
@@ -177,12 +180,16 @@ from . import standard_curve as calibration_options
 from . import distance_correlation_dialog
 from . import permanova_dialog
 from . import sign_test_dialog
+from . import cramer_von_mises_dialog
+from . import pitman_morgan_dialog
 from . import mann_kendall_dialog
 from . import cmh_strata_dialog
 from . import control_chart_dialog
 from . import gage_rr_dialog
+from . import process_capability_dialog
 from . import replicate_traces_dialog
 from . import dumbbell_plot as dumbbell_dialog
+from . import ternary_plot as ternary_dialog
 from . import manova_dialog
 from . import pcoa_dialog
 from . import kmedoids_dialog
@@ -191,6 +198,7 @@ from . import pls_dialog
 from . import ridge_dialog
 from . import ridge_logit_dialog
 from . import elastic_net_dialog
+from . import enet_logit_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -342,15 +350,20 @@ class AnalysisDialog(QDialog):
         self.ridge = None
         self.ridge_logit = None
         self.elastic_net = None
+        self.enet_logit = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
+        self.cramer_von_mises = None
+        self.pitman_morgan = None
         self.mann_kendall = None
         self.cmh_strata = None
         self.control_chart = None
         self.gage_rr = None
+        self.process_capability = None
         self.replicate_traces = None
         self.dumbbell = None
+        self.ternary = None
         self.manova = None
         self.pcoa = None
         self.kmedoids = None
@@ -388,6 +401,7 @@ class AnalysisDialog(QDialog):
         self.alluvial = None  # Alluvial plot (trama_qt.alluvial_plot)
         self.set_intersections = None  # Set intersections (trama_qt.set_intersections)
         self.calendar = None  # Calendar heat map (trama_qt.calendar_heatmap)
+        self.marginal_scatter = None  # Scatter plot with marginal histograms (trama_qt.marginal_scatter)
         self.parallel = None  # Parallel coordinates (trama_qt.parallel_coordinates)
         self.waterfall = None  # Individual response waterfall (trama_qt.waterfall_plot)
         self.calibration = None  # Standard-curve calibration (trama_qt.standard_curve)
@@ -491,6 +505,8 @@ class AnalysisDialog(QDialog):
             self.banner.setText(self.set_intersections.message(error))
         if error and self.calendar is not None:
             self.banner.setText(self.calendar.message(error))
+        if error and self.marginal_scatter is not None:
+            self.banner.setText(self.marginal_scatter.message(error))
         if error and self.parallel is not None:
             self.banner.setText(self.parallel.message(error))
         if error and self.waterfall is not None:
@@ -638,6 +654,7 @@ class AnalysisDialog(QDialog):
         self.alluvial = None
         self.set_intersections = None
         self.calendar = None
+        self.marginal_scatter = None
         self.parallel = None
         self.waterfall = None
         self.calibration = None
@@ -653,15 +670,20 @@ class AnalysisDialog(QDialog):
         self.ridge = None
         self.ridge_logit = None
         self.elastic_net = None
+        self.enet_logit = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
+        self.cramer_von_mises = None
+        self.pitman_morgan = None
         self.mann_kendall = None
         self.cmh_strata = None
         self.control_chart = None
         self.gage_rr = None
+        self.process_capability = None
         self.replicate_traces = None
         self.dumbbell = None
+        self.ternary = None
         self.manova = None
         self.pcoa = None
         self.kmedoids = None
@@ -705,6 +727,7 @@ class AnalysisDialog(QDialog):
         alluvial_method = self.method == alluvial_plot.METHOD
         set_intersections_method = self.method == set_intersections.METHOD
         calendar_method = self.method == calendar_heatmap.METHOD
+        marginal_method = self.method == marginal_scatter.METHOD
         parallel_method = self.method == parallel_coordinates.METHOD
         ridgeline_method = self.method == ridgeline_engine.METHOD
         fleiss_method = self.method == fleiss.METHOD
@@ -866,12 +889,18 @@ class AnalysisDialog(QDialog):
             page_specs = ridge_logit_dialog.page_specs()
         if self.method == elastic_net_dialog.engine.METHOD:
             page_specs = elastic_net_dialog.page_specs()
+        if self.method == enet_logit_dialog.engine.METHOD:
+            page_specs = enet_logit_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
         if self.method == permanova_dialog.engine.METHOD:
             page_specs = permanova_dialog.page_specs()
         if self.method == sign_test_dialog.engine.METHOD:
             page_specs = sign_test_dialog.page_specs()
+        if self.method == cramer_von_mises_dialog.engine.METHOD:
+            page_specs = cramer_von_mises_dialog.page_specs()
+        if self.method == pitman_morgan_dialog.engine.METHOD:
+            page_specs = pitman_morgan_dialog.page_specs()
         if self.method == mann_kendall_dialog.engine.METHOD:
             page_specs = mann_kendall_dialog.page_specs()
         if self.method == cmh_strata_dialog.engine.METHOD:
@@ -880,10 +909,14 @@ class AnalysisDialog(QDialog):
             page_specs = control_chart_dialog.page_specs()
         if self.method == gage_rr_dialog.engine.METHOD:
             page_specs = gage_rr_dialog.page_specs()
+        if self.method == process_capability_dialog.engine.METHOD:
+            page_specs = process_capability_dialog.page_specs()
         if self.method == replicate_traces_dialog.engine.METHOD:
             page_specs = replicate_traces_dialog.page_specs()
         if self.method == dumbbell_dialog.engine.METHOD:
             page_specs = dumbbell_dialog.page_specs()
+        if self.method == ternary_dialog.engine.METHOD:
+            page_specs = ternary_dialog.page_specs()
         if self.method == pivot_editor.METHOD:
             page_specs = pivot_editor.page_specs()
         if self.method == manova_dialog.engine.METHOD:
@@ -1041,6 +1074,12 @@ class AnalysisDialog(QDialog):
                 saved = {**calendar_heatmap.defaults(self.data), **{k: v for k, v in saved.items() if v not in ("", None)}}
             for page, title in (("variables", "Data"), ("options", "Options")):
                 self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(calendar_heatmap.TAB_KEYS[title]))
+        if marginal_method:
+            labels, captions = marginal_scatter.LABEL_KEYS, marginal_scatter_catalog.CHOICE_KEYS
+            if not saved.get(marginal_scatter.X) or not saved.get(marginal_scatter.Y):
+                saved = {**marginal_scatter.defaults(self.data), **{k: v for k, v in saved.items() if v not in ("", None)}}
+            for page, title in (("variables", "Data"), ("options", "Options")):
+                self.tabs.setTabText(self.tabs.indexOf(scrolls[page]), tr(marginal_scatter.TAB_KEYS[title]))
         if ridgeline_method:
             labels, captions = ridgeline_engine.LABEL_KEYS, ridgeline_engine.CHOICE_KEYS
             if not saved:
@@ -1146,16 +1185,20 @@ class AnalysisDialog(QDialog):
                                            quantile_dialog.engine.METHOD, hurdle_dialog.engine.METHOD,
                                            canonical_dialog.engine.METHOD, pls_dialog.engine.METHOD,
                                            ridge_dialog.engine.METHOD, ridge_logit_dialog.engine.METHOD,
-                                           elastic_net_dialog.engine.METHOD,
+                                           elastic_net_dialog.engine.METHOD, enet_logit_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
+                                           cramer_von_mises_dialog.engine.METHOD,
+                                           pitman_morgan_dialog.engine.METHOD,
                                            mann_kendall_dialog.engine.METHOD,
                                            cmh_strata_dialog.engine.METHOD,
                                            control_chart_dialog.engine.METHOD,
                                            gage_rr_dialog.engine.METHOD,
+                                           process_capability_dialog.engine.METHOD,
                                            replicate_traces_dialog.engine.METHOD,
                                            dumbbell_dialog.engine.METHOD,
+                                           ternary_dialog.engine.METHOD,
                                            manova_dialog.engine.METHOD,
                                            *pcoa_dialog.METHODS, *kmedoids_dialog.METHODS,
                                            permanova_factorial_dialog.engine.METHOD,
@@ -1302,6 +1345,8 @@ class AnalysisDialog(QDialog):
                 variable = label in set_intersections.DATA_FIELDS
             if calendar_method:
                 variable = label in calendar_heatmap.DATA_FIELDS
+            if marginal_method:
+                variable = label in marginal_scatter.DATA_FIELDS
             if ridgeline_method:
                 variable = label in ridgeline_engine.DATA_FIELDS
             if fleiss_method:
@@ -1531,10 +1576,26 @@ class AnalysisDialog(QDialog):
             elif self.method == "Mixed-effects model (REML)" and label == VISIT_ORDER:
                 widget = VisitOrder(saved.get(label))
             elif ((self.method == bubble_engine.BUBBLE and label in (bubble_engine.FIXED_COLOR, bubble_engine.MISSING_COLOR))
+                  or (marginal_method and label in (marginal_scatter.POINT_COLOR, marginal_scatter.BAR_COLOR))
                   or ((partition_overlays or hierarchy_overlays or pca_method)
                       and label in ("Fill color", "Border color"))):
                 from .bubble_style import ColorField
-                widget = ColorField(saved.get(label, text_defaults.get(label, "")))
+                default_color = (
+                    marginal_scatter.DEFAULT_POINT_COLOR if label == marginal_scatter.POINT_COLOR
+                    else marginal_scatter.DEFAULT_BAR_COLOR if label == marginal_scatter.BAR_COLOR
+                    else text_defaults.get(label, "")
+                )
+                widget = ColorField(saved.get(label, default_color))
+            elif marginal_method and label in (marginal_scatter.BINS_X, marginal_scatter.BINS_Y):
+                widget = QSpinBox()
+                widget.setRange(marginal_scatter.MIN_BINS, marginal_scatter.MAX_BINS)
+                raw_bins = saved.get(label, marginal_scatter.DEFAULT_BINS)
+                try:
+                    val_bins = int(raw_bins)
+                except (TypeError, ValueError):
+                    val_bins = marginal_scatter.DEFAULT_BINS
+                widget.setValue(max(marginal_scatter.MIN_BINS, min(marginal_scatter.MAX_BINS, val_bins)))
+                caption.setBuddy(widget)
             elif self.method == bubble_engine.BUBBLE and label in (bubble_engine.FIXED_SHAPE, bubble_engine.MISSING_SHAPE):
                 from .bubble_style import MarkerCombo
                 default_shape = (bubble_engine.DEFAULT_FIXED_SHAPE if label == bubble_engine.FIXED_SHAPE
@@ -2229,6 +2290,7 @@ class AnalysisDialog(QDialog):
         self.alluvial = alluvial_binding.attach(self, pages, saved)
         self.set_intersections = set_intersections_binding.attach(self, pages, saved)
         self.calendar = calendar_binding.attach(self, pages, saved)
+        self.marginal_scatter = marginal_scatter_binding.attach(self, pages, saved)
         self.calibration = calibration_options.attach(self)
         self.reshape = reshape_editor.attach(self, pages, saved)
         self.pivot = pivot_editor.attach(self, pages, saved)
@@ -2323,15 +2385,20 @@ class AnalysisDialog(QDialog):
         self.ridge = ridge_dialog.attach(self, pages, saved)
         self.ridge_logit = ridge_logit_dialog.attach(self, pages, saved)
         self.elastic_net = elastic_net_dialog.attach(self, pages, saved)
+        self.enet_logit = enet_logit_dialog.attach(self, pages, saved)
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
+        self.cramer_von_mises = cramer_von_mises_dialog.attach(self, pages, saved)
+        self.pitman_morgan = pitman_morgan_dialog.attach(self, pages, saved)
         self.mann_kendall = mann_kendall_dialog.attach(self, pages, saved)
         self.cmh_strata = cmh_strata_dialog.attach(self, pages, saved)
         self.control_chart = control_chart_dialog.attach(self, pages, saved)
+        self.process_capability = process_capability_dialog.attach(self, pages, saved)
         self.gage_rr = gage_rr_dialog.attach(self, pages, saved)
         self.replicate_traces = replicate_traces_dialog.attach(self, pages, saved)
         self.dumbbell = dumbbell_dialog.attach(self, pages, saved)
+        self.ternary = ternary_dialog.attach(self, pages, saved)
         self.manova = manova_dialog.attach(self, pages, saved)
         self.pcoa = pcoa_dialog.attach(self, pages, saved)
         self.kmedoids = kmedoids_dialog.attach(self, pages, saved)
@@ -3154,12 +3221,18 @@ class AnalysisDialog(QDialog):
             return self.ridge_logit.focus(name, error)
         if self.elastic_net is not None:
             return self.elastic_net.focus(name, error)
+        if self.enet_logit is not None:
+            return self.enet_logit.focus(name, error)
         if self.distance_correlation is not None:
             return self.distance_correlation.focus(name, error)
         if self.permanova is not None:
             return self.permanova.focus(name, error)
         if self.sign_test is not None:
             return self.sign_test.focus(name, error)
+        if self.cramer_von_mises is not None:
+            return self.cramer_von_mises.focus(name, error)
+        if self.pitman_morgan is not None:
+            return self.pitman_morgan.focus(name, error)
         if self.mann_kendall is not None:
             return self.mann_kendall.focus(name, error)
         if self.cmh_strata is not None:
@@ -3168,10 +3241,14 @@ class AnalysisDialog(QDialog):
             return self.control_chart.focus(name, error)
         if self.gage_rr is not None:
             return self.gage_rr.focus(name, error)
+        if self.process_capability is not None:
+            return self.process_capability.focus(name, error)
         if self.replicate_traces is not None:
             return self.replicate_traces.focus(name, error)
         if self.dumbbell is not None:
             return self.dumbbell.focus(name, error)
+        if self.ternary is not None:
+            return self.ternary.focus(name, error)
         if self.manova is not None:
             return self.manova.focus(name, error)
         if self.pcoa is not None:
@@ -3245,12 +3322,18 @@ class AnalysisDialog(QDialog):
             return self.ridge_logit.options()
         if self.elastic_net is not None:
             return self.elastic_net.options()
+        if self.enet_logit is not None:
+            return self.enet_logit.options()
         if self.distance_correlation is not None:
             return self.distance_correlation.options()
         if self.permanova is not None:
             return self.permanova.options()
         if self.sign_test is not None:
             return self.sign_test.options()
+        if self.cramer_von_mises is not None:
+            return self.cramer_von_mises.options()
+        if self.pitman_morgan is not None:
+            return self.pitman_morgan.options()
         if self.mann_kendall is not None:
             return self.mann_kendall.options()
         if self.cmh_strata is not None:
@@ -3259,10 +3342,14 @@ class AnalysisDialog(QDialog):
             return self.control_chart.options()
         if self.gage_rr is not None:
             return self.gage_rr.options()
+        if self.process_capability is not None:
+            return self.process_capability.options()
         if self.replicate_traces is not None:
             return self.replicate_traces.options()
         if self.dumbbell is not None:
             return self.dumbbell.options()
+        if self.ternary is not None:
+            return self.ternary.options()
         if self.manova is not None:
             return self.manova.options()
         if self.pcoa is not None:
@@ -3358,6 +3445,8 @@ class AnalysisDialog(QDialog):
                 options[name] = control.values()
             elif isinstance(control, SeedEditor):
                 options.update(control.values())
+            elif isinstance(control, QSpinBox):
+                options[name] = int(control.value())
             elif type(kind) in (int, float):
                 text = control.text().strip()
                 if pca_method and not text and name in pca_overlays.OPTIONAL_NUMBERS:
@@ -3456,6 +3545,8 @@ class AnalysisDialog(QDialog):
             options = self.set_intersections.canonical(options)
         if self.calendar is not None:
             options = self.calendar.canonical(options)
+        if self.marginal_scatter is not None:
+            options = self.marginal_scatter.canonical(options)
         if self.parallel is not None:
             options = self.parallel.ordered(options)
         if self.waterfall is not None:
@@ -3583,6 +3674,8 @@ class AnalysisDialog(QDialog):
                 self.set_intersections.check(options)
             if self.calendar is not None:
                 self.calendar.check(options)
+            if self.marginal_scatter is not None:
+                self.marginal_scatter.check(options)
             if self.parallel is not None:
                 self.parallel.check(options)
             if self.waterfall is not None:
@@ -3677,12 +3770,18 @@ class AnalysisDialog(QDialog):
                 self.ridge_logit.check(options)
             if self.elastic_net is not None:
                 self.elastic_net.check(options)
+            if self.enet_logit is not None:
+                self.enet_logit.check(options)
             if self.distance_correlation is not None:
                 self.distance_correlation.check(options)
             if self.permanova is not None:
                 self.permanova.check(options)
             if self.sign_test is not None:
                 self.sign_test.check(options)
+            if self.cramer_von_mises is not None:
+                self.cramer_von_mises.check(options)
+            if self.pitman_morgan is not None:
+                self.pitman_morgan.check(options)
             if self.mann_kendall is not None:
                 self.mann_kendall.check(options)
             if self.cmh_strata is not None:
@@ -3691,10 +3790,14 @@ class AnalysisDialog(QDialog):
                 self.control_chart.check(options)
             if self.gage_rr is not None:
                 self.gage_rr.check(options)
+            if self.process_capability is not None:
+                self.process_capability.check(options)
             if self.replicate_traces is not None:
                 self.replicate_traces.check(options)
             if self.dumbbell is not None:
                 self.dumbbell.check(options)
+            if self.ternary is not None:
+                self.ternary.check(options)
             if self.manova is not None:
                 self.manova.check(options)
             if self.pcoa is not None:
@@ -3934,6 +4037,8 @@ class AnalysisDialog(QDialog):
             return self.set_intersections.message(error)
         if self.calendar is not None:
             return self.calendar.message(error)
+        if self.marginal_scatter is not None:
+            return self.marginal_scatter.message(error)
         if self.parallel is not None:
             return self.parallel.message(error)
         if self.waterfall is not None:
@@ -3984,12 +4089,18 @@ class AnalysisDialog(QDialog):
             return ridge_logit_dialog.message(error, field)
         if self.method == elastic_net_dialog.engine.METHOD:
             return elastic_net_dialog.message(error, field)
+        if self.method == enet_logit_dialog.engine.METHOD:
+            return enet_logit_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:
             return distance_correlation_dialog.message(error, field)
         if self.method == permanova_dialog.engine.METHOD:
             return permanova_dialog.message(error, field)
         if self.method == sign_test_dialog.engine.METHOD:
             return sign_test_dialog.message(error, field)
+        if self.method == cramer_von_mises_dialog.engine.METHOD:
+            return cramer_von_mises_dialog.message(error, field)
+        if self.method == pitman_morgan_dialog.engine.METHOD:
+            return pitman_morgan_dialog.message(error, field)
         if self.method == mann_kendall_dialog.engine.METHOD:
             return mann_kendall_dialog.message(error, field)
         if self.method == cmh_strata_dialog.engine.METHOD:
@@ -3998,10 +4109,14 @@ class AnalysisDialog(QDialog):
             return control_chart_dialog.message(error, field)
         if self.method == gage_rr_dialog.engine.METHOD:
             return gage_rr_dialog.message(error, field)
+        if self.method == process_capability_dialog.engine.METHOD:
+            return process_capability_dialog.message(error, field)
         if self.method == replicate_traces_dialog.engine.METHOD:
             return replicate_traces_dialog.message(error, field)
         if self.method == dumbbell_dialog.engine.METHOD:
             return dumbbell_dialog.message(error, field)
+        if self.method == ternary_dialog.engine.METHOD:
+            return ternary_dialog.message(error, field)
         if self.method == manova_dialog.engine.METHOD:
             return manova_dialog.message(error, field)
         if self.method in pcoa_dialog.METHODS:

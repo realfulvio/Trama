@@ -327,7 +327,9 @@ class MannKendallEngineTests(unittest.TestCase):
     def test_listed_after_the_sign_test_and_the_dispatch_returns_the_sheets(self):
         methods = GROUPS["Group Comparison"]
         from analisi.sign_test import METHOD as SIGN
-        self.assertEqual(methods.index(mk.METHOD), methods.index(SIGN) + 1)
+        from analisi.pitman_morgan import METHOD as PITMAN
+        self.assertEqual(methods.index(PITMAN), methods.index(SIGN) + 1)
+        self.assertEqual(methods.index(mk.METHOD), methods.index(PITMAN) + 1)
         result = analyse(mk.METHOD, _series([1, 2, 4, 3, 5], [1, 2, 3, 4, 5]), _options(Time="X"))
         self.assertIsNone(result.figure)
         self.assertEqual(list(result.tables), list(mk.SHEETS))

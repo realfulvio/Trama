@@ -1,0 +1,1 @@
+{"version":2,"tables":[{"title":"coppie","columns":["X","Y"],"kinds":["numeric","numeric"],"rows":[[2,3],[4,8],[9,2],[12,10],[16,9],[19,15],[23,12],[29,21]],"formulas":[],"analyses":[["Pitman–Morgan paired variances",{"X":"X","Y":"Y","Alternative":"Two-sided","Show graph":true}]],"excluded":[],"table_format":"multivariable","graph_styles":{}}],"layouts":[]}

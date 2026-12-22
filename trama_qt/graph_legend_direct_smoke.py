@@ -21,8 +21,9 @@ def check_direct_legend(smoke, window):
     before = dict(run.options)
     first, second = collect_legend_entries(figure)
     edit, reverse = (window.actions[key] for key in ("format_legend", "reverse_legend"))
-    smoke.expect(any(edit in menu.actions() and reverse in menu.actions()
-                     for action in window.menuBar().actions() if (menu := action.menu()) is not None),
+    from .classic_bar import command_submenu
+    series = command_submenu(window, "Change", "qt.menu_series")
+    smoke.expect(edit in series.actions() and reverse in series.actions(),
                  "the legend commands are missing from the menu")
 
     def texts(plot):

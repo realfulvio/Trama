@@ -112,7 +112,8 @@ class QtWaterfallPlotTests(unittest.TestCase):
                 _wait(self.app, win)
                 action = win.actions["waterfall_plot"]
                 self.assertTrue(action.isEnabled())
-                self.assertTrue(any(action in menu.menu().actions() for menu in win.menuBar().actions() if menu.menu()))
+                from trama_qt.classic_bar import command_submenu
+                self.assertIn(action, command_submenu(win, "Insert", "qt.menu_graphs").actions())
                 with patch.object(win, "analyze") as analyze:
                     action.trigger()
                     analyze.assert_called_once_with(method=wp.METHOD)

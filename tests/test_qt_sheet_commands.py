@@ -742,7 +742,7 @@ class NavigatorSheetActions(unittest.TestCase):
         w = self.window
         nav = w.actions["navigator"]
         button, = [b for b in w.statusBar().findChildren(QToolButton) if b.defaultAction() is nav]
-        expected = theme.classic_icon("navigator").pixmap(16, 16).toImage()
+        expected = theme.classic_icon("navigator", toolbar=True).pixmap(16, 16).toImage()
         for checked in (False, True):
             button.click()
             self.assertEqual(button.isChecked(), checked)

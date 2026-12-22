@@ -1,0 +1,16 @@
+Macchina: Linux 7.3.9-1-cachyos x86_64, CPython 3.13.14, PySide6 6.12.0, offscreen, devicePixelRatio 1.0, logical DPI 96.
+File: genera_carico.py seme 161, 50.000 righe, 280.926 byte, colonne A e B.
+Tre esecuzioni del motore, cache azzerata ogni volta. Tempi in secondi. Memoria di picco del processo circa 180 MB.
+
+  corsa  apertura  rifiuto esatto  Monte Carlo B=99  grafico dalla cache  ricalcolo
+  1      0.0036    0.030            0.572             0.034                 0.578
+  2      0.0026    0.027            0.574             0.024                 0.579
+  3      0.0026    0.027            0.580             0.024                 0.574
+
+Le tre corse con seme 161 danno gli stessi superamenti (0) e lo stesso p = 0.01 = 1/100.
+Il rifiuto esatto lascia p vuoto e cita il limite di 200.000.
+Annullamento di B=99.999 chiesto dopo 0,15 s: il calcolo si ferma a 0,152 s dall’avvio, quindi appena la richiesta è visibile.
+Apertura del foglio da 50.000 righe nella finestra, offscreen: 0,086 s.
+
+Questi tempi non sono soglie della suite.
+DPI nativi Windows 96 e 144: NON PROVATO. La VM win-test risultava accesa, ma la sessione SSH si è chiusa subito; la scala non è stata toccata.

@@ -169,8 +169,9 @@ class ManovaSmoke(Smoke):
     def menu_action(self):
         """The MANOVA command as the Analyze menu shows it."""
         action = self.window.actions["manova"]
-        menus = [menu for menu in self.window.menuBar().actions() if menu.menu() is not None]
-        found = any(action in menu.menu().actions() for menu in menus)
+        from .classic_bar import command_submenu
+        menu = command_submenu(self.window, "Analyze", "qt.menu_comparisons")
+        found = action in menu.actions()
         self.expect(found, "MANOVA is not in a menu of the menu bar")
         return action
 

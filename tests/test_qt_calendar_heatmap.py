@@ -96,7 +96,9 @@ class CalendarHeatmapQtTests(unittest.TestCase):
 
     def test_menu_dialog_defaults_and_validation_focus(self):
         win = self._window()
-        insert = [a.text() for a in win.command_menus["Insert"].actions() if not a.isSeparator()]
+        from trama_qt.classic_bar import command_submenu
+        graphs = command_submenu(win, "Insert", "qt.menu_graphs")
+        insert = [a.text() for a in graphs.actions() if not a.isSeparator()]
         self.assertIn(tr("calendar_heatmap.menu"), insert)
         frame = win.project.tables["giorni"].frame()
         dlg = AnalysisDialog(win, frame, current=(engine.METHOD, {}))

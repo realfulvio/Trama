@@ -1,0 +1,15 @@
+Macchina: Linux 7.3.9-1-cachyos x86_64, CPython 3.13.14, PySide6 6.12.0, offscreen, devicePixelRatio 1.0, logical DPI 96.
+File: genera_carico.py seme 161, 50.000 righe, 1.858.757 byte, colonne X e Y (i%29 + gauss).
+Tre esecuzioni, cache azzerata ogni volta. Tempi in secondi. Memoria di picco del processo circa 334 MB.
+L’ultima riga sorgente raggiunta è la 50.000. Le tre corse danno lo stesso t ≈ −33,975254436768275.
+
+  corsa  apertura  test senza grafico  grafico  ricalcolo
+  1      0,0069    0,0826              0,0933   0,0767
+  2      0,0060    0,0734              0,0835   0,0693
+  3      0,0049    0,0692              0,0823   0,0675
+
+Il grafico è misurato a parte, con il test già in cache: non ricalcola t.
+Annullamento già richiesto all’avvio: il calcolo si ferma in 0,002 s, senza un risultato parziale.
+
+Questi tempi non sono soglie della suite.
+DPI nativi Windows 96 e 144: NON PROVATO. La sessione della VM non è stata usata e la scala non è stata modificata.

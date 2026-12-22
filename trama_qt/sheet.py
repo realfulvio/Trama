@@ -14,6 +14,7 @@ from analisi.worksheet_appearance import MAX_ROW_HEIGHT, MIN_ROW_HEIGHT
 from . import theme
 from .cell_clipboard import write_cell_text
 from .classic_bar import FILLED_SELECTION_COMMANDS, SELECTION_COMMANDS
+from .grid_context_menu import DELETE_KEY, add_command, run_menu, start_block
 from .models import FrameModel, display, last_filled
 from .strings import qt
 from .text_format import GRID_MENU
@@ -795,11 +796,10 @@ class WorksheetRowHeader(QHeaderView):
         menu.addAction(self.view.host.actions["move_rows_first"])
         menu.addAction(self.view.host.actions["move_rows_last"])
         menu.addAction(self.view.host.actions["reset_row_height"])
-        menu.addSeparator()
+        start_block(menu)
         menu.addAction(self.view.host.actions["insert_row"])
         menu.addAction(self.view.host.actions["delete_rows"])
-        menu.exec(self.viewport().mapToGlobal(position))
-        menu.deleteLater()
+        run_menu(menu, self.viewport().mapToGlobal(position))
 
 
 class WorksheetEditorDelegate(QStyledItemDelegate):
@@ -1305,6 +1305,15 @@ class WorksheetView(FrozenPaneHooks, QTableView):
                 return
         self.host.clear_cells(box, target_rows=target_rows)
 
+    def _editing(self):
+        """The bar's rule for editing commands: a worksheet that is not frozen and no calculation running."""
+        model = self.model()
+        return model is not None and not model.read_only and getattr(self.host, "job", None) is None
+
+    def _can_rename_column(self, column):
+        indices = self.model().dataset.source_indices
+        return self._editing() and 0 <= column < len(indices) and indices[column] is not None
+
     def can_freeze_formula(self, column):
         model = self.model()
         return (model is not None and not model.read_only and column in model.calculated
@@ -1312,8 +1321,8 @@ class WorksheetView(FrozenPaneHooks, QTableView):
 
     def _add_freeze_action(self, menu, column):
         if self.can_freeze_formula(column):
-            menu.addAction(tr("worksheet.formula.freeze"),
-                           lambda: self.host.freeze_worksheet_formula(column))
+            add_command(menu, tr("worksheet.formula.freeze"), lambda: self.host.freeze_worksheet_formula(column),
+                        enabled=self._editing())
 
     def _can_series_column(self, column):
         model = self.model()
@@ -1338,70 +1347,84 @@ class WorksheetView(FrozenPaneHooks, QTableView):
 
     def _heading_menu(self, position, heading=None):
         heading = heading or self.horizontalHeader()
+        self.host.update_actions()  # The menu reads the same states as the bar.
+        bar = self.host.actions
         menu = QMenu(self)
         column = heading.logicalIndexAt(position)
         model = self.model()
         indices = model.dataset.source_indices
+        data_column = 0 <= column < len(model.frame.columns)
+        # Column: its width, its name, its properties.
         if 0 <= column < model.columnCount():
-            menu.addAction(qt("qt.column_width"), lambda: self.host.change_column_width(column=column))
+            add_command(menu, qt("qt.column_width"), lambda: self.host.change_column_width(column=column),
+                        enabled=bar["column_width"].isEnabled())
         if not model.read_only and 0 <= column < len(indices) and indices[column] is not None:
-            menu.addAction(qt("qt.rename_column"), lambda: self.host.rename_column(column))
-            if self.host.actions["variable_properties"].isEnabled():
-                menu.addAction(tr("command.variable_properties"), lambda: self.host.edit_variable_properties(column))
+            add_command(menu, qt("qt.rename_column"), lambda: self.host.rename_column(column),
+                        enabled=self._can_rename_column(column))
+            if bar["variable_properties"].isEnabled():
+                add_command(menu, tr("command.variable_properties"),
+                            lambda: self.host.edit_variable_properties(column))
+        # Data of the whole column. No key is written: the keys of these commands act on the selection.
+        start_block(menu)
         if self._can_series_column(column):
-            menu.addAction(qt("qt.create_numeric_series"),
-                           lambda: self.host.create_numeric_series(column=column, start_row=0, full_column=True))
+            add_command(menu, qt("qt.create_numeric_series"),
+                        lambda: self.host.create_numeric_series(column=column, start_row=0, full_column=True),
+                        enabled=bar["create_numeric_series"].isEnabled())
         if self._can_sort_column(column):
-            menu.addAction(qt("qt.sort_rows"), lambda: self.host.sort_rows(column=column))
-        if 0 <= column < len(model.frame.columns) and getattr(self.host, "row_filter", None) is not None:
-            if not menu.isEmpty():
-                menu.addSeparator()
-            menu.addAction(qt("qt.filter_rows"), lambda: self.host.filter_rows(column=column))
+            add_command(menu, qt("qt.sort_rows"), lambda: self.host.sort_rows(column=column),
+                        enabled=bar["sort_rows"].isEnabled())
+        if data_column and getattr(self.host, "row_filter", None) is not None:
+            add_command(menu, qt("qt.filter_rows"), lambda: self.host.filter_rows(column=column),
+                        enabled=bar["filter_rows"].isEnabled())
             if self.host.row_filter.has_active_filter():
-                menu.addAction(self.host.actions["clear_row_filter"])
+                menu.addAction(bar["clear_row_filter"])
         self._add_freeze_action(menu, column)
-        if 0 <= column < len(model.frame.columns):
-            if not menu.isEmpty():
-                menu.addSeparator()
-            menu.addAction(qt("qt.formula_dependencies"),
-                           lambda: self.host.open_formula_dependencies(column=column))
-        if not menu.isEmpty():
-            menu.exec(heading.viewport().mapToGlobal(position))
-        menu.deleteLater()
+        if data_column:
+            add_command(menu, qt("qt.formula_dependencies"),
+                        lambda: self.host.open_formula_dependencies(column=column),
+                        enabled=bar["formula_dependencies"].isEnabled())
+        run_menu(menu, heading.viewport().mapToGlobal(position))
 
     def _context_menu(self, position):
         index = self.indexAt(position)
         if index.isValid() and not self.selectionModel().isSelected(index):
             self.setCurrentIndex(index)
+        self.host.update_actions()  # The menu reads the same states as the bar.
+        bar = self.host.actions
         menu = QMenu(self)
-        for label, handler in ((tr("command.cut_cells"), self.cut), (tr("command.copy_cells"), self.copy),
-                               (tr("ribbon.paste"), self.paste),
-                               (ui("Paste Special…"), lambda: self.paste(special=True)),
-                               (ui("Paste Transpose"), lambda: self.paste(transpose=True)),
-                               (tr("command.clear_selected_cells"), self.clear)):
-            menu.addAction(label, handler)
-        menu.addSeparator()
-        menu.addAction(self.host.actions["insert_cells"])
-        menu.addAction(self.host.actions["delete_cells"])
-        menu.addSeparator()
-        menu.addAction(qt("qt.insert_row"), self.host.insert_row)
-        menu.addAction(qt("qt.delete_rows"), self.host.delete_rows)
-        menu.addAction(qt("qt.insert_column"), self.host.insert_column)
-        menu.addAction(self.host.actions["delete_columns"])
-        menu.addAction(qt("qt.rename_column"), lambda: self.host.rename_column(self.currentIndex().column()))
-        column = index.column() if index.isValid() else self.currentIndex().column()
+        # Clipboard. The keys written are those the grid itself answers to; icons in the colour of the text.
+        for label, handler, key, keys, icon in (
+                (tr("command.cut_cells"), self.cut, "cut", QKeySequence.StandardKey.Cut, "scissors"),
+                (tr("command.copy_cells"), self.copy, "copy", QKeySequence.StandardKey.Copy, "copy"),
+                (tr("ribbon.paste"), self.paste, "paste", QKeySequence.StandardKey.Paste, "clipboard-paste"),
+                (ui("Paste Special…"), lambda: self.paste(special=True), "paste_special",
+                 bar["paste_special"].shortcut(), None),
+                (ui("Paste Transpose"), lambda: self.paste(transpose=True), "paste_transpose",
+                 bar["paste_transpose"].shortcut(), None),
+                (tr("command.clear_selected_cells"), self.clear, "clear_cells", DELETE_KEY, None)):
+            add_command(menu, label, handler, enabled=bar[key].isEnabled(), keys=keys,
+                        icon=theme.icon(icon) if icon else None)
+        # Structure: cells, rows, columns.
+        start_block(menu)
+        for key in ("insert_cells", "delete_cells", "insert_row", "delete_rows", "insert_column", "delete_columns"):
+            menu.addAction(bar[key])
+        current_column = self.currentIndex().column()
+        add_command(menu, qt("qt.rename_column"), lambda: self.host.rename_column(current_column),
+                    enabled=self._can_rename_column(current_column))
+        # Data.
+        start_block(menu)
+        column = index.column() if index.isValid() else current_column
         if self._can_series_column(column):
-            menu.addAction(self.host.actions["create_numeric_series"])
+            menu.addAction(bar["create_numeric_series"])
         self._add_freeze_action(menu, index.column() if index.isValid() else self.columnAt(position.x()))
-        menu.addSeparator()
-        menu.addAction(tr("command.toggle_exclusion"), self.host.toggle_exclusion)
-        menu.addSeparator()
-        menu.addAction(self.host.actions["cell_background"])
-        menu.addAction(self.host.actions["clear_cell_background"])
-        menu.addAction(self.host.actions["conditional_formatting"])
-        menu.addAction(self.host.actions["number_format"])
+        add_command(menu, tr("command.toggle_exclusion"), self.host.toggle_exclusion,
+                    enabled=bar["exclude"].isEnabled(), keys=bar["exclude"].shortcut())
+        # Format.
+        start_block(menu)
+        for key in ("cell_background", "clear_cell_background", "conditional_formatting", "number_format"):
+            menu.addAction(bar[key])
         add_text_menu(menu, self.host)
-        menu.exec(self.viewport().mapToGlobal(position))
+        run_menu(menu, self.viewport().mapToGlobal(position))
 
 
 class FrameView(FrozenPaneHooks, QTableView):
@@ -1438,19 +1461,22 @@ class FrameView(FrozenPaneHooks, QTableView):
             self.customContextMenuRequested.connect(self._context_menu)
 
     def _context_menu(self, position):
+        index = self.indexAt(position)
+        if index.isValid() and not self.selectionModel().isSelected(index):
+            self.setCurrentIndex(index)  # As in the worksheet: the clicked cell, unless it is in the selection.
+        self.host.update_actions()
         menu = QMenu(self)
         extra = list(self.context_actions(self.currentIndex())) if self.context_actions is not None else []
         for action in extra:  # commands of one analysis on the current cell (e.g. Show source rows…)
             menu.addAction(action)
-        if extra:
-            menu.addSeparator()
-        menu.addAction(tr("command.copy_cells"), self.copy)
-        menu.addSeparator()
+        start_block(menu)
+        add_command(menu, tr("command.copy_cells"), self.copy, keys=QKeySequence.StandardKey.Copy,
+                    icon=theme.icon("copy"), enabled=selection_box(self) is not None)  # Also while calculating.
+        start_block(menu)
         for key in ("cell_background", "clear_cell_background", "conditional_formatting", "number_format"):
             menu.addAction(self.host.actions[key])
         add_text_menu(menu, self.host)
-        menu.exec(self.viewport().mapToGlobal(position))
-        menu.deleteLater()
+        run_menu(menu, self.viewport().mapToGlobal(position))
 
     def set_backgrounds(self, backgrounds):
         model = self.model()

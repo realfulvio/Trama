@@ -68,7 +68,9 @@ class SetIntersectionsQtTests(unittest.TestCase):
         win.project.add_tables({"Sample": df})
         win.update_actions()
 
-        insert_keys = [act.text() for act in win.command_menus["Insert"].actions() if not act.isSeparator()]
+        from trama_qt.classic_bar import command_submenu
+        graphs = command_submenu(win, "Insert", "qt.menu_graphs")
+        insert_keys = [act.text() for act in graphs.actions() if not act.isSeparator()]
         self.assertIn(tr("set_intersections.menu"), insert_keys)
         alluvial_idx = insert_keys.index(tr("alluvial.menu"))
         self.assertEqual(insert_keys[alluvial_idx + 1], tr("set_intersections.menu"))

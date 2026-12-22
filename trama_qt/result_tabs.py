@@ -24,6 +24,7 @@ from analisi import skillings_mack, skillings_mack_labels
 from analisi import quade, quade_labels
 from analisi import van_elteren, van_elteren_labels
 from analisi import anderson_darling, anderson_darling_labels, ansari_bradley, ansari_bradley_labels, lepage, lepage_labels
+from analisi import cramer_von_mises, cramer_von_mises_labels
 from analisi import rosner_esd, rosner_esd_labels
 from analisi import missing_patterns, missing_patterns_labels
 from analisi import parallel_coordinates
@@ -47,14 +48,17 @@ from analisi import pls_regression, pls_regression_labels
 from analisi import ridge_regression, ridge_regression_labels
 from analisi import ridge_logit, ridge_logit_labels
 from analisi import elastic_net, elastic_net_labels
+from analisi import enet_logit, enet_logit_labels
 from analisi import distance_correlation, distance_correlation_labels
 from analisi import permanova, permanova_labels
 from analisi import sign_test, sign_test_labels
+from analisi import pitman_morgan, pitman_morgan_labels
 from analisi import friedman_pairs_labels
 from analisi import mann_kendall, mann_kendall_labels
 from analisi import cmh_strata, cmh_strata_labels
 from analisi import control_chart, control_chart_labels
 from analisi import gage_rr, gage_rr_labels
+from analisi import process_capability, process_capability_labels
 from analisi import pcoa, pcoa_labels
 from analisi import kmedoids, kmedoids_labels
 from analisi import pivot_table, pivot_table_labels
@@ -65,11 +69,13 @@ from analisi import ols_compare, pca_supplementary, pca_supplementary_labels
 from analisi import alluvial_plot, alluvial_plot_labels
 from analisi import set_intersections, set_intersections_labels
 from analisi import calendar_heatmap, calendar_heatmap_labels
+from analisi import marginal_scatter, marginal_scatter_labels
 from analisi import replicate_traces, replicate_traces_labels
 from analisi import mosaic_plot, mosaic_plot_labels
 from analisi import ridgeline_plot, ridgeline_plot_labels
 from analisi import waterfall_plot, waterfall_plot_labels
 from analisi import dumbbell_plot, dumbbell_plot_labels
+from analisi import ternary_plot, ternary_plot_labels
 from analisi.ols_diagnostics import HEADER_KEYS, LACK_OF_FIT_SHEET
 from analisi.paired_graphs import PAIRED_DIFFERENCES
 from analisi.xy_series import SHEET as XY_VALUES, SOURCE_ROW, X_DISTANCE, XY_METHOD, Y_COLUMN
@@ -224,12 +230,16 @@ def result_labels(method, title, frame=None):
         return ridge_logit_labels.labels(title, frame)
     if method == elastic_net.METHOD:
         return elastic_net_labels.labels(title, frame)
+    if method == enet_logit.METHOD:
+        return enet_logit_labels.labels(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.labels(title, frame)
     if method == permanova.METHOD:
         return permanova_labels.labels(title, frame)
     if method == sign_test.METHOD:
         return sign_test_labels.labels(title, frame)
+    if method == pitman_morgan.METHOD:
+        return pitman_morgan_labels.labels(title, frame)
     if method == mann_kendall.METHOD:
         return mann_kendall_labels.labels(title, frame)
     if method == cmh_strata.METHOD:
@@ -240,6 +250,8 @@ def result_labels(method, title, frame=None):
         return control_chart_labels.labels(title, frame)
     if method == gage_rr.METHOD:
         return gage_rr_labels.labels(title, frame)
+    if method == process_capability.METHOD:
+        return process_capability_labels.labels(title, frame)
     if method == pcoa.METHOD:
         return pcoa_labels.labels(title, frame)
     if method == kmedoids.METHOD:
@@ -272,6 +284,8 @@ def result_labels(method, title, frame=None):
         return ansari_bradley_labels.labels(title, frame)
     if method == anderson_darling.METHOD:
         return anderson_darling_labels.labels(title, frame)
+    if method == cramer_von_mises.METHOD:
+        return cramer_von_mises_labels.labels(title, frame)
     if method == rosner_esd.METHOD:
         return rosner_esd_labels.labels(title, frame)
     if method == missing_patterns.METHOD:
@@ -313,6 +327,8 @@ def result_labels(method, title, frame=None):
         return waterfall_plot_labels.labels(title, frame)
     if method == dumbbell_plot.METHOD:
         return dumbbell_plot_labels.labels(title, frame)
+    if method == ternary_plot.METHOD:
+        return ternary_plot_labels.labels(title, frame)
     if method == mosaic_plot.METHOD:
         return mosaic_plot_labels.labels(title, frame)
     if method == alluvial_plot.METHOD:
@@ -321,6 +337,8 @@ def result_labels(method, title, frame=None):
         return set_intersections_labels.labels(title, frame)
     if method == calendar_heatmap.METHOD:
         return calendar_heatmap_labels.labels(title, frame)
+    if method == marginal_scatter.METHOD:
+        return marginal_scatter_labels.labels(title, frame)
     if method == replicate_traces.METHOD:
         return replicate_traces_labels.labels(title, frame)
     if method == ridgeline_plot.METHOD:
@@ -437,12 +455,16 @@ def result_cells(method, title, frame):
         return ridge_logit_labels.cells(title, frame)
     if method == elastic_net.METHOD:
         return elastic_net_labels.cells(title, frame)
+    if method == enet_logit.METHOD:
+        return enet_logit_labels.cells(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.cells(title, frame)
     if method == permanova.METHOD:
         return permanova_labels.cells(title, frame)
     if method == sign_test.METHOD:
         return sign_test_labels.cells(title, frame)
+    if method == pitman_morgan.METHOD:
+        return pitman_morgan_labels.cells(title, frame)
     if method == mann_kendall.METHOD:
         return mann_kendall_labels.cells(title, frame)
     if method == cmh_strata.METHOD:
@@ -453,6 +475,8 @@ def result_cells(method, title, frame):
         return control_chart_labels.cells(title, frame)
     if method == gage_rr.METHOD:
         return gage_rr_labels.cells(title, frame)
+    if method == process_capability.METHOD:
+        return process_capability_labels.cells(title, frame)
     if method == pcoa.METHOD:
         return pcoa_labels.cells(title, frame)
     if method == kmedoids.METHOD:
@@ -487,6 +511,8 @@ def result_cells(method, title, frame):
         return ansari_bradley_labels.cells(title, frame)
     if method == anderson_darling.METHOD:
         return anderson_darling_labels.cells(title, frame)
+    if method == cramer_von_mises.METHOD:
+        return cramer_von_mises_labels.cells(title, frame)
     if method == rosner_esd.METHOD:
         return rosner_esd_labels.cells(title, frame)
     if method == missing_patterns.METHOD:
@@ -559,6 +585,8 @@ def result_cells(method, title, frame):
         return waterfall_plot_labels.cells(title, frame)
     if method == dumbbell_plot.METHOD:
         return dumbbell_plot_labels.cells(title, frame)
+    if method == ternary_plot.METHOD:
+        return ternary_plot_labels.cells(title, frame)
     if method == mosaic_plot.METHOD:
         return mosaic_plot_labels.cells(title, frame)
     if method == alluvial_plot.METHOD:
@@ -567,6 +595,8 @@ def result_cells(method, title, frame):
         return set_intersections_labels.cells(title, frame)
     if method == calendar_heatmap.METHOD:
         return calendar_heatmap_labels.cells(title, frame)
+    if method == marginal_scatter.METHOD:
+        return marginal_scatter_labels.cells(title, frame)
     if method == ridgeline_plot.METHOD:
         return ridgeline_plot_labels.cells(title, frame)
     if method == "Multifactor ANOVA" and title == "Multiple comparisons":

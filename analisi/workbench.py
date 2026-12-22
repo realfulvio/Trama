@@ -89,8 +89,10 @@ from .brunner_munzel import METHOD as BRUNNER_MUNZEL, OPTIONS as BRUNNER_MUNZEL_
 from .lepage import METHOD as LEPAGE, OPTIONS as LEPAGE_OPTIONS, lepage
 from .ansari_bradley import METHOD as ANSARI, OPTIONS as ANSARI_OPTIONS, ansari_bradley
 from .anderson_darling import METHOD as ANDERSON_KSAMP, OPTIONS as ANDERSON_KSAMP_OPTIONS, anderson_darling
+from .cramer_von_mises import METHOD as CRAMER_VON_MISES, OPTIONS as CRAMER_VON_MISES_OPTIONS, cramer_von_mises
 from .mood_median import METHOD as MOOD_MEDIAN, OPTIONS as MOOD_MEDIAN_OPTIONS, mood_median
 from .sign_test import METHOD as SIGN_TEST, OPTIONS as SIGN_TEST_OPTIONS, sign_test
+from .pitman_morgan import METHOD as PITMAN_MORGAN, OPTIONS as PITMAN_MORGAN_OPTIONS, pitman_morgan
 from .mann_kendall import METHOD as MANN_KENDALL, OPTIONS as MANN_KENDALL_OPTIONS, mann_kendall
 from .manova import METHOD as MANOVA, OPTIONS as MANOVA_OPTIONS, manova
 from .jonckheere_terpstra import METHOD as JONCKHEERE, OPTIONS as JONCKHEERE_OPTIONS, jonckheere_terpstra
@@ -108,10 +110,12 @@ from . import multinomial_validation, multinomial_validation_plot
 from . import meta_cumulative_plot
 from . import control_chart, control_chart_plot
 from . import gage_rr, gage_rr_plot
+from . import process_capability, process_capability_plot
 from . import pls_regression, pls_regression_plot
 from . import ridge_regression, ridge_regression_plot
 from . import ridge_logit, ridge_logit_plot
 from . import elastic_net, elastic_net_plot
+from . import enet_logit, enet_logit_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -175,6 +179,7 @@ from .pareto_plot import METHOD as PARETO_PLOT, OPTIONS as PARETO_PLOT_OPTIONS, 
 from .mosaic_plot import METHOD as MOSAIC_PLOT, OPTIONS as MOSAIC_PLOT_OPTIONS, mosaic_plot
 from .alluvial_plot import METHOD as ALLUVIAL_PLOT, OPTIONS as ALLUVIAL_PLOT_OPTIONS, alluvial_plot
 from .calendar_heatmap import METHOD as CALENDAR_HEAT_MAP, OPTIONS as CALENDAR_HEAT_MAP_OPTIONS, calendar_heatmap
+from .marginal_scatter import METHOD as MARGINAL_SCATTER, OPTIONS as MARGINAL_SCATTER_OPTIONS, marginal_scatter
 from . import replicate_traces
 from .set_intersections import (
     METHOD as SET_INTERSECTIONS,
@@ -188,6 +193,7 @@ from .parallel_coordinates import (
 )
 from .waterfall_plot import METHOD as WATERFALL_PLOT, OPTIONS as WATERFALL_PLOT_OPTIONS, waterfall_plot
 from .dumbbell_plot import METHOD as DUMBBELL_PLOT, OPTIONS as DUMBBELL_PLOT_OPTIONS, dumbbell_plot
+from .ternary_plot import METHOD as TERNARY_PLOT, OPTIONS as TERNARY_PLOT_OPTIONS, ternary_plot
 from .reporting import Result, _plot, _report
 from .worksheet_row_identity import ROW_SPANS
 from .point_style import attach_points, positions_of
@@ -375,11 +381,14 @@ METHODS = {
     LEPAGE: LEPAGE_OPTIONS,
     ANSARI: ANSARI_OPTIONS,
     ANDERSON_KSAMP: ANDERSON_KSAMP_OPTIONS,
+    CRAMER_VON_MISES: CRAMER_VON_MISES_OPTIONS,
     MOOD_MEDIAN: MOOD_MEDIAN_OPTIONS,
     SIGN_TEST: SIGN_TEST_OPTIONS,
+    PITMAN_MORGAN: PITMAN_MORGAN_OPTIONS,
     MANN_KENDALL: MANN_KENDALL_OPTIONS,
     control_chart.METHOD: control_chart.OPTIONS,
     gage_rr.METHOD: gage_rr.OPTIONS,
+    process_capability.METHOD: process_capability.OPTIONS,
     MANOVA: MANOVA_OPTIONS,
     COHEN_KAPPA: COHEN_KAPPA_OPTIONS,
     COMPETING_RISKS: COMPETING_RISKS_OPTIONS,
@@ -396,6 +405,7 @@ METHODS = {
     ridge_regression.METHOD: ridge_regression.OPTIONS,
     ridge_logit.METHOD: ridge_logit.OPTIONS,
     elastic_net.METHOD: elastic_net.OPTIONS,
+    enet_logit.METHOD: enet_logit.OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -439,9 +449,11 @@ METHODS = {
     ALLUVIAL_PLOT: ALLUVIAL_PLOT_OPTIONS,
     SET_INTERSECTIONS: SET_INTERSECTIONS_OPTIONS,
     CALENDAR_HEAT_MAP: CALENDAR_HEAT_MAP_OPTIONS,
+    MARGINAL_SCATTER: MARGINAL_SCATTER_OPTIONS,
     replicate_traces.METHOD: replicate_traces.OPTIONS,
     WATERFALL_PLOT: WATERFALL_PLOT_OPTIONS,
     DUMBBELL_PLOT: DUMBBELL_PLOT_OPTIONS,
+    TERNARY_PLOT: TERNARY_PLOT_OPTIONS,
     GOODNESS_OF_FIT: GOODNESS_OPTIONS,
     "Linear regression": {"X": None, "Y": None, **LINEAR_OPTIONS, **dict.fromkeys(regression_range.FIELDS, TEXT)},
     COMPARE_LINES: COMPARE_LINES_OPTIONS,
@@ -600,7 +612,7 @@ GROUPS = {
                         "Remove baseline and column math", "Fraction of total", EXTRACT_REARRANGE, SELECT_TRANSFORM,
                         "Reshape replicates", RESHAPE_LONG_WIDE, PIVOT_TABLE, TRANSPOSE_XY, WORKSHEET_JOIN,
                         "Outlier test (Grubbs)", OUTLIERS, ROSNER),
-    "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, control_chart.METHOD, gage_rr.METHOD, "Row statistics", NORMALITY,
+    "Data Exploration and Summary": ("Descriptive statistics", MISSING_PATTERNS, TOLERANCE, control_chart.METHOD, gage_rr.METHOD, process_capability.METHOD, "Row statistics", NORMALITY,
                                     "Correlation", CORRELATE_CONTROL, COMPARE_INDEPENDENT, CORRELATION_MATRIX,
                                     RMCORR, PARTIAL_CORRELATION, CANONICAL_CORRELATION, DISTANCE_CORRELATION,
                                     PERMANOVA, pcoa.METHOD, pcoa_plot.ORDINATION_METHOD, permanova_factorial.METHOD,
@@ -608,12 +620,12 @@ GROUPS = {
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
-                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
+                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, enet_logit.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
                               FIRTH_LOGIT),
-    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, ANSARI, ANDERSON_KSAMP, "Wilcoxon signed-rank", SIGN_TEST, MANN_KENDALL,
+    "Group Comparison": ("t-test", "Paired t-test (columns)", LOGNORMAL, VARIANCE_RATIO, EQUIVALENCE, MEAN_PERMUTATION, YUEN, SUMMARY_TTEST, "Multiple t-tests", ROW_TESTS, "Mann–Whitney", VAN_ELTEREN, BRUNNER_MUNZEL, LEPAGE, ANSARI, ANDERSON_KSAMP, CRAMER_VON_MISES, "Wilcoxon signed-rank", SIGN_TEST, PITMAN_MORGAN, MANN_KENDALL,
                          "Kolmogorov–Smirnov", "Kruskal–Wallis", JONCKHEERE, MOOD_MEDIAN, "Friedman", PAGE, SKILLINGS, QUADE, "One-way ANOVA", SUMMARY_ANOVA,
                          NESTED_T, NESTED_ANOVA, "Repeated measures ANOVA", "Mixed-effects model (REML)",
                          "Multifactor ANOVA", grouped_anova.METHOD, SUMMARY_TWOWAY, ANCOVA, MANOVA, "Contingency table", cmh_strata.METHOD, PAIRED_PROPORTIONS, NOMINAL_PAIRED, COCHRAN_Q, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA,
@@ -624,8 +636,8 @@ GROUPS = {
     "Clustering": ("K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH,
                    kmeans_reports.PARTITION_GRAPH, kmedoids.METHOD, kmedoids_plot.ASSIGNMENT_METHOD,
                    "Hierarchical clustering", HIERARCHY_GRAPH, CLUSTER_SILHOUETTE),
-    "Graphing": ("Scatter / confidence ellipse", "XY error bars", XY_METHOD, replicate_traces.METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP, CALENDAR_HEAT_MAP,
-                 PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, ALLUVIAL_PLOT, SET_INTERSECTIONS, WATERFALL_PLOT, DUMBBELL_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, RIDGELINE_PLOT, BUBBLE,
+    "Graphing": ("Scatter / confidence ellipse", MARGINAL_SCATTER, "XY error bars", XY_METHOD, replicate_traces.METHOD, COLUMN_GRAPH, GROUPED_GRAPH, HEAT_MAP, CALENDAR_HEAT_MAP,
+                 PARTS_GRAPH, PARETO_PLOT, MOSAIC_PLOT, ALLUVIAL_PLOT, SET_INTERSECTIONS, WATERFALL_PLOT, DUMBBELL_PLOT, TERNARY_PLOT, "Box / violin plot", GROUPED_DISTRIBUTIONS, ECDF_GRAPH, RAINCLOUD_PLOT, RIDGELINE_PLOT, BUBBLE,
                  PARALLEL_COORDINATES, BEFORE_AFTER, TRAJECTORIES, FOREST_PLOT, INTERACTION_PLOT),
     "Study Design and Simulation": ("Power and sample size", mcnemar_power.METHOD, "Simulate data", MONTE_CARLO),
 }
@@ -641,17 +653,19 @@ GRAPH_METHODS = frozenset({
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, kmeans_reports.PARTITION_GRAPH,
     "Kaplan–Meier survival", COMPETING_RISKS, FINE_GRAY, WEIBULL_AFT, time_roc.METHOD, time_roc_auc_plot.METHOD,
     time_roc_compare.METHOD, time_roc_compare_plot.METHOD, *cox_validation_plot.METHODS,
-    *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS, *gage_rr_plot.METHODS, *pcoa_plot.METHODS,
+    *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS, *process_capability_plot.METHODS, *gage_rr_plot.METHODS,
+    *pcoa_plot.METHODS,
     *kmedoids_plot.METHODS, *meta_cumulative_plot.METHODS,
     *pls_regression_plot.METHODS,
     *ridge_regression_plot.METHODS,
     *ridge_logit_plot.METHODS,
     *elastic_net_plot.METHODS,
+    *enet_logit_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
     GLOBAL_CUSTOM_EQUATION, "Principal component analysis", FACTOR_ANALYSIS,
-    MEAN_PERMUTATION,
+    CRAMER_VON_MISES, PITMAN_MORGAN,
     "ROC curve", "Compare paired ROC curves", INDEPENDENT_ROC, precision_recall.METHOD, LOGISTIC_VALIDATION,
     "Smooth / differentiate / integrate", SPLINE_FIT,
     *NESTED_METHODS,
@@ -1739,6 +1753,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return ansari_bradley(frame, o, cancel=cancel)
     if method == ANDERSON_KSAMP:
         return anderson_darling(frame, o, cancel=cancel)
+    if method == CRAMER_VON_MISES:
+        return cramer_von_mises(frame, o, cancel=cancel)
+    if method == PITMAN_MORGAN:
+        return pitman_morgan(frame, o, cancel=cancel)
     if method == JONCKHEERE:
         return jonckheere_terpstra(frame, o, cancel=cancel)
     if method == PAGE:
@@ -1789,6 +1807,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return control_chart.control_chart(frame, o, cancel=cancel)
     if method in control_chart_plot.METHODS:
         return control_chart_plot.graph(method, frame, o)
+    if method == process_capability.METHOD:
+        return process_capability.process_capability(frame, o, cancel=cancel)
+    if method in process_capability_plot.METHODS:
+        return process_capability_plot.graph(method, frame, o)
     if method == gage_rr.METHOD:
         return gage_rr.gage_rr(frame, o, cancel=cancel)
     if method in gage_rr_plot.METHODS:
@@ -1824,6 +1846,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return elastic_net.elastic_net(frame, o, join_data=join_data, cancel=cancel)
     if method in elastic_net_plot.METHODS:
         return elastic_net_plot.graph(method, frame, o)
+    if method == enet_logit.METHOD:
+        return enet_logit.enet_logit(frame, o, join_data=join_data, cancel=cancel)
+    if method in enet_logit_plot.METHODS:
+        return enet_logit_plot.graph(method, frame, o)
     if method == HURDLE_COUNT:
         return hurdle_count(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:
@@ -1925,12 +1951,16 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return set_intersections(frame, o)
     if method == CALENDAR_HEAT_MAP:
         return calendar_heatmap(frame, o)
+    if method == MARGINAL_SCATTER:
+        return marginal_scatter(frame, o, cancel=cancel)
     if method == replicate_traces.METHOD:
         return replicate_traces.replicate_traces(frame, o)
     if method == WATERFALL_PLOT:
         return waterfall_plot(frame, o)
     if method == DUMBBELL_PLOT:
         return dumbbell_plot(frame, o)
+    if method == TERNARY_PLOT:
+        return ternary_plot(frame, o, cancel=cancel)
     if method == GOODNESS_OF_FIT:
         return goodness_of_fit(frame, o)
     if method == "Linear regression":

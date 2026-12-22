@@ -124,8 +124,12 @@ class WorksheetTitlesTest(unittest.TestCase):
         menu = self.window.command_menus["Change"]
         title_keys = ("edit_column_titles", "edit_subcolumn_titles")
         axis_keys = ("format_axis_x", "format_axis_y", "format_axis_right")
-        for key in (*title_keys, *axis_keys):
+        from trama_qt.classic_bar import command_submenu
+        axes = command_submenu(self.window, "Change", "qt.menu_axes")
+        for key in title_keys:
             self.assertIn(actions[key], menu.actions())
+        for key in axis_keys:
+            self.assertIn(actions[key], axes.actions())
         self.assertTrue(all(actions[key].isEnabled() for key in title_keys))
         self.assertFalse(any(actions[key].isEnabled() for key in axis_keys))
 

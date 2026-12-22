@@ -1125,7 +1125,8 @@ class QtShellTests(unittest.TestCase):
         run = project.runs[index]
         start = deepcopy(run.options[ZIP_LAYOUT])
         action = window.actions["edit_layout_text"]
-        self.assertIn(action, window.command_menus["Change"].actions())
+        from trama_qt.classic_bar import command_submenu
+        self.assertIn(action, command_submenu(window, "Change", "qt.menu_layout").actions())
         self.assertFalse(action.isEnabled())
         canvas = window.page.positioned_selection.canvas
         point = QPoint(round(1800 * canvas.width() / 5100), round(1970 * canvas.height() / 6600))
@@ -7717,7 +7718,7 @@ class QtShellTests(unittest.TestCase):
         icon_size = QSize(16, 16)
         self.assertEqual(buttons["open"].iconSize(), icon_size)
         self.assertEqual(buttons["linear"].iconSize(), icon_size)
-        self.assertEqual(buttons["undo"].iconSize(), QSize(14, 14))
+        self.assertEqual(buttons["undo"].iconSize(), icon_size)
 
         def colours(icon, state):
             pixmap = icon.pixmap(icon_size, 1.5, state)
@@ -7755,8 +7756,7 @@ class QtShellTests(unittest.TestCase):
         self.assertIn(window.actions["formula"], window.command_menus["Insert"].actions())
         for key, button in bar.buttons.items():
             self.assertIs(button.defaultAction(), window.actions[key])
-            if key not in {"text_grow", "text_shrink"}:
-                self.assertFalse(button.icon().isNull(), key)
+            self.assertFalse(button.icon().isNull(), key)
             self.assertTrue(button.toolTip(), key)
             self.assertTrue(button.accessibleName(), key)
         for width in (1920, 1680, 1366, 1024, 800, 643, 560, 1920):
@@ -7892,11 +7892,14 @@ class QtShellTests(unittest.TestCase):
                                               "Change", "Arrange", "Family", "Tools")])
         self.assertEqual(window.menuBar().actions()[-2].text(), tr("theme.settings"))
         self.assertEqual(window.menuBar().actions()[-1].text(), qt("qt.toolbar_help"))
+        from trama_qt.classic_bar import command_submenu
+        self.assertIn(window.actions["correlation_matrix"],
+                      command_submenu(window, "Analyze", "qt.menu_correlations").actions())
         for menu, names in {
             "File": ("exit", "open", "save", "export_batch", "export_report", "new_from_template", "import_excel"),
             "Edit": ("paste_special", "paste_transpose", "paste_table", "clear_cells", "sheet_delete"),
             "Insert": ("new_table", "new_info", "annotations", "shapes"),
-            "Analyze": ("correlation_matrix", "load_example", "source_analysis", "recalculate"),
+            "Analyze": ("load_example", "source_analysis", "recalculate"),
             "Change": ("info_properties", "format_graph", "graph_style_presets"),
             "Arrange": ("arrange_shapes", "edit_layout"),
             "Family": ("family_data", "family_info", "family_results", "family_graphs", "family_gallery"),

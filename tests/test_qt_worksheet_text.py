@@ -336,7 +336,8 @@ class QtTextTests(unittest.TestCase):
     def test_context_menu_and_change_menu_list_the_text_commands(self):
         window = self.window
         title, view, model = self.sheet()
-        menu = window.command_menus["Change"]
+        from trama_qt.classic_bar import command_submenu
+        menu = command_submenu(window, "Change", "qt.menu_text")
         listed = {action.text() for action in menu.actions()}
         self.assertTrue({"Text font…", "Bold", "Italic", "Underline", "Restore text"} <= listed)
         set_language("it")

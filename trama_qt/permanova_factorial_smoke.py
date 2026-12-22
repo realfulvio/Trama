@@ -152,12 +152,13 @@ class FactorialPermanovaSmoke(Smoke):
     def menu_action(self):
         """The command as a menu of the menu bar shows it (Analyze)."""
         action = self.window.actions["permanova_factorial"]
-        menus = [menu for menu in self.window.menuBar().actions() if menu.menu() is not None]
-        found = [menu.text() for menu in menus if action in menu.menu().actions()]
+        from .classic_bar import command_submenu
+        menu = command_submenu(self.window, "Analyze", "qt.menu_multivariate")
+        found = action in menu.actions()
         self.expect(found, "Factorial PERMANOVA is not in a menu of the menu bar")
         self.expect(action.isEnabled(), "the menu command is disabled with data loaded")
         if found:
-            self.note(f"menu {found[0].replace('&', '')} → {action.text()}")
+            self.note(f"menu {menu.parentWidget().title()} → {menu.title()} → {action.text()}")
         return action
 
     def first_dialog(self, dialog):

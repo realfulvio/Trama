@@ -24,8 +24,9 @@ def check_xy_series_layers(smoke, window):
     keys = [b.key, c.key, a.key]
     action = window.actions["series_drawing_order"]
     reverse = window.actions["reverse_series_drawing_order"]
-    smoke.expect(any(action in menu.actions() and reverse in menu.actions()
-                     for entry in window.menuBar().actions() if (menu := entry.menu()) is not None),
+    from .classic_bar import command_submenu
+    series = command_submenu(window, "Change", "qt.menu_series")
+    smoke.expect(action in series.actions() and reverse in series.actions(),
                  "the drawing order commands are missing from the menu")
 
     def drive_dialog():

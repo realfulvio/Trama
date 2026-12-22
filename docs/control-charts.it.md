@@ -85,7 +85,7 @@ Su 50.000 righe il calcolo richiede circa 0,15 s; ogni carta si disegna in circa
 
 ## Non incluso
 
-Carte per attributi (p, np, c, u), EWMA, CUSUM, limiti di specifica e indici di capacità, regole di Western Electric diverse dall’ottavo punto facoltativo e limiti da uno standard (σ nota).
+Carte per attributi (p, np, c, u), EWMA, CUSUM, limiti di specifica e indici di capacità (sono nella [capacità di processo](process-capability.it.md)), regole di Western Electric diverse dall’ottavo punto facoltativo e limiti da uno standard (σ nota).
 
 ## Riferimenti
 

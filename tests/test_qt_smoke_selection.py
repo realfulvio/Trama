@@ -8,11 +8,14 @@ import unittest
 
 
 class SmokeSelectionTests(unittest.TestCase):
-    def test_windows_binary_contains_the_ridge_logit_smoke_adapter(self):
+    def test_windows_binary_contains_the_regression_and_capability_smoke_adapters(self):
         root = Path(__file__).resolve().parents[1]
-        adapter = "tests/ridge_logit_adapter.py"
-        self.assertTrue((root / adapter).is_file())
-        self.assertIn(f"--add-data '{adapter};tests'", (root / "build.ps1").read_text(encoding="utf-8"))
+        build = (root / "build.ps1").read_text(encoding="utf-8")
+        for stem in ("ridge_logit", "elastic_net", "enet_logit", "process_capability"):
+            with self.subTest(stem=stem):
+                adapter = f"tests/{stem}_adapter.py"
+                self.assertTrue((root / adapter).is_file())
+                self.assertIn(f"--add-data '{adapter};tests'", build)
 
     def test_selectors_reach_the_named_scenario_and_invalid_names_do_not_start_a_suite(self):
         script = """

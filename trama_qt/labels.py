@@ -47,6 +47,7 @@ _SOURCES = (
     ("brunner_munzel", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("mood_median", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("sign_test", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("pitman_morgan", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("mann_kendall", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("manova", ("CAPTION_KEYS",), ("CHOICE_KEYS",)),
     ("jonckheere_terpstra", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
@@ -61,6 +62,7 @@ _SOURCES = (
     ("lepage", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("ansari_bradley", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("anderson_darling", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
+    ("cramer_von_mises", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("variance_ratio", ("LABEL_KEYS",), ("CHOICE_KEYS",)),
     ("xy_errors", ("XY_ERROR_LABEL_KEYS",), ("XY_ERROR_CHOICE_KEYS",)),
 )

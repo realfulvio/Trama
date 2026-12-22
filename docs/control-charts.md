@@ -85,7 +85,7 @@ On 50,000 rows the calculation takes about 0.15 s; each chart is drawn in about 
 
 ## Not included
 
-Attribute charts (p, np, c, u), EWMA, CUSUM, specification limits and capability indices, Western Electric rules other than the optional eighth point, and limits from a standard (known σ).
+Attribute charts (p, np, c, u), EWMA, CUSUM, specification limits and capability indices (they are in [process capability](process-capability.md)), Western Electric rules other than the optional eighth point, and limits from a standard (known σ).
 
 ## References
 

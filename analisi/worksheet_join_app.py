@@ -3,6 +3,7 @@ from . import (canonical_correlation, cox_validation, firth_logit, hurdle_count,
                pca_supplementary, quantile_regression, worksheet_join)
 from . import multinomial_validation, pls_regression, ridge_logit
 from . import elastic_net
+from . import enet_logit
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
 
@@ -27,6 +28,8 @@ def side_title(method, options):
         return ridge_logit.sheet_title(options)
     if method == elastic_net.METHOD:
         return elastic_net.sheet_title(options)
+    if method == enet_logit.METHOD:
+        return enet_logit.sheet_title(options)
     if method == cox_validation.METHOD:
         return cox_validation.sheet_title(options)
     return None
@@ -65,6 +68,7 @@ def side_field(method):
             pls_regression.METHOD: pls_regression.SHEET,
             ridge_logit.METHOD: ridge_logit.SHEET,
             elastic_net.METHOD: elastic_net.SHEET,
+            enet_logit.METHOD: enet_logit.SHEET,
             cox_validation.METHOD: cox_validation.SHEET}.get(method)
 
 
@@ -180,6 +184,19 @@ class WorksheetJoinSources:
             return FieldError(elastic_net.SHEET, elastic_net.message("sheet_same", name=title))
         return None
 
+    def enet_logit_prediction_problem(self, run):
+        """Why the prediction worksheet of a binary elastic net logistic regression cannot be read, or None. A missing
+        sheet is a ``MissingSheet``: the analysis keeps its fit and marks the external predictions obsolete. The exact
+        title is the identity of the sheet: a missing one is never replaced by another."""
+        title = enet_logit.sheet_title(run.options)
+        if title is None:
+            return None
+        if title not in self.tables or stored_legacy_view(self.tables[title]):
+            return enet_logit.missing_sheet(title)
+        if run.source is None and title == run.title:
+            return FieldError(enet_logit.SHEET, enet_logit.message("sheet_same", name=title))
+        return None
+
     def validation_problem(self, run):
         """Why the validation worksheet of a Cox regression cannot be read, or None. The exact title is the identity
         of the sheet: a missing one is never replaced by another, the dialog asks for a new map."""
@@ -258,6 +275,12 @@ class WorksheetJoinSources:
             if title is None:
                 return None
             problem = self.elastic_net_prediction_problem(run)
+            return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
+        if run.method == enet_logit.METHOD:
+            title = enet_logit.sheet_title(run.options)
+            if title is None:
+                return None
+            problem = self.enet_logit_prediction_problem(run)
             return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
         if run.method == cox_validation.METHOD:
             title = cox_validation.sheet_title(run.options)

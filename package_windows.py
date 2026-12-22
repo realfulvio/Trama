@@ -38,6 +38,9 @@ def main():
                  "qt-excel-workbook.md", "worksheet-number-format.md", "worksheet-conditional-formatting.md",
                  "worksheet-conditional-formatting.en.md", "repeat-analysis.md",
                  "xy-region-selection.md", "friedman-paired-permutations.md", "friedman-paired-permutations.it.md",
+                 "cramer-von-mises.md", "cramer-von-mises.it.md", "pitman-morgan.md", "pitman-morgan.it.md",
+                 "process-capability.md", "process-capability.it.md", "enet-logit.md", "enet-logit.en.md",
+                 "ternary-plot.md", "ternary-plot.en.md", "marginal-scatter.md", "marginal-scatter.en.md",
                  "dumbbell-plot.md", "dumbbell-plot.en.md", "elastic-net.md", "elastic-net.en.md",
                  "stratified-tables.md", "stratified-tables.it.md",
                  "worksheet-rows-and-series.md", "summary-twoway-anova.md", "text-format.md", "linked-tables.md",
@@ -170,6 +173,8 @@ def main():
                  "Regressione-quantile.alab", "Regressione-PLS.alab", "Regressione-ridge.alab", "Logistica-ridge.alab", "Regressione-hurdle.alab", "Correlazione-canonica.alab", "Meta-analisi-sottogruppi.alab", "Meta-analisi-cumulativa.alab",
                  "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Gage-RR.alab", "Gage-RR-annidato.alab", "Punti-XY.alab", "Mann-Kendall.alab", "Fasce-intervalli-XY.alab", "Ricerca-progetto.alab", "MANOVA.alab",
                  "PERMANOVA.alab", "PCoA-PERMDISP.alab", "PCoA-PERMDISP-mediana.alab", "K-medoids-PAM.alab",
+                 "Cramer-von-Mises.alab", "Pitman-Morgan.alab", "Capacita-di-processo.alab",
+                 "Logistica-Elastic-Net.alab", "Grafico-ternario.alab", "Dispersione-istogrammi-marginali.alab",
                  "PERMANOVA-fattoriale.alab", "ANOVA-HC3.alab", "Analisi-fattoriale-Promax.alab"):
         example = root / "docs" / "examples" / name
         if example.is_file():

@@ -76,8 +76,12 @@ class QtDecimalColumnsTests(unittest.TestCase):
         data = self.open_data()
         original = data.raw.copy()
         menu = w.command_menus["Change"].actions()
-        for key in ("number_format", "decimal_format", "sheet_zoom_in", "sheet_zoom_out"):
+        from trama_qt.classic_bar import command_submenu
+        for key in ("number_format", "decimal_format"):
             self.assertIn(w.actions[key], menu)
+        zoom = command_submenu(w, "Change", "qt.menu_zoom")
+        for key in ("sheet_zoom_in", "sheet_zoom_out"):
+            self.assertIn(w.actions[key], zoom.actions())
         action = w.actions["decimal_format"]
         self.assertIn(action, w.toolbar.buttons["number_format"].menu().actions())
 

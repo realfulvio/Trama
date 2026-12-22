@@ -26,10 +26,12 @@ from analisi import factor_analysis
 from analisi import control_chart, control_chart_plot
 from analisi import replicate_traces
 from analisi import gage_rr, gage_rr_plot
+from analisi import process_capability, process_capability_plot
 from analisi import pls_regression, pls_regression_plot
 from analisi import ridge_regression, ridge_regression_plot
 from analisi import ridge_logit, ridge_logit_plot
 from analisi import elastic_net, elastic_net_plot
+from analisi import enet_logit, enet_logit_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative, meta_cumulative_plot
@@ -58,10 +60,12 @@ from analisi.raincloud_plot import METHOD as RAINCLOUD_PLOT, style_after_paramet
 from analisi.alluvial_plot import METHOD as ALLUVIAL_PLOT, style_after_parameter_change as alluvial_style
 from analisi.set_intersections import METHOD as SET_INTERSECTIONS, style_after_parameter_change as set_intersections_style
 from analisi.calendar_heatmap import METHOD as CALENDAR_HEAT_MAP, style_after_parameter_change as calendar_style
+from analisi.marginal_scatter import METHOD as MARGINAL_SCATTER, style_after_parameter_change as marginal_scatter_style
 from analisi.ridgeline_plot import METHOD as RIDGELINE_PLOT, style_after_parameter_change as ridgeline_style
 from analisi.mosaic_plot import METHOD as MOSAIC_PLOT, style_after_parameter_change as mosaic_style
 from analisi.waterfall_plot import METHOD as WATERFALL_PLOT, style_after_parameter_change as waterfall_style
 from analisi.dumbbell_plot import METHOD as DUMBBELL_PLOT, style_after_parameter_change as dumbbell_style
+from analisi.ternary_plot import METHOD as TERNARY_PLOT, style_after_parameter_change as ternary_style
 from analisi.graph_annotations import ANNOTATIONS
 from analisi.graph_shapes import SHAPES
 from analisi import linked_tables
@@ -198,8 +202,9 @@ def run_view(method):
             HIERARCHY_GRAPH, anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD,
             ancova_profile_plot.METHOD, time_roc_auc_plot.METHOD, time_roc_compare_plot.METHOD,
             *cox_validation_plot.METHODS, *multinomial_validation_plot.METHODS, *control_chart_plot.METHODS,
-            *gage_rr_plot.METHODS, *pcoa_plot.METHODS, *pls_regression_plot.METHODS, *kmedoids_plot.METHODS,
-            *ridge_regression_plot.METHODS, *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS,
+            *gage_rr_plot.METHODS, *process_capability_plot.METHODS, *pcoa_plot.METHODS,
+            *pls_regression_plot.METHODS, *kmedoids_plot.METHODS,
+            *ridge_regression_plot.METHODS, *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS, *enet_logit_plot.METHODS,
             *meta_cumulative_plot.METHODS}:
         return "graph"
     return "result"
@@ -267,6 +272,8 @@ class Run:
             return f"{control_chart_plot.sheet_name(self.method, meta)} · {self.title}"
         if self.method in gage_rr_plot.METHODS:
             return f"{gage_rr_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in process_capability_plot.METHODS:
+            return f"{process_capability_plot.sheet_name(self.method)} · {self.title}"
         if self.method in pls_regression_plot.METHODS:
             return f"{pls_regression_plot.sheet_name(self.method)} · {self.title}"
         if self.method in ridge_regression_plot.METHODS:
@@ -275,6 +282,8 @@ class Run:
             return f"{ridge_logit_plot.sheet_name(self.method)} · {self.title}"
         if self.method in elastic_net_plot.METHODS:
             return f"{elastic_net_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in enet_logit_plot.METHODS:
+            return f"{enet_logit_plot.sheet_name(self.method)} · {self.title}"
         if self.method in pcoa_plot.METHODS:
             return f"{pcoa_plot.sheet_name(self.method)} · {self.title}"
         if self.method in kmedoids_plot.METHODS:
@@ -404,6 +413,12 @@ def compute(run, frame, control=None, layout_data=None, pairwise=None, *, result
         elif control is not None and run.method == "Anderson–Darling k-sample test":
             from analisi.anderson_darling import anderson_darling
             result = anderson_darling(frame, run.options, cancel=control.cancel, progress=control.report)
+        elif control is not None and run.method == "Two-sample Cramér–von Mises test":
+            from analisi.cramer_von_mises import cramer_von_mises
+            result = cramer_von_mises(frame, run.options, cancel=control.cancel, progress=control.report)
+        elif control is not None and run.method == "Pitman–Morgan paired variances":
+            from analisi.pitman_morgan import pitman_morgan
+            result = pitman_morgan(frame, run.options, cancel=control.cancel, progress=control.report)
         elif run.method == cox_validation.METHOD and cox_validation.requested(run.options) and control is not None:
             # one progress step per bootstrap replicate; the validation worksheet is join_data
             result = cox_validation.analysis(frame, run.options, join_data, cancel=control.cancel,
@@ -1816,6 +1831,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             style = waterfall_style(style, run.options, options)
         elif method == run.method == DUMBBELL_PLOT:
             style = dumbbell_style(style, run.options, options)
+        elif method == run.method == TERNARY_PLOT:
+            style = ternary_style(style, run.options, options)
         elif method == run.method == MOSAIC_PLOT:
             style = mosaic_style(style, run.options, options)
         elif method == run.method == ALLUVIAL_PLOT:
@@ -1824,6 +1841,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             style = set_intersections_style(style, run.options, options)
         elif method == run.method == CALENDAR_HEAT_MAP:
             style = calendar_style(style, run.options, options)
+        elif method == run.method == MARGINAL_SCATTER:
+            style = marginal_scatter_style(style, run.options, options)
         elif method == run.method == "Kaplan–Meier survival":
             style = survival_style(style, run.options, options)
         elif method == run.method == GROUPED_GRAPH:
@@ -1900,7 +1919,8 @@ class Project(WorksheetJoinSources, SheetCommands):
                     + self._cox_validation_linked_plots(run) + self._multinomial_validation_linked_plots(run)
                     + self._control_chart_linked_plots(run) + self._gage_rr_linked_plots(run)
                     + self._pls_linked_plots(run) + self._ridge_linked_plot(run) + self._ridge_logit_linked_plot(run)
-                    + self._elastic_net_linked_plots(run)
+                    + self._elastic_net_linked_plots(run) + self._enet_logit_linked_plot(run)
+                    + self._process_capability_linked_plot(run)
                     + self._pcoa_linked_plots(run) + self._kmedoids_linked_plots(run, result)
                     + self._meta_cumulative_linked_plot(run)
                     + self._kmeans_linked_assignment_plot(run, result))
@@ -1943,6 +1963,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != control_chart.LINKED}
         if run.method == gage_rr.METHOD and gage_rr.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != gage_rr.LINKED}
+        if run.method == process_capability.METHOD and process_capability.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != process_capability.LINKED}
         if run.method == pls_regression.METHOD and pls_regression.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pls_regression.LINKED}
         if run.method == ridge_regression.METHOD and ridge_regression.LINKED in run.options:  # once
@@ -1951,6 +1973,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != ridge_logit.LINKED}
         if run.method == elastic_net.METHOD and elastic_net.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != elastic_net.LINKED}
+        if run.method == enet_logit.METHOD and enet_logit.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != enet_logit.LINKED}
         if run.method == pcoa.METHOD and pcoa.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pcoa.LINKED}
         if run.method == kmedoids.METHOD and not set(kmedoids.LINKED).isdisjoint(run.options):  # once
@@ -1986,9 +2010,11 @@ class Project(WorksheetJoinSources, SheetCommands):
                 or (read_pairwise(other.options)[0] or {}).get("slot") == run.slot and other.title == run.title)]
             if (not converted and previous.uid == run.uid and previous.source == run.source
                     and not dependents and not children
-                    and run.method in {kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH, DUMBBELL_PLOT}):
+                    and run.method in {kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH, DUMBBELL_PLOT, TERNARY_PLOT}):
                 self.history.record_format(
-                    run.uid, "Paired dot plot" if run.method == DUMBBELL_PLOT else "Ellipses and hulls",
+                    run.uid,
+                    "Paired dot plot" if run.method == DUMBBELL_PLOT
+                    else ("Ternary plot" if run.method == TERNARY_PLOT else "Ellipses and hulls"),
                     previous.options, run.options,
                     previous.style, run.style,
                 )
@@ -2117,6 +2143,17 @@ class Project(WorksheetJoinSources, SheetCommands):
                 out.append(Run(method, run.title, {}, source=source))
         return out
 
+    def _enet_logit_linked_plot(self, run):
+        """The log-loss–λ graph of a cross-validated elastic net logistic regression, added once when asked."""
+        if (run.method != enet_logit.METHOD or not enet_logit.linked_requests(run.options)
+                or run.options.get(enet_logit.CHOICE, enet_logit.DEFAULTS[enet_logit.CHOICE])
+                != enet_logit.CROSS_VALIDATION):
+            return []
+        source = ResultSource(run.uid, enet_logit_plot.SOURCE_TABLES[enet_logit_plot.METHOD])
+        if any(child.method == enet_logit_plot.METHOD and child.source == source for child in self.runs):
+            return []
+        return [Run(enet_logit_plot.METHOD, run.title, {}, source=source)]
+
     def _ridge_logit_linked_plot(self, run):
         """The log-loss–λ graph of a cross-validated binary ridge logistic regression, added once when asked."""
         if (run.method != ridge_logit.METHOD or not ridge_logit.linked_requests(run.options)
@@ -2138,6 +2175,16 @@ class Project(WorksheetJoinSources, SheetCommands):
         if any(child.method == ridge_regression_plot.METHOD and child.source == source for child in self.runs):
             return []
         return [Run(ridge_regression_plot.METHOD, run.title, {}, source=source)]
+
+    def _process_capability_linked_plot(self, run):
+        """The histogram that reads the histogram sheet, added once when the analysis asks (its Histogram box)."""
+        if run.method != process_capability.METHOD or not process_capability.linked_requests(run.options):
+            return []
+        method = process_capability_plot.METHOD
+        source = ResultSource(run.uid, process_capability_plot.SOURCE_TABLE)
+        if any(child.method == method and child.source == source for child in self.runs):
+            return []
+        return [Run(method, run.title, {}, source=source)]
 
     def _control_chart_linked_plots(self, run):
         """The values and dispersion charts that read the points sheet, added once each when a new analysis asks."""
@@ -4104,7 +4151,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             if change.uid in self.sheet_metadata.get("frozen_runs", {}):
                 return False
             return any(run.uid == change.uid and (
-                       run.method in (GROUPED_GRAPH, XY_METHOD, XY_ERRORS, kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH, DUMBBELL_PLOT)
+                       run.method in (GROUPED_GRAPH, XY_METHOD, XY_ERRORS, kmeans_reports.PARTITION_GRAPH, HIERARCHY_GRAPH, DUMBBELL_PLOT, TERNARY_PLOT)
                        or run.method == SAVED_BINARY_LAYOUT and ZIP_LAYOUT in run.options
                        or self._imported_error_style_key(run) is not None) for run in self.runs)
         return isinstance(change, (RunSheetRename, LayoutChange))

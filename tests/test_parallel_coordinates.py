@@ -37,7 +37,7 @@ from analisi.processing import FieldError
 from analisi.workbench import GRAPH_METHODS, GROUPS, analyse
 from trama_qt import theme
 from trama_qt.analysis_dialog import AnalysisDialog
-from trama_qt.classic_bar import MENUS
+from trama_qt.classic_bar import MENUS, command_submenu
 from trama_qt.command_search import CommandSearchDialog
 from trama_qt.graph_format import GraphFormatDialog
 from trama_qt.inspector import GraphInspector
@@ -524,7 +524,8 @@ class QtParallelCoordinatesTests(unittest.TestCase):
                     win.show_sheet("data", next(iter(win.project.tables)))
                     self.settle()
 
-                insert_texts = [a.text() for a in win.command_menus["Insert"].actions()]
+                graphs = command_submenu(win, "Insert", "qt.menu_graphs")
+                insert_texts = [a.text() for a in graphs.actions()]
                 self.assertEqual(insert_texts.count(expected_action), 1)
 
                 win.actions["search"].trigger()

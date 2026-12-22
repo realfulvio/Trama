@@ -1,7 +1,9 @@
 """Assign graph references from the navigator to layout panels."""
 
-from PySide6.QtCore import QEvent, QMimeData, QObject, Qt, QTimer
-from PySide6.QtGui import QDrag
+import time
+
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, Qt, QTimer
+from PySide6.QtGui import QContextMenuEvent, QDrag
 from PySide6.QtWidgets import QTreeWidget
 
 from . import theme
@@ -17,6 +19,7 @@ class GraphNavigator(QTreeWidget):
         super().__init__()
         self.graph_id = graph_id
         self.pending_drop = None
+        self._keyboard_menu_time = 0.0
 
     def drawRow(self, painter, option, index):
         # Item styles may override BackgroundRole, especially for the active row.
@@ -28,6 +31,59 @@ class GraphNavigator(QTreeWidget):
             stripe = option.rect.adjusted(0, 1, 0, -1)
             stripe.setWidth(4)
             painter.fillRect(stripe, theme.color(f"swatch_{color}"))
+
+    def mousePressEvent(self, event):
+        # A context click addresses the pointed row without selecting or opening it.
+        if event.button() == Qt.MouseButton.RightButton:
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.RightButton:
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def _keyboard_context_menu(self):
+        item = self.currentItem()
+        position = QPoint(-1, -1)  # General menu when no row is available.
+        if item is not None and not item.isHidden():
+            rect = self.visualItemRect(item)
+            if rect.isValid() and not rect.intersects(self.viewport().rect()):
+                self.scrollToItem(item)
+                rect = self.visualItemRect(item)
+            visible = rect.intersected(self.viewport().rect())
+            if visible.isValid() and self.itemAt(visible.center()) is item:
+                position = visible.center()
+        self._keyboard_menu_time = time.monotonic()
+        self.customContextMenuRequested.emit(position)
+
+    def keyPressEvent(self, event):
+        if (not event.isAutoRepeat() and (
+                event.key() == Qt.Key.Key_Menu
+                or (event.key() == Qt.Key.Key_F10
+                    and event.modifiers() & Qt.KeyboardModifier.ShiftModifier))):
+            self._keyboard_context_menu()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def _handle_keyboard_menu(self, event):
+        if (event.type() == QEvent.Type.ContextMenu
+                and event.reason() == QContextMenuEvent.Reason.Keyboard):
+            # Some platforms deliver the Menu key or Shift+F10 as a context menu event.
+            if not getattr(self, "_keyboard_menu_time", 0.0) or time.monotonic() - self._keyboard_menu_time > 0.2:
+                self._keyboard_context_menu()
+            event.accept()
+            return True
+        return False
+
+    def event(self, event):
+        return self._handle_keyboard_menu(event) or super().event(event)
+
+    def viewportEvent(self, event):
+        return self._handle_keyboard_menu(event) or super().viewportEvent(event)
 
     def startDrag(self, _actions):
         item = self.currentItem()

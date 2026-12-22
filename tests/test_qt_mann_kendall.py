@@ -84,7 +84,9 @@ class MannKendallDialogTests(unittest.TestCase):
         self.assertEqual(self.listed(dialog, "kendall"), [mk.METHOD])
         everything = self.listed(dialog, "")
         from analisi.sign_test import METHOD as SIGN
-        self.assertEqual(everything.index(mk.METHOD), everything.index(SIGN) + 1)
+        from analisi.pitman_morgan import METHOD as PITMAN
+        self.assertEqual(everything.index(PITMAN), everything.index(SIGN) + 1)
+        self.assertEqual(everything.index(mk.METHOD), everything.index(PITMAN) + 1)
         self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], ["Data", "Trend"])
         self.assertIn("serial", " ".join(label.text() for label in dialog.findChildren(QLabel)).lower())
         set_language("it")

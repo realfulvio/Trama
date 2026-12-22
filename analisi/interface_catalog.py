@@ -2189,3 +2189,25 @@ if _CALENDAR_CLASH:
 for _caption, _italian in _CALENDAR_CAPTIONS.items():
     CAPTIONS.setdefault(_caption, _italian)
 MESSAGES.update(_CALENDAR_MESSAGES)
+
+# Interactive ternary plot: captions, UI strings, and engine messages.
+from .ternary_plot_catalog import CAPTIONS as _TERNARY_CAPTIONS  # noqa: E402
+from .ternary_plot_catalog import MESSAGES as _TERNARY_MESSAGES  # noqa: E402
+
+_TERNARY_CLASH = sorted(key for key in _TERNARY_MESSAGES if key in MESSAGES)
+if _TERNARY_CLASH:
+    raise RuntimeError("Ternary plot catalog keys already in use: " + ", ".join(_TERNARY_CLASH))
+for _caption, _italian in _TERNARY_CAPTIONS.items():
+    CAPTIONS.setdefault(_caption, _italian)
+MESSAGES.update(_TERNARY_MESSAGES)
+
+# Scatter plot with marginal histograms: captions, UI strings and engine messages.
+from .marginal_scatter_catalog import CAPTIONS as _MARGINAL_SCATTER_CAPTIONS  # noqa: E402
+from .marginal_scatter_catalog import MESSAGES as _MARGINAL_SCATTER_MESSAGES  # noqa: E402
+
+_MARGINAL_SCATTER_CLASH = sorted(key for key in _MARGINAL_SCATTER_MESSAGES if key in MESSAGES)
+if _MARGINAL_SCATTER_CLASH:
+    raise RuntimeError("Marginal scatter catalog keys already in use: " + ", ".join(_MARGINAL_SCATTER_CLASH))
+for _caption, _italian in _MARGINAL_SCATTER_CAPTIONS.items():
+    CAPTIONS.setdefault(_caption, _italian)
+MESSAGES.update(_MARGINAL_SCATTER_MESSAGES)

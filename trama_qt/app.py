@@ -224,6 +224,11 @@ def main(argv=None):
             status = elastic_net_smoke(folder,
                                        dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                        size=_option(argv, "--size"))
+        elif only == "qt-enet-logit":
+            from .enet_logit_smoke import run as enet_logit_smoke  # Elastic net logistic only: EN/IT, --theme, --size.
+            status = enet_logit_smoke(folder,
+                                      dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                      size=_option(argv, "--size"))
         elif only == "qt-permanova":
             from .permanova_smoke import run as permanova_smoke  # PERMANOVA only: EN/IT, --theme, --size WxH.
             status = permanova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
@@ -244,6 +249,10 @@ def main(argv=None):
             from .gage_rr_nested_smoke import run as nested_smoke  # Nested Gage R&R only: EN/IT, --theme, --size WxH.
             status = nested_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                   size=_option(argv, "--size"))
+        elif only == "qt-process-capability":
+            from .process_capability_smoke import run as pcap_smoke  # Process capability only: EN/IT, --theme, --size.
+            status = pcap_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                size=_option(argv, "--size"))
         elif only == "qt-control-chart":
             from .control_chart_smoke import run as spc_smoke  # Control charts only: EN/IT, --theme, --size WxH.
             status = spc_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
