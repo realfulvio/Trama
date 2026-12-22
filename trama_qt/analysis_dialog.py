@@ -199,6 +199,7 @@ from . import ridge_dialog
 from . import ridge_logit_dialog
 from . import elastic_net_dialog
 from . import enet_logit_dialog
+from . import huber_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -351,6 +352,7 @@ class AnalysisDialog(QDialog):
         self.ridge_logit = None
         self.elastic_net = None
         self.enet_logit = None
+        self.huber = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
@@ -671,6 +673,7 @@ class AnalysisDialog(QDialog):
         self.ridge_logit = None
         self.elastic_net = None
         self.enet_logit = None
+        self.huber = None
         self.distance_correlation = None
         self.permanova = None
         self.sign_test = None
@@ -891,6 +894,8 @@ class AnalysisDialog(QDialog):
             page_specs = elastic_net_dialog.page_specs()
         if self.method == enet_logit_dialog.engine.METHOD:
             page_specs = enet_logit_dialog.page_specs()
+        if self.method == huber_dialog.engine.METHOD:
+            page_specs = huber_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
         if self.method == permanova_dialog.engine.METHOD:
@@ -1186,6 +1191,7 @@ class AnalysisDialog(QDialog):
                                            canonical_dialog.engine.METHOD, pls_dialog.engine.METHOD,
                                            ridge_dialog.engine.METHOD, ridge_logit_dialog.engine.METHOD,
                                            elastic_net_dialog.engine.METHOD, enet_logit_dialog.engine.METHOD,
+                                           huber_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
@@ -2386,6 +2392,7 @@ class AnalysisDialog(QDialog):
         self.ridge_logit = ridge_logit_dialog.attach(self, pages, saved)
         self.elastic_net = elastic_net_dialog.attach(self, pages, saved)
         self.enet_logit = enet_logit_dialog.attach(self, pages, saved)
+        self.huber = huber_dialog.attach(self, pages, saved)
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
@@ -3223,6 +3230,8 @@ class AnalysisDialog(QDialog):
             return self.elastic_net.focus(name, error)
         if self.enet_logit is not None:
             return self.enet_logit.focus(name, error)
+        if self.huber is not None:
+            return self.huber.focus(name, error)
         if self.distance_correlation is not None:
             return self.distance_correlation.focus(name, error)
         if self.permanova is not None:
@@ -3324,6 +3333,8 @@ class AnalysisDialog(QDialog):
             return self.elastic_net.options()
         if self.enet_logit is not None:
             return self.enet_logit.options()
+        if self.huber is not None:
+            return self.huber.options()
         if self.distance_correlation is not None:
             return self.distance_correlation.options()
         if self.permanova is not None:
@@ -3772,6 +3783,8 @@ class AnalysisDialog(QDialog):
                 self.elastic_net.check(options)
             if self.enet_logit is not None:
                 self.enet_logit.check(options)
+            if self.huber is not None:
+                self.huber.check(options)
             if self.distance_correlation is not None:
                 self.distance_correlation.check(options)
             if self.permanova is not None:
@@ -4091,6 +4104,8 @@ class AnalysisDialog(QDialog):
             return elastic_net_dialog.message(error, field)
         if self.method == enet_logit_dialog.engine.METHOD:
             return enet_logit_dialog.message(error, field)
+        if self.method == huber_dialog.engine.METHOD:
+            return huber_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:
             return distance_correlation_dialog.message(error, field)
         if self.method == permanova_dialog.engine.METHOD:

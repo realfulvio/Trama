@@ -15,6 +15,15 @@ Regole fisse: niente merge e niente cambio di versione da parte di Claude; la gr
 
 ## Avanzamenti
 
+### Regressione robusta di Huber, pacchetto Trama-Claude-162-Regressione-Huber (ramo locale `codex/claude-162-regressione-huber`, base d2a960b, 2026-12-22)
+
+Nessuna PR: il pacchetto chiede commit locali e una patch. Guida: `docs/huber-regression.md` (EN `docs/huber-regression.en.md`); esempio `docs/examples/Regressione-Huber.alab`.
+
+- Nuovo metodo **Analizza → Regressione robusta di Huber…** (*Huber robust regression*), in *Regression and Curves* e nel menu Analizza subito dopo la logistica binaria Elastic Net. Motore `analisi/huber_regression.py`: 1 risposta numerica e 1–32 predittori, intercetta sempre inclusa, IRLS dai minimi quadrati con scala MAD (mediana di |residuo| / 0,6745) e pesi min(1, k · scala / |residuo|), arresto sui residui a 1e-10 relativo e scala stabile a 1e-6, massimo 300 iterazioni senza risultati parziali; colonne scalate e QR a blocchi, rango con la colonna colpevole nominata, stima esatta riconosciuta, scala nulla senza stima esatta rifiutata. Previsioni su un secondo foglio con `join_data` (`worksheet_join_app`); modificare solo quel foglio non rifà la stima. Cache LRU con chiave sui dati usati e k, `STATS` (`fits`, `iterations`), annullamento a ogni blocco. Testi EN/IT `analisi/huber_regression_text.py`, tabelle `analisi/huber_regression_labels.py`, grafico collegato dei pesi `analisi/huber_regression_plot.py`, dialogo a quattro pagine `trama_qt/huber_dialog.py`.
+- Condiviso toccato (solo aggancio): `workbench.py`, `parallel_analyses.LOCAL_METHODS`, `worksheet_join_app.py`, `i18n.py`, `window.py`, `classic_bar.py`, `analysis_dialog.py`, `result_tabs.py`, `project.py` (grafico collegato), `app.py` (`--only qt-huber-regression`), un caso in `tests/test_catalog.py`. `package_windows.py` NON toccato: vanno aggiunti `huber-regression.md`, `huber-regression.en.md` e `Regressione-Huber.alab`.
+- Test: `tests/test_huber_regression.py`, `tests/test_qt_huber.py`; smoke `python -m trama_qt.huber_smoke CARTELLA [--dark] [--size 1024x768]`; benchmark `python tests/bench_huber_regression.py`; adattatore `python tests/huber_adapter.py CARTELLA` (motore) e `python tests/huber_adapter.py CARTELLA --window` (CSV esportati dalla finestra), poi il verificatore del pacchetto. Riferimento R (`MASS::rlm`) in `tests/data/huber_regression/`.
+- Da provare su Windows (96 e 144 DPI nativi, profilo isolato): `Trama.exe --smoke CARTELLA --only qt-huber-regression` e a mano Tab, F1, Invio, focus degli errori, riapertura e grafico dei pesi. Windows NON PROVATO da Claude in questa consegna.
+
 ### Regressione Elastic Net, pacchetto Trama-Claude-Elastic-Net (ramo `claude/project-thread-rffbul`, base `codex/trama-157-integrazione` b18e42a, 2026-12-15)
 
 PR draft verso `codex/trama-157-integrazione`. Guida: `docs/elastic-net.md` (EN `docs/elastic-net.en.md`); esempio `docs/examples/Elastic-Net.alab`.

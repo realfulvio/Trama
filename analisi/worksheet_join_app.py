@@ -4,6 +4,7 @@ from . import (canonical_correlation, cox_validation, firth_logit, hurdle_count,
 from . import multinomial_validation, pls_regression, ridge_logit
 from . import elastic_net
 from . import enet_logit
+from . import huber_regression
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
 
@@ -30,6 +31,8 @@ def side_title(method, options):
         return elastic_net.sheet_title(options)
     if method == enet_logit.METHOD:
         return enet_logit.sheet_title(options)
+    if method == huber_regression.METHOD:
+        return huber_regression.sheet_title(options)
     if method == cox_validation.METHOD:
         return cox_validation.sheet_title(options)
     return None
@@ -69,6 +72,7 @@ def side_field(method):
             ridge_logit.METHOD: ridge_logit.SHEET,
             elastic_net.METHOD: elastic_net.SHEET,
             enet_logit.METHOD: enet_logit.SHEET,
+            huber_regression.METHOD: huber_regression.SHEET,
             cox_validation.METHOD: cox_validation.SHEET}.get(method)
 
 
@@ -197,6 +201,19 @@ class WorksheetJoinSources:
             return FieldError(enet_logit.SHEET, enet_logit.message("sheet_same", name=title))
         return None
 
+    def huber_prediction_problem(self, run):
+        """Why the prediction worksheet of a Huber robust regression cannot be read, or None. A missing sheet is a
+        ``MissingSheet``: the analysis keeps its fit and marks the external predictions obsolete. The exact title is
+        the identity of the sheet: a missing one is never replaced by another."""
+        title = huber_regression.sheet_title(run.options)
+        if title is None:
+            return None
+        if title not in self.tables or stored_legacy_view(self.tables[title]):
+            return huber_regression.missing_sheet(title)
+        if run.source is None and title == run.title:
+            return FieldError(huber_regression.SHEET, huber_regression.message("sheet_same", name=title))
+        return None
+
     def validation_problem(self, run):
         """Why the validation worksheet of a Cox regression cannot be read, or None. The exact title is the identity
         of the sheet: a missing one is never replaced by another, the dialog asks for a new map."""
@@ -281,6 +298,12 @@ class WorksheetJoinSources:
             if title is None:
                 return None
             problem = self.enet_logit_prediction_problem(run)
+            return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
+        if run.method == huber_regression.METHOD:
+            title = huber_regression.sheet_title(run.options)
+            if title is None:
+                return None
+            problem = self.huber_prediction_problem(run)
             return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
         if run.method == cox_validation.METHOD:
             title = cox_validation.sheet_title(run.options)

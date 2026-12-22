@@ -27,6 +27,7 @@ import pandas as pd
 from .data import decimal_comma
 from .field_error import FieldError
 from .monte_carlo import MonteCarloCancelled
+from . import breslow_day
 from .cmh_strata_text import EN
 from .reporting import Result
 
@@ -39,6 +40,7 @@ A, B, C, D = "Exposed event", "Exposed other", "Control event", "Control other"
 GROUP, OUTCOME = "Group", "Outcome"
 EXPOSED, EVENT = "Exposed level", "Event level"
 SWAP = "Swap groups"
+HOMOGENEITY = "Homogeneity of odds ratios"
 P_METHOD = "p-value method"
 AUTOMATIC, EXACT, ASYMPTOTIC = "Automatic", "Exact conditional", "Asymptotic"
 P_METHODS = (AUTOMATIC, EXACT, ASYMPTOTIC)
@@ -51,7 +53,9 @@ SUMMARY = "Summary"
 STRATA = "Strata"
 DISTRIBUTION = "Conditional distribution"
 OMITTED = "Omitted rows"
-SHEETS = (SUMMARY, STRATA, DISTRIBUTION, OMITTED)
+HOMOGENEITY_SHEET = breslow_day.SHEET
+HOMOGENEITY_STRATA = breslow_day.STRATA_SHEET
+SHEETS = (SUMMARY, STRATA, DISTRIBUTION, OMITTED, HOMOGENEITY_SHEET, HOMOGENEITY_STRATA)
 
 INFORMATIVE = "Informative"
 DETERMINISTIC = "Deterministic"
@@ -77,6 +81,7 @@ LABEL_KEYS = {
     INPUT: "cmh.field.input", STRATUM: "cmh.field.stratum", A: "cmh.field.a", B: "cmh.field.b",
     C: "cmh.field.c", D: "cmh.field.d", GROUP: "cmh.field.group", OUTCOME: "cmh.field.outcome",
     EXPOSED: "cmh.field.exposed", EVENT: "cmh.field.event", SWAP: "cmh.field.swap",
+    HOMOGENEITY: "cmh.field.homogeneity",
     P_METHOD: "cmh.field.method", ALTERNATIVE: "cmh.field.alternative",
 }
 CHOICE_KEYS = {
@@ -105,10 +110,11 @@ OPTIONS = {
     A: None, B: None, C: None, D: None,
     GROUP: None, OUTCOME: None, EXPOSED: None, EVENT: None,
     SWAP: False,
+    HOMOGENEITY: False,
     P_METHOD: P_METHODS,
     ALTERNATIVE: ALTERNATIVES,
 }
-DEFAULTS = {INPUT: COUNTS, SWAP: False, P_METHOD: AUTOMATIC, ALTERNATIVE: TWO_SIDED}
+DEFAULTS = {INPUT: COUNTS, SWAP: False, HOMOGENEITY: False, P_METHOD: AUTOMATIC, ALTERNATIVE: TWO_SIDED}
 
 _CACHE = {}
 estimate_count = 0
@@ -275,6 +281,13 @@ def _flag(options):
     return bool(value)
 
 
+def _homogeneity(options):
+    value = options.get(HOMOGENEITY, False)
+    if not isinstance(value, (bool, np.bool_)):
+        raise _error(HOMOGENEITY, "cmh.error.homogeneity", field=HOMOGENEITY)
+    return bool(value)
+
+
 @dataclass(frozen=True)
 class Stratum:
     name: str
@@ -316,6 +329,7 @@ class Plan:
     method: str
     alternative: str
     swapped: bool
+    homogeneity: bool
     exposed_label: str
     control_label: str
     event_label: str
@@ -323,7 +337,7 @@ class Plan:
     @property
     def key(self):
         counts = tuple((item.name, item.row, item.a, item.b, item.c, item.d) for item in self.strata)
-        return (counts, self.omitted, self.method, self.alternative, self.swapped,
+        return (counts, self.omitted, self.method, self.alternative, self.swapped, self.homogeneity,
                 self.exposed_label, self.control_label, self.event_label)
 
 
@@ -538,6 +552,7 @@ def prepare(frame, options):
     method = _choice(options, P_METHOD, P_METHODS, "cmh.error.method")
     alternative = _choice(options, ALTERNATIVE, ALTERNATIVES, "cmh.error.alternative")
     swapped = _flag(options)
+    homogeneity = _homogeneity(options)
     if layout == COUNTS:
         strata, omitted = _counts(frame, options)
         exposed = control = event = None
@@ -545,7 +560,7 @@ def prepare(frame, options):
         strata, omitted, exposed, control, event = _observations(frame, options)
     strata = _orient(strata, swapped)
     exposed, control, event = _labels(swapped, exposed, control, event)
-    return Plan(strata, omitted, method, alternative, swapped, exposed, control, event)
+    return Plan(strata, omitted, method, alternative, swapped, homogeneity, exposed, control, event)
 
 
 def validate(frame, options):
@@ -606,7 +621,8 @@ def defaults(frame):
 
     stratum = pick(("stratum", "strato", "strata"), columns[0] if columns else None)
     counts = [pick(names) for names in (("a",), ("b",), ("c",), ("d",))]
-    options = {INPUT: COUNTS, STRATUM: stratum, SWAP: False, P_METHOD: AUTOMATIC, ALTERNATIVE: TWO_SIDED}
+    options = {INPUT: COUNTS, STRATUM: stratum, SWAP: False, HOMOGENEITY: False,
+               P_METHOD: AUTOMATIC, ALTERNATIVE: TWO_SIDED}
     if all(counts) and len({stratum, *counts}) == 5:
         options.update({A: counts[0], B: counts[1], C: counts[2], D: counts[3]})
         return options
@@ -681,8 +697,9 @@ def _compute(plan, cancel):
     units, products, size = _span(strata)
     over = _over_budget(units, products, size)
     num, den, observed, mean, var, informative = _accumulate(strata)
-    if den:
-        odds, status = float(num / den), FINITE
+    ratio = num / den if den else None
+    if ratio is not None:
+        odds, status = float(ratio), FINITE
     elif num:
         odds, status = None, INFINITE
     else:
@@ -787,6 +804,10 @@ def _compute(plan, cancel):
     if plan.omitted:
         tables[OMITTED] = _table(OMITTED_COLUMNS, [
             {"Row": row, "Column": column, "Reason": reason} for row, column, reason in plan.omitted])
+    if plan.homogeneity:
+        summary_rows, stratum_rows = breslow_day.evaluate(strata, ratio, status, cancel)
+        tables[HOMOGENEITY_SHEET] = _table(breslow_day.SUMMARY_COLUMNS, summary_rows)
+        tables[HOMOGENEITY_STRATA] = _table(breslow_day.STRATA_COLUMNS, stratum_rows)
     return Result(tables)
 
 
@@ -812,7 +833,8 @@ __all__ = [
     "METHOD", "OPTIONS", "DEFAULTS", "SUMMARY", "STRATA", "DISTRIBUTION", "OMITTED", "SHEETS",
     "INPUT", "COUNTS", "OBSERVATIONS", "STRATUM", "A", "B", "C", "D", "GROUP", "OUTCOME",
     "EXPOSED", "EVENT", "SWAP", "P_METHOD", "AUTOMATIC", "EXACT", "ASYMPTOTIC", "ALTERNATIVE",
-    "TWO_SIDED", "LESS", "GREATER", "LABEL_KEYS", "CHOICE_KEYS", "SUMMARY_COLUMNS",
+    "TWO_SIDED", "LESS", "GREATER", "HOMOGENEITY", "HOMOGENEITY_SHEET", "HOMOGENEITY_STRATA",
+    "LABEL_KEYS", "CHOICE_KEYS", "SUMMARY_COLUMNS",
     "UNIT_LIMIT", "PRODUCT_LIMIT", "SUPPORT_LIMIT", "MAX_COUNT", "FINITE", "INFINITE", "INDEFINITE",
     "estimate_count", "reset_estimates", "prepare", "validate", "calculate", "defaults",
     "factor_levels", "column_levels",

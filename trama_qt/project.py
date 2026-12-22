@@ -32,6 +32,7 @@ from analisi import ridge_regression, ridge_regression_plot
 from analisi import ridge_logit, ridge_logit_plot
 from analisi import elastic_net, elastic_net_plot
 from analisi import enet_logit, enet_logit_plot
+from analisi import huber_regression, huber_regression_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative, meta_cumulative_plot
@@ -140,7 +141,7 @@ from analisi.worksheet_row_identity import (ROW_SPANS, after_deletion, after_ins
                                            current_spans, move_row_index, row_move_slices, row_tokens,
                                            validate_permutation)
 from analisi import source_link
-from analisi.worksheet_sort import ASCENDING, plan_row_sort, sort_text, validate_sort_key
+from analisi.worksheet_sort import ASCENDING, plan_row_sort, sort_text, validate_row_sort_plan
 from .labels import method_label
 from .sheet_commands import RunSheetRename, SheetCommands
 from analisi.category_graphs import (AS_GRAPH, BAR_BASELINE, BAR_BLOCK_PLACEMENTS, BAR_DIRECTION,
@@ -205,6 +206,7 @@ def run_view(method):
             *gage_rr_plot.METHODS, *process_capability_plot.METHODS, *pcoa_plot.METHODS,
             *pls_regression_plot.METHODS, *kmedoids_plot.METHODS,
             *ridge_regression_plot.METHODS, *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS, *enet_logit_plot.METHODS,
+            *huber_regression_plot.METHODS,
             *meta_cumulative_plot.METHODS}:
         return "graph"
     return "result"
@@ -284,6 +286,8 @@ class Run:
             return f"{elastic_net_plot.sheet_name(self.method)} · {self.title}"
         if self.method in enet_logit_plot.METHODS:
             return f"{enet_logit_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in huber_regression_plot.METHODS:
+            return f"{huber_regression_plot.sheet_name(self.method)} · {self.title}"
         if self.method in pcoa_plot.METHODS:
             return f"{pcoa_plot.sheet_name(self.method)} · {self.title}"
         if self.method in kmedoids_plot.METHODS:
@@ -1920,6 +1924,7 @@ class Project(WorksheetJoinSources, SheetCommands):
                     + self._control_chart_linked_plots(run) + self._gage_rr_linked_plots(run)
                     + self._pls_linked_plots(run) + self._ridge_linked_plot(run) + self._ridge_logit_linked_plot(run)
                     + self._elastic_net_linked_plots(run) + self._enet_logit_linked_plot(run)
+                    + self._huber_linked_plot(run)
                     + self._process_capability_linked_plot(run)
                     + self._pcoa_linked_plots(run) + self._kmedoids_linked_plots(run, result)
                     + self._meta_cumulative_linked_plot(run)
@@ -1975,6 +1980,8 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != elastic_net.LINKED}
         if run.method == enet_logit.METHOD and enet_logit.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != enet_logit.LINKED}
+        if run.method == huber_regression.METHOD and huber_regression.LINKED in run.options:  # once
+            run.options = {key: value for key, value in run.options.items() if key != huber_regression.LINKED}
         if run.method == pcoa.METHOD and pcoa.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pcoa.LINKED}
         if run.method == kmedoids.METHOD and not set(kmedoids.LINKED).isdisjoint(run.options):  # once
@@ -2153,6 +2160,15 @@ class Project(WorksheetJoinSources, SheetCommands):
         if any(child.method == enet_logit_plot.METHOD and child.source == source for child in self.runs):
             return []
         return [Run(enet_logit_plot.METHOD, run.title, {}, source=source)]
+
+    def _huber_linked_plot(self, run):
+        """The graph of the weights of a Huber robust regression, added once when asked."""
+        if run.method != huber_regression.METHOD or not huber_regression.linked_requests(run.options):
+            return []
+        source = ResultSource(run.uid, huber_regression_plot.SOURCE_TABLES[huber_regression_plot.METHOD])
+        if any(child.method == huber_regression_plot.METHOD and child.source == source for child in self.runs):
+            return []
+        return [Run(huber_regression_plot.METHOD, run.title, {}, source=source)]
 
     def _ridge_logit_linked_plot(self, run):
         """The log-loss–λ graph of a cross-validated binary ridge logistic regression, added once when asked."""
@@ -3581,8 +3597,11 @@ class Project(WorksheetJoinSources, SheetCommands):
 
         return self.edit(title, "Move rows", change)
 
-    def sort_rows(self, title, key, direction=ASCENDING, *, plan=None, expected_revision=None, expected_raw=None):
-        """Sort all rows of worksheet ``title`` atomically by a non-calculated source column."""
+    def sort_rows(self, title, key=None, direction=ASCENDING, *, keys=None, plan=None,
+                  expected_revision=None, expected_raw=None):
+        """Sort all rows of worksheet ``title`` atomically by 1..5 non-calculated source columns."""
+        if expected_revision is None and plan is not None and getattr(plan, "source_revision", None) is not None:
+            expected_revision = plan.source_revision
         if expected_revision is not None and self.revision != expected_revision:
             raise ValueError(sort_text("err.stale"))
         if title not in self.tables:
@@ -3592,28 +3611,10 @@ class Project(WorksheetJoinSources, SheetCommands):
             raise ValueError(sort_text("err.stale"))
         if not reorder_rows_allowed(dataset):
             raise ValueError(qt("qt.rows_reorder_unavailable"))
-        length = len(dataset.raw)
         if plan is None:
-            resolved = plan_row_sort(dataset, key, direction, locked=False, reorder_allowed=True)
+            resolved = plan_row_sort(dataset, key, direction, keys=keys, locked=False, reorder_allowed=True)
         else:
-            validate_sort_key(dataset, plan.key_name)
-            if plan.row_count != length:
-                raise ValueError(sort_text("err.stale"))
-            order_arr = validate_permutation(plan.order, length)
-            inverse = np.empty(length, dtype=np.intp)
-            if length:
-                inverse[order_arr] = np.arange(length, dtype=np.intp)
-            changed = not np.array_equal(order_arr, np.arange(length, dtype=np.intp))
-            resolved = plan if (plan.order is order_arr and plan.changed == changed) else type(plan)(
-                key_name=plan.key_name,
-                raw_column=plan.raw_column,
-                display_column=plan.display_column,
-                direction=plan.direction,
-                row_count=length,
-                order=order_arr,
-                inverse=inverse,
-                changed=changed,
-            )
+            resolved = validate_row_sort_plan(dataset, plan)
         if not resolved.changed:
             return None
         return self._permute_rows(title, resolved.order, resolved.inverse, "Sort rows")

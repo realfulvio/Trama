@@ -7,7 +7,13 @@ In Classica Qt, you can sort all rows of a data sheet by any non-calculated sour
 - Choose **Edit → Sort rows…** (Italian: *Modifica → Ordina righe…*) or right-click any source column header and choose **Sort rows…** to open the compact sort dialog pre-selected on that column.
 - Use **Edit → Reverse row order** (*Modifica → Inverti ordine delle righe*) to reverse the whole worksheet. From the row header menu, **Move rows to top** and **Move rows to bottom** (*Sposta righe in cima* and *Sposta righe in fondo*) move the selected block. The selection, row formatting and exclusions follow the observations. Undo restores the previous order.
 - When the worksheet defines a **Row title** or **X** source column, **Edit → Sort by row title** (*Ordina per titolo di riga*) and **Edit → Sort by X** (*Ordina per X*) provide direct ascending quick sorts.
-- The dialog states the worksheet scope (whole worksheet and row count) before choosing the **Sort by** source column and **Direction** (**Ascending** or **Descending**).
+## Sorting by several columns
+
+Open `Ordina-righe-piu-livelli.alab` and select **Lotti e dosi**. Choose **lotto** in ascending order, then use **Add level** to add **dose** in descending order and **tempo** in ascending order. Within each batch, higher doses come first. Within a batch and dose, earlier measurements come first. The first two observations, R04 and R06, tie on all three keys and retain their original order.
+
+Choose up to five distinct columns. Use **Up** and **Down** or **Alt+↑** and **Alt+↓** to change their priority. The preview shows the first ten rows with their original row numbers and formatted values. Check the count of rows that will move before pressing **Enter** to apply. **Esc** cancels and **F1** opens keyboard help.
+
+Sorting includes rows hidden by filters. Empty values come last within each level, whichever direction you choose. If the sheet changes while the preview is open, reopen the dialog to refresh the proposed order.
 
 ## Sorting rules and metadata preservation
 

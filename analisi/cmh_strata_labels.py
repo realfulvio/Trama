@@ -5,6 +5,7 @@ view translates titles, fixed headers and fixed words, and keeps stratum names a
 """
 import pandas as pd
 
+from . import breslow_day
 from . import cmh_strata as engine
 from .cmh_strata_text import EN
 from .i18n import active_language, tr
@@ -14,6 +15,8 @@ _SHEET = {
     engine.STRATA: "cmh.sheet.strata",
     engine.DISTRIBUTION: "cmh.sheet.distribution",
     engine.OMITTED: "cmh.sheet.omitted",
+    engine.HOMOGENEITY_SHEET: "cmh.sheet.homogeneity",
+    engine.HOMOGENEITY_STRATA: "cmh.sheet.homogeneity_strata",
 }
 _HEADER = {
     "Informative strata": "cmh.header.informative", "Observed": "cmh.header.observed",
@@ -37,6 +40,9 @@ _HEADER = {
     "OR numerator": "cmh.header.or_num", "OR denominator": "cmh.header.or_den", "Status": "cmh.header.status",
     "T": "cmh.header.t", "Weight": "cmh.header.weight", "Probability": "cmh.header.probability",
     "Column": "cmh.header.column", "Reason": "cmh.header.reason",
+    "Test": "cmh.header.test", "Q": "cmh.header.q", "Included strata": "cmh.header.included",
+    "Common odds ratio": "cmh.header.common_or", "Method": "cmh.header.homogeneity_method",
+    "Contribution": "cmh.header.contribution",
 }
 _WORDS = {
     engine.INFORMATIVE: "cmh.word.informative", engine.DETERMINISTIC: "cmh.word.deterministic",
@@ -44,6 +50,10 @@ _WORDS = {
     engine.COMPUTED: "cmh.word.computed", engine.REFUSED: "cmh.word.refused",
     engine.NOT_REQUESTED: "cmh.word.not_requested", engine.NO_VARIANCE: "cmh.word.no_variance",
     engine.EXCLUDED: "cmh.word.excluded", engine.MISSING: "cmh.word.missing", engine.NONFINITE: "cmh.word.nonfinite",
+    breslow_day.BRESLOW: "cmh.word.breslow", breslow_day.TARONE: "cmh.word.tarone",
+    breslow_day.INCLUDED: "cmh.word.included", breslow_day.EXCLUDED: "cmh.word.homogeneity_excluded",
+    breslow_day.DETERMINISTIC: "cmh.word.deterministic_margins", breslow_day.UNUSABLE: "cmh.word.unusable_or",
+    breslow_day.TOO_FEW: "cmh.word.too_few", breslow_day.NOT_POSITIVE: "cmh.word.not_positive",
     engine.AUTOMATIC: "cmh.choice.automatic", engine.EXACT: "cmh.choice.exact",
     engine.ASYMPTOTIC: "cmh.choice.asymptotic", engine.TWO_SIDED: "cmh.choice.two",
     engine.LESS: "cmh.choice.less", engine.GREATER: "cmh.choice.greater",
@@ -57,6 +67,8 @@ _NOTES = (
     ("cmh.note.exact", "cmh.note.exact"),
     ("cmh.note.asymptotic", "cmh.note.asymptotic"),
     ("cmh.note.weight_factor", "cmh.note.weight_factor"),
+    ("cmh.note.homogeneity", "cmh.note.homogeneity"),
+    ("cmh.note.small", "cmh.note.small"),
 )
 
 
@@ -118,5 +130,15 @@ def cells(title, frame):
         return shown
     if title == engine.OMITTED:
         shown["Reason"] = shown["Reason"].map(_word)
+        return shown
+    if title == engine.HOMOGENEITY_SHEET:
+        shown["Test"] = shown["Test"].map(_word)
+        shown["Method"] = shown["Method"].map(_word)
+        shown["Note"] = shown["Note"].map(_note)
+        return shown
+    if title == engine.HOMOGENEITY_STRATA:
+        shown["Status"] = shown["Status"].map(_word)
+        shown["Reason"] = shown["Reason"].map(_word)
+        shown["Note"] = shown["Note"].map(_note)
         return shown
     return shown

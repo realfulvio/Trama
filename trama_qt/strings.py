@@ -1922,6 +1922,19 @@ _TEXT = {
                                  "Copiati {count} valori a precisione piena."),
     "qt.project_search_copied_one": ("Copied 1 value at full precision.",
                                      "Copiato 1 valore a precisione piena."),
+    "qt.legend_search_placeholder": ("Search legend entries…", "Cerca nelle voci della legenda…"),
+    "qt.legend_search_clear": ("Clear search", "Cancella ricerca"),
+    "qt.legend_search_count": ("{shown} of {total} entries", "{shown} di {total} voci"),
+    "qt.legend_search_count_all": ("{total} entries", "{total} voci"),
+    "qt.legend_search_none": ("No matches", "Nessuna corrispondenza"),
+    "qt.legend_preview": ("Legend preview", "Anteprima legenda"),
+    "qt.legend_preview_empty": ("The figure has no legend.", "Nessuna legenda nella figura."),
+    "qt.legend_sample_tooltip": ("Sample: {name}", "Campione: {name}"),
+    "qt.legend_sample_accessible": ("Series sample: {name}", "Campione della serie: {name}"),
+    "qt.legend_sample_unsupported": ("Sample unavailable for this series type.",
+                                     "Campione non disponibile per questo tipo di serie."),
+    "qt.legend_sample_unsupported_hint": ("Some series types use a neutral marker: the sample is not available.",
+                                           "Alcuni tipi di serie usano un indicatore neutro: il campione non è disponibile."),
 }
 
 

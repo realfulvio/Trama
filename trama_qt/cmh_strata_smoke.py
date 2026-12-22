@@ -6,6 +6,7 @@ English then Italian, light or dark. The dialog shows the mini-table, refuses an
 and answers F1, Tab and Enter. One exact two-sided run is shown, edited, undone, saved and reopened.
 A run under Xvfb is a simulated scale, not a native Windows DPI session.
 """
+from math import isclose
 import os
 from pathlib import Path
 import sys
@@ -102,6 +103,12 @@ class StratifiedSmoke(Smoke):
         self.app.processEvents()
         self.shot(dialog, "dialog-options")
         self.expect("OR > 1" in editor.direction_options.text(), "the options page does not say what OR > 1 means")
+        self.expect(not editor.homogeneity.isChecked(), "the homogeneity box is not off by default")
+        self.expect(editor.homogeneity.text() != "", "the homogeneity box has no caption")
+        editor.homogeneity.setFocus()
+        QTest.keyClick(editor.homogeneity, Qt.Key.Key_Space)
+        self.expect(editor.homogeneity.isChecked(), "Space did not activate the homogeneity tests")
+        self.shot(dialog, "dialog-homogeneity")
         dialog.tabs.setCurrentIndex(0)
         editor.method.setFocus()
         self.app.processEvents()
@@ -128,6 +135,17 @@ class StratifiedSmoke(Smoke):
         QTest.keyClick(editor.alternative, Qt.Key.Key_Return)
         self.expect(dialog.result is not None, f"Enter did not confirm: {dialog.banner.text()!r}")
         return dialog.result is not None
+
+    def check_homogeneity(self, result, expected):
+        summary = result.tables[cmh.HOMOGENEITY_SHEET]
+        details = result.tables[cmh.HOMOGENEITY_STRATA]
+        self.expect(list(summary["Test"]) == [cmh.breslow_day.BRESLOW, cmh.breslow_day.TARONE],
+                    "missing or reordered homogeneity tests")
+        self.expect(len(details) == 4 and list(summary["Included strata"]) == [3, 3],
+                    "the stratum with a deterministic margin must be reported but excluded")
+        for actual, reference in zip(summary["Q"], expected, strict=True):
+            self.expect(isclose(actual, reference, rel_tol=1e-12), f"expected Q={reference}, found {actual}")
+        self.note(f"Breslow-Day and Tarone Q {summary['Q'].tolist()}")
 
     def refuse_empty(self, dialog):
         fill(dialog)
@@ -169,6 +187,9 @@ class StratifiedSmoke(Smoke):
             self.expect(run.calculation_error is None and run.result is not None,
                         f"the entered analysis did not finish: {run.calculation_error}")
             if run.result is not None:
+                # Reference values from independent bisection on the three informative strata.
+                original = (5.671575086062527, 5.6522488584553505)
+                self.check_homogeneity(run.result, original)
                 summary = run.result.tables[cmh.SUMMARY].iloc[0]
                 self.note(f"observed {summary['Observed']}, MH odds ratio {summary['MH odds ratio']}, "
                           f"exact two-sided p {summary['Exact p two-sided']}")
@@ -186,10 +207,12 @@ class StratifiedSmoke(Smoke):
             self.expect(window.edit_cell("strati", 0, 1, "6"), "the cell edit did not apply")
             self.wait()
             self.expect(observed() == before - 1, "editing the first exposed-event count did not change T")
+            self.check_homogeneity(window.project.runs[index].result, (5.363154015012597, 5.347933515167404))
             window.undo()
             self.wait()
             self.expect(observed() == before, "undo did not restore T")
-            self.note("edit and undo recalculated T")
+            self.check_homogeneity(window.project.runs[index].result, original)
+            self.note("edit and undo recalculated T and the homogeneity tests")
             if first:
                 self.reference = {position: {name: frame.copy() for name, frame in item.result.tables.items()}
                                   for position, item in enumerate(window.project.runs) if item.result is not None}

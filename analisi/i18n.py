@@ -7781,7 +7781,8 @@ _EN.update(_CMH_EN)
 _IT.update(_CMH_IT)
 for _key in ("cmh.method", "cmh.field.input", "cmh.field.stratum", "cmh.field.a", "cmh.field.b", "cmh.field.c",
              "cmh.field.d", "cmh.field.group", "cmh.field.outcome", "cmh.field.exposed", "cmh.field.event",
-             "cmh.field.swap", "cmh.field.method", "cmh.field.alternative"):
+             "cmh.field.swap", "cmh.field.homogeneity_label", "cmh.field.homogeneity", "cmh.field.method",
+             "cmh.field.alternative"):
     KEY_BY_LABEL.setdefault(_CMH_EN[_key], _key)
 
 # Two-sample Cramér–von Mises. Shared words such as Response and Group keep the caption they already had.
@@ -7806,3 +7807,16 @@ _EN.update(_PM_EN)
 _IT.update(_PM_IT)
 for _key in ("pm.method", "pm.field.x", "pm.field.y", "pm.field.id", "pm.field.alternative", "pm.field.graph"):
     KEY_BY_LABEL.setdefault(_PM_EN[_key], _key)
+
+# Huber robust regression. Shared words such as Response, Predictors and Row labels keep their captions.
+from .huber_regression_text import EN as _HUBER_EN, IT as _HUBER_IT  # noqa: E402
+
+_HUBER_CLASH = sorted(_key for _key in _HUBER_EN if _key in _EN)
+if _HUBER_CLASH:
+    raise RuntimeError("Huber regression catalog keys already in use: " + ", ".join(_HUBER_CLASH))
+_EN.update(_HUBER_EN)
+_IT.update(_HUBER_IT)
+for _key in ("huber.method", "huber.graph.method", "huber.field.response", "huber.field.predictors",
+             "huber.field.labels", "huber.field.k", "huber.field.linked", "huber.field.sheet", "huber.field.columns",
+             "huber.field.sheet_labels"):
+    KEY_BY_LABEL.setdefault(_HUBER_EN[_key], _key)

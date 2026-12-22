@@ -116,6 +116,7 @@ from . import ridge_regression, ridge_regression_plot
 from . import ridge_logit, ridge_logit_plot
 from . import elastic_net, elastic_net_plot
 from . import enet_logit, enet_logit_plot
+from . import huber_regression, huber_regression_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -406,6 +407,7 @@ METHODS = {
     ridge_logit.METHOD: ridge_logit.OPTIONS,
     elastic_net.METHOD: elastic_net.OPTIONS,
     enet_logit.METHOD: enet_logit.OPTIONS,
+    huber_regression.METHOD: huber_regression.OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -620,7 +622,7 @@ GROUPS = {
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
-                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, enet_logit.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
+                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, enet_logit.METHOD, huber_regression.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
@@ -661,6 +663,7 @@ GRAPH_METHODS = frozenset({
     *ridge_logit_plot.METHODS,
     *elastic_net_plot.METHODS,
     *enet_logit_plot.METHODS,
+    *huber_regression_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1850,6 +1853,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return enet_logit.enet_logit(frame, o, join_data=join_data, cancel=cancel)
     if method in enet_logit_plot.METHODS:
         return enet_logit_plot.graph(method, frame, o)
+    if method == huber_regression.METHOD:
+        return huber_regression.huber_regression(frame, o, join_data=join_data, cancel=cancel)
+    if method in huber_regression_plot.METHODS:
+        return huber_regression_plot.graph(method, frame, o)
     if method == HURDLE_COUNT:
         return hurdle_count(frame, o, join_data=join_data, cancel=cancel)
     if method == RMST:

@@ -47,6 +47,7 @@ from analisi import ridge_regression, ridge_regression_plot
 from analisi import ridge_logit, ridge_logit_plot
 from analisi import elastic_net, elastic_net_plot
 from analisi import enet_logit, enet_logit_plot
+from analisi import huber_regression, huber_regression_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative_plot
@@ -131,8 +132,9 @@ from analisi.sheet_metadata import RUN_KINDS, validate_sheet_title
 from analisi.numeric_series import validate_series_target
 from analisi.worksheet_appearance import ZOOM_LEVELS, font_preference, save_font_preference, zoom_step
 from analisi.worksheet_row_identity import moved_row_bounds
-from analisi.worksheet_sort import (ASCENDING, plan_row_sort, remap_selection_after_sort,
-                                    row_title_sort_column, sort_text, sortable_columns, x_sort_column)
+from analisi.worksheet_sort import (ASCENDING, describe_sort_levels, plan_row_sort, remap_selection_after_sort,
+                                    remap_selection_ranges_after_sort, row_title_sort_column, sort_text,
+                                    sortable_columns, validate_row_sort_plan, x_sort_column)
 from analisi.worksheet_text import TextStyles
 from analisi.paired_graphs import paired_plot_options
 from analisi.rank_graphs import RANK_PLOT, rank_plot_options
@@ -217,6 +219,7 @@ def _saved_recipe(run):
                               pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
                               *pls_regression_plot.METHODS, *ridge_regression_plot.METHODS,
                               *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS, *enet_logit_plot.METHODS,
+                              *huber_regression_plot.METHODS,
                               *meta_cumulative_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
@@ -1284,6 +1287,7 @@ class MainWindow(QMainWindow):
         a("ridge_logit", tr("rlogit.menu"), lambda: self.analyze(method=ridge_logit.METHOD))
         a("elastic_net", tr("enet.menu"), lambda: self.analyze(method=elastic_net.METHOD))
         a("enet_logit", tr("elogit.menu"), lambda: self.analyze(method=enet_logit.METHOD))
+        a("huber_regression", tr("huber.menu"), lambda: self.analyze(method=huber_regression.METHOD))
         a("canonical_correlation", method_label(CANONICAL_CORRELATION) + "…",
           lambda: self.analyze(method=CANONICAL_CORRELATION))
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
@@ -1961,7 +1965,7 @@ class MainWindow(QMainWindow):
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ternary_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "marginal_scatter", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
-                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "enet_logit", "hurdle_count", "survival", "contingency", "correlation_matrix",
+                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "enet_logit", "huber_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
                     "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "sign_test", "mann_kendall", "control_chart", "gage_rr", "process_capability", "manova",
                     "monte_carlo",
                     "transpose_xy"):
@@ -5183,7 +5187,9 @@ class MainWindow(QMainWindow):
             current = self.sheet.currentIndex()
             column = current.column() if current.isValid() else None
         dialog = SortRowsDialog(self, self.project, title, dataset, initial_column=column,
-                                hidden_rows=self.row_filter.hidden_count())
+                                hidden_rows=self.row_filter.hidden_count(),
+                                shortcuts_callback=self.show_shortcuts)
+        initial_project = dialog.initial_project
         initial_revision = dialog.initial_revision
         initial_raw = dialog.initial_raw
         try:
@@ -5192,7 +5198,8 @@ class MainWindow(QMainWindow):
             plan = dialog.plan
         finally:
             dialog.deleteLater()
-        self._apply_row_sort(title, plan=plan, expected_revision=initial_revision, expected_raw=initial_raw)
+        self._apply_row_sort(title, plan=plan, expected_project=initial_project,
+                             expected_revision=initial_revision, expected_raw=initial_raw)
 
     def sort_by_x(self):
         title = self._active_table()
@@ -5215,10 +5222,15 @@ class MainWindow(QMainWindow):
         self._apply_row_sort(title, key=key, direction=ASCENDING)
 
     def _apply_row_sort(self, title, *, key=None, direction=ASCENDING, plan=None,
-                        expected_revision=None, expected_raw=None):
+                        expected_project=None, expected_revision=None, expected_raw=None):
+        if expected_project is not None and self.project is not expected_project:
+            self.error(ValueError(sort_text("err.stale")))
+            return
+        if expected_revision is None and plan is not None and getattr(plan, "source_revision", None) is not None:
+            expected_revision = plan.source_revision
         if expected_revision is not None:
             if (self.project.revision != expected_revision or title not in self.project.tables
-                    or self.project.tables[title].raw is not expected_raw):
+                    or (expected_raw is not None and self.project.tables[title].raw is not expected_raw)):
                 self.error(ValueError(sort_text("err.stale")))
                 return
         if self._active_table() != title or self.sheet is None:
@@ -5227,15 +5239,24 @@ class MainWindow(QMainWindow):
         dataset = self.project.tables[title]
         locked = self.project.sheet_locked(("data", title))
         reorder_allowed = title in self.project.tables and not locked and self.project.can_reorder_rows(title)
-        if plan is None:
-            try:
+        try:
+            if plan is None:
                 plan = plan_row_sort(dataset, key, direction, locked=locked,
                                      reorder_allowed=reorder_allowed or self.project.can_reorder_rows(title))
-            except ValueError as error:
-                self.error(error)
-                return
+            else:
+                if locked:
+                    raise ValueError(sort_text("err.locked"))
+                if not self.project.can_reorder_rows(title):
+                    raise ValueError(sort_text("err.reorder_unavailable"))
+                plan = validate_row_sort_plan(dataset, plan)
+        except ValueError as error:
+            self.error(error)
+            return
         if not plan.changed:
-            self.status(sort_text("already_sorted", key=plan.key_name, direction=sort_text(plan.direction).lower()))
+            if len(plan.levels) > 1:
+                self.status(sort_text("already_sorted_multi", levels=describe_sort_levels(plan.levels)))
+            else:
+                self.status(sort_text("already_sorted", key=plan.key_name, direction=sort_text(plan.direction).lower()))
             return
         if self._apply_row_permutation(
             title, plan.inverse,
@@ -5244,8 +5265,11 @@ class MainWindow(QMainWindow):
                 expected_revision=expected_revision, expected_raw=expected_raw,
             ),
         ) and not self.project.table_runs(title):
-            self.status(sort_text("done", rows=plan.row_count, key=plan.key_name,
-                                  direction=sort_text(plan.direction).lower()))
+            if len(plan.levels) > 1:
+                self.status(sort_text("done_multi", rows=plan.row_count, levels=describe_sort_levels(plan.levels)))
+            else:
+                self.status(sort_text("done", rows=plan.row_count, key=plan.key_name,
+                                      direction=sort_text(plan.direction).lower()))
 
     def reverse_rows(self):
         if not self.can_reorder_active_rows() or self.sheet is None:
@@ -5258,6 +5282,12 @@ class MainWindow(QMainWindow):
             self.status(qt("qt.rows_reversed"))
 
     def _apply_row_permutation(self, title, inverse, change):
+        sel_model = self.sheet.selectionModel()
+        ranges = [
+            (item.top(), item.left(), item.bottom(), item.right())
+            for item in sel_model.selection()
+            if not item.isEmpty()
+        ] if sel_model is not None else []
         box = self.sheet.box()
         current = self.sheet.currentIndex()
         current_row = current.row() if current.isValid() else None
@@ -5266,11 +5296,28 @@ class MainWindow(QMainWindow):
         before_revision = self.project.revision
         self._apply_edit(title, change)
         if self.project.revision != before_revision and self.selected == ("data", title) and self.sheet is not None:
-            restored = remap_selection_after_sort(inverse, length, box, current_row, current_col)
-            if restored is not None:
-                top, left, bottom, right, active_row, active_col = restored
-                self.sheet.select_block(top, left, bottom, right, current_row=active_row, current_col=active_col)
-                self.sheet.scrollTo(self.sheet.model().index(active_row, active_col))
+            if len(ranges) > 1:
+                remapped = remap_selection_ranges_after_sort(inverse, length, ranges, current_row, current_col)
+                if remapped is not None:
+                    mapped_ranges, active_row, active_col = remapped
+                    model = self.sheet.model()
+                    new_sel = self.sheet.selectionModel()
+                    if model is not None and new_sel is not None:
+                        from PySide6.QtCore import QItemSelection, QItemSelectionModel
+
+                        selection = QItemSelection()
+                        for top, left, bottom, right in mapped_ranges:
+                            selection.select(model.index(top, left), model.index(bottom, right))
+                        new_sel.select(selection, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+                        new_sel.setCurrentIndex(model.index(active_row, active_col),
+                                                QItemSelectionModel.SelectionFlag.NoUpdate)
+                        self.sheet.scrollTo(model.index(active_row, active_col))
+            else:
+                restored = remap_selection_after_sort(inverse, length, box, current_row, current_col)
+                if restored is not None:
+                    top, left, bottom, right, active_row, active_col = restored
+                    self.sheet.select_block(top, left, bottom, right, current_row=active_row, current_col=active_col)
+                    self.sheet.scrollTo(self.sheet.model().index(active_row, active_col))
             self.update_actions()
             return True
         return False

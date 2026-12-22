@@ -229,6 +229,10 @@ def main(argv=None):
             status = enet_logit_smoke(folder,
                                       dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                       size=_option(argv, "--size"))
+        elif only == "qt-huber-regression":
+            from .huber_smoke import run as huber_smoke  # Huber robust regression only: EN/IT, --theme, --size WxH.
+            status = huber_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                 size=_option(argv, "--size"))
         elif only == "qt-permanova":
             from .permanova_smoke import run as permanova_smoke  # PERMANOVA only: EN/IT, --theme, --size WxH.
             status = permanova_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

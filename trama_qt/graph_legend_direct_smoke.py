@@ -62,6 +62,18 @@ def check_direct_legend(smoke, window):
             QTest.keyClick(dialog, Qt.Key.Key_F1)
             field.setFocus()
             field.setText(changed)
+            dialog.search.setText("· 2")
+            QTest.qWait(250)
+            smoke.expect(field.isVisible() and not dialog.labels[first.key].isVisible(),
+                         "the search did not filter on the edited label")
+            preview = dialog.preview_state or {}
+            smoke.expect(preview.get("options", {}).get("labels", {}).get(second.caption_key) == changed
+                         and preview.get("order") == (second.key, first.key) and preview.get("sizes"),
+                         "the preview did not keep both series in the requested order")
+            smoke.expect(texts(figure) == ["Second", "First"], "preview modified the source graph")
+            smoke.shot(dialog, "legend-preview")
+            dialog.clear_search.click()
+            field.setFocus()
             QTest.keyClick(field, Qt.Key.Key_Return)
         finally:
             if dialog.isVisible():

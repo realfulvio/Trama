@@ -552,6 +552,7 @@ def stylesheet():
     QFrame#xySourceHeader {{ background: {t['panel2']}; border-bottom: 1px solid {t['border']}; border-radius: 0px; }}
     QTableView#xySourceSheetTable {{ border: 1px solid transparent; }}
     QTableView#xySourceSheetTable:focus {{ border: 1px solid {t['accent']}; }}
+    QTableView#sortRowsPreview {{ border: 1px solid {t['border']}; border-radius: 0px; }}
     QTableWidget#characterGrid {{ border: 1px solid {t['border']}; }}
     QTableWidget#characterGrid:focus {{ border: 1px solid {t['accent']}; }}
     QTableWidget#characterGrid::item:hover:!selected {{ background: {t['hover']}; }}

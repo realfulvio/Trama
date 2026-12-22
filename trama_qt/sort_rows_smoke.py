@@ -60,10 +60,12 @@ def main(argv=None):
     sys.path.insert(0, str(ROOT))
 
     from PySide6 import __version__ as pyside
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
     from analisi.i18n import set_language
+    from analisi.worksheet_sort import DESCENDING
     set_language(args.lang)
 
     app = QApplication.instance() or QApplication(["trama-sort-rows-smoke"])
@@ -154,6 +156,38 @@ def main(argv=None):
               f"cursor did not follow A-2: {(window.sheet.currentIndex().row(), window.sheet.currentIndex().column())}")
         shot(window, "03-sorted-x-ascending")
 
+        # Exercise the actual menu action. The second key must only reverse ties in X.
+        original = ds.raw["Campione"].tolist()
+        expected = ["D", "A-2", "A-1", "B-2", "B-1", "Z-1", "VUOTO"]
+        window.sheet.select_block(0, 1, 0, 1, current_row=0, current_col=1)
+
+        def sort_ties():
+            editor = app.activeModalWidget()
+            if not isinstance(editor, SortRowsDialog):
+                problems.append("Sort rows did not open its dialog")
+                return
+            try:
+                editor.add_level("Campione", DESCENDING)
+                shot(editor, "03b-sort-levels")
+                preview = editor.preview_table.model()
+                check([preview.index(i, 2).data() for i in range(preview.rowCount())] == expected,
+                      "second sort key missing or incorrect in preview")
+                check(ds.raw["Campione"].tolist() == original, "preview changed the worksheet")
+                QTest.keyClick(editor.key_combo, Qt.Key.Key_Return)
+            except Exception:
+                problems.append(traceback.format_exc())
+            finally:
+                if editor.isVisible():
+                    editor.reject()
+
+        QTimer.singleShot(100, sort_ties)
+        window.actions["sort_rows"].trigger()
+        settle()
+        check(ds.raw["Campione"].tolist() == expected, "descending tie-breaker not applied")
+        window.undo()
+        settle()
+        check(ds.raw["Campione"].tolist() == original, "multi-level sort was not undone in one step")
+
         # Quick sort by row title ascending (casefold).
         window.sort_by_row_title()
         settle()
@@ -189,6 +223,7 @@ def main(argv=None):
         "theme": args.theme,
         "pyside6": pyside,
         "screen": f"{app.primaryScreen().geometry().width()}x{app.primaryScreen().geometry().height()}",
+        "device_pixel_ratio": window.devicePixelRatioF(),
         "scale_factor": os.environ.get("QT_SCALE_FACTOR", "1"),
         "shots": shots,
         "problems": problems,

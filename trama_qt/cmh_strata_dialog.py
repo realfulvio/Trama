@@ -78,6 +78,13 @@ class CmhStrataEditor:
         self.method = self._choices("cmhMethod", engine.P_METHOD, engine.P_METHODS, saved, options_form, contents=26)
         self.alternative = self._choices("cmhAlternative", engine.ALTERNATIVE, engine.ALTERNATIVES, saved,
                                          options_form, contents=22)
+        self.homogeneity = QCheckBox(tr(engine.LABEL_KEYS[engine.HOMOGENEITY]))
+        self.homogeneity.setObjectName("cmhHomogeneity")
+        self.homogeneity.setAccessibleName(tr(engine.LABEL_KEYS[engine.HOMOGENEITY]))
+        self.homogeneity.setChecked(bool(saved.get(engine.HOMOGENEITY, False)))
+        options_form.addRow(self.homogeneity)
+        self.forms[engine.HOMOGENEITY] = (options_form, self.homogeneity)
+        options_form.addRow(_note(tr("cmh.note.homogeneity")))
         self.direction_options = _note("")
         self.direction_options.setObjectName("cmhDirectionOptions")
         options_form.addRow(self.direction_options)
@@ -95,6 +102,7 @@ class CmhStrataEditor:
         self.method.currentIndexChanged.connect(lambda _index: self._changed(engine.P_METHOD))
         self.alternative.currentIndexChanged.connect(lambda _index: self._changed(engine.ALTERNATIVE))
         self.swap.toggled.connect(self._sync)
+        self.homogeneity.toggled.connect(lambda _checked: self._changed(engine.HOMOGENEITY))
         self._saved_levels = {engine.EXPOSED: saved.get(engine.EXPOSED), engine.EVENT: saved.get(engine.EVENT)}
         self._sync()
 
@@ -214,6 +222,7 @@ class CmhStrataEditor:
             engine.INPUT: self.input.currentData(),
             engine.STRATUM: self.stratum.currentData(),
             engine.SWAP: self.swap.isChecked(),
+            engine.HOMOGENEITY: self.homogeneity.isChecked(),
             engine.P_METHOD: self.method.currentData(),
             engine.ALTERNATIVE: self.alternative.currentData(),
         }
