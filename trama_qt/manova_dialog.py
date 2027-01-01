@@ -43,12 +43,6 @@ class ColumnList(ConditionOrder):
         self.down.setObjectName(f"{name}Down")
         self.list.setMaximumHeight(max(90, min(24 * rows + 8, 24 * len(columns) + 8)))
 
-    def showEvent(self, event):
-        # A dialog reopened on an error focuses this list before the style sheet is applied, and the rows keep the
-        # unstyled height; lay them out again once the list is shown.
-        super().showEvent(event)
-        self.list.doItemsLayout()
-
     def untick(self, names):
         """Untick ``names`` without moving them; True when something changed."""
         changed = False

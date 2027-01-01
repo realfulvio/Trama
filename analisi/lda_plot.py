@@ -77,21 +77,26 @@ def graph(method, frame, options=None):
         raise FieldError(METHOD, tr("lda.graph.missing"))
     if engine.axis_name(1) not in frame.columns:
         raise FieldError(METHOD, tr("lda.graph.no_axes"))
+    columns = engine.axis_name(1), engine.axis_name(2)
+    return draw_points(frame, *columns, tr("lda.graph.title"), columns, METHOD)
+
+
+def draw_points(frame, x_name, y_name, title, labels, method):
+    """The two discriminant views use the same markers, legend and worksheet selection metadata."""
     training = (frame["Set"] == engine.TRAINING).to_numpy()
     observed, predicted = frame["Observed class"].astype(str).to_numpy(), frame["Predicted class"].astype(str).to_numpy()
     shown = np.where(training, observed, predicted)
     classes = list(dict.fromkeys(observed[training].tolist()))
     place = {label: index for index, label in enumerate(classes)}
     codes = np.array([place[label] for label in shown], dtype=np.intp)
-    x = frame[engine.axis_name(1)].to_numpy(dtype=float)
-    plane = engine.axis_name(2) in frame.columns
+    x = frame[x_name].to_numpy(dtype=float)
+    plane = y_name in frame.columns
     if plane:
-        y = frame[engine.axis_name(2)].to_numpy(dtype=float)
+        y = frame[y_name].to_numpy(dtype=float)
     else:
         y = codes + NEW_PLACE
         y[training] = codes[training] - 0.08 + _spread(codes[training], len(classes))
-    figure, axes = _plot(tr("lda.graph.title"), engine.axis_name(1),
-                         engine.axis_name(2) if plane else tr("lda.graph.class"))
+    figure, axes = _plot(title, labels[0], labels[1] if plane else tr("lda.graph.class"))
     colors, size, raster = palette(), 3.0 if len(x) > DENSE else 6.5, len(x) > RASTER_ROWS
     if not plane:
         _bands(axes, classes, colors)
@@ -128,7 +133,7 @@ def graph(method, frame, options=None):
     axes.autoscale_view(scaley=plane)
     _legend(figure, handles, captions)
     setattr(figure, ATTR_DATA, {
-        "method": METHOD, "x": x, "y": y, "plane": plane, "training": training,
+        "method": method, "axes": labels, "x": x, "y": y, "plane": plane, "training": training,
         "rows": frame["Source row"].to_numpy(dtype=np.int64), "tokens": frame["Row identity"].tolist(),
         "names": frame["Label"].astype(str).tolist() if "Label" in frame.columns else [""] * len(frame),
         "observed": observed, "predicted": predicted, "selected": None})

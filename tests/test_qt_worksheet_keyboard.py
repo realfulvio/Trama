@@ -116,10 +116,15 @@ class WorksheetKeyboard(unittest.TestCase):
         from PySide6.QtCore import QPoint
         header = self.view.horizontalHeader()
         col = 2
-        x = header.sectionViewportPosition(col) + header.sectionSize(col) // 2
         for y, first in ((header.height() // 6, 1), (header.height() * 5 // 6, 2)):
+            # High-DPI offscreen desktops may leave the second replicate beyond the viewport.
+            self.view.scrollTo(self.view.model().index(0, col))
+            self.app.processEvents()
+            point = QPoint(header.sectionViewportPosition(col) + header.sectionSize(col) // 2, y)
+            self.assertTrue(header.viewport().rect().contains(point))
+            self.assertEqual(header.logicalIndexAt(point), col)
             QTest.mouseClick(header.viewport(), Qt.MouseButton.LeftButton,
-                             Qt.KeyboardModifier.NoModifier, QPoint(x, y))
+                             Qt.KeyboardModifier.NoModifier, point)
             self.assertEqual(self.view.box(), (0, first, self.view.model().rowCount() - 1, 2))
         model = self.view.model()
         self.assertEqual(model.headerData(2, Qt.Orientation.Horizontal), "Group A\nA\nA:Y2")

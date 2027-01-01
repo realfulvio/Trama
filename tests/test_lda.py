@@ -543,7 +543,7 @@ class LinearDiscriminantTests(unittest.TestCase):
     # -- catalog, text, graph ----------------------------------------------------------------------------------------
     def test_catalog_entry(self):
         self.assertIn(engine.METHOD, METHODS)
-        self.assertEqual(GROUPS["Data Exploration and Summary"][-1], engine.METHOD)
+        self.assertEqual(GROUPS["Data Exploration and Summary"][-2:], (engine.METHOD, "Quadratic discriminant analysis"))
 
     def test_every_text_has_both_languages_and_the_same_placeholders(self):
         from analisi.lda_text import EN, IT

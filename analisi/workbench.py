@@ -117,7 +117,7 @@ from . import ridge_logit, ridge_logit_plot
 from . import elastic_net, elastic_net_plot
 from . import enet_logit, enet_logit_plot
 from . import huber_regression, huber_regression_plot
-from . import lda, lda_plot
+from . import lda, lda_plot, qda, qda_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -205,6 +205,7 @@ from .rank_graphs import rank_plot_options, rank_test_figure
 from .rank_tests import (MANN_WHITNEY, OPTIONS as RANK_OPTIONS, WILCOXON, is_legacy as legacy_rank_test,
                          rank_table_only, rank_test)
 from .hodges_lehmann import attach as attach_hodges_lehmann, check_options as check_hodges_lehmann
+from .wilcoxon_walsh import attach as attach_wilcoxon_walsh, check_options as check_wilcoxon_walsh
 from .row_tests import ROW_TESTS, OPTIONS as ROW_TEST_OPTIONS, row_tests
 from . import fdr_control
 from .survival_input import (PAIRWISE_CORRECTION, PAIRWISE_CONTROL, PAIRWISE_ADJUSTED, PAIRWISE_ALPHA,
@@ -411,6 +412,7 @@ METHODS = {
     enet_logit.METHOD: enet_logit.OPTIONS,
     huber_regression.METHOD: huber_regression.OPTIONS,
     lda.METHOD: lda.OPTIONS,
+    qda.METHOD: qda.OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -624,7 +626,7 @@ GROUPS = {
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION,
-                                     lda.METHOD),
+                                     lda.METHOD, qda.METHOD),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
                               NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, enet_logit.METHOD, huber_regression.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
@@ -668,7 +670,7 @@ GRAPH_METHODS = frozenset({
     *elastic_net_plot.METHODS,
     *enet_logit_plot.METHODS,
     *huber_regression_plot.METHODS,
-    *lda_plot.METHODS,
+    *lda_plot.METHODS, *qda_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1862,6 +1864,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return huber_regression.huber_regression(frame, o, join_data=join_data, cancel=cancel)
     if method in huber_regression_plot.METHODS:
         return huber_regression_plot.graph(method, frame, o)
+    if method == qda.METHOD:
+        return qda.quadratic_discriminant(frame, o, join_data=join_data, cancel=cancel)
+    if method in qda_plot.METHODS:
+        return qda_plot.graph(method, frame, o)
     if method == lda.METHOD:
         return lda.linear_discriminant(frame, o, join_data=join_data, cancel=cancel)
     if method in lda_plot.METHODS:
@@ -1882,6 +1888,9 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         if method == MANN_WHITNEY:
             check_hodges_lehmann(o)
             result = attach_hodges_lehmann(result, frame, o, legacy=False, cancel=cancel)
+        if method == WILCOXON:
+            check_wilcoxon_walsh(o)
+            result = attach_wilcoxon_walsh(result, frame, o, legacy=False, cancel=cancel)
         if not plots:
             return result
         positions = result.table_contexts["Ranks"]["positions"]
@@ -1893,6 +1902,9 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         if method == MANN_WHITNEY:
             check_hodges_lehmann(o)
             result = attach_hodges_lehmann(result, frame, o, legacy=True, cancel=cancel)
+        if method == WILCOXON:
+            check_wilcoxon_walsh(o)
+            result = attach_wilcoxon_walsh(result, frame, o, legacy=True, cancel=cancel)
         if not plots:
             return result
         ranks_df, positions = rank_table_only(method, frame, o)

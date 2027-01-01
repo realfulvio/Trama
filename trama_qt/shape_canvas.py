@@ -130,7 +130,7 @@ class QtShapeCanvas(ShapeController):
         if key == "escape" and self.gesture is None and self.mode == "select":
             self.set_mode(None)
             return True
-        return super().key(key)
+        return super().key(key, pixel_ratio=self.canvas.device_pixel_ratio)
 
 
 class GraphDrawing:

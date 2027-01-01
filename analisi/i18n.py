@@ -1172,6 +1172,22 @@ _GRAPH_EN = {
     "axis_guides.note.unsupported_one": ("The {axis} axis does not support numeric guides or bands; "
                                          "only the {other} axis can be used."),
     "axis_guides.note.decimal_hint": "Labels are literal text; commas inside labels are preserved.",
+    "axis_guides.preview.accessible_name": "Graph preview with reference lines and ranges",
+    "axis_guides.preview.hint": ("Drag a line or a range along its axis; drag a handle to move one bound. "
+                                  "Arrow keys move the selection by one logical pixel (Shift: ten). Esc cancels the drag."),
+    "axis_guides.preview.status_hint": "Drag a line or range; arrow keys move it; Esc cancels.",
+    "axis_guides.preview.field_hint": "Use a dot or a comma for decimals; values keep full precision.",
+    "axis_guides.preview.hidden": "Hidden item: not drawn in the preview. Edit its values with the numeric fields.",
+    "axis_guides.preview.unavailable": "Preview unavailable for this graph.",
+    "axis_guides.preview.limit_breaks": ("Broken axes: the preview is a schematic without the breaks; "
+                                         "positions follow the full data axis."),
+    "axis_guides.preview.limit_secondary": "The right Y axis is shown; guides and ranges apply to the primary axis.",
+    "axis_guides.preview.limit_sampled": "Simplified preview: {count} long series are sampled.",
+    "axis_guides.preview.limit_partial": "Simplified preview: some drawing elements are not reproduced.",
+    "axis_guides.preview.limit_scale": ("Preview limits: scale {scale} is shown approximately; "
+                                        "direct dragging is disabled on that axis."),
+    "axis_guides.preview.selected_guide": "{axis} guide, value {value}",
+    "axis_guides.preview.selected_band": "{axis} range, from {lower} to {upper}",
     "axis_guides.yes": "Yes",
     "axis_guides.no": "No",
     "axis_guides.error.guide_record": "Invalid axis guide record.",
@@ -1656,6 +1672,23 @@ _GRAPH_IT = {
     "axis_guides.note.unsupported_one": ("L'asse {axis} non supporta guide o fasce numeriche; "
                                          "è disponibile solo l'asse {other}."),
     "axis_guides.note.decimal_hint": "Le etichette sono testo letterale; le virgole nelle etichette restano intatte.",
+    "axis_guides.preview.accessible_name": "Anteprima del grafico con linee e fasce di riferimento",
+    "axis_guides.preview.hint": ("Trascina una linea o una fascia lungo il suo asse; trascina una maniglia per "
+                                  "spostare un estremo. Le frecce spostano di un pixel logico (Shift: dieci). "
+                                  "Esc annulla il trascinamento."),
+    "axis_guides.preview.status_hint": "Trascina una linea o una fascia; le frecce la spostano; Esc annulla.",
+    "axis_guides.preview.field_hint": "Usa il punto o la virgola per i decimali; i valori restano alla massima precisione.",
+    "axis_guides.preview.hidden": "Oggetto nascosto: non è disegnato nell'anteprima. Regola i valori con i campi numerici.",
+    "axis_guides.preview.unavailable": "Anteprima non disponibile per questo grafico.",
+    "axis_guides.preview.limit_breaks": ("Assi spezzati: l'anteprima è schematica, senza interruzioni; "
+                                         "le posizioni seguono l'asse dati completo."),
+    "axis_guides.preview.limit_secondary": "L'asse Y destro è mostrato; guide e fasce si riferiscono all'asse primario.",
+    "axis_guides.preview.limit_sampled": "Anteprima semplificata: {count} serie lunghe sono campionate.",
+    "axis_guides.preview.limit_partial": "Anteprima semplificata: alcuni elementi del disegno non sono riprodotti.",
+    "axis_guides.preview.limit_scale": ("Limiti dell'anteprima: la scala {scale} è mostrata in modo approssimato; "
+                                        "il trascinamento diretto è disattivato su quell'asse."),
+    "axis_guides.preview.selected_guide": "Guida {axis}, valore {value}",
+    "axis_guides.preview.selected_band": "Fascia {axis}, da {lower} a {upper}",
     "axis_guides.yes": "Sì",
     "axis_guides.no": "No",
     "axis_guides.error.guide_record": "Record guida asse non valido.",
@@ -7796,6 +7829,17 @@ _IT.update(_HL_IT)
 for _key in ("hl.field.estimate", "hl.field.level", "hl.choice.90", "hl.choice.95", "hl.choice.99"):
     KEY_BY_LABEL.setdefault(_HL_EN[_key], _key)
 
+# Paired Hodges–Lehmann estimate on Wilcoxon signed-rank.
+from .wilcoxon_walsh_text import EN as _WALSH_EN, IT as _WALSH_IT  # noqa: E402
+
+_WALSH_CLASH = sorted(_key for _key in _WALSH_EN if _key in _EN)
+if _WALSH_CLASH:
+    raise RuntimeError("Paired Hodges–Lehmann catalog keys already in use: " + ", ".join(_WALSH_CLASH))
+_EN.update(_WALSH_EN)
+_IT.update(_WALSH_IT)
+for _key in ("walsh.field.estimate", "walsh.field.level"):
+    KEY_BY_LABEL.setdefault(_WALSH_EN[_key], _key)
+
 # Two-sample Cramér–von Mises. Shared words such as Response and Group keep the caption they already had.
 from .cramer_von_mises_text import EN as _CVM_EN, IT as _CVM_IT  # noqa: E402
 
@@ -7834,6 +7878,12 @@ for _key in ("huber.method", "huber.graph.method", "huber.field.response", "hube
 
 # Linear discriminant analysis. Shared words such as Predictors and Row labels keep their captions.
 from .lda_text import EN as _LDA_EN, IT as _LDA_IT  # noqa: E402
+from .qda_text import EN as _QDA_EN, IT as _QDA_IT  # noqa: E402
+
+_EN.update(_QDA_EN)
+_IT.update(_QDA_IT)
+for _key in ("qda.method", "qda.graph.method"):
+    KEY_BY_LABEL.setdefault(_QDA_EN[_key], _key)
 
 _LDA_CLASH = sorted(_key for _key in _LDA_EN if _key in _EN)
 if _LDA_CLASH:

@@ -66,6 +66,12 @@ class ConditionOrder(QWidget):
         self.list.itemChanged.connect(lambda *_: self.changed.emit())
         self._sync_buttons()
 
+    def showEvent(self, event):
+        # A dialog reopened on an error focuses this list before the style sheet is applied, and the rows keep the
+        # unstyled height; lay them out again once the list is shown.
+        super().showEvent(event)
+        self.list.doItemsLayout()
+
     def values(self):
         return [self.list.item(row).text() for row in range(self.list.count())
                 if self.list.item(row).checkState() == Qt.CheckState.Checked]

@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
 from analisi import lda as engine
-from analisi import lda_plot as plot
+from analisi import lda_plot as plot, qda, qda_plot
 from analisi.i18n import tr
 from analisi.pcoa_plot import nearest
 
@@ -54,15 +54,16 @@ def show_source_row(window, run, table, position):
 
 
 def _parent_analysis(window, run):
-    return (run, run.title) if run.method == engine.METHOD else _parent(window, run)
+    return (run, run.title) if run.method in (engine.METHOD, qda.METHOD) else _parent(window, run)
 
 
 def _describe(meta, index, parent):
     training = bool(meta["training"][index])
     sheet = _source_sheet(parent, engine.SCORES, engine.TRAINING if training else engine.NEW) if parent else None
-    values = f"{engine.axis_name(1)} = {float(meta['x'][index])!r}"
+    x_name, y_name = meta.get("axes", (engine.axis_name(1), engine.axis_name(2)))
+    values = f"{x_name} = {float(meta['x'][index])!r}"
     if meta["plane"]:
-        values += f", {engine.axis_name(2)} = {float(meta['y'][index])!r}"
+        values += f", {y_name} = {float(meta['y'][index])!r}"
     return tr("lda.select.training" if training else "lda.select.new", row=int(meta["rows"][index]),
               sheet=sheet or "–", name=meta["names"][index] or "–", observed=meta["observed"][index],
               predicted=meta["predicted"][index], values=values)
@@ -75,6 +76,7 @@ def attach_graph_interactions(window, page, canvas, run):
     if not meta or not figure.axes:
         return
     axes, (parent, _) = figure.axes[0], _parent_analysis(window, run)
+    source_table = qda.POINTS if run.method == qda_plot.METHOD else engine.SCORES
     banner = QLabel(tr("lda.select.hint"))
     banner.setObjectName("infoBanner")
     banner.setWordWrap(True)
@@ -102,12 +104,12 @@ def attach_graph_interactions(window, page, canvas, run):
         index = nearest(meta, axes, (event.x, event.y))
         select(index)
         if index is not None and getattr(event, "dblclick", False):
-            show_source_row(window, run, engine.SCORES, index)
+            show_source_row(window, run, source_table, index)
 
     page.lda_select = select
     if meta.get("selected") is not None:  # the page is rebuilt: keep the point selected before
         select(meta["selected"], redraw=False)
-    page.lda_show_row = lambda: show_source_row(window, run, engine.SCORES, page.lda_selected)
+    page.lda_show_row = lambda: show_source_row(window, run, source_table, page.lda_selected)
     action = getattr(page, "lda_row_action", None)
     if action is not None:
         action.triggered.connect(lambda _checked=False: page.lda_show_row())

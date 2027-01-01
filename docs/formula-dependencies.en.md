@@ -4,6 +4,19 @@
 
 Open **Insert → Formula dependencies…** (`Ctrl+Shift+D`), the column header context menu, or the **Formula dependencies…** button inside the formula editor to inspect bidirectional relationships between source and calculated columns.
 
+## Read and edit a formula
+
+In a multiple-variables worksheet, select a cell and open **Change → Variable properties…**. Select a row to read its formula. Colours distinguish the source columns. Choose **Edit formula…** to open the editor beside the worksheet. To create a formula on a manual column choose **Add formula…**. If you have changed any names or types, confirm them with **OK** first. If a draft is already open, return to that draft and apply or cancel it.
+
+### Example with an angle in degrees
+
+1. Create an `Angle` column with the values 0, 60, 90 and 180. Press `=` in the first empty column.
+2. Type `=ROUND(`. Under **Functions**, select **Trigonometry** and search for `cos`. Press `Enter` to insert `COS()` with the cursor inside the parentheses.
+3. Type `RAD(Angle)` and press `→` to move past the closing parenthesis of `COS`. Type `, 4)`. The complete formula is `=ROUND(COS(RAD(Angle)), 4)`. With the cursor on 4, the hint next to **Formula** identifies the second argument of `ROUND`, the number of digits. Select the hint to see the explanation and example.
+4. Press `Enter` in the expression to calculate 1, 0.5, 0 and −1. **Undo** in the main window restores the previous state.
+
+If the expression is empty, type the full name of a calculated column and press `Tab` to load its formula. Changing the name preserves an existing draft. If the new name belongs to another calculated column, the first `Enter` in the expression selects **Replace formula**. Press `Enter` again to confirm, or choose a free name to keep both formulas.
+
 ## Exploration and navigation
 
 - **Current column and formula.** The panel displays the active column letter, role badge (**Formula**, **Source**, or **Missing**), and a selectable view of the stored formula.

@@ -752,6 +752,21 @@ def _batch_figure_styles_scenario(smoke, window):
     check_batch_styles(smoke, window)
 
 
+def _axis_previews_scenario(smoke, window):
+    from .axis_previews_smoke import run
+    run(smoke, window)
+
+
+def _special_cells_walsh_scenario(smoke, window):
+    from .special_cells_walsh_smoke import run
+    run(smoke, window)
+
+
+def _formula_assistance_scenario(smoke, window):
+    from .formula_assistance_smoke import run
+    run(smoke, window)
+
+
 def _worksheet_properties_scenario(smoke, window):
     from .worksheet_properties_smoke import run as worksheet_properties
     worksheet_properties(smoke, window)
@@ -1134,6 +1149,9 @@ def _analysis_defaults_scenario(smoke, window):
 
 SCENARIOS = {"qt-analysis-defaults": _analysis_defaults_scenario,
              "qt-xy-error-bands": _xy_error_bands_scenario, "qt-project-search": _project_search_scenario,
+             "qt-axis-previews": _axis_previews_scenario,
+             "qt-special-cells-walsh": _special_cells_walsh_scenario,
+             "qt-formula-assistance": _formula_assistance_scenario,
              "qt-worksheet-properties": _worksheet_properties_scenario, "qt-excel-workbook": _excel_scenario, "qt-worksheet-preview": _worksheet_preview_scenario,
              "qt-info-notes": _info_notes_scenario,
              "qt-text-info": _text_info_scenario,

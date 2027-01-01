@@ -48,7 +48,7 @@ from analisi import ridge_logit, ridge_logit_plot
 from analisi import elastic_net, elastic_net_plot
 from analisi import enet_logit, enet_logit_plot
 from analisi import huber_regression, huber_regression_plot
-from analisi import lda, lda_plot
+from analisi import lda, lda_plot, qda, qda_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative_plot
@@ -220,7 +220,7 @@ def _saved_recipe(run):
                               pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
                               *pls_regression_plot.METHODS, *ridge_regression_plot.METHODS,
                               *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS, *enet_logit_plot.METHODS,
-                              *huber_regression_plot.METHODS, *lda_plot.METHODS,
+                              *huber_regression_plot.METHODS, *lda_plot.METHODS, *qda_plot.METHODS,
                               *meta_cumulative_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
@@ -822,6 +822,7 @@ class MainWindow(QMainWindow):
         self.result_tabs = None
         self.cell_search = None  # Edit → Find/Replace in Cells, created on first use.
         self.duplicate_rows = None  # Edit → Find duplicate rows, created on first use.
+        self.special_cells = None  # Edit → Go to special cells, created on first use.
         self.project_search = None  # Edit → Find in Project, created on first use.
         self.table_font = font_preference(config_path())
         from .info_defaults import InfoDefaults
@@ -1202,6 +1203,8 @@ class MainWindow(QMainWindow):
           tip=qt("qt.find_cells_tip"))
         a("find_duplicates", qt("qt.find_duplicates"), self.open_duplicate_rows, icon="search",
           tip=qt("qt.find_duplicates_tip"))
+        a("go_to_special_cells", qt("qt.go_to_special_cells"), self.open_special_cells, icon="search",
+          shortcut="F5", tip=qt("qt.go_to_special_cells_tip"))
         a("replace_cells", qt("qt.replace_cells"), lambda: self.open_cell_search(replace=True), icon="type",
           shortcut="Ctrl+H", tip=qt("qt.replace_cells_tip"))
         a("find_project", qt("qt.find_project"), self.open_project_search, icon="search",
@@ -1300,6 +1303,7 @@ class MainWindow(QMainWindow):
         a("kmedoids", tr("kmedoids.menu"), lambda: self.analyze(method=kmedoids.METHOD))
         a("permanova_factorial", tr("pfact.menu"), lambda: self.analyze(method=permanova_factorial.METHOD))
         a("lda", tr("lda.menu"), lambda: self.analyze(method=lda.METHOD))
+        a("qda", tr("qda.menu"), lambda: self.analyze(method=qda.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
         a("mann_kendall", tr("mk.menu"), lambda: self.analyze(method=mann_kendall.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
@@ -1607,6 +1611,16 @@ class MainWindow(QMainWindow):
             self.duplicate_rows = DuplicateRowsPanel(self)
         self.duplicate_rows.present()
 
+    def open_special_cells(self):
+        """Edit → Go to special cells…: one reusable read-only panel per window."""
+        if self.busy():
+            return
+        from .special_cells import SpecialCellsPanel
+
+        if self.special_cells is None:
+            self.special_cells = SpecialCellsPanel(self)
+        self.special_cells.present()
+
     def open_project_search(self):
         """Edit → Find in Project…: one reusable read-only panel on the active project tab."""
         from .project_search import ProjectSearchPanel
@@ -1826,16 +1840,20 @@ class MainWindow(QMainWindow):
         graph_clipboard = kind == "graph" and self.drawing.problem() is None
         from .cell_search import search_target
         from .duplicate_rows import can_find_duplicates
+        from .special_cells import can_go_to_special_cells
 
         searchable = search_target(self) if has_table else None
         self.actions["find_cells"].setEnabled(searchable is not None)
         self.actions["find_duplicates"].setEnabled(idle and can_find_duplicates(self))
+        self.actions["go_to_special_cells"].setEnabled(idle and can_go_to_special_cells(self))
         self.actions["replace_cells"].setEnabled(searchable is not None)  # Results open the panel in search mode.
         self.actions["find_project"].setEnabled(idle)
         if self.cell_search is not None and self.cell_search.isVisible():
             self.cell_search.refresh_target()
         if self.duplicate_rows is not None and self.duplicate_rows.isVisible():
             self.duplicate_rows.sync_context()
+        if self.special_cells is not None and self.special_cells.isVisible():
+            self.special_cells.sync_context()
         self.actions["copy"].setEnabled(has_table or graph_clipboard or kind == "info")
         self.actions["paste"].setEnabled(((editable or kind == "info") and idle) or graph_clipboard)
         for key in ("duplicate_family", "save_family", "family_data", "family_info", "family_results",
@@ -1985,7 +2003,7 @@ class MainWindow(QMainWindow):
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ternary_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "marginal_scatter", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
                     "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "enet_logit", "huber_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "lda", "sign_test", "mann_kendall", "control_chart", "gage_rr", "process_capability", "manova",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "lda", "qda", "sign_test", "mann_kendall", "control_chart", "gage_rr", "process_capability", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -3039,6 +3057,8 @@ class MainWindow(QMainWindow):
             self.cell_search.sheet_changed()
         if self.duplicate_rows is not None:
             self.duplicate_rows.invalidate()
+        if self.special_cells is not None:
+            self.special_cells.on_sheet_transition()
         self._sync_formula_dependencies()
         self._sync_workspace_bars()
         page = Page("")
@@ -3105,6 +3125,8 @@ class MainWindow(QMainWindow):
             self.cell_search.sheet_changed()
         if self.duplicate_rows is not None:
             self.duplicate_rows.invalidate()
+        if self.special_cells is not None:
+            self.special_cells.on_sheet_transition()
         self.sessions.active.visit(self._sheet_identity(self.selected))
         self.cell_label.setText("")
         self.sheet = None
@@ -4330,7 +4352,7 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and result is not None:
                 page.pcoa_rows_action = QAction(tr("pcoa.select.show_rows"), page)
                 page.command(page.pcoa_rows_action)
-            if run.method == lda.METHOD and result is not None:
+            if run.method in (lda.METHOD, qda.METHOD) and result is not None:
                 page.lda_row_action = QAction(tr("lda.select.show_rows"), page)
                 page.command(page.lda_row_action)
             if run.method == kmedoids.METHOD and result is not None:
@@ -4430,7 +4452,7 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and hasattr(page, "pcoa_rows_action"):
                 from .pcoa import attach_result_interactions as attach_pcoa_results
                 attach_pcoa_results(self, page, results, run)
-            if run.method == lda.METHOD and hasattr(page, "lda_row_action"):
+            if run.method in (lda.METHOD, qda.METHOD) and hasattr(page, "lda_row_action"):
                 from .lda import attach_result_interactions as attach_lda_results
                 attach_lda_results(self, page, results, run)
             if run.method == kmedoids.METHOD and hasattr(page, "kmedoids_rows_action"):
@@ -5028,6 +5050,8 @@ class MainWindow(QMainWindow):
     # == worksheet editing =======================================================================
     def cell_changed(self, current):
         self._update_freeze_formula_action()
+        if self.special_cells is not None and self.special_cells.isVisible():
+            self.special_cells.sync_context()
         if not current.isValid():
             self.cell_label.setText("")
             return
@@ -5530,10 +5554,16 @@ class MainWindow(QMainWindow):
             column = self.sheet.currentIndex().column() if self.sheet is not None else -1
         project = self.project
         dialog = VariablesDialog(self, project.tables[title],
-                                 lambda changes: project.change_variables(title, changes), column=column)
+                                 lambda changes: project.change_variables(title, changes), column=column,
+                                 editing_formula=self.formula_editor is not None)
         try:
             if dialog.exec() == VariablesDialog.DialogCode.Accepted:
                 self._apply_edit(title, lambda: dialog.affected)
+            elif (dialog.requested_column is not None and self.project is project
+                  and self.selected == ("data", title) and project.tables.get(title) is dialog.dataset
+                  and self.actions["variable_properties"].isEnabled()
+                  and dialog.dataset.columns == dialog.columns and self.formula_editor is None):
+                self.edit_formula_in_column(dialog.requested_column)
         finally:
             dialog.deleteLater()
 
@@ -5655,6 +5685,17 @@ class MainWindow(QMainWindow):
         self._refresh_formula_dependencies_draft()
         panel.focus_input()
 
+        def reveal_target():
+            # The splitter only knows its final viewport after the editor is shown.
+            if self.formula_editor is not panel or self.sheet is None:
+                return
+            target = panel.destination_column()
+            if target is not None and target < len(panel.columns):
+                row = max(0, self.sheet.currentIndex().row())
+                self.sheet.scrollTo(self.sheet.model().index(row, target))
+
+        QTimer.singleShot(0, panel, reveal_target)
+
     def open_formula_dependencies(self, column=None, *, column_name=None):
         if self.busy():
             return
@@ -5692,7 +5733,7 @@ class MainWindow(QMainWindow):
         if (self.formula_editor is not panel or self.gallery is not None or self.selected != ("data", title)
                 or self.project.tables.get(title) is not panel.dataset or self.busy()):
             return
-        values = panel.formula_input()
+        values = panel.formula_for_apply()
         if values is None:
             return
         name, expression = values
@@ -8224,6 +8265,8 @@ class MainWindow(QMainWindow):
             self.project_search.invalidate_for_project_switch()
         if self.duplicate_rows is not None:
             self.duplicate_rows.invalidate()
+        if self.special_cells is not None:
+            self.special_cells.invalidate()
         self._install()
 
     def switch_project(self, session):
@@ -8321,6 +8364,8 @@ class MainWindow(QMainWindow):
             self.project_search.invalidate_for_project_switch()
         if self.duplicate_rows is not None:
             self.duplicate_rows.invalidate()
+        if self.special_cells is not None:
+            self.special_cells.invalidate()
         self._install()
 
     def confirm_close(self, *, updating=False):
@@ -8477,6 +8522,8 @@ class MainWindow(QMainWindow):
                 self.project_search.invalidate_for_project_switch()
             if self.duplicate_rows is not None:
                 self.duplicate_rows.invalidate()
+            if self.special_cells is not None:
+                self.special_cells.invalidate()
         else:
             self.project_number = max(self.project_number + 1, project.number)
             project.number = self.project_number
@@ -8922,6 +8969,8 @@ class MainWindow(QMainWindow):
             self.project_search.close()
         if self.duplicate_rows is not None:
             self.duplicate_rows.close()
+        if self.special_cells is not None:
+            self.special_cells.close()
         self._drop_gallery()
         self.worker.shutdown(wait=False, cancel_futures=True)
         if self.recovery is not None:  # Every project was saved or discarded: their copies go.

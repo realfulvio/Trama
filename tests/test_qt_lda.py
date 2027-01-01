@@ -41,13 +41,13 @@ except ImportError:  # the engine is missing: only the catalog test below can sp
 
 
 class DiscriminantCatalogTests(unittest.TestCase):
-    def test_the_command_closes_the_multivariate_menu_and_its_catalog_group(self):
-        self.assertEqual(GROUPS["Data Exploration and Summary"][-1], "Linear discriminant analysis")
+    def test_linear_precedes_quadratic_in_the_multivariate_menu_and_its_catalog_group(self):
+        self.assertEqual(GROUPS["Data Exploration and Summary"][-2], "Linear discriminant analysis")
         from trama_qt.classic_bar import MENU_LAYOUT, Submenu
         menu = next(item for item in dict(MENU_LAYOUT)["Analyze"]
                     if isinstance(item, Submenu) and "kmeans_assignment_plot" in item.keys)
         self.assertEqual(menu.keys, ("factor_analysis", "permanova", "pcoa", "permanova_factorial", "kmedoids",
-                                     "kmeans_assignment_plot", "lda"))
+                                     "kmeans_assignment_plot", "lda", "qda"))
 
 
 def _app():
@@ -475,6 +475,27 @@ print('scale ok')
         self.assertEqual(float(clipboard.text().splitlines()[-1]), tables[engine.MEANS].iloc[1, 1])
 
     # -- refusals ----------------------------------------------------------------------------------------------------
+    def test_reopening_on_predictors_error_keeps_styled_rows_separate(self):
+        from trama_qt.analysis_dialog import AnalysisDialog
+        project = self.window.project
+        title = adapter.ESTIMATION
+        recipe = adapter.recipe()
+        dialog = AnalysisDialog(self.window, project.tables[title].frame(mask_excluded=True),
+                                current=(engine.METHOD, recipe), error="Invalid predictors",
+                                error_field=engine.PREDICTORS, join_sources=project.join_sources(title),
+                                join_left=title)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        self.app.processEvents()
+        listing = dialog.lda.predictors.list
+        self.assertEqual(dialog.lda.predictors.values(), recipe[engine.PREDICTORS])
+        self.assertTrue(dialog.banner.isVisible())
+        self.assertIs(dialog.focusWidget(), listing)
+        rows = [listing.visualItemRect(listing.item(i)) for i in range(listing.count())]
+        self.assertGreater(len(rows), 2)
+        for previous, current in zip(rows, rows[1:]):
+            self.assertLess(previous.bottom(), current.top(), (previous, current))
+
     def test_refusals_of_the_dialog_name_the_field_and_page_without_a_fit(self):
         fits, recipe = engine.STATS["fits"], adapter.recipe()
         dialog = self.dialog_for()

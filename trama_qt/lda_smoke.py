@@ -68,6 +68,10 @@ def fill(dialog, recipe, linked=False):
 class DiscriminantSmoke(HuberSmoke):
     """The window driver of the Huber smoke (import, dialogs, exports, screenshots) with the steps of this analysis."""
 
+    action = "lda"
+    model = engine
+    graph_method = plot.METHOD
+
     def __init__(self, folder, dark=False, size=None):
         Smoke.__init__(self, folder)
         self.dark, self.size, self.saved = dark, size, None
@@ -76,11 +80,11 @@ class DiscriminantSmoke(HuberSmoke):
     # -- driving -----------------------------------------------------------------------------------------------------
     def pick(self, dialog):
         from .labels import method_label
-        dialog.query.setText(method_label(engine.METHOD))
+        dialog.query.setText(method_label(self.model.METHOD))
         items = [dialog.methods.topLevelItem(group).child(row)
                  for group in range(dialog.methods.topLevelItemCount())
                  for row in range(dialog.methods.topLevelItem(group).childCount())]
-        dialog._picked(next(item for item in items if item.data(0, Qt.ItemDataRole.UserRole) == engine.METHOD))
+        dialog._picked(next(item for item in items if item.data(0, Qt.ItemDataRole.UserRole) == self.model.METHOD))
 
     def keys(self, dialog):
         """Tab, Shift+Tab and F1 on the first page (the driver of the Huber smoke, on this editor)."""
@@ -119,8 +123,8 @@ class DiscriminantSmoke(HuberSmoke):
     def analyse(self, recipe, linked=False, record=False, sheet="stima"):
         window = self.window
         window.open_sheet(("data", sheet))
-        self.ask(window.actions["lda"].trigger, self.script(recipe, linked, record))
-        run = next(item for item in reversed(window.project.runs) if item.method == engine.METHOD)
+        self.ask(window.actions[self.action].trigger, self.script(recipe, linked, record))
+        run = next(item for item in reversed(window.project.runs) if item.method == self.model.METHOD)
         self.expect(run.calculation_error is None and run.result is not None, f"error: {run.calculation_error}")
         return run
 
@@ -173,10 +177,38 @@ class DiscriminantSmoke(HuberSmoke):
             return False
         runs = len(window.project.runs)
         window.open_sheet(("data", "partizione"))
-        self.ask(window.actions["lda"].trigger, script)
+        self.ask(window.actions[self.action].trigger, script)
         self.expect(len(seen) == 2 and seen[1][0] == engine.FOLD and seen[1][2] and "2" in seen[1][1]
                     and str(first) in seen[1][1] and len(window.project.runs) == runs, f"wrong partition: {seen}")
         self.note(f"class in one fold only: {seen[-1]}")
+
+    def predictor_rows_on_error(self):
+        """A collinear predictor reopens the styled list on the offending field."""
+        window, seen = self.window, []
+        frame = window.project.tables["stima"].raw.copy()
+        frame.attrs.clear()
+        frame["Copia"] = 2 * frame["X"]
+        window.project.add_tables({"doppio": frame})
+        recipe = {**self.adapter.recipe(sheet=None), engine.PREDICTORS: ["X", "Y", "Copia"]}
+
+        def script(dialog):
+            if not seen:
+                seen.append(None)
+                return self.script(recipe)(dialog)
+            listing = dialog.lda.predictors.list
+            self.shot(dialog, "dialog-predictors-refused")
+            rows = [listing.visualItemRect(listing.item(i)) for i in range(listing.count())]
+            self.expect(len(rows) >= 3 and all(a.bottom() < b.top() for a, b in zip(rows, rows[1:])),
+                        f"overlapping predictor rows: {rows}")
+            self.expect(dialog.lda.predictors.values() == recipe[engine.PREDICTORS], "predictor order changed")
+            seen.append(dialog.error_field)
+            return False
+
+        runs = len(window.project.runs)
+        window.open_sheet(("data", "doppio"))
+        self.ask(window.actions[self.action].trigger, script)
+        self.expect(seen == [None, engine.PREDICTORS] and len(window.project.runs) == runs,
+                    f"unexpected collinearity result: {seen}")
 
     def escape(self):
         from PySide6.QtTest import QTest
@@ -189,7 +221,7 @@ class DiscriminantSmoke(HuberSmoke):
             self.expect(dialog.result is None, "Esc left a result")
             return False
         window.open_sheet(("data", "stima"))
-        self.ask(window.actions["lda"].trigger, script)
+        self.ask(window.actions[self.action].trigger, script)
         self.expect(len(window.project.runs) == runs, "Esc added a result")
 
     def digits(self, run):
@@ -220,7 +252,7 @@ class DiscriminantSmoke(HuberSmoke):
 
     def _graph(self, parent):
         return next(i for i, item in enumerate(self.window.project.runs)
-                    if item.method == plot.METHOD and item.source.analysis_id == parent.uid)
+                    if item.method == self.graph_method and item.source.analysis_id == parent.uid)
 
     def graph(self, first, run):
         window, project, fits = self.window, self.window.project, engine.STATS["fits"]
@@ -300,7 +332,7 @@ class DiscriminantSmoke(HuberSmoke):
         recipe = {engine.CLASS: "G", engine.PREDICTORS: names, engine.VALIDATE: True, engine.FOLD: "F"}
         window.open_sheet(("data", "lungo"))
         with mock.patch.object(engine, "estimate", wraps=engine.estimate) as estimated:
-            self.ask(window.actions["lda"].trigger, self.script(recipe), wait=False)
+            self.ask(window.actions[self.action].trigger, self.script(recipe), wait=False)
             end = time.monotonic() + 60
             while window.job is not None and not estimated.called and time.monotonic() < end:
                 self.app.processEvents()
@@ -322,17 +354,17 @@ class DiscriminantSmoke(HuberSmoke):
         other.error = lambda error: self.problem(f"error shown on reopen: {error}")
         other.show()
         try:
-            fits = engine.STATS["fits"]
+            fits = self.model.STATS["fits"]
             other.open_path(self.saved)
             self.wait(other)
             for index, item in enumerate(other.project.runs):
-                other.open_sheet(("graph" if item.method == plot.METHOD else "result", index))
+                other.open_sheet(("graph" if item.method == self.graph_method else "result", index))
                 self.wait(other)
-            self.expect(engine.STATS["fits"] == fits, "reopening a valid project fitted again")
+            self.expect(self.model.STATS["fits"] == fits, "reopening a valid project fitted again")
             again = next(item for item in other.project.runs if item.options == run.options)
             self.expect(self.adapter.case(again.result) == self.adapter.case(run.result), "reopened numbers differ")
             self.expect(all(item.result.figure is not None for item in other.project.runs
-                            if item.method == plot.METHOD), "reopened without the graph")
+                            if item.method == self.graph_method), "reopened without the graph")
             self.shot(other, "reopened")
             self.note("saved and reopened: same numbers, recipe, map and graph; 0 fits")
         finally:
@@ -380,6 +412,7 @@ class DiscriminantSmoke(HuberSmoke):
                 window.project.save(self.saved)
                 self.reopen(run)
             self.two_classes()
+            self.predictor_rows_on_error()
             self.cancel()
         except Exception:  # noqa: BLE001 - the report must say what broke, then the next language runs.
             self.problem("stopped:\n" + traceback.format_exc())
@@ -389,7 +422,7 @@ class DiscriminantSmoke(HuberSmoke):
     def report(self):
         status = super().report()
         path = self.folder / "report.txt"
-        text = path.read_text(encoding="utf-8").replace("Huber regression smoke", "Linear discriminant analysis smoke")
+        text = path.read_text(encoding="utf-8").replace("Huber regression smoke", self.model.METHOD + " smoke")
         path.write_text(text, encoding="utf-8")
         return status
 

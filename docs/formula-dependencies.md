@@ -4,6 +4,19 @@
 
 Apri **Inserisci → Dipendenze formula…** (`Ctrl+Shift+D`), il menu contestuale sull’intestazione di colonna oppure il pulsante **Dipendenze formula…** nell’editor delle formule per esplorare in modo bidirezionale le relazioni tra colonne sorgente e colonne calcolate.
 
+## Leggere e modificare una formula
+
+In un foglio a più variabili seleziona una cella e apri **Cambia → Proprietà variabili…**. Seleziona una riga per leggere la formula. I colori distinguono le colonne di origine. Con **Modifica formula…** apri l’editor accanto al foglio. Per creare una formula su una colonna di dati scegli **Aggiungi formula…**. Se hai modificato nomi o tipi, confermali con **OK** prima di aprire l’editor. Se c’è già una bozza aperta, torna a quella bozza per applicarla o annullarla.
+
+### Esempio con un angolo in gradi
+
+1. Crea una colonna `Angolo` con i valori 0, 60, 90 e 180. Premi `=` nella prima colonna vuota.
+2. Scrivi `=ROUND(`. In **Funzioni** seleziona **Trigonometria** e cerca `cos`. Con `Invio` inserisci `COS()` e posiziona il cursore tra le parentesi.
+3. Scrivi `RAD(Angolo)` e premi `→` per uscire da `COS`. Scrivi `, 4)`. La formula completa è `=ROUND(COS(RAD(Angolo)), 4)`. Quando il cursore è sul 4, l’indicazione accanto a **Formula** identifica il secondo argomento di `ROUND`, i decimali. Selezionala per leggere la spiegazione e l’esempio.
+4. Premi `Invio` nell’espressione per calcolare 1, 0,5, 0 e −1. **Annulla** nella finestra principale ripristina lo stato precedente.
+
+Quando il campo dell’espressione è vuoto, puoi scrivere il nome completo di una colonna calcolata e premere `Tab` per caricarne la formula. Se hai già scritto una bozza, cambiare il nome mantiene il testo. Se il nuovo nome appartiene a un’altra colonna calcolata, il primo `Invio` nell’espressione seleziona **Sostituisci formula**. Premi di nuovo `Invio` per confermare oppure scegli un nome libero per conservare entrambe le formule.
+
 ## Esplorazione e navigazione
 
 - **Colonna corrente e formula.** Il pannello mostra la colonna selezionata con la sua lettera, il tipo (**Formula**, **Sorgente** o **Mancante**) e il testo della formula in forma selezionabile.

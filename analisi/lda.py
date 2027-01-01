@@ -398,7 +398,7 @@ def _too_few(prepared_rows, listed, used, reasons, needed, freedom):
     _fail(PREDICTORS, "too_few", **values)
 
 
-def prepare(frame, options, cancel=None):
+def prepare(frame, options, cancel=None, *, separate_covariances=False):
     """The recipe and the rows: status and reason of every row, classes, predictors and folds of the used rows."""
     recipe = read_recipe(frame, options)
     target, names = recipe.target, recipe.predictors
@@ -416,9 +416,10 @@ def prepare(frame, options, cancel=None):
         if lost:
             _fail(CLASS, "classes_lost", name=target, label=classes[0], lost=_quoted(lost))
         _fail(CLASS, "classes_few", name=target, label=classes[0])
+    minimum = len(names) + 1 if separate_covariances else MIN_CLASS_ROWS
     for label, size in zip(classes, np.bincount(codes, minlength=len(classes))):
-        if size < MIN_CLASS_ROWS:
-            _fail(CLASS, "class_rows", label=label, needed=MIN_CLASS_ROWS, count=int(size))
+        if size < minimum:
+            _fail(CLASS, "class_rows", label=label, needed=minimum, count=int(size))
     if rows - len(classes) < len(names):
         _too_few(rows, listed, used, reasons, len(names) + len(classes), len(names))
     folds = _read_folds(frame, recipe.fold, used) if recipe.fold is not None else None
@@ -759,7 +760,7 @@ def _new_cases(prepared, model, sheet, cancel):
     return _index(pd.DataFrame(columns)), (good, names, coordinates[finite])
 
 
-def scores_table(prepared, model, apparent, frame, sheet=None, new=None):
+def scores_table(prepared, model, apparent, frame, sheet=None, new=None, *, coordinate_name=axis_name):
     """The coordinates on the discriminant axes: the used rows, then the classified new cases, all on the axes of the
     full model. The row numbers and identities belong to the worksheet named by ``Set``."""
     def part(kind, table, labels, rows, observed, predicted, coordinates):
@@ -767,7 +768,7 @@ def scores_table(prepared, model, apparent, frame, sheet=None, new=None):
         columns.setdefault("Label", [""] * len(rows))
         columns["Observed class"], columns["Predicted class"] = observed, predicted
         for index in range(coordinates.shape[1]):
-            columns[axis_name(index + 1)] = coordinates[:, index]
+            columns[coordinate_name(index + 1)] = coordinates[:, index]
         return pd.DataFrame(columns)
 
     parts = [part(TRAINING, frame, prepared.recipe.labels, np.flatnonzero(prepared.used),
@@ -791,9 +792,10 @@ def summary_table(prepared, model, apparent, cross, external, unavailable):
         rows.append(("Classes without usable rows", ", ".join(prepared.lost)))
     rows += [("Prior probabilities", recipe.priors), ("Rows used", len(prepared.x)),
              ("Rows discarded", sum(discarded.values())), ("Rows incomplete", discarded[INCOMPLETE]),
-             ("Rows with invalid values", discarded[INVALID]), ("Rows excluded", discarded[EXCLUDED]),
-             ("Degrees of freedom", model.fit.freedom), ("Discriminant axes", len(model.singular)),
-             ("Apparent accuracy", apparent.accuracy), ("Apparent mean recall", apparent.mean_recall),
+             ("Rows with invalid values", discarded[INVALID]), ("Rows excluded", discarded[EXCLUDED])]
+    if model is not None:  # only a pooled model has a common residual df and discriminant axes
+        rows += [("Degrees of freedom", model.fit.freedom), ("Discriminant axes", len(model.singular))]
+    rows += [("Apparent accuracy", apparent.accuracy), ("Apparent mean recall", apparent.mean_recall),
              ("Fold column", recipe.fold if cross is not None else NOT_ASKED)]
     if cross is not None:
         rows += [("Folds", len(prepared.folds.labels)), ("Out-of-fold accuracy", cross.accuracy),

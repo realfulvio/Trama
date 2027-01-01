@@ -91,7 +91,9 @@ def main():
                  "logistic-validation.md", "bland-altman-repeated.md", "icc.md", "precision-recall.md", "reshape-long-wide.md",
                  "release-084.md", "validation-084.md", "hierarchical-style-081.md", "release-083.md", "validation-083.md",
                  "conditional-equations-081.md", "graph-legends.md", "graph-legends.en.md",
-                 "series-drawing-order.md", "series-drawing-order.en.md", "hodges-lehmann.md", "hodges-lehmann.it.md", "lda.md", "lda.en.md",
+                 "axis-guides-preview.md", "axis-guides-preview.en.md",
+                 "wilcoxon-walsh.md", "wilcoxon-walsh.it.md", "special-cells.md", "special-cells.en.md",
+                 "series-drawing-order.md", "series-drawing-order.en.md", "hodges-lehmann.md", "hodges-lehmann.it.md", "lda.md", "lda.en.md", "qda.md", "qda.en.md",
                  "duplicate-rows.md", "duplicate-rows.en.md",
                  "release-082.md", "validation-082.md",
                  "release-081.md", "validation-081.md", "experiment-families.md", "variance-ratio-079.md",
@@ -117,7 +119,7 @@ def main():
     shutil.rmtree(bundle / "docs" / "media", ignore_errors=True)
     # Product media only. Raw extracted resources and historical imported
     # drawings are research evidence, not approved redistribution assets.
-    for folder in ("agreement-and-competing-risks", "kmeans-algorithms", "workflows-093", "kmeans-stability-096", "hartigan-wong-092", "pca-import-091", "pca-regression-090", "pca-regression-087", "pca-overlays-089", "categorical-scatter-088", "pca-reports-087", "anova-ellipses-085", "anova-terms-083", "anova-ss-types", "rm-sphericity", "hierarchical-style-084", "conditional-hierarchical", "graph-legends", "experiment-families", "variance-ratio-079", "hierarchical-import", "analysis-chains", "fdr-axis", "startup", "custom-parameter-profiles", "global-custom-parameter-profiles", "nonlinear-parameter-intervals", "homepage", "interface-themes", "summary-unequal-anova", "linear-point-estimates", "pca-selection-070",
+    for folder in ("axis-guides-preview", "agreement-and-competing-risks", "kmeans-algorithms", "workflows-093", "kmeans-stability-096", "hartigan-wong-092", "pca-import-091", "pca-regression-090", "pca-regression-087", "pca-overlays-089", "categorical-scatter-088", "pca-reports-087", "anova-ellipses-085", "anova-terms-083", "anova-ss-types", "rm-sphericity", "hierarchical-style-084", "conditional-hierarchical", "graph-legends", "experiment-families", "variance-ratio-079", "hierarchical-import", "analysis-chains", "fdr-axis", "startup", "custom-parameter-profiles", "global-custom-parameter-profiles", "nonlinear-parameter-intervals", "homepage", "interface-themes", "summary-unequal-anova", "linear-point-estimates", "pca-selection-070",
                    "anova-diagnostics-070", "variance-assumptions-070", "reference-normalization",
                    "logistic-validation-096", "cox-fit-diagnostics", "cox-intervals", "anova-marginal-means", "text-format", "linked-tables",
                    "source-link", "homepage-112", "worksheet-titles", "cluster-contour-styles", "dendrogram-branch-explorer",
@@ -177,7 +179,9 @@ def main():
                  "Correlazione-di-distanza.alab", "Test-esatto-dei-segni.alab", "Carte-di-controllo.alab", "Gage-RR.alab", "Gage-RR-annidato.alab", "Punti-XY.alab", "Mann-Kendall.alab", "Fasce-intervalli-XY.alab", "Ricerca-progetto.alab", "MANOVA.alab",
                  "PERMANOVA.alab", "PCoA-PERMDISP.alab", "PCoA-PERMDISP-mediana.alab", "K-medoids-PAM.alab",
                  "Legenda-interattiva.alab", "Ordine-serie.alab", "Zeta-Alfa-hodges-lehmann.alab", "Analisi-Discriminante.alab",
-                 "Trova-righe-duplicate.alab",
+                 "Discriminante-quadratica.alab",
+                 "Anteprima-guide-e-fasce.alab",
+                 "Prima-Seconda-wilcoxon-walsh.alab", "Vai-a-celle-speciali.alab", "Trova-righe-duplicate.alab",
                  "Ordina-righe-piu-livelli.alab", "Cramer-von-Mises.alab", "Pitman-Morgan.alab", "Capacita-di-processo.alab",
                  "Logistica-Elastic-Net.alab", "Grafico-ternario.alab", "Dispersione-istogrammi-marginali.alab",
                  "PERMANOVA-fattoriale.alab", "ANOVA-HC3.alab", "Analisi-fattoriale-Promax.alab"):

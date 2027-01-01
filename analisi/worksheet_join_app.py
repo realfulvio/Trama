@@ -5,7 +5,7 @@ from . import multinomial_validation, pls_regression, ridge_logit
 from . import elastic_net
 from . import enet_logit
 from . import huber_regression
-from . import lda
+from . import lda, qda
 from .field_error import FieldError
 from .legacy_restore import BINARY_GRAPH_COLLECTION, BINARY_LAYOUT_COLLECTION, SAVED_BINARY_RESULT
 
@@ -34,7 +34,7 @@ def side_title(method, options):
         return enet_logit.sheet_title(options)
     if method == huber_regression.METHOD:
         return huber_regression.sheet_title(options)
-    if method == lda.METHOD:
+    if method in (lda.METHOD, qda.METHOD):
         return lda.sheet_title(options)
     if method == cox_validation.METHOD:
         return cox_validation.sheet_title(options)
@@ -77,6 +77,7 @@ def side_field(method):
             enet_logit.METHOD: enet_logit.SHEET,
             huber_regression.METHOD: huber_regression.SHEET,
             lda.METHOD: lda.SHEET,
+            qda.METHOD: lda.SHEET,
             cox_validation.METHOD: cox_validation.SHEET}.get(method)
 
 
@@ -322,7 +323,7 @@ class WorksheetJoinSources:
                 return None
             problem = self.huber_prediction_problem(run)
             return problem if problem is not None else self.tables[title].frame(mask_excluded=True)
-        if run.method == lda.METHOD:
+        if run.method in (lda.METHOD, qda.METHOD):
             title = lda.sheet_title(run.options)
             if title is None:
                 return None

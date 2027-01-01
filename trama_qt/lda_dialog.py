@@ -47,6 +47,11 @@ def _named(saved, field):
 class DiscriminantEditor:
     """Binds the recipe fields of an AnalysisDialog: pages, values, cheap checks, focus and messages."""
 
+    preview_cell_limit = None
+    model_hint = "lda.hint.model"
+    graph_hint = "lda.hint.linked"
+    graph_caption = "lda.field.linked"
+
     def __init__(self, dialog, pages, saved):
         self.dialog = dialog
         self.data = dialog.data
@@ -88,14 +93,14 @@ class DiscriminantEditor:
         self.priors.setAccessibleName(tr("lda.field.priors"))
         options_form.addRow(_caption(tr("lda.field.priors")), self.priors)
         options_form.addRow(_note(tr("lda.hint.priors")))
-        options_form.addRow(_note(tr("lda.hint.model")))
+        options_form.addRow(_note(tr(self.model_hint)))
         self.linked = QCheckBox()
         self.linked.setObjectName("ldaLinked")
         # Proposed for a new analysis; later it is what was asked, so a graph that was declined or deleted stays out.
         self.linked.setChecked(engine.CLASS not in saved or saved.get(engine.LINKED) is True)
-        self.linked.setAccessibleName(tr("lda.field.linked"))
-        options_form.addRow(_caption(tr("lda.field.linked")), self.linked)
-        options_form.addRow(_note(tr("lda.hint.linked")))
+        self.linked.setAccessibleName(tr(self.graph_caption))
+        options_form.addRow(_caption(tr(self.graph_caption)), self.linked)
+        options_form.addRow(_note(tr(self.graph_hint)))
 
         # ---- Validation
         validation_form.addRow(_note(tr("lda.hint.validation")))
@@ -167,7 +172,9 @@ class DiscriminantEditor:
         target, predictors = self.target.currentData() or "", self.predictors.values()
         none = tr("lda.hint.roles_none")
         lines = [tr("lda.hint.roles", target=target or none, predictors=", ".join(predictors) or none)]
-        if target in self.data.columns and predictors and self.data.columns.is_unique:
+        if self.preview_cell_limit and len(self.data) * (1 + len(predictors)) > self.preview_cell_limit:
+            lines.append(tr("qda.hint.counts"))
+        elif target in self.data.columns and predictors and self.data.columns.is_unique:
             counts, classes, found = engine.row_counts(self.data, target, predictors)
             shown = {word: localized_count(f"{count:,}") for word, count in counts.items()}
             lines.append(tr("lda.hint.rows", used=shown[engine.USED], incomplete=shown[engine.INCOMPLETE],

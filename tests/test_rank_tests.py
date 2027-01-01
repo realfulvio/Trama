@@ -61,7 +61,8 @@ class Legacy(unittest.TestCase):
     def test_catalog_offers_the_new_options(self):
         self.assertEqual(list(METHODS[MW]), ["Response", "Group", P_VALUE, ALTERNATIVE, CONTINUITY,
                                             "Hodges–Lehmann estimate", "Hodges–Lehmann level"])
-        self.assertEqual(list(METHODS[WX]), ["First", "Second", P_VALUE, ALTERNATIVE, CONTINUITY, ZERO_DIFFERENCES])
+        self.assertEqual(list(METHODS[WX]), ["First", "Second", P_VALUE, ALTERNATIVE, CONTINUITY, ZERO_DIFFERENCES,
+                                            "Paired Hodges–Lehmann estimate", "Paired Hodges–Lehmann level"])
         self.assertEqual(METHODS[MW][P_VALUE], ("Automatic", "Exact conditional", "Normal approximation"))
         self.assertIs(METHODS[MW][CONTINUITY], True)
         self.assertEqual(METHODS[WX][ZERO_DIFFERENCES], ("Discard", "Pratt"))
@@ -316,6 +317,8 @@ class Translation(unittest.TestCase):
                           "Maggiore", "Escludi", "Pratt", "90%", "95%", "99%"])
         self.assertEqual(set(rank_tests.CHOICE_KEYS), set(choices))
         self.assertEqual(italian[rank_tests.LABEL_KEYS["Hodges–Lehmann estimate"]], "Stima di Hodges–Lehmann")
+        self.assertEqual(italian[rank_tests.LABEL_KEYS["Paired Hodges–Lehmann estimate"]],
+                         "Stima appaiata di Hodges–Lehmann")
 
 
 if __name__ == "__main__":

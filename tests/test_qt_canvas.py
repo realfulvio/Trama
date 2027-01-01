@@ -828,6 +828,24 @@ class QtCanvasTests(unittest.TestCase):
         self.assertTrue(self.window.actions["draw_select"].isChecked())
 
     # -- high DPI --------------------------------------------------------------------------------------
+    def test_arrow_step_tracks_the_current_display_scale_and_undo_restores_the_original(self):
+        self.tool("select")
+        self.click((.27, .23))
+        original = self.shapes
+        axes = self.graph.result.figure.axes[0]
+        for ratio in (1.5, 2., 1.25, 1.):
+            with self.subTest(ratio=ratio):
+                self.canvas._set_device_pixel_ratio(ratio)
+                self.canvas.draw()
+                points = axes.transAxes.transform(original[0]["points"])
+                QTest.keyClick(self.canvas, Qt.Key.Key_Left)
+                QTest.keyClick(self.canvas, Qt.Key.Key_Up, Qt.KeyboardModifier.ShiftModifier)
+                delta = axes.transAxes.transform(self.shapes[0]["points"]) - points
+                self.window.actions["undo"].trigger()
+                self.window.actions["undo"].trigger()
+                self.assertEqual(self.shapes, original)
+                np.testing.assert_allclose(delta / ratio, np.tile([-1., 10.], (len(points), 1)), atol=1e-10)
+
     def test_drawing_works_at_a_device_pixel_ratio_of_two(self):
         self.canvas._set_device_pixel_ratio(2)
         self.canvas.draw()

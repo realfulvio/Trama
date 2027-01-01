@@ -236,6 +236,10 @@ def main(argv=None):
         elif only == "qt-sheet-and-series":
             from .sheet_and_series_smoke import run as sheet_and_series_smoke
             status = sheet_and_series_smoke(folder, size=_option(argv, "--size"))
+        elif only == "qt-qda":
+            from .qda_smoke import run as qda_smoke
+            status = qda_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                               size=_option(argv, "--size"))
         elif only == "qt-lda":
             from .lda_smoke import run as lda_smoke  # Linear discriminant analysis only: EN/IT, --theme, --size WxH.
             status = lda_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",

@@ -341,7 +341,7 @@ class ShapeController:
                 self.canvas.draw_idle()
 
     # -- keys ----------------------------------------------------------------------------------------
-    def key(self, key):
+    def key(self, key, *, pixel_ratio=1.0):
         key = key.lower().replace("control", "ctrl")
         if self.mode is None:
             return False
@@ -384,7 +384,9 @@ class ShapeController:
             deltas = {"left": (-1, 0), "right": (1, 0), "up": (0, 1), "down": (0, -1)}
             if direction not in deltas or set(parts[:-1]) - {"shift", "ctrl"}:
                 return True
-            delta = np.array(deltas[direction], dtype=float) * (10 if len(parts) > 1 else 1)
+            # Arrow steps use logical pixels. Pointer deltas already arrive in display pixels.
+            step = 10 if len(parts) > 1 else 1
+            delta = np.array(deltas[direction], dtype=float) * (step * pixel_ratio)
             try:
                 records = self.moved(self.records(), self.selected, delta)
             except (ValueError, TypeError, OverflowError):

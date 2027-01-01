@@ -1,8 +1,8 @@
 """Edit calculated columns beside the Qt worksheet."""
 
-from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
-from PySide6.QtWidgets import (QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QComboBox, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QScrollArea, QTextEdit, QVBoxLayout, QWidget)
 
 from analisi.data import bind_worksheet_letters, formula_column_references
@@ -11,7 +11,8 @@ from analisi.grid_headings import column_label, new_variable_name
 from analisi.i18n import active_language, tr, translate_message, ui
 
 from . import theme
-from .formula_help import FUNCTION_EXAMPLES, TRIG_SYNTAX
+from .formula_context import FunctionHint
+from .formula_help import FUNCTION_EXAMPLES, FUNCTION_GROUPS, TRIG_SYNTAX, signature
 from .strings import qt
 
 _ITALIAN = {"Edit formula": "Modifica formula", "Choose a new column name.": "Scegli un nuovo nome di colonna.",
@@ -26,10 +27,35 @@ def t(text):
     return _ITALIAN.get(text, ui(text)) if active_language() == "it" else text
 
 
+def highlight_operands(editor, spans):
+    """Match worksheet colours in both the editor and read-only previews."""
+    slots = {}
+    selections = []
+    document = editor.document()
+
+    def position(location):
+        line, offset = location
+        block = document.findBlockByNumber(line - 1)
+        # QTextCursor counts UTF-16 code units, including two for a supplementary character.
+        return block.position() + len(block.text()[:offset].encode("utf-16-le")) // 2
+
+    for start, end, column in spans:
+        slot = slots.setdefault(column, len(slots))
+        selection = QTextEdit.ExtraSelection()
+        selection.cursor = QTextCursor(document)
+        selection.cursor.setPosition(position(start))
+        selection.cursor.setPosition(position(end), QTextCursor.MoveMode.KeepAnchor)
+        selection.format.setForeground(theme.formula_reference_color(slot))
+        selections.append(selection)
+    editor.setExtraSelections(selections)
+    return tuple(slots)
+
+
 class FormulaReferenceList(QWidget):
     """Filter and insert entries while keeping the other reference list independent."""
 
     insert_requested = Signal(object)
+    reveal_requested = Signal()
 
     def __init__(self, entries, *, functions=False, exclude=None):
         super().__init__()
@@ -40,7 +66,22 @@ class FormulaReferenceList(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         title = tr("worksheet.formula.functions" if functions else "worksheet.formula.columns")
         label = QLabel(title)
-        layout.addWidget(label)
+        header = QHBoxLayout()
+        font = label.font()
+        font.setBold(True)
+        label.setFont(font)
+        header.addWidget(label)
+        if functions:
+            self.category = QComboBox()
+            self.category.setAccessibleName(qt("qt.formula_category"))
+            self.category.setToolTip(qt("qt.formula_category"))
+            for group in ("all", *FUNCTION_GROUPS):
+                self.category.addItem(qt(f"qt.formula_group_{group}"), group)
+            self.category.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            self.category.currentIndexChanged.connect(self.filter_references)
+            self.category.installEventFilter(self)
+            header.addWidget(self.category, 1)
+        layout.addLayout(header)
         bar = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
@@ -57,12 +98,14 @@ class FormulaReferenceList(QWidget):
         layout.addLayout(bar)
         self.results = QListWidget()
         self.results.setAccessibleName(title)
+        if functions:
+            self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout.addWidget(self.results)
         self.detail = QLabel()
         self.detail.setTextFormat(Qt.TextFormat.PlainText)
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.detail.setObjectName("muted")
+        self.detail.setObjectName("infoBanner" if functions else "muted")
         layout.addWidget(self.detail)
         self.search.textChanged.connect(self.filter_references)
         self.results.currentRowChanged.connect(self.show_reference)
@@ -78,13 +121,26 @@ class FormulaReferenceList(QWidget):
 
     def filter_references(self):
         query = self.search.text()
-        self.matches = matching_references(self.entries, query, exclude=self.exclude)
+        entries = self.entries
+        if self.functions:
+            group = FUNCTION_GROUPS.get(self.category.currentData())
+            if group is not None:
+                entries = [item for item in entries if item.name in group]
+            # Accept a pasted signature, including the leading equals sign.
+            query = query.strip().removeprefix("=").partition("(")[0].strip()
+        self.matches = matching_references(entries, query, exclude=self.exclude)
         if self.functions and (needle := query.strip().casefold()):
             self.matches.sort(key=lambda reference: (reference.name.casefold() != needle,
                                                      not reference.name.casefold().startswith(needle)))
         with QSignalBlocker(self.results):
             self.results.clear()
-            self.results.addItems([reference.label for reference in self.matches])
+            if self.functions:
+                for entry in self.matches:
+                    caption = signature(entry)
+                    self.results.addItem(caption)
+                    self.results.item(self.results.count() - 1).setToolTip(caption)
+            else:
+                self.results.addItems([reference.label for reference in self.matches])
             self.results.setCurrentRow(0)
         row_height = max(self.results.sizeHintForRow(0), self.results.fontMetrics().lineSpacing())
         visible_rows = max(1, min(4, len(self.matches)))
@@ -97,7 +153,9 @@ class FormulaReferenceList(QWidget):
             self.insert_requested.emit(self.matches[row])
 
     def eventFilter(self, watched, event):
-        if event.type() == QEvent.Type.KeyPress:
+        if event.type() == QEvent.Type.FocusIn:
+            self.reveal_requested.emit()
+        if event.type() == QEvent.Type.KeyPress and watched in (self.search, self.results):
             key = event.key()
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 self.insert_selected()
@@ -112,6 +170,8 @@ class FormulaReferenceList(QWidget):
 
     def show_reference(self, row):
         self.insert_button.setEnabled(row >= 0)
+        if self.search.hasFocus() or self.results.hasFocus() or (self.functions and self.category.hasFocus()):
+            self.reveal_requested.emit()
         if row < 0:
             self.detail.setText(tr("worksheet.formula.no_matches"))
             return
@@ -150,6 +210,9 @@ class FormulaEditor(QWidget):
         self.replace_values = column is not None and dataset.column_has_values(column)
         if column is not None:
             name = dataset.columns[column]
+        self._initial_formulas = dict(dataset.formulas)
+        self._loaded_name = name
+        self._replace_formula = False
         layout = QVBoxLayout(self)
         heading_row = QHBoxLayout()
         heading = QLabel(tr("worksheet.formula.title"))
@@ -195,8 +258,15 @@ class FormulaEditor(QWidget):
         self.expression.setMaximumHeight(92)
         expression_label = QLabel(ui("Formula"))
         expression_label.setBuddy(self.expression)
-        form.addWidget(expression_label)
+        expression_header = QHBoxLayout()
+        expression_header.addWidget(expression_label)
+        form.addLayout(expression_header)
         form.addWidget(self.expression)
+        self.target_warning = QLabel(qt("qt.formula_replace_target"))
+        self.target_warning.setObjectName("infoBanner")
+        self.target_warning.setWordWrap(True)
+        self.target_warning.hide()
+        form.addWidget(self.target_warning)
         self.problem = QLabel()
         self.problem.setObjectName("errorBanner")
         self.problem.setTextFormat(Qt.TextFormat.PlainText)
@@ -223,6 +293,16 @@ class FormulaEditor(QWidget):
         for picker in (self.column_list, self.function_list):
             picker.insert_requested.connect(self.insert_reference)
             form.addWidget(picker)
+        self.call_hint = FunctionHint(self.expression, self.function_list)
+        expression_header.addWidget(self.call_hint, 1)
+        expression_label.setMinimumHeight(self.call_hint.sizeHint().height())
+        self.setTabOrder(self.expression, self.call_hint)
+        self.setTabOrder(self.call_hint, self.column_list.search)
+        self._reveal_timer = QTimer(self)
+        self._reveal_timer.setSingleShot(True)
+        self._reveal_timer.timeout.connect(self._reveal_focus)
+        for picker in (self.column_list, self.function_list):
+            picker.reveal_requested.connect(self._reveal_timer.start)
         self.name.textChanged.connect(self.column_list.exclude_column)
         form.addWidget(examples)
         form.addStretch(1)
@@ -242,7 +322,33 @@ class FormulaEditor(QWidget):
         layout.addWidget(buttons)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.cancelled.emit,
                   Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        self.name.textEdited.connect(self.load_existing)
+        self.name.editingFinished.connect(self.load_existing)
+        self.name.textChanged.connect(self._sync_destination)
+        self.expression.textChanged.connect(self._sync_destination)
+
+    def _reveal_focus(self):
+        # Wait until wrapped help text and the filtered list have their new heights.
+        focus = self.focusWidget()
+        if focus is self.expression:
+            if self.problem.isVisible():
+                self.scroll.ensureWidgetVisible(self.problem, 0, 0)
+            else:
+                bar = self.scroll.verticalScrollBar()
+                last = self.target_warning if self.target_warning.isVisible() else self.expression
+                bottom = last.y() + last.height()
+                bar.setValue(max(0, bottom - self.scroll.viewport().height()))
+            return
+        for picker in (self.column_list, self.function_list):
+            if focus is None or not picker.isAncestorOf(focus):
+                continue
+            bar = self.scroll.verticalScrollBar()
+            height = self.scroll.viewport().height()
+            top = picker.y()
+            # The first posted layout can still carry the previous match's height.
+            bottom = top + max(picker.height(), picker.heightForWidth(picker.width()))
+            # Keep the search box reachable even when the example spans several lines.
+            bar.setValue(min(top, max(bar.value(), bottom - height)))
+            return
 
     def focus_input(self):
         (self.expression if self.column is not None or self.target_name() else self.name).setFocus()
@@ -251,11 +357,13 @@ class FormulaEditor(QWidget):
         return self.name.text().strip() or self.default_name
 
     def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.FocusIn and watched is self.expression:
+            self._reveal_timer.start()
         if (event.type() == QEvent.Type.KeyPress and watched in (self.expression, self.apply_button)
                 and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
                 and event.modifiers() in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier)):
             if not event.isAutoRepeat() and self.apply_button.isEnabled():
-                if self.replace_values and watched is self.expression:
+                if (self.replace_values or self._replace_formula) and watched is self.expression:
                     self.apply_button.setFocus()
                 else:
                     self.apply_button.click()
@@ -270,11 +378,25 @@ class FormulaEditor(QWidget):
         self.expression.setTextCursor(cursor)
         self.expression.setFocus()
 
-    def load_existing(self, text):
-        """Typing the name of a calculated column shows its expression to change."""
-        existing = self.dataset.formulas.get(text.strip())
-        if existing is not None:
-            self.expression.setPlainText(existing)
+    def load_existing(self):
+        # A partial name can match another column. Never reset a draft or its undo stack.
+        name = self.target_name()
+        if name in self._initial_formulas and self.expression.document().isEmpty():
+            self._loaded_name = name
+            self.expression.setPlainText(self._initial_formulas[name])
+
+    def _sync_destination(self):
+        if self.column is not None:
+            return
+        name = self.target_name()
+        replace = (name != self._loaded_name and name in self._initial_formulas
+                   and not self.expression.document().isEmpty())
+        if self._replace_formula == replace:
+            return
+        self._replace_formula = replace
+        self.target_warning.setVisible(replace)
+        self.apply_button.setText(qt("qt.formula_replace_button") if replace else tr("graph.format.apply"))
+        self.expression.setToolTip(qt("qt.formula_replace_formula_keys" if replace else "qt.formula_edit_keys"))
 
     def show_problem(self, text):
         self.problem.setText(text)
@@ -293,26 +415,7 @@ class FormulaEditor(QWidget):
         expression = self.expression.toPlainText()
         spans = (draft_reference_spans(expression, self.columns, worksheet_columns=self._worksheet_columns())
                  if self.dataset.columns == self.columns else ())
-        slots = {}
-        selections = []
-        document = self.expression.document()
-
-        def position(location):
-            line, offset = location
-            block = document.findBlockByNumber(line - 1)
-            # QTextCursor counts UTF-16 code units, including two for a supplementary character.
-            return block.position() + len(block.text()[:offset].encode("utf-16-le")) // 2
-
-        for start, end, column in spans:
-            slot = slots.setdefault(column, len(slots))
-            selection = QTextEdit.ExtraSelection()
-            selection.cursor = QTextCursor(document)
-            selection.cursor.setPosition(position(start))
-            selection.cursor.setPosition(position(end), QTextCursor.MoveMode.KeepAnchor)
-            selection.format.setForeground(theme.formula_reference_color(slot))
-            selections.append(selection)
-        self.expression.setExtraSelections(selections)
-        return tuple(slots)
+        return highlight_operands(self.expression, spans)
 
     def destination_column(self):
         if self.dataset.columns != self.columns:
@@ -323,6 +426,16 @@ class FormulaEditor(QWidget):
         if self.dataset.table_format == "multivariable" and self.column is None:
             return len(self.columns)
         return None
+
+    def formula_for_apply(self):
+        """Guard the write without restricting read-only validation of examples."""
+        values = self.formula_input()
+        if values is not None:
+            name, _ = values
+            if self.dataset.formulas.get(name) != self._initial_formulas.get(name):
+                self.show_problem(qt("qt.formula_changed_target"))
+                return None
+        return values
 
     def formula_input(self):
         if self.dataset.columns != self.columns:

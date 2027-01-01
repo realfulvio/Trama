@@ -122,7 +122,7 @@ from . import lin_ccc_dialog
 from analisi import factor_analysis as efa
 from . import factor_analysis_dialog
 from analisi.paired_graphs import TTEST_PLOTS
-from analisi import hodges_lehmann, rank_graphs, rank_tests
+from analisi import hodges_lehmann, rank_graphs, rank_tests, wilcoxon_walsh
 from analisi.variance_ratio import SHOW as TTEST_VARIANCE
 from analisi import mcnemar_power, monte_carlo, plot_function, power_plan, rmst, transpose_xy
 from analisi import rmst_dialog, rmst_workbench as rmst_form
@@ -200,7 +200,7 @@ from . import ridge_logit_dialog
 from . import elastic_net_dialog
 from . import enet_logit_dialog
 from . import huber_dialog
-from . import lda_dialog
+from . import lda_dialog, qda_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -920,7 +920,7 @@ class AnalysisDialog(QDialog):
             page_specs = enet_logit_dialog.page_specs()
         if self.method == huber_dialog.engine.METHOD:
             page_specs = huber_dialog.page_specs()
-        if self.method == lda_dialog.engine.METHOD:
+        if self.method in (lda_dialog.engine.METHOD, qda_dialog.engine.METHOD):
             page_specs = lda_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
@@ -1217,7 +1217,7 @@ class AnalysisDialog(QDialog):
                                            canonical_dialog.engine.METHOD, pls_dialog.engine.METHOD,
                                            ridge_dialog.engine.METHOD, ridge_logit_dialog.engine.METHOD,
                                            elastic_net_dialog.engine.METHOD, enet_logit_dialog.engine.METHOD,
-                                           huber_dialog.engine.METHOD, lda_dialog.engine.METHOD,
+                                           huber_dialog.engine.METHOD, lda_dialog.engine.METHOD, qda_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
@@ -2121,6 +2121,24 @@ class AnalysisDialog(QDialog):
                     combo = self.controls[field][1]
                     combo.currentIndexChanged.connect(sync_hodges_fields)
                 sync_hodges_fields()
+            if self.method == rank_tests.WILCOXON and wilcoxon_walsh.ESTIMATE in self.controls:
+                estimate_box = self.controls[wilcoxon_walsh.ESTIMATE][1]
+                level_box = self.controls[wilcoxon_walsh.LEVEL][1]
+                if wilcoxon_walsh.LEVEL not in saved:
+                    level_box.setCurrentIndex(max(level_box.findData(wilcoxon_walsh.DEFAULT_LEVEL), 0))
+                walsh_note = QLabel(tr("walsh.note.dialog"))
+                walsh_note.setObjectName("infoBanner")
+                walsh_note.setWordWrap(True)
+                options.addRow(walsh_note)
+                self.walsh_note = walsh_note
+
+                def sync_walsh_fields():
+                    enabled = estimate_box.isChecked()
+                    level_box.setEnabled(enabled)
+                    walsh_note.setVisible(enabled)
+
+                estimate_box.toggled.connect(sync_walsh_fields)
+                sync_walsh_fields()
         if lepage_method:
             note = QLabel(tr("lepage.note.dialog"))
             note.setObjectName("infoBanner")
@@ -2445,7 +2463,8 @@ class AnalysisDialog(QDialog):
         self.elastic_net = elastic_net_dialog.attach(self, pages, saved)
         self.enet_logit = enet_logit_dialog.attach(self, pages, saved)
         self.huber = huber_dialog.attach(self, pages, saved)
-        self.lda = lda_dialog.attach(self, pages, saved)
+        self.lda = (qda_dialog.QuadraticEditor(self, pages, saved) if self.method == qda_dialog.engine.METHOD
+                    else lda_dialog.attach(self, pages, saved))
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
         self.sign_test = sign_test_dialog.attach(self, pages, saved)
@@ -3477,6 +3496,11 @@ class AnalysisDialog(QDialog):
             if (name == hodges_lehmann.LEVEL and hodges_lehmann.ESTIMATE in self.controls
                     and not self.controls[hodges_lehmann.ESTIMATE][1].isChecked()):
                 continue
+            if name == wilcoxon_walsh.ESTIMATE and not control.isChecked():
+                continue
+            if (name == wilcoxon_walsh.LEVEL and wilcoxon_walsh.ESTIMATE in self.controls
+                    and not self.controls[wilcoxon_walsh.ESTIMATE][1].isChecked()):
+                continue
             if self.method == "Nonlinear regression" and name == MERGE_REPLICATES and not control.isChecked():
                 continue
             if kind == "kept":
@@ -3710,6 +3734,8 @@ class AnalysisDialog(QDialog):
                     rank_tests.check_options(self.method, options)
                 if self.method == rank_tests.MANN_WHITNEY:
                     hodges_lehmann.check_options(options)
+                if self.method == rank_tests.WILCOXON:
+                    wilcoxon_walsh.check_options(options)
             if self.method == lognormal_tests.LOGNORMAL:
                 lognormal_tests.check_grouped(self.data, options)
             if self.method in regression_range.METHODS:
@@ -4172,6 +4198,8 @@ class AnalysisDialog(QDialog):
             return enet_logit_dialog.message(error, field)
         if self.method == huber_dialog.engine.METHOD:
             return huber_dialog.message(error, field)
+        if self.method == qda_dialog.engine.METHOD:
+            return qda_dialog.message(error, field)
         if self.method == lda_dialog.engine.METHOD:
             return lda_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:

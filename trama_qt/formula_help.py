@@ -1,5 +1,9 @@
 """Bilingual help for the functions offered by the worksheet formula editor."""
 
+from analisi.distribution_formulas import DISTRIBUTION_FUNCTIONS
+from analisi.formula_windows import CONDITIONAL_CALLS, WINDOW_CALLS
+
+
 # Display the English spreadsheet syntax in both languages so the argument names
 # match the worksheet signature. The two-argument arctangent reverses them in Excel.
 TRIG_SYNTAX = {
@@ -22,6 +26,27 @@ TRIG_SYNTAX = {
 
 # Examples with a column use Dose = [2, 4, 6] and Note = ['A', blank, 'B'].
 # Numeric results here are rounded for display. The worksheet keeps its full precision.
+# Keep the expression catalog authoritative. Filtering only groups the names
+# already returned by function_references(), never adding a new callable.
+FUNCTION_GROUPS = {
+    "math": frozenset("ABS CEIL EXP FACT FLOOR INT LN LOG LOG10 LOG2 LOGIT PERC POWER ROUND SGN SQR SQRT".split()),
+    "trig": frozenset(TRIG_SYNTAX),
+    "statistics": frozenset(WINDOW_CALLS) | {"MEAN", "MEDIAN", "AVERAGE"},
+    "conditional": frozenset(CONDITIONAL_CALLS) | {"AVERAGEIF"},
+    "distributions": frozenset(DISTRIBUTION_FUNCTIONS),
+    "logic": frozenset("AND OR NOT IF ISBLANK IS_DEFINED".split()),
+    "references": frozenset("COL INFO CASE_INSENSITIVE CONCATENATE".split()),
+    "random": frozenset("WITH_SEED GAUSS RND".split()),
+    "special": frozenset("BESSELI BESSELJ BESSELK BESSELY BETA GAMMA GAMMALN HYPGEOMETRICF HYPGEOMETRICM "
+                         "HYPGEOMETRICU IBETA IGAMMA IGAMMAC PSI".split()),
+}
+
+
+def signature(entry):
+    """The first line can also contain an arity, then optional window help."""
+    return entry.detail.partition(")")[0] + ")"
+
+
 FUNCTION_EXAMPLES = {
     "ABS": ("Distance from zero.", "Distanza da zero.", "=ABS(-7)", "7"),
     "AND": ("True when every condition is true.", "Vero se tutte le condizioni sono vere.",

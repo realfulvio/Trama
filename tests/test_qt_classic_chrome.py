@@ -73,6 +73,36 @@ class ClassicChromeTests(unittest.TestCase):
                     finally:
                         menu.close()
 
+    def test_sheet_movement_and_special_cells_share_their_search_paths(self):
+        from trama_qt.classic_bar import command_submenu
+        from trama_qt.command_search import CommandSearchDialog
+
+        for language, title in (("en", "Move sheet"), ("it", "Sposta foglio")):
+            with self.subTest(language=language):
+                w = self.window(language)
+                edit = w.command_menus["Edit"]
+                special = w.actions["go_to_special_cells"]
+                self.assertIn(special, edit.actions())
+                move = command_submenu(w, "Edit", "qt.menu_move_sheet")
+                self.assertEqual(move.title(), title)
+                actions = [w.actions[key] for key in ("sheet_move_up", "sheet_move_down")]
+                self.assertEqual(move.actions(), actions)
+                edit.popup(w.mapToGlobal(QPoint(2, 25)))
+                try:
+                    edit.setActiveAction(move.menuAction())
+                    QTest.keyClick(edit, Qt.Key.Key_Right)
+                    self.app.processEvents()
+                    self.assertTrue(move.isVisible())
+                    QTest.keyClick(move, Qt.Key.Key_Escape)
+                    self.assertEqual(edit.activeAction(), move.menuAction())
+                finally:
+                    edit.close()
+                search = CommandSearchDialog(w)
+                self.assertIn(edit.title(), search.locations[special])
+                for action in actions:
+                    self.assertIn(f"{edit.title()} → {title}", search.locations[action])
+                search.deleteLater()
+
     def test_right_opens_the_regressions_and_command_search_uses_the_same_path(self):
         from trama_qt.command_search import CommandSearchDialog
 

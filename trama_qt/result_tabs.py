@@ -50,13 +50,14 @@ from analisi import ridge_logit, ridge_logit_labels
 from analisi import elastic_net, elastic_net_labels
 from analisi import enet_logit, enet_logit_labels
 from analisi import huber_regression, huber_regression_labels
-from analisi import lda, lda_labels
+from analisi import lda, lda_labels, qda, qda_labels
 from analisi import distance_correlation, distance_correlation_labels
 from analisi import permanova, permanova_labels
 from analisi import sign_test, sign_test_labels
 from analisi import pitman_morgan, pitman_morgan_labels
 from analisi import friedman_pairs_labels
 from analisi import hodges_lehmann, hodges_lehmann_labels
+from analisi import wilcoxon_walsh, wilcoxon_walsh_labels
 from analisi import mann_kendall, mann_kendall_labels
 from analisi import cmh_strata, cmh_strata_labels
 from analisi import control_chart, control_chart_labels
@@ -239,6 +240,8 @@ def result_labels(method, title, frame=None):
         return huber_regression_labels.labels(title, frame)
     if method == lda.METHOD:
         return lda_labels.labels(title, frame)
+    if method == qda.METHOD:
+        return qda_labels.labels(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.labels(title, frame)
     if method == permanova.METHOD:
@@ -251,6 +254,8 @@ def result_labels(method, title, frame=None):
         return mann_kendall_labels.labels(title, frame)
     if method == "Mann–Whitney" and title == hodges_lehmann.SHEET:
         return hodges_lehmann_labels.labels(title, frame)
+    if method == "Wilcoxon signed-rank" and title == wilcoxon_walsh.SHEET:
+        return wilcoxon_walsh_labels.labels(title, frame)
     if method == cmh_strata.METHOD:
         return cmh_strata_labels.labels(title, frame)
     if method == "Friedman" and friedman_pairs_labels.owns(title):
@@ -470,6 +475,8 @@ def result_cells(method, title, frame):
         return huber_regression_labels.cells(title, frame)
     if method == lda.METHOD:
         return lda_labels.cells(title, frame)
+    if method == qda.METHOD:
+        return qda_labels.cells(title, frame)
     if method == distance_correlation.METHOD:
         return distance_correlation_labels.cells(title, frame)
     if method == permanova.METHOD:
@@ -482,6 +489,8 @@ def result_cells(method, title, frame):
         return mann_kendall_labels.cells(title, frame)
     if method == "Mann–Whitney" and title == hodges_lehmann.SHEET:
         return hodges_lehmann_labels.cells(title, frame)
+    if method == "Wilcoxon signed-rank" and title == wilcoxon_walsh.SHEET:
+        return wilcoxon_walsh_labels.cells(title, frame)
     if method == cmh_strata.METHOD:
         return cmh_strata_labels.cells(title, frame)
     if method == "Friedman" and friedman_pairs_labels.owns(title):
