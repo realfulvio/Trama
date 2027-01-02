@@ -115,6 +115,12 @@ class RepeatWindowTests(unittest.TestCase):
         self.assertEqual(dialog.pages.currentIndex(), 2)
         return True
 
+    def test_repeat_same_recipe_opens_new_copy(self):
+        for slot in (0, 2):
+            self.run_assistant(lambda dialog: self.choose(dialog, ["Lot B"]))
+            self.assertEqual(self.errors, [])
+            self.assertEqual(self.project.runs[self.window.selected[1]].reference, ("Lot B", slot))
+
     def test_menu_and_action_state(self):
         from trama_qt.classic_bar import MENUS
         analyze = next(entries for title, entries in MENUS if "change_input" in entries)

@@ -538,8 +538,10 @@ class LayoutObjectsDockController(QObject):
     def _is_sheet_frozen(self):
         if self.layout_index is not None:
             return self.project.sheet_locked(("layout", self.layout_index))
-        if self.imported_run is not None and self.imported_run in self.project.runs:
-            return self.project.sheet_locked(("saved-layout", self.project.runs.index(self.imported_run)))
+        if self.imported_run is not None:
+            for index, run in enumerate(self.project.runs):
+                if run is self.imported_run:
+                    return self.project.sheet_locked(("saved-layout", index))
         return False
 
     def _arrangement_and_count(self):

@@ -588,6 +588,13 @@ def stylesheet():
     QTreeWidget#layoutObjectsTree::item {{ padding: 3px 5px; border-radius: 0px; }}
     QTreeWidget#layoutObjectsTree::item:hover {{ background: {t['hover']}; }}
     QTreeWidget#layoutObjectsTree::item:selected {{ background: {t['tint']}; color: {t['accent_dark']}; font-weight: 600; }}
+    QTreeView#distinctValuesView {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 0px;
+        outline: 0; padding: 2px; }}
+    QTreeView#distinctValuesView:focus {{ border: 1px solid {t['accent']}; }}
+    QTreeView#distinctValuesView::item {{ padding: 3px 6px; border-radius: 0px; }}
+    QTreeView#distinctValuesView::item:hover {{ background: {t['hover']}; }}
+    QTreeView#distinctValuesView::item:selected {{ background: {t['tint']}; color: {t['accent_dark']}; }}
+    QPushButton#valuesPickerButton {{ text-align: left; padding: 5px 8px; }}
     QSplitter#layoutObjectsSplitter::handle {{ background: {t['border']}; }}
     QSplitter#layoutObjectsSplitter::handle:hover {{ background: {t['accent']}; }}
     QLineEdit#worksheetEditor {{ padding: 0 3px; border: 1px solid {t['accent']}; }}

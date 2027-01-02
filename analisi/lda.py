@@ -398,8 +398,16 @@ def _too_few(prepared_rows, listed, used, reasons, needed, freedom):
     _fail(PREDICTORS, "too_few", **values)
 
 
-def prepare(frame, options, cancel=None, *, separate_covariances=False):
-    """The recipe and the rows: status and reason of every row, classes, predictors and folds of the used rows."""
+def _no_rows(listed, reasons):
+    first = np.flatnonzero(listed)
+    if len(first):
+        _fail(PREDICTORS, "no_rows_row", row=int(first[0]) + 1, reason=reasons[first[0]])
+    _fail(PREDICTORS, "no_rows")
+
+
+def prepare(frame, options, cancel=None, *, separate_covariances=False, pooled_rank=True):
+    """The recipe and the rows: status and reason of every row, classes, predictors and folds of the used rows.
+    ``pooled_rank=False`` leaves to the caller the check of the degrees of freedom of the pooled covariance."""
     recipe = read_recipe(frame, options)
     target, names = recipe.target, recipe.predictors
     values, literals, status, reasons, listed = _screen(frame, names, target, cancel=cancel)
@@ -408,6 +416,8 @@ def prepare(frame, options, cancel=None, *, separate_covariances=False):
     if rows > MAX_ROWS:
         _fail(PREDICTORS, "rows", limit=f"{MAX_ROWS:,}", count=f"{rows:,}")
     if not rows:
+        if not pooled_rank:
+            _no_rows(listed, reasons)
         _too_few(0, listed, used, reasons, len(names) + MIN_CLASSES, len(names))
     classes, codes, _ = _levels(literals, used, CLASS, target, MAX_CLASSES, "classes_many")
     lost_codes = np.setdiff1d(literals.codes[listed & (literals.codes >= 0)], literals.codes[used])
@@ -420,7 +430,7 @@ def prepare(frame, options, cancel=None, *, separate_covariances=False):
     for label, size in zip(classes, np.bincount(codes, minlength=len(classes))):
         if size < minimum:
             _fail(CLASS, "class_rows", label=label, needed=minimum, count=int(size))
-    if rows - len(classes) < len(names):
+    if pooled_rank and rows - len(classes) < len(names):
         _too_few(rows, listed, used, reasons, len(names) + len(classes), len(names))
     folds = _read_folds(frame, recipe.fold, used) if recipe.fold is not None else None
     texts = np.array([*(label_of(value) for value in literals.values), ""], dtype=object)  # code -1 reads the last

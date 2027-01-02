@@ -18,8 +18,8 @@ from trama_qt.classic_bar import MENU_LAYOUT, Submenu
 class QuadraticMenuTests(unittest.TestCase):
     def test_after_linear_in_both_lists(self):
         menu = next(item for item in dict(MENU_LAYOUT)["Analyze"] if isinstance(item, Submenu) and "lda" in item.keys)
-        self.assertEqual(menu.keys[menu.keys.index("lda") + 1:], ("qda",))
-        self.assertEqual(tuple(GROUPS["Data Exploration and Summary"][-2:]),
+        self.assertEqual(menu.keys[menu.keys.index("lda") + 1:], ("qda", "rda"))
+        self.assertEqual(tuple(GROUPS["Data Exploration and Summary"][-3:-1]),
                          ("Linear discriminant analysis", "Quadratic discriminant analysis"))
 
 

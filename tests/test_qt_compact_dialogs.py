@@ -55,6 +55,10 @@ class CompactDialogTests(unittest.TestCase):
         dialog = BatchExportDialog(None, None, [row])
         dialog.format.setCurrentIndex(dialog.format.findData("png"))
         self.assert_compact(dialog, dialog.export_button)
+        self.assertIsNone(dialog.preview_raster())
+        self.assertFalse(dialog.preview_panel.zoom_button.isEnabled())
+        self.assertFalse(dialog.export_button.isEnabled())
+        self.assertIn("progetto", dialog.summary.text())
 
     def test_planned_contrast_actions_fit_with_a_running_sum(self):
         from analisi.anova_contrast_editor import clean_state

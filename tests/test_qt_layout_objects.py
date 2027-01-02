@@ -195,6 +195,21 @@ class QtLayoutObjectsTests(unittest.TestCase):
         self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
 
+    def test_identical_layout_recipes_have_separate_locks(self):
+        from types import SimpleNamespace
+        import pandas as pd
+        from trama_qt.layout_objects import LayoutObjectsDockController
+        from trama_qt.project import Run
+
+        def layout():
+            return Run("layout", "Sheet", {}, result=pd.DataFrame({"value": [1]}))
+
+        project = SimpleNamespace(runs=[layout(), layout()], sheet_locked=lambda key: key == ("saved-layout", 1))
+        dock = SimpleNamespace(project=project, layout_index=None, imported_run=project.runs[1])
+        self.assertTrue(LayoutObjectsDockController._is_sheet_frozen(dock))
+        project.runs.pop()
+        self.assertFalse(LayoutObjectsDockController._is_sheet_frozen(dock))
+
     def test_menus_command_button_shortcut_dialog_languages_and_themes(self):
         menus_by_title = dict(MENUS)
         self.assertIn("layout_objects", menus_by_title["View"])

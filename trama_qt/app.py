@@ -233,12 +233,23 @@ def main(argv=None):
             from .huber_smoke import run as huber_smoke  # Huber robust regression only: EN/IT, --theme, --size WxH.
             status = huber_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                  size=_option(argv, "--size"))
+        elif only == "qt-filter-preview":
+            from .filter_preview_smoke import run as filter_preview_smoke
+            status = filter_preview_smoke(folder, size=_option(argv, "--size"))
+        elif only == "qt-theil-sen":
+            from .theil_sen_smoke import run as theil_sen_smoke  # Theil–Sen regression only: EN/IT, --theme, --size.
+            status = theil_sen_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                                     size=_option(argv, "--size"))
         elif only == "qt-sheet-and-series":
             from .sheet_and_series_smoke import run as sheet_and_series_smoke
             status = sheet_and_series_smoke(folder, size=_option(argv, "--size"))
         elif only == "qt-qda":
             from .qda_smoke import run as qda_smoke
             status = qda_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
+                               size=_option(argv, "--size"))
+        elif only == "qt-rda":
+            from .rda_smoke import run as rda_smoke
+            status = rda_smoke(folder, dark=(_option(argv, "--theme") or os.environ.get("TRAMA_THEME")) == "dark",
                                size=_option(argv, "--size"))
         elif only == "qt-lda":
             from .lda_smoke import run as lda_smoke  # Linear discriminant analysis only: EN/IT, --theme, --size WxH.

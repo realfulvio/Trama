@@ -457,6 +457,7 @@ ROC curve|Curva ROC
 Compare paired ROC curves|Confronta curve ROC appaiate
 Deming regression|Regressione di Deming
 Passing–Bablok regression|Regressione di Passing–Bablok
+Theil–Sen regression|Regressione di Theil–Sen
 Area under curve|Area sotto la curva
 AUC input|Dati per l’area
 One Y value at each X|Un valore Y per ogni X

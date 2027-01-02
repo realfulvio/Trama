@@ -35,8 +35,12 @@ from analisi.row_filter import (
     NUMERIC_CONDITIONS,
     TEXT_CONDITIONS,
     TEXT_CONTAINS,
+    VALUE_IN,
+    DistinctValuesIndex,
     FilterCondition,
+    FilterValueKey,
     RowFilter,
+    build_distinct_values_index,
     describe_row_filter,
     evaluate_row_filter,
     filter_source_frame,
@@ -49,6 +53,7 @@ from analisi.row_filter import (
 from analisi.worksheet_number_format import display_decimal_mark
 
 from . import theme
+from .filter_values import DistinctValuesDialog, format_values_button_summary
 from .strings import qt
 
 
@@ -66,11 +71,15 @@ class _ConditionRowWidget(QWidget):
     """Single row editor inside ``FilterRowsDialog`` anchored to physical column identity."""
 
     def __init__(self, columns_info, decimal_mark, on_changed, on_remove, *, initial: FilterCondition | None = None,
-                 default_column_id: str | None = None, parent=None):
+                 default_column_id: str | None = None, get_column_values=None, shortcuts_callback=None, parent=None):
         super().__init__(parent)
         self._columns_info = list(columns_info)  # [(col_id, label, is_numeric), ...]
         self._decimal_mark = decimal_mark
         self._on_changed = on_changed
+        self._get_column_values = get_column_values
+        self._shortcuts_callback = shortcuts_callback
+        self._selected_keys: tuple[FilterValueKey, ...] = ()
+        self._picker_open = False
         self._building = True
 
         row = QHBoxLayout(self)
@@ -94,9 +103,11 @@ class _ConditionRowWidget(QWidget):
 
         self.op_combo = QComboBox()
         self.op_combo.setAccessibleName(filter_text("condition"))
-        self.op_combo.setMinimumWidth(145)
         for op in CONDITIONS:
             self.op_combo.addItem(filter_text(f"op.{op}"), op)
+        # Reserve the longest translated label, including the arrow and theme padding.
+        self.op_combo.ensurePolished()
+        self.op_combo.setMinimumWidth(max(145, self.op_combo.sizeHint().width() + row.spacing()))
         if initial is not None:
             idx = self.op_combo.findData(initial.condition)
             if idx >= 0:
@@ -118,6 +129,14 @@ class _ConditionRowWidget(QWidget):
         self.val2_edit.setMinimumWidth(90)
         row.addWidget(self.val2_edit, 2)
 
+        self.values_btn = QPushButton()
+        self.values_btn.setObjectName("valuesPickerButton")
+        self.values_btn.setAccessibleName(filter_text("values_choose_accessible"))
+        self.values_btn.setAutoDefault(False)
+        self.values_btn.setMinimumWidth(150)
+        self.values_btn.clicked.connect(self.open_values_picker)
+        row.addWidget(self.values_btn, 2)
+
         if initial is not None:
             vals = initial.values
             if initial.condition in NUMERIC_CONDITIONS:
@@ -127,12 +146,15 @@ class _ConditionRowWidget(QWidget):
                     self.val2_edit.setText(format_filter_number(vals[1], decimal_mark))
             elif initial.condition in TEXT_CONDITIONS and vals:
                 self.val1_edit.setText(str(vals[0]))
+            elif initial.condition == VALUE_IN:
+                self._selected_keys = tuple(vals)
 
         self.remove_btn = QPushButton(filter_text("remove_condition"))
         self.remove_btn.setAutoDefault(False)
         self.remove_btn.clicked.connect(lambda: on_remove(self))
         row.addWidget(self.remove_btn)
 
+        self._last_column_id = self.column_combo.currentData()
         self.column_combo.currentIndexChanged.connect(self._column_changed)
         self.op_combo.currentIndexChanged.connect(self._op_changed)
         self.val1_edit.textChanged.connect(lambda _t: self._on_changed())
@@ -156,8 +178,15 @@ class _ConditionRowWidget(QWidget):
     def _column_changed(self, _index):
         if self._building:
             return
-        if not self.val1_edit.text().strip() and not self.val2_edit.text().strip():
+        new_col_id = self.column_combo.currentData()
+        if new_col_id != self._last_column_id:
+            self._last_column_id = new_col_id
+            self._selected_keys = ()
+        if (self.op_combo.currentData() != VALUE_IN
+                and not self.val1_edit.text().strip()
+                and not self.val2_edit.text().strip()):
             self._pick_default_operator()
+        self._refresh_values_summary()
         self._on_changed()
 
     def _op_changed(self, _index):
@@ -165,19 +194,86 @@ class _ConditionRowWidget(QWidget):
         if not self._building:
             self._on_changed()
 
+    def _refresh_values_summary(self):
+        text, tip = format_values_button_summary(
+            self._selected_keys,
+            index=None,
+            decimal_mark=self._decimal_mark,
+        )
+        self.values_btn.setText(text)
+        self.values_btn.setToolTip(tip)
+
     def _sync_value_fields(self):
         op = self.op_combo.currentData()
-        needs_one = op not in EMPTY_CONDITIONS
+        is_values = op == VALUE_IN
+        needs_one = op not in EMPTY_CONDITIONS and not is_values
         needs_two = op == NUM_BETWEEN
         self.val1_edit.setVisible(needs_one)
         self.between_label.setVisible(needs_two)
         self.val2_edit.setVisible(needs_two)
+        self.values_btn.setVisible(is_values)
         if op in NUMERIC_CONDITIONS:
             placeholder = filter_text("num_placeholder")
             self.val1_edit.setPlaceholderText(placeholder)
             self.val2_edit.setPlaceholderText(placeholder)
         elif op in TEXT_CONDITIONS:
             self.val1_edit.setPlaceholderText(filter_text("text_placeholder"))
+        elif is_values:
+            self._refresh_values_summary()
+
+    def selected_value_keys(self) -> tuple[FilterValueKey, ...]:
+        return self._selected_keys
+
+    def set_selected_value_keys(self, keys: tuple[FilterValueKey, ...]):
+        self._selected_keys = tuple(keys)
+        self._refresh_values_summary()
+        if not self._building:
+            self._on_changed()
+
+    def open_values_picker(self):
+        if self._picker_open or self._get_column_values is None:
+            return
+        col_id = self.column_combo.currentData()
+        if not col_id:
+            return
+        self._picker_open = True
+        try:
+            col_name, index, number_format, formula_error = self._get_column_values(col_id)
+            dialog = DistinctValuesDialog(
+                self.window(),
+                col_name,
+                index,
+                selected_keys=self._selected_keys,
+                number_format=number_format,
+                decimal_mark=self._decimal_mark,
+                formula_error=formula_error,
+                shortcuts_callback=self._shortcuts_callback,
+            )
+            try:
+                if dialog.exec() == QDialog.DialogCode.Accepted:
+                    self._selected_keys = dialog.result_keys()
+                    text, tip = format_values_button_summary(
+                        self._selected_keys,
+                        index=dialog.model.index_data,
+                        decimal_mark=self._decimal_mark,
+                    )
+                    self.values_btn.setText(text)
+                    self.values_btn.setToolTip(tip)
+                    self._on_changed()
+            finally:
+                dialog.deleteLater()
+        finally:
+            self._picker_open = False
+            if self.values_btn.isVisible():
+                self.window().activateWindow()
+                self.values_btn.setFocus()
+
+    def primary_input_widget(self) -> QWidget:
+        if self.values_btn.isVisible():
+            return self.values_btn
+        if self.val1_edit.isVisible():
+            return self.val1_edit
+        return self.op_combo
 
     def condition(self) -> FilterCondition:
         col_id = self.column_combo.currentData()
@@ -188,6 +284,8 @@ class _ConditionRowWidget(QWidget):
         op = self.op_combo.currentData()
         if op in EMPTY_CONDITIONS:
             values = ()
+        elif op == VALUE_IN:
+            values = self._selected_keys
         elif op == NUM_BETWEEN:
             low = parse_filter_number(self.val1_edit.text())
             high = parse_filter_number(self.val2_edit.text())
@@ -203,7 +301,7 @@ class FilterRowsDialog(QDialog):
     """Modal editor to build, refine, or clear view-level worksheet row filter conditions."""
 
     def __init__(self, parent, sheet_title: str, dataset, model, existing: RowFilter | None = None,
-                 *, initial_column: int | None = None, shortcuts_callback=None):
+                 *, initial_column: int | None = None, shortcuts_callback=None, index_provider=None):
         super().__init__(parent)
         self.setWindowTitle(filter_text("title"))
         self.setMinimumWidth(600)
@@ -214,7 +312,12 @@ class FilterRowsDialog(QDialog):
         self.result_filter: RowFilter | None = None
         self.cleared = False
         self._decimal_mark = display_decimal_mark()
+        self._shortcuts_callback = shortcuts_callback
+        self._index_provider = index_provider
+        self._local_value_indices: dict[str, DistinctValuesIndex] = {}
         self._source_frame, self._column_tokens, self._formula_errors = filter_source_frame(dataset)
+        self._token_to_col = {token: idx for idx, token in enumerate(self._column_tokens)}
+        self._displayed_formats = dict(getattr(dataset, "displayed_number_formats", {}) or {})
 
         columns_info = []
         id_to_meta = {}
@@ -331,8 +434,35 @@ class FilterRowsDialog(QDialog):
         self._validate_and_preview()
         theme.fit_dialog(self, 680, max(380, self.sizeHint().height()))
         if self._rows:
-            focus_widget = self._rows[0].val1_edit if self._rows[0].val1_edit.isVisible() else self._rows[0].op_combo
-            focus_widget.setFocus()
+            self._rows[0].primary_input_widget().setFocus()
+
+    def _get_column_values(self, col_id: str):
+        col_idx = self._token_to_col.get(col_id)
+        if col_idx is None:
+            empty_index = DistinctValuesIndex(entries=(), total_rows=len(self._source_frame), key_to_index={}, search_haystack=())
+            return "", empty_index, None, None
+        col_name = str(self._source_frame.columns[col_idx])
+        number_format = self._displayed_formats.get(col_idx)
+        formula_error = self._formula_errors.get(col_idx)
+        if self._index_provider is not None:
+            index = self._index_provider(
+                col_id,
+                self._source_frame.iloc[:, col_idx],
+                number_format=number_format,
+                decimal_mark=self._decimal_mark,
+                formula_error=formula_error is not None,
+            )
+        else:
+            index = self._local_value_indices.get(col_id)
+            if index is None:
+                index = build_distinct_values_index(
+                    self._source_frame.iloc[:, col_idx],
+                    number_format=number_format,
+                    decimal_mark=self._decimal_mark,
+                    formula_error=formula_error is not None,
+                )
+                self._local_value_indices[col_id] = index
+        return col_name, index, number_format, formula_error
 
     def selected_mode(self) -> str:
         return MODE_ANY if self.mode_any_radio.isChecked() else MODE_ALL
@@ -347,6 +477,8 @@ class FilterRowsDialog(QDialog):
             self._remove_condition_row,
             initial=initial,
             default_column_id=self._default_col_id,
+            get_column_values=self._get_column_values,
+            shortcuts_callback=self._shortcuts_callback,
             parent=self._rows_host,
         )
         insert_pos = max(0, self._rows_layout.count() - 1)
@@ -414,6 +546,12 @@ class FilterRowsDialog(QDialog):
             self.error_banner.setText(str(error))
             self.error_banner.show()
             self.ok_button.setEnabled(False)
+            for row_widget in self._rows:
+                try:
+                    validate_row_filter(RowFilter(mode=self.selected_mode(), conditions=(row_widget.condition(),)))
+                except ValueError:
+                    row_widget.primary_input_widget().setFocus()
+                    break
             return
         super().accept()
 
@@ -485,8 +623,74 @@ class RowFilterController(QObject):
         super().__init__(window)
         self.window = window
         self.filters = weakref.WeakKeyDictionary()  # project -> {dataset_uid: RowFilter}
+        self._value_indices = weakref.WeakKeyDictionary()  # project -> {dataset_uid: {cache_key: DistinctValuesIndex}}
         self._active_banner: RowFilterBanner | None = None
         self.last_timing: dict[str, float | int] = {}
+        self.index_builds: int = 0
+        self.last_index_seconds: float = 0.0
+
+    def invalidate_value_index(self, project=None, dataset=None):
+        """Drop cached distinct-value indices after edits or layout/format changes."""
+        if project is None:
+            project, _title, active_ds, _view = self._active_data_context()
+            if dataset is None:
+                dataset = active_ds
+        if project is None:
+            return
+        per_project = self._value_indices.get(project)
+        if not per_project:
+            return
+        if dataset is None:
+            per_project.clear()
+        else:
+            per_project.pop(dataset.uid, None)
+
+    def _get_or_build_value_index(
+        self,
+        project,
+        dataset,
+        col_id: str,
+        series,
+        *,
+        number_format=None,
+        decimal_mark: str = ".",
+        formula_error: bool = False,
+    ) -> DistinctValuesIndex:
+        fmt_key = tuple(sorted(number_format.items())) if isinstance(number_format, dict) else None
+        cache_key = (
+            col_id,
+            getattr(project, "revision", None),
+            decimal_mark,
+            filter_text("empty_value_label"),
+            fmt_key,
+            len(series),
+            bool(formula_error),
+        )
+        per_project = None
+        if project is not None:
+            try:
+                per_project = self._value_indices.setdefault(project, {})
+            except TypeError:
+                per_project = None
+        per_dataset = per_project.setdefault(dataset.uid, {}) if per_project is not None else None
+        if per_dataset is not None and cache_key in per_dataset:
+            self.last_index_seconds = 0.0
+            return per_dataset[cache_key]
+        t0 = time.perf_counter()
+        index = build_distinct_values_index(
+            series,
+            number_format=number_format,
+            decimal_mark=decimal_mark,
+            formula_error=formula_error,
+        )
+        self.last_index_seconds = time.perf_counter() - t0
+        self.index_builds += 1
+        if per_dataset is not None:
+            # Drop stale keys for the same column before storing the fresh index.
+            for old_key in [k for k in per_dataset if k[0] == col_id]:
+                per_dataset.pop(old_key, None)
+            per_dataset[cache_key] = index
+        return index
 
     def create_actions(self):
         self.window._action(
@@ -639,6 +843,7 @@ class RowFilterController(QObject):
         if dataset is None:
             self.update()
             return
+        self.invalidate_value_index(project, dataset)
         store = self._store_for(project)
         spec = store.get(dataset.uid) if store is not None else None
         if spec is not None:
@@ -660,6 +865,7 @@ class RowFilterController(QObject):
         if project is None or dataset is None or view is None:
             self.update()
             return
+        self.invalidate_value_index(project, dataset)
         store = self._store_for(project)
         spec = store.get(dataset.uid) if store is not None else None
         dropped_note = ()
@@ -745,6 +951,9 @@ class RowFilterController(QObject):
             existing=existing,
             initial_column=column,
             shortcuts_callback=lambda: self.window.show_shortcuts(),
+            index_provider=lambda col_id, series, **kw: self._get_or_build_value_index(
+                project, dataset, col_id, series, **kw
+            ),
         )
         try:
             if dialog.exec() != QDialog.DialogCode.Accepted:

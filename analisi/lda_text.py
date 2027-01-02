@@ -170,6 +170,8 @@ EN = {
     "lda.error.fold_class_column": "{name} is the class column: it cannot also hold the folds.",
     "lda.error.fold_predictor": "{name} is a predictor: it cannot also hold the folds.",
     "lda.error.rows": "At most {limit} rows can be used ({count} complete).",
+    "lda.error.no_rows": "No row has the class and every predictor.",
+    "lda.error.no_rows_row": "No row has the class and every predictor. First discarded: row {row} ({reason}).",
     "lda.error.too_few": "Too few usable rows: the pooled covariance needs at least {needed} (at least {freedom} more "
                          "rows than classes), {count} found.",
     "lda.error.too_few_row": "Too few usable rows: the pooled covariance needs at least {needed} (at least {freedom} "
@@ -396,6 +398,8 @@ IT = {
     "lda.error.fold_class_column": "{name} è la colonna della classe: non può contenere anche i fold.",
     "lda.error.fold_predictor": "{name} è un predittore: non può contenere anche i fold.",
     "lda.error.rows": "Si possono usare al massimo {limit} righe ({count} complete).",
+    "lda.error.no_rows": "Nessuna riga ha la classe e tutti i predittori.",
+    "lda.error.no_rows_row": "Nessuna riga ha la classe e tutti i predittori. Prima scartata: riga {row} ({reason}).",
     "lda.error.too_few": "Troppo poche righe utilizzabili: la covarianza comune ne richiede almeno {needed} (almeno "
                          "{freedom} in più delle classi), trovate {count}.",
     "lda.error.too_few_row": "Troppo poche righe utilizzabili: la covarianza comune ne richiede almeno {needed} (almeno "

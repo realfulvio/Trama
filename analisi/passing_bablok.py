@@ -72,7 +72,7 @@ class Fit:
 
 def listed_in_classic(name, current):
     """Keep PySide6-only recipes out of the Tk list of new analyses."""
-    qt_only = {METHOD, "Ridge regression", "Mann–Kendall trend"}
+    qt_only = {METHOD, "Theil–Sen regression", "Ridge regression", "Mann–Kendall trend"}
     return name == current or name not in qt_only
 
 

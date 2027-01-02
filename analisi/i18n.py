@@ -7885,6 +7885,13 @@ _IT.update(_QDA_IT)
 for _key in ("qda.method", "qda.graph.method"):
     KEY_BY_LABEL.setdefault(_QDA_EN[_key], _key)
 
+from .rda_text import EN as _RDA_EN, IT as _RDA_IT  # noqa: E402
+
+_EN.update(_RDA_EN)
+_IT.update(_RDA_IT)
+for _key in ("rda.method", "rda.graph.method", "rda.field.share", "rda.field.sphere", "rda.field.automatic"):
+    KEY_BY_LABEL.setdefault(_RDA_EN[_key], _key)
+
 _LDA_CLASH = sorted(_key for _key in _LDA_EN if _key in _EN)
 if _LDA_CLASH:
     raise RuntimeError("Linear discriminant catalog keys already in use: " + ", ".join(_LDA_CLASH))
@@ -7894,3 +7901,15 @@ for _key in ("lda.method", "lda.graph.method", "lda.field.class", "lda.field.pre
              "lda.field.priors", "lda.field.validate", "lda.field.fold", "lda.field.linked", "lda.field.sheet",
              "lda.field.columns", "lda.field.sheet_labels"):
     KEY_BY_LABEL.setdefault(_LDA_EN[_key], _key)
+
+# Theil–Sen regression. Shared words such as X, Y and Confidence level keep their captions.
+from .theil_sen_text import EN as _THEIL_EN, IT as _THEIL_IT  # noqa: E402
+
+_THEIL_CLASH = sorted(_key for _key in _THEIL_EN if _key in _EN)
+if _THEIL_CLASH:
+    raise RuntimeError("Theil–Sen catalog keys already in use: " + ", ".join(_THEIL_CLASH))
+_EN.update(_THEIL_EN)
+_IT.update(_THEIL_IT)
+for _key in ("theil.method", "theil.field.x", "theil.field.y", "theil.field.id", "theil.field.intercept",
+             "theil.field.level", "theil.field.graph"):
+    KEY_BY_LABEL.setdefault(_THEIL_EN[_key], _key)

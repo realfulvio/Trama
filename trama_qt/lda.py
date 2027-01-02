@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
 from analisi import lda as engine
-from analisi import lda_plot as plot, qda, qda_plot
+from analisi import lda_plot as plot, qda, qda_plot, rda
 from analisi.i18n import tr
 from analisi.pcoa_plot import nearest
 
@@ -54,7 +54,7 @@ def show_source_row(window, run, table, position):
 
 
 def _parent_analysis(window, run):
-    return (run, run.title) if run.method in (engine.METHOD, qda.METHOD) else _parent(window, run)
+    return (run, run.title) if run.method in (engine.METHOD, qda.METHOD, rda.METHOD) else _parent(window, run)
 
 
 def _describe(meta, index, parent):

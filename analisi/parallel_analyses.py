@@ -41,8 +41,10 @@ from .ridge_logit import METHOD as RIDGE_LOGIT
 from .elastic_net import METHOD as ELASTIC_NET
 from .enet_logit import METHOD as ENET_LOGIT
 from .huber_regression import METHOD as HUBER_REGRESSION
+from .theil_sen import METHOD as THEIL_SEN
 from .lda import METHOD as LINEAR_DISCRIMINANT
 from .qda import METHOD as QUADRATIC_DISCRIMINANT
+from .rda import METHOD as REGULARIZED_DISCRIMINANT
 from .hurdle_count import METHOD as HURDLE_COUNT
 from .paired_graphs import BEFORE_AFTER
 from .parallel import process_count, run_tasks
@@ -54,7 +56,8 @@ LOCAL_METHODS = frozenset({MONTE_CARLO, KMEANS_STABILITY, LOGISTIC_VALIDATION, X
                            SAVED_BINARY_RESULT, SAVED_EDITABLE_GRAPH, FOREST_PLOT, BEFORE_AFTER, HEAT_MAP,
                            WORKSHEET_JOIN, MULTINOMIAL_LOGIT, FIRTH_LOGIT, HURDLE_COUNT, QUANTILE_REGRESSION,
                            CANONICAL_CORRELATION, PLS_REGRESSION, RIDGE_REGRESSION, RIDGE_LOGIT,
-                           ELASTIC_NET, ENET_LOGIT, HUBER_REGRESSION, LINEAR_DISCRIMINANT, QUADRATIC_DISCRIMINANT})
+                           ELASTIC_NET, ENET_LOGIT, HUBER_REGRESSION, THEIL_SEN, LINEAR_DISCRIMINANT,
+                           QUADRATIC_DISCRIMINANT, REGULARIZED_DISCRIMINANT})
 
 
 def analysis_task(job, cancel=None):

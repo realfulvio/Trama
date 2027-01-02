@@ -377,8 +377,9 @@ def repeat_analysis(window, assistant=None, *, notice=None):
         message = t("done", analyses=len(added), sheets=len(plan.targets))
         if calculated.styles_dropped:
             message += " " + t("style_dropped", count=len(calculated.styles_dropped))
-        first = added[0]
-        window.open_sheet((run_view(first.method), project.runs.index(first)))
+        # apply_repeat appends each new run in plan order. Avoid comparing result frames.
+        first_index = len(project.runs) - len(added)
+        window.open_sheet((run_view(added[0].method), first_index))
         window.status(message)
 
     window._start(window.worker.submit(job), control, done, t("running", sheets=len(plan.targets)))

@@ -3,6 +3,7 @@
 The public repository begins with **Trama 0.73.0 beta**. **Trama 0.126.0** is
 the first stable release. Subsequent beta releases follow a separate update channel.
 
+- [0.166 beta — Regularized discriminant analysis, Theil–Sen regression, value filters and batch previews](release-166.md).
 - [0.165 beta — Arranging graph shapes, editing selected tables and switching projects](release-165.md).
 - [0.164 beta — Quadratic discriminant analysis, special cells, axis previews, paired estimates and formula help](release-164.md).
 - [0.163 beta — Linear discriminant analysis, duplicate rows, series drawing order and the Hodges–Lehmann estimate](release-163.md).

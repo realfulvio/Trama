@@ -200,7 +200,8 @@ from . import ridge_logit_dialog
 from . import elastic_net_dialog
 from . import enet_logit_dialog
 from . import huber_dialog
-from . import lda_dialog, qda_dialog
+from . import theil_sen_dialog
+from . import lda_dialog, qda_dialog, rda_dialog
 from . import (canonical_dialog, fine_gray_dialog, firth_dialog, hurdle_dialog, meta_regression_dialog,
                multinomial_dialog, quantile_dialog,
                time_roc_compare_dialog, time_roc_dialog)
@@ -354,6 +355,7 @@ class AnalysisDialog(QDialog):
         self.elastic_net = None
         self.enet_logit = None
         self.huber = None
+        self.theil_sen = None
         self.lda = None
         self.distance_correlation = None
         self.permanova = None
@@ -697,6 +699,7 @@ class AnalysisDialog(QDialog):
         self.elastic_net = None
         self.enet_logit = None
         self.huber = None
+        self.theil_sen = None
         self.lda = None
         self.distance_correlation = None
         self.permanova = None
@@ -920,7 +923,9 @@ class AnalysisDialog(QDialog):
             page_specs = enet_logit_dialog.page_specs()
         if self.method == huber_dialog.engine.METHOD:
             page_specs = huber_dialog.page_specs()
-        if self.method in (lda_dialog.engine.METHOD, qda_dialog.engine.METHOD):
+        if self.method == theil_sen_dialog.engine.METHOD:
+            page_specs = theil_sen_dialog.page_specs()
+        if self.method in (lda_dialog.engine.METHOD, qda_dialog.engine.METHOD, rda_dialog.engine.METHOD):
             page_specs = lda_dialog.page_specs()
         if self.method == distance_correlation_dialog.engine.METHOD:
             page_specs = distance_correlation_dialog.page_specs()
@@ -1217,7 +1222,9 @@ class AnalysisDialog(QDialog):
                                            canonical_dialog.engine.METHOD, pls_dialog.engine.METHOD,
                                            ridge_dialog.engine.METHOD, ridge_logit_dialog.engine.METHOD,
                                            elastic_net_dialog.engine.METHOD, enet_logit_dialog.engine.METHOD,
-                                           huber_dialog.engine.METHOD, lda_dialog.engine.METHOD, qda_dialog.engine.METHOD,
+                                           huber_dialog.engine.METHOD, theil_sen_dialog.engine.METHOD,
+                                           lda_dialog.engine.METHOD, qda_dialog.engine.METHOD,
+                                           rda_dialog.engine.METHOD,
                                            distance_correlation_dialog.engine.METHOD,
                                            permanova_dialog.engine.METHOD,
                                            sign_test_dialog.engine.METHOD,
@@ -2463,7 +2470,9 @@ class AnalysisDialog(QDialog):
         self.elastic_net = elastic_net_dialog.attach(self, pages, saved)
         self.enet_logit = enet_logit_dialog.attach(self, pages, saved)
         self.huber = huber_dialog.attach(self, pages, saved)
+        self.theil_sen = theil_sen_dialog.attach(self, pages, saved)
         self.lda = (qda_dialog.QuadraticEditor(self, pages, saved) if self.method == qda_dialog.engine.METHOD
+                    else rda_dialog.RegularizedEditor(self, pages, saved) if self.method == rda_dialog.engine.METHOD
                     else lda_dialog.attach(self, pages, saved))
         self.distance_correlation = distance_correlation_dialog.attach(self, pages, saved)
         self.permanova = permanova_dialog.attach(self, pages, saved)
@@ -3304,6 +3313,8 @@ class AnalysisDialog(QDialog):
             return self.enet_logit.focus(name, error)
         if self.huber is not None:
             return self.huber.focus(name, error)
+        if self.theil_sen is not None:
+            return self.theil_sen.focus(name, error)
         if self.lda is not None:
             return self.lda.focus(name, error)
         if self.distance_correlation is not None:
@@ -3409,6 +3420,8 @@ class AnalysisDialog(QDialog):
             return self.enet_logit.options()
         if self.huber is not None:
             return self.huber.options()
+        if self.theil_sen is not None:
+            return self.theil_sen.options()
         if self.lda is not None:
             return self.lda.options()
         if self.distance_correlation is not None:
@@ -3875,6 +3888,8 @@ class AnalysisDialog(QDialog):
                 self.enet_logit.check(options)
             if self.huber is not None:
                 self.huber.check(options)
+            if self.theil_sen is not None:
+                self.theil_sen.check(options)
             if self.lda is not None:
                 self.lda.check(options)
             if self.distance_correlation is not None:
@@ -4198,8 +4213,12 @@ class AnalysisDialog(QDialog):
             return enet_logit_dialog.message(error, field)
         if self.method == huber_dialog.engine.METHOD:
             return huber_dialog.message(error, field)
+        if self.method == theil_sen_dialog.engine.METHOD:
+            return theil_sen_dialog.message(error, field)
         if self.method == qda_dialog.engine.METHOD:
             return qda_dialog.message(error, field)
+        if self.method == rda_dialog.engine.METHOD:
+            return rda_dialog.message(error, field)
         if self.method == lda_dialog.engine.METHOD:
             return lda_dialog.message(error, field)
         if self.method == distance_correlation_dialog.engine.METHOD:

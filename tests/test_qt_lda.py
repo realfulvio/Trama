@@ -41,13 +41,13 @@ except ImportError:  # the engine is missing: only the catalog test below can sp
 
 
 class DiscriminantCatalogTests(unittest.TestCase):
-    def test_linear_precedes_quadratic_in_the_multivariate_menu_and_its_catalog_group(self):
-        self.assertEqual(GROUPS["Data Exploration and Summary"][-2], "Linear discriminant analysis")
+    def test_linear_precedes_the_other_discriminants_in_the_multivariate_menu_and_its_catalog_group(self):
+        self.assertEqual(GROUPS["Data Exploration and Summary"][-3], "Linear discriminant analysis")
         from trama_qt.classic_bar import MENU_LAYOUT, Submenu
         menu = next(item for item in dict(MENU_LAYOUT)["Analyze"]
                     if isinstance(item, Submenu) and "kmeans_assignment_plot" in item.keys)
         self.assertEqual(menu.keys, ("factor_analysis", "permanova", "pcoa", "permanova_factorial", "kmedoids",
-                                     "kmeans_assignment_plot", "lda", "qda"))
+                                     "kmeans_assignment_plot", "lda", "qda", "rda"))
 
 
 def _app():
@@ -242,6 +242,23 @@ class QtDiscriminantTests(unittest.TestCase):
         return title, [str(window.project.tables[title].raw["ID"].iloc[row]) for row in rows]
 
     # -- menu and dialog ---------------------------------------------------------------------------------------------
+    def test_predictors_below_error_banner(self):
+        from trama_qt.analysis_dialog import AnalysisDialog
+        project = self.window.project
+        name = adapter.ESTIMATION
+        dialog = AnalysisDialog(self.window, project.tables[name].frame(mask_excluded=True),
+                                current=(engine.METHOD, adapter.recipe()), error="No", error_field=engine.PREDICTORS,
+                                join_sources=project.join_sources(name), join_left=name)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        self.app.processEvents()
+        listing = dialog.lda.predictors.list
+        self.assertTrue(dialog.banner.isVisible())
+        rows = [listing.visualItemRect(listing.item(index)) for index in range(listing.count())]
+        for previous, current in zip(rows, rows[1:]):
+            self.assertLess(previous.bottom(), current.top())
+        self.assertGreaterEqual(listing.viewport().height(), 2 * rows[0].height())
+
     def test_menu_entry_and_method_name_in_both_languages(self):
         from trama_qt.labels import method_label
         self.window.show_sheet("data", adapter.ESTIMATION)

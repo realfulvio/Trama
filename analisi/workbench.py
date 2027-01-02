@@ -37,6 +37,7 @@ from .anova_terms import (ALLOW_NONHIERARCHICAL, CHOICES as TERM_CHOICES, COMPAR
                           comparison_confidence, selection as anova_term_selection, terms_table as anova_terms_table)
 from .additional import EXTRA_METHODS, extra_analysis
 from .passing_bablok import METHOD as PASSING_BABLOK
+from .theil_sen import METHOD as THEIL_SEN
 from .category_graphs import (COLUMN_GRAPH, COLUMN_STYLES, GROUPED_GRAPH, GROUPED_OPTIONS, OPTIONS as CATEGORY_OPTIONS,
                               category_graph)
 from .ancova import ANCOVA, OPTIONS as ANCOVA_OPTIONS, ancova
@@ -117,7 +118,7 @@ from . import ridge_logit, ridge_logit_plot
 from . import elastic_net, elastic_net_plot
 from . import enet_logit, enet_logit_plot
 from . import huber_regression, huber_regression_plot
-from . import lda, lda_plot, qda, qda_plot
+from . import lda, lda_plot, qda, qda_plot, rda, rda_plot
 from .weibull_aft_workbench import WEIBULL_AFT, OPTIONS as WEIBULL_AFT_OPTIONS, weibull_aft
 from .rmst_workbench import OPTIONS as RMST_OPTIONS, RMST, rmst
 from .lognormal_tests import LOGNORMAL, OPTIONS as LOGNORMAL_OPTIONS, lognormal_test
@@ -413,6 +414,7 @@ METHODS = {
     huber_regression.METHOD: huber_regression.OPTIONS,
     lda.METHOD: lda.OPTIONS,
     qda.METHOD: qda.OPTIONS,
+    rda.METHOD: rda.OPTIONS,
     HURDLE_COUNT: HURDLE_COUNT_OPTIONS,
     RMST: RMST_OPTIONS,
     SUMMARY_ANOVA: SUMMARY_ANOVA_OPTIONS,
@@ -626,9 +628,9 @@ GROUPS = {
                                     "Histogram", FREQUENCY, GOODNESS_OF_FIT,
                                     "Area under curve", "Principal component analysis", FACTOR_ANALYSIS,
                                     "Adjust a stack of p values", "Control false discoveries", META_ANALYSIS, META_REGRESSION,
-                                     lda.METHOD, qda.METHOD),
+                                     lda.METHOD, qda.METHOD, rda.METHOD),
     "Regression and Curves": ("Linear regression", COMPARE_LINES, "Deming regression", PASSING_BABLOK, "Multiple regression",
-                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, enet_logit.METHOD, huber_regression.METHOD, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
+                              NB2, HURDLE_COUNT, QUANTILE_REGRESSION, pls_regression.METHOD, ridge_regression.METHOD, ridge_logit.METHOD, elastic_net.METHOD, enet_logit.METHOD, huber_regression.METHOD, THEIL_SEN, LOGISTIC_VALIDATION, "Nonlinear regression", "Global nonlinear regression", "Compare nonlinear models",
                               COMPARE_MODELS, ROBUST_CURVE, CUSTOM_EQUATION, GLOBAL_CUSTOM_EQUATION,
                               "Interpolate a standard curve", SPLINE_FIT,
                               "Smooth / differentiate / integrate", PLOT_FUNCTION, ORDINAL_LOGIT, MULTINOMIAL_LOGIT,
@@ -655,7 +657,7 @@ GROUPS = {
 GRAPH_METHODS = frozenset({
     anova_comparison_plot.METHOD, anova_diagnostics.METHOD, anova_grouped_plot.METHOD, ancova_profile_plot.METHOD,
     *GROUPS["Graphing"], PLOT_FUNCTION, "Area under curve", "Bland–Altman", LIN_CCC, ba_repeated.METHOD, icc.METHOD, "Correlation", CORRELATE_CONTROL,
-    COMPARE_INDEPENDENT, CORRELATION_MATRIX, PARTIAL_CORRELATION, DISTANCE_CORRELATION, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA, "Deming regression", PASSING_BABLOK,
+    COMPARE_INDEPENDENT, CORRELATION_MATRIX, PARTIAL_CORRELATION, DISTANCE_CORRELATION, COHEN_KAPPA, FLEISS_KAPPA, KRIPPENDORFF_ALPHA, "Deming regression", PASSING_BABLOK, THEIL_SEN,
     "Global nonlinear regression", "Hierarchical clustering", HIERARCHY_GRAPH, "Histogram", FREQUENCY,
     "Interpolate a standard curve",
     "K-means clustering", "K-means model selection", KMEANS_STABILITY, kmeans_reports.MODEL_GRAPH, kmeans_reports.PARTITION_GRAPH,
@@ -670,7 +672,7 @@ GRAPH_METHODS = frozenset({
     *elastic_net_plot.METHODS,
     *enet_logit_plot.METHODS,
     *huber_regression_plot.METHODS,
-    *lda_plot.METHODS, *qda_plot.METHODS,
+    *lda_plot.METHODS, *qda_plot.METHODS, *rda_plot.METHODS,
     "Linear regression", COMPARE_LINES, ANCOVA,
     "Mixed-effects model (REML)", LOGNORMAL, EQUIVALENCE, "Multiple t-tests", ROW_TESTS, "Nonlinear regression", ROBUST_CURVE, CUSTOM_EQUATION,
     MEAN_PERMUTATION,
@@ -1864,6 +1866,10 @@ def _analyse(method, frame, options, *, layout_data=None, cancel=None, join_data
         return huber_regression.huber_regression(frame, o, join_data=join_data, cancel=cancel)
     if method in huber_regression_plot.METHODS:
         return huber_regression_plot.graph(method, frame, o)
+    if method == rda.METHOD:
+        return rda.regularized_discriminant(frame, o, join_data=join_data, cancel=cancel)
+    if method in rda_plot.METHODS:
+        return rda_plot.graph(method, frame, o)
     if method == qda.METHOD:
         return qda.quadratic_discriminant(frame, o, join_data=join_data, cancel=cancel)
     if method in qda_plot.METHODS:

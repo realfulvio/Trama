@@ -33,7 +33,7 @@ from analisi import ridge_logit, ridge_logit_plot
 from analisi import elastic_net, elastic_net_plot
 from analisi import enet_logit, enet_logit_plot
 from analisi import huber_regression, huber_regression_plot
-from analisi import lda, lda_plot, qda, qda_plot
+from analisi import lda, lda_plot, qda, qda_plot, rda, rda_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative, meta_cumulative_plot
@@ -207,7 +207,7 @@ def run_view(method):
             *gage_rr_plot.METHODS, *process_capability_plot.METHODS, *pcoa_plot.METHODS,
             *pls_regression_plot.METHODS, *kmedoids_plot.METHODS,
             *ridge_regression_plot.METHODS, *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS, *enet_logit_plot.METHODS,
-            *huber_regression_plot.METHODS, *lda_plot.METHODS, *qda_plot.METHODS,
+            *huber_regression_plot.METHODS, *lda_plot.METHODS, *qda_plot.METHODS, *rda_plot.METHODS,
             *meta_cumulative_plot.METHODS}:
         return "graph"
     return "result"
@@ -289,6 +289,8 @@ class Run:
             return f"{enet_logit_plot.sheet_name(self.method)} · {self.title}"
         if self.method in huber_regression_plot.METHODS:
             return f"{huber_regression_plot.sheet_name(self.method)} · {self.title}"
+        if self.method in rda_plot.METHODS:
+            return f"{rda_plot.sheet_name()} · {self.title}"
         if self.method in qda_plot.METHODS:
             return f"{qda_plot.sheet_name()} · {self.title}"
         if self.method in lda_plot.METHODS:
@@ -1987,7 +1989,7 @@ class Project(WorksheetJoinSources, SheetCommands):
             run.options = {key: value for key, value in run.options.items() if key != enet_logit.LINKED}
         if run.method == huber_regression.METHOD and huber_regression.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != huber_regression.LINKED}
-        if run.method in (lda.METHOD, qda.METHOD) and lda.LINKED in run.options:  # once
+        if run.method in (lda.METHOD, qda.METHOD, rda.METHOD) and lda.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != lda.LINKED}
         if run.method == pcoa.METHOD and pcoa.LINKED in run.options:  # once
             run.options = {key: value for key, value in run.options.items() if key != pcoa.LINKED}
@@ -2178,12 +2180,14 @@ class Project(WorksheetJoinSources, SheetCommands):
         return [Run(huber_regression_plot.METHOD, run.title, {}, source=source)]
 
     def _lda_linked_plot(self, run):
-        """Add the requested score or region graph once per discriminant analysis."""
-        if run.method not in (lda.METHOD, qda.METHOD) or not lda.linked_requests(run.options):
+        """Add the requested score, region or loss graph once per discriminant analysis."""
+        if run.method not in (lda.METHOD, qda.METHOD, rda.METHOD) or not lda.linked_requests(run.options):
+            return []
+        if run.method == rda.METHOD and not rda.linked_requests(run.options):
             return []
         if run.method == qda.METHOD and len(run.options.get(lda.PREDICTORS, [])) != 2:
             return []
-        plot = qda_plot if run.method == qda.METHOD else lda_plot
+        plot = {qda.METHOD: qda_plot, rda.METHOD: rda_plot}.get(run.method, lda_plot)
         source = ResultSource(run.uid, plot.SOURCE_TABLES[plot.METHOD])
         if any(child.method == plot.METHOD and child.source == source for child in self.runs):
             return []

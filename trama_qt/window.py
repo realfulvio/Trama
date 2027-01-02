@@ -48,7 +48,8 @@ from analisi import ridge_logit, ridge_logit_plot
 from analisi import elastic_net, elastic_net_plot
 from analisi import enet_logit, enet_logit_plot
 from analisi import huber_regression, huber_regression_plot
-from analisi import lda, lda_plot, qda, qda_plot
+from analisi import theil_sen
+from analisi import lda, lda_plot, qda, qda_plot, rda, rda_plot
 from analisi import pcoa, pcoa_plot
 from analisi import kmedoids, kmedoids_plot
 from analisi import meta_cumulative_plot
@@ -220,7 +221,7 @@ def _saved_recipe(run):
                               pcoa_plot.DISPERSION_METHOD, kmedoids_plot.SILHOUETTE_METHOD,
                               *pls_regression_plot.METHODS, *ridge_regression_plot.METHODS,
                               *ridge_logit_plot.METHODS, *elastic_net_plot.METHODS, *enet_logit_plot.METHODS,
-                              *huber_regression_plot.METHODS, *lda_plot.METHODS, *qda_plot.METHODS,
+                              *huber_regression_plot.METHODS, *lda_plot.METHODS, *qda_plot.METHODS, *rda_plot.METHODS,
                               *meta_cumulative_plot.METHODS}
             or (run.method == SAVED_XY and not SOURCE_XY.isdisjoint(run.options)))
 
@@ -1298,6 +1299,7 @@ class MainWindow(QMainWindow):
         a("elastic_net", tr("enet.menu"), lambda: self.analyze(method=elastic_net.METHOD))
         a("enet_logit", tr("elogit.menu"), lambda: self.analyze(method=enet_logit.METHOD))
         a("huber_regression", tr("huber.menu"), lambda: self.analyze(method=huber_regression.METHOD))
+        a("theil_sen", tr("theil.menu"), lambda: self.analyze(method=theil_sen.METHOD))
         a("canonical_correlation", method_label(CANONICAL_CORRELATION) + "…",
           lambda: self.analyze(method=CANONICAL_CORRELATION))
         a("distance_correlation", tr("dcor.menu"), lambda: self.analyze(method=distance_correlation.METHOD))
@@ -1307,6 +1309,7 @@ class MainWindow(QMainWindow):
         a("permanova_factorial", tr("pfact.menu"), lambda: self.analyze(method=permanova_factorial.METHOD))
         a("lda", tr("lda.menu"), lambda: self.analyze(method=lda.METHOD))
         a("qda", tr("qda.menu"), lambda: self.analyze(method=qda.METHOD))
+        a("rda", tr("rda.menu"), lambda: self.analyze(method=rda.METHOD))
         a("sign_test", tr("sign.menu"), lambda: self.analyze(method=sign_test.METHOD))
         a("mann_kendall", tr("mk.menu"), lambda: self.analyze(method=mann_kendall.METHOD))
         a("control_chart", tr("spc.menu"), lambda: self.analyze(method=control_chart.METHOD), icon="chart-line")
@@ -2005,8 +2008,8 @@ class MainWindow(QMainWindow):
         self.actions["repeat_analysis"].setEnabled(changeable and idle and self.project.runs[self.selected[1]].slot >= 0)
         has_data = bool(self.project.tables)
         for key in ("analyze", "select_transform", "xy_transform", "pivot_table", "new_graph", "parallel_coordinates", "waterfall_plot", "dumbbell_plot", "ternary_plot", "ridgeline_plot", "alluvial_plot", "set_intersections", "calendar_heatmap", "marginal_scatter", "replicate_traces", "descriptive", "missing_patterns", "ttest", "anova", "correlation", "linear", "nonlinear",
-                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "enet_logit", "huber_regression", "hurdle_count", "survival", "contingency", "correlation_matrix",
-                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "lda", "qda", "sign_test", "mann_kendall", "control_chart", "gage_rr", "process_capability", "manova",
+                    "multinomial", "firth_logit", "quantile_regression", "pls_regression", "ridge_regression", "ridge_logit", "elastic_net", "enet_logit", "huber_regression", "theil_sen", "hurdle_count", "survival", "contingency", "correlation_matrix",
+                    "factor_analysis", "canonical_correlation", "distance_correlation", "permanova", "pcoa", "kmedoids", "permanova_factorial", "lda", "qda", "rda", "sign_test", "mann_kendall", "control_chart", "gage_rr", "process_capability", "manova",
                     "monte_carlo",
                     "transpose_xy"):
             self.actions[key].setEnabled(has_data and idle)
@@ -4394,7 +4397,7 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and result is not None:
                 page.pcoa_rows_action = QAction(tr("pcoa.select.show_rows"), page)
                 page.command(page.pcoa_rows_action)
-            if run.method in (lda.METHOD, qda.METHOD) and result is not None:
+            if run.method in (lda.METHOD, qda.METHOD, rda.METHOD) and result is not None:
                 page.lda_row_action = QAction(tr("lda.select.show_rows"), page)
                 page.command(page.lda_row_action)
             if run.method == kmedoids.METHOD and result is not None:
@@ -4494,7 +4497,7 @@ class MainWindow(QMainWindow):
             if run.method == pcoa.METHOD and hasattr(page, "pcoa_rows_action"):
                 from .pcoa import attach_result_interactions as attach_pcoa_results
                 attach_pcoa_results(self, page, results, run)
-            if run.method in (lda.METHOD, qda.METHOD) and hasattr(page, "lda_row_action"):
+            if run.method in (lda.METHOD, qda.METHOD, rda.METHOD) and hasattr(page, "lda_row_action"):
                 from .lda import attach_result_interactions as attach_lda_results
                 attach_lda_results(self, page, results, run)
             if run.method == kmedoids.METHOD and hasattr(page, "kmedoids_rows_action"):
