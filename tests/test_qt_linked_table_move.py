@@ -186,6 +186,217 @@ class QtLinkedTableMoveTests(unittest.TestCase):
         self.assertIn(tr("linked_table.move.none"), action.toolTip())
 
     # -- graph move, edge clamping, click, cancel, undo/redo, zero recalculation ---------------------
+    def test_change_selection_uses_the_clicked_table_of_graph_and_layout(self):
+        from trama_qt.linked_tables import LinkedTableDialog
+        from trama_qt.command_search import CommandSearchDialog
+        w = self.window
+        action = w.actions["edit_selected_table"]
+        menu = w.command_menus["Change"]
+        for show, records in ((self.open_graph, self.graph_records), (self.open_layout, self.layout_records)):
+            show()
+            self.assertFalse(action.isEnabled())
+            contents = menu.actions()
+            start = contents.index(action)
+            self.assertEqual(contents[start:start + 2], [action, w.actions["layout_position"]])
+            before = records()
+            target = before[-1]["id"]
+            w.actions["linked_table_move"].trigger()
+            self.assertFalse(action.isEnabled())
+            QTest.mouseClick(self.canvas, Qt.MouseButton.LeftButton, pos=self.center_point(target))
+            self.assertEqual(w.table_move.selected_id, target)
+            self.assertTrue(action.isEnabled())
+            search = CommandSearchDialog(w)
+            self.assertIn(action, search.locations)
+            search.deleteLater()
+            opened = []
+
+            def cancel(dialog):
+                opened.append(dialog.record["id"])
+                return QDialog.DialogCode.Rejected
+
+            with mock.patch.object(LinkedTableDialog, "exec", cancel):
+                action.trigger()
+                self.assertEqual(opened, [target])
+                self.assertEqual(records(), before)
+                w.actions["linked_table_move"].trigger()
+                self.assertFalse(action.isEnabled())
+                action.trigger()
+                self.assertEqual(opened, [target])
+        self.assertEqual(self.errors, [])
+
+    def test_change_selection_clears_the_command_on_blank_click_navigation_and_sheet_switch(self):
+        from trama_qt.linked_tables import LinkedTableDialog
+        self.open_graph()
+        w = self.window
+        action = w.actions["edit_selected_table"]
+        target = self.graph_records()[0]["id"]
+        w.table_move.start(True, selected=target)
+        self.assertTrue(action.isEnabled())
+        QTest.mouseClick(self.canvas, Qt.MouseButton.LeftButton, pos=self.fraction_to_qpoint(.97, .87))
+        self.assertFalse(action.isEnabled())
+        QTest.mouseClick(self.canvas, Qt.MouseButton.LeftButton, pos=self.center_point(target))
+        self.assertTrue(action.isEnabled())
+        tools = w.table_move.toolbar
+        tools.pan()
+        self.assertFalse(action.isEnabled())
+        tools.pan()
+        self.assertTrue(action.isEnabled())
+        with mock.patch.object(LinkedTableDialog, "exec", return_value=QDialog.DialogCode.Rejected) as editor:
+            self.open_layout()
+            self.assertFalse(action.isEnabled())
+            action.trigger()
+            editor.assert_not_called()
+
+    def test_change_selection_preserves_the_original_precision_of_unedited_fields(self):
+        from trama_qt.linked_tables import LinkedTableDialog
+        self.open_graph()
+        w = self.window
+        record = self.graph_records()[0]
+        record.update(position=[0.1784511099735, 0.428579125129], size=9.178234)
+        original = deepcopy(record)
+        dialog = LinkedTableDialog(w, w.project, record)
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.build(), original)
+        dialog.grid.toggle()
+        self.assertEqual(dialog.build(), dict(original, grid=not original["grid"]))
+        dialog.x.setValue(33.0)
+        self.assertEqual(dialog.build()["position"], [0.33, original["position"][1]])
+        dialog.size.setValue(12.5)
+        self.assertEqual(dialog.build()["size"], 12.5)
+        self.assertEqual(record, original)
+
+    def test_change_selection_dialogs_support_f1_tab_and_a_single_default(self):
+        from trama_qt.linked_tables import LinkedTableDialog, LinkedTablesDialog
+        self.open_graph()
+        w = self.window
+        records = self.graph_records()
+        seen = []
+        w.show_shortcuts = lambda: seen.append(True)
+        manager = LinkedTablesDialog(w, w.project, records, owner="Graph")
+        self.addCleanup(manager.deleteLater)
+        editor = LinkedTableDialog(manager, w.project, records[0])
+        for dialog, field in ((manager, manager.table), (editor, editor.x)):
+            dialog.show()
+            dialog.activateWindow()
+            QTest.qWait(45)
+            field.setFocus()
+            QTest.keyClick(field, Qt.Key.Key_F1)
+            self.assertEqual(seen, [True])
+            seen.clear()
+            QTest.keyClick(field, Qt.Key.Key_Tab)
+            self.assertFalse(field.hasFocus())
+            self.assertLessEqual(dialog.height(), dialog.screen().availableGeometry().height())
+            buttons = [b for b in dialog.findChildren(QPushButton) if b.window() is dialog]
+            self.assertEqual(sum(b.isDefault() for b in buttons), 1)
+            self.assertFalse(any(b.autoDefault() and not b.isDefault() for b in buttons))
+            field.setFocus()
+            target = field if dialog is editor else next(b for b in buttons if b.isDefault())
+            QTest.keyClick(target, Qt.Key.Key_Return)
+            self.assertIsNotNone(dialog.result)
+            self.assertFalse(dialog.isVisible())
+
+    def test_change_selection_apply_edits_only_one_table_then_undo(self):
+        from trama_qt.linked_tables import LinkedTableDialog
+        self.open_graph()
+        before = self.graph_records()
+        w = self.window
+        w.actions["linked_table_move"].trigger()
+        QTest.mouseClick(self.canvas, Qt.MouseButton.LeftButton, pos=self.center_point(before[1]["id"]))
+
+        def accept(dialog):
+            dialog.x.setValue(33.0)
+            dialog.y.setValue(44.0)
+            dialog.accept()
+            return QDialog.DialogCode.Accepted
+
+        with mock.patch.object(LinkedTableDialog, "exec", accept):
+            w.actions["edit_selected_table"].trigger()
+        after = self.graph_records()
+        self.assertEqual(after[1]["position"], [0.33, 0.44])
+        self.assertEqual(after[0], before[0])
+        w.actions["undo"].trigger()
+        self.wait()
+        self.assertEqual(self.graph_records(), before)
+
+    def test_change_selection_rejects_replaced_layout_even_when_tables_match(self):
+        from dataclasses import replace
+        from trama_qt.linked_tables import LinkedTableDialog
+        self.open_layout()
+        w = self.window
+        before = self.layout_records()
+        target = before[0]["id"]
+        w.table_move.start(True, selected=target)
+
+        def intervening_edit(dialog):
+            layout = w.project.layouts[0]
+            w.project.put_layout(replace(layout, name="New layout"), 0)
+            dialog.x.setValue(39.0)
+            dialog.accept()
+            return QDialog.DialogCode.Accepted
+
+        with mock.patch.object(LinkedTableDialog, "exec", intervening_edit):
+            self.assertFalse(w.table_move.edit(target))
+        self.assertEqual(self.layout_records(), before)
+        self.assertEqual(w.project.layouts[0].name, "New layout")
+        self.assertEqual(len(self.errors), 1)
+
+    def test_change_selection_manager_cannot_restore_an_old_list_after_an_intervening_edit(self):
+        from trama_qt.linked_tables import LinkedTablesDialog
+        self.open_graph()
+        w = self.window
+        updated = self.graph_records()
+        updated[0]["position"] = [0.19, 0.13]
+
+        def intervening_edit(dialog):
+            self.assertTrue(w.commit_linked_tables(("graph", 0), updated))
+            dialog.table.selectRow(1)
+            dialog.remove()
+            dialog.accept()
+            return QDialog.DialogCode.Accepted
+
+        with mock.patch.object(LinkedTablesDialog, "exec", intervening_edit):
+            w.edit_linked_tables()
+        self.assertEqual(self.graph_records(), updated)
+        self.assertEqual(len(self.errors), 1)
+
+    def test_change_selection_releases_manager_and_child_on_cancel(self):
+        from trama_qt.linked_tables import LinkedTableDialog, LinkedTablesDialog
+        self.open_graph()
+        w = self.window
+
+        def cancel(dialog):
+            dialog.table.selectRow(1)
+            dialog.edit()
+            dialog.add()
+            return QDialog.DialogCode.Rejected
+
+        with (mock.patch.object(LinkedTableDialog, "exec", return_value=QDialog.DialogCode.Rejected),
+              mock.patch.object(LinkedTablesDialog, "exec", cancel)):
+            for _ in range(3):
+                w.edit_linked_tables()
+                self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertFalse(w.findChildren(LinkedTablesDialog))
+        self.assertFalse(w.findChildren(LinkedTableDialog))
+
+    def test_change_selection_does_not_replace_newer_tables_from_an_open_editor(self):
+        from trama_qt.linked_tables import LinkedTableDialog
+        self.open_graph()
+        w = self.window
+        updated = self.graph_records()
+        updated[0]["position"] = [0.16, 0.11]
+        target = updated[1]["id"]
+        w.table_move.start(True, selected=target)
+
+        def intervening_edit(dialog):
+            self.assertTrue(w.commit_linked_tables(("graph", 0), updated))
+            dialog.x.setValue(33.0)
+            dialog.accept()
+            return QDialog.DialogCode.Accepted
+
+        with mock.patch.object(LinkedTableDialog, "exec", intervening_edit):
+            self.assertFalse(w.table_move.edit(target))
+        self.assertEqual(self.graph_records(), updated)
+
     def test_graph_move_clamping_click_cancel_and_undo_redo(self):
         self.open_graph()
         before = self.graph_records()

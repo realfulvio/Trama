@@ -394,6 +394,27 @@ _TEXT = {
     "qt.row_title": ("Row title", "Titolo di riga"),
     "qt.layout_front": ("Bring panels to front", "Porta pannelli in primo piano"),
     "qt.layout_back": ("Send panels to back", "Porta pannelli in secondo piano"),
+    "qt.object_front": ("Bring to front", "Porta in primo piano"),
+    "qt.object_back": ("Send to back", "Porta sullo sfondo"),
+    "qt.object_align_edges": ("Align objects", "Allinea oggetti"),
+    "qt.object_distribute": ("Distribute objects", "Distribuisci oggetti"),
+    "qt.object_center_page": ("Center on page", "Centra nella pagina"),
+    "qt.object_lock": ("Lock objects", "Blocca oggetti"),
+    "qt.object_unlock": ("Unlock objects", "Sblocca oggetti"),
+    "qt.object_duplicate": ("Duplicate objects", "Duplica oggetti"),
+    "qt.object_position": ("Object size and position…", "Dimensione e posizione dell’oggetto…"),
+    "qt.nudge": ("Nudge…", "Sposta con le frecce…"),
+    "qt.nudge_title": ("Nudge with the arrow keys", "Sposta con le frecce"),
+    "qt.nudge_layout": (
+        "Press OK, then use the arrow keys to move the selected panels by 1 point at a time. "
+        "The step stays the same at any zoom level.",
+        "Premi OK, poi usa le frecce per spostare i pannelli selezionati di 1 punto alla volta. "
+        "Il passo resta uguale a qualsiasi livello di zoom."),
+    "qt.nudge_shape": (
+        "Press OK and select a shape. Ctrl-click or Shift-click to select more. Use the arrow keys to move the selection by 1 pixel. "
+        "Hold Ctrl while pressing an arrow key to move it by 10 pixels.",
+        "Premi OK e seleziona una forma. Usa Ctrl+clic o Maiusc+clic per selezionarne altre. Usa le frecce per spostare la selezione di 1 pixel. "
+        "Tieni premuto Ctrl mentre premi una freccia per spostarla di 10 pixel."),
     "qt.layout_position": ("Panel size and position…", "Dimensione e posizione del pannello…"),
     "qt.layout_center_page": ("Center panels on page", "Centra pannelli nella pagina"),
     "qt.layout_center_page_tip": ("Center the selection, or all movable panels if nothing is selected",
@@ -727,6 +748,7 @@ _TEXT = {
     "qt.menu_move_sheet": ("Move sheet", "Sposta foglio"),
     "qt.menu_rows": ("Move and sort rows", "Sposta e ordina righe"),
     "qt.menu_delete": ("Delete", "Elimina"),
+    "qt.window_menu": ("Window", "Finestra"),
     "qt.menu_navigation": ("Navigation", "Navigazione"),
     "qt.menu_graph_views": ("Graphs and results", "Grafici e risultati"),
     "qt.menu_layout_views": ("Layout and snapping", "Layout e aggancio"),
@@ -1383,6 +1405,15 @@ _TEXT = {
     "qt.format_graph_problem": ("This graph cannot be formatted here: {reason}",
                                 "Questo grafico non si può formattare qui: {reason}"),
     "qt.draw": ("Draw", "Disegna"),
+    "qt.edit_selected_table": ("Selected embedded table…", "Tabella selezionata…"),
+    "qt.linked_table_changed": ("The destination or its tables have changed. Reopen the editor to review them.",
+                                "La destinazione o le sue tabelle sono cambiate. Riapri la finestra per verificarle."),
+    "qt.draw_stale": ("The graph changed while the dialog was open. Reopen it to edit the current graph.",
+                      "Il grafico è cambiato mentre la finestra era aperta. Riaprila per modificare il grafico attuale."),
+    "qt.draw_clipboard_full": ("This selection is too large to copy. Select fewer drawings.",
+                               "La selezione è troppo grande per la copia. Seleziona meno oggetti."),
+    "qt.draw_multiple": ("Ctrl-click or Shift-click to select more objects. Ctrl+A selects all drawings.",
+                         "Ctrl+clic o Maiusc+clic per selezionare più oggetti. Ctrl+A seleziona tutte le forme."),
     "qt.draw_tip": ("Select, draw and edit lines, arrows, rectangles and ellipses on the graph.",
                     "Seleziona, disegna e modifica linee, frecce, rettangoli ed ellissi sul grafico."),
     "qt.draw_single_panel": ("Drawing with the pointer works on single-panel 2D native graphs. Use Manage shapes "

@@ -9,7 +9,7 @@ from analisi.shape_objects import edit_objects, is_locked, selected_objects
 
 from .flow import FlowLayout
 from .shapes import describe_shape
-from .theme import fit_dialog
+from .theme import prepare_dialog
 
 
 class ArrangeShapesDialog(QDialog):
@@ -24,6 +24,8 @@ class ArrangeShapesDialog(QDialog):
         layout.addWidget(hint)
 
         self.shapes = QListWidget()
+        self.shapes.setWordWrap(True)
+        self.shapes.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.shapes.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.shapes.setAccessibleName(tr("shape.title"))
         layout.addWidget(self.shapes, 1)
@@ -61,7 +63,7 @@ class ArrangeShapesDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.refresh_objects()
-        fit_dialog(self, 540, 450)
+        prepare_dialog(self, buttons.button(QDialogButtonBox.StandardButton.Ok), 650, 485)
 
     def selection(self):
         return [item.data(Qt.ItemDataRole.UserRole) for item in self.shapes.selectedItems()]
@@ -81,8 +83,9 @@ class ArrangeShapesDialog(QDialog):
                 description.append(tr("shape.objects.group_number", number=number))
             if record.get("locked") or group in locked_groups:
                 description.append(tr("shape.objects.locked_label"))
-            description.extend(describe_shape(record))
-            item = QListWidgetItem(f"{index}. " + " · ".join(description), self.shapes)
+            *attributes, points = describe_shape(record)
+            description.extend(attributes)
+            item = QListWidgetItem(f"{index}. " + " · ".join(description) + "\n" + points, self.shapes)
             item.setData(Qt.ItemDataRole.UserRole, record["id"])
             item.setToolTip(item.text())
             item.setSelected(record["id"] in selected)

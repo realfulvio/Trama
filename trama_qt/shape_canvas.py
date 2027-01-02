@@ -22,11 +22,12 @@ from analisi.plot_insets import is_inset_axes
 from analisi.presentation import apply_style
 from analisi.legacy_restore import SAVED_BINARY_GRAPH, SAVED_EDITABLE_GRAPH, SAVED_XY
 from analisi.qq_panels import panel_axes
-from analisi.shape_clipboard import dump_object, paste_shape
 from analisi.shape_context import DEFAULTS, ENDING_SIZES, WIDTHS, edit_records
-from analisi.shape_interaction import ShapeController, render_shapes
+from analisi.shape_arrange import ArrangementError
+from analisi.shape_interaction import ShapeController, event_key, render_shapes
 from analisi.shape_objects import is_locked, selected_objects
 
+from .drawing_selection import DrawingSelection, dump_selection, move_drawings, paste_selection
 from .strings import qt
 
 TOOLS = ("select", "line", "arrow", "rectangle", "ellipse")
@@ -86,9 +87,114 @@ class _Keys(QObject):
 class QtShapeCanvas(ShapeController):
     """The shared controller on a ``FigureCanvasQTAgg``. Undo/Redo stays with the window actions."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, selection_changed, **kwargs):
         self._filter = None
+        self.selection_changed = selection_changed
+        self.ids = ()
+        self._click = None
         super().__init__(*args, **kwargs)
+
+    @property
+    def selected(self):
+        return self.ids[0] if self.ids else None
+
+    @selected.setter
+    def selected(self, shape_id):
+        self.ids = (shape_id,) if shape_id is not None else ()
+
+    def select_ids(self, ids):
+        self.ids = tuple(ids)
+        self.selection_changed()
+        self.canvas.draw_idle()
+
+    def selected_members(self):
+        return [r for group in selected_objects(self.records(), self.ids) for r in group]
+
+    def draw_overlay(self, event):
+        if self._closed or self.mode is None or event.canvas.is_saving():
+            return
+        if len(self.ids) < 2:
+            return super().draw_overlay(event)
+        groups = selected_objects(self.records(), self.ids)
+        if len(groups) < 2:
+            return super().draw_overlay(event)
+        # One outline per object, so an unselected drawing inside the selection is distinguishable.
+        from matplotlib.lines import Line2D
+        from matplotlib.transforms import IdentityTransform
+        from . import theme
+
+        for group in groups:
+            points = np.concatenate([self.transform(r).transform(r["points"]) for r in group])
+            x, y = points.min(axis=0)
+            x2, y2 = points.max(axis=0)
+            outline = Line2D([x, x, x2, x2, x], [y, y2, y2, y, y], transform=IdentityTransform(),
+                             color=theme.color("accent_dark").name(), linestyle="--" if is_locked(group) else "-",
+                             linewidth=1.3, marker="s", markersize=4, markerfacecolor=theme.color("panel").name())
+            outline.set_figure(self.canvas.figure)
+            outline.draw(event.renderer)
+
+    def moved(self, records, shape_id, delta):
+        if len(self.ids) <= 1:
+            return super().moved(records, shape_id, delta)
+        members = self.selected_members()
+        if is_locked(members):
+            raise ValueError(tr("shape.objects.locked"))
+        return move_drawings(self.axes, records, (r["id"] for r in members), delta)
+
+    def cancel(self, *, redraw=True):
+        self._click = None
+        super().cancel(redraw=redraw)
+
+    def press(self, event):
+        # Wait until release to distinguish a toggle from a constrained Ctrl/Shift drag.
+        before = tuple(r["id"] for r in self.selected_members()) if self.mode == "select" else ()
+        # The single-object controller replaces its selection before opening the popup.
+        if (len(before) > 1 and event.button == 3 and not self._closed and self._inside(event)
+                and self.context is not None and self.allowed()):
+            self.cancel()
+            record = self.hit(event)
+            if record and record["id"] in before:
+                self.context(record["id"], event)
+                return
+        super().press(event)
+        if self._closed or self.mode != "select" or event.button != 1 or event.dblclick:
+            return
+        if not self._inside(event) or not self.allowed():
+            return
+        if self.selected is not None:
+            target = self.selected
+            toggle = bool(set(event_key(event).split("+")) & {"shift", "ctrl"})
+            self._click = (event.x, event.y, target, before, toggle)
+            if target in before and len(before) > 1:
+                self.ids = before
+                if self.gesture and is_locked(self.selected_members()):
+                    self.gesture = None
+                    self._ungrab()
+        self.selection_changed()
+
+    def release(self, event):
+        if event.button != 1 or self._closed or (self.gesture is None and self._click is None):
+            return
+        click, self._click = self._click, None
+        dragged = self.gesture is not None and self.gesture["kind"] == "move"
+        ids = self.ids
+        super().release(event)
+        if self._closed or not self.allowed():
+            return
+        if click is not None and self.mode == "select":
+            x, y, target, before, toggle = click
+            if event.x is not None and event.y is not None and np.hypot(event.x - x, event.y - y) < 3:
+                members = self.records()
+                chosen = [r["id"] for g in selected_objects(members, [target]) for r in g]
+                if toggle:
+                    self.ids = (tuple(k for k in before if k not in chosen) if target in before
+                                else (*before, *chosen))
+                else:
+                    self.selected = target
+            elif dragged:
+                self.ids = ids
+        self.selection_changed()
+        self.canvas.draw_idle()
 
     def _bind_keys(self):
         if self._filter is not None:
@@ -121,16 +227,25 @@ class QtShapeCanvas(ShapeController):
             return "enter"
         if key in _ARROWS:
             return "+".join([*(["ctrl"] if ctrl else []), *(["shift"] if shift else []), _ARROWS[key]])
+        if ctrl and not shift and key == Qt.Key.Key_A and self.mode == "select":
+            return "ctrl+a"
         if ctrl and not shift and key in _LETTERS and self.clipboard is not None:
             return _LETTERS[key]
         return None
 
     def key(self, key):
+        if key == "ctrl+a" and self.mode == "select" and self.allowed():
+            self.cancel()
+            self.select_ids(r["id"] for r in self.records())
+            return True
         # A second Esc, with nothing being dragged, leaves the drawing tools.
         if key == "escape" and self.gesture is None and self.mode == "select":
             self.set_mode(None)
             return True
-        return super().key(key, pixel_ratio=self.canvas.device_pixel_ratio)
+        handled = super().key(key, pixel_ratio=self.canvas.device_pixel_ratio)
+        if not self._closed and key == "delete":
+            self.selection_changed()
+        return handled
 
 
 class GraphDrawing:
@@ -206,6 +321,7 @@ class GraphDrawing:
     def allowed(self):
         w, tools = self.window, self.toolbar
         return (w.gallery is None and w.job is None and self.controller is not None
+                and self.run is not None and self.run is self.selected_run() and not w.project.frozen(self.run)
                 and not w.xy_region_active()
                 and not (tools is not None and tools.mode)
                 and not (w.inspector is not None and w.inspector.has_draft))
@@ -221,7 +337,8 @@ class GraphDrawing:
             self.controller = QtShapeCanvas(
                 canvas, figure.axes[0], records=lambda: shapes_of(run), commit=lambda records: self.commit(run, records),
                 status=self.window.status, allowed=self.allowed, edit=self.edit, context=self.context,
-                clipboard=self.clipboard_action, mode_changed=lambda mode: self.sync())
+                clipboard=self.clipboard_action, mode_changed=self.mode_changed,
+                selection_changed=self.window.update_layout_arrangement_actions)
         if self.reason is not None:
             note = QLabel(qt("qt.draw_unavailable", reason=self.reason))
             note.setObjectName("muted")
@@ -255,14 +372,22 @@ class GraphDrawing:
             action.setEnabled(problem is None)
             action.setChecked(mode == name)
             text = tr(f"shape.canvas.{name}")
+            if name == "select":
+                text += "\n" + qt("qt.draw_multiple")
             action.setToolTip(text if problem is None else f"{text}\n{problem}")
-        for name in CLIPBOARD:
+        for name in ("copy", "paste"):
             w.actions[f"shape_{name}"].setEnabled(problem is None)
+        self.sync_cut()
         w.actions["draw_stop"].setEnabled(mode is not None)
         w.actions["draw"].setEnabled(problem is None)
         w.actions["draw"].setToolTip(qt("qt.draw_tip") if problem is None else f"{qt('qt.draw_tip')}\n{problem}")
 
     # -- modes ---------------------------------------------------------------------------------------
+    def sync_cut(self):
+        controller = self.controller
+        self.window.actions["shape_cut"].setEnabled(
+            self.problem() is None and not (controller.ids and is_locked(controller.selected_members())))
+
     def start(self, mode):
         w = self.window
         if mode is None:
@@ -296,6 +421,8 @@ class GraphDrawing:
         if self.controller is None:
             return False
         self.controller.set_mode(mode)
+        if mode == "select":
+            w.status(qt("qt.draw_multiple"))
         self.sync()
         return True
 
@@ -311,9 +438,55 @@ class GraphDrawing:
         w.commit_style(run, style)
         w.update_actions()
 
+    def selection(self):
+        controller = self.controller
+        if controller is None or controller.mode != "select" or not controller.ids:
+            return None
+        if self.problem() is not None or not self.allowed():
+            return None
+        selection = DrawingSelection(shapes_of(self.run), controller.ids)
+        return selection if selection.objects else None
+
+    def arrange_selection(self, command):
+        """Route the shared Arrange actions to the active graph, with one Undo step."""
+        controller = self.controller
+        selection = self.selection()
+        if selection is None or not selection.enabled(command):
+            return False
+        controller.cancel()
+        if command == "position":
+            return self.edit(selection.ids[0])
+        try:
+            records, ids = selection.apply(controller.axes, command)
+            if records == selection.records:
+                return False
+            render_shapes(controller.axes, records)
+        except ArrangementError as error:
+            self.window.status(tr(f"arrange.error.{error.key}"))
+            return False
+        except (ValueError, TypeError, OverflowError) as error:
+            self.window.error(str(error))
+            return False
+        self.commit(self.run, records)
+        if controller is self.controller:
+            controller.select_ids(ids)
+            self.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.window.status(tr("shape.canvas.changed"))
+        return True
+
+    def mode_changed(self, mode):
+        self.sync()
+        self.window.update_layout_arrangement_actions()
+
     def can_arrange(self):
         run = self.selected_run()
         return run is not None and bool((run.style or {}).get(SHAPES)) and self.problem() is None
+
+    def can_nudge(self):
+        if not self.can_arrange():
+            return False
+        records = self.run.style[SHAPES]
+        return any(not is_locked(group) for group in selected_objects(records, (r["id"] for r in records)))
 
     def arrange(self):
         from .shape_arrange import ArrangeShapesDialog
@@ -322,17 +495,32 @@ class GraphDrawing:
         records = shapes_of(run)
         axes = run.result.figure.axes[0]
 
+        controller = self.controller
+
         def preview(candidate):
-            render_shapes(axes, candidate)
-            self.canvas.draw_idle()
+            if self.controller is controller and self.run is run:
+                render_shapes(axes, candidate)
+                self.canvas.draw_idle()
 
         dialog = ArrangeShapesDialog(self.window, axes, records, preview=preview)
         try:
+            if selection := self.selection():
+                dialog.refresh_objects(selection.ids)
             accepted = dialog.exec()
-            candidate = dialog.result_records if accepted else records
+            if self.controller is not controller or self.run is not run:
+                return
+            current = shapes_of(run)
+            if not accepted or current != records or self.problem() is not None:
+                preview(current)
+                if accepted:
+                    self.window.status(qt("qt.draw_stale"))
+                return
+            candidate = dialog.result_records
             preview(candidate)
             if candidate != records:
                 self.commit(run, candidate)
+            if self.controller is controller and controller.mode == "select":
+                controller.select_ids(dialog.selection())
         finally:
             dialog.deleteLater()
 
@@ -375,8 +563,9 @@ class GraphDrawing:
         else:
             style.pop(SHAPES, None)
         w.project.commit_style(run, style, record_shapes=False)
-        if self.controller is not None and self.controller.selected not in {r["id"] for r in records}:
-            self.controller.selected = None
+        if self.controller is not None:
+            valid = {r["id"] for r in records}
+            self.controller.ids = tuple(i for i in self.controller.ids if i in valid)
         if self.canvas is not None and self.run is run:
             self.canvas.draw_idle()
         w.update_title()
@@ -409,9 +598,8 @@ class GraphDrawing:
             return
         if self.controller.mode is None:
             self.controller.set_mode("select")
-        self.controller.selected = shape_id
+        self.controller.select_ids((shape_id,) if shape_id is not None else ())
         self.sync()
-        self.canvas.draw_idle()
 
     def clipboard_action(self, action, shape_id=None):
         """Cut, copy or paste a complete drawing object through the system clipboard."""
@@ -427,23 +615,26 @@ class GraphDrawing:
         clipboard = QApplication.clipboard()
         try:
             if action in ("copy", "cut"):
-                selected = shape_id or self.controller.selected
-                members = next(iter(selected_objects(confirmed, [selected])), [])
+                ids = (shape_id,) if shape_id else self.controller.ids
+                selected = set(DrawingSelection(confirmed, ids).ids)
+                members = [r for r in confirmed if r["id"] in selected]
                 if not members:
                     raise ValueError(tr("shape.clipboard.select"))
                 if action == "cut" and is_locked(members):
                     raise ValueError(tr("shape.objects.locked"))
-                text = dump_object(members)
+                text = dump_selection(members)
                 clipboard.setText(text)
                 if clipboard.text() != text:
                     raise ValueError(qt("qt.clipboard_failed"))
                 if action == "cut":
-                    return self.change(selected, "remove")
+                    if shape_id:
+                        return self.change(shape_id, "remove")
+                    return self.arrange_selection("remove")
                 w.status(tr("shape.clipboard.copied"))
                 return True
             if action != "paste":
                 return False
-            records, selected = paste_shape(confirmed, clipboard.text())
+            records, ids = paste_selection(confirmed, clipboard.text())
             if any(not on_axis_domain(axes, record) for record in records[len(confirmed):]):
                 raise ValueError(tr("shape.error.axis_domain"))
             self.controller.cancel()
@@ -452,7 +643,9 @@ class GraphDrawing:
             w.error(error)
             return False
         self.commit(run, records)
-        self._select(selected)
+        if self.controller.mode is None:
+            self.controller.set_mode("select")
+        self.controller.select_ids(ids)
         w.status(tr("shape.clipboard.pasted"))
         return True
 
@@ -473,13 +666,20 @@ class GraphDrawing:
             return False
         record = members[0]
         axes = run.result.figure.axes[0]
+        controller = self.controller
         dialog = ShapeEditor(w, axes, record)
-        accepted = dialog.exec() == ShapeEditor.DialogCode.Accepted and dialog.result is not None
-        if self.controller is None or self.run is not run:
-            return False  # The page changed while the editor was open.
+        try:
+            result = dialog.result if dialog.exec() == ShapeEditor.DialogCode.Accepted else None
+        finally:
+            dialog.deleteLater()
+        if (self.controller is not controller or self.run is not run or not self.allowed()
+                or self.problem() is not None or shapes_of(run) != confirmed):
+            if result is not None:
+                w.status(qt("qt.draw_stale"))
+            return False
         changed = False
-        if accepted and dialog.result != record:
-            records = [dialog.result if r["id"] == shape_id else r for r in confirmed]
+        if result is not None and result != record:
+            records = [result if r["id"] == shape_id else r for r in confirmed]
             try:
                 render_shapes(axes, records)
             except (ValueError, TypeError, OverflowError) as error:
@@ -496,9 +696,12 @@ class GraphDrawing:
         """Right click on a drawing: select it and offer the same choices as the classic window."""
         if not self.start("select"):
             return
-        self.controller.selected = shape_id
-        self.canvas.draw_idle()
-        menu = self.context_menu(shape_id)
+        selection = self.selection()
+        if selection and len(selection.objects) > 1 and shape_id in selection.ids:
+            menu = self.selection_menu(selection)
+        else:
+            self.controller.select_ids((shape_id,))
+            menu = self.context_menu(shape_id)
         if menu is None:
             return
         gui = getattr(event, "guiEvent", None)
@@ -509,6 +712,27 @@ class GraphDrawing:
     def popup(self, menu, position):
         menu.exec(position)
         menu.deleteLater()
+
+    def selection_menu(self, selection):
+        """Share commands and shortcut ownership with Arrange, including their disabled state."""
+        menu = QMenu(self.window)
+        actions = self.window.actions
+        for key in ("align_edges", "distribute", "center_page", "front", "back"):
+            menu.addAction(actions[f"layout_{key}"])
+        menu.addSeparator()
+        for key in ("group", "ungroup", "lock", "duplicate"):
+            menu.addAction(actions[f"layout_{key}"])
+        menu.addSeparator()
+        for name, shortcut in zip(CLIPBOARD, ("Ctrl+X", "Ctrl+C", "Ctrl+V"), strict=True):
+            action = menu.addAction(tr(f"shape.clipboard.{name}"))
+            action.setEnabled(actions[f"shape_{name}"].isEnabled())
+            action.setShortcut(shortcut)
+            action.setShortcutVisibleInContextMenu(True)
+            action.triggered.connect(actions[f"shape_{name}"].trigger)
+        remove = menu.addAction(tr("shape.context.remove"))
+        remove.setEnabled(selection.enabled("remove"))
+        remove.triggered.connect(lambda: self.arrange_selection("remove"))
+        return menu
 
     def context_menu(self, shape_id):
         if self.run is None:

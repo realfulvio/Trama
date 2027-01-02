@@ -115,6 +115,71 @@ class ContextBarTests(unittest.TestCase):
         choices[100].trigger()
         self.assertIs(group.checkedAction(), choices[100])
 
+    def test_arrange_order_and_nudge_reach_the_active_layout(self):
+        from analisi.layout_panels import panel_rectangle
+
+        w = self.w
+        menu = w.command_menus["Arrange"]
+        keys = ["layout_align_edges", "layout_distribute", "layout_align_x", "layout_align_y",
+                "layout_center_page", "layout_equalize", "layout_front", "layout_back",
+                "layout_group", "layout_ungroup", "layout_lock", "layout_duplicate",
+                "layout_position", "nudge"]
+        expected = [self.actions[k] for k in keys]
+        self.assertEqual([a for a in menu.actions() if a in expected], expected)
+        action = self.actions["nudge"]
+        self.assertFalse(action.isEnabled())
+        self.open("info", self.info)
+        self.assertFalse(action.isEnabled())
+        self.open("graph", 0)
+        self.assertFalse(action.isEnabled())  # No shapes on this graph.
+        self.open("layout", self.layout)
+        self.assertFalse(action.isEnabled())
+        w.page.layout_selection.select((0,))
+        self.assertTrue(action.isEnabled())
+        self.assertEqual(action.text(), "Sposta con le frecce…")
+        self.actions["layout_lock"].trigger()
+        self.assertFalse(action.isEnabled())
+        self.actions["layout_lock"].trigger()
+        ctl = w.page.layout_selection
+        before = panel_rectangle(ctl.panels[0])
+        w.navigator.setFocus()
+        seen = []
+
+        def accept():
+            box = self.app.activeModalWidget()
+            seen.append(box.text())
+            QTest.keyClick(box, Qt.Key.Key_Return)
+
+        QTimer.singleShot(50, accept)
+        action.trigger()
+        self.app.processEvents()
+        self.assertIn("1 punto", seen[0])
+        self.assertIs(w.focusWidget(), ctl.canvas)
+        self.assertEqual(panel_rectangle(ctl.panels[0]), before)
+        QTest.keyClick(w.focusWidget(), Qt.Key.Key_Right)
+        self.app.processEvents()
+        after = panel_rectangle(w.page.layout_selection.panels[0])
+        self.assertAlmostEqual(after[0] - before[0], 1 / 72)
+        self.open("data", self.table)
+        self.assertFalse(action.isEnabled())
+
+    def test_arrange_switches_commands_without_losing_layout_actions(self):
+        menu = self.w.command_menus["Arrange"]
+        extra = {"layout_align_x", "layout_align_y", "layout_equalize"}
+        sequence = ["layout_align_edges", "layout_distribute", "layout_align_x", "layout_align_y",
+                    "layout_center_page", "layout_equalize", "layout_front", "layout_back",
+                    "layout_group", "layout_ungroup", "layout_lock", "layout_duplicate", "layout_position", "nudge"]
+        for kind, key in (("layout", self.layout), ("graph", 0), ("info", self.info), ("layout", self.layout)):
+            self.open(kind, key)
+            expected = [self.actions[k] for k in sequence if k not in extra or kind == "layout"]
+            commands = [a for a in menu.actions() if a.isVisible() and not a.isSeparator()]
+            self.assertEqual(commands[:len(expected)], expected)
+            self.assertEqual(self.actions["layout_align_edges"].text(),
+                             "Allinea pannelli" if kind == "layout" else "Allinea oggetti")
+            self.assertIn(self.actions["arrange_shapes"], commands)
+            self.assertIn(self.actions["layout_forward"], commands)
+            self.assertEqual(len(commands), len(set(commands)))
+
     def test_arrange_opens_alignment_and_distribution_in_one_step(self):
         self.open("layout", self.layout)
         menu = self.w.command_menus["Arrange"]
@@ -122,8 +187,14 @@ class ContextBarTests(unittest.TestCase):
         for group in ("layout_align_edges", "layout_distribute"):
             action = self.actions[group]
             self.assertIn(action, menu.actions())
-            for child in action.menu().actions():
-                self.assertIn(f"{menu.title()} → {action.text()}", search.locations[child])
+            choices = action.menu().actions()
+            self.assertEqual([i for i, child in enumerate(choices) if child.isSeparator()],
+                             [3] if group == "layout_align_edges" else [])
+            for child in choices:
+                if child.isSeparator():
+                    self.assertNotIn(child, search.locations)
+                else:
+                    self.assertIn(f"{menu.title()} → {action.text()}", search.locations[child])
         search.deleteLater()
 
         multiple = Layout("Plate", 2, [self.run.reference] * 3, "A4 portrait")

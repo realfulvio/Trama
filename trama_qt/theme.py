@@ -12,10 +12,10 @@ import tempfile
 from PySide6.QtCore import (QByteArray, QEasingCurve, QEvent, QObject, QPoint, QRect, QRectF, QSettings, QSize, Qt,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QIcon, QIconEngine, QImage, QPainter, QPainterPath, QPalette,
-                           QPixmap, QRegion)
+                           QKeySequence, QPixmap, QRegion, QShortcut)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFrame, QGraphicsBlurEffect, QGraphicsOpacityEffect,
-                               QGraphicsPixmapItem, QGraphicsScene, QMainWindow, QMenu, QScrollArea, QTabBar,
+                               QGraphicsPixmapItem, QGraphicsScene, QMainWindow, QMenu, QPushButton, QScrollArea, QTabBar,
                                QVBoxLayout, QWidget)
 
 from analisi import ui_icons
@@ -94,6 +94,20 @@ class _Signals(QObject):
 
 
 SIGNALS = _Signals()
+
+
+def prepare_dialog(dialog, confirm, width, height):
+    """Set one confirmation button and let F1 reach the window even from a nested editor."""
+    for button in dialog.findChildren(QPushButton):
+        button.setAutoDefault(False)
+    confirm.setDefault(True)
+    parent = dialog.parentWidget()
+    while parent is not None:
+        if callable(getattr(parent, "show_shortcuts", None)):
+            QShortcut(QKeySequence("F1"), dialog, parent.show_shortcuts)
+            break
+        parent = parent.parentWidget()
+    fit_dialog(dialog, width, height)
 
 
 def fit_dialog(dialog, width, height):

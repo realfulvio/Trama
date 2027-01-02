@@ -481,6 +481,7 @@ class QtShellTests(unittest.TestCase):
         self.assertEqual(moved["placeholders"], before["placeholders"])
         self.assertEqual(moved["connectors"], before["connectors"])
         self.assertTrue(window.plot_tools.fit_action.isChecked())
+        self.assertTrue(window.actions["nudge"].isEnabled())
         self.assertTrue(window.actions["layout_position"].isEnabled())
         self.assertFalse(window.page.positioned_selection.indicators)
         window.undo()
@@ -7889,7 +7890,8 @@ class QtShellTests(unittest.TestCase):
         window.new_table()
         self.assertEqual([action.text() for action in window.menuBar().actions()][:-2],
                          [ui(key) for key in ("File", "Edit", "View", "Insert", "Analyze",
-                                              "Change", "Arrange", "Family", "Tools")])
+                                              "Change", "Arrange", "Family")]
+                         + [qt("qt.window_menu"), ui("Tools")])
         self.assertEqual(window.menuBar().actions()[-2].text(), tr("theme.settings"))
         self.assertEqual(window.menuBar().actions()[-1].text(), qt("qt.toolbar_help"))
         from trama_qt.classic_bar import command_submenu
@@ -7903,6 +7905,7 @@ class QtShellTests(unittest.TestCase):
             "Change": ("info_properties", "format_graph", "graph_style_presets"),
             "Arrange": ("arrange_shapes", "edit_layout"),
             "Family": ("family_data", "family_info", "family_results", "family_graphs", "family_gallery"),
+            "Window": ("previous_project", "next_project", "close_project", "close_all_projects"),
             "Tools": ("power", "simulate", "monte_carlo", "transpose_xy", "plot_function"),
             "View": ("combined_navigator", "previous_sheet", "next_sheet"),
         }.items():

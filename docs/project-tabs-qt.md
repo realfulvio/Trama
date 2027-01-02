@@ -22,7 +22,13 @@ names and the same internal identifiers.
 
 ## Switching
 
-Click a project tab or use **View → Next project** or **Previous project**. Each project remembers its
+Open **Window** to see a numbered list of the open projects and their current sheets. The checkmark
+identifies the active project. A dot marks unsaved changes. If two projects have the same name, look
+for the folder in the label or hover to see the full path. Choose an entry or press its number while
+the menu is open.
+
+You can also click a tab or use **View → Navigation → Next project** or **Previous project**.
+Each project remembers its
 current cell, scroll position, result tab and Inspector choice. Cancelling an Inspector prompt keeps the
 original project and draft open.
 

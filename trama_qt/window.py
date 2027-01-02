@@ -1125,10 +1125,13 @@ class MainWindow(QMainWindow):
         a("layout_duplicate", qt("qt.layout_duplicate"), self.duplicate_layout_panels, shortcut="Ctrl+D",
           tip=qt("qt.layout_duplicate_tip"))
         a("layout_position", qt("qt.layout_position"), lambda: self.edit_layout_geometry())
+        a("nudge", qt("qt.nudge"), self.nudge)
         a("layout_equalize", qt("qt.layout_equalize"), lambda: self.edit_layout_geometry(equalize=True))
         for key, commands in (("layout_align_edges", LAYOUT_EDGES), ("layout_distribute", LAYOUT_DISTRIBUTIONS)):
             menu = QMenu(qt(f"qt.{key}"), self)
             for name in commands:
+                if name == "top":
+                    menu.addSeparator()
                 menu.addAction(self.actions[f"layout_{name}"])
             self.actions[key] = menu.menuAction()
         a("pairwise", tr("command.pairwise"), self.pairwise_comparisons, icon="git-compare")
@@ -2361,6 +2364,44 @@ class MainWindow(QMainWindow):
                 return
             self.open_sheet(ref)
 
+    def populate_window_menu(self):
+        """Show the current sheet of every project, including inactive tabs with unsaved edits."""
+        menu = self.command_menus["Window"]
+        for action in menu.actions():
+            if action.objectName() == "projectMenuEntry":
+                menu.removeAction(action)
+                action.deleteLater()
+        if not menu.actions()[-1].isSeparator():
+            menu.addSeparator()
+        available = self.screen().availableGeometry().width()
+        metrics = menu.fontMetrics()
+        pairs = zip(self.sessions, self.sessions.labels(), strict=True)
+        for index, (session, (caption, tip)) in enumerate(pairs, 1):
+            ref = session.selected
+            if ref and self._has_sheet(ref, session.project):
+                sheet = session.project.sheet_title(ref)
+                caption += " · " + sheet
+                tip += "\n" + sheet
+            caption = " ".join(caption.split())
+            label = metrics.elidedText(caption, Qt.TextElideMode.ElideMiddle, min(580, max(100, available - 130)))
+            entry = menu.addAction(f"&{index} " + label.replace("&", "&&"))
+            entry.setObjectName("projectMenuEntry")
+            entry.setData(session.key)
+            entry.setToolTip(tip)
+            entry.setCheckable(True)
+            entry.setChecked(session is self.sessions.active)
+            entry.setEnabled(self.job is None)
+            entry.triggered.connect(lambda checked=False, key=session.key: self._choose_menu_project(key))
+
+    def _choose_menu_project(self, key):
+        session = next((item for item in self.sessions if item.key == key), None)
+        if session is not None and self.job is None:
+            self.switch_project(session)
+        # A draft can cancel the switch. Never leave a tick next to an inactive project.
+        for entry in self.command_menus["Window"].actions():
+            if entry.objectName() == "projectMenuEntry":
+                entry.setChecked(entry.data() == self.sessions.active.key)
+
     def populate_sheet_menu(self):
         """Use the same visible, ordered section as the bottom picker."""
         menu = self.sheet_menu
@@ -2987,9 +3028,10 @@ class MainWindow(QMainWindow):
             self.page.show()
         return True
 
-    def _has_sheet(self, ref):
+    def _has_sheet(self, ref, project=None):
         kind, key = ref
-        project = self.project
+        if project is None:
+            project = self.project
         return ((kind == "data" and key in project.tables) or (kind == "info" and key in project.info_sheets)
                 or (kind == "layout" and 0 <= key < len(project.layouts))
                 or (kind in {"result", "graph", "saved-layout"} and 0 <= key < len(project.runs)))
@@ -7176,6 +7218,8 @@ class MainWindow(QMainWindow):
         )
         arrangable = controller or positioned_selection
         selected_objects = arrangable.objects if arrangable is not None else ()
+        self.actions["nudge"].setEnabled(bool(selected_objects and not arrangable.locked)
+                                         or self.drawing.can_nudge())
         can_align = len(selected_objects) >= 2 and not arrangable.locked
         can_distribute = len(selected_objects) >= 3 and not arrangable.locked
         for key in ("layout_align_edges", *(f"layout_{mode}" for mode in LAYOUT_EDGES)):
@@ -7202,7 +7246,6 @@ class MainWindow(QMainWindow):
         )
         center = self.actions["layout_center_page"]
         center.setEnabled(bool(self._layout_centerable(arrangable)))
-        center.setToolTip(qt("qt.positioned_center_page_tip" if positioned_selection else "qt.layout_center_page_tip"))
         duplicate = (bool(objects) and len(controller.selected) + len(controller.panels) <= PANEL_LIMIT)
         if positioned_selection is not None:
             layout = self.project.runs[self.selected[1]].options[ZIP_LAYOUT]
@@ -7237,9 +7280,38 @@ class MainWindow(QMainWindow):
         lock.setEnabled(bool(selected_objects))
         locked = bool(selected_objects) and arrangable.selected.issubset(arrangable.arrangement.locked)
         lock.setText(qt("qt.layout_unlock" if locked else "qt.layout_lock"))
-        # Group shortcuts belong to the selected layout objects while its canvas is active.
+        # Commands common to panels and drawings keep one QAction, including its shortcuts.
+        is_layout = bool(self.selected and self.selected[0] in ("layout", "saved-layout"))
+        for key in ("layout_align_x", "layout_align_y", "layout_equalize"):
+            self.actions[key].setVisible(is_layout)
+        for key in ("align_edges", "distribute", "front", "back", "center_page", "position", "duplicate"):
+            action = self.actions[f"layout_{key}"]
+            caption = qt(f"qt.layout_{key}" if is_layout else f"qt.object_{key}")
+            if action.menu() is not None:
+                action.menu().setTitle(caption)
+            else:
+                action.setText(caption)
+        drawing = self.drawing.selection()
+        if not is_layout:
+            lock.setText(qt("qt.object_unlock" if drawing and drawing.unlock else "qt.object_lock"))
+        for command in ("duplicate", "center_page"):
+            action = self.actions[f"layout_{command}"]
+            tip = qt(f"qt.layout_{command}_tip") if is_layout else action.text()
+            if command == "center_page" and positioned_selection:
+                tip = qt("qt.positioned_center_page_tip")
+            action.setToolTip(tip)
+            action.setStatusTip(tip)
+        if drawing is not None:
+            for command in (*LAYOUT_EDGES, *LAYOUT_DISTRIBUTIONS, "front", "back", "forward", "backward",
+                            "lock", "group", "ungroup", "center_page", "duplicate", "position"):
+                self.actions[f"layout_{command}"].setEnabled(drawing.enabled(command))
+            self.actions["layout_align_edges"].setEnabled(drawing.enabled("left"))
+            self.actions["layout_distribute"].setEnabled(drawing.enabled("distribute_x"))
+            self.actions["nudge"].setEnabled(not drawing.locked)
+        self.drawing.sync_cut()
+        # Group shortcuts belong to the selected objects while their canvas is active.
         for key, shortcut in (("new_graph", "Ctrl+G"), ("gallery", "Ctrl+Shift+G")):
-            shortcuts = [] if selected_objects else [QKeySequence(shortcut)]
+            shortcuts = [] if selected_objects or drawing else [QKeySequence(shortcut)]
             if self.actions[key].shortcuts() != shortcuts:
                 self.actions[key].setShortcuts(shortcuts)
         if (dock := getattr(self.page, "layout_objects_dock", None)) is not None and not dock._syncing:
@@ -7260,7 +7332,43 @@ class MainWindow(QMainWindow):
             refreshed.select(selected)
             refreshed.canvas.setFocus()
 
+    def nudge(self):
+        """Return the keyboard to the selected objects, without stealing arrows from other views."""
+        page = self.page
+        layout = self._active_layout_selection() or self._active_positioned_selection()
+        if layout is not None:
+            if not layout.selected or layout.locked:
+                return
+            message = qt("qt.nudge_layout")
+        elif self.drawing.can_nudge():
+            message = qt("qt.nudge_shape")
+        else:
+            return
+
+        dialog = QMessageBox(self)
+        dialog.setOption(QMessageBox.Option.DontUseNativeDialog)
+        dialog.setIcon(QMessageBox.Icon.Information)
+        dialog.setWindowTitle(qt("qt.nudge_title"))
+        dialog.setText(message)
+        dialog.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
+        dialog.setDefaultButton(QMessageBox.StandardButton.Ok)
+        dialog.setEscapeButton(QMessageBox.StandardButton.Cancel)
+        QShortcut(QKeySequence("F1"), dialog, self.show_shortcuts)
+        try:
+            answer = dialog.exec()
+        finally:
+            dialog.deleteLater()
+        if answer != QMessageBox.StandardButton.Ok or self.page is not page:
+            return
+        if layout is not None:
+            if layout.enabled() and layout.selected and not layout.locked:
+                layout.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
+        elif self.drawing.can_nudge() and self.drawing.start("select"):
+            self.drawing.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
+
     def center_layout_panels(self):
+        if self.drawing.selection():
+            return self.drawing.arrange_selection("center_page")
         positioned_selection = self._active_positioned_selection()
         controller = self._active_layout_selection() or positioned_selection
         indices = self._layout_centerable(controller)
@@ -7273,6 +7381,8 @@ class MainWindow(QMainWindow):
                                                                     shifts, controller.page))
 
     def duplicate_layout_panels(self):
+        if self.drawing.selection():
+            return self.drawing.arrange_selection("duplicate")
         if not self.actions["layout_duplicate"].isEnabled():
             return
         if (positioned_selection := self._active_positioned_selection()) is not None:
@@ -7355,6 +7465,8 @@ class MainWindow(QMainWindow):
             self._apply_layout_geometry(controller, targets)
 
     def edit_layout_geometry(self, *, equalize=False):
+        if not equalize and self.drawing.selection():
+            return self.drawing.arrange_selection("position")
         name = "layout_equalize" if equalize else "layout_position"
         if not self.actions[name].isEnabled():
             return
@@ -7388,6 +7500,8 @@ class MainWindow(QMainWindow):
             dialog.deleteLater()
 
     def arrange_layout_selection(self, command):
+        if self.drawing.selection():
+            return self.drawing.arrange_selection(command)
         controller = self._active_layout_selection()
         imported_command = command in (*LAYOUT_EDGES, *LAYOUT_DISTRIBUTIONS, *LAYOUT_AXIS_ALIGNMENT,
                                        "group", "ungroup", "lock", "unlock", "front", "back", "forward", "backward")
@@ -7500,11 +7614,16 @@ class MainWindow(QMainWindow):
         else:
             layout = self.project.layouts[key]
             records, owner = layout.tables, layout.name
+        original = self.table_move.owner(reference)
+        before = deepcopy(list(records))
         dialog = LinkedTablesDialog(self, self.project, records, owner=owner, preset=preset)
-        if dialog.exec() != LinkedTablesDialog.DialogCode.Accepted or dialog.result is None \
-                or dialog.result == list(records):
-            return
-        self.commit_linked_tables(reference, dialog.result)
+        try:
+            if dialog.exec() != LinkedTablesDialog.DialogCode.Accepted or dialog.result is None:
+                return
+            if dialog.result != before and self.table_move.current(reference, original, before):
+                self.commit_linked_tables(reference, dialog.result)
+        finally:
+            dialog.deleteLater()
 
     def commit_linked_tables(self, reference, records):
         """Store ``records`` as the tables of a graph or layout: one undoable step, then redraw."""
@@ -7582,18 +7701,25 @@ class MainWindow(QMainWindow):
             self.error(tr("linked_table.no_target"))
             return
         reference = self.selected if self.selected in {ref for _, ref in targets} else None
+        owners = {ref: self.table_move.owner(ref) for _, ref in targets}
         dialog = LinkedTableDialog(self, self.project, preset=(choice, box), targets=targets)
         if reference is not None:
             dialog.choose_target(reference)
-        if dialog.exec() != LinkedTableDialog.DialogCode.Accepted or dialog.result is None:
+        try:
+            if dialog.exec() != LinkedTableDialog.DialogCode.Accepted or dialog.result is None:
+                return
+            target, result = dialog.target, dialog.result
+        finally:
+            dialog.deleteLater()
+        if not self.table_move.current(target, owners.get(target)):
             return
-        kind, key = dialog.target
+        kind, key = target
         current = ((self.project.runs[key].style or {}).get(TABLES, []) if kind == "graph"
                    else self.project.layouts[key].tables)
         if len(current) >= MAX_TABLES:
             self.error(tr("linked_table.limit", count=MAX_TABLES))
             return
-        self.commit_linked_tables(dialog.target, [*current, dialog.result])
+        self.commit_linked_tables(target, [*current, result])
 
     def edit_annotations(self):
         from analisi.graph_annotations import ANNOTATIONS
@@ -7683,12 +7809,22 @@ class MainWindow(QMainWindow):
             return
         style = deepcopy(run.style or {})
         before = deepcopy(style)
-        dialog = dialog_class(self, run.result.figure.axes[0], style.get(key, []))
-        if dialog.exec() != dialog_class.DialogCode.Accepted or dialog.result is None \
-                or dialog.result == style.get(key, []):
+        page, figure = self.page, run.result.figure
+        dialog = dialog_class(self, figure.axes[0], style.get(key, []))
+        try:
+            result = dialog.result if dialog.exec() == dialog_class.DialogCode.Accepted else None
+        finally:
+            dialog.deleteLater()
+        if result is None or result == before.get(key, []):
             return
-        if dialog.result:
-            style[key] = dialog.result
+        if (self.page is not page or self.job is not None or not self.selected or self.selected[0] != "graph"
+                or self.project.runs[self.selected[1]] is not run or run.result is None
+                or run.result.figure is not figure or before != (run.style or {})
+                or self.project.graph_format_problem(run)):
+            self.status(qt("qt.draw_stale"))
+            return
+        if result:
+            style[key] = result
         else:
             style.pop(key, None)
         try:
@@ -8852,7 +8988,11 @@ class MainWindow(QMainWindow):
 
     def show_shortcuts(self):
         from .shortcuts_dialog import ShortcutsDialog
-        ShortcutsDialog(self).exec()
+        dialog = ShortcutsDialog(self)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     def focus_workspace_pane(self, step):
         """Cycle among the visible working panes without changing the active sheet."""

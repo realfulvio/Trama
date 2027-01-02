@@ -36,7 +36,8 @@ ENGINE_ERRORS = (
 
 
 def _num(value):
-    return f"{value:g}"
+    # Going through the editor must round-trip a float, even for adjacent endpoints.
+    return str(value)
 
 
 def _parse(text, key):
@@ -138,6 +139,7 @@ class ShapeEditor(QDialog):
         self.problem.setWordWrap(True)
         self.problem.setVisible(False)
         outer.addWidget(self.problem)
+        outer.addStretch(1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("language.ok"))
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("setup.cancel"))
@@ -147,6 +149,7 @@ class ShapeEditor(QDialog):
         for key in ("kind", "arrow_heads", "hatch"):
             self.fields[key].currentIndexChanged.connect(self.sync_kind)
         self.sync_kind()
+        theme.prepare_dialog(self, buttons.button(QDialogButtonBox.StandardButton.Ok), 720, self.sizeHint().height() + 8)
 
     def sync_kind(self, *_):
         kind, heads = self.fields["kind"].value(), self.fields["arrow_heads"].value()
@@ -220,8 +223,12 @@ class GraphShapesDialog(QDialog):
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels([tr(key) for key in ("shape.kind", "shape.units", "shape.layer",
                                                                   "shape.points")])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setTabKeyNavigation(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -245,22 +252,24 @@ class GraphShapesDialog(QDialog):
         self.problem.setVisible(False)
         outer.addWidget(self.problem)
         buttons = QDialogButtonBox()
-        buttons.addButton(tr("graph.format.apply"), QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)
+        apply = buttons.addButton(tr("graph.format.apply"), QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.addButton(tr("setup.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
         self.fill(0 if self.records else None)
-        self.resize(680, 380)
+        theme.prepare_dialog(self, apply, 825, 380)
 
     def fill(self, selected=None):
         self.table.setRowCount(len(self.records))
         for index, record in enumerate(self.records):
             for column, text in enumerate(describe_shape(record)):
-                item = QTableWidgetItem(text)
+                item = QTableWidgetItem(text.replace(" – ", "\n") if column == 3 else text)
                 if record.get("group") or record.get("locked"):
                     item.setToolTip(tr("shape.objects.locked" if is_locked(self.members(index))
                                        else "shape.objects.ungroup_first"))
+                elif column == 3:
+                    item.setToolTip(text)
                 self.table.setItem(index, column, item)
         if selected is not None and self.records:
             self.table.selectRow(max(0, min(selected, len(self.records) - 1)))
@@ -307,9 +316,9 @@ class GraphShapesDialog(QDialog):
     def add(self):
         if self._limit():
             return
-        dialog = ShapeEditor(self, self.axes)
-        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.result is not None:
-            self.records.append(dialog.result)
+        record = self.edit_record()
+        if record is not None:
+            self.records.append(record)
             self.fill(len(self.records) - 1)
 
     def edit(self):
@@ -317,10 +326,17 @@ class GraphShapesDialog(QDialog):
         members = self.members(index)
         if len(members) != 1 or is_locked(members):
             return
-        dialog = ShapeEditor(self, self.axes, members[0])
-        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.result is not None:
-            self.records[index] = dialog.result
+        record = self.edit_record(members[0])
+        if record is not None:
+            self.records[index] = record
             self.fill(index)
+
+    def edit_record(self, record=None):
+        dialog = ShapeEditor(self, self.axes, record)
+        try:
+            return dialog.result if dialog.exec() == QDialog.DialogCode.Accepted else None
+        finally:
+            dialog.deleteLater()
 
     def duplicate(self):
         index = self.selected()

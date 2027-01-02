@@ -33,7 +33,9 @@ On a native graph or layout, choose **Arrange → Select / move tables** or pres
 starts with the one in front. Ctrl constrains the drag horizontally and Shift
 constrains it vertically. Arrow keys move the selected table by one logical
 pixel, or ten with Ctrl. Press Enter to open its numeric position and formatting
-controls, or Esc to cancel the current drag. Each confirmed move is an Undo step.
+controls, or use **Change → Selected embedded table…**. Press Esc to cancel a drag.
+Each confirmed move is an Undo step. If another edit changes the destination
+or its tables while the editor is open, reopen the editor to see the latest values.
 
 Moving a table on a layout page leaves its panels and the tables inside those
 panels in place. Selection marks and guides are visible while editing the
@@ -41,7 +43,9 @@ figure. Export uses the confirmed position.
 
 In italiano scegli **Disponi → Seleziona / sposta tabelle** oppure premi **Ctrl+Maiusc+M**.
 Trascina la tabella, usa le frecce per piccoli spostamenti, Invio per il dialogo
-numerico ed Esc per annullare il trascinamento in corso.
+numerico ed Esc per annullare il trascinamento in corso. Puoi aprire lo stesso
+dialogo con **Cambia → Tabella selezionata…**. Se nel frattempo cambiano la
+destinazione o le sue tabelle, riapri la finestra per vedere i valori aggiornati.
 
 ## Linked and Copy
 

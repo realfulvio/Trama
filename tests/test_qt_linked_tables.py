@@ -308,6 +308,26 @@ class QtLinkedTableTests(unittest.TestCase):
         window.edit_linked_tables()
         self.assertEqual(self.errors, [self.project.graph_format_problem(self.project.runs[0])])
 
+    def test_selection_does_not_insert_on_a_layout_substituted_at_the_same_position(self):
+        from dataclasses import replace
+        from trama_qt.linked_tables import LinkedTableDialog
+        w = self.window
+        w.show_sheet("data", "Misure")
+        self.select_cells(1, 1, 2, 1)
+
+        def replace_before_apply(dialog):
+            dialog.choose_target(("layout", 0))
+            dialog.copy.setChecked(True)
+            self.project.put_layout(replace(self.project.layouts[0], name="Replacement"), 0)
+            dialog.accept()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(LinkedTableDialog, "exec", replace_before_apply):
+            w.insert_linked_table_from_selection()
+        self.assertEqual(self.project.layouts[0].name, "Replacement")
+        self.assertFalse(self.project.layouts[0].tables)
+        self.assertEqual(len(self.errors), 1)
+
     def test_the_selection_command_places_the_selected_cells_on_a_graph_or_a_layout(self):
         from trama_qt.linked_tables import LinkedTableDialog
         window = self.window

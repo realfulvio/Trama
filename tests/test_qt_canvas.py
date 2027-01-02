@@ -238,6 +238,49 @@ class QtCanvasTests(unittest.TestCase):
         self.assertEqual(self.shapes, second)
         self.assertEqual(self.drawn_ids(), [original["id"]])
 
+    def test_nudge_from_the_menu_targets_the_shape_and_respects_cancel(self):
+        from PySide6.QtCore import QTimer
+
+        w = self.window
+        action = w.actions["nudge"]
+        self.assertIn(action, w.command_menus["Arrange"].actions())
+        self.assertEqual(action.text(), "Nudge…")
+        self.assertTrue(action.isEnabled())
+        original = self.shapes
+        seen = []
+
+        help_requests = []
+        w.show_shortcuts = lambda: help_requests.append(True)
+
+        def respond(key):
+            box = self.app.activeModalWidget()
+            seen.append(box.text())
+            QTest.keyClick(box, Qt.Key.Key_F1)
+            QTest.keyClick(box, key)
+
+        QTimer.singleShot(30, lambda: respond(Qt.Key.Key_Escape))
+        action.trigger()
+        self.assertIsNone(w.drawing.controller.mode)
+        for select in (True, False):
+            w.navigator.setFocus()
+            QTimer.singleShot(30, lambda: respond(Qt.Key.Key_Return))
+            action.trigger()
+            self.app.processEvents()
+            self.assertEqual(w.drawing.controller.mode, "select")
+            self.assertIs(w.focusWidget(), self.canvas)
+            if select:
+                self.click((.27, .23))
+            self.assertEqual(w.drawing.controller.selected, original[0]["id"])
+        self.assertEqual(len(seen), 3)
+        self.assertEqual(len(help_requests), 3)
+        self.assertIn("Ctrl", seen[-1])
+        self.assertEqual(self.shapes, original)
+        self.assertFalse(w.project.dirty)
+        QTest.keyClick(w.focusWidget(), Qt.Key.Key_Down)
+        self.assertNotEqual(self.shapes, original)
+        w.actions["undo"].trigger()
+        self.assertEqual(self.shapes, original)
+
     def test_the_arrow_keys_nudge_one_pixel_and_ctrl_ten_in_one_step_each(self):
         self.tool("select")
         self.click((.27, .23))
@@ -248,6 +291,489 @@ class QtCanvasTests(unittest.TestCase):
         moved = axes.transAxes.transform(self.shapes[0]["points"]) - axes.transAxes.transform(before["points"])
         self.assertTrue(np.allclose(moved[:, 0], 11 * self.canvas.device_pixel_ratio, atol=.6), moved)
         self.assertEqual(len(self.graph.shape_history.changes), 2)
+
+    def toggle_shape(self, point, modifier=Qt.KeyboardModifier.ControlModifier):
+        QTest.mouseClick(self.canvas, Qt.MouseButton.LeftButton, modifier, self.point(point))
+        self.app.processEvents()
+
+    def test_graph_arrange_dialog_coordinates_are_lossless_even_with_very_close_endpoints(self):
+        from trama_qt.shapes import ShapeEditor, describe_shape
+
+        record = self.shapes[0]
+        record.update(points=[[.1234567890123456, .251234567890123], [.1234567890123457, .61]],
+                      width=1.23456789012345, alpha=.98765432109876)
+        editor = ShapeEditor(self.window, self.graph.result.figure.axes[0], record)
+        self.addCleanup(editor.deleteLater)
+        self.assertEqual(editor.read_record(), record)
+        self.assertIn("0.1234567890123456", describe_shape(record)[-1])
+        editor.fields["width"].setText("1,125")
+        self.assertEqual(editor.read_record(), dict(record, width=1.125))
+
+    def test_graph_arrange_dialog_keeps_selection_and_returns_focus_after_cancel(self):
+        from trama_qt.shape_arrange import ArrangeShapesDialog
+
+        self.draw_rectangle()
+        self.toggle_shape((.27, .23))
+        original = self.shapes
+        captured = []
+
+        def inspect(dialog):
+            captured.append(dialog.selection())
+            dialog.reject()
+            return dialog.result()
+
+        with mock.patch.object(ArrangeShapesDialog, "exec", inspect):
+            self.window.actions["arrange_shapes"].trigger()
+        self.assertEqual(captured, [[r["id"] for r in original]])
+        self.assertEqual(self.shapes, original)
+        self.assertEqual(len(self.window.drawing.selection().objects), 2)
+        self.assertEqual(len(self.graph.shape_history.changes), 1)
+
+    def test_graph_arrange_dialog_dismissal_releases_widgets_and_stale_changes_are_ignored(self):
+        from trama_qt.shapes import ShapeEditor
+
+        self.tool("select")
+        self.click((.27, .23))
+        key = self.shapes[0]["id"]
+        drawing = self.window.drawing
+
+        def apply_after_change(dialog):
+            dialog.fields["width"].setText("5")
+            drawing.change(key, "lock")
+            dialog.accept()
+            return ShapeEditor.DialogCode.Accepted
+
+        before = self.shapes[0]
+        with mock.patch.object(ShapeEditor, "exec", apply_after_change):
+            self.assertFalse(drawing.edit(key))
+        self.assertEqual(self.shapes, [dict(before, locked=True)])
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(self.window.findChildren(ShapeEditor), [])
+
+    def test_graph_arrange_dialog_enter_confirms_and_f1_is_scoped(self):
+        from PySide6.QtWidgets import QPushButton
+        from trama_qt.shape_arrange import ArrangeShapesDialog
+        from trama_qt.shapes import ShapeEditor
+
+        w, records = self.window, self.shapes
+        axes = self.graph.result.figure.axes[0]
+        seen = []
+        w.show_shortcuts = lambda: seen.append(True)
+        for dialog in (ShapeEditor(w, axes, records[0]),
+                       ArrangeShapesDialog(w, axes, records, preview=lambda candidate: None)):
+            self.addCleanup(dialog.deleteLater)
+            dialog.show()
+            dialog.activateWindow()
+            QTest.qWait(40)
+            focus = dialog.fields["x1"] if isinstance(dialog, ShapeEditor) else dialog.shapes
+            focus.setFocus()
+            QTest.keyClick(focus, Qt.Key.Key_F1)
+            self.assertTrue(seen)
+            seen.clear()
+            QTest.keyClick(focus, Qt.Key.Key_Tab)
+            self.assertFalse(focus.hasFocus())
+            self.assertEqual(sum(b.isDefault() for b in dialog.findChildren(QPushButton)), 1)
+            self.assertFalse(any(b.autoDefault() and not b.isDefault() for b in dialog.findChildren(QPushButton)))
+            focus.setFocus()
+            QTest.keyClick(focus, Qt.Key.Key_Return)
+            self.assertFalse(dialog.isVisible())
+            self.assertIsNotNone(dialog.result if isinstance(dialog, ShapeEditor) else dialog.result_records)
+
+    def test_graph_arrange_dialog_reopening_the_list_and_f1_leaves_no_hidden_windows(self):
+        from trama_qt.shapes import GraphShapesDialog, ShapeEditor
+        from trama_qt.shortcuts_dialog import ShortcutsDialog
+
+        w = self.window
+        seen = []
+
+        def inspect(dialog):
+            seen.append(True)
+            dialog.show()
+            dialog.add()
+            dialog.edit()
+            self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            seen.append(len(dialog.findChildren(ShapeEditor)))
+            dialog.reject()
+            return GraphShapesDialog.DialogCode.Rejected
+
+        with mock.patch.object(ShortcutsDialog, "exec", lambda d: d.reject()), \
+                mock.patch.object(GraphShapesDialog, "exec", inspect), \
+                mock.patch.object(ShapeEditor, "exec", lambda d: d.reject()):
+            for _ in range(3):
+                w.show_shortcuts()
+                w.actions["shapes"].trigger()
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(seen, [True, 0] * 3)
+        self.assertEqual(w.findChildren(GraphShapesDialog), [])
+        self.assertEqual(w.findChildren(ShortcutsDialog), [])
+
+    def test_graph_arrange_dialog_list_does_not_replace_a_change_after_opening(self):
+        from trama_qt.shapes import GraphShapesDialog
+
+        before = self.shapes[0]
+
+        def competing_edit(dialog):
+            dialog.duplicate()
+            self.window.drawing.change(before["id"], "lock")
+            dialog.accept()
+            return GraphShapesDialog.DialogCode.Accepted
+
+        with mock.patch.object(GraphShapesDialog, "exec", competing_edit):
+            self.window.actions["shapes"].trigger()
+        self.assertEqual(self.shapes, [dict(before, locked=True)])
+
+    def test_graph_arrange_selection_right_click_keeps_set_and_targets_only_the_hit_elsewhere(self):
+        drawing = self.window.drawing
+        self.draw_rectangle((.41, .5), (.51, .6))
+        self.draw_rectangle((.77, .77), (.91, .88))
+        self.toggle_shape((.41, .55))
+        captured = []
+        drawing.popup = lambda menu, point: captured.append(menu)
+        before = self.shapes
+        right = Qt.MouseButton.RightButton
+        QTest.mouseClick(self.canvas, right, Qt.KeyboardModifier.NoModifier, self.point((.41, .55)))
+        menu, = captured
+        self.addCleanup(menu.deleteLater)
+        self.assertEqual(len(drawing.selection().objects), 2)
+        self.assertEqual(self.shapes, before)
+        self.assertIn(self.window.actions["layout_group"], menu.actions())
+        self.assertIn(self.window.actions["layout_align_edges"], menu.actions())
+        self.window.actions["layout_group"].trigger()
+        self.assertEqual(self.shapes[1]["group"], self.shapes[2]["group"])
+        self.assertEqual(self.shapes[0], before[0])
+        QTest.mouseClick(self.canvas, right, Qt.KeyboardModifier.NoModifier, self.point((.27, .23)))
+        self.addCleanup(captured[-1].deleteLater)
+        self.assertEqual(drawing.selection().ids, (before[0]["id"],))
+        self.assertNotIn(self.window.actions["layout_group"], captured[-1].actions())
+
+    def test_graph_arrange_selection_select_all_honours_locks_and_esc_releases_shortcuts(self):
+        self.draw_rectangle()
+        a = self.window.actions
+        a["layout_lock"].trigger()
+        self.click((.27, .23))
+        before = self.shapes
+        QTest.keyClick(self.canvas, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+        selection = self.window.drawing.selection()
+        self.assertEqual(len(selection.objects), 2)
+        self.assertTrue(selection.locked)
+        self.assertFalse(a["layout_group"].isEnabled())
+        self.assertFalse(a["shape_cut"].isEnabled())
+        self.assertTrue(a["shape_copy"].isEnabled())
+        QTest.keyClick(self.canvas, Qt.Key.Key_Delete)
+        self.assertEqual(self.shapes, before)
+        self.drag((.27, .23), (.31, .29))
+        self.assertEqual(self.shapes, before)
+        QTest.keyClick(self.canvas, Qt.Key.Key_Escape)
+        self.assertFalse(self.window.drawing.selection())
+        self.assertEqual(a["new_graph"].shortcut().toString(), "Ctrl+G")
+
+    def test_graph_arrange_selection_rejects_malformed_clipboard_without_deleting_anything(self):
+        from analisi.shape_clipboard import MAX_TEXT
+        from trama_qt.drawing_selection import dump_selection
+
+        self.draw_rectangle()
+        self.toggle_shape((.27, .23))
+        original = self.shapes
+        text = dump_selection(original)
+        prefix, first, second = text.split("\n")
+        for bad in (text[:-1], text + "\n", text[:text.rfind("\n")], text + " " * MAX_TEXT,
+                    "\n".join([prefix, first, first]), "\n".join([prefix, first, "garbage", second])):
+            self.app.clipboard().setText(bad)
+            self.assertFalse(self.window.drawing.clipboard_action("paste"))
+            self.assertEqual(self.shapes, original)
+            self.assertEqual(len(self.graph.shape_history.changes), 1)
+            self.assertEqual(self.errors.pop(), tr("shape.clipboard.invalid"))
+
+    def test_graph_arrange_selection_keeps_groups_and_locked_state_on_reopen(self):
+        self.draw_rectangle()
+        self.toggle_shape((.27, .23))
+        w = self.window
+        w.actions["layout_group"].trigger()
+        w.actions["layout_lock"].trigger()
+        expected = self.shapes
+        self.assertTrue(all(r["locked"] for r in expected))
+        self.assertEqual(len(set(r["group"] for r in expected)), 1)
+        self.assertTrue(w.save())
+        self.assertTrue(w.close_project())
+        w.open_path(self.path)
+        w.open_sheet(("graph", 0))
+        self.wait()
+        self.assertEqual(self.shapes, expected)
+        self.assertIsNone(w.drawing.selection())
+        self.assertFalse(w.actions["layout_group"].isEnabled())
+        self.tool("select")
+        self.click((.27, .23))
+        self.assertFalse(w.actions["layout_duplicate"].isEnabled())
+        w.actions["layout_lock"].trigger()
+        self.assertTrue(w.actions["layout_ungroup"].isEnabled())
+        self.assertEqual(self.errors, [])
+
+    def test_graph_arrange_refresh_preserves_cut_state_and_blocks_frozen_canvas_keys(self):
+        w = self.window
+        self.tool("select")
+        self.click((.27, .23))
+        w.actions["layout_lock"].trigger()
+        w.update_actions()
+        self.assertFalse(w.actions["shape_cut"].isEnabled())
+        w.actions["layout_lock"].trigger()
+        self.assertTrue(w.actions["shape_cut"].isEnabled())
+        before = self.shapes
+        with mock.patch.object(w.project, "frozen", return_value=True):
+            QTest.keyClick(self.canvas, Qt.Key.Key_Left)
+            self.assertEqual(self.shapes, before)
+            QTest.keyClick(self.canvas, Qt.Key.Key_Delete)
+            self.assertEqual(self.shapes, before)
+            self.assertIsNone(w.drawing.selection())
+
+    def test_graph_arrange_refresh_highlights_each_selected_object_on_screen_only(self):
+        from trama_qt import theme
+
+        self.draw_rectangle()
+        self.toggle_shape((.27, .23))
+        self.canvas.draw()
+        rgba = np.asarray(self.canvas.buffer_rgba())
+        accent = theme.color("accent_dark").getRgb()[:3]
+        axes = self.graph.result.figure.axes[0]
+        for record in self.shapes:
+            points = axes.transAxes.transform(record["points"])
+            x = round(points[:, 0].mean())
+            y = rgba.shape[0] - round(points[1, 1])
+            patch = rgba[y - 4:y + 5, x - 5:x + 6, :3].astype(int)
+            self.assertGreater((np.abs(patch - accent).max(axis=2) < 10).sum(), 3)
+        svg = self.export_to("multi-selection.svg")
+        self.assertNotIn(theme.color("accent_dark").name(), svg.read_text(encoding="utf-8").lower())
+        self.assertEqual(sorted(self.svg_ids(svg)), sorted(r["id"] for r in self.shapes))
+
+    def test_graph_arrange_readability_tab_leaves_read_only_rows_and_coordinates_are_visible(self):
+        from trama_qt.shapes import GraphShapesDialog
+
+        record = self.draw_rectangle()
+        dialog = GraphShapesDialog(self.window, self.graph.result.figure.axes[0], self.shapes)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        dialog.activateWindow()
+        table = dialog.table
+        table.setFocus()
+        QTest.qWait(30)
+        QTest.keyClick(table, Qt.Key.Key_Tab)
+        self.assertIs(dialog.focusWidget(), dialog.buttons["add"])
+        QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Backtab)
+        self.assertIs(dialog.focusWidget(), table)
+        cell = table.item(1, 3)
+        text = cell.text()
+        for point in record["points"]:
+            for number in point:
+                self.assertIn(str(number), text)
+        rect = table.visualItemRect(cell)
+        metrics = table.fontMetrics()
+        self.assertLessEqual(max(map(metrics.horizontalAdvance, text.splitlines())) + 6, rect.width())
+        self.assertGreaterEqual(rect.height(), metrics.height() * len(text.splitlines()))
+        dialog.close()
+
+    def test_graph_arrange_readability_list_fits_and_editor_does_not_leave_a_large_gap(self):
+        from PySide6.QtWidgets import QGroupBox
+        from trama_qt.shapes import ShapeEditor
+        from trama_qt.shape_arrange import ArrangeShapesDialog
+
+        record = self.draw_rectangle()
+        axes = self.graph.result.figure.axes[0]
+        editor = ShapeEditor(self.window, axes, record)
+        self.addCleanup(editor.deleteLater)
+        editor.show()
+        self.app.processEvents()
+        kind = editor.fields["kind"]
+        after = min(box.mapTo(editor, box.rect().topLeft()).y() for box in editor.findChildren(QGroupBox))
+        gap = after - kind.mapTo(editor, kind.rect().bottomLeft()).y()
+        self.assertLessEqual(gap, 2 * editor.fontMetrics().height())
+        editor.close()
+        dialog = ArrangeShapesDialog(self.window, axes, self.shapes, preview=lambda candidate: None)
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        QTest.qWait(40)
+        view = dialog.shapes
+        self.assertEqual(view.horizontalScrollBar().maximum(), 0)
+        self.assertGreaterEqual(view.sizeHintForRow(1), view.fontMetrics().height() * 2)
+        for point in record["points"]:
+            for value in point:
+                self.assertIn(str(value), view.item(1).text())
+        dialog.close()
+
+    def test_graph_arrange_menu_targets_the_selection_and_restores_global_shortcuts(self):
+        w = self.window
+        self.tool("select")
+        self.click((.27, .23))
+        a = w.actions
+        for key in ("layout_lock", "layout_duplicate", "layout_front", "layout_back", "layout_position",
+                    "layout_center_page"):
+            self.assertTrue(a[key].isEnabled(), key)
+            self.assertNotIn("panel", a[key].text().lower())
+        self.assertFalse(a["layout_group"].isEnabled())
+        self.assertTrue(a["new_graph"].shortcut().isEmpty())
+        original = self.shapes
+        a["layout_lock"].trigger()
+        self.assertTrue(self.shapes[0]["locked"])
+        self.assertIn("Unlock", a["layout_lock"].text())
+        for key in ("layout_duplicate", "layout_back", "layout_position", "layout_center_page", "nudge"):
+            self.assertFalse(a[key].isEnabled(), key)
+        a["layout_lock"].trigger()
+        self.assertEqual(self.shapes, original)
+        QTest.keyClick(self.canvas, Qt.Key.Key_D, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(len(self.shapes), 2)
+        self.assertNotEqual(self.shapes[0]["id"], self.shapes[1]["id"])
+        a["layout_back"].trigger()
+        self.assertEqual(self.shapes[0]["layer"], "below")
+        a["layout_front"].trigger()
+        self.assertTrue(all(r["layer"] == "above" for r in self.shapes))
+        self.click((.95, .95))
+        self.assertFalse(a["layout_duplicate"].isEnabled())
+        self.assertEqual(a["new_graph"].shortcut().toString(), "Ctrl+G")
+        self.assertEqual(a["gallery"].shortcut().toString(), "Ctrl+Shift+G")
+        self.assertEqual(self.errors, [])
+
+    def test_graph_arrange_ctrl_shift_click_group_and_ungroup_without_opening_a_graph(self):
+        w = self.window
+        a = w.actions
+        self.draw_rectangle()
+        original = self.shapes
+        self.toggle_shape((.27, .23))
+        self.assertTrue(a["layout_group"].isEnabled())
+        self.assertFalse(a["layout_distribute"].isEnabled())
+        self.toggle_shape((.27, .23), Qt.KeyboardModifier.ShiftModifier)
+        self.assertFalse(a["layout_group"].isEnabled())
+        self.toggle_shape((.27, .23), Qt.KeyboardModifier.ShiftModifier)
+        self.assertTrue(a["layout_group"].isEnabled())
+        self.assertEqual(self.shapes, original)
+        QTest.keyClick(self.canvas, Qt.Key.Key_G, Qt.KeyboardModifier.ControlModifier)
+        grouped = self.shapes
+        self.assertEqual(len({r["group"] for r in grouped}), 1)
+        self.assertTrue(a["layout_ungroup"].isEnabled())
+        self.assertFalse(a["layout_group"].isEnabled())
+        self.assertFalse(a["layout_left"].isEnabled())
+        QTest.keyClick(self.canvas, Qt.Key.Key_G, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(self.shapes, original)
+        self.assertTrue(a["layout_group"].isEnabled())
+        self.assertEqual(w.selected, ("graph", 0))
+        a["undo"].trigger()
+        self.assertEqual(self.shapes, grouped)
+        self.assertTrue(a["layout_ungroup"].isEnabled())
+        a["redo"].trigger()
+        self.assertEqual(self.shapes, original)
+        QTest.keyClick(self.canvas, Qt.Key.Key_Escape)
+        self.assertEqual(a["new_graph"].shortcut().toString(), "Ctrl+G")
+        self.assertFalse(a["layout_group"].isEnabled())
+
+    def test_graph_arrange_group_selection_align_distribution_and_history(self):
+        self.draw_rectangle((.41, .5), (.51, .6))
+        self.draw_rectangle((.77, .77), (.91, .88))
+        a = self.window.actions
+        self.toggle_shape((.27, .23))
+        self.toggle_shape((.41, .55))
+        self.assertTrue(a["layout_distribute_x"].isEnabled())
+        original = self.shapes
+        a["layout_distribute_x"].trigger()
+        distributed = self.shapes
+        self.assertEqual(distributed[0], original[0])
+        self.assertEqual(distributed[2], original[2])
+        bounds = [np.asarray(r["points"])[:, 0] for r in distributed]
+        self.assertAlmostEqual(bounds[1].min()-bounds[0].max(), bounds[2].min()-bounds[1].max())
+        a["layout_bottom"].trigger()
+        self.assertTrue(all(abs(min(p[1] for p in r["points"]) - .15) < 1e-10 for r in self.shapes))
+        a["undo"].trigger()
+        self.assertEqual(self.shapes, distributed)
+        a["undo"].trigger()
+        self.assertEqual(self.shapes, original)
+        self.assertEqual(self.errors, [])
+
+    def test_graph_arrange_multiple_move_and_delete_are_atomic(self):
+        self.draw_rectangle()
+        self.toggle_shape((.27, .23))
+        original = self.shapes
+        self.drag((.27, .23), (.31, .26))
+        for old, new in zip(original, self.shapes, strict=True):
+            np.testing.assert_allclose(np.array(new["points"]) - old["points"], [[.04, .03]]*2, atol=.01)
+        self.window.actions["undo"].trigger()
+        self.assertEqual(self.shapes, original)
+        QTest.keyClick(self.canvas, Qt.Key.Key_Left)
+        self.assertTrue(all(r["points"] != s["points"] for r, s in zip(self.shapes, original, strict=True)))
+        QTest.keyClick(self.canvas, Qt.Key.Key_Delete)
+        self.assertEqual(self.shapes, [])
+        self.window.actions["undo"].trigger()
+        self.assertEqual(len(self.shapes), 2)
+        self.assertEqual(self.errors, [])
+
+    def test_graph_arrange_center_on_page_and_position_use_current_shape_only(self):
+        from trama_qt.shapes import ShapeEditor
+        w = self.window
+        self.tool("select")
+        self.click((.27, .23))
+        before = self.shapes
+        a = w.actions
+        self.assertIn(a["layout_position"], w.command_menus["Change"].actions())
+        a["layout_center_page"].trigger()
+        axes = self.graph.result.figure.axes[0]
+        points = axes.transAxes.transform(self.shapes[0]["points"])
+        np.testing.assert_allclose(points.mean(axis=0), axes.figure.bbox.get_points().mean(axis=0))
+        np.testing.assert_allclose(np.diff(points, axis=0), np.diff(axes.transAxes.transform(before[0]["points"]), axis=0))
+        with mock.patch.object(ShapeEditor, "exec", return_value=0) as editor:
+            a["layout_position"].trigger()
+            editor.assert_called_once()
+        a["undo"].trigger()
+        self.assertEqual(self.shapes, before)
+
+    def test_graph_arrange_copy_cut_and_paste_keep_separate_objects(self):
+        self.draw_rectangle()
+        self.toggle_shape((.27, .23))
+        original = self.shapes
+        self.window.actions["shape_cut"].trigger()
+        self.assertFalse(self.shapes)
+        self.window.actions["shape_paste"].trigger()
+        self.assertEqual(len(self.shapes), 2)
+        for old, new in zip(original, self.shapes, strict=True):
+            self.assertNotEqual(new["id"], old["id"])
+            self.assertEqual(dict(new, id=old["id"]), old)
+        self.assertTrue(self.window.actions["layout_group"].isEnabled())
+        self.window.actions["undo"].trigger()
+        self.assertFalse(self.shapes)
+        self.window.actions["undo"].trigger()
+        self.assertEqual(self.shapes, original)
+        self.assertEqual(self.errors, [])
+
+    def test_graph_arrange_constrained_drag_and_clear_restores_shortcuts(self):
+        self.draw_rectangle()
+        self.drag((.27, .23), (.31, .29), modifier=Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(self.shapes[0]["points"][0][1], .15)
+        self.assertGreater(self.shapes[0]["points"][0][0], .16)
+        self.assertFalse(self.window.actions["layout_group"].isEnabled())
+        self.toggle_shape((.55, .63))
+        self.assertTrue(self.window.actions["layout_group"].isEnabled())
+        self.window.open_sheet(("graph", 1))
+        self.wait()
+        self.assertEqual(self.window.actions["gallery"].shortcut().toString(), "Ctrl+Shift+G")
+        for key in ("layout_duplicate", "layout_left", "layout_lock", "layout_group"):
+            self.assertFalse(self.window.actions[key].isEnabled())
+        self.assertFalse(self.window.drawing.selection())
+
+    def test_graph_arrange_switches_layer_without_splitting_a_group(self):
+        a = self.window.actions
+        self.draw_rectangle((.41, .5), (.51, .6))
+        self.draw_rectangle((.77, .77), (.91, .88))
+        self.toggle_shape((.41, .55))
+        a["layout_group"].trigger()
+        before = self.shapes
+        self.assertTrue(a["layout_backward"].isEnabled())
+        a["layout_backward"].trigger()
+        self.assertEqual(self.shapes, before[1:] + before[:1])
+        self.assertFalse(a["layout_backward"].isEnabled())
+        a["layout_forward"].trigger()
+        self.assertEqual(self.shapes, before)
+        self.toggle_shape((.27, .23))
+        a["layout_duplicate"].trigger()
+        self.assertEqual(len(self.shapes), 6)
+        self.assertNotIn("group", self.shapes[3])
+        self.assertNotEqual(self.shapes[4]["group"], self.shapes[1]["group"])
+        self.assertEqual(self.shapes[4]["group"], self.shapes[5]["group"])
+        self.assertTrue(self.window.actions["layout_group"].isEnabled())
+        self.assertEqual(self.errors, [])
 
     def test_delete_removes_the_selection_and_undo_brings_it_back(self):
         original, = self.shapes
@@ -353,6 +879,7 @@ class QtCanvasTests(unittest.TestCase):
         next(action for action in menu.actions() if action.text() == tr("shape.objects.lock")).trigger()
         locked = self.shapes
         self.assertTrue(all(record["locked"] for record in locked))
+        self.assertFalse(self.window.actions["nudge"].isEnabled())
         history_size = len(self.graph.shape_history.changes)
 
         self.drag((.37, .33), (.47, .43))

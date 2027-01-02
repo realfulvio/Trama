@@ -3,9 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QKeySequence
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHeaderView, QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout
 
-from analisi.i18n import tr, ui
-
-from .classic_bar import MENUS
+from .classic_bar import MENUS, menu_title
 from .command_index import caption, index_paths, matches, query_terms, search_text
 from .strings import qt
 from .theme import fit_dialog
@@ -67,7 +65,7 @@ class ShortcutsDialog(QDialog):
                 rows.append((title, shortcut, " · ".join(paths.get(action, ()))))
             if not rows:
                 continue
-            group = tr("theme.settings") if name == "Settings" else qt("qt.toolbar_help") if name == "Help" else ui(name)
+            group = menu_title(name)
             head = QTreeWidgetItem([group])
             head.setFlags(Qt.ItemFlag.ItemIsEnabled)
             font = QFont(head.font(0))

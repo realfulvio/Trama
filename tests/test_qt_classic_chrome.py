@@ -64,14 +64,52 @@ class ClassicChromeTests(unittest.TestCase):
                         self.assertEqual(len({r.x() for r in geometry}), 1)
                         self.assertLessEqual(len(visible), 26)
                         self.assertLessEqual(max(r.height() for r in geometry), menu.fontMetrics().height() + 8)
+                        project_keys = []
                         for action in menu.actions():
-                            if action.menu() and action not in w.actions.values():
+                            if action.objectName() == "projectMenuEntry":
+                                self.assertEqual(title, "Window")
+                                project_keys.append(action.data())
+                            elif action.menu() and action not in w.actions.values():
                                 actions.extend(a for a in action.menu().actions() if a in w.actions.values())
                             elif not action.isSeparator():
                                 actions.append(action)
+                        if title == "Window":
+                            self.assertEqual(project_keys, [s.key for s in w.sessions])
                         self.assertEqual(Counter(actions), expected)
                     finally:
                         menu.close()
+
+    def test_long_menu_that_would_fit_in_two_columns_stays_scrollable_and_reaches_last_entry(self):
+        from PySide6.QtWidgets import QMenu
+        from trama_qt.classic_bar import _fit_menu_columns
+
+        w = self.window("en")
+        menu = QMenu(w)
+        height = w.screen().availableGeometry().height()
+        first = menu.addAction("A")
+        row = menu.actionGeometry(first).height()
+        for i in range(height // row + 3):
+            last = menu.addAction(str(i))
+        self.assertLess(menu.sizeHint().width(), w.screen().availableGeometry().width())
+        _fit_menu_columns(menu, w)
+        menu.popup(w.mapToGlobal(QPoint(2, 25)))
+        self.app.processEvents()
+        try:
+            self.assertEqual(len({menu.actionGeometry(a).x() for a in menu.actions()}), 1)
+            self.assertLessEqual(menu.height(), height)
+            menu.setActiveAction(first)
+            QTest.keyClick(menu, Qt.Key.Key_End)
+            self.assertIs(menu.activeAction(), last)
+            self.assertTrue(menu.rect().contains(menu.actionGeometry(last).center()))
+            QTest.keyClick(menu, Qt.Key.Key_Home)
+            self.assertIs(menu.activeAction(), first)
+        finally:
+            menu.close()
+        menu.clear()
+        menu.addAction("Short")
+        _fit_menu_columns(menu, w)
+        self.assertEqual(menu.styleSheet(), "")
+        self.assertGreater(menu.maximumHeight(), height)
 
     def test_sheet_movement_and_special_cells_share_their_search_paths(self):
         from trama_qt.classic_bar import command_submenu

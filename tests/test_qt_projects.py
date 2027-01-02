@@ -1029,6 +1029,134 @@ class ProjectTabsTests(unittest.TestCase):
         self.assertEqual(self.bar.count(), 2)
 
     # -- keyboard -------------------------------------------------------------------------------------
+    def window_entries(self):
+        menu = self.window.command_menus["Window"]
+        menu.aboutToShow.emit()
+        return [a for a in menu.actions() if a.objectName() == "projectMenuEntry"]
+
+    def test_window_menu_lists_sheet_in_tab_order_and_switches_by_identity(self):
+        w = self.window
+        self.open(self.a)
+        self.open(self.b)
+        self.assertIn("Window", w.command_menus)
+        menu = w.command_menus["Window"]
+        self.assertEqual(menu.title(), "Window")
+        self.assertIn(w.actions["next_project"], menu.actions())
+        self.assertIn(w.actions["previous_project"], menu.actions())
+        w.project.dirty = True
+        entries = self.window_entries()
+        self.assertEqual([entry.data() for entry in entries], [s.key for s in w.sessions])
+        for number, (entry, session) in enumerate(zip(entries, w.sessions, strict=True), 1):
+            self.assertTrue(entry.text().startswith(f"&{number} "))
+            self.assertIn(session.project.sheet_title(session.selected), entry.text())
+            self.assertEqual(entry.isChecked(), session is w.sessions.active)
+            self.assertEqual("• " in entry.text(), session.project.dirty)
+        first, second = w.sessions
+        entries[0].trigger()
+        self.wait()
+        self.assertIs(w.sessions.active, first)
+        self.assertEqual(self.bar.currentIndex(), 0)
+        self.assertTrue(second.project.dirty)
+        self.assertEqual([a.isChecked() for a in self.window_entries()], [True, False])
+        self.assertTrue(w.close_project(first))
+        self.assertEqual([a.data() for a in self.window_entries()], [second.key])
+
+    def test_window_menu_never_uses_an_old_slot_or_confirms_a_cancelled_switch(self):
+        w = self.window
+        self.open(self.a)
+        self.open(self.b)
+        first, current = w.sessions
+        entry = self.window_entries()[0]
+        with mock.patch.object(w, "prepare_project_change", return_value=False) as prepare:
+            entry.trigger()
+            prepare.assert_called_once()
+            self.assertIs(w.sessions.active, current)
+            self.assertFalse(entry.isChecked())
+        self.assertTrue(w.close_project(first))
+        w.new_project()
+        replacement = w.sessions.active
+        entry.trigger()  # A late event from the menu that was open before closing the project.
+        self.assertIs(w.sessions.active, replacement)
+        self.assertEqual([a.data() for a in self.window_entries()], [current.key, replacement.key])
+
+    def test_window_menu_same_names_ampersands_busy_guard_and_repeated_opening(self):
+        from PySide6.QtGui import QAction
+
+        for name in ("left", "right"):
+            folder = self.folder / name
+            folder.mkdir()
+            path = folder / "A&B.alab"
+            copy2(self.a, path)
+            self.open(path)
+        w = self.window
+        entries = self.window_entries()
+        for folder, action in zip(("left", "right"), entries, strict=True):
+            self.assertIn(folder, action.text())
+            self.assertIn("A&&B", action.text())
+            self.assertIn(str(self.folder / folder), action.toolTip())
+        menu = w.command_menus["Window"]
+        for _ in range(20):
+            self.assertEqual(len(self.window_entries()), 2)
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(len(menu.findChildren(QAction, "projectMenuEntry")), 2)
+        future, _control, _done = self.busy()
+        try:
+            self.assertFalse(any(action.isEnabled() for action in self.window_entries()))
+        finally:
+            future.set_result(None)
+            self.wait()
+        self.assertTrue(all(action.isEnabled() for action in self.window_entries()))
+
+    def test_window_menu_and_tabs_keep_the_distinguishing_folder_before_a_shared_tail(self):
+        names = ("Torino", "Milano", "Pavia")
+        for name in names:
+            folder = self.folder / name / "misure condivise"
+            folder.mkdir(parents=True)
+            path = folder / "Controlli A&B.alab"
+            copy2(self.a, path)
+            self.open(path)
+        self.window.project.dirty = True
+        for index, (name, entry) in enumerate(zip(names, self.window_entries(), strict=True)):
+            self.assertIn(name.casefold(), entry.text().casefold())
+            self.assertIn(name.casefold(), self.bar.tabText(index).casefold())
+            self.assertIn("A&&B", entry.text())
+            self.assertIn(str(self.folder / name / "misure condivise"), entry.toolTip())
+            self.assertEqual("• " in entry.text(), index == 2)
+
+    def test_window_menu_number_activates_one_project_and_keeps_each_sheet(self):
+        w = self.window
+        self.open(self.a)
+        self.open(self.b)
+        menu = w.command_menus["Window"]
+        refs = [s.selected for s in w.sessions]
+        with mock.patch.object(w, "switch_project", wraps=w.switch_project) as switch:
+            for index, key in enumerate((Qt.Key.Key_1, Qt.Key.Key_2)):
+                menu.popup(w.mapToGlobal(w.rect().center()))
+                try:
+                    self.app.processEvents()
+                    QTest.keyClick(menu, key)
+                    self.wait()
+                    self.assertIs(w.sessions.active, w.sessions[index])
+                    self.assertEqual(w.selected, refs[index])
+                    self.assertEqual(switch.call_count, index + 1)
+                finally:
+                    menu.close()
+
+    def test_window_menu_italian_label_and_current_untitled_tab(self):
+        from trama_qt.window import MainWindow
+
+        set_language("it")
+        it = MainWindow()
+        self.addCleanup(it.deleteLater)
+        self.addCleanup(it.close)
+        menu = it.command_menus["Window"]
+        self.assertEqual(menu.title(), "Finestra")
+        menu.aboutToShow.emit()
+        entries = [a for a in menu.actions() if a.objectName() == "projectMenuEntry"]
+        self.assertEqual(len(entries), 1)
+        self.assertTrue(entries[0].isChecked())
+        self.assertIn(it.project.title, entries[0].text())
+
     def test_keyboard_switches_and_closes_tabs(self):
         window = self.window
         self.open(self.a)

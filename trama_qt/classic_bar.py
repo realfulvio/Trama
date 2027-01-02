@@ -70,6 +70,7 @@ CHANGE_SECTIONS = {
               "graph_style_presets", "batch_figure_styles"),
     "layout": (Submenu("qt.menu_layout", ("edit_layout", "replace_layout_graph", "edit_layout_text",
                                           "layout_clear_background")),),
+    "selection": ("edit_selected_table", "layout_position"),
     "format": (Submenu("qt.menu_zoom", ("sheet_zoom_in", "sheet_zoom_out")), Submenu("qt.menu_text", TEXT_MENU)),
     "info": ("info_properties", "note_font", "note_layout"),
 }
@@ -101,8 +102,8 @@ class ChangeMenu(QMenu):
         if self.current == kind:
             return
         self.current = kind
-        priority = {"graph": ("graph", "result", "format"), "info": ("info", "format"),
-                    "layout": ("layout", "format")}.get(kind, (kind,))
+        priority = {"graph": ("graph", "result", "selection", "format"), "info": ("info", "format"),
+                    "layout": ("layout", "selection", "format")}.get(kind, (kind,))
         order = [*priority, *(name for name in self.sections if name not in priority)]
         for index, name in enumerate(order):
             if index:
@@ -169,14 +170,16 @@ MENU_LAYOUT = (
                  "survival", Submenu("qt.menu_contingency", ("contingency", "stratified_tables")), "|",
                  "analyze_result", "source_analysis", "change_input", "repeat_analysis", "use_result", "|", "load_example")),
     ("Change", tuple(item for block in CHANGE_SECTIONS.values() for item in (*block, "|"))[:-1]),
-    ("Arrange", ("layout_align_edges", "layout_distribute", "layout_center_page", "|",
-                 "layout_align_x", "layout_align_y", "layout_equalize",
-                 "layout_position", "|", "layout_front", "layout_forward", "layout_backward", "layout_back", "|",
-                 "layout_group", "layout_ungroup", "layout_lock", "layout_duplicate", "|",
+    ("Arrange", ("layout_align_edges", "layout_distribute", "layout_align_x", "layout_align_y",
+                 "layout_center_page", "layout_equalize", "|",
+                 "layout_front", "layout_back", "|",
+                 "layout_group", "layout_ungroup", "|", "layout_lock", "layout_duplicate",
+                 "layout_position", "|", "nudge", "|", "layout_forward", "layout_backward",
                  "arrange_shapes", "linked_table_move", "new_layout", "edit_layout")),
     ("Family", ("family_gallery", "duplicate_family", Submenu("qt.family_highlight", tuple(FAMILY_HIGHLIGHT_COMMANDS)), "|", "save_family", "family_template",
                 "family_print", "family_export_graphs", "family_export_layouts", "|",
                 "family_data", "family_info", "family_results", "family_graphs")),
+    ("Window", ("previous_project", "next_project", "|", "close_project", "close_all_projects")),
     ("Tools", ("power", "paired_power", "simulate", "monte_carlo", "transpose_xy", "plot_function", "|", "search")),
     ("Settings", ("language", "table_font", "info_defaults", "processes", "recovery_settings")),
     ("Help", ("help_shortcuts", "search", "|", "check_updates", "about")),
@@ -292,7 +295,7 @@ def add_highlight_choice(menu, action, color):
 
 
 def _fit_menu_columns(menu, window):
-    """Keep native columns when the full menu fits above the taskbar."""
+    """Keep a single column and scroll when the menu is taller than the work area."""
     scrolling = "QMenu { menu-scrollable: 1; }"
     if menu.styleSheet() == scrolling:
         menu.setStyleSheet("")
@@ -301,7 +304,8 @@ def _fit_menu_columns(menu, window):
         return
     available = window.screen().availableGeometry()
     size = menu.sizeHint()
-    if size.width() > available.width() or size.height() > available.height():
+    # The size hint may already account for wrapping into two or more columns.
+    if menu.columnCount() > 1 or size.width() > available.width() or size.height() > available.height():
         menu.setProperty("priorMenuHeight", menu.maximumHeight())
         menu.setStyleSheet(scrolling)
         menu.setMaximumHeight(min(menu.maximumHeight(), available.height()))
@@ -357,18 +361,29 @@ def command_submenu(window, parent, label):
     return next(child for item in menu.actions() if (child := item.menu()) and child.objectName() == label)
 
 
+def menu_title(name):
+    if name == "Window":
+        return qt("qt.window_menu")
+    if name == "Help":
+        return qt("qt.toolbar_help")
+    return tr("theme.settings") if name == "Settings" else ui(name)
+
+
 def build_menus(window):
     bar = window.menuBar()
     bar.setNativeMenuBar(False)
     menus = {}
     for name, items in MENU_LAYOUT:
-        title = tr("theme.settings") if name == "Settings" else qt("qt.toolbar_help") if name == "Help" else ui(name)
+        title = menu_title(name)
         if name == "Change":
             menu = ChangeMenu(title, bar)
             bar.addMenu(menu)
         else:
             menu = bar.addMenu(title)
         menus[name] = menu
+        if name == "Window":
+            menu.setToolTipsVisible(True)
+            menu.aboutToShow.connect(window.populate_window_menu)
         menu.aboutToShow.connect(lambda menu=menu: _fit_menu_columns(menu, window))
         for item in items:
             if isinstance(item, Submenu):

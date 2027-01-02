@@ -66,7 +66,7 @@ class TableMoveController:
     """Opt-in pointer selection and movement of ``LinkedTableArtist`` objects on a figure canvas."""
 
     def __init__(self, canvas, figure, *, records, commit, status, allowed=lambda: True,
-                 edit=None, context=None, mode_changed=lambda _active: None):
+                 edit=None, context=None, mode_changed=lambda _active: None, selection_changed=lambda: None):
         self.canvas = canvas
         self.figure = figure
         self.records = records
@@ -76,6 +76,7 @@ class TableMoveController:
         self.edit = edit
         self.context = context
         self.mode_changed = mode_changed
+        self.selection_changed = selection_changed
         self.mode = False
         self.selected = None
         self._hovered = None
@@ -291,6 +292,7 @@ class TableMoveController:
             record, _ = self.hit(event)
             if record is not None:
                 self.selected = record["id"]
+                self.selection_changed()
                 self.status(self._describe(record))
                 self.context(record["id"], event)
                 if not self._closed:
@@ -301,6 +303,7 @@ class TableMoveController:
         self.cancel()
         record, artist = self.hit(event)
         self.selected = record["id"] if record is not None else None
+        self.selection_changed()
         self._hovered = None
         if record is None or artist is None:
             self._set_cursor(Qt.CursorShape.ArrowCursor)
@@ -572,6 +575,9 @@ class LinkedTableCanvas:
         self._nav_connections = []
 
     def create_actions(self):
+        edit = self.window._action("edit_selected_table", qt("qt.edit_selected_table"), self.edit_selected,
+                                   icon="table-2")
+        edit.setEnabled(False)
         action = self.window._action(
             "linked_table_move",
             tr("command.linked_table_move"),
@@ -592,6 +598,22 @@ class LinkedTableCanvas:
     @property
     def selected_id(self):
         return self.controller.selected if self.controller is not None else None
+
+    def owner(self, reference):
+        """Keep the original object alive while an editor runs its nested event loop."""
+        kind, key = reference
+        project = self.window.project
+        items = project.runs if kind == "graph" else project.layouts
+        return items[key] if 0 <= key < len(items) else None
+
+    def current(self, reference, owner, previous=None):
+        w = self.window
+        if (owner is None or w.job is not None or owner is not self.owner(reference)
+                or w.project.sheet_locked(reference)
+                or (previous is not None and previous != self._records(reference))):
+            w.error(qt("qt.linked_table_changed"))
+            return False
+        return True
 
     def _records(self, reference=None):
         reference = self.reference if reference is None else reference
@@ -655,6 +677,7 @@ class LinkedTableCanvas:
             edit=self.edit,
             context=self.context,
             mode_changed=lambda _active: self.sync(),
+            selection_changed=self.sync_edit,
         )
         if toolbar is not None:
             for key in ("pan", "zoom"):
@@ -681,6 +704,7 @@ class LinkedTableCanvas:
         if self.controller is not None:
             self.controller.cancel(redraw=False)
             self.canvas.draw_idle()
+            self.sync_edit()
 
     def cancel(self):
         if self.controller is not None:
@@ -702,6 +726,17 @@ class LinkedTableCanvas:
         if self.controller is not None and self.controller.selected is not None:
             if self.controller.selected not in {record["id"] for record in self._records()}:
                 self.controller.selected = None
+        self.sync_edit()
+
+    def sync_edit(self):
+        enabled = (self.active and self.selected_id is not None and self.allowed()
+                   and self.problem() is None and self.controller.selected_record() is not None)
+        self.window.actions["edit_selected_table"].setEnabled(enabled)
+
+    def edit_selected(self):
+        self.sync_edit()
+        if self.window.actions["edit_selected_table"].isEnabled():
+            self.edit(self.selected_id)
 
     def start(self, active, *, selected=None):
         w = self.window
@@ -759,6 +794,7 @@ class LinkedTableCanvas:
             return False
         record = records[index]
         reference = self.reference
+        owner = self.owner(reference)
         dialog = LinkedTableDialog(w, w.project, record)
         accepted = dialog.exec() == LinkedTableDialog.DialogCode.Accepted and dialog.result is not None
         dialog.deleteLater()
@@ -766,6 +802,8 @@ class LinkedTableCanvas:
             return False
         changed = False
         if accepted and dialog.result != record:
+            if not self.current(reference, owner, records):
+                return False
             updated = [dialog.result if i == index else r for i, r in enumerate(records)]
             changed = self.commit(updated)
         if self.canvas is not None:

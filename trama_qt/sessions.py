@@ -185,7 +185,8 @@ class Sessions:
         for title in set(titles):
             group = [position for position, other in enumerate(titles) if other == title]
             if len(group) > 1:
-                for position, suffix in zip(group, _distinct_folders([self.items[p] for p in group])):
+                folders = _distinct_folders([self.items[p] for p in group])
+                for position, suffix in zip(group, _visible_folders(title, folders), strict=True):
                     suffixes[position] = suffix
         labels = []
         for session, title, suffix in zip(self.items, titles, suffixes):
@@ -205,6 +206,22 @@ def elide(text, width=LABEL_WIDTH):
         return text
     head = (width - 1) // 2
     return text[:head] + "…" + text[-(width - 1 - head):]
+
+
+def _visible_folders(title, folders):
+    """If elision hides the difference, drop redundant trailing directories before shortening."""
+    captions = [elide(f"{title} · {folder}") for folder in folders]
+    result = folders.copy()
+    for caption in set(captions):
+        group = [i for i, label in enumerate(captions) if label == caption]
+        if len(group) < 2:
+            continue
+        parts = [folders[i].split("/") for i in group]
+        while all(len(p) > 1 for p in parts) and len({p[-1] for p in parts}) == 1:
+            for i, path in zip(group, parts, strict=True):
+                path.pop()
+                result[i] = "/".join(path) + "/…"
+    return result
 
 
 def _distinct_folders(sessions):

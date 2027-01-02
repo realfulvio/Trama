@@ -167,6 +167,8 @@ class LinkedTableDialog(QDialog):
             spin.setDecimals(1)
             spin.setSuffix(" %")
             spin.setValue(round(value * 100, 1))
+        self._initial_position = (self.x.value(), self.y.value())
+        self._initial_size = self.size.value()
         position = QWidget()
         position_row = QHBoxLayout(position)
         position_row.setContentsMargins(0, 0, 0, 0)
@@ -204,7 +206,7 @@ class LinkedTableDialog(QDialog):
             signal.connect(self._refresh)
         (self.copy if (record or {}).get("mode") == "copy" else self.linked).setChecked(True)
         self._start(preset)
-        self.resize(720, 760)
+        theme.prepare_dialog(self, self.buttons.button(QDialogButtonBox.StandardButton.Ok), 720, 760)
 
     # -- the source and the range ----------------------------------------------------------------------
     def _start(self, preset):
@@ -326,6 +328,14 @@ class LinkedTableDialog(QDialog):
         record = {"headers": self.headers.value(), "orientation": self.orientation.value(),
                   "size": self.size.value(), "grid": self.grid.isChecked(),
                   "position": [self.x.value() / 100, self.y.value() / 100]}
+        # A drag can place a table between the tenths of a percent shown by the controls.
+        # Editing its style or just opening it must not move either coordinate.
+        if self.record is not None:
+            for index, spin in enumerate((self.x, self.y)):
+                if spin.value() == self._initial_position[index]:
+                    record["position"][index] = self.record["position"][index]
+            if self.size.value() == self._initial_size:
+                record["size"] = self.record["size"]
         return record, self.font.currentData()
 
     def build(self):
@@ -417,13 +427,13 @@ class LinkedTablesDialog(QDialog):
         row.addStretch(1)
         outer.addLayout(row)
         buttons = QDialogButtonBox()
-        buttons.addButton(tr("graph.format.apply"), QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)
+        apply = buttons.addButton(tr("graph.format.apply"), QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.addButton(tr("setup.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
         self.fill()
-        self.resize(640, 340)
+        theme.prepare_dialog(self, apply, 640, 340)
         self.preset = preset
 
     def showEvent(self, event):
@@ -467,6 +477,7 @@ class LinkedTablesDialog(QDialog):
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.result is not None:
             self.records.append(dialog.result)
             self.fill(len(self.records) - 1)
+        dialog.deleteLater()
 
     def edit(self):
         index = self._selected()
@@ -476,6 +487,7 @@ class LinkedTablesDialog(QDialog):
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.result is not None:
             self.records[index] = dialog.result
             self.fill(index)
+        dialog.deleteLater()
 
     def remove(self):
         index = self._selected()
